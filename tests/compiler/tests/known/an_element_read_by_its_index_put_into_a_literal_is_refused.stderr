@@ -1,0 +1,97 @@
+error[NK1131]: You can't give away `all[0]` here: it is an element of `all`, which keeps it.
+   --> tests/an_element_read_by_its_index_put_into_a_literal_is_refused.nika:24:2
+    |
+ 24 | 	let q = [all[0]]
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: `all[0]` reads an element `all` keeps, and what `all` keeps is lent, whether `all` is owned here or borrowed. Giving it away by value would take it out of `all`, and Nikaia never copies behind your back.
+    = help: Write `all[0].clone()` for a copy.
+error[NK1131]: You can't give away `all[i]` here: it is an element of `all`, which keeps it.
+   --> tests/an_element_read_by_its_index_put_into_a_literal_is_refused.nika:31:3
+    |
+ 31 | 		n += [all[i]].len()
+    |   ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `all[i]` reads an element `all` keeps, and what `all` keeps is lent, whether `all` is owned here or borrowed. Giving it away by value would take it out of `all`, and Nikaia never copies behind your back.
+    = help: Write `all[i].clone()` for a copy.
+error[NK1131]: You can't give away `all[0].part` here: it is part of an element of `all`, which keeps it.
+   --> tests/an_element_read_by_its_index_put_into_a_literal_is_refused.nika:37:2
+    |
+ 37 | 	return (all[0].part, 1) == (other[0].part, 1)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `all[0]` reads an element `all` keeps, and what `all` keeps is lent, whether `all` is owned here or borrowed. Giving it away by value would take it out of `all`, and Nikaia never copies behind your back.
+    = help: Write `all[0].part.clone()` for a copy.
+error[NK1131]: You can't give away `other[0].part` here: it is part of an element of `other`, which keeps it.
+   --> tests/an_element_read_by_its_index_put_into_a_literal_is_refused.nika:37:2
+    |
+ 37 | 	return (all[0].part, 1) == (other[0].part, 1)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `other[0]` reads an element `other` keeps, and what `other` keeps is lent, whether `other` is owned here or borrowed. Giving it away by value would take it out of `other`, and Nikaia never copies behind your back.
+    = help: Write `other[0].part.clone()` for a copy.
+error[NK1131]: You can't give away `all[0]` here: it is an element of `all`, which keeps it.
+   --> tests/an_element_read_by_its_index_put_into_a_literal_is_refused.nika:41:2
+    |
+ 41 | 	let held = Holder { s: all[0] }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `all[0]` reads an element `all` keeps, and what `all` keeps is lent, whether `all` is owned here or borrowed. Giving it away by value would take it out of `all`, and Nikaia never copies behind your back.
+    = help: Write `all[0].clone()` for a copy.
+error[NK1131]: You can't give away `all[0].name` here: it is part of an element of `all`, which keeps it.
+   --> tests/an_element_read_by_its_index_put_into_a_literal_is_refused.nika:46:2
+    |
+ 46 | 	return count([all[0].name])
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `all[0]` reads an element `all` keeps, and what `all` keeps is lent, whether `all` is owned here or borrowed. Giving it away by value would take it out of `all`, and Nikaia never copies behind your back.
+    = help: Write `all[0].name.clone()` for a copy.
+error[NK1131]: You can't give away `all[0].parts[0]` here: it is an element of `all[0].parts`, which keeps it.
+   --> tests/an_element_read_by_its_index_put_into_a_literal_is_refused.nika:51:2
+    |
+ 51 | 	out.push(all[0].parts[0])
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `all[0].parts[0]` reads an element `all[0].parts` keeps, and what `all[0].parts` keeps is lent, whether `all[0].parts` is owned here or borrowed. Giving it away by value would take it out of `all[0].parts`, and Nikaia never copies behind your back.
+    = help: Write `all[0].parts[0].clone()` for a copy.
+error[NK1131]: You can't give away `all[0].parts[0].ks` here: it is part of an element of `all[0].parts`, which keeps it.
+   --> tests/an_element_read_by_its_index_put_into_a_literal_is_refused.nika:52:2
+    |
+ 52 | 	return out.len() + [all[0].parts[0].ks].len()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `all[0].parts[0]` reads an element `all[0].parts` keeps, and what `all[0].parts` keeps is lent, whether `all[0].parts` is owned here or borrowed. Giving it away by value would take it out of `all[0].parts`, and Nikaia never copies behind your back.
+    = help: Write `all[0].parts[0].ks.clone()` for a copy.
+error[NK1131]: You can't give away `all[0]` here: it is an element of `all`, which keeps it.
+   --> tests/an_element_read_by_its_index_put_into_a_literal_is_refused.nika:56:2
+    |
+ 56 | 	return [all[0]].len()
+    |  ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `all[0]` reads an element `all` keeps, and what `all` keeps is lent, whether `all` is owned here or borrowed. Giving it away by value would take it out of `all`, and Nikaia never copies behind your back.
+    = help: Write `all[0].clone()` for a copy.
+error[NK1131]: You can't give away `self.all[0]` here: it is an element of `self.all`, which keeps it.
+   --> tests/an_element_read_by_its_index_put_into_a_literal_is_refused.nika:62:3
+    |
+ 62 | 		out.push(self.all[0])
+    |   ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `self.all[0]` reads an element `self.all` keeps, and what `self.all` keeps is lent, whether `self.all` is owned here or borrowed. Giving it away by value would take it out of `self.all`, and Nikaia never copies behind your back.
+    = help: Write `self.all[0].clone()` for a copy.
+error[NK1131]: You can't give away `self.all[0]` here: it is an element of `self.all`, which keeps it.
+   --> tests/an_element_read_by_its_index_put_into_a_literal_is_refused.nika:63:3
+    |
+ 63 | 		return out.len() + [self.all[0]].len()
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `self.all[0]` reads an element `self.all` keeps, and what `self.all` keeps is lent, whether `self.all` is owned here or borrowed. Giving it away by value would take it out of `self.all`, and Nikaia never copies behind your back.
+    = help: Write `self.all[0].clone()` for a copy.
+error[NK1131]: You can't give away `all[0].part` here: it is part of an element of `all`, which keeps it.
+   --> tests/an_element_read_by_its_index_put_into_a_literal_is_refused.nika:72:2
+    |
+ 72 | 	println([all[0].part].len())
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `all[0]` reads an element `all` keeps, and what `all` keeps is lent, whether `all` is owned here or borrowed. Giving it away by value would take it out of `all`, and Nikaia never copies behind your back.
+    = help: Write `all[0].part.clone()` for a copy.
+12 type errors
