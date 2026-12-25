@@ -1,4 +1,4 @@
-# ADR-tail-calls-v1: A function that calls itself last, or inside the value it returns, runs as a loop
+# ADR-tail-calls-v1: A function that calls itself last, inside the value it returns, or adds to its own result, runs as a loop
 
 **Status:** Accepted
 **Date:** 2026-12-23
@@ -115,7 +115,7 @@ built is freed; nobody has seen it.
 
 ### D3: nothing may be left to do after the call
 
-The call stays an ordinary call where
+In each form the call stays an ordinary call where
 
 * a value of this pass with its own `Drop` or `Cleanup` ends after it: that is
   work, and its order is visible;
@@ -133,8 +133,56 @@ earlier than a call would free it.
 ### D4: it is a rule, not an optimisation
 
 It holds in every build and is written in Part I 5.7. There is no annotation
-and no message: a call outside the two forms is a call. A trace shows one frame
-for all passes.
+and no message: a call outside the three forms is a call. A trace shows one
+frame for all passes.
+
+### D5: a self call whose result is added to, or multiplied, is a loop
+
+*(Added 2026-12-25, owner, #5195.)* A function returns a whole number. Each path
+that calls the function returns `e + f(…)` or `f(…) + e`, with one self call;
+every other path returns a value without one. The calls use the same operator on
+every path, `+` or `*`. A path that returns `f(…)` unchanged (D1) adds nothing.
+
+```nika
+fn length(of: ref Cell) -> i64 {
+    let next = of.next ?? return 1
+    return 1 + length(next)
+}
+```
+
+**The loop carries what was added so far**, and each addition is checked as
+every addition is. It adds from the front, the calls from the back, so one order
+can pass the type's limit where the other does not:
+
+* Where the loop's order overflows, the function starts again as the recursion
+  it was, with the outermost call's arguments, and ends as that ends: with its
+  result, or with the overflow at its place. A pass is run twice then.
+* Where only the calls' order overflowed (`[-1, 1, 9223372036854775807]`), the
+  program ended before and now has the right sum. No program ends that did not
+  before, and no result differs.
+* Where every addition is proved to stay inside the type, neither the check nor
+  the recursion is written.
+
+**A pass has no effect, since it may run twice.** It stays a call where the
+function
+
+* has a `mut` parameter, takes code, or owns a parameter that is no number: the
+  first arguments have to be there for the second start;
+* pauses, or calls a function that pauses, takes a lock or touches a resource
+  (its `touches`, Part III 13.5) or that no contract describes;
+* makes a value of any type, or calls anything, where a type's own `Drop`,
+  `Cleanup`, `Eq`, `Ord`, `Hash` or `Iterator` in the program or its packages
+  does one of these: no contract says which of them a callee runs;
+* is a method that answers a trait, has a `comptime` parameter, or takes a
+  `Shared` value: it is written more than once;
+* is on a cycle with another function;
+* calls itself anywhere else: twice in a path, in an argument, before the
+  `return` (`let r = f(x)`), or in `1 + f(x) + 2`;
+* writes something after the call that may fail, or is more than names, fields,
+  literals and comparisons of these: the loop computes it before the call.
+
+The recursion that runs after an overflow is as deep as the first one was, so it
+raises the stack as [ADR-recursion-depth-v1](adr-recursion-depth-v1.md) D6 does.
 
 ## 5. Consequences
 
@@ -149,7 +197,7 @@ for all passes.
 
 * A call to another function, functions that call each other, a function value,
   and a call through a trait value.
-* Two self calls in one constructor (a tree), a self call in a nested
-  constructor, and a recursion that calculates with the result (`1 + len(x)`).
+* Two self calls in one constructor or one sum (a tree), a self call in a nested
+  constructor, and a sum of floats, whose order changes the result.
   They are the question of "A recursion never ends the program: a loop, a proved
   depth, or a stack that goes on in memory" (#4786).

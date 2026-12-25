@@ -2856,7 +2856,7 @@ fn checked(rows: Vec[i64]) -> i64 {
 
 ### 5.7. A Call to Itself That Takes No Stack
 
-A function or method that calls itself runs as a loop in two forms. The depth of
+A function or method that calls itself runs as a loop in three forms. The depth of
 such a recursion is not limited by the stack, in any build.
 
 **The call is the last thing done.** Its value is the function's value,
@@ -2886,6 +2886,28 @@ fn up(c: Cell?) -> Cell? {
 
 Where a later step fails, the error leaves the function and the part already
 built is freed.
+
+**The call's result is added to, or multiplied.** The function returns a whole
+number, and each path that calls it returns `e + f(…)` or `f(…) + e`, with the
+same operator, `+` or `*`, on every path. What is written after the call is made
+of names, fields, literals and comparisons.
+
+```nika
+fn length(of: ref Cell) -> i64 {
+    let next = of.next ?? return 1
+    return 1 + length(next)
+}
+```
+
+The loop adds from the first call on, the calls would add from the last. Where
+the loop's order overflows, the function is computed again as calls, which take
+stack: it ends with the sum, or with the overflow (2.2) where that order
+overflows too. Where only the calls' order would overflow, the sum is right. So
+the loop is taken only where running a step twice cannot be seen. It is ordinary
+calls where the function has a `mut` parameter or owns one that is no number,
+where it writes, reads or waits for something outside, takes a lock, or calls
+what does, and where a type of the program does so in its own `Drop`,
+`Cleanup` or comparison and the function calls another or makes a value.
 
 The call is an ordinary call, and takes stack, where something is left to do
 after it:

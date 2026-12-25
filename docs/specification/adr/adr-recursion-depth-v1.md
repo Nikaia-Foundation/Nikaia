@@ -10,8 +10,8 @@ or a stack that goes on in memory", #4786)
   and lists how deep it can stand (`--stack`). It leaves open what is done
   about a depth and how large a frame is; this record decides both.
 * [ADR-tail-calls-v1](adr-tail-calls-v1.md) (Part I 5.7): a self call that is
-  the last thing done, or the one recursive field of a returned constructor, is
-  a loop. It is D1's first step.
+  the last thing done, the one recursive field of a returned constructor, or
+  whose result is added to or multiplied, is a loop. It is D1's first step.
 * [ADR-recursive-drop-v1](adr-recursive-drop-v1.md): how a recursive value is
   freed without a call per link.
 * [ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md) D4, D8, D11: facts
@@ -97,8 +97,9 @@ one.
 
 ### D1 — The first step that holds is taken, for each cycle of calls.
 
-1. **A loop**, where a self call is the last thing done, or the one recursive
-   field of a returned constructor (ADR-tail-calls-v1 D1, D2).
+1. **A loop**, where a self call is the last thing done, the one recursive
+   field of a returned constructor, or whose result is added to or multiplied
+   (ADR-tail-calls-v1 D1, D2, D5).
 2. **The way back in the old nodes**, where a tree is rebuilt whose old form is
    dead. It follows the reuse of a node's memory (#4760, #577).
 3. **Proved to fit** (D2 to D5): nothing at run time.
@@ -175,6 +176,10 @@ not memory, and the functions stay as they are: none gets a check.
   that can hold a further one, since its drop, copy and comparison are such
   cycles. The generated `main` asks for the stack where its own `reaches`
   says so. Every other program is generated as before.
+* **A loop that may start again as a recursion** (ADR-tail-calls-v1 D5) raises
+  the limit where it does, so its program is generated without it. A thread
+  cannot raise its own: `reaches` has the part `"stack-again"`, and a `main`
+  that reaches it and tasks sizes its threads.
 * **`main`:** the soft limit of the first thread's stack is raised to the
   machine's memory, or to the hard limit where that is less. The kernel holds
   the stack against the limit of the moment, so no thread is started. How far
@@ -224,7 +229,8 @@ and the system's stack needs none of it.
 
 * **The stack on macOS, on Windows and in WebAssembly** (D6): each asks for
   another way.
-* **A recursion that counts a number from outside down** (`1 + f(n - 1)`). No
+* **A recursion that counts a number from outside down** and is no loop
+  (`f(n - 1) + f(n - 2)`; `1 + f(n - 1)` is one, ADR-tail-calls-v1 D5). No
   value in memory stands behind its levels, so step 4 only moves its end to
   where the memory is used up: #4796.
 * **The limit of a grammar where the program names none**, and where another
