@@ -1,0 +1,73 @@
+Gate: red short-checks
+2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
+
+cargo test --test it
+.................................................................................iii... 783/2829
+..................................................................ii.. 853/2829
+function_values::a_function_named_as_a_value_is_typed --- FAILED
+....................................................................................... 941/2829
+....................................................................................... 1028/2829
+....................................................................................... 1115/2829
+....................................................................................... 1202/2829
+.....................................................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+.................................. 1289/2829
+............................test hash_crc32c::crc32c_at_every_cpu_level has been running for over 60 seconds
+........................................................... 1376/2829
+.................................iiiii................................................. 1463/2829
+....................................................................................... 1550/2829
+....................................................................................... 1637/2829
+.....................i................................................................. 1724/2829
+....................................................................................... 1811/2829
+....................................................................................... 1898/2829
+....................................................................................... 1985/2829
+....................................................................................... 2072/2829
+....................................................................................... 2159/2829
+....................................................................................... 2246/2829
+....................................................................................... 2333/2829
+....................................................................................... 2420/2829
+....................................................................................... 2507/2829
+....................................................................................... 2594/2829
+....................................................................................... 2681/2829
+....................................................................................... 2768/2829
+............................................................test target_has::has_answers_for_the_level_built_for has been running for over 60 seconds
+.
+failures:
+
+---- function_values::a_function_named_as_a_value_is_typed stdout ----
+
+thread 'function_values::a_function_named_as_a_value_is_typed' (7163) panicked at crates/nikaia/tests/it/function_values.rs:41:9:
+P::merge: [
+    CheckFinding {
+        severity: Error,
+        span: Span {
+            start: 343,
+            end: 351,
+        },
+        code: "NK1103",
+        message: "This value is `fn(mut P, keep P) sync`, but the `let` declares `bool`.",
+        notes: [],
+        help: Some(
+            "Make it a `bool`, or change the declaration to `fn(mut P, keep P) sync`.",
+        ),
+        labels: [],
+        edit: None,
+    },
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    function_values::a_function_named_as_a_value_is_typed
+
+test result: FAILED. 2816 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 436.88s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 9, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 63, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 975 (ledger 972)
+  emit_core_args.nika index 15 (ledger 11)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
