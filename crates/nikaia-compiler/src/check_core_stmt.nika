@@ -2130,7 +2130,8 @@ fn check_core_stmt_let[H: CheckHost](
 	let bytes_view = !mutable
 		&& names.len() == 1
 		&& shape.len() == 0
-		&& state.a_text_bytes_view(world, value)
+		&& (state.a_text_bytes_view(world, value)
+				|| (ty == null && state.a_text_bytes_choice(world, value)))
 	// **A name bound to a cut of a lent `Bytes`, only read, is a view of
 	// the run** (ADR-views-v5 D23, D35, #4144), as the cut passed directly
 	// is: nothing is handed over, so nothing is copied. Kept, it is a view
@@ -2184,6 +2185,7 @@ fn check_core_stmt_let[H: CheckHost](
 	// lent where it stands, and nothing is handed over.
 	let lent_choice = over_part == 0
 		&& !mutable
+		&& !bytes_view
 		&& ty == null
 		&& names.len() == 1
 		&& shape.len() == 0
@@ -2292,7 +2294,14 @@ fn check_core_stmt_let[H: CheckHost](
 		// name is asked.
 		let mut empty_name: i64 = -1
 		if ty == null {
-			empty_name = check_core_stmt_an_empty_name(names.len(), shape, value)
+			empty_name = check_core_stmt_an_empty_name(world, names.len(), shape, value, false)
+			// A map is asked where no list is (ADR-285 D43).
+			if empty_name < 0 {
+				empty_name = check_core_stmt_an_empty_name(world, names.len(), shape, value, true)
+				if empty_name >= 0 {
+					state.flow.empty_maps.insert(span.start as i64)
+				}
+			}
 			if empty_name >= 0 {
 				state.flow.empty_lists.insert(
 					span.start as i64,
@@ -2780,28 +2789,36 @@ fn check_core_stmt_let[H: CheckHost](
 	// **An empty list has no element type, and D2 says where one comes
 	// from** (ADR-135).
 	let mut pending: i64? = null
-	if ty == null {
+	// `Vec()` is that list too, and so is the one a hull is made over,
+	// `Shared([])` (#3774).
+	let empty_hull: String? = if ty == null {
+		check_core_stmt_an_empty_made(world, value)
+	} else {
+		null
+	}
+	if empty_hull != null {
+		state.flow.empty_lists.insert(
+			span.start as i64,
+			(name.clone(), Span { start: span.start, end: span.end }),
+		)
+		check_core_stmt_mark_made(state, world, span, value)
+		pending = span.start as i64
+	} else if ty == null {
 		match value {
-			Expr::ListLit { items, .. } => {
-				if items.len() == 0 {
-					state.flow.empty_lists.insert(
-						span.start as i64,
-						(name.clone(), Span { start: span.start, end: span.end }),
-					)
-					pending = span.start as i64
-				}
-			},
 			// **An empty list a tuple holds** is asked as one a name holds
 			// (#3005): `let p = ([], 1)` with only `p.0.len()` after it says
 			// nothing of what `p.0` holds. The first such part is asked.
 			Expr::Tuple(parts, _) => {
 				if names.len() == 1 && shape.len() == 0 {
-					let at: i64 = check_core_stmt_an_empty_part(parts)
+					let at: i64 = check_core_stmt_an_empty_part(world, parts)
 					if at >= 0 {
 						state.flow.empty_lists.insert(
 							span.start as i64,
 							(f"{name}.{at}", Span { start: span.start, end: span.end }),
 						)
+						if at < parts.len() {
+							check_core_stmt_mark_made(state, world, span, parts[at])
+						}
 						pending = span.start as i64
 					}
 				}
@@ -3657,18 +3674,79 @@ fn check_core_stmt_an_untyped_map(ty: ref Ty) -> bool sync {
 	}
 }
 
+/// Whether `value` makes an empty list whose element type it does not say
+/// (ADR-135 D2, #3774): `[]`, `Vec()` or `Vec(capacity: n)` is `""`, and one
+/// a hull is made over, `Shared([])`, is the hull's name; else `null`. A map
+/// made without its types, `collections::HashMap()`, is asked the same
+/// (ADR-285 D43).
+fn check_core_stmt_an_empty_made(world: ref CheckWorld, value: ref Expr) -> String? sync {
+	return match value {
+		Expr::ListLit { items, .. } => if items.len() == 0 { "" } else { null },
+		Expr::Call { func, args, config, .. } => {
+			let made: String = match func {
+				Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+				else => return if check_core_stmt_a_map_made(world, value) { "" } else { null },
+			}
+			if made == "Vec" && args.len() == 0
+				&& config.iter().all(fn(option) {
+					world.words.resolve(option.name) == "capacity"
+				}) {
+					return ""
+				}
+			if is_a_hull(made) && args.len() == 1 && config.len() == 0 {
+				let inner = check_core_stmt_an_empty_made(world, args[0]) ?? return null
+				if inner == "" {
+					return made
+				}
+			}
+			null
+		},
+		else => null,
+	}
+}
+
+/// Whether `value` is `collections::HashMap()` or another map of `std` made
+/// without a word on its types, or a hull made over one.
+fn check_core_stmt_a_map_made(world: ref CheckWorld, value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Call { func, args, .. } => match func {
+			Expr::Path(segments, _) => args.len() == 0
+				&& segments.len() == 2
+				&& world.words.resolve(segments[0]) == "collections"
+				&& a_map_type(world.words.resolve(segments[1])),
+			Expr::Variable(symbol, _) => args.len() == 1
+				&& is_a_hull(world.words.resolve(symbol))
+				&& check_core_stmt_a_map_made(world, args[0]),
+			else => false,
+		},
+		else => false,
+	}
+}
+
+/// Notes what the empty `value` of the `let` at `span` is, for the type
+/// `NK1153` says to write: whether it is a map, and the hull it stands in.
+fn check_core_stmt_mark_made(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	span: ref Span,
+	value: ref Expr,
+) sync {
+	if check_core_stmt_a_map_made(world, value) {
+		state.flow.empty_maps.insert(span.start as i64)
+	}
+	let hull = check_core_stmt_an_empty_made(world, value) ?? ""
+	if hull != "" {
+		state.flow.empty_hulls.insert(span.start as i64, hull)
+	}
+}
+
 /// The index of a tuple literal's first part that is an empty list, `-1`
 /// none (#3005).
-fn check_core_stmt_an_empty_part(parts: ref Vec[Expr]) -> i64 sync {
+fn check_core_stmt_an_empty_part(world: ref CheckWorld, parts: ref Vec[Expr]) -> i64 sync {
 	let mut i: i64 = 0
 	for part in parts {
-		match part {
-			Expr::ListLit { items, .. } => {
-				if items.len() == 0 {
-					return i
-				}
-			},
-			else => {},
+		if check_core_stmt_an_empty_made(world, part) != null {
+			return i
 		}
 		i += 1
 	}
@@ -3676,9 +3754,16 @@ fn check_core_stmt_an_empty_part(parts: ref Vec[Expr]) -> i64 sync {
 }
 
 /// The index of the first name of a tuple pattern whose part of a tuple
-/// literal is an empty list, `-1` none (#3295). `shape` is the pattern as
+/// literal is an empty list, or a map where `maps`, `-1` none (#3295).
+/// `shape` is the pattern as
 /// `Stmt::Let` holds it, empty for one level of `count` names.
-fn check_core_stmt_an_empty_name(count: i64, shape: ref Vec[i64], value: ref Expr) -> i64 sync {
+fn check_core_stmt_an_empty_name(
+	world: ref CheckWorld,
+	count: i64,
+	shape: ref Vec[i64],
+	value: ref Expr,
+	maps: bool,
+) -> i64 sync {
 	let mut widths: Vec[i64] = []
 	if shape.len() == 0 {
 		widths.push(count)
@@ -3691,7 +3776,7 @@ fn check_core_stmt_an_empty_name(count: i64, shape: ref Vec[i64], value: ref Exp
 	if widths[0] <= 0 {
 		return -1
 	}
-	let (_, _, found) = check_core_stmt_empty_in(widths, 0, 0, value, true)
+	let (_, _, found) = check_core_stmt_empty_in(world, widths, 0, 0, value, true, maps)
 	return found
 }
 
@@ -3699,21 +3784,22 @@ fn check_core_stmt_an_empty_name(count: i64, shape: ref Vec[i64], value: ref Exp
 /// name, else a tuple of that width) over `value`, which is its part where
 /// `known`: the next pattern, the next name and the name found or `-1`.
 fn check_core_stmt_empty_in(
+	world: ref CheckWorld,
 	shape: ref Vec[i64],
 	at: i64,
 	name: i64,
 	value: ref Expr,
 	known: bool,
+	maps: bool,
 ) -> (i64, i64, i64) sync {
 	if at >= shape.len() {
 		return (at, name, -1)
 	}
 	let width = shape[at]
 	if width <= 0 {
-		let empty = known && match value {
-			Expr::ListLit { items, .. } => items.len() == 0,
-			else => false,
-		}
+		let empty = known
+			&& check_core_stmt_an_empty_made(world, value) != null
+			&& check_core_stmt_a_map_made(world, value) == maps
 		return (at + 1, name + 1, if empty { name } else { -1 })
 	}
 	let mut next = at + 1
@@ -3723,11 +3809,13 @@ fn check_core_stmt_empty_in(
 			Expr::Tuple(parts, _) => if parts.len() as i64 == width {
 				for part in parts {
 					let (after, names_after, found) = check_core_stmt_empty_in(
+						world,
 						shape,
 						next,
 						named,
 						part,
 						true,
+						maps,
 					)
 					if found >= 0 {
 						return (after, names_after, found)
@@ -3741,7 +3829,15 @@ fn check_core_stmt_empty_in(
 		}
 	}
 	for _ in 0..<width {
-		let (after, names_after, _) = check_core_stmt_empty_in(shape, next, named, value, false)
+		let (after, names_after, _) = check_core_stmt_empty_in(
+			world,
+			shape,
+			next,
+			named,
+			value,
+			false,
+			maps,
+		)
 		next = after
 		named = names_after
 	}
@@ -4884,7 +4980,11 @@ fn check_core_stmt_an_empty_element_typed(
 		return
 	}
 	let element: String = check_core_stmt_spelled_below(unviewed_type(want)) ?? return
-	state.facts.number_lets.insert(marked.0, f"Vec<{element}>")
+	let listed = match state.flow.empty_hulls.get(marked.0) {
+		null => f"Vec<{element}>",
+		hull => f"{hull}<Vec<{element}>>",
+	}
+	state.facts.number_lets.insert(marked.0, listed)
 	// A walk that lends hands `&T` below: the element is read out of it where
 	// the body opens, as one of a typed list's is (ADR-182 D1).
 	if marked.1 >= 0 {
@@ -7377,7 +7477,8 @@ fn check_core_view_list_rebound(
 		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 		names_in_statement(block.stmts[later].node, world.words, read)
 		landed_lists_named(state, read)
-		if read.contains(name) {
+		if read.contains(name)
+			&& !check_core_list_only_lent(state, world, block.stmts[later].node, name) {
 			for one in read {
 				together.insert(one.clone())
 			}
@@ -7448,6 +7549,30 @@ fn check_core_a_part_is_out(state: ref CheckState, name: String, at: i64) -> boo
 					&& (give.path == one.path || one.path.starts_with(f"{give.path}."))
 			})
 	})
+}
+
+/// **Whether a statement only lends the list `name`** (#3786): every place
+/// that names it is an argument handed over as a `&`, `into(out, name)`.
+/// Nothing goes into the list there; what the call fills may view it, so the
+/// list must outlive that and is not bound after it.
+fn check_core_list_only_lent(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	stmt: ref Stmt,
+	name: String,
+) -> bool sync {
+	let mut named = 0
+	let mut lent = 0
+	for expr in visited_in_stmt(stmt) {
+		if check_core_is_the_name(world, expr, name) {
+			named += 1
+			let key = node_key(expr)
+			if state.facts.lent_args.contains(key) && !state.facts.mut_args.contains(key) {
+				lent += 1
+			}
+		}
+	}
+	return named > 0 && named == lent
 }
 
 /// **Whether the binding `holder`, bound by the `let` at `from`, keeps a

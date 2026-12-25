@@ -8,6 +8,22 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1820] — 2026-12-25
+
+**A struct or a variant built from a lent struct's text is a view of it, a list's or a map's read kept as a `T?` is copied out or refused by name, and helpers inlined at opt-level 0 (#3771, #3772, #3773, #3774, #3776, #3784, #3785, #3786, #4563, #4564, #4586)**
+- Faster `??` at opt-level 0: `index::or` and its `Or` impls are inlined matches (-10 instructions a read, -31 for a view). (#3771)
+- Faster number reads out of a view at opt-level 0: `num::value` is inlined (-10 instructions a read). (#3772)
+- Faster text-keyed map lookups at opt-level 0: a text key is read through an inlined trait, not std's `AsRef` calls (-4 instructions for a `&String` key, -3 for a `&str`, -5 to -10 for a mixed text). (#3773)
+- An empty list made with `Vec()`, or held by a `Shared`, `SharedMut` or `Locked`, whose element type nothing says, and a map without types that nothing writes into inside one of these or a tuple, are refused with NK1153 instead of an internal compiler error. (#3774)
+- A map or a set keyed by `Bytes` is looked up with a text's `.bytes` (`m[s.bytes]`, `m.contains_key(s.bytes)`), and a `Vec[Bytes]` searched for them; both were an internal compiler error (NK1343). (#3776)
+- A variant or a struct built from a lent struct's text and handed back is a view of that text, also through a `let` or as the arm of an `if` or a `match`, where the program was refused with NK2105; `let kind = m[k]` over a map of numbers, then `kind ?? continue`, compiles. (#3784)
+- A test pins that a named variant's field built from a parameter is a view of it. (#3785)
+- A struct or a variant built in the lambda of `map`, `filter_map` or `for_each` over a lent list's `iter()` holds a view of the element, as the `for` form does, where the program was refused with NK1106 or NK2106. (#3786)
+- A list's `first()` or `last()` kept as a `T?` of its own is copied out where `T` copies and refused with NK1102 naming the `?.clone()` to write otherwise, as its `get` is, and over a `Vec[T?]` both are one `T?`. (#4563)
+- Fixed: a method of the compiler package called from `crates/nikaia` lends its parameter as the compiler lowered it. (#4564)
+- A map's or a list's read kept as a `T?` of its own in a field, in a `with`, or behind `?? null` or `??` with another `T?` is copied out or refused with NK1102 likewise, instead of an internal compiler error (NK1343). (#4586)
+- Fixed: NK1308 is no longer drawn for a list of checked program arguments that is bound to another name or extended by another such list (ADR-raw-sinks-1 D18).
+
 ## [0.0.1819] — 2026-12-25
 
 **The solver builds a congruence of two reads only where it splits on it**
