@@ -110,6 +110,7 @@ pub(crate) fn check_core_leaves_an_owned_element_handed_back<H: CheckHost>(state
     if state.a_mut_parameter(world, root) { return; }
     let ty = check_core_expr(state, world, host, value, span).unseen();
     if !state.facts.list_indices.contains(&(id_of(base) as i64)) { return; }
+    if state.facts.bytes_cuts.contains(&node_key(value)) { return; }
     let held: Ty = match ty {
         Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
         _ => ty.clone(),
