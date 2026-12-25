@@ -123,7 +123,8 @@ pub struct ProverState {
 	/// value from outside pushed into one starts with a part that is not
 	/// outside or is proved `process::is_operand`, 2 where one that is not
 	/// was pushed (a literal `"--"` before it proves nothing, D18 item 6). A
-	/// list bound otherwise is not here, and is judged as a whole.
+	/// `let` to a list that is here takes its entry over; a list bound
+	/// otherwise is not here, and is judged as a whole.
 	pub option_lists: collections::BTreeMap[String, i64],
 	/// **The values put into a followed list that start with a parameter
 	/// of the function walked** (ADR-raw-sinks-1 D18 item 3, #3131), by the
