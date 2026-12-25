@@ -294,6 +294,11 @@ pub(crate) fn way_out_of_a_mismatch(found: &Ty, want: &Ty) -> String {
     if found_text == "ref String" && want_text == "String" { return String::from("Write `.clone()` to turn this view into text of its own."); }
     if found_text == "String" && want_text == "ref String" { return String::from("Write `String` without `ref` in the declaration: text of its own is lent wherever a view suffices."); }
     if found.is_a_view() && !want.is_a_view() && found.owned().text() == want_text { return String::from("Write `.clone()` to turn this view into a value of its own."); }
+    let wanted_inside = match want {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.text() },
+        _ => String::from(""),
+    };
+    if found.is_a_view() && found.owned().text() == wanted_inside { return String::from("Write `.clone()` to turn this view into a value of its own."); }
     if want_text == "time::Duration" && a_number_name(&found_text) { return String::from("Make the number a span: `20.seconds()` or `20.millis()`."); }
     if a_number_name(&found_text) && a_number_name(&want_text) { return format!("Convert it with `as {}`. A number goes into another type on its own only where every value it can hold fits.", want_text); }
     let thrown = handle_said_set(found);

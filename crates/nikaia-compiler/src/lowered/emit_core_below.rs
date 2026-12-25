@@ -545,7 +545,7 @@ impl EmitState {
     }
     pub(crate) fn stays_the_callers(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, function: &str, place: &Expr) -> bool {
         match place {
-            Expr::Variable(name, _) => { let name = *name; self.changes_in_place(function, &emit_text(world, name)) },
+            Expr::Variable(_, _) => self.changes_in_place(world, function, place),
             Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.stays_the_callers(world, function, base) },
             _ => false,
         }

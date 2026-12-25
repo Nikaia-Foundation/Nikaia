@@ -591,9 +591,9 @@ impl CheckState {
         let bound = format!("{}", world.words.resolve(function));
         if self.member_batch.is_none() { self.member_batch = Some(self.grammar_member_batch(world, host, &pattern.span)); }
         let mut batched: Option<Vec<Option<String>>> = None;
-        match &self.member_batch {
+        match self.member_batch {
             None => { },
-            Some(batch) => {
+            Some(ref batch) => {
                 batched = match batch.get(nikaia_std::index::as_text(&(format!("{}::{}", owner, bound)))) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
