@@ -2723,7 +2723,7 @@ fn vc_viewed_by(
 	vc_lent_parts(value, ask, parts)
 	for part in parts {
 		let base = root_of(ask.names, part) ?? continue
-		let (roots, _) = vc_through(base, vc_path_of(part, ask), views)
+		let (roots, _) = vc_through(base, vc_path_of(part, ask.names), views)
 		out.extend(roots)
 	}
 	let root = root_of(ask.names, value) ?? return out

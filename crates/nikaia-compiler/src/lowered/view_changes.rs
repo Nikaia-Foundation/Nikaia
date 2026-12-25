@@ -138,6 +138,7 @@ pub(crate) fn vc_coalesced(facts: &CheckFacts) -> collections::BTreeSet<i64> {
     ids.extend(facts.lent_list_reads.iter().cloned());
     ids.extend(facts.lent_map_fallbacks.iter().cloned());
     ids.extend(facts.slot_fallbacks.keys().copied());
+    ids.extend(facts.jump_lefts.keys().copied());
     ids.extend(facts.view_fallbacks.iter().cloned());
     ids.extend(facts.map_read_views.iter().cloned());
     ids
@@ -1349,22 +1350,42 @@ pub(crate) fn vc_kept_in_places(at: &Span, func: &Expr, args: &[Expr], views: &[
         let pieces: Vec<&str> = entry.split(':').collect::<Vec<_>>();
         if pieces.len() < 2 { continue; }
         let place = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&pieces, (0) as usize) }).to_string()); ::core::mem::drop(pieces);
-        let source = match nikaia_std::bytes::text_of_a_cut(&*entry, nikaia_std::index::get(&entry.as_bytes(), nikaia_std::index::part_from(unsafe { nikaia_std::proven::add::<i64>(place.as_bytes().len() as i64, 1) }..))) {
+        let written = match nikaia_std::bytes::text_of_a_cut(&*entry, nikaia_std::index::get(&entry.as_bytes(), nikaia_std::index::part_from(unsafe { nikaia_std::proven::add::<i64>(place.as_bytes().len() as i64, 1) }..))) {
             Ok(value) => value,
             Err(_error) => { continue; },
         };
+        let (source, through) = store_source(written);
         let held_at = vc_param_index(signature, &place);
-        let source_at = vc_param_index(signature, source);
+        let source_at = vc_param_index(signature, &source);
         if held_at < 0 || source_at < 0 || held_at == source_at || held_at >= args.len() as i64 || source_at >= args.len() as i64 { continue; }
         let holder = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (held_at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let root = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (source_at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut roots: collections::BTreeSet<String> = collections::BTreeSet::new();
-        if vc_stores_its_elements(signature, held_at, source_at) { for view in views.iter() { if view.name == root { for inner in view.roots.iter() { roots.insert(nikaia_std::block::Text::from(inner.to_string())); } } } } else { roots.insert(nikaia_std::block::Text::from(root.to_string())); }
+        if through {
+            roots = vc_viewed_by(unsafe { nikaia_std::proven::read(&args, (source_at) as usize) }, views, ask);
+            roots.remove(nikaia_std::index::as_text(&holder));
+        }
+        let root = if through { nikaia_std::block::Text::from(match roots.first() { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string()) } else { nikaia_std::block::Text::from(match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (source_at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string()) };
+        if !through && vc_stores_its_elements(signature, held_at, source_at) { for view in views.iter() { if view.name == root { for inner in view.roots.iter() { roots.insert(nikaia_std::block::Text::from(inner.to_string())); } } } } else if !through { roots.insert(nikaia_std::block::Text::from(root.to_string())); }
         if roots.is_empty() { continue; }
         let mut way_out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
-        for each in roots.iter() { way_out.insert(nikaia_std::block::Text::from(each.to_string()), format!("`{}` keeps views of what it was given as `{}` in `{}`.", callee, source, place)); }
+        for each in roots.iter() { way_out.insert(nikaia_std::block::Text::from(each.to_string()), if through { format!("`{}` keeps what the views in `{}` point into in `{}`.", callee, source, place) } else { format!("`{}` keeps views of what it was given as `{}` in `{}`.", callee, source, place) }); }
         out.push(VcView { name: nikaia_std::block::Text::from(holder.to_string()), roots, parts: collections::BTreeSet::new(), made: at.clone(), from: format!("`{}` keeps a view of `{}` in `{}` here", callee, root, holder), way_out, used: None, call: None, callee: None, shown: vec![], help: Some(format!("Use `{}` before this change, or hand `{}` a copy: `{}.clone()`.", holder, callee, root)), looped: false, exclusive: false, lent_only: false, unsure: false, pointer: false, into_a_part: false, writes: false, reference: false });
     }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn vc_viewed_by(value: &Expr, views: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut parts: Vec<Expr> = vec![];
+    vc_lent_parts(value, ask, &mut parts);
+    for part in parts.iter() {
+        let base = match root_of(ask.names, part) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let (roots, _) = vc_through(&base, vc_path_of(part, ask.names), views);
+        out.extend(roots);
+    }
+    let root = match root_of(ask.names, value) { Some(__nikaia_value) => __nikaia_value, None => return out };
+    for view in views.iter() { if view.name == root { out.extend(view.roots.iter().cloned()); } }
     out
 }
 
@@ -1539,6 +1560,15 @@ pub(crate) fn vc_stored_in(stmt: &Stmt, at: &Span, top: bool, loops: &collection
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn vc_lent_part(given: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut Vec<Expr>) {
+    if ask.lent_fields.contains(&node_key(given)) { out.push(given.clone()); } else {
+        vc_lent_ways(given, ask, out);
+        vc_lent_parts(given, ask, out);
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn vc_lent_parts(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut Vec<Expr>) {
     match value {
         Expr::StructLit { fields, .. } => {
@@ -1550,13 +1580,37 @@ pub(crate) fn vc_lent_parts(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_
                     },
                     Some(v) => v,
                 };
-                if ask.lent_fields.contains(&node_key(given)) { out.push(given.clone()); } else { vc_lent_parts(given, ask, out); }
+                vc_lent_part(given, ask, out);
             }
         },
+        Expr::With { fields, .. } => { for field in fields.iter() { vc_lent_part(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }, ask, out); } },
+        Expr::Call { args, .. } => { for arg in args.iter() { if ask.lent_fields.contains(&node_key(arg)) { out.push(arg.clone()); } } },
         Expr::Tuple(items, _) => { for item in items.iter() { vc_lent_parts(item, ask, out); } },
         Expr::ListLit { items, .. } => { for item in items.iter() { vc_lent_parts(item, ask, out); } },
         _ => { },
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn vc_lent_ways(given: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut Vec<Expr>) {
+    match given {
+        Expr::If { then_branch, else_branch, .. } => {
+            vc_lent_tail(then_branch, ask, out);
+            let otherwise = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return };
+            vc_lent_tail(otherwise, ask, out);
+        },
+        Expr::Match { arms, .. } => { for arm in arms.iter() { vc_lent_ways(&arm.body, ask, out); } },
+        Expr::Block(block, _) => { vc_lent_tail(block, ask, out); },
+        _ => { if ask.lent_fields.contains(&node_key(given)) { out.push(given.clone()); } },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn vc_lent_tail(block: &Block, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut Vec<Expr>) {
+    let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return };
+    vc_lent_ways(tail, ask, out);
 }
 
 #[inline(always)]
@@ -1868,9 +1922,10 @@ pub(crate) fn vc_moved_parts(name: &str, value: &Expr, ask: &VcAsk<'_, '_, '_, '
             for field in fields.iter() {
                 let label = nikaia_std::block::Text::from(ask.names.resolve(field.name).to_string());
                 match &field.value {
-                    None => { out.push((nikaia_std::block::Text::from(label.to_string()), format!("{}.{}", name, label), -1)); },
+                    None => { if !ask.lent_fields.contains(&field_key(value, fields, field)) { out.push((nikaia_std::block::Text::from(label.to_string()), format!("{}.{}", name, label), -1)); } },
                     Some(given) => {
                         let item = given;
+                        if ask.lent_fields.contains(&node_key(item)) { continue; }
                         out.push((match vc_variable(item, ask) { Some(__nikaia_value) => __nikaia_value, None => continue }, format!("{}.{}", name, label), node_key(item)));
                     },
                 }
