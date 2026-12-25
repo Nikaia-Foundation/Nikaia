@@ -391,11 +391,21 @@ pub(crate) fn named_walk_typed_chain(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn named_walk_typed_part(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, names: &collections::BTreeSet<String>) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => { let name = *name; names.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); named_walk_typed_part(world, expr, names) },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); op.is_comparison() || *op == BinaryOp::And || *op == BinaryOp::Or || named_walk_typed_part(world, lhs, names) || *op != BinaryOp::Shl && *op != BinaryOp::Shr && named_walk_typed_part(world, rhs, names) },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

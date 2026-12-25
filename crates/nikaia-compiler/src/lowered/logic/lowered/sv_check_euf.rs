@@ -310,7 +310,7 @@ pub(crate) fn sv_euf_index(apps: &[SvApp], columns: u32) -> SvEufIndex {
         let mut placed = false;
         while !placed && *(&index.keys[nikaia_std::index::at(s)]) != -1 {
             if index.same(unsafe { nikaia_std::proven::read(&apps, (i) as usize) }, (&apps[nikaia_std::index::at(*(&index.keys[nikaia_std::index::at(s)]))]), true) { placed = true; }
-            s = (s + 1) % n;
+            s = (unsafe { nikaia_std::proven::add::<i64>(s, 1) }) % n;
         }
         if !placed { { let __nikaia_stored = i; (index.keys)[nikaia_std::index::at(s)] = __nikaia_stored; } }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
@@ -421,7 +421,7 @@ pub(crate) fn sv_euf_test_query(goal: u32, apps: bool) -> SvQuery {
 }
 
 pub(crate) fn sv_euf_test_log(query: &SvQuery, goal: u32) -> SvLog {
-    let mut log = nikaia_std::index::or(sv_log(query), || SvLog { steps: sv_steps(), entries: 0u32, atoms: 0u32, columns: 0u32, limit: 0, walk: sv_assumes() });
+    let mut log = nikaia_std::index::or(sv_log(query), || SvLog { steps: sv_steps(), entries: 0u32, atoms: 0u32, columns: 0u32, limit: 0, walk: sv_assumes(), stream: None });
     let a = log.input(0u32);
     let b = log.input(1u32);
     let e = log.euf_clause(vec![sv_lit(0u32, true), sv_lit(goal, false)]);

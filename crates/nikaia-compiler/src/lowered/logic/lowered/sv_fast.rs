@@ -341,8 +341,8 @@ pub(crate) fn sv_fast_test_smt(status: &str, names: &[String], body: &str) -> St
 }
 
 pub(crate) fn sv_fast_test_wide() -> String {
-    #[allow(unused_mut)] let mut names: Vec<String> = vec![];
-    let mut body: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+    let mut names: Vec<String> = vec![];
+    let mut body: String = String::from("");
     for i in 1..12 { names.push(format!("x{}", i)); }
     for i in 1..11 { body = nikaia_std::block::Text::from(nikaia_std::concat::plus(body, format!("(assert (< x{} x{}))\n", i, i + 1))); }
     sv_fast_test_smt("unsat", &names, &(nikaia_std::block::Text::from(nikaia_std::concat::plus(body, "(assert (< x11 (+ x1 10)))\n"))))

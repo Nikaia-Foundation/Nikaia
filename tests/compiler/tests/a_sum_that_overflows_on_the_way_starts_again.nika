@@ -1,0 +1,70 @@
+// ADR-tail-calls-v1 D5 (#5195): the loop of a sum adds from the front, the
+// recursion from the back. Where the front overflows the recursion runs, from
+// the first arguments: a sum that fits is handed back, one that does not ends
+// the program with the same words at the same place. Where only the back
+// overflowed the program ended before and now has its sum. In a build-time run
+// it is the same.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	let sum = "fn sum(xs: ref Vec[i64], at: i64) -> i64 {\n\tif at == xs.len() { return 0 }\n\treturn xs[at] + sum(xs, at + 1)\n}\n"
+	let after = sum.replace("xs[at] + sum(xs, at + 1)", "sum(xs, at + 1) + xs[at]")
+	let times = sum.replace("return 0", "return 1").replace("] + ", "] * ")
+	let small = sum.replace("Vec[i64]", "Vec[i32]").replace("-> i64", "-> i32")
+	let checked = "fn sum(xs: ref Vec[i64], at: i64) -> i64 {\n\tif xs[at] == 0 { return 0 }\n\treturn xs[at] + sum(xs, at + 1)\n}\n"
+	// Every path adds `value`, so a turn adds it before it asks which it is.
+	let alike = "fn all(xs: ref Vec[i64], at: i64, value: i64) -> i64 {\n\tif at == xs.len() { return value }\n\treturn value + all(xs, at + 1, xs[at])\n}\n\nfn sum(xs: ref Vec[i64], at: i64) -> i64 { return all(xs, at + 1, xs[at]) }\n"
+	let max = "9223372036854775807"
+	for (name, items, list, of) in [
+		("both orders", sum.clone(), f"1, 1, {max}", "i64"),
+		("both, the call first", after.clone(), f"1, 1, {max}", "i64"),
+		("from the front only", sum.clone(), f"{max}, 1, -1", "i64"),
+		("from the front only, the call first", after, f"{max}, 1, -1", "i64"),
+		("from the back only", sum.clone(), f"-1, 1, {max}", "i64"),
+		("a product, both", times.clone(), f"2, 2, {max}", "i64"),
+		("a product, the front only", times.clone(), f"{max}, 2, 0", "i64"),
+		("a product, the back only", times, f"0, 2, {max}", "i64"),
+		("a narrower type, both", small.clone(), "2147483647, 1", "i32"),
+		("a narrower type, the front only", small, "2147483647, 1, -1", "i32"),
+		("the same on every path, both", alike.clone(), f"1, 1, {max}", "i64"),
+		("the same on every path, the front only", alike.clone(), f"{max}, 1, -1", "i64"),
+		("the same on every path, the back only", alike.clone(), f"-1, 1, {max}", "i64"),
+		("the end of the list, no overflow", checked.clone(), "1, 2", "i64"),
+		("the end of the list after one", checked.clone(), f"{max}, 1, 2", "i64"),
+	] {
+		let source = f"{items}\nfn main() throws {{\n\tlet xs: Vec[{of}] = [{list}]\n\tprintln(sum(xs, 0))\n}}\n"
+		fs::write("p.nika", tmp, source)
+		let ran = process::command(toolchain(), ["run", f"{dir}/p.nika"]).run()
+		let said = ran.stderr.lines().find(fn(line) { line.contains("the program stopped") }) ?? ""
+		let warned = if ran.stderr.contains("warning") { ", with a warning" } else { "" }
+		println(f"{name}: {ran.stdout.trim()}{said.replace(dir, "")}{warned}")
+	}
+	for (name, list) in [
+		("while building, both", f"1, 1, {max}"),
+		("while building, the front only", f"{max}, 1, -1"),
+		("while building, the back only", f"-1, 1, {max}"),
+	] {
+		let source = f"{sum}\ncomptime SUM: i64 = sum([{list}], 0)\n\nfn main() throws {{\n\tprintln(SUM)\n}}\n"
+		fs::write("p.nika", tmp, source)
+		let ran = process::command(toolchain(), ["run", f"{dir}/p.nika"]).run()
+		println(f"{name}: {ran.stdout.trim()}{ran.stderr.contains("attempt to add with overflow")}")
+	}
+	// It ends, as the calls did: every turn is a step.
+	fs::write(
+		"p.nika",
+		tmp,
+		"fn on(n: i64) -> i64 {\n\tif n < 0 { return 0 }\n\treturn 0 + on(n)\n}\n\ncomptime(steps: 1M) NEVER: i64 = on(1)\n\nfn main() throws {\n\tprintln(NEVER)\n}\n",
+	)
+	let ran = process::command(toolchain(), ["run", f"{dir}/p.nika"]).run()
+	println(f"while building, no end: refused {ran.code != 0}, by its steps {ran.stderr.contains("steps")}")
+}

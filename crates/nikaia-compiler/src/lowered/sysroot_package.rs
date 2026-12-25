@@ -371,18 +371,18 @@ pub(crate) fn sysroot_package_digest(index: &str, files: &[(String, String)]) ->
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let none: Vec<(String, String)> = vec![];
-    let theirs: Vec<(String, Vec<(String, String)>)> = vec![]; #[allow(clippy::redundant_locals)] let none = none;
-    let elsewhere: Vec<(String, String)> = vec![]; #[allow(clippy::redundant_locals)] let none = none; #[allow(clippy::redundant_locals)] let theirs = theirs;
+    let theirs: Vec<(String, Vec<(String, String)>)> = vec![];
+    let elsewhere: Vec<(String, String)> = vec![];
     if !(sysroot_package_with_dependencies(&none, &theirs, &elsewhere).is_none()) { nikaia_std::abort::assertion_failed("assert(sysroot_package_with_dependencies(none, theirs, elsewhere) == null)", None, &[("sysroot_package_with_dependencies(none, theirs, elsewhere)", (&&nikaia_std::abort::Operand(&(sysroot_package_with_dependencies(&none, &theirs, &elsewhere)))).shown()), ]) };
-    let one: Vec<(String, String)> = vec![(String::from("lowered.rs"), String::from(""))]; #[allow(clippy::redundant_locals)] let theirs = theirs; #[allow(clippy::redundant_locals)] let elsewhere = elsewhere;
+    let one: Vec<(String, String)> = vec![(String::from("lowered.rs"), String::from(""))];
     if !(sysroot_package_with_dependencies(&one, &theirs, &elsewhere).is_some()) { nikaia_std::abort::assertion_failed("assert(sysroot_package_with_dependencies(one, theirs, elsewhere) != null)", None, &[("sysroot_package_with_dependencies(one, theirs, elsewhere)", (&&nikaia_std::abort::Operand(&(sysroot_package_with_dependencies(&one, &theirs, &elsewhere)))).shown()), ]) };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let one: Vec<(String, String)> = vec![(String::from("lowered.rs"), String::from(""))];
-    let theirs: Vec<(String, Vec<(String, String)>)> = vec![]; #[allow(clippy::redundant_locals)] let one = one;
-    let elsewhere: Vec<(String, String)> = vec![(String::from("compiler"), String::from("nikaia_compiler"))]; #[allow(clippy::redundant_locals)] let one = one; #[allow(clippy::redundant_locals)] let theirs = theirs;
+    let theirs: Vec<(String, Vec<(String, String)>)> = vec![];
+    let elsewhere: Vec<(String, String)> = vec![(String::from("compiler"), String::from("nikaia_compiler"))];
     let all = match sysroot_package_with_dependencies(&one, &theirs, &elsewhere) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
     if !(all.len() == 1) { nikaia_std::abort::assertion_failed("assert(all.len() == 1)", None, &[("all.len()", (&&nikaia_std::abort::Operand(&(all.len() as i64))).shown()), ]) };
     if !((&all[0]).1.contains("pub use nikaia_compiler as compiler;")) { nikaia_std::abort::assertion_failed("assert(all[0].1.contains(\"pub use nikaia_compiler as compiler;\"))", None, &[]) };

@@ -57,10 +57,20 @@ pub(crate) fn views_of_parts(parts: &[Ty]) -> Ty {
 }
 
 pub(crate) fn a_view_or_views(t: &Ty) -> bool {
+    let mut t = t;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match t {
         Ty::Tuple(parts) => !parts.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |p| { p.is_a_view() }) { __nikaia_found = false; break; } } __nikaia_found } } }),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); a_view_or_views(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         _ => t.is_a_view(),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            t = __nikaia_next;
+        }
     }
 }
 
@@ -145,11 +155,21 @@ pub(crate) fn a_copy_by_value(ty: &Ty) -> bool {
 }
 
 pub fn moves_away(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, args, view } => { let view = *view; if name == ARRAY { any_moves_away(args) } else { !view && !a_number_name(name) && name != "bool" && name != "char" && name != "scalar" && name != "Shared" && name != "SharedMut" } },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); moves_away(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Ty::Tuple(parts) => any_moves_away(parts),
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -173,11 +193,21 @@ pub(crate) fn all_copy(types: &[Ty]) -> bool {
 }
 
 pub(crate) fn holds_an_array(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, args, .. } => name == ARRAY || any_holds_an_array(args),
         Ty::Tuple(parts) => any_holds_an_array(parts),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); holds_an_array(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -400,12 +430,22 @@ pub(crate) fn tuple_parts(ty: &Ty) -> Vec<Ty> {
 }
 
 pub(crate) fn wholly_known(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Unknown | Ty::OpenInteger => false,
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); wholly_known(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { wholly_known(part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { wholly_known(arg) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         _ => true,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -428,13 +468,23 @@ pub(crate) fn is_a_literal_other_than(expr: &Expr, kind: &str) -> bool {
 }
 
 pub(crate) fn a_copied_part(ty: &Ty, copies: &collections::BTreeSet<String>) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, view: true, .. } => name != "String" && name != "str",
         Ty::Pointed { mutable, .. } => { let mutable = *mutable; !mutable },
         Ty::Named { name, args, view } => { let view = *view; if name == "Array" { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { a_count(arg) || a_copied_part(arg, copies) }) { __nikaia_found = false; break; } } __nikaia_found } } }) } else { !view && args.is_empty() && (a_copied_scalar(name) || copies.contains(nikaia_std::index::as_text(&name))) } },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); a_copied_part(inner, copies) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { a_copied_part(part, copies) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -449,16 +499,26 @@ pub(crate) fn tail_value_of(block: &Block) -> Option<&Expr> {
 }
 
 pub(crate) fn check_peeled(value: &Expr) -> &Expr {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Block(block, _) => {
             let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return value };
-            check_peeled(tail)
+            break '__nikaia_again tail
         },
         Expr::AsyncGroup(block, _, _, _, _) => {
             let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return value };
-            check_peeled(tail)
+            break '__nikaia_again tail
         },
         _ => value,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 

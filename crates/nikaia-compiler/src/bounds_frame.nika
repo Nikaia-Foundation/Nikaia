@@ -87,6 +87,7 @@ fn bounds_around(
 		rules_unread: collections::BTreeSet(),
 		rules_open: collections::BTreeSet(),
 		rule_types: collections::BTreeMap(),
+		rule_fields: collections::BTreeMap(),
 		held: collections::BTreeMap(),
 		held_reads: collections::BTreeMap(),
 		checked: collections::BTreeMap(),
@@ -186,13 +187,14 @@ fn bounds_around(
 	let rules = rules_candidates(program, beside, context, opened, words)
 	context.around.rules = rules.0
 	context.around.rules_unread = rules.1
+	context.around.rule_fields = rules_plain_fields(rules.2)
 	context.around.rule_types = rules.2
 	context.around.rules_open = rules.3
 	// **The private functions their callers may bound** (ADR-prover-found-facts-v1 D11),
 	// those of the files beside it asked at its calls, and its own taken
 	// with what their calls there proved (#1402).
 	let met = derived_met(program, beside, words)
-	context.around.derived = derived_of(program, met, foreign, taken, words)
+	context.around.derived = derived_of(program, met, foreign, taken, ledgers, words)
 	// **The list fields whose every write the walks see** (ADR-prover-found-facts-v1 D2):
 	// their bounds are found by `bounds_fields`, before the bodies' walks.
 	let seen = fields_seen(program, beside, context.around, words)
@@ -238,6 +240,9 @@ fn frame_context(
 		whole_parts: collections::BTreeMap(),
 		whole_arms: collections::BTreeMap(),
 		null_calls: collections::BTreeSet(),
+		failure_leaves: collections::BTreeSet(),
+		failing_loops: collections::BTreeSet(),
+		failing_lets: collections::BTreeSet(),
 		array_lengths: collections::BTreeMap(),
 		through_loops: false,
 		kani: false,

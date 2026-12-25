@@ -322,6 +322,7 @@ impl nikaia_std::block::DeepSize for CheckWalkedProved {
 pub trait CheckWalkedPasses {
     fn dsl_findings(&self) -> Vec<CheckFinding>;
     fn nonnegative(&self, facts: &CheckFacts, nodes: &collections::BTreeSet<i64>) -> collections::BTreeSet<i64>;
+    fn indices(&self, facts: &CheckFacts) -> collections::BTreeSet<i64>;
     fn proved(&self, facts: &CheckFacts) -> CheckWalkedProved;
     fn outside(&self, facts: &CheckFacts) -> ProverOutside;
     fn view_findings(&self, lets: &collections::BTreeMap<i64, Ty>) -> Vec<CheckFinding>;
@@ -343,8 +344,34 @@ pub(crate) fn check_walked_prove<P: CheckWalkedPasses>(state: &mut CheckState, p
     let proved = passes.proved(&state.facts);
     state.findings.extend(proved.findings);
     check_walked_proved(state, proved.entries, proved.reaches, proved.published, &proved.std_claims, &proved.held, proved.outside);
+    check_walked_outside_ranges(state, passes);
     state.facts.summaries = proved.summaries;
     state.facts.raw_paths = proved.raw_paths;
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_walked_outside_ranges<P: CheckWalkedPasses>(state: &mut CheckState, passes: &P) {
+    let mut open: Vec<(i64, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for (key, found) in state.facts.outside_indices.iter() { if !found.proved && !found.operation && found.base >= 0 { open.push_in(key.clone(), nikaia_std::block::place::Block); } }
+    if open.is_empty() { return; }
+    let walked = passes.indices(&state.facts);
+    let mut cleared: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    for key in open.iter() {
+        let found = match state.facts.outside_indices.get_mut(key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if walked.contains(&found.base) {
+            found.proved = true;
+            found.by_ranges = true;
+            cleared.insert(found.at);
+        }
+    }
+    if cleared.is_empty() { return; }
+    let mut kept: Vec<CheckFinding> = vec![];
+    for f in state.findings.copy_owned() {
+        if f.code == "NK1302" && cleared.contains(&(f.span.start as i64)) { continue; }
+        kept.push(f);
+    }
+    state.findings = kept;
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

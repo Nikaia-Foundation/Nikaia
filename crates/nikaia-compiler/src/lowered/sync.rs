@@ -379,10 +379,20 @@ pub(crate) fn code_written(ty: Option<&Type>) -> Option<bool> {
 }
 
 pub(crate) fn code_source(value: &Expr, names: &winnow_grammar::InternerContext, code: &collections::BTreeMap<String, bool>) -> Option<bool> {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Variable(name, _) => { let name = *name; code.get(nikaia_std::index::as_text(&(names.resolve(name)))).copied() },
-        Expr::Coalesce { value: held, .. } => { let held = nikaia_std::boxed::open(held); code_source(held, names, code) },
+        Expr::Coalesce { value: held, .. } => { let held = nikaia_std::boxed::open(held); break '__nikaia_again held },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 

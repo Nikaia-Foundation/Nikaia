@@ -207,13 +207,17 @@ pub(crate) fn grammar_action_interns(words: &winnow_grammar::InternerContext, ac
 }
 
 pub(crate) fn grammar_pattern_interns(words: &winnow_grammar::InternerContext, pattern: &Pattern, rules: &collections::BTreeSet<String>, todo: &mut Vec<String>) -> bool {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Seq(parts) => return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |p| { grammar_pattern_interns(words, &p.node, rules, todo) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Pattern::Choice(parts) => return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |p| { grammar_pattern_interns(words, &p.node, rules, todo) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); return grammar_pattern_interns(words, &pat.node, rules, todo) },
-        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); return grammar_pattern_interns(words, &pat.node, rules, todo) },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); return grammar_pattern_interns(words, &pat.node, rules, todo) },
-        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); return grammar_pattern_interns(words, &pat.node, rules, todo) },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); return break '__nikaia_again &pat.node },
+        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); return break '__nikaia_again &pat.node },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); return break '__nikaia_again &pat.node },
+        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); return break '__nikaia_again &pat.node },
         Pattern::Ref { name, args, .. } => {
             let name = *name;
             let called = nikaia_std::block::Text::from(words.resolve(name).to_string());
@@ -241,6 +245,12 @@ pub(crate) fn grammar_pattern_interns(words: &winnow_grammar::InternerContext, p
             return grammar_pattern_interns(words, &key.node, rules, todo) || grammar_pattern_interns(words, &sep.node, rules, todo);
         },
         _ => return false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 

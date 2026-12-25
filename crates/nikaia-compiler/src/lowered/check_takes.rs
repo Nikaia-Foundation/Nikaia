@@ -720,7 +720,8 @@ impl CheckState {
     pub(crate) fn a_sequence_is_taken(&mut self, name: &str, ty: &Ty, span: &Span) {
         if self.reading_only || !a_sequence_that_is_used_up(ty) { return; }
         if nikaia_std::index::or(self.binding(name).as_ref().map(|__nikaia_it| __nikaia_it.lent), || false) {
-            self.a_lent_sequence_is_taken(&format!("`{}`", name), "the list this loop walks", "that list", ty, span);
+            let holder: String = if self.got_past_a_jump.contains(nikaia_std::index::as_text(&name)) { String::from("the list it was read from") } else { String::from("the list this loop walks") };
+            self.a_lent_sequence_is_taken(&format!("`{}`", name), &holder, "that list", ty, span);
             return;
         }
         let taken = self.taken(nikaia_std::block::Text::from(name.to_string()), ty.clone(), self.read_seq, "", span);
@@ -1523,11 +1524,21 @@ pub(crate) fn clone_fallback_written(fallback: &Expr) -> bool { matches!(fallbac
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn place_clone_root(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> Option<String> {
+    let mut place = place;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match place {
         Expr::Variable(symbol, _) => { let symbol = *symbol; Some(nikaia_std::block::Text::from(world.words.resolve(symbol).to_string())) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); place_clone_root(world, base) },
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); place_clone_root(world, base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            place = __nikaia_next;
+        }
     }
 }
 
@@ -1546,6 +1557,10 @@ pub(crate) fn clone_of_a_let(local: &CheckLocal) -> bool {
 }
 
 pub(crate) fn clone_of_a_made_value(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Call { .. } => true,
         Expr::MethodCall { method, .. } => {
@@ -1558,49 +1573,95 @@ pub(crate) fn clone_of_a_made_value(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
         Expr::ListLit { .. } => true,
         Expr::ListRepeat { .. } => true,
         Expr::StructLit { .. } => true,
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); clone_of_a_made_value(world, inner) },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
 pub(crate) fn clone_of_the_unknown(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Unknown | Ty::OpenInteger => true,
         Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { clone_of_the_unknown(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); clone_of_the_unknown(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { clone_of_the_unknown(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
 pub(crate) fn clone_type_names(ty: &Ty, names: &mut collections::BTreeSet<String>) {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, args, .. } => {
             names.insert(nikaia_std::block::Text::from(name.to_string()));
             for arg in args.iter() { clone_type_names(arg, names); }
         },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); clone_type_names(inner, names); },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         Ty::Tuple(parts) => { for part in parts.iter() { clone_type_names(part, names); } },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
 pub(crate) fn clone_type_names_any(ty: &Ty, names: &collections::BTreeSet<String>) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, args, .. } => names.contains(nikaia_std::index::as_text(&name)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { clone_type_names_any(arg, names) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); clone_type_names_any(inner, names) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { clone_type_names_any(part, names) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
 pub(crate) fn clone_holds_a_view(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { view, args, .. } => { let view = *view; view || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { clone_holds_a_view(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); clone_holds_a_view(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { clone_holds_a_view(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Ty::Named { .. } => false,
         _ => true,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 

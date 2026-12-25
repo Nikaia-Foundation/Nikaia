@@ -175,15 +175,25 @@ pub fn tier_beside_members(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> 
 }
 
 pub(crate) fn tier_members_in(pattern: &Pattern, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, out: &mut collections::BTreeSet<String>) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Members { ty, .. } => { out.insert(nikaia_std::block::Text::from(file.text(ty.name).to_string())); },
         Pattern::Seq(parts) => { for part in parts.iter() { tier_members_in(&part.node, file, out); } },
         Pattern::Choice(parts) => { for part in parts.iter() { tier_members_in(&part.node, file, out); } },
-        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); tier_members_in(&pat.node, file, out); },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); tier_members_in(&pat.node, file, out); },
-        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); tier_members_in(&pat.node, file, out); },
-        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); tier_members_in(&inner.node, file, out); },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &inner.node; },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
@@ -501,16 +511,18 @@ pub(crate) struct TextDeclared {
     pub(crate) comptime_texts: collections::BTreeSet<String>,
     pub(crate) private_structs: collections::BTreeSet<String>,
     pub(crate) private_fields: collections::BTreeMap<String, bool>,
+    pub(crate) outlived: collections::BTreeSet<String>,
+    pub(crate) thrown_structs: collections::BTreeSet<String>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for TextDeclared {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.variants) + nikaia_std::__nikaia_deep_size!(self.variant_fields) + nikaia_std::__nikaia_deep_size!(self.public_enums) + nikaia_std::__nikaia_deep_size!(self.fns) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.comptime_texts) + nikaia_std::__nikaia_deep_size!(self.private_structs) + nikaia_std::__nikaia_deep_size!(self.private_fields)
+        nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.variants) + nikaia_std::__nikaia_deep_size!(self.variant_fields) + nikaia_std::__nikaia_deep_size!(self.public_enums) + nikaia_std::__nikaia_deep_size!(self.fns) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.comptime_texts) + nikaia_std::__nikaia_deep_size!(self.private_structs) + nikaia_std::__nikaia_deep_size!(self.private_fields) + nikaia_std::__nikaia_deep_size!(self.outlived) + nikaia_std::__nikaia_deep_size!(self.thrown_structs)
     }
 }
 
 pub(crate) fn declared_of(program: &Program, names: &winnow_grammar::InternerContext, beside_calls: &collections::BTreeSet<String>) -> TextDeclared {
-    let mut declared = TextDeclared { fields: collections::BTreeMap::new(), variants: collections::BTreeMap::new(), variant_fields: collections::BTreeMap::new(), public_enums: collections::BTreeSet::new(), fns: collections::BTreeMap::new(), types: collections::BTreeSet::new(), methods: collections::BTreeMap::new(), rules: collections::BTreeSet::new(), comptime_texts: collections::BTreeSet::new(), private_structs: collections::BTreeSet::new(), private_fields: hb_private_fields(&program.items, names) };
+    let mut declared = TextDeclared { fields: collections::BTreeMap::new(), variants: collections::BTreeMap::new(), variant_fields: collections::BTreeMap::new(), public_enums: collections::BTreeSet::new(), fns: collections::BTreeMap::new(), types: collections::BTreeSet::new(), methods: collections::BTreeMap::new(), rules: collections::BTreeSet::new(), comptime_texts: collections::BTreeSet::new(), private_structs: collections::BTreeSet::new(), private_fields: hb_private_fields(&program.items, names), outlived: hb_outlived(&program.items, names, &hb_private_structs(&program.items, names), &hb_private_fields(&program.items, names)), thrown_structs: collections::BTreeSet::new() };
     let traits_fed = hb_traits_fed(&program.items, names);
     for item in program.items.iter() {
         match &item.node {
@@ -553,6 +565,7 @@ pub(crate) fn declared_of(program: &Program, names: &winnow_grammar::InternerCon
                     None => "",
                     Some(t) => names.resolve(t),
                 };
+                if last_segment(of) == "Error" { declared.thrown_structs.insert(nikaia_std::block::Text::from(owner.to_string())); }
                 for method in methods.iter() {
                     let called = match &method.node {
                         Item::Fn { name, .. } => { let name = *name; own_name((name).as_ref(), names) },
@@ -655,6 +668,11 @@ pub(crate) fn a_keep_position(owner: &TextOwner, declared: &TextDeclared) -> boo
             let function = match *nikaia_std::index::get(&declared.fns, key) { Some(__nikaia_value) => __nikaia_value, None => return false };
             at < function.keeps.len() as i64 && *(&function.keeps[nikaia_std::index::at(at)])
         },
+        TextOwner::Field(of, _) => {
+            let (whole, _) = variant_named(of);
+            declared.thrown_structs.contains(nikaia_std::index::as_text(&of)) || declared.thrown_structs.contains(nikaia_std::index::as_text(&whole))
+        },
+        TextOwner::Variant(of, _, _) => declared.thrown_structs.contains(nikaia_std::index::as_text(&of)),
         _ => false,
     }
 }
@@ -1108,10 +1126,14 @@ pub(crate) fn flow_tuple_parts(going: &TierGoing, value: &Expr, kinds: &Kinds, a
 }
 
 pub(crate) fn tuple_read(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<TierGoing> {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if args.is_empty() && ask.names.resolve(method) == "clone" { return tuple_read(receiver, ask, walk); }
+            if args.is_empty() && ask.names.resolve(method) == "clone" { return break '__nikaia_again receiver; }
         },
         Expr::Index { .. } => { return part_root(value, ask, walk); },
         Expr::Field { .. } => { return part_root(value, ask, walk); },
@@ -1119,6 +1141,12 @@ pub(crate) fn tuple_read(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_,
     }
     let from = match source_of(value, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(going_into(&from.owner, &from.ty, vec![], true))
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn flow_value(going: &TierGoing, value: Option<&Expr>, kinds: &Kinds, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
@@ -1316,6 +1344,10 @@ pub(crate) fn flow_word(word: &str, kinds: &Kinds, walk: &mut TierWalk) {
 }
 
 pub(crate) fn text_source_word(value: Option<&Expr>, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<String> {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: Option<&Expr> = '__nikaia_again: { return {
     let given = match value { Some(__nikaia_value) => __nikaia_value, None => return None };
     let source = source_of(given, ask, walk);
     if source.is_some() {
@@ -1341,14 +1373,20 @@ pub(crate) fn text_source_word(value: Option<&Expr>, ask: &TierAsk<'_, '_, '_, '
         Expr::Coalesce { value: first, fallback, .. } => {
             let first = nikaia_std::boxed::open(first); let fallback = nikaia_std::boxed::open(fallback);
             if !tier_a_jump(fallback) { return None; }
-            text_source_word(Some(first), ask, walk)
+            break '__nikaia_again Some(first)
         },
         Expr::Match { value: subject, arms, .. } => {
             let subject = nikaia_std::boxed::open(subject);
             if !hands_subject_on(arms, ask) { return None; }
-            text_source_word(Some(subject), ask, walk)
+            break '__nikaia_again Some(subject)
         },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -1494,11 +1532,15 @@ pub(crate) fn read_through(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '
 }
 
 pub(crate) fn element_word(iter: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<String> {
+    let mut iter = iter;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match iter {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let name = ask.names.resolve(method);
-            if args.is_empty() && (name == "iter" || name == "drain" || name == "into_iter") { return element_word(receiver, ask, walk); }
+            if args.is_empty() && (name == "iter" || name == "drain" || name == "into_iter") { return break '__nikaia_again receiver; }
         },
         _ => { },
     }
@@ -1509,6 +1551,12 @@ pub(crate) fn element_word(iter: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_
     let mut path = found.path.copy_owned();
     path.push(0);
     Some(seen(&found.at.owner, &path, walk))
+} };
+        #[allow(unused_assignments)]
+        {
+            iter = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn inner_list(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<InnerList> {
@@ -1597,11 +1645,15 @@ pub(crate) fn inner_element(outer: &InnerList, ask: &TierAsk<'_, '_, '_, '_, '_,
 }
 
 pub(crate) fn walked_list(iter: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<InnerList> {
+    let mut iter = iter;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match iter {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let name = ask.names.resolve(method);
-            if args.is_empty() && (name == "iter" || name == "drain" || name == "into_iter") { return walked_list(receiver, ask, walk); }
+            if args.is_empty() && (name == "iter" || name == "drain" || name == "into_iter") { return break '__nikaia_again receiver; }
             if args.is_empty() && name == "values" {
                 let map = match inner_list(receiver, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 if !a_map(ask.names, &map.at.ty) { return None; }
@@ -1613,6 +1665,12 @@ pub(crate) fn walked_list(iter: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_,
     let outer = match inner_list(iter, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if a_map(ask.names, &outer.at.ty) { return None; }
     inner_element(&outer, ask)
+} };
+        #[allow(unused_assignments)]
+        {
+            iter = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn read_list(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<InnerList> {
@@ -1650,17 +1708,27 @@ pub(crate) fn tier_a_name(value: Option<&Expr>) -> bool {
 }
 
 pub(crate) fn map_walked(iter: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<Declaring> {
+    let mut iter = iter;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match iter {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let name = ask.names.resolve(method);
-            if args.is_empty() && (name == "iter" || name == "drain" || name == "into_iter" || name == "iter_mut") { return map_walked(receiver, ask, walk); }
+            if args.is_empty() && (name == "iter" || name == "drain" || name == "into_iter" || name == "iter_mut") { return break '__nikaia_again receiver; }
         },
         _ => { },
     }
     let found = match source_of(iter, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if !a_map(ask.names, &found.ty) || found.ty.generics.len() != 2 { return None; }
     Some(found)
+} };
+        #[allow(unused_assignments)]
+        {
+            iter = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn beside_its_own(kinds: &Kinds) -> bool { kinds.still && kinds.owned }
@@ -1683,7 +1751,7 @@ pub(crate) fn kept_args(args: &[Expr], given: &[Kinds], ask: &TierAsk<'_, '_, '_
     }
 }
 
-pub(crate) fn flow_payload(callee: &str, args: &[Expr], given: &[Kinds], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
+pub(crate) fn flow_payload(callee: &str, args: &[Expr], given: &[Kinds], back: bool, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
     let parts = match match *nikaia_std::index::get(&walk.declared.variants, callee) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -1692,7 +1760,7 @@ pub(crate) fn flow_payload(callee: &str, args: &[Expr], given: &[Kinds], ask: &T
     let mut at: i64 = 0;
     while ((at) as usize) < args.len() && ((at) as usize) < given.len() && ((at) as usize) < parts.len() {
         let owner = TextOwner::Variant(nikaia_std::block::Text::from(of.to_string()), nikaia_std::block::Text::from(variant.to_string()), at);
-        let kinds = part_read_in_place(Some(unsafe { nikaia_std::proven::read(&args, (at) as usize) }), unsafe { nikaia_std::proven::read(&args, (at) as usize) }, unsafe { nikaia_std::proven::read(&parts, (at) as usize) }, unsafe { nikaia_std::proven::read(&given, (at) as usize) }, false, ask, walk);
+        let kinds = part_read_in_place(Some(unsafe { nikaia_std::proven::read(&args, (at) as usize) }), unsafe { nikaia_std::proven::read(&args, (at) as usize) }, unsafe { nikaia_std::proven::read(&parts, (at) as usize) }, unsafe { nikaia_std::proven::read(&given, (at) as usize) }, back, ask, walk);
         flow_value(&going_into(&owner, unsafe { nikaia_std::proven::read(&parts, (at) as usize) }, vec![], true), Some(unsafe { nikaia_std::proven::read(&args, (at) as usize) }), &kinds, ask, walk);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
@@ -1770,6 +1838,10 @@ pub(crate) fn bind_bare_payload(pattern: &MatchPattern, subject: &Expr, null_arm
 pub(crate) fn only_own_text(kinds: &Kinds) -> bool { kinds.owned && !kinds.view && !kinds.lasting && !kinds.still && !kinds.either }
 
 pub(crate) fn rooted_in_a_parameter(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -1779,7 +1851,7 @@ pub(crate) fn rooted_in_a_parameter(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, 
             let declared = match local.declared { Some(__nikaia_value) => __nikaia_value, None => return false };
             matches!(declared.owner, TextOwner::Param(_, _))
         },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); rooted_in_a_parameter(base, ask, walk) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let name = ask.names.resolve(method);
@@ -1788,9 +1860,19 @@ pub(crate) fn rooted_in_a_parameter(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, 
         },
         _ => false,
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn views_a_temporary(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Call { func, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -1801,12 +1883,18 @@ pub(crate) fn views_a_temporary(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, 
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let name = ask.names.resolve(method);
-            if views_what_it_is_called_on(name) || hands_back_an_element(name) { return views_a_temporary(receiver, ask, walk); }
+            if views_what_it_is_called_on(name) || hands_back_an_element(name) { return break '__nikaia_again receiver; }
             owns_its_text(name) && name != "to_string"
         },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); views_a_temporary(base, ask, walk) },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); views_a_temporary(inner, ask, walk) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -1821,37 +1909,67 @@ pub(crate) fn a_taking_text_walk_here(at: i64, bindings: &[winnow_grammar::Symbo
 }
 
 pub(crate) fn a_walked_place(iter: &Expr) -> bool {
+    let mut iter = iter;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match iter {
         Expr::Variable(_, _) => true,
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); a_walked_place(base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            iter = __nikaia_next;
+        }
     }
 }
 
 pub(crate) fn walked_part(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Variable(name, _) => {
             let name = *name;
             let local = match tier_local(ask.names.resolve(name), &walk) { Some(__nikaia_value) => __nikaia_value, None => return false };
             local.walked
         },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); walked_part(base, ask, walk) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); walk.local_walks && !a_range(index) && a_walked_place(base) },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
 pub(crate) fn unkept_root(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Variable(name, _) => {
             let name = *name;
             let local = match tier_local(ask.names.resolve(name), &walk) { Some(__nikaia_value) => __nikaia_value, None => return false };
             local.unkept
         },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); unkept_root(base, ask, walk) },
-        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); unkept_root(receiver, ask, walk) },
-        Expr::Coalesce { value: first, .. } => { let first = nikaia_std::boxed::open(first); unkept_root(first, ask, walk) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); break '__nikaia_again receiver },
+        Expr::Coalesce { value: first, .. } => { let first = nikaia_std::boxed::open(first); break '__nikaia_again first },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -2095,13 +2213,17 @@ pub(crate) fn names_a_type(name: &str) -> bool {
 }
 
 pub(crate) fn kept_unseen(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::ListLit { items, .. } => { for item in items.iter() { kept_unseen(item, ask, walk); } },
         Expr::Tuple(items, _) => { for item in items.iter() { kept_unseen(item, ask, walk); } },
         Expr::Coalesce { value: first, fallback, .. } => {
             let first = nikaia_std::boxed::open(first); let fallback = nikaia_std::boxed::open(fallback);
             kept_unseen(first, ask, walk);
-            kept_unseen(fallback, ask, walk);
+            break '__nikaia_again fallback;
         },
         Expr::Block(block, _) => { kept_unseen_tail(block, ask, walk); },
         Expr::AsyncGroup(block, _, _, _, _) => { kept_unseen_tail(block, ask, walk); },
@@ -2146,6 +2268,12 @@ pub(crate) fn kept_unseen(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_
                 walk.flows.demoted.insert(nikaia_std::block::Text::from(read_from.to_string()));
             }
         },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -2333,6 +2461,10 @@ pub(crate) fn lent_whole(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_,
 }
 
 pub(crate) fn still_sources(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk, out: &mut Vec<String>) {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Block(block, _) => { still_tail(block, ask, walk, out); },
         Expr::AsyncGroup(block, _, _, _, _) => { still_tail(block, ask, walk, out); },
@@ -2345,7 +2477,7 @@ pub(crate) fn still_sources(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, 
         Expr::Coalesce { value: first, fallback, .. } => {
             let first = nikaia_std::boxed::open(first); let fallback = nikaia_std::boxed::open(fallback);
             still_sources(first, ask, walk, out);
-            still_sources(fallback, ask, walk, out);
+            break '__nikaia_again fallback;
         },
         Expr::TryCatch { expr: guarded, handler, .. } => {
             let guarded = nikaia_std::boxed::open(guarded);
@@ -2356,6 +2488,12 @@ pub(crate) fn still_sources(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, 
             let read_from = match text_source_word(Some(value), ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return };
             out.push(read_from);
         },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -2617,17 +2755,21 @@ pub(crate) fn mixed_part(going: &TierGoing, at: i64, ask: &TierAsk<'_, '_, '_, '
 }
 
 pub(crate) fn source_of(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<Declaring> {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Variable(_, _) => place_of(value, ask, walk),
         Expr::Field { .. } => place_of(value, ask, walk),
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); called_result(func, ask, &walk) },
         Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; method_result(receiver, ask.names.resolve(method), ask, walk) },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); source_of(inner, ask, walk) },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); source_of(inner, ask, walk) },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Expr::TryCatch { expr: guarded, handler, .. } => {
             let guarded = nikaia_std::boxed::open(guarded);
             if !a_jumping_block(handler) { return None; }
-            source_of(guarded, ask, walk)
+            break '__nikaia_again guarded
         },
         Expr::Coalesce { value: first, fallback, .. } => {
             let first = nikaia_std::boxed::open(first); let fallback = nikaia_std::boxed::open(fallback);
@@ -2637,6 +2779,12 @@ pub(crate) fn source_of(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, 
             Some(Declaring { owner: found.owner.clone(), ty: present_type(&found.ty) })
         },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -2811,7 +2959,7 @@ pub(crate) fn tier_block(block: &Block, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_
     let mut k: i64 = 0;
     for stmt in block.stmts.iter() {
         let before = walk.handed_back;
-        let bound = handed_by_name(&stmt.node, block, k, ask);
+        let bound = handed_by_name(&stmt.node, block, k, ask, &walk);
         if bound >= 0 { walk.handed_back = bound; }
         if ((unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize) == block.stmts.len() && (walk.frames.len() == 2 || back) && walk.result.is_some() { walk.tail_back = a_value_statement(&stmt.node); }
         walk.stmt = Span { start: stmt.span.start, end: stmt.span.end };
@@ -2845,9 +2993,9 @@ pub(crate) fn tier_block(block: &Block, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_
 
 pub(crate) fn a_value_statement(stmt: &Stmt) -> bool { matches!(stmt, Stmt::Expr(_)) }
 
-pub(crate) fn handed_by_name(stmt: &Stmt, block: &Block, at: i64, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> i64 {
+pub(crate) fn handed_by_name(stmt: &Stmt, block: &Block, at: i64, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &TierWalk) -> i64 {
     match stmt {
-        Stmt::Let { names, value, .. } => { if names.len() == 1 && handed_struct(value) >= 0 && local_struct_handed_back(ask.names, block, at, ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })) > 0 { handed_struct(value) } else { -1 } },
+        Stmt::Let { names, value, .. } => { if names.len() == 1 && handed_struct(value, ask, walk) >= 0 && local_struct_handed_back(ask.names, block, at, ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })) > 0 { handed_struct(value, ask, walk) } else { -1 } },
         _ => -1,
     }
 }
@@ -2869,7 +3017,7 @@ pub(crate) fn tier_statement(stmt: &Stmt, at: i64, ask: &TierAsk<'_, '_, '_, '_,
                 walk.flows.grown_lets.insert(node_key(value));
                 return no_kinds();
             }
-            if mutable && names.len() == 1 && walk.grown_texts.contains(nikaia_std::index::as_text(&(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) && !a_literal_text(value) {
+            if mutable && names.len() == 1 && walk.grown_texts.contains(nikaia_std::index::as_text(&(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) && (ty.is_none() || !a_literal_text(value)) {
                 let name = nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                 let mut local = match tier_local(&name, &walk) { Some(__nikaia_value) => __nikaia_value, None => return no_kinds() };
                 if local.kinds.view || local.kinds.lasting || local.kinds.still || local.kinds.either {
@@ -2892,7 +3040,7 @@ pub(crate) fn tier_statement(stmt: &Stmt, at: i64, ask: &TierAsk<'_, '_, '_, '_,
         Stmt::Assign { target, op, value } => {
             tie_stored(target, value, ask, walk);
             let before = walk.handed_back;
-            if op.is_none() && into_a_changed_parameter(target, ask, walk) { walk.handed_back = handed_struct(value); }
+            if op.is_none() && into_a_changed_parameter(target, ask, walk) { walk.handed_back = handed_struct(value, ask, &walk); }
             tier_assign(target, value, op.is_some(), ask, walk);
             walk.handed_back = before;
             if op.is_some() { changed_in_place(target, tier_written(target, ask), ask, walk); }
@@ -2950,7 +3098,7 @@ pub(crate) fn tier_statement(stmt: &Stmt, at: i64, ask: &TierAsk<'_, '_, '_, '_,
             let given = match value { Some(__nikaia_value) => __nikaia_value, None => return no_kinds() };
             tie_leaves(given, -1, None, true, ask, walk);
             let before = walk.handed_back;
-            walk.handed_back = handed_struct(given);
+            walk.handed_back = handed_struct(given, ask, &walk);
             walk.tail_back = true;
             let kinds = tier_expr(given, ask, walk);
             walk.tail_back = false;
@@ -2961,7 +3109,7 @@ pub(crate) fn tier_statement(stmt: &Stmt, at: i64, ask: &TierAsk<'_, '_, '_, '_,
         Stmt::Emit(given) => {
             tie_leaves(given, -1, None, true, ask, walk);
             let before = walk.handed_back;
-            walk.handed_back = handed_struct(given);
+            walk.handed_back = handed_struct(given, ask, &walk);
             walk.tail_back = true;
             tier_expr(given, ask, walk);
             walk.tail_back = false;
@@ -3473,7 +3621,7 @@ pub(crate) fn stored_struct(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '
             let puts = name == "push" || name == "push_back" || name == "push_front" || name == "insert";
             if !puts || !into_a_changed_parameter(receiver, ask, walk) { return -1; }
             for arg in args.iter() {
-                let id = handed_struct(arg);
+                let id = handed_struct(arg, ask, &walk);
                 if id >= 0 { return id; }
             }
             return -1;
@@ -3495,9 +3643,15 @@ pub(crate) fn into_a_changed_parameter(place: &Expr, ask: &TierAsk<'_, '_, '_, '
     }
 }
 
-pub(crate) fn handed_struct(value: &Expr) -> i64 {
+pub(crate) fn handed_struct(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &TierWalk) -> i64 {
     match value {
         Expr::StructLit { .. } => id_of(value) as i64,
+        Expr::Call { func, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            let callee = match tier_callee(func, ask) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+            if !walk.declared.variants.contains_key(nikaia_std::index::as_text(&callee)) { return -1; }
+            id_of(value) as i64
+        },
         _ => -1,
     }
 }
@@ -3545,17 +3699,31 @@ pub(crate) fn tie_depth(name: &str, walk: &TierWalk) -> i64 {
 }
 
 pub(crate) fn tie_root(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<String> {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(ask.names.resolve(name).to_string())) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); tie_root(base, ask) },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); tie_root(base, ask) },
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); tie_root(base, ask) },
-        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); tie_root(receiver, ask) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); break '__nikaia_again receiver },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
 pub(crate) fn ties_of(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Vec<TextTie> {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     let mut out: Vec<TextTie> = vec![];
     match value {
         Expr::Variable(name, _) => {
@@ -3566,9 +3734,9 @@ pub(crate) fn ties_of(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_
             }, || vec![].into());
             out.reserve(found.iter().size_hint().0); for tie in found.iter() { out.push(tie.clone()); }
         },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); return ties_of(base, ask, walk); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return ties_of(inner, ask, walk); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return ties_of(inner, ask, walk); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); return break '__nikaia_again base; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner; },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner; },
         Expr::ListLit { items, .. } => { for item in items.iter() { for tie in ties_of(item, ask, walk) { out.push(tie); } } },
         Expr::Tuple(items, _) => { for item in items.iter() { for tie in ties_of(item, ask, walk) { out.push(tie); } } },
         Expr::StructLit { fields, .. } => {
@@ -3590,6 +3758,12 @@ pub(crate) fn ties_of(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_
         _ => { },
     }
     out
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn call_ties(callee: &str, args: &[Expr], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk, out: &mut Vec<TextTie>) {
@@ -4026,12 +4200,16 @@ pub(crate) fn literal_let_named(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, 
 }
 
 pub(crate) fn tier_struct_of(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<String> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::StructLit { name, .. } => { let name = *name; Some(nikaia_std::block::Text::from(ask.names.resolve(name).to_string())) },
         Expr::Variable(name, _) => { let name = *name; struct_of_local(ask.names.resolve(name), &walk) },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); tier_struct_of(expr, ask, walk) },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); tier_struct_of(inner, ask, walk) },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); tier_struct_of(inner, ask, walk) },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; field_struct_or_bytes(base, ask.names.resolve(name), ask, walk) },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); cut_bytes(base, index, ask, walk) },
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); called_struct(func, ask, &walk) },
@@ -4039,9 +4217,15 @@ pub(crate) fn tier_struct_of(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, 
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let called = ask.names.resolve(method);
             if !args.is_empty() || called != "clone" && called != "to_owned" { return None; }
-            tier_struct_of(receiver, ask, walk)
+            break '__nikaia_again receiver
         },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -4059,11 +4243,15 @@ pub(crate) fn element_struct(list: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, 
 }
 
 pub(crate) fn walked_struct(iter: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<String> {
+    let mut iter = iter;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match iter {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let name = ask.names.resolve(method);
-            if args.is_empty() && (name == "iter" || name == "iter_mut" || name == "drain" || name == "into_iter") { return walked_struct(receiver, ask, walk); }
+            if args.is_empty() && (name == "iter" || name == "iter_mut" || name == "drain" || name == "into_iter") { return break '__nikaia_again receiver; }
             return None;
         },
         _ => { },
@@ -4071,6 +4259,12 @@ pub(crate) fn walked_struct(iter: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '
     let found = match source_of(iter, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return literal_items_struct(iter, ask, &walk) };
     if a_map(ask.names, &through_ref(&found.ty)) { return None; }
     element_struct(iter, ask, walk)
+} };
+        #[allow(unused_assignments)]
+        {
+            iter = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn literal_items_struct(list: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &TierWalk) -> Option<String> {
@@ -4592,14 +4786,24 @@ pub(crate) fn late_hands_back_an_element(signature: &Signature) -> bool {
 }
 
 pub(crate) fn late_type_variables(ty: &Ty, out: &mut Vec<String>) {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { args, .. } => { for arg in args.iter() { late_type_variables(arg, out); } },
         Ty::Var { name, .. } => { out.push(nikaia_std::block::Text::from(name.to_string())); },
         Ty::Tuple(parts) => { for part in parts.iter() { late_type_variables(part, out); } },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); late_type_variables(inner, out); },
-        Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); late_type_variables(item, out); },
-        Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); late_type_variables(item, out); },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); break '__nikaia_again item; },
+        Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); break '__nikaia_again item; },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -4688,7 +4892,7 @@ pub(crate) fn late_stmt(stmt: &Stmt, leaf: bool, ask: &TierAsk<'_, '_, '_, '_, '
     match stmt {
         Stmt::Let { names, value, .. } => {
             let sources = late_sources(value, ask, &late);
-            let alias = late_alias(value, ask, &late); #[allow(clippy::redundant_locals)] let sources = sources;
+            let alias = late_alias(value, ask, &late);
             late_lendable(value, ask, late);
             late_expr(value, false, ask, late);
             for name in names.iter() {
@@ -4750,18 +4954,33 @@ pub(crate) fn late_maybe(value: Option<&Expr>, ask: &TierAsk<'_, '_, '_, '_, '_,
 pub(crate) fn late_all(values: &[Expr], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, late: &mut TierLate) { for value in values.iter() { late_expr(value, false, ask, late); } }
 
 pub(crate) fn late_pattern(pattern: &MatchPattern, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, late: &mut TierLate) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &MatchPattern = '__nikaia_again: { return {
     match pattern {
         MatchPattern::Path(segments) => { if segments.len() == 1 && !names_a_type(ask.names.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })) { late_bind(nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string()), late); } },
         MatchPattern::Tuple { parts, .. } => { for part in parts.iter() { late_pattern(part, ask, late); } },
         MatchPattern::List(parts) => { for part in parts.iter() { late_pattern(part, ask, late); } },
         MatchPattern::RestNamed(name) => { let name = *name; late_bind(nikaia_std::block::Text::from(ask.names.resolve(name).to_string()), late); },
         MatchPattern::Named { fields, .. } => { for field in fields.iter() { late_pattern(&field.pat, ask, late); } },
-        MatchPattern::Or(alternatives) => { if !alternatives.is_empty() { late_pattern(unsafe { nikaia_std::proven::read(&alternatives, (0) as usize) }, ask, late); } },
+        MatchPattern::Or(alternatives) => { if !alternatives.is_empty() { break '__nikaia_again unsafe { nikaia_std::proven::read(&alternatives, (0) as usize) }; } },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
 pub(crate) fn late_expr(expr: &Expr, leaf: bool, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, late: &mut TierLate) {
+    let mut expr = expr;
+    let mut leaf = leaf;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Expr, bool) = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -4865,15 +5084,15 @@ pub(crate) fn late_expr(expr: &Expr, leaf: bool, ask: &TierAsk<'_, '_, '_, '_, '
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             late_expr(value, false, ask, late);
-            late_expr(count, false, ask, late);
+            break '__nikaia_again (count, false);
         },
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             late_expr(start, false, ask, late);
-            late_expr(end, false, ask, late);
+            break '__nikaia_again (end, false);
         },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); late_expr(base, false, ask, late); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); late_expr(base, false, ask, late); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again (base, false); },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again (base, false); },
         Expr::StructLit { name, fields, .. } => {
             let name = *name;
             for field in fields.iter() { late_maybe((field.value).as_ref(), ask, late); }
@@ -4906,14 +5125,14 @@ pub(crate) fn late_expr(expr: &Expr, leaf: bool, ask: &TierAsk<'_, '_, '_, '_, '
             late_expr(body, false, ask, late);
             late.leaving -= 1;
         },
-        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); late_expr(inner, false, ask, late); },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again (inner, false); },
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             late_expr(lhs, false, ask, late);
-            late_expr(rhs, false, ask, late);
+            break '__nikaia_again (rhs, false);
         },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); late_expr(inner, false, ask, late); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); late_expr(inner, false, ask, late); },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again (inner, false); },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again (inner, false); },
         Expr::Throw(inner, _) => {
             let inner = nikaia_std::boxed::open(inner);
             late.leaving += 1;
@@ -4929,13 +5148,13 @@ pub(crate) fn late_expr(expr: &Expr, leaf: bool, ask: &TierAsk<'_, '_, '_, '_, '
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             late_expr(base, false, ask, late);
-            late_expr(index, false, ask, late);
+            break '__nikaia_again (index, false);
         },
-        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); late_expr(inner, false, ask, late); },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again (inner, false); },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             late_expr(value, false, ask, late);
-            late_expr(fallback, false, ask, late);
+            break '__nikaia_again (fallback, false);
         },
         Expr::TryCatch { expr: inner, handler, .. } => {
             let inner = nikaia_std::boxed::open(inner);
@@ -4943,6 +5162,13 @@ pub(crate) fn late_expr(expr: &Expr, leaf: bool, ask: &TierAsk<'_, '_, '_, '_, '
             late_block(handler, false, ask, late);
         },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next.0;
+            leaf = __nikaia_next.1;
+        }
     }
 }
 
@@ -5039,16 +5265,30 @@ pub(crate) fn late_key(name: &str, late: &TierLate) -> Option<String> {
 }
 
 pub(crate) fn late_place_root(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<String> {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(ask.names.resolve(name).to_string())) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); late_place_root(base, ask) },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); late_place_root(base, ask) },
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); late_place_root(base, ask) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
 pub(crate) fn late_sources(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, late: &TierLate) -> Vec<String> {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     let mut out: Vec<String> = vec![];
     match value {
         Expr::Call { func, args, .. } => {
@@ -5071,8 +5311,8 @@ pub(crate) fn late_sources(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '
                 }
             }
         },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return late_sources(inner, ask, late); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return late_sources(inner, ask, late); },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner; },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner; },
         Expr::Coalesce { value: first, fallback, .. } => {
             let first = nikaia_std::boxed::open(first); let fallback = nikaia_std::boxed::open(fallback);
             late_given(first, ask, late, &mut out);
@@ -5089,6 +5329,12 @@ pub(crate) fn late_sources(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '
         _ => { late_read_off(value, ask, late, &mut out); },
     }
     out
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn late_given(arg: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, late: &TierLate, out: &mut Vec<String>) {
@@ -5185,11 +5431,21 @@ pub(crate) fn late_holding(name: &str, value: &Expr, ask: &TierAsk<'_, '_, '_, '
 }
 
 pub(crate) fn late_made(value: &Expr) -> &Expr {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
-        Expr::Coalesce { value: first, .. } => { let first = nikaia_std::boxed::open(first); late_made(first) },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); late_made(inner) },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); late_made(inner) },
+        Expr::Coalesce { value: first, .. } => { let first = nikaia_std::boxed::open(first); break '__nikaia_again first },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         _ => value,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -5434,7 +5690,8 @@ pub(crate) fn tier_expr(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '
         },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
-            let kinds = call_kinds(func, args, ask, walk);
+            let handed = back || walk.handed_back >= 0 && walk.handed_back == id_of(expr) as i64;
+            let kinds = call_kinds(func, args, handed, ask, walk);
             option_values(config, ask, walk);
             std_option_lists(func, config, ask, walk);
             program_option_texts(func, config, ask, walk);
@@ -5458,9 +5715,9 @@ pub(crate) fn tier_expr(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '
         Expr::StructLit { name, fields, .. } => {
             let name = *name;
             let owner = nikaia_std::block::Text::from(ask.names.resolve(name).to_string());
-            let back = walk.handed_back >= 0 && walk.handed_back == id_of(expr) as i64;
+            let handed = back || walk.handed_back >= 0 && walk.handed_back == id_of(expr) as i64;
             walk.handed_back = -1;
-            for field in fields.iter() { tier_struct_field(&owner, field, back, ask, walk); }
+            for field in fields.iter() { tier_struct_field(&owner, field, handed, ask, walk); }
             owned_kinds()
         },
         Expr::With { base, fields, .. } => {
@@ -5730,11 +5987,21 @@ pub(crate) fn cut_part_kinds(expr: &Expr, whole: &Kinds, ask: &TierAsk<'_, '_, '
 }
 
 pub(crate) fn a_cut(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::MethodCall { method, .. } => { let method = *method; cuts_in_two(ask.names.resolve(method)) },
         Expr::Coalesce { value: first, fallback, .. } => { let first = nikaia_std::boxed::open(first); let fallback = nikaia_std::boxed::open(fallback); tier_a_jump(fallback) && a_cut(first, ask) },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); a_cut(inner, ask) },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -5813,7 +6080,7 @@ pub(crate) fn field_value_kinds(field: &FieldInit, shorthand: &Expr, ask: &TierA
 }
 
 #[inline(always)]
-pub(crate) fn call_kinds(func: &Expr, args: &[Expr], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
+pub(crate) fn call_kinds(func: &Expr, args: &[Expr], back: bool, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
     let mut given: Vec<Kinds> = vec![];
     let mut params: Vec<Type> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { a_lambda(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
@@ -5840,7 +6107,7 @@ pub(crate) fn call_kinds(func: &Expr, args: &[Expr], ask: &TierAsk<'_, '_, '_, '
         return result_kinds(&callee, ask, walk);
     }
     if walk.declared.variants.contains_key(nikaia_std::index::as_text(&callee)) {
-        flow_payload(&callee, args, &given, ask, walk);
+        flow_payload(&callee, args, &given, back, ask, walk);
         return owned_kinds();
     }
     if args.is_empty() && is_a_container_name(&callee) { return no_kinds(); }
@@ -6090,7 +6357,14 @@ pub(crate) fn method_kinds(receiver: &Expr, method: &str, args: &[Expr], ask: &T
     let walked = list_of_elements(receiver, ask, walk);
     given.reserve(args.iter().size_hint().0); for arg in args.iter() {
         let bound = lambda_list_bound(arg, (walked).as_ref(), ask, walk);
+        let element = lent_step_binding(receiver, method, arg, ask, walk);
+        if element != "" {
+            open_tier_scope(walk);
+            let local = lent_step_local(receiver, &received, ask, walk);
+            bind_tier_local(nikaia_std::block::Text::from(element.to_string()), local, walk);
+        }
         given.push(tier_expr(arg, ask, walk));
+        if element != "" { close_tier_scope(walk); }
         if bound != "" { walk.lambda_lists.remove(nikaia_std::index::as_text(&bound)); }
     }
     elements_by_name(receiver, args, ask, walk);
@@ -6140,7 +6414,7 @@ pub(crate) fn method_kinds(receiver: &Expr, method: &str, args: &[Expr], ask: &T
     if method == "fold" && args.len() == 2 && given.len() == 2 {
         match unsafe { nikaia_std::proven::read(&args, (1) as usize) } {
             Expr::Closure { params, body, .. } => {
-                let made = mapped(params, body, &received, ask, walk);
+                let made = mapped(params, body, &plain_local(received), ask, walk);
                 if made.owned {
                     let word = text_source_word(Some(unsafe { nikaia_std::proven::read(&args, (0) as usize) }), ask, walk);
                     if word.is_some() { flow_word(nikaia_std::index::or(word.as_deref(), || ""), &owned_kinds(), walk); }
@@ -6152,7 +6426,10 @@ pub(crate) fn method_kinds(receiver: &Expr, method: &str, args: &[Expr], ask: &T
     }
     if (method == "map" || method == "filter_map") && args.len() == 1 {
         match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
-            Expr::Closure { params, body, .. } => { return mapped(params, body, &received, ask, walk); },
+            Expr::Closure { params, body, .. } => {
+                let local = if lent_step_binding(receiver, method, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, ask, walk) != "" { lent_step_local(receiver, &received, ask, walk) } else { plain_local(received) };
+                return mapped(params, body, &local, ask, walk);
+            },
             _ => { },
         }
     }
@@ -6239,26 +6516,46 @@ pub(crate) fn lambda_list_bound(arg: &Expr, walked: Option<&Declaring>, ask: &Ti
 }
 
 pub(crate) fn list_walked_by(receiver: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<Declaring> {
+    let mut receiver = receiver;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match receiver {
         Expr::MethodCall { receiver: inner, method, .. } => {
             let inner = nikaia_std::boxed::open(inner); let method = *method;
             let name = ask.names.resolve(method);
-            if name == "iter" || name == "into_iter" || name == "filter" || name == "rev" || name == "skip" || name == "take" || name == "step_by" { return list_walked_by(inner, ask, walk); }
+            if name == "iter" || name == "into_iter" || name == "filter" || name == "rev" || name == "skip" || name == "take" || name == "step_by" { return break '__nikaia_again inner; }
             return None;
         },
         _ => return place_of(receiver, ask, walk),
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            receiver = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn read_off_a_call(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Call { .. } => true,
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let name = ask.names.resolve(method);
-            if views_what_it_is_called_on(name) { read_off_a_call(receiver, ask) } else { true }
+            if views_what_it_is_called_on(name) { break '__nikaia_again receiver } else { true }
         },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -6439,7 +6736,53 @@ pub(crate) fn pair_kinds(pairs: &Expr, keys: bool, given: &Kinds, ask: &TierAsk<
     element_kinds(&found, keys, ask, walk)
 }
 
-pub(crate) fn mapped(params: &[winnow_grammar::Symbol], body: &Block, received: &Kinds, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
+pub(crate) fn lent_steps_of<'r>(receiver: &'r Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<&'r Expr> {
+    let mut receiver = receiver;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &'_ Expr = '__nikaia_again: { return {
+    match receiver {
+        Expr::MethodCall { receiver: inner, method, .. } => {
+            let inner = nikaia_std::boxed::open(inner); let method = *method;
+            let name = ask.names.resolve(method);
+            if name == "iter" && a_walked_place(inner) { return Some(inner); }
+            if name == "filter" || name == "rev" || name == "skip" || name == "take" || name == "step_by" { return break '__nikaia_again inner; }
+            return None;
+        },
+        _ => return None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            receiver = __nikaia_next;
+        }
+    }
+}
+
+pub(crate) fn lent_step_binding(receiver: &Expr, method: &str, arg: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> String {
+    if method != "map" && method != "filter_map" && method != "for_each" { return String::from(""); }
+    let name = match arg {
+        Expr::Closure { params, .. } => {
+            if params.len() != 1 { return String::from(""); }
+            nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&params, (0) as usize) }).to_string())
+        },
+        _ => return String::from(""),
+    };
+    let list = match lent_steps_of(receiver, ask) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    if !rooted_in_a_parameter(list, ask, walk) { return String::from(""); }
+    name
+}
+
+pub(crate) fn lent_step_local(receiver: &Expr, received: &Kinds, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> TierLocal {
+    let mut local = plain_local(received.clone());
+    let list = match lent_steps_of(receiver, ask) { Some(__nikaia_value) => __nikaia_value, None => return local };
+    local.of = walked_struct(list, ask, walk);
+    local.lent_walk = lent_walked_list(list, ask, walk);
+    local.walked = true;
+    local
+}
+
+pub(crate) fn mapped(params: &[winnow_grammar::Symbol], body: &Block, local: &TierLocal, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
     let held = match walk.result.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -6448,10 +6791,10 @@ pub(crate) fn mapped(params: &[winnow_grammar::Symbol], body: &Block, received: 
     let walks = walk.local_walks;
     walk.local_walks = false;
     open_tier_scope(walk);
-    if params.is_empty() { bind_tier_local(String::from("a"), plain_local(received.clone()), walk); }
+    if params.is_empty() { bind_tier_local(String::from("a"), local.clone(), walk); }
     for param in params.iter() {
         let param = *param;
-        bind_tier_local(nikaia_std::block::Text::from(ask.names.resolve(param).to_string()), plain_local(received.clone()), walk);
+        bind_tier_local(nikaia_std::block::Text::from(ask.names.resolve(param).to_string()), local.clone(), walk);
     }
     let back = walk.lambda_back.clone();
     walk.lambda_back = no_kinds();
@@ -6868,6 +7211,10 @@ pub(crate) fn walk_action(action: Option<&Block>, ask: &TierAsk<'_, '_, '_, '_, 
 }
 
 pub(crate) fn bind_grammar_pattern(gname: &str, rules: &collections::BTreeSet<String>, pattern: &Pattern, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Bind { name, pat } => {
             let pat = nikaia_std::boxed::open(pat); let name = *name;
@@ -6875,22 +7222,32 @@ pub(crate) fn bind_grammar_pattern(gname: &str, rules: &collections::BTreeSet<St
             let mut local = plain_local(kinds);
             local.of = grammar_bound_struct(gname, rules, &pat.node, ask, &walk);
             bind_tier_local(nikaia_std::block::Text::from(ask.names.resolve(name).to_string()), local, walk);
-            bind_grammar_pattern(gname, rules, &pat.node, ask, walk);
+            break '__nikaia_again &pat.node;
         },
         Pattern::Seq(parts) => { for part in parts.iter() { bind_grammar_pattern(gname, rules, &part.node, ask, walk); } },
         Pattern::Choice(parts) => { for part in parts.iter() { bind_grammar_pattern(gname, rules, &part.node, ask, walk); } },
         Pattern::Ref { args, .. } => { for arg in args.iter() { bind_grammar_pattern(gname, rules, &arg.node, ask, walk); } },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); bind_grammar_pattern(gname, rules, &pat.node, ask, walk); },
-        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); bind_grammar_pattern(gname, rules, &pat.node, ask, walk); },
-        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); bind_grammar_pattern(gname, rules, &pat.node, ask, walk); },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
         Pattern::Guard { cond, .. } => { tier_expr(cond, ask, walk); },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
 pub(crate) fn grammar_bound_struct(gname: &str, rules: &collections::BTreeSet<String>, pattern: &Pattern, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &TierWalk) -> Option<String> {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     let called = match pattern {
-        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); return grammar_bound_struct(gname, rules, &pat.node, ask, walk) },
+        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); return break '__nikaia_again &pat.node },
         Pattern::Call { name, .. } => { let name = *name; ask.names.resolve(name) },
         Pattern::Ref { name, generics, .. } => {
             let name = *name;
@@ -6904,18 +7261,34 @@ pub(crate) fn grammar_bound_struct(gname: &str, rules: &collections::BTreeSet<St
     let ty = match function.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
     if !ty.generics.is_empty() || ty.is_nullable || ty.is_tuple || ty.is_slice || (*ty.code).is_some() { return None; }
     Some(nikaia_std::block::Text::from(ask.names.resolve(ty.name).to_string()))
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn grammar_pattern_kinds(gname: &str, rules: &collections::BTreeSet<String>, pattern: &Pattern, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_repeat_kinds(gname, rules, &pat.node, ask, walk) },
         Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_repeat_kinds(gname, rules, &pat.node, ask, walk) },
         Pattern::Call { name, .. } => { let name = *name; grammar_reference_kinds(gname, rules, ask.names.resolve(name), 0, &vec![], ask, walk) },
-        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); grammar_pattern_kinds(gname, rules, &pat.node, ask, walk) },
+        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node },
         Pattern::Choice(parts) => grammar_choice_kinds(gname, rules, parts, ask, walk),
         Pattern::Ref { name, generics, args, .. } => { let name = *name; grammar_reference_kinds(gname, rules, ask.names.resolve(name), generics.len() as i64, args, ask, walk) },
         Pattern::Literal(_) => view_kinds(),
         _ => no_kinds(),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
@@ -6981,7 +7354,7 @@ pub(crate) fn walk_function(item: &Item, target: Option<&str>, ask: &TierAsk<'_,
             if fed.contains(&(at as i64)) && !arg.keep && !arg.mutable && (*arg.ty.code).is_none() { lent.insert(nikaia_std::block::Text::from(ask.names.resolve(arg.name).to_string())); }
         } } } }
         lent
-    } else { hb_text_field_roots(item, ask.names, &walk.declared.private_structs, &walk.declared.private_fields, (free).as_deref(), &held) };
+    } else { hb_text_field_roots(item, ask.names, &walk.declared.private_structs, &walk.declared.private_fields, &walk.declared.outlived, (free).as_deref(), &held) };
     let mut at: i64 = 0;
     for arg in args.iter() {
         let owner = TextOwner::Param(nikaia_std::block::Text::from(key.to_string()), at);
@@ -7006,7 +7379,7 @@ pub(crate) fn walk_function(item: &Item, target: Option<&str>, ask: &TierAsk<'_,
     walk.handed_back = -1;
     if !body.stmts.is_empty() {
         match &unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) }.node {
-            Stmt::Expr(last) => { walk.handed_back = handed_struct(last); },
+            Stmt::Expr(last) => { walk.handed_back = handed_struct(last, ask, &walk); },
             _ => { },
         }
     }
@@ -7833,6 +8206,10 @@ pub(crate) fn tw_lets_config(config: &mut Vec<ConfigArg>, job: &TwLets) { for op
 pub(crate) fn tw_lets_fields(fields: &mut Vec<FieldInit>, job: &TwLets) { for field in fields.iter_mut() { tw_lets_maybe(&mut (*field).value, job); } }
 
 pub(crate) fn tw_lets_expr(expr: &mut Expr, job: &TwLets) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &mut Expr = '__nikaia_again: { return {
     match expr {
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -7855,37 +8232,37 @@ pub(crate) fn tw_lets_expr(expr: &mut Expr, job: &TwLets) {
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             tw_lets_expr(&mut *lhs, job);
-            tw_lets_expr(&mut *rhs, job);
+            break '__nikaia_again &mut *rhs;
         },
-        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); tw_lets_expr(&mut *inner, job); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); tw_lets_expr(&mut *inner, job); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); tw_lets_expr(&mut *inner, job); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); tw_lets_expr(&mut *inner, job); },
-        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); tw_lets_expr(&mut *inner, job); },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &mut *inner; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &mut *inner; },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &mut *inner; },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &mut *inner; },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &mut *inner; },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); tw_lets_maybe(&mut *value, job); },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); tw_lets_expr(&mut *base, job); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); tw_lets_expr(&mut *base, job); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again &mut *base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again &mut *base; },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             tw_lets_expr(&mut *base, job);
-            tw_lets_expr(&mut *index, job);
+            break '__nikaia_again &mut *index;
         },
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             tw_lets_expr(&mut *start, job);
-            tw_lets_expr(&mut *end, job);
+            break '__nikaia_again &mut *end;
         },
         Expr::Tuple(items, _) => { tw_lets_all(&mut *items, job); },
         Expr::ListLit { items, .. } => { tw_lets_all(&mut *items, job); },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             tw_lets_expr(&mut *value, job);
-            tw_lets_expr(&mut *count, job);
+            break '__nikaia_again &mut *count;
         },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             tw_lets_expr(&mut *value, job);
-            tw_lets_expr(&mut *fallback, job);
+            break '__nikaia_again &mut *fallback;
         },
         Expr::TryCatch { expr: inner, handler, .. } => {
             let inner = nikaia_std::boxed::open(inner);
@@ -7916,8 +8293,14 @@ pub(crate) fn tw_lets_expr(expr: &mut Expr, job: &TwLets) {
         Expr::AsyncGroup(block, _, _, _, _) => { tw_lets_block(&mut *block, job); },
         Expr::Unsafe(block, _) => { tw_lets_block(&mut *block, job); },
         Expr::Closure { body, .. } => { tw_lets_block(&mut *body, job); },
-        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); tw_lets_expr(&mut *body, job); },
+        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); break '__nikaia_again &mut *body; },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -8126,12 +8509,13 @@ pub fn tier_hand_back(program: &mut Program, words: &winnow_grammar::InternerCon
     let opted = keep_marks_opted_in_items(&program.items);
     let private = hb_private_structs(&program.items, words);
     let fields = hb_private_fields(&program.items, words);
+    let outlived = hb_outlived(&program.items, words, &private, &fields);
     let mut views: collections::BTreeMap<String, Vec<i64>> = collections::BTreeMap::new();
     let mut made: collections::BTreeSet<String> = collections::BTreeSet::new();
     let fed = hb_traits_fed(&program.items, words);
     loop {
         let before = views.len() as i64;
-        for item in program.items.iter_mut() { hb_item(&mut (*item).node, words, &plain, &private, &fields, &held, &mut views, &mut made, &fed); }
+        for item in program.items.iter_mut() { hb_item(&mut (*item).node, words, &plain, &private, &fields, &outlived, &held, &mut views, &mut made, &fed); }
         if (views.len() as i64) == before { break; }
     }
     sf_slice_fields(program, words, package);
@@ -8317,9 +8701,13 @@ pub(crate) fn sf_rule_views(rule: &GrammarRule, words: &winnow_grammar::Interner
 }
 
 pub(crate) fn sf_a_bytes_view(pattern: &Pattern, words: &winnow_grammar::InternerContext, rules: &collections::BTreeSet<String>, viewed: &collections::BTreeSet<String>) -> bool {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
-        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); sf_a_bytes_view(&pat.node, words, rules, viewed) },
-        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); sf_a_bytes_view(&pat.node, words, rules, viewed) },
+        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node },
         Pattern::Ref { name, generics, .. } => {
             let name = *name;
             let called = words.resolve(name);
@@ -8331,6 +8719,12 @@ pub(crate) fn sf_a_bytes_view(pattern: &Pattern, words: &winnow_grammar::Interne
         },
         _ => false,
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn sf_rule_labels(pattern: &Pattern, words: &winnow_grammar::InternerContext, rules: &collections::BTreeSet<String>, viewed: &collections::BTreeSet<String>) -> Vec<String> {
@@ -8340,14 +8734,24 @@ pub(crate) fn sf_rule_labels(pattern: &Pattern, words: &winnow_grammar::Interner
 }
 
 pub(crate) fn sf_rule_labels_into(pattern: &Pattern, words: &winnow_grammar::InternerContext, rules: &collections::BTreeSet<String>, viewed: &collections::BTreeSet<String>, out: &mut Vec<String>) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Seq(parts) => { for part in parts.iter() { sf_rule_labels_into(&part.node, words, rules, viewed, out); } },
-        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); sf_rule_labels_into(&pat.node, words, rules, viewed, out); },
+        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
         Pattern::Bind { name, pat } => {
             let pat = nikaia_std::boxed::open(pat); let name = *name;
             if sf_a_bytes_view(&pat.node, words, rules, viewed) { out.push(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
         },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
@@ -8646,21 +9050,31 @@ pub(crate) fn sv_a_view(expr: &Expr, words: &winnow_grammar::InternerContext, ro
 }
 
 pub(crate) fn sv_through_an_index(expr: &Expr) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); sv_through_an_index(base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { .. } => true,
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn hb_item(item: &mut Item, words: &winnow_grammar::InternerContext, plain: &collections::BTreeSet<String>, private: &collections::BTreeSet<String>, fields: &collections::BTreeMap<String, bool>, held: &collections::BTreeSet<String>, views: &mut collections::BTreeMap<String, Vec<i64>>, made: &mut collections::BTreeSet<String>, fed: &collections::BTreeMap<String, Vec<i64>>) {
+pub(crate) fn hb_item(item: &mut Item, words: &winnow_grammar::InternerContext, plain: &collections::BTreeSet<String>, private: &collections::BTreeSet<String>, fields: &collections::BTreeMap<String, bool>, outlived: &collections::BTreeSet<String>, held: &collections::BTreeSet<String>, views: &mut collections::BTreeMap<String, Vec<i64>>, made: &mut collections::BTreeSet<String>, fed: &collections::BTreeMap<String, Vec<i64>>) {
     match item {
-        Item::Fn { .. } => { hb_fn(item, words, plain, private, fields, held, views, true); },
+        Item::Fn { .. } => { hb_fn(item, words, plain, private, fields, outlived, held, views, true); },
         Item::Impl { trait_name, target, methods, .. } => {
             let trait_name = *trait_name;
-            if trait_name.is_none() { for method in methods.iter_mut() { hb_fn(&mut (*method).node, words, plain, private, fields, held, views, false); } } else {
+            if trait_name.is_none() { for method in methods.iter_mut() { hb_fn(&mut (*method).node, words, plain, private, fields, outlived, held, views, false); } } else {
                 let owner = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
                 let of = nikaia_std::block::Text::from(words.resolve(match trait_name { Some(__nikaia_value) => __nikaia_value, None => return }).to_string());
                 for method in methods.iter_mut() {
@@ -8750,8 +9164,8 @@ pub(crate) fn hb_plain_text(t: &Type, words: &winnow_grammar::InternerContext) -
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn hb_fn(item: &mut Item, words: &winnow_grammar::InternerContext, plain: &collections::BTreeSet<String>, private: &collections::BTreeSet<String>, fields: &collections::BTreeMap<String, bool>, held: &collections::BTreeSet<String>, views: &mut collections::BTreeMap<String, Vec<i64>>, free: bool) {
-    let lent_fields = hb_text_field_roots(&item, words, private, fields, (if free { hb_fn_name(&item, words) } else { None }).as_deref(), held);
+pub(crate) fn hb_fn(item: &mut Item, words: &winnow_grammar::InternerContext, plain: &collections::BTreeSet<String>, private: &collections::BTreeSet<String>, fields: &collections::BTreeMap<String, bool>, outlived: &collections::BTreeSet<String>, held: &collections::BTreeSet<String>, views: &mut collections::BTreeMap<String, Vec<i64>>, free: bool) {
+    let lent_fields = hb_text_field_roots(&item, words, private, fields, outlived, (if free { hb_fn_name(&item, words) } else { None }).as_deref(), held);
     if !lent_fields.is_empty() {
         match item {
             Item::Fn { args, .. } => { for arg in args.iter_mut() { if lent_fields.contains(nikaia_std::index::as_text(&(words.resolve((*arg).name)))) { hb_set(&mut (*arg).ty); } } },
@@ -8801,7 +9215,7 @@ pub(crate) fn hb_fn(item: &mut Item, words: &winnow_grammar::InternerContext, pl
 }
 
 #[inline(always)]
-pub(crate) fn hb_text_field_roots(item: &Item, words: &winnow_grammar::InternerContext, private: &collections::BTreeSet<String>, fields: &collections::BTreeMap<String, bool>, key: Option<&str>, held: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+pub(crate) fn hb_text_field_roots(item: &Item, words: &winnow_grammar::InternerContext, private: &collections::BTreeSet<String>, fields: &collections::BTreeMap<String, bool>, outlived: &collections::BTreeSet<String>, key: Option<&str>, held: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     let (args, ret_type, body, is_extern, ret_from, is_public) = match item {
         Item::Fn { args, ret_type, body, is_extern, ret_from, is_public, .. } => { let is_extern = *is_extern; let is_public = *is_public; (args, ret_type, body, is_extern, ret_from, is_public) },
@@ -8822,7 +9236,9 @@ pub(crate) fn hb_text_field_roots(item: &Item, words: &winnow_grammar::InternerC
     hb_walked_lists(body, args, words, &mut walks, &mut iters);
     #[allow(unused_mut)] let mut handed: Vec<&Expr> = vec![];
     if text { for way in hb_ways_out(body) { handed.extend(hb_text_arms(way)); } }
-    let (stored, copied) = hb_stored_fields(args, result, body, words, fields, &walks); #[allow(unused_mut, clippy::redundant_locals)] let mut handed = handed;
+    let kept = outlived.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(hb_fn_name(item, words), || "".into()))));
+    let built: &str = if kept { "" } else { result };
+    let (stored, copied) = hb_stored_fields(args, built, body, words, fields, &walks); #[allow(unused_mut, clippy::redundant_locals)] let mut handed = handed;
     if handed.is_empty() && stored.is_empty() { return out; }
     if is_public && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match handed.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |value| { hb_field_chain_root(value, words).is_some() }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return out; }
     #[allow(unused_mut)] let mut reads: Vec<&Expr> = handed.copy_owned();
@@ -8858,6 +9274,10 @@ pub(crate) fn hb_text_field_roots(item: &Item, words: &winnow_grammar::InternerC
                 },
                 _ => { },
             }; },
+            Expr::Match { value, arms, .. } => {
+                let value = nikaia_std::boxed::open(value);
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arm| { hb_a_compared_pattern(&arm.pattern) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { reads.push(value); }
+            },
             _ => { },
         }
     }
@@ -8900,21 +9320,25 @@ pub(crate) fn hb_text_field_roots(item: &Item, words: &winnow_grammar::InternerC
     out
 }
 
+pub(crate) fn hb_a_compared_pattern(pattern: &MatchPattern) -> bool { matches!(pattern, MatchPattern::Literal(_) | MatchPattern::Otherwise) }
+
 pub(crate) fn hb_stored_fields<'r>(args: &[FnArg], result: &str, body: &'r Block, words: &winnow_grammar::InternerContext, fields: &collections::BTreeMap<String, bool>, walks: &collections::BTreeMap<String, String>) -> (Vec<&'r Expr>, Vec<&'r Expr>) {
     #[allow(unused_mut)] let mut literals: Vec<&Expr> = vec![];
     if fields.is_empty() { return (vec![], vec![]); }
     let prefix = format!("{}.", result);
-    if result != "" && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.keys() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |key| { key.starts_with(&*prefix) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+    let variants = format!("{}::", result);
+    let builds = result != "" && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.keys() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |key| { key.starts_with(&*prefix) || key.starts_with(&*variants) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+    let stores_into = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.mutable }) { __nikaia_found = true; break; } } __nikaia_found } } });
+    if builds || stores_into { hb_named_and_set(args, body, words, builds, &mut literals); }
+    if builds {
         for way in hb_ways_out(body) {
             for arm in hb_text_arms(way) {
-                match arm {
-                    Expr::StructLit { name, .. } => { let name = *name; if words.resolve(name) == result { literals.push(arm); }; },
-                    _ => { },
-                }
+                let built = match hb_built(arm, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if built == result || built.starts_with(&*variants) { literals.push(arm); }
             }
         }
     }
-    let stores: Vec<&Expr> = if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.mutable }) { __nikaia_found = true; break; } } __nikaia_found } } }) { visited_in_block(body) } else { vec![] }; #[allow(unused_mut, clippy::redundant_locals)] let mut literals = literals;
+    let stores: Vec<&Expr> = if stores_into { visited_in_block(body) } else { vec![] }; #[allow(unused_mut, clippy::redundant_locals)] let mut literals = literals;
     for expr in stores.iter() {
         let expr = *expr;
         match expr {
@@ -8924,12 +9348,7 @@ pub(crate) fn hb_stored_fields<'r>(args: &[FnArg], result: &str, body: &'r Block
                 if word != "push" && word != "push_back" && word != "push_front" && word != "insert" { continue; }
                 let root = match hb_place_root(receiver, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.mutable && words.resolve(arg.name) == root }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
-                for value in given.iter() {
-                    match value {
-                        Expr::StructLit { .. } => { literals.push(value); },
-                        _ => { },
-                    }
-                }
+                for value in given.iter() { if hb_built(value, words).is_some() { literals.push(value); } }
             },
             _ => { },
         }
@@ -8938,26 +9357,68 @@ pub(crate) fn hb_stored_fields<'r>(args: &[FnArg], result: &str, body: &'r Block
     let mut copies: Vec<&Expr> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut literals = literals; #[allow(unused_mut, clippy::redundant_locals)] let mut texts = texts;
     for literal in literals.iter() {
         let literal = *literal;
+        let owner = match hb_built(literal, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
         match literal {
-            Expr::StructLit { name, fields: given, .. } => {
-                let name = *name;
-                let owner = words.resolve(name);
+            Expr::StructLit { fields: given, .. } => {
                 for field in given.iter() {
                     let value: &Expr = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
                     let kind = match *nikaia_std::index::get(&fields, &(format!("{}.{}", owner, words.resolve(field.name)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
-                    let chain = match value {
-                        Expr::Field { .. } => hb_field_chain_root(value, words).is_some(),
-                        Expr::Variable(_, _) => kind && hb_walked_binding(value, walks, words).is_some(),
-                        _ => false,
-                    };
-                    if !chain { continue; }
-                    if kind { texts.push(value); } else { copies.push(value); }
+                    hb_stored_read(value, kind, walks, words, &mut texts, &mut copies);
+                }
+            },
+            Expr::Call { args: given, .. } => {
+                let mut at = 0;
+                for value in given.iter() {
+                    let kind = *nikaia_std::index::get(&fields, &(format!("{}.{}", owner, at)));
+                    at += 1;
+                    hb_stored_read(value, match kind { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue }, walks, words, &mut texts, &mut copies);
                 }
             },
             _ => { },
         }
     }
     (texts, copies)
+}
+
+pub(crate) fn hb_stored_read<'a>(value: &'a Expr, kind: bool, walks: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, texts: &mut Vec<&'a Expr>, copies: &mut Vec<&'a Expr>) {
+    let chain = match value {
+        Expr::Field { .. } => hb_field_chain_root(value, words).is_some(),
+        Expr::Variable(_, _) => kind && hb_walked_binding(value, walks, words).is_some(),
+        _ => false,
+    };
+    if !chain { return; }
+    if kind { texts.push(value); } else { copies.push(value); }
+}
+
+pub(crate) fn hb_named_and_set<'a>(args: &[FnArg], body: &'a Block, words: &winnow_grammar::InternerContext, builds: bool, literals: &mut Vec<&'a Expr>) {
+    for block in check_visit_blocks_within(body) {
+        let mut at: i64 = 0;
+        for stmt in block.stmts.iter() {
+            match &stmt.node {
+                Stmt::Let { names, value, .. } => { if builds && names.len() == 1 && hb_built(value, words).is_some() && local_struct_handed_back(words, block, at, words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })) > 0 { literals.push(value); } },
+                Stmt::Assign { target, op, value } => {
+                    let into = match target {
+                        Expr::Index { .. } => nikaia_std::index::or(hb_place_root(target, words), || "".into()),
+                        _ => String::from(""),
+                    };
+                    if op.is_none() && into != "" && hb_built(value, words).is_some() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.mutable && words.resolve(arg.name) == into }) { __nikaia_found = true; break; } } __nikaia_found } } }) { literals.push(value); }
+                },
+                _ => { },
+            }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
+    }
+}
+
+pub(crate) fn hb_built(value: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+    match value {
+        Expr::StructLit { name, .. } => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
+            Expr::Path(segments, _) => Some(joined_segments(segments, words)),
+            _ => None,
+        } },
+        _ => None,
+    }
 }
 
 pub(crate) fn hb_walked_lists(block: &Block, args: &[FnArg], words: &winnow_grammar::InternerContext, walks: &mut collections::BTreeMap<String, String>, iters: &mut collections::BTreeSet<i64>) {
@@ -9026,14 +9487,43 @@ pub(crate) fn hb_binding_only_read(binding: &str, visited: &[&Expr], reads: &[&E
 
 pub(crate) fn hb_private_fields(items: &[Spanned<Item>], words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, bool> {
     let mut out: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
+    let mut thrown: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for item in items.iter() {
+        match &item.node {
+            Item::Impl { trait_name, target, .. } => {
+                let trait_name = *trait_name;
+                let of = match trait_name {
+                    None => "",
+                    Some(t) => words.resolve(t),
+                };
+                if last_segment(of) == "Error" { thrown.insert(nikaia_std::block::Text::from(words.resolve(target.name).to_string())); }
+            },
+            _ => { },
+        }
+    }
     for item in items.iter() {
         match &item.node {
             Item::Struct { name, fields, is_public, .. } => {
                 let is_public = *is_public; let name = *name;
-                if is_public { continue; }
-                for field in fields.iter() {
-                    let key = format!("{}.{}", words.resolve(name), words.resolve(field.name));
-                    if hb_plain_text(&field.ty, words) { out.insert(key, true); } else if hb_copied_scalar(&field.ty, words) { out.insert(key, false); }
+                if is_public || thrown.contains(nikaia_std::index::as_text(&(words.resolve(name)))) { continue; }
+                for field in fields.iter() { hb_private_field(format!("{}.{}", words.resolve(name), words.resolve(field.name)), &field.ty, words, &mut out); }
+            },
+            Item::Enum { name, variants, is_public, is_extern } => {
+                let is_extern = *is_extern; let is_public = *is_public; let name = *name;
+                if is_public || is_extern || thrown.contains(nikaia_std::index::as_text(&(words.resolve(name)))) { continue; }
+                for variant in variants.iter() {
+                    let of = format!("{}::{}", words.resolve(name), words.resolve(variant.name));
+                    match &variant.fields {
+                        VariantFields::Tuple(parts) => {
+                            let mut at = 0;
+                            for part in parts.iter() {
+                                hb_private_field(format!("{}.{}", of, at), part, words, &mut out);
+                                at += 1;
+                            }
+                        },
+                        VariantFields::Named(named) => { for field in named.iter() { hb_private_field(format!("{}.{}", of, words.resolve(field.name)), &field.ty, words, &mut out); } },
+                        _ => { },
+                    }
                 }
             },
             _ => { },
@@ -9041,6 +9531,8 @@ pub(crate) fn hb_private_fields(items: &[Spanned<Item>], words: &winnow_grammar:
     }
     out
 }
+
+pub(crate) fn hb_private_field(key: String, ty: &Type, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeMap<String, bool>) { if hb_plain_text(ty, words) { out.insert(key, true); } else if hb_copied_scalar(ty, words) { out.insert(key, false); } }
 
 pub(crate) fn hb_copied_scalar(t: &Type, words: &winnow_grammar::InternerContext) -> bool {
     let scalars = vec!["i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "bool", "char"];
@@ -9067,11 +9559,21 @@ pub(crate) fn hb_only_field_reads(root: &str, visited: &[&Expr], reads: &[&Expr]
 }
 
 pub(crate) fn hb_chain_variable_id(value: &Expr) -> i64 {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); hb_chain_variable_id(base) },
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); hb_chain_variable_id(base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); id_of(receiver) as i64 },
         _ => id_of(value) as i64,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -9115,24 +9617,44 @@ pub(crate) fn hb_field_chain_root(value: &Expr, words: &winnow_grammar::Interner
 }
 
 pub(crate) fn hb_an_element_read(value: &Expr) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); match base {
             Expr::Variable(..) => true,
-            Expr::Index { .. } => hb_an_element_read(base),
+            Expr::Index { .. } => break '__nikaia_again base,
             _ => false,
         } },
         _ => false,
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn hb_a_field_of_an_element(value: &Expr) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); match base {
             Expr::Index { .. } => hb_an_element_read(base),
-            Expr::Field { .. } => hb_a_field_of_an_element(base),
+            Expr::Field { .. } => break '__nikaia_again base,
             _ => false,
         } },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -9256,7 +9778,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_480167 = nikaia_std::tether::Keep::new();
+    let __keep_490201 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,
@@ -9287,8 +9809,21 @@ pub(crate) fn hb_type_may_be_a_view(t: &Type, words: &winnow_grammar::InternerCo
     if t.is_nullable || t.is_tuple || t.is_slice || t.is_mut || (*t.code).is_some() || t.count.is_some() || t.either || t.lasting { return false; }
     let name = words.resolve(t.name);
     if plain.contains(nikaia_std::index::as_text(&name)) { return false; }
+    if hb_a_copied_fixed_array(t, words, plain) { return false; }
     let refused = vec!["String", "str", "char", "int", "i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32", "u64", "u128", "isize", "usize", "f32", "f64", "bool", "scalar"];
     !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match refused.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |word| { ::core::convert::AsRef::<str>::as_ref(&(word)) == ::core::convert::AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+pub(crate) fn hb_a_copied_fixed_array(t: &Type, words: &winnow_grammar::InternerContext, plain: &collections::BTreeSet<String>) -> bool {
+    if t.is_view || t.is_nullable || t.is_tuple || t.is_slice || (*t.code).is_some() || t.generics.len() != 2 || unsafe { nikaia_std::proven::read(&t.generics, (1) as usize) }.count.is_none() || words.resolve(t.name) != "Array" { return false; }
+    let element = unsafe { nikaia_std::proven::read(&t.generics, (0) as usize) };
+    if element.is_view || element.is_nullable || element.is_tuple || element.is_slice || element.is_mut || (*element.code).is_some() || element.count.is_some() { return false; }
+    if hb_a_copied_fixed_array(element, words, plain) { return true; }
+    let name = words.resolve(element.name);
+    if !element.generics.is_empty() { return false; }
+    if plain.contains(nikaia_std::index::as_text(&name)) { return true; }
+    let copied = vec!["char", "i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32", "u64", "u128", "isize", "usize", "f32", "f64", "bool", "scalar"];
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match copied.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |word| { ::core::convert::AsRef::<str>::as_ref(&(word)) == ::core::convert::AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 #[inline(always)]
@@ -9384,20 +9919,138 @@ pub(crate) fn hb_call_sources<'r>(expr: &'r Expr, words: &winnow_grammar::Intern
 
 pub(crate) fn hb_a_name(expr: &Expr) -> bool { matches!(expr, Expr::Variable(_, _)) }
 
+pub(crate) fn hb_outlived(items: &[Spanned<Item>], words: &winnow_grammar::InternerContext, private: &collections::BTreeSet<String>, fields: &collections::BTreeMap<String, bool>) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    if fields.is_empty() { return out; }
+    for item in items.iter() {
+        match &item.node {
+            Item::Fn { .. } => { hb_outlived_in(&item.node, words, private, &mut out); },
+            Item::Impl { methods, .. } => { for method in methods.iter() { hb_outlived_in(&method.node, words, private, &mut out); } },
+            _ => { },
+        }
+    }
+    out
+}
+
+pub(crate) fn hb_outlived_in(item: &Item, words: &winnow_grammar::InternerContext, private: &collections::BTreeSet<String>, out: &mut collections::BTreeSet<String>) {
+    let (receiver, args, body, ret_type) = match item {
+        Item::Fn { receiver, args, body, ret_type, .. } => (receiver, args, body, ret_type),
+        _ => return,
+    };
+    let mut owned: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut places: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for arg in args.iter() { if arg.mutable { places.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); } else if !arg.ty.is_view && !arg.ty.is_mut && (*arg.ty.code).is_none() && private.contains(nikaia_std::index::as_text(&(words.resolve(arg.ty.name)))) { owned.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); } }
+    if nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false) { places.insert(String::from("self")); }
+    let leaves = match ret_type {
+        None => false,
+        Some(t) => !hb_plain_text(t, words) && !hb_copied_scalar(t, words),
+    };
+    if owned.is_empty() || places.is_empty() && !leaves { return; }
+    let mut bound: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+    for block in check_visit_blocks_within(body) {
+        for stmt in block.stmts.iter() {
+            match &stmt.node {
+                Stmt::Let { names, value, .. } => {
+                    let called = hb_handed_calls(value, &owned, &bound, words);
+                    if !called.is_empty() {
+                        for name in names.iter() {
+                            let name = *name;
+                            bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), called.copy_owned());
+                        }
+                    }
+                },
+                Stmt::Assign { target, value, .. } => { if places.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(hb_place_root(target, words), || "".into())))) { out.extend(hb_handed_calls(value, &owned, &bound, words)); } },
+                _ => { },
+            }
+        }
+    }
+    if leaves { for way in hb_ways_out(body) { out.extend(hb_handed_calls(way, &owned, &bound, words)); } }
+    if places.is_empty() { return; }
+    for expr in visited_in_block(body) {
+        match expr {
+            Expr::MethodCall { receiver: on, args: given, .. } => {
+                let on = nikaia_std::boxed::open(on);
+                if places.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(hb_place_root(on, words), || "".into())))) { for value in given.iter() { out.extend(hb_handed_calls(value, &owned, &bound, words)); } }
+            },
+            Expr::Call { args: given, .. } => { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match given.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |value| { places.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(hb_place_root(value, words), || "".into())))) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { for value in given.iter() { out.extend(hb_handed_calls(value, &owned, &bound, words)); } } },
+            _ => { },
+        }
+    }
+}
+
+pub(crate) fn hb_handed_calls(value: &Expr, owned: &collections::BTreeSet<String>, bound: &collections::BTreeMap<String, Vec<String>>, words: &winnow_grammar::InternerContext) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for arm in hb_text_arms(value) {
+        match arm {
+            Expr::Variable(name, _) => { let name = *name; out.extend(nikaia_std::index::or(match *nikaia_std::index::get(&bound, words.resolve(name)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || vec![].into())); },
+            Expr::Call { func, args, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                let called = nikaia_std::index::or(sf_last_name(func, words), || "".into());
+                hb_handed_in(&called, args, owned, bound, words, &mut out);
+            },
+            Expr::MethodCall { method, args, .. } => {
+                let method = *method;
+                hb_handed_in(words.resolve(method), args, owned, bound, words, &mut out);
+            },
+            Expr::StructLit { fields, .. } => { for field in fields.iter() { out.extend(hb_handed_calls(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }, owned, bound, words)); } },
+            Expr::ListLit { items, .. } => { hb_handed_in("", items, owned, bound, words, &mut out); },
+            Expr::Tuple(items, _) => { hb_handed_in("", items, owned, bound, words, &mut out); },
+            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); out.extend(hb_handed_calls(inner, owned, bound, words)); },
+            Expr::Coalesce { value: first, fallback, .. } => {
+                let first = nikaia_std::boxed::open(first); let fallback = nikaia_std::boxed::open(fallback);
+                out.extend(hb_handed_calls(first, owned, bound, words));
+                out.extend(hb_handed_calls(fallback, owned, bound, words));
+            },
+            _ => { },
+        }
+    }
+    out
+}
+
+pub(crate) fn hb_handed_in(called: &str, given: &[Expr], owned: &collections::BTreeSet<String>, bound: &collections::BTreeMap<String, Vec<String>>, words: &winnow_grammar::InternerContext, out: &mut Vec<String>) {
+    for value in given.iter() {
+        let root = nikaia_std::index::or(hb_place_root(value, words), || "".into());
+        if called != "" && owned.contains(nikaia_std::index::as_text(&root)) { out.push(nikaia_std::block::Text::from(called.to_string())); } else { out.extend(hb_handed_calls(value, owned, bound, words)); }
+    }
+}
+
 pub(crate) fn hb_place_root(expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); hb_place_root(base, words) },
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); hb_place_root(base, words) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
 pub(crate) fn hb_place_indexed(expr: &Expr) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); hb_place_indexed(base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { .. } => true,
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

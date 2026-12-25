@@ -14,10 +14,7 @@ impl nikaia_std::block::DeepSize for CheckCleanup {
     }
 }
 
-pub(crate) fn check_base(name: &str) -> String {
-    let parts: Vec<&str> = name.split("::").collect::<Vec<_>>();
-    nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }).to_string())
-}
+pub(crate) fn check_base(name: &str) -> String { nikaia_std::block::Text::from(after_last_path(name).to_string()) }
 
 #[inline(always)]
 pub(crate) fn check_implements_in(ledger: &Ledger, teardown: &str, base: &str) -> bool {
@@ -97,6 +94,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_walk_of_a_failing_sequence(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, method: winnow_grammar::Symbol, span: &Span) {
+        self.a_failure_leaves();
         if self.flow.guarded.is_some() {
             let held: Option<CheckGuarded> = match self.flow.guarded.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),

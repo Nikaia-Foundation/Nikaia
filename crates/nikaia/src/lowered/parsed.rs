@@ -118,3 +118,27 @@ pub(crate) fn parsed_or_null(source: &str) -> Option<parser::Parsed> {
     }
 }
 
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let a = compiler::Provenance::Trusted;
+    let b = trust_of(2);
+    let direct = a.join(&b);
+    let folded = vec![1i64, 2i64].iter().copied().map(|n| { trust_of(n) }).fold(compiler::Provenance::Trusted, |all, one| { all.join(&one) });
+    if !(folded == direct) { nikaia_std::abort::assertion_failed("assert(folded == direct)", None, &[("folded", (&&nikaia_std::abort::Operand(&(folded))).shown()), ("direct", (&&nikaia_std::abort::Operand(&(direct))).shown()), ]) };
+    if !(direct == compiler::Provenance::Untrusted) { nikaia_std::abort::assertion_failed("assert(direct == compiler::Provenance::Untrusted)", None, &[("direct", (&&nikaia_std::abort::Operand(&(direct))).shown()), ("compiler::Provenance::Untrusted", (&&nikaia_std::abort::Operand(&(compiler::Provenance::Untrusted))).shown()), ]) };
+    Ok(())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn trust_of(n: i64) -> compiler::Provenance {
+    if n > 1 { return compiler::Provenance::Untrusted; }
+    compiler::Provenance::Trusted
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn parsed_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("parsed::a_compiler_method_s_lent_parameter_is_lent_from_this_crate", __nikaia_test_0),
+    ]
+}

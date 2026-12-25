@@ -160,12 +160,12 @@ impl EmitState {
                     members.reserve(declared.iter().size_hint().0); for (member, _) in declared.iter() { members.push(nikaia_std::block::Text::from(member.to_string())); }
                 }
                 if members.is_empty() { continue; }
-                #[allow(unused_mut)] let mut parts: Vec<String> = vec![];
+                let mut parts: Vec<String> = vec![];
                 match g.bound_args.get(nikaia_std::count::of(at)) {
                     None => { },
                     Some(args) => { parts.reserve(args.iter().size_hint().0); for t in args.iter() { parts.push(self.emit_item_ty(world, walk, host, t, &EmitLifetimes::Elided)); } },
                 }
-                let written = if self.described.traits.contains_key(nikaia_std::index::as_text(&trait_text)) { format!("::{}", trait_text) } else { escaped_name(&trait_text) }; #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts;
+                let written = if self.described.traits.contains_key(nikaia_std::index::as_text(&trait_text)) { format!("::{}", trait_text) } else { escaped_name(&trait_text) };
                 for member in members.iter() {
                     let key = format!("{}.{}", name, member);
                     if !out.contains_key(nikaia_std::index::as_text(&key)) { out.insert(key, format!("<{} as {}{}>::{}", name, written, emit_angled(&parts), member)); }
@@ -345,6 +345,10 @@ impl EmitState {
                     lowered_fields.push((escaped_name(&field_text), nikaia_std::block::Text::from(written.to_string())));
                     body.push(&format!("    {}{}: {},\n", field_vis, escaped_name(&field_text), written));
                 }
+                match self.phantoms.get(nikaia_std::index::as_text(&text)) {
+                    None => { },
+                    Some(hidden) => { for (field, parameter) in hidden.iter() { body.push(&format!("    {}: ::core::marker::PhantomData<fn() -> {}>,\n", field, escaped_name(parameter))); } },
+                }
                 let mut hidden: i64 = 0;
                 if seeded { hidden = emit_seeds_finish(&mut walk.place, 0); }
                 let mut parts: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let slots = slots;
@@ -379,7 +383,7 @@ impl EmitState {
                     if self.facts.compares_totally.contains(nikaia_std::index::as_text(&text)) { out.push(&format!("impl{} ::core::cmp::Eq for {}{} {{}}\n", declares, me, applied)); }
                 }
                 #[allow(unused_mut)] let mut declared: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let slots = slots;
-                #[allow(unused_mut)] let mut applied: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let slots = slots; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
+                let mut applied: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let slots = slots; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
                 if self.borrowing.contains(nikaia_std::index::as_text(&text)) {
                     declared.push(String::from("'a"));
                     applied.push(String::from("'a"));
@@ -396,7 +400,7 @@ impl EmitState {
                 }
                 for s in emit_seeds_declared(0, hidden, false) { declared.push(s); }
                 for s in emit_seeds_applied(0, hidden) { applied.push(s); }
-                let mut walked: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared; #[allow(unused_mut, clippy::redundant_locals)] let mut applied = applied;
+                let mut walked: Vec<String> = vec![];
                 walked.reserve(fields.iter().size_hint().0); for f in fields.iter() { walked.push(format!("nikaia_std::__nikaia_deep_size!(self.{})", escaped_name(&emit_text(world, f.name)))); }
                 out.push(test_gate);
                 out.push(&format!("#[automatically_derived]\nimpl{} nikaia_std::block::DeepSize for {}{} {{\n    fn heap(&self) -> usize {{\n        {}\n    }}\n}}\n", emit_angled(&declared), escaped_name(&text), emit_angled(&applied), emit_item_summed(&walked)));
@@ -623,9 +627,9 @@ impl EmitState {
             out.push("}\n");
         }
         if has_trait {
-            #[allow(unused_mut)] let mut given: Vec<String> = vec![];
+            let mut given: Vec<String> = vec![];
             given.reserve(trait_args.iter().size_hint().0); for a in trait_args.iter() { given.push(self.emit_item_ty(world, walk, host, a, &EmitLifetimes::Elided)); }
-            let rust_trait = if self.described.traits.contains_key(nikaia_std::index::as_text(&trait_text)) { format!("::{}", trait_text) } else { nikaia_std::block::Text::from(trait_text.to_string()) }; #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
+            let rust_trait = if self.described.traits.contains_key(nikaia_std::index::as_text(&trait_text)) { format!("::{}", trait_text) } else { nikaia_std::block::Text::from(trait_text.to_string()) };
             out.push(&format!("impl{} {}{} for {}{} {{\n", declares, rust_trait, emit_angled(&given), target_name, applied));
             for fixed in types.iter() {
                 let ty = self.emit_item_ty(world, walk, host, &fixed.ty, &EmitLifetimes::Elided);
@@ -805,10 +809,10 @@ impl EmitState {
         if method.can_throw { outcome = format!("{}<{}, std::boxed::Box<dyn std::error::Error>>", self.rust_result(), returned); }
         let mut ret: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
         if !is_sync { ret = format!(" -> impl std::future::Future<Output = {}>", outcome); } else if method.ret_type.is_some() || method.can_throw { ret = format!(" -> {}", outcome); }
-        #[allow(unused_mut)] let mut generics: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+        let mut generics: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
         if shares_a_lifetime { generics.push(String::from("'r")); }
         generics.reserve(method.generics.iter().size_hint().0); for g in method.generics.iter() { generics.push(self.emit_item_bounded(world, walk, host, g)); }
-        let mut named = escaped_name(&emit_text(world, method.name)); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut generics = generics;
+        let mut named = escaped_name(&emit_text(world, method.name)); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
         if foreign && method.ret_len.is_some() {
             out.push(&format!("#[link_name = \"{}\"] ", emit_text(world, method.name)));
             named = format!("__c_{}", emit_text(world, method.name));
@@ -830,13 +834,13 @@ impl EmitState {
         if !result.generics.is_empty() { element = self.emit_foreign_ty(world, walk, host, unsafe { nikaia_std::proven::read(&result.generics, (0) as usize) }); }
         let option = self.rust_option();
         #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        #[allow(unused_mut)] let mut handles: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+        let mut handles: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
         params.reserve_in(method.args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in method.args.iter() {
             let parameter = escaped_name(&emit_text(world, arg.name));
             params.push_in(format!("{}: {}", parameter, self.emit_foreign_ty(world, walk, host, &arg.ty)), nikaia_std::block::place::Block);
             if !arg.ty.is_view && self.opaque_handles.contains_key(nikaia_std::index::as_text(&(emit_text(world, arg.ty.name)))) { handles.push(parameter); }
         }
-        let mut call_args: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut handles = handles;
+        let mut call_args: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         call_args.reserve_in(method.args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in method.args.iter() { call_args.push_in(emit_item_handed(&handles, escaped_name(&emit_text(world, arg.name))), nikaia_std::block::place::Block); }
         let length = self.emit_item_extern_length(world, method, &handles);
         let empty = if result.is_nullable { format!("return {}::None", option) } else { format!("nikaia_std::foreign::nothing_came_back(\"{}\")", name) };
@@ -909,13 +913,13 @@ impl EmitState {
         if !result.generics.is_empty() { element = self.emit_foreign_ty(world, walk, host, unsafe { nikaia_std::proven::read(&result.generics, (0) as usize) }); }
         let option = self.rust_option();
         #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        #[allow(unused_mut)] let mut handles: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+        let mut handles: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
         params.reserve_in(method.args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in method.args.iter() {
             let parameter = escaped_name(&emit_text(world, arg.name));
             params.push_in(format!("{}: {}", parameter, self.emit_foreign_ty(world, walk, host, &arg.ty)), nikaia_std::block::place::Block);
             if !arg.ty.is_view && self.opaque_handles.contains_key(nikaia_std::index::as_text(&(emit_text(world, arg.ty.name)))) { handles.push(parameter); }
         }
-        let mut call_args: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut handles = handles;
+        let mut call_args: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         call_args.reserve_in(method.args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in method.args.iter() { call_args.push_in(emit_item_handed(&handles, escaped_name(&emit_text(world, arg.name))), nikaia_std::block::place::Block); }
         let length = self.emit_item_extern_length(world, method, &handles);
         let release_name = emit_text(world, match method.ret_released { Some(__nikaia_value) => __nikaia_value, None => return });

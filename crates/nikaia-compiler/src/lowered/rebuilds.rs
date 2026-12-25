@@ -71,11 +71,21 @@ pub(crate) fn rebuilds_a_bare_name(ty: &Ty) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn rebuilds_plain_type(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, args, view } => { let view = *view; !view && !name.ends_with("Map") && !name.ends_with("Set") && name != "Shared" && name != "SharedMut" && name != "Locked" && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { rebuilds_plain_type(arg) }) { __nikaia_found = false; break; } } __nikaia_found } } }) },
         Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { rebuilds_plain_type(part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); rebuilds_plain_type(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -519,12 +529,12 @@ impl EmitState {
             _ => return Ok(false),
         };
         if rebuilds_pushed(world.words, &unsafe { nikaia_std::proven::read(&body.stmts, (last) as usize) }.node, &named).is_none() { return Ok(false); }
-        #[allow(unused_mut)] let mut each: Vec<String> = vec![];
+        let mut each: Vec<String> = vec![];
         each.reserve(bindings.iter().size_hint().0); for one in bindings.iter() {
             let one = *one;
             each.push(self.emit_stmt_local(&emit_text(world, one)));
         }
-        let copied = self.emit_stmt_loop_copies(world, &walk, &scope.function, iter, bindings, key); #[allow(unused_mut, clippy::redundant_locals)] let mut each = each;
+        let copied = self.emit_stmt_loop_copies(world, &walk, &scope.function, iter, bindings, key);
         out.push(&format!("{} = {}__nikaia_rebuilt({}, |__nikaia_owned| ", self.emit_stmt_local(&named), emit_owned_open(), self.emit_stmt_local(&list)));
         let outer = walk.owned_push;
         walk.owned_push = node_key(&result);

@@ -11,8 +11,13 @@ pub(crate) fn several_errors_of(ty: &Ty) -> Vec<Ty> {
 }
 
 pub(crate) fn check_float_literal_fits(value: &Expr, want: &Ty) -> bool {
+    let mut value = value;
+    let mut want = want;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Expr, &Ty) = '__nikaia_again: { return {
     match want {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_float_literal_fits(value, inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again (value, inner) },
         Ty::Named { name, args, .. } => {
             if name == "f32" && args.is_empty() { return check_floats_written(value); }
             if (name == "Vec" || name == "Array") && !args.is_empty() {
@@ -22,13 +27,20 @@ pub(crate) fn check_float_literal_fits(value: &Expr, want: &Ty) -> bool {
                         for item in items.iter() { if !check_float_literal_fits(item, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { all = false; } }
                         all
                     },
-                    Expr::ListRepeat { value: repeated, .. } => { let repeated = nikaia_std::boxed::open(repeated); check_float_literal_fits(repeated, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) },
+                    Expr::ListRepeat { value: repeated, .. } => { let repeated = nikaia_std::boxed::open(repeated); break '__nikaia_again (repeated, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) },
                     _ => false,
                 };
             }
             false
         },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next.0;
+            want = __nikaia_next.1;
+        }
     }
 }
 
@@ -42,8 +54,13 @@ pub(crate) fn check_floats_written(value: &Expr) -> bool {
 }
 
 pub(crate) fn check_floats_beyond_f32(value: &Expr, want: &Ty) -> bool {
+    let mut value = value;
+    let mut want = want;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Expr, &Ty) = '__nikaia_again: { return {
     match want {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_floats_beyond_f32(value, inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again (value, inner) },
         Ty::Named { name, args, .. } => {
             if name == "f32" && args.is_empty() { return check_core_places_beyond_f32(value); }
             if (name == "Vec" || name == "Array") && !args.is_empty() {
@@ -53,13 +70,20 @@ pub(crate) fn check_floats_beyond_f32(value: &Expr, want: &Ty) -> bool {
                         for item in items.iter() { if check_floats_beyond_f32(item, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { any = true; } }
                         any
                     },
-                    Expr::ListRepeat { value: repeated, .. } => { let repeated = nikaia_std::boxed::open(repeated); check_floats_beyond_f32(repeated, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) },
+                    Expr::ListRepeat { value: repeated, .. } => { let repeated = nikaia_std::boxed::open(repeated); break '__nikaia_again (repeated, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) },
                     _ => false,
                 };
             }
             false
         },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next.0;
+            want = __nikaia_next.1;
+        }
     }
 }
 
@@ -173,6 +197,7 @@ impl CheckState {
         let named = match given {
             Expr::Variable(_, _) => true,
             Expr::Tuple(parts, _) => return self.a_tuple_copied_out(world, found, want, parts),
+            Expr::ListLit { items, .. } => return self.a_list_copied_out(world, found, want, items),
             _ => false,
         };
         if !named || !self.a_view_that_copies(world, found) { return false; }
@@ -225,6 +250,28 @@ impl CheckState {
                 self.a_view_copied_out(world, unsafe { nikaia_std::proven::read(&found_parts, (at) as usize) }, unsafe { nikaia_std::proven::read(&want_parts, (at) as usize) }, (one).as_ref());
             }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
+        true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub(crate) fn a_list_copied_out(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, items: &[Expr]) -> bool {
+        let wanted_list = match want {
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner },
+            _ => want,
+        };
+        let (has, wants) = match (found, wanted_list) {
+            (Ty::Named { name: made, args: has, view: false }, Ty::Named { name: asked, args: wants, view: false }) if made == asked && (made == "Vec" || made == "Array") => (has, wants),
+            _ => return false,
+        };
+        if items.is_empty() || has.is_empty() || (has.len() as i64) != wants.len() as i64 { return false; }
+        if has.len() == 2 && *unsafe { nikaia_std::proven::read(&has, (1) as usize) } != *unsafe { nikaia_std::proven::read(&wants, (1) as usize) } { return false; }
+        if !self.a_view_that_copies(world, unsafe { nikaia_std::proven::read(&has, (0) as usize) }) || unviewed_type(unsafe { nikaia_std::proven::read(&has, (0) as usize) }) != *unsafe { nikaia_std::proven::read(&wants, (0) as usize) } { return false; }
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |item| { matches!(item, Expr::Variable(_, _)) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return false; }
+        for item in items.iter() {
+            let one: Option<Expr> = Some(item.clone());
+            self.a_view_copied_out(world, unsafe { nikaia_std::proven::read(&has, (0) as usize) }, unsafe { nikaia_std::proven::read(&wants, (0) as usize) }, (one).as_ref());
         }
         true
     }

@@ -1,7 +1,7 @@
 # ADR-recursion-depth-v1: A Recursion Never Ends the Program: It Is a Loop, Its Depth Is Proved to Fit, or Its Stack Goes On in Memory
 
 **Status:** Accepted
-**Date:** 2026-12-23
+**Date:** 2026-12-23; D4 amended and D7 added 2026-12-25 (owner, #4794)
 **Answers:** What does the compiler do about a recursion that may be deeper
 than the stack? ("A recursion never ends the program: a loop, a proved depth,
 or a stack that goes on in memory", #4786)
@@ -10,8 +10,8 @@ or a stack that goes on in memory", #4786)
   and lists how deep it can stand (`--stack`). It leaves open what is done
   about a depth and how large a frame is; this record decides both.
 * [ADR-tail-calls-v1](adr-tail-calls-v1.md) (Part I 5.7): a self call that is
-  the last thing done, or the one recursive field of a returned constructor, is
-  a loop. It is D1's first step.
+  the last thing done, the one recursive field of a returned constructor, or
+  whose result is added to or multiplied, is a loop. It is D1's first step.
 * [ADR-recursive-drop-v1](adr-recursive-drop-v1.md): how a recursive value is
   freed without a call per link.
 * [ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md) D4, D8, D11: facts
@@ -97,8 +97,9 @@ one.
 
 ### D1 — The first step that holds is taken, for each cycle of calls.
 
-1. **A loop**, where a self call is the last thing done, or the one recursive
-   field of a returned constructor (ADR-tail-calls-v1 D1, D2).
+1. **A loop**, where a self call is the last thing done, the one recursive
+   field of a returned constructor, or whose result is added to or multiplied
+   (ADR-tail-calls-v1 D1, D2, D5).
 2. **The way back in the old nodes**, where a tree is rebuilt whose old form is
    dead. It follows the reuse of a node's memory (#4760, #577).
 3. **Proved to fit** (D2 to D5): nothing at run time.
@@ -136,12 +137,20 @@ This is an exception to D14 there (derived is not promised): a package that
 later reads deeper values makes its users' functions take another step, never
 an error.
 
+*Amended 2026-12-25 (#4793):* the ledger's column is `height`, a number or a
+parameter no lower than the result; a relation to a depth stays in the package.
+A file reads it, and the parts of the types, of the packages it uses itself
+(`use json`). A type of `std` has no height: its ledger entry says what a
+caller needs, not all it holds.
+
 ### D4 — A reader's limit is where the height of outside data comes from.
 
-A reader that builds a nested value counts the nesting and throws past a limit
-the caller may set, as `yaml::parse` does with `Limits.depth`. The result is
-then found to be at most that high, by D3; nothing is declared. The caller
-handles the failure where it already handles a text that is not valid.
+A reader that has a limit counts the nesting and throws past it: `json::parse`
+with its own, `yaml::parse` with the caller's `Limits.depth`, a grammar with the
+`depth:` of its call. The result is then found to be at most that high, by D3;
+nothing is declared. The caller handles the failure where it already handles a
+text that is not valid. A grammar called without `depth:` has no such limit
+(D7), and the height of its result is not known.
 
 ### D5 — The size of a frame is read from the build, never estimated.
 
@@ -163,10 +172,92 @@ The sizes are kept with the build's cache, so only a changed function asks
 again. A frame that cannot be read (a call through a value with unknown
 targets, a function the system supplies) makes the step not hold.
 
+### D6 — The stack goes on as far as the machine's memory, and what it took goes back.
+
+Step 4 is the system's own stack, asked for larger (owner, 2026-12-24, #4795).
+Memory is only used where a call touches it, so a large stack costs addresses,
+not memory, and the functions stay as they are: none gets a check.
+
+* **Only a program that needs it.** The ledger's `reaches` (ADR-threads-v3 D9)
+  has the part `"stack"`: the function can reach a cycle of calls that is no
+  loop (D1, step 1), or makes a value of a type that holds itself, in a form
+  that can hold a further one, since its drop, copy and comparison are such
+  cycles. The generated `main` asks for the stack where its own `reaches`
+  says so. Every other program is generated as before.
+* **A loop that may start again as a recursion** (ADR-tail-calls-v1 D5) raises
+  the limit where it does, so its program is generated without it. A thread
+  cannot raise its own: `reaches` has the part `"stack-again"`, and a `main`
+  that reaches it and tasks sizes its threads.
+* **`main`:** the soft limit of the first thread's stack is raised to the
+  machine's memory, or to the hard limit where that is less. The kernel holds
+  the stack against the limit of the moment, so no thread is started. How far
+  it then gets is the room below it, which the system places at random.
+* **Threads that run the program's functions** (the task pool, the pools of a
+  walk, the stand-in, a library's own) are started with a stack of the machine's
+  memory. Where the system refuses that, a limit is set on this process, and a
+  stack takes from the heap: the largest size it gives is looked for by
+  halves, and half of it is shared by the threads. A `stack_bytes:` the program
+  wrote stays what it is.
+* **What a deep call took goes back when its thread goes to sleep**: at a wait
+  of the executor and of the pool, after a task or a walk on `rayon`'s threads,
+  before a wait for a child or for standard input. The thread asks the system
+  whether the page 1 MiB below its frame is in memory; only then the pages below
+  the last 64 KiB are given back. A program that never goes that deep pays the
+  question.
+* **A child starts with the limit the program was started with.**
+* **The end of the room** ends the program as before, with the same sentence.
+* All `unsafe` is in two crates by ADR-218, `stack-return` and `stack-limit`;
+  the sizes and depths are Nikaia (`runtime/deep_stack.nika`).
+
+Linux on 64 bits. macOS and Windows keep today's stacks until their part is
+built, and a WebAssembly module has no say over the engine's stack. A function
+of a library that C calls runs on its caller's stack, whose size is the
+caller's.
+
+A stack of its own in the heap, with the function cut into states, stays open
+for WebAssembly. It was not taken here: it changes every such function's code,
+and the system's stack needs none of it.
+
+### D7 — A grammar has no fixed limit: it throws before its stack runs out.
+
+A rule that reaches itself consumes at least one byte per level, so a text
+nests no deeper than it is long. That makes the common case free:
+
+1. **One comparison before the parse.** The length of the text times the stack a
+   level takes (D5) against the stack that is left. Where it fits, the parser
+   runs as it is, with nothing added to a level. A `@stream` entry compares per
+   item, with the bytes it holds of it.
+2. **A second version of the rules that reach themselves**, for a text the
+   comparison cannot vouch for. It looks at the stack at each level.
+3. **A parse error before the stack is full**, at the latest at half of the
+   machine's memory. It is an ordinary one: the `catch` around the parse sees
+   it. The program ends only where the machine has no memory left.
+4. **A limit where the caller wants one**: `Nest::top(text; depth: 500)`. A text
+   from outside can take several hundred times its own size in stack, and the
+   caller is the one who knows where the text comes from.
+
+A grammar with no rule that reaches itself has none of this. `json` and `yaml`
+keep the limits they have.
+
+Refused:
+
+* **A default limit** (512, say): it refuses texts that parse without it, and
+  the depth a program needs is not the grammar's to guess.
+* **The limit written at the grammar**: a library would fix it for its users.
+* **A count only where a program names one, and nothing else**: the parse would
+  still end the program where nobody thought of it.
+* **The look at the stack in every parse**: the common text would pay for the
+  rare one.
+
 ## 5. Consequences
 
+* A recursion without an end now runs until the machine's memory is used up, not
+  8 MiB: the system may end the program, or another one, before the room does.
 * The common recursion, over a value a reader bounded or one the program built
   to a known height, is as fast as before and cannot overflow.
+* A value from a grammar called without `depth:` has no known height (D7): a
+  recursion over it that is no loop takes step 4.
+* A program with a grammar whose rules reach themselves holds those rules twice.
 * A build may compile a crate twice. That happens only where a proved depth
   does not fit, and once.
 * The prover learns the height (D2, D3). Today it finds that a function's
@@ -174,17 +265,17 @@ targets, a function the system supplies) makes the step not hold.
 * Limits of readers become part of a program's proof: raising one may move a
   function from step 3 to step 4.
 * The work: what the prover learns is #4790, #4791, #4792 and #4793; the bytes
-  in the report are #4797; the first step is #4761.
+  in the report are #4797; the first step is #4761; a grammar's `depth:` is
+  #4794, its two versions are #5359.
 
 ## 6. What this does not decide
 
-* **How the stack goes on in memory (step 4)**, and the new Rust it needs in
-  the runtime: #4795.
-* **A recursion that counts a number from outside down** (`1 + f(n - 1)`). No
+* **The stack on macOS, on Windows and in WebAssembly** (D6): each asks for
+  another way.
+* **A recursion that counts a number from outside down** and is no loop
+  (`f(n - 1) + f(n - 2)`; `1 + f(n - 1)` is one, ADR-tail-calls-v1 D5). No
   value in memory stands behind its levels, so step 4 only moves its end to
   where the memory is used up: #4796.
-* **The limit of a grammar where the program names none**, and where another
-  one is written. A grammar does not count its nesting today: #4794.
 * **wasm32.** A module has no say over the engine's own call stack, so step 4
   is not open to it; steps 1 to 3 are.
 * **The compiler's own walks** (drop, clone, `==`, hash) of a deep tree:

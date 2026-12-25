@@ -185,6 +185,11 @@ pub(crate) fn constructs_fields(walk: &mut ConstructsWalk, spans: &collections::
 pub(crate) fn constructs_exprs(walk: &mut ConstructsWalk, spans: &collections::BTreeMap<u32, Span>, exprs: &[Expr], line: i64) { for expr in exprs.iter() { constructs_expr(walk, spans, expr, line); } }
 
 pub(crate) fn constructs_expr(walk: &mut ConstructsWalk, spans: &collections::BTreeMap<u32, Span>, expr: &Expr, held: i64) {
+    let mut expr = expr;
+    let mut held = held;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Expr, i64) = '__nikaia_again: { return {
     let line = constructs_line_of(&walk, spans, expr, held);
     match expr {
         Expr::LitInt { .. } => { walk.found(String::from("Expr::LitInt"), line); },
@@ -203,7 +208,7 @@ pub(crate) fn constructs_expr(walk: &mut ConstructsWalk, spans: &collections::BT
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             walk.found(String::from("Expr::Range"), line);
             constructs_expr(walk, spans, start, line);
-            constructs_expr(walk, spans, end, line);
+            break '__nikaia_again (end, line);
         },
         Expr::Tuple(parts, _) => {
             walk.found(String::from("Expr::Tuple"), line);
@@ -217,7 +222,7 @@ pub(crate) fn constructs_expr(walk: &mut ConstructsWalk, spans: &collections::BT
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             walk.found(String::from("Expr::ListRepeat"), line);
             constructs_expr(walk, spans, value, line);
-            constructs_expr(walk, spans, count, line);
+            break '__nikaia_again (count, line);
         },
         Expr::LitStr { .. } => { walk.found(String::from("Expr::LitStr"), line); },
         Expr::LitInterpolated { parts, .. } => {
@@ -298,7 +303,7 @@ pub(crate) fn constructs_expr(walk: &mut ConstructsWalk, spans: &collections::BT
         Expr::Field { base, .. } => {
             let base = nikaia_std::boxed::open(base);
             walk.found(String::from("Expr::Field"), line);
-            constructs_expr(walk, spans, base, line);
+            break '__nikaia_again (base, line);
         },
         Expr::StructLit { fields, .. } => {
             walk.found(String::from("Expr::StructLit"), line);
@@ -317,18 +322,18 @@ pub(crate) fn constructs_expr(walk: &mut ConstructsWalk, spans: &collections::BT
         Expr::Unary { expr, .. } => {
             let expr = nikaia_std::boxed::open(expr);
             walk.found(String::from("Expr::Unary"), line);
-            constructs_expr(walk, spans, expr, line);
+            break '__nikaia_again (expr, line);
         },
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             walk.found(String::from("Expr::Binary"), line);
             constructs_expr(walk, spans, lhs, line);
-            constructs_expr(walk, spans, rhs, line);
+            break '__nikaia_again (rhs, line);
         },
         Expr::SafeField { base, .. } => {
             let base = nikaia_std::boxed::open(base);
             walk.found(String::from("Expr::SafeField"), line);
-            constructs_expr(walk, spans, base, line);
+            break '__nikaia_again (base, line);
         },
         Expr::SafeMethod { receiver, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
@@ -340,12 +345,12 @@ pub(crate) fn constructs_expr(walk: &mut ConstructsWalk, spans: &collections::BT
         Expr::Try(inner, _) => {
             let inner = nikaia_std::boxed::open(inner);
             walk.found(String::from("Expr::Try"), line);
-            constructs_expr(walk, spans, inner, line);
+            break '__nikaia_again (inner, line);
         },
         Expr::Throw(inner, _) => {
             let inner = nikaia_std::boxed::open(inner);
             walk.found(String::from("Expr::Throw"), line);
-            constructs_expr(walk, spans, inner, line);
+            break '__nikaia_again (inner, line);
         },
         Expr::Return(value, _) => {
             let value = nikaia_std::boxed::open(value);
@@ -359,19 +364,19 @@ pub(crate) fn constructs_expr(walk: &mut ConstructsWalk, spans: &collections::BT
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             walk.found(String::from("Expr::Index"), line);
             constructs_expr(walk, spans, base, line);
-            constructs_expr(walk, spans, index, line);
+            break '__nikaia_again (index, line);
         },
         Expr::TypeArgument(_, _) => { walk.found(String::from("Expr::TypeArgument"), line); },
         Expr::Cast { expr, .. } => {
             let expr = nikaia_std::boxed::open(expr);
             walk.found(String::from("Expr::Cast"), line);
-            constructs_expr(walk, spans, expr, line);
+            break '__nikaia_again (expr, line);
         },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             walk.found(String::from("Expr::Coalesce"), line);
             constructs_expr(walk, spans, value, line);
-            constructs_expr(walk, spans, fallback, line);
+            break '__nikaia_again (fallback, line);
         },
         Expr::Asm { .. } => { walk.found(String::from("Expr::Asm"), line); },
         Expr::Unsafe(block, _) => {
@@ -384,6 +389,13 @@ pub(crate) fn constructs_expr(walk: &mut ConstructsWalk, spans: &collections::BT
             constructs_expr(walk, spans, expr, line);
             constructs_block(walk, spans, handler, line);
         },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next.0;
+            held = __nikaia_next.1;
+        }
     }
 }
 
@@ -430,14 +442,19 @@ pub(crate) fn constructs_alts(walk: &mut ConstructsWalk, spans: &collections::BT
 }
 
 pub(crate) fn constructs_grammar_pattern(walk: &mut ConstructsWalk, spans: &collections::BTreeMap<u32, Span>, pattern: &Spanned<Pattern>, held: i64) {
+    let mut pattern = pattern;
+    let mut held = held;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Spanned<Pattern>, i64) = '__nikaia_again: { return {
     let line = if pattern.span.end > 0u32 { walk.line(pattern.span.start as i64) } else { held };
     match &pattern.node {
         Pattern::Seq(parts) => { for part in parts.iter() { constructs_grammar_pattern(walk, spans, part, line); } },
         Pattern::Choice(parts) => { for part in parts.iter() { constructs_grammar_pattern(walk, spans, part, line); } },
-        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); constructs_grammar_pattern(walk, spans, pat, line); },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again (pat, line); },
         Pattern::Ref { args, .. } => { for part in args.iter() { constructs_grammar_pattern(walk, spans, part, line); } },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); constructs_grammar_pattern(walk, spans, pat, line); },
-        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); constructs_grammar_pattern(walk, spans, pat, line); },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again (pat, line); },
+        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again (pat, line); },
         Pattern::Fold(fold) => {
             constructs_exprs(walk, spans, &fold.args, line);
             constructs_config(walk, spans, &fold.options, line);
@@ -468,9 +485,16 @@ pub(crate) fn constructs_grammar_pattern(walk: &mut ConstructsWalk, spans: &coll
         Pattern::Members { key, sep, .. } => {
             let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep);
             constructs_grammar_pattern(walk, spans, key, line);
-            constructs_grammar_pattern(walk, spans, sep, line);
+            break '__nikaia_again (sep, line);
         },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next.0;
+            held = __nikaia_next.1;
+        }
     }
 }
 

@@ -181,6 +181,10 @@ pub(crate) fn calls_in_block(block: &Block, span: &Span, words: &winnow_grammar:
 }
 
 pub(crate) fn calls_in(expr: &Expr, span: &Span, words: &winnow_grammar::InternerContext, bound: &collections::BTreeMap<String, Vec<String>>, takers: &[String], found: &mut Vec<Finding>) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     a_call(expr, span, words, bound, takers, found);
     match expr {
         Expr::MethodCall { receiver, args, .. } => {
@@ -209,19 +213,25 @@ pub(crate) fn calls_in(expr: &Expr, span: &Span, words: &winnow_grammar::Interne
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             calls_in(lhs, span, words, bound, takers, found);
-            calls_in(rhs, span, words, bound, takers, found);
+            break '__nikaia_again rhs;
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); calls_in(expr, span, words, bound, takers, found); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); calls_in(inner, span, words, bound, takers, found); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); calls_in(inner, span, words, bound, takers, found); },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); calls_in(base, span, words, bound, takers, found); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); calls_in(base, span, words, bound, takers, found); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
         Expr::TryCatch { expr, handler, .. } => {
             let expr = nikaia_std::boxed::open(expr);
             calls_in(expr, span, words, bound, takers, found);
             calls_in_block(handler, span, words, bound, takers, found);
         },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -253,6 +263,10 @@ pub(crate) fn statements_in_block(block: &Block, words: &winnow_grammar::Interne
 }
 
 pub(crate) fn statements_in(expr: &Expr, words: &winnow_grammar::InternerContext, out: &mut Vec<(String, String)>) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Dsl { target, content, .. } => { let target = *target; out.push(a_statement(words.resolve(target), content)); },
         Expr::MethodCall { receiver, args, .. } => {
@@ -281,19 +295,25 @@ pub(crate) fn statements_in(expr: &Expr, words: &winnow_grammar::InternerContext
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             statements_in(lhs, words, out);
-            statements_in(rhs, words, out);
+            break '__nikaia_again rhs;
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); statements_in(expr, words, out); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); statements_in(inner, words, out); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); statements_in(inner, words, out); },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); statements_in(base, words, out); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); statements_in(base, words, out); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
         Expr::TryCatch { expr, handler, .. } => {
             let expr = nikaia_std::boxed::open(expr);
             statements_in(expr, words, out);
             statements_in_block(handler, words, out);
         },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

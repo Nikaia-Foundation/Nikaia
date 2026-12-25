@@ -118,6 +118,7 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
     let upper = nikaia_std::block::Text::from(prefix.to_uppercase());
     let module = target == Target::Wasm32Unknown.name() || target == Target::Wasm32Unknown.triple();
     let mut rust = cx_preamble();
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contracts.functions.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |said| { nikaia_std::list::contains(&said.reaches, &RECURSION_STACK) || nikaia_std::list::contains(&said.reaches, &RECURSION_AGAIN) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { nikaia_std::search::replace_in(&mut rust, &"    Ok(())\n}", &"    nikaia_std::rt::stack::install_threads();\n    Ok(())\n}"); }
     rust.push_str(&cx_library_functions(prefix, &user_code, module));
     let codes = cx_variant_codes(words, items, &found, contracts, target);
     let mut plains = cx_plain_enums(words, items);

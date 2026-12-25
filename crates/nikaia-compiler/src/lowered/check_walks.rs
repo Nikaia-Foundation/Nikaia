@@ -59,10 +59,20 @@ impl nikaia_std::block::DeepSize for CheckWalksWindow {
 }
 
 pub(crate) fn check_walks_the_child(expr: &Expr, id: u32) -> Option<bool> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Spawn { child, deferred, .. } if { let child = *child; child && id_of(expr) == id } => { let deferred = *deferred; Some(deferred) },
-        Expr::TryCatch { expr: guarded, .. } => { let guarded = nikaia_std::boxed::open(guarded); check_walks_the_child(guarded, id) },
+        Expr::TryCatch { expr: guarded, .. } => { let guarded = nikaia_std::boxed::open(guarded); break '__nikaia_again guarded },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -112,6 +122,10 @@ pub(crate) fn check_walks_block_takes(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
 }
 
 pub(crate) fn check_walks_expr_takes(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, names: &[String]) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
@@ -127,8 +141,8 @@ pub(crate) fn check_walks_expr_takes(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
             return true;
         },
         Expr::Block(inner, _) => { return check_walks_block_takes(world, inner, names); },
-        Expr::TryCatch { expr: guarded, .. } => { let guarded = nikaia_std::boxed::open(guarded); return check_walks_expr_takes(world, guarded, names); },
-        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); return check_walks_expr_takes(world, value, names); },
+        Expr::TryCatch { expr: guarded, .. } => { let guarded = nikaia_std::boxed::open(guarded); return break '__nikaia_again guarded; },
+        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); return break '__nikaia_again value; },
         _ => { },
     }
     let children = check_visit_children(expr);
@@ -143,6 +157,12 @@ pub(crate) fn check_walks_expr_takes(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
         if check_walks_expr_takes(world, child, names) { return true; }
     }
     false
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn check_walks_starts_the_handle(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, names: &[String]) -> bool {
@@ -368,7 +388,11 @@ pub(crate) fn check_walks_values_operations(state: &CheckState, stmts: &mut Vec<
         let typed = check_walks_typed(state, &value, words, walking);
         let found = accounted_beside(&Stmt::Expr(value), words, walking, &typed);
         match found {
-            Accounted::Operation(ref operation) => { out.push(operation.clone()); },
+            Accounted::Operation(ref operation) => {
+                let mut marked = operation.clone();
+                check_walks_mark_any_order(state, &mut marked.reaches);
+                out.push(marked);
+            },
             Accounted::NotAnOperation => { },
             _ => { return None; },
         }
@@ -427,9 +451,13 @@ pub(crate) fn check_walks_note_handle(stmt: &Stmt, handles: &mut collections::BT
 }
 
 pub(crate) fn check_walks_appends(value: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); check_walks_appends(inner, words) },
-        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); check_walks_appends(expr, words) },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         Expr::Call { config, .. } => {
             for option in config.iter() {
                 if words.resolve(option.name) == "append" {
@@ -443,11 +471,21 @@ pub(crate) fn check_walks_appends(value: &Expr, words: &winnow_grammar::Interner
         },
         _ => false,
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn check_walks_handle_door(state: &CheckState, value: &Expr, handles: &collections::BTreeMap<String, CheckWalksHandle>, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     let (receiver, method, args, config) = match value {
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return check_walks_handle_door(state, inner, handles, words, walking) },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
         Expr::MethodCall { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver.clone(), method, args.copy_owned(), config.copy_owned()) },
         _ => return CheckWalksDoor::NotADoor,
     };
@@ -482,6 +520,12 @@ pub(crate) fn check_walks_handle_door(state: &CheckState, value: &Expr, handles:
         for operation in inside.iter() { reaches.extend(operation.reaches.iter().cloned()); }
     }
     CheckWalksDoor::Door(Operation { binds: None, mentions, reaches, callee: key })
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -597,7 +641,24 @@ pub(crate) fn check_walks_resource_door(state: &CheckState, value: &Expr, receiv
         let inside = match check_walks_task_operations(state, &option.value, words, walking) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::Unaccounted };
         for operation in inside.iter() { reaches.extend(operation.reaches.iter().cloned()); }
     }
+    check_walks_mark_any_order(state, &mut reaches);
     CheckWalksDoor::Door(Operation { binds: None, mentions, reaches, callee: key })
+}
+
+#[inline(always)]
+pub(crate) fn check_walks_mark_any_order(state: &CheckState, reaches: &mut Vec<Reached>) {
+    for reached in reaches.iter_mut() {
+        if (*reached).kind != "lock" || !(*reached).write { continue; }
+        let name = match match (*reached).named.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let marked = match state.binding(&name) {
+            Some(ref bound) => state.flow.any_order_locks.contains(&bound.id),
+            None => false,
+        };
+        if marked { (*reached).how = String::from("any_order"); }
+    }
 }
 
 #[inline(always)]
@@ -620,7 +681,7 @@ pub(crate) fn check_walks_door_on(state: &CheckState, value: &Expr, receiver: &E
         Some(ref bound) => state.flow.any_order_locks.contains(&bound.id),
         None => false,
     };
-    let how: String = if lock == "SharedMut" && write && marked { String::from("any_order") } else if lock == "SharedMut" && door == "update" && args.len() == 1 { check_walks_update_family(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &check_walks_held_name(&held), words) } else { String::from("") };
+    let how: String = if lock == "SharedMut" && write && marked { String::from("any_order") } else if lock == "SharedMut" && door == "update" && args.len() == 1 { check_walks_update_family(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &check_walks_held_name(&held), words) } else if door == "wait_until" { String::from("wait") } else { String::from("") };
     let mut reaches: Vec<Reached> = vec![Reached { kind: String::from("lock"), named: Some(nikaia_std::block::Text::from(name.to_string())), unknown: false, write, how }];
     for arg in args.iter() {
         let inside = match check_walks_task_operations(state, arg, words, walking) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::Unaccounted };
@@ -1111,10 +1172,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_guard_reading_inside_a_box<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, pattern: &MatchPattern, body: &Expr, guard: &Expr) {
-        #[allow(unused_mut)] let mut inside: Vec<String> = vec![];
+        let mut inside: Vec<String> = vec![];
         self.names_inside_boxes(world, pattern, &mut inside);
         if inside.is_empty() { return; }
-        let mut read: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut inside = inside;
+        let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
         for each in check_visit_preorder(guard) { check_walks_reads(world, host, each, &inside, &mut read); }
         if read.is_empty() { return; }
         self.facts.guards_reading_boxes.insert(id_of(body) as i64, read.copy_owned());

@@ -549,6 +549,10 @@ pub(crate) fn impl_parameters_used(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>
 }
 
 pub(crate) fn type_names_parameter(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, ty: &Type, name: &str) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Type = '__nikaia_again: { return {
     if !ty.is_tuple && ty.count.is_none() {
         let written = view.text(ty.name);
         if written == name || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(written)), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) { return true; }
@@ -556,7 +560,13 @@ pub(crate) fn type_names_parameter(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>
     for inner in ty.generics.iter() { if type_names_parameter(view, inner, name) { return true; } }
     let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     let result = match (*code.result).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    type_names_parameter(view, result, name)
+    break '__nikaia_again result
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn bounds_counted(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam], span: &Span, refused: &mut Vec<CheckFinding>) {

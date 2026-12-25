@@ -1,0 +1,761 @@
+// crates/nikaia-compiler/src/emit_tail_holes.nika
+//
+// **A self call inside the value handed back, written as a loop**
+// (ADR-tail-calls-v1 D2, #4761). `tail_holes.nika` says which calls; the
+// function builds its value with that part empty, and a second function goes
+// on from the hole, one cell a turn (`emit_tail_calls.nika` writes the loop):
+//
+//     #[inline] fn up(c) -> Option<Cell> { if c.is_none() { return None } up__on(c) }
+//     fn up__on(c) -> Option<Cell> { … Some({ let mut cell = Cell { …, next: None };
+//         if next.is_none() {} else { up__fill(next, &mut cell.next) } cell }) }
+//     #[inline(never)] fn up__fill(c, hole: &mut Option<Cell>) { loop { … } }
+//
+// **The test a body starts with is asked of the next arguments before the
+// second function is entered**, and once more in front of the block a function
+// that cuts boxes reads: a value of no or one cell costs no more than the call
+// did. A turn writes its cell over an empty one, which has nothing to free.
+//
+// A method that answers a trait has no function beside it to go on in: its
+// loop stands where the call was.
+use std::collections
+
+/// **How a function goes on from the hole**: `call` the second function up to
+/// its arguments, `after` what follows them (`.await?`), `changed` the
+/// parameters its turns change. `inlined`: the loop itself, where there is no
+/// second function.
+pub struct EmitTailFill {
+	pub call: String,
+	pub after: String,
+	pub changed: Vec[i64],
+	pub here: bool,
+	pub inlined: EmitOut?,
+}
+
+/// What the holes of a function are written with. `returned` is its result,
+/// `done` how a turn that ends the value leaves, `count` how many holes the
+/// loop filled, `broken` whether a `return` stood where it cannot be told from
+/// one of the lowering's own. `hole` is the call whose place is being written
+/// empty, `placed` what stands in it.
+pub struct EmitTailHoles {
+	pub on: bool,
+	pub facts: TailHoles,
+	pub returned: String,
+	pub filling: bool,
+	pub done: String,
+	pub count: i64,
+	pub broken: bool,
+	pub hole: i64,
+	pub placed: EmitOut,
+	pub fill: EmitTailFill?,
+	pub lead: EmitTailLead?,
+}
+
+impl EmitTailHoles {
+	pub fn nothing() -> EmitTailHoles {
+		return EmitTailHoles {
+			on: false,
+			facts: TailHoles {
+				holes: [],
+				option: false,
+				plain: false,
+				empty: "",
+				ends: [],
+				lead: 0,
+			},
+			returned: "",
+			filling: false,
+			done: "",
+			count: 0,
+			broken: false,
+			hole: 0,
+			placed: EmitOut::empty(),
+			fill: null,
+			lead: null,
+		}
+	}
+}
+
+/// The test a body starts with and the value it hands back: `pattern` where it
+/// is a `match`, `at` its statement.
+pub struct EmitTailLead {
+	pub asked: Expr,
+	pub pattern: MatchPattern?,
+	pub value: Expr,
+	pub at: i64,
+}
+
+/// The second function, and what stands in front of the first: `front` is
+/// empty where the body is entered at once.
+struct EmitTailBeside {
+	helper: EmitOut,
+	front: EmitOut,
+}
+
+/// The value written over the empty one in the hole.
+fn emit_tail_put(mut out: EmitOut, value: EmitOut, some: bool) {
+	out.push("let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, ")
+	if some {
+		out.push("Some(")
+	}
+	out.append(value)
+	out.push(if some { "))); " } else { ")); " })
+}
+
+fn emit_tail_lead(body: ref Block, kind: i64) -> EmitTailLead? {
+	if kind == 0 || body.stmts.len() == 0 {
+		return null
+	}
+	let stmt = body.stmts[0]
+	let first = match stmt.node {
+		Stmt::Expr(expr) => expr,
+		Stmt::Return(value) => value ?? return null,
+		else => return null,
+	}
+	return match first {
+		Expr::If { cond, then_branch, .. } => {
+			let inner = then_branch.stmts[0]
+			let value = match inner.node {
+				Stmt::Return(handed) => handed ?? return null,
+				else => return null,
+			}
+			EmitTailLead {
+				asked: cond.clone(),
+				pattern: null,
+				value: value.clone(),
+				at: inner.span.start as i64,
+			}
+		},
+		Expr::Match { value, arms, .. } => EmitTailLead {
+			asked: value.clone(),
+			pattern: arms[0].pattern.clone(),
+			value: arms[0].body.clone(),
+			at: -1,
+		},
+		else => null,
+	}
+}
+
+impl EmitState {
+	/// **The second function of one whose value has holes**, written before the
+	/// first: what it could not take leaves the calls as they are. `walk.tail`
+	/// then knows how the first goes on.
+	fn emit_tail_beside[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		body: ref Block,
+		depth: i64,
+		throws_: bool,
+		awaited: ref Vec[winnow_grammar::Symbol],
+		key: String,
+		channel: String,
+		emitted: String,
+		declared: ref Vec[String],
+		signed: ref Vec[String],
+		ret: String,
+		returned: String,
+		pausing: String,
+		here: bool,
+		method: bool,
+		answers: bool,
+		only_in_tests: bool,
+	) -> EmitTailBeside sync throws {
+		let mut beside = EmitTailBeside { helper: EmitOut::empty(), front: EmitOut::empty() }
+		let facts = self.facts.tail_holes.get(key) ?? return beside
+		if self.kani != null
+			|| walk.specialising != null
+			|| walk.value_copy != null
+			|| self.facts.settle_fns.contains_key(key)
+			|| self.emit_async_body_group(body) != 0
+			|| self.holds_a_detached_failure(key)
+			|| !walk.either_prelude.is_empty()
+			|| returned.contains("either_text") {
+			return beside
+		}
+		let result = f"{self.rust_result()}<{returned}, "
+		let fails = if throws_ {
+			(ret.strip_prefix(f" -> {result}") ?? return beside).strip_suffix(">") ?? return beside
+		} else {
+			if ret != f" -> {returned}" {
+				return beside
+			}
+			""
+		}
+		let first = walk.tail.clone()
+		let mut planned = first.clone()
+		planned.params = signed.clone()
+		planned.recv = if method && emit_tail_name(signed[0]) == "__nikaia_self" { 1 } else { 0 }
+		let mut holes: Vec[TailHole] = []
+		for hole in facts.holes {
+			if emit_rule_checks_of(self.facts, hole.cell) == null
+				&& self.emit_tail_fits(planned, hole.call) {
+				holes.push(hole.clone())
+			}
+		}
+		if holes.len() == 0 {
+			return beside
+		}
+		planned.changed.sort()
+		let hole_type = if facts.plain {
+			f"{self.rust_option()}<{returned}>"
+		} else {
+			returned.clone()
+		}
+		let mut held = EmitTailHoles {
+			on: true,
+			facts: facts.clone() with { holes: holes },
+			returned: returned.clone(),
+			filling: true,
+			done: if answers {
+				"break '__nikaia_filled"
+			} else if throws_ {
+				"return Ok(())"
+			} else {
+				"return"
+			},
+			count: 0,
+			broken: false,
+			hole: 0,
+			placed: EmitOut::empty(),
+			fill: null,
+			lead: null,
+		}
+		planned.holes = held.clone()
+		planned.open = true
+		if answers {
+			planned.label = "'__nikaia_turn"
+		}
+		walk.tail = planned.clone()
+		let outer_here = walk.here_block
+		walk.here_block = here
+		let mut inner = EmitOut::empty()
+		self.emit_function_body(
+			world,
+			walk,
+			inner,
+			host,
+			body,
+			depth,
+			throws_,
+			true,
+			awaited,
+			key,
+			channel,
+			host.counts_steps(),
+			host.skip_free_at_exit(),
+		)
+		walk.here_block = outer_here
+		let taken = !walk.tail.holes.broken && walk.tail.holes.count > 0
+		walk.tail = first.clone()
+		if !taken {
+			return beside
+		}
+		let mut turn = EmitOut::empty()
+		if throws_ {
+			turn.push(f"let __nikaia_last: {result}{fails}> = ")
+			turn.append(inner)
+			turn.push(f"; let __nikaia_last: {returned} = __nikaia_last?; ")
+		} else {
+			turn.push(f"let __nikaia_last: {returned} = ")
+			turn.append(inner)
+			turn.push("; ")
+		}
+		let mut last = EmitOut::empty()
+		last.push("__nikaia_last")
+		emit_tail_put(turn, last, facts.plain)
+		turn.push(held.done.clone())
+		let mut looped = EmitOut::empty()
+		emit_tail_frame(looped, turn, planned, [], "", depth, answers)
+		held.filling = false
+		held.done = ""
+		let steps = host.counts_steps()
+		if !steps && pausing == "" {
+			held.lead = emit_tail_lead(body, facts.lead)
+		}
+		let mut fill = EmitTailFill {
+			call: if method { f"Self::{emitted}__fill(" } else { f"{emitted}__fill(" },
+			after: if pausing == "" { "" } else { ".await" },
+			changed: planned.changed.clone(),
+			here: here,
+			inlined: null,
+		}
+		if throws_ {
+			fill.after = f"{fill.after}?"
+		}
+		if answers {
+			fill.inlined = looped
+		} else {
+			let pad = "    ".repeat(depth)
+			let mut params = signed.clone()
+			if here {
+				params.push("__here: &nikaia_std::block::Block")
+			}
+			params.push(f"__nikaia_hole: &mut {hole_type}")
+			if only_in_tests {
+				beside.helper.push(f"{pad}#[cfg(test)]\n")
+			}
+			beside.helper.push(f"{pad}#[inline(never)]\n{pad}#[allow(non_snake_case, unreachable_code, unused_variables)]\n")
+			if walk.owned_param != "" {
+				beside.helper.push(f"{pad}#[allow(unused_assignments, unused_mut)]\n")
+			}
+			if params.len() > 7 {
+				beside.helper.push(f"{pad}#[allow(clippy::too_many_arguments)]\n")
+			}
+			beside.helper.push(pad)
+			let ends = if throws_ { f" -> {self.rust_result()}<(), {fails}>" } else { "" }
+			beside.helper.push(emit_fn_signature(
+				"",
+				pausing,
+				f"{emitted}__fill",
+				declared,
+				params,
+				ends,
+			))
+			beside.helper.append(looped)
+			beside.helper.push("\n")
+			// **What stands in front of the first**: its own test.
+			match held.lead {
+				lead => {
+					let flow = EmitFlow::plain() with { can_throw: throws_ }
+					let scope = EmitScope::plain() with {
+						origin: (key.rsplit("::").next() ?? "").clone(),
+						function: key.clone(),
+						channel: channel.clone(),
+						awaited: awaited.clone(),
+					}
+					walk.tail = EmitTailLoop::nothing()
+					walk.here_block = false
+					let st = beside.front.mark()
+					beside.front.push("if ")
+					self.emit_tail_test(world, walk, beside.front, host, lead, depth, flow, scope)
+					beside.front.push(if throws_ { " { return Ok(" } else { " { return " })
+					self.emit_tail_ended(world, walk, beside.front, host, lead, depth, flow, scope)
+					beside.front.push(if throws_ { ") }" } else { " }" })
+					beside.front.record(body.stmts[0].span, st)
+					walk.here_block = outer_here
+					walk.tail = first
+				},
+				null => {},
+			}
+		}
+		held.fill = fill
+		walk.tail.params = planned.params.clone()
+		walk.tail.recv = planned.recv
+		walk.tail.holes = held
+		return beside
+	}
+
+	/// The test a body starts with.
+	fn emit_tail_test[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		lead: ref EmitTailLead,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		match lead.pattern {
+			pattern => {
+				out.push("matches!(")
+				self.emit_expr(world, walk, out, host, lead.asked, depth, flow, scope)
+				out.push(", ")
+				self.emit_core_pattern_written(
+					world,
+					walk,
+					out,
+					host,
+					pattern,
+					true,
+					-1,
+					false,
+					0,
+					depth,
+					flow,
+					scope,
+				)
+				out.push(")")
+			},
+			null => self.emit_expr(world, walk, out, host, lead.asked, depth, flow, scope),
+		}
+	}
+
+	/// The value it hands back, as the function's result.
+	fn emit_tail_ended[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		lead: ref EmitTailLead,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		if lead.at < 0 {
+			self.emit_expr(world, walk, out, host, lead.value, depth, flow, scope)
+			return
+		}
+		self.emit_core_handed_back(
+			world,
+			walk,
+			out,
+			host,
+			lead.value,
+			lead.at,
+			depth,
+			flow,
+			scope,
+		)
+	}
+
+	/// **A constructor with a hole**: the first one of a function goes on in
+	/// the second, a turn's own is written into the hole and the next one is
+	/// that cell's. False where the call in it stays one.
+	fn emit_tail_cell[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		hole: ref TailHole,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		let held = walk.tail.holes.clone()
+		let call = tail_hole_part(node, hole.place) ?? return false
+		let mut planned = walk.tail.clone()
+		if !held.filling {
+			planned.changed = held.fill?.changed?.clone() ?? return false
+		}
+		let mut lets = EmitOut::empty()
+		let mut parts: Vec[EmitOut] = []
+		walk.tail.open = false
+		let known = self.emit_tail_parts(
+			world,
+			walk,
+			host,
+			call,
+			hole.call,
+			planned,
+			lets,
+			parts,
+			depth,
+			flow,
+			scope,
+		)
+		if !known {
+			walk.tail.open = true
+			return false
+		}
+		let owner = self.emit_tail_built(world, node)
+		let mut placed = EmitOut::empty()
+		let mut types: Vec[String] = []
+		for place in planned.changed {
+			types.push(emit_tail_type(planned.params[place]))
+		}
+		let several = types.len() > 1
+		let empty = if held.facts.option {
+			"None"
+		} else {
+			let last = owner.rsplit("::").next() ?? ""
+			f"{owner.strip_suffix(last) ?? ""}{escaped_name(held.facts.empty)}"
+		}
+		placed.push("{ ")
+		placed.append(lets)
+		if types.len() > 0 {
+			placed.push(if several { "__nikaia_put = (" } else { "__nikaia_put = " })
+			let mut n = 0
+			for part in parts {
+				if n > 0 {
+					placed.push(", ")
+				}
+				placed.append(part)
+				n += 1
+			}
+			placed.push(if several { "); " } else { "; " })
+		}
+		placed.push(f"{empty} }}")
+		walk.tail.holes.hole = hole.call.node
+		walk.tail.holes.placed = placed
+		walk.tail.holes.count += 1
+		let mut cell = EmitOut::empty()
+		self.emit_expr_as_written(world, walk, cell, host, node, depth, flow, scope)
+		walk.tail.holes.hole = 0
+		walk.tail.holes.placed = EmitOut::empty()
+		walk.tail.open = true
+		let mut opened: String = ""
+		if hole.field != "" {
+			opened = f"{owner} {{ {escaped_name(hole.field)}: __nikaia_open, .. }}"
+		} else {
+			let mut names: Vec[String] = []
+			for i in 0..<hole.count {
+				names.push(if i == hole.place { "__nikaia_open" } else { "_" })
+			}
+			opened = f"{owner}({names.join(", ")})"
+		}
+		if types.len() > 0 {
+			let ty = if several { f"({types.join(", ")})" } else { types[0].clone() }
+			out.push(f"{{ let __nikaia_put: {ty}; ")
+		} else {
+			out.push("{ ")
+		}
+		if held.filling {
+			emit_tail_put(out, cell, held.facts.option)
+			let pattern = if held.facts.option { f"Some({opened})" } else { opened }
+			out.push(f"__nikaia_hole = match __nikaia_hole {{ {pattern} => &mut **__nikaia_open, _ => unreachable!() }}; break {walk.tail.label}")
+			out.push(if types.len() > 0 { " __nikaia_put }" } else { " }" })
+			return true
+		}
+		out.push("let mut __nikaia_cell = ")
+		out.append(cell)
+		out.push("; { ")
+		if owner.contains("::") && self.emit_tail_a_variant(world, node) {
+			out.push("#[allow(irrefutable_let_patterns)] ")
+			out.push(f"let {opened} = &mut __nikaia_cell else {{ unreachable!() }}; ")
+		} else {
+			out.push(f"let {opened} = &mut __nikaia_cell; ")
+		}
+		self.emit_tail_onward(world, walk, out, host, planned, held, depth, flow, scope)
+		out.push("} __nikaia_cell }")
+		return true
+	}
+
+	/// `emit_tail_cell`, with the option its value is handed back in: a turn's
+	/// goes into the hole and is handed back by nobody.
+	fn emit_tail_around[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		hole: ref TailHole,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		let at = node_key(node)
+		let mut written = EmitOut::empty()
+		if !self.emit_tail_cell(world, walk, written, host, node, hole, depth, flow, scope) {
+			return false
+		}
+		if walk.tail.holes.filling {
+			out.append(written)
+			return true
+		}
+		let some = self.facts.some_tails.contains(at) || self.facts.wrapped.contains_key(at)
+		out.push(if some { "Some(" } else { "" })
+		out.append(written)
+		out.push(if some { ")" } else { "" })
+		return true
+	}
+
+	/// The path a constructor is written with.
+	fn emit_tail_built(ref self, world: ref EmitWorld, node: ref Expr) -> String sync {
+		return match node {
+			Expr::StructLit { name, .. } => unaliased_in(world.aliases, emit_text(world, name)),
+			Expr::Call { func, .. } => self.emit_call_callee(world, func).clone(),
+			else => "",
+		}
+	}
+
+	/// Whether a constructor is one of an enum's.
+	fn emit_tail_a_variant(ref self, world: ref EmitWorld, node: ref Expr) -> bool sync {
+		return match node {
+			Expr::StructLit { name, .. } => {
+				let owner = unaliased_in(world.aliases, emit_text(world, name))
+				!self.own_contracts.types.contains_key(owner)
+			},
+			else => true,
+		}
+	}
+
+	/// **From the first cell to the second function**: past the test the body
+	/// starts with, asked of the next arguments, whose names they then have.
+	fn emit_tail_onward[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		planned: ref EmitTailLoop,
+		held: ref EmitTailHoles,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let fill = held.fill ?? return
+		let named = held.lead != null || fill.inlined != null
+		let mut args: Vec[String] = []
+		let mut place = 0
+		let mut nth = 0
+		for param in planned.params {
+			let name = emit_tail_name(param)
+			if planned.changed.contains(place) {
+				let part = if planned.changed.len() == 1 {
+					"__nikaia_put"
+				} else {
+					f"__nikaia_put.{nth}"
+				}
+				nth += 1
+				if named {
+					out.push(f"let {name} = {part}; ")
+					args.push(name)
+				} else {
+					args.push(part)
+				}
+			} else {
+				args.push(if name == "__nikaia_self" { "self" } else { name })
+			}
+			place += 1
+		}
+		match held.lead {
+			lead => {
+				let mut asked = EmitOut::empty()
+				walk.tail.open = false
+				self.emit_tail_test(world, walk, asked, host, lead, depth, flow, scope)
+				let mut value = EmitOut::empty()
+				if !held.facts.ends.contains(node_key(lead.value)) {
+					self.emit_tail_ended(world, walk, value, host, lead, depth, flow, scope)
+				}
+				walk.tail.open = true
+				if planned.recv == 1 && planned.changed.contains(0) {
+					emit_tail_renamed(asked)
+					emit_tail_renamed(value)
+				}
+				out.push("if ")
+				out.append(asked)
+				out.push(" { ")
+				if value.buf != "" {
+					out.push("let __nikaia_hole = &mut **__nikaia_open; ")
+					emit_tail_put(out, value, held.facts.plain)
+				}
+				out.push("} else { ")
+			},
+			null => {},
+		}
+		match fill.inlined {
+			looped => {
+				out.push("let __nikaia_hole = &mut **__nikaia_open; '__nikaia_filled: ")
+				out.append(looped.clone())
+				out.push(" ")
+			},
+			null => {
+				if fill.here {
+					args.push("__here")
+				}
+				args.push("&mut **__nikaia_open")
+				out.push(f"{fill.call}{args.join(", ")}){fill.after}; ")
+			},
+		}
+		if held.lead != null {
+			out.push("} ")
+		}
+	}
+
+	/// The place of the call in the value being built: empty, in its box where
+	/// it has one, which in an owned version is the one the arm took apart
+	/// (ADR-views-v5 D36).
+	fn emit_tail_hole(
+		ref self,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		boxed: bool,
+		built: String,
+	) sync {
+		let within = walk.here_block && built != "new"
+		let reused = if boxed && walk.owned_tree {
+			self.facts.tree_slots.get(walk.tail.holes.hole) ?? -1
+		} else {
+			-1
+		}
+		if reused >= 0 {
+			out.push("{ let __nikaia_fresh = ")
+			out.append(walk.tail.holes.placed.clone())
+			out.push(f"; *__nikaia_part{reused} = __nikaia_fresh; __nikaia_part{reused} }}")
+			return
+		}
+		if boxed {
+			out.push(f"nikaia_std::block::Boxed::{built}{if within { "_in" } else { "" }}(")
+		}
+		out.append(walk.tail.holes.placed.clone())
+		if boxed {
+			out.push(if within { ", __here)" } else { ")" })
+		}
+	}
+
+	/// Whether `node` is the call whose place is being written empty.
+	fn emit_tail_is_hole(ref self, walk: ref EmitWalk, node: ref Expr?) -> bool sync {
+		if walk.tail.holes.hole == 0 {
+			return false
+		}
+		let value = node ?? return false
+		return walk.tail.holes.hole == node_key(value)
+	}
+
+	/// **A `return` in a turn**: the value goes into the hole and the function
+	/// ends. `at` is the statement's, `-1` for one inside an expression. False
+	/// where the function is not going on from a hole.
+	fn emit_tail_left[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		given: ref Expr?,
+		at: i64,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		let adding = walk.tail.adds.on && !walk.tail.adds.first
+		if !(walk.tail.holes.filling || adding) || flow.in_lambda {
+			return false
+		}
+		let value = given ?? return false
+		if adding {
+			return self.emit_tail_summed_up(world, walk, out, host, value, at, depth, flow, scope)
+		}
+		if flow.returns_out {
+			walk.tail.holes.broken = true
+			return false
+		}
+		if walk.tail.open
+			&& self.emit_tail_again(world, walk, out, host, value, depth, flow, scope) {
+			return true
+		}
+		let held = walk.tail.holes.clone()
+		if held.facts.ends.contains(node_key(value)) {
+			out.push(held.done)
+			return true
+		}
+		out.push(f"{{ let __nikaia_last: {held.returned} = ")
+		if at < 0 {
+			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+		} else {
+			self.emit_core_handed_back(world, walk, out, host, value, at, depth, flow, scope)
+		}
+		out.push("; ")
+		let mut last = EmitOut::empty()
+		last.push("__nikaia_last")
+		emit_tail_put(out, last, held.facts.plain)
+		out.push(f"{held.done} }}")
+		return true
+	}
+}
+
+/// `self` as the name the loop gives it.
+fn emit_tail_renamed(mut out: EmitOut) {
+	let places = emit_tail_words(out.buf, "self")
+	let mut at = places.len()
+	while at > 0 {
+		at = at - 1
+		out.insert_at(places[at], "__nikaia_")
+	}
+}

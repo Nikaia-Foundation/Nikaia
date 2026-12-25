@@ -416,7 +416,7 @@ impl CheckState {
             Expr::Coalesce { value: read, fallback, .. } => {
                 let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback);
                 let node = id_of(read) as i64;
-                self.flow.map_read_sites.contains(&node) && !self.facts.copied_reads.contains(&node) && self.jumps(world, fallback)
+                self.flow.map_read_sites.contains(&node) && !self.facts.copied_reads.contains(&node) && (self.jumps(world, fallback) || self.a_map_read_past_a_jump(world, fallback))
             },
             _ => false,
         }

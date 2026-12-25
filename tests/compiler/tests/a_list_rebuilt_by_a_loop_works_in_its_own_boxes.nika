@@ -1,0 +1,89 @@
+// ADR-tail-calls-v1 D2 and ADR-views-v5 D36 together (#4761, #577): the owned
+// version of a function that rebuilds a list is a loop too, and each turn puts
+// its cell into the box it took the next one out of. Two million cells need no
+// deep stack and no allocation. A list read again is lent and stays as it was,
+// and a function that drops or adds cells still ends without a deep stack.
+// The empty `.stderr` holds that the generated loops give no warning.
+use std::mem
+
+pub enum Chain { End, Link(i64, Chain) }
+
+pub fn made(n: i64) -> Chain {
+	if n == 0 { return Chain::End }
+	return Chain::Link(n, made(n - 1))
+}
+
+fn total(c: Chain) -> i64 {
+	return match c {
+		Chain::End => 0,
+		Chain::Link(v, rest) => v + total(rest),
+	}
+}
+
+pub fn grown(c: Chain) -> Chain {
+	return match c {
+		Chain::End => Chain::End,
+		Chain::Link(v, rest) => Chain::Link(v + 1, grown(rest)),
+	}
+}
+
+pub fn even(c: Chain) -> Chain {
+	return match c {
+		Chain::End => Chain::End,
+		Chain::Link(v, rest) => if v % 2 == 1 { even(rest) } else { Chain::Link(v, even(rest)) },
+	}
+}
+
+// Two arms that end in a call: one drops its cell, one keeps it.
+pub fn without(c: Chain) -> Chain {
+	return match c {
+		Chain::End => Chain::End,
+		Chain::Link(0, rest) => without(rest),
+		Chain::Link(v, rest) => Chain::Link(v, without(rest)),
+	}
+}
+
+// A cell more for each: the box it has holds the new one.
+pub fn doubled(c: Chain) -> Chain {
+	return match c {
+		Chain::End => Chain::End,
+		Chain::Link(v, rest) => Chain::Link(v, Chain::Link(0, doubled(rest))),
+	}
+}
+
+pub fn turned(c: Chain, by: i64) -> Chain {
+	return match c {
+		Chain::End => Chain::End,
+		Chain::Link(v, rest) => Chain::Link(v * by, turned(rest, -by)),
+	}
+}
+
+pub fn capped(c: Chain, left: i64) -> Chain {
+	return match c {
+		Chain::End => Chain::End,
+		Chain::Link(v, rest) => if left == 0 { capped(Chain::End, 0) } else {
+			Chain::Link(v, capped(rest, left - 1))
+		},
+	}
+}
+
+fn main() throws {
+	let deep = 2000000
+	let list = made(deep)
+	let before = mem::allocations()
+	let more = grown(list)
+	println(f"grown, allocations: {mem::allocations() - before}")
+	println(total(more))
+	let some = even(more)
+	println(total(some))
+	let wide = doubled(made(9))
+	println(total(wide))
+	let narrow = without(wide)
+	println(total(narrow))
+	let signs = turned(made(9), 1)
+	println(total(signs))
+	println(total(capped(made(deep), 3)))
+	let kept = made(4)
+	println(total(grown(kept)))
+	println(total(kept))
+}

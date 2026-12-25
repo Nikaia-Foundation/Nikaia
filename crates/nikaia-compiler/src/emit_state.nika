@@ -87,6 +87,10 @@ pub struct EmitState {
 	pub structs: collections::BTreeSet[String],
 	/// The structs the files beside it declare, by name.
 	pub structs_beside: collections::BTreeSet[String],
+	/// **The hidden field of each type parameter no field names** (#3723):
+	/// by struct name, the field and the parameter it holds
+	/// (`emit_tables_phantoms`).
+	pub phantoms: collections::BTreeMap[String, Vec[(String, String)]],
 	/// The prelude type names the package declares itself, `Result` or
 	/// `Option` (#1846): those are spelt by their path below.
 	pub prelude_taken: collections::BTreeSet[String],
@@ -305,6 +309,8 @@ pub struct EmitWalk {
 	pub reached_copy: bool,
 	/// The lines an `Either` parameter needs before the body.
 	pub either_prelude: Vec[String],
+	/// The function being written whose self calls are a loop (#4761).
+	pub tail: EmitTailLoop,
 	/// The walk is inside the arguments of a call that keeps them.
 	pub in_a_kept_call: bool,
 	/// **How many kept lambdas that pause the walk is inside** (#2669): their
@@ -341,6 +347,17 @@ pub struct EmitWalk {
 	/// where a name it binds stays there: a bound `text(..)` is the
 	/// backend's own (#1013).
 	pub grammar_nested: bool,
+	/// The grammar's rules that can match nothing, and those that can end
+	/// after whitespace they skipped before a part that then matched nothing
+	/// (`emit_trails`): what tells a `span(p)` or a `text(p)` to cut its
+	/// end (ADR-grammar-syntax-v1 D16).
+	pub grammar_blank: collections::BTreeSet[String],
+	pub grammar_trailing: collections::BTreeSet[String],
+	/// The grammar's `WS` never skips anything, so no end is cut.
+	pub grammar_skips_nothing: bool,
+	/// The rules that cut an end which this copy of the grammar has used, to
+	/// be written after its own (`emit_cut_rules`).
+	pub grammar_cuts: collections::BTreeSet[String],
 	/// The rule being written is lexical (its name starts upper case): no
 	/// whitespace is skipped between its elements, so a guarded run of
 	/// characters may be one scan (#3193).
@@ -713,6 +730,7 @@ impl EmitWalk {
 			stepping_receiver: -1,
 			reached_copy: false,
 			either_prelude: [],
+			tail: EmitTailLoop::nothing(),
 			in_a_kept_call: false,
 			in_a_pausing_kept_lambda: 0,
 			in_program_unsafe: 0,
@@ -725,6 +743,10 @@ impl EmitWalk {
 			grammar_name: String(),
 			grammar_raw: false,
 			grammar_nested: false,
+			grammar_blank: collections::BTreeSet(),
+			grammar_trailing: collections::BTreeSet(),
+			grammar_skips_nothing: false,
+			grammar_cuts: collections::BTreeSet(),
 			grammar_lexical: false,
 			grammar_labelled: false,
 			grammar_read: false,

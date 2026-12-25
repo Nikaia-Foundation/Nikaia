@@ -1,0 +1,22 @@
+triangle 50000005000000
+after 50000005000000
+product 12
+paths 16666671666767
+in a list 30000000
+narrow 2000000005 -1999999995
+unsigned 50000005000000
+failing 10000000
+fails at once -1
+fails at the end -2
+halves 25000000000000
+two 34999999
+swapped 35000003
+doubled 16777216
+shadowed 30000002
+unchanged self 70000000
+generic 10000000
+while building 500500
+0: 0 0 100 5 -1 1
+1: 1 1 101 6 2 3
+2: 3 3 101 7 2 4
+3: 6 6 104 8 5 6

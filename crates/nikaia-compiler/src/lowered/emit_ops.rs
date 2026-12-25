@@ -65,11 +65,21 @@ pub fn pointing(mutable: bool) -> String {
 pub fn jumps(expr: &Expr) -> bool { matches!(expr, Expr::Throw(_, _) | Expr::Return(_, _) | Expr::Break(_) | Expr::Continue(_)) }
 
 pub(crate) fn jumps_at_the_end(expr: &Expr) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Coalesce { fallback, .. } => { let fallback = nikaia_std::boxed::open(fallback); jumps_at_the_end(fallback) },
+        Expr::Coalesce { fallback, .. } => { let fallback = nikaia_std::boxed::open(fallback); break '__nikaia_again fallback },
         Expr::Block(block, _) => block_jumps_at_the_end(block),
         Expr::AsyncGroup(block, _, _, _, _) => block_jumps_at_the_end(block),
         _ => jumps(expr),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -82,6 +92,23 @@ pub(crate) fn block_jumps_at_the_end(block: &Block) -> bool {
         Stmt::Expr(inner) => jumps_at_the_end(inner),
         _ => false,
     }
+}
+
+pub(crate) fn jumps_within(expr: &Expr) -> bool {
+    for inner in visited_in_expr(expr) { if jumps(inner) { return true; } }
+    for own in check_visit_expr_blocks(expr) {
+        for block in check_visit_blocks_within(own) {
+            for stmt in block.stmts.iter() {
+                match &stmt.node {
+                    Stmt::Return(_) => { return true; },
+                    Stmt::Break => { return true; },
+                    Stmt::Continue => { return true; },
+                    _ => { },
+                }
+            }
+        }
+    }
+    false
 }
 
 pub(crate) fn never_a_value(expr: &Expr) -> bool {
@@ -136,12 +163,22 @@ pub(crate) fn a_size_as_written(expr: &Expr) -> bool {
 pub(crate) fn a_size_kept_by(op: &BinaryOp) -> bool { !matches!(op, BinaryOp::Sub) }
 
 pub(crate) fn only_literals(index: &Expr) -> bool {
+    let mut index = index;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match index {
         Expr::LitInt { .. } => true,
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); only_literals(expr) },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); only_literals(lhs) && only_literals(rhs) },
         Expr::Range { start, end, .. } => { let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); only_literals(start) && only_literals(end) },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            index = __nikaia_next;
+        }
     }
 }
 

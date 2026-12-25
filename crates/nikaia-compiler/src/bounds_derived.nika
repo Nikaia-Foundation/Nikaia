@@ -276,6 +276,7 @@ fn derived_of(
 	met: ref DerivedMet,
 	foreign: ref Vec[ref DerivedFunction],
 	taken: ref collections::BTreeMap[String, Vec[String]],
+	ledgers: ref Vec[ref Ledger],
 	words: ref winnow_grammar::InternerContext,
 ) -> Derived {
 	let mut derived = no_derived()
@@ -318,7 +319,7 @@ fn derived_of(
 		everywhere.values.insert(name.clone())
 	}
 	everywhere.taken = taken.clone()
-	everywhere.tall = tall_types(program, words)
+	everywhere.tall = tall_types(program, ledgers, words)
 	everywhere.limits = tall_limits(program, everywhere.tall, words)
 	everywhere.reads = derived_guards(program, words)
 	let steps = derived_step_functions(program, words)
@@ -537,7 +538,9 @@ pub fn bounds_offered(
 		}
 	}
 	let none: Vec[ref DerivedFunction] = []
-	let derived = derived_of(program, met, none, taken, words)
+	// No ledger is read here: a claim on the height of another package's
+	// value is offered to no other file.
+	let derived = derived_of(program, met, none, taken, [], words)
 	let mut out: Vec[DerivedFunction] = []
 	for (name, function) in derived.functions {
 		if taken.contains_key(name) {
@@ -1163,7 +1166,8 @@ fn derived_claims(
 	let mut first: collections::BTreeSet[String] = collections::BTreeSet()
 	// **A dividend of a division by a positive literal** (#3634): a signed
 	// parameter read there asks `0 <= p`, under which the division is its
-	// unsigned twin's.
+	// unsigned twin's; so does one shifted right by a positive literal
+	// (#3626).
 	let mut divided: collections::BTreeSet[String] = collections::BTreeSet()
 	// **A list whose length a comparison reads** (#3366): `k < present.len()`.
 	let mut measured: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1194,7 +1198,8 @@ fn derived_claims(
 		}
 		match e {
 			Expr::Binary { op, lhs, rhs, .. } => {
-				if (op == BinaryOp::Div || op == BinaryOp::Rem) && derived_positive_literal(rhs) {
+				if (op == BinaryOp::Div || op == BinaryOp::Rem || op == BinaryOp::Shr)
+					&& derived_positive_literal(rhs) {
 					names_in(lhs, words, divided)
 				}
 				if op == BinaryOp::Lt
@@ -3607,6 +3612,27 @@ fn derived_method_site(
 	scan.calls.insert(text, sites)
 }
 
+/// **A field given in a literal or a `with`**: its name is the type's, no use
+/// of a function so called. Written without a value it reads the name it is
+/// called, a local or a function.
+fn derived_field(
+	name: winnow_grammar::Symbol,
+	value: ref Expr?,
+	at: i64,
+	words: ref winnow_grammar::InternerContext,
+	mut scan: DerivedScan,
+) {
+	match value {
+		given => derived_expr(given, at, words, scan),
+		null => {
+			let text = words.resolve(name).clone()
+			if !derived_a_local(scan, text) {
+				scan.values.insert(text)
+			}
+		},
+	}
+}
+
 /// Each call of a name in `expr`, with the byte its statement starts at, and
 /// every other name it mentions.
 fn derived_expr(
@@ -3682,19 +3708,16 @@ fn derived_expr(
 			derived_expr(start, at, words, scan)
 			derived_expr(end, at, words, scan)
 		},
-		// A field written without a value reads the name it is called.
 		Expr::StructLit { name, fields, .. } => {
 			scan.values.insert(words.resolve(name).clone())
 			for field in fields {
-				scan.values.insert(words.resolve(field.name).clone())
-				derived_maybe(field.value, at, words, scan)
+				derived_field(field.name, field.value, at, words, scan)
 			}
 		},
 		Expr::With { base, fields, .. } => {
 			derived_expr(base, at, words, scan)
 			for field in fields {
-				scan.values.insert(words.resolve(field.name).clone())
-				derived_maybe(field.value, at, words, scan)
+				derived_field(field.name, field.value, at, words, scan)
 			}
 		},
 		Expr::Block(block, _) => derived_block(block, words, scan),

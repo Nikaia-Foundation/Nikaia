@@ -1479,10 +1479,16 @@ impl CheckState {
 			return
 		}
 		// A `for` binding over a list is lent the element (#1424).
+		// So is a name bound to a list's `get`, `first` or `last` (#2605).
 		if self.binding(name)?.lent ?? false {
+			let holder: String = if self.got_past_a_jump.contains(name) {
+				"the list it was read from"
+			} else {
+				"the list this loop walks"
+			}
 			self.a_lent_sequence_is_taken(
 				f"`{name}`",
-				"the list this loop walks",
+				holder,
 				"that list",
 				ty,
 				span,

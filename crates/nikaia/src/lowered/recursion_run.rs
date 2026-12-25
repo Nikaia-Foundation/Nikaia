@@ -10,12 +10,19 @@ use compiler::{BtHost as _, CheckHost as _, CheckWalkedPasses as _, CliTestHost 
 pub fn recursion_over(units: &[&Parsed], sources: &[&str], paths: &[String], checked: &[check::Checked], own: &compiler::Ledger, library: &compiler::Ledger) -> compiler::RecGraph {
     let mut methods: collections::BTreeMap<String, compiler::CheckMethodCalls> = collections::BTreeMap::new();
     let mut codes: Vec<collections::BTreeMap<String, compiler::CheckStoredCode>> = vec![];
-    let mut facts: Vec<&compiler::CheckFacts> = vec![];
-    for found in checked.iter() {
+    codes.reserve(checked.iter().size_hint().0); for found in checked.iter() {
         methods.extend(found.methods.iter().map(|(key, value)| (key.clone(), value.clone())));
         codes.push(found.stored_code.copy_owned());
-        facts.push(&found.facts);
     }
+    recursion_graph_of(units, sources, paths, checked, &methods, &compiler::ledger_items_stored(&mut codes), own, library)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub fn recursion_graph_of(units: &[&Parsed], sources: &[&str], paths: &[String], checked: &[check::Checked], methods: &collections::BTreeMap<String, compiler::CheckMethodCalls>, stored: &collections::BTreeMap<String, compiler::CheckStoredCode>, own: &compiler::Ledger, library: &compiler::Ledger) -> compiler::RecGraph {
+    let mut facts: Vec<&compiler::CheckFacts> = vec![];
+    facts.reserve(checked.iter().size_hint().0); for found in checked.iter() { facts.push(&found.facts); }
     let mut programs: Vec<&compiler::Program> = vec![];
     let mut words: Vec<&winnow_grammar::InternerContext> = vec![];
     for unit in units.iter() {
@@ -23,7 +30,7 @@ pub fn recursion_over(units: &[&Parsed], sources: &[&str], paths: &[String], che
         programs.push(&unit.program);
         words.push(&unit.interner);
     }
-    compiler::recursion_graph(&programs, &words, sources, paths, &facts, &methods, &compiler::ledger_items_stored(&mut codes), own, library, &mut |file, e| { nikaia_std::block::List::from(emit::literal_expressions(*(&units[nikaia_std::index::at(file)]), e)) })
+    compiler::recursion_graph(&programs, &words, sources, paths, &facts, methods, stored, own, library, &mut |file, e| { nikaia_std::block::List::from(emit::literal_expressions(*(&units[nikaia_std::index::at(file)]), e)) })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

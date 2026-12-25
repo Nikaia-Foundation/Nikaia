@@ -276,8 +276,18 @@ pub(crate) fn an_or_a(word: &str) -> String {
 }
 
 pub(crate) fn after_help(note: &str) -> String {
+    let mut note = note;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &str = '__nikaia_again: { return {
     let rest = match note.strip_prefix("help: ") { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(note.to_string()) };
-    after_help(rest)
+    break '__nikaia_again rest
+} };
+        #[allow(unused_assignments)]
+        {
+            note = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn rustc_refused(message: &Relayed, at: &str, path: &str, source: &str) -> String {

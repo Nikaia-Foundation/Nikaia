@@ -1,0 +1,16 @@
+// Known defect: A method that stores a view out of a struct lent to it is refused by Rust (#5049)
+struct W { n: i64 }
+struct J { w: ref W, judged: Vec[i64] }
+struct O { k: i64, v: Vec[ref W] }
+impl O {
+	fn m(ref mut self, l: ref J) { self.v.push(l.w) }
+}
+fn main() throws {
+	let w = W { n: 1 }
+	let mut o = O { k: 1, v: [] }
+	{
+		let j = J { w: w, judged: [] }
+		o.m(j)
+	}
+	println(o.v.len())
+}

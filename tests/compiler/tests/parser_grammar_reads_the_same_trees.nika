@@ -1,0 +1,46 @@
+// #4032 item 4: the compiler's Rust grammar and the Nikaia grammar that takes
+// its place (`crates/nikaia-compiler/src/parser_grammar.nika`) read every
+// `.nika` file of these tests and of the compiler's own crate to the same
+// tree, the nodes' spans and the comments with it, or refuse it both; the
+// files where they differ are listed. One difference is no difference to `nikaia grammars`,
+// which compares them: whitespace and comments a span has at its end in one
+// tree and not in the other.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	for dir in ["tests/compiler/tests", "crates/nikaia-compiler/src"] {
+		let mut args: Vec[String] = ["grammars"]
+		for entry in fs::read_dir(dir, fs::Root::Dir(repo.clone())) {
+			let name = entry.to_text()
+			if name.ends_with(".nika") {
+				args.push(f"{dir}/{name}")
+			}
+		}
+		let out = process::command(nikaia, args).dir(repo).run()
+		// How many files there are is no matter of the grammars.
+		for line in out.stdout.lines() {
+			let at = line.find(" refused by both, ") ?? {
+				println(line)
+				continue
+			}
+			println(f"{dir}: {line.after(at.end)}")
+		}
+		print(out.stderr)
+	}
+}

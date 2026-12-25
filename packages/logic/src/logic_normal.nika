@@ -30,12 +30,13 @@ pub struct LgNormal {
     pub names: Vec[String],
 }
 
-/// A fact as it is sorted and kept: where its shape and its text lie in the
-/// texts of all facts (`shape_at..<named_at`, `named_at..<end`), and the term.
+/// A fact as it is sorted and kept: where its shape lies in the shapes of all
+/// facts and its variables' nodes in the list of them, and the term.
 struct LgOrdered {
     shape_at: i64,
-    named_at: i64,
-    end: i64,
+    shape_end: i64,
+    vars_at: i64,
+    vars_end: i64,
     fact: i64,
 }
 
@@ -44,35 +45,35 @@ pub fn lg_normal_of(arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> LgN
     // Read turned round (`lg_write` and `lg_copy` with `turn`), so that the
     // shape a fact is sorted by is the shape it is written in; nothing of the
     // arena is copied but the terms the normal form reaches.
-    // **Every fact's shape and text are written into one text** (#4256),
-    // and compared as its bytes: a text of its own per fact was two
-    // allocations a fact, and the facts of each question asked.
-    let mut texts = String(capacity: 256 * (facts.len() + 1))
+    // **Every fact's shape is written into one text** (#4256), and compared
+    // as its bytes: a text of its own per fact was an allocation a fact, and
+    // the facts of each question asked. The variables a shape leaves out are
+    // kept beside it: one shape with the same variables is one fact.
+    let mut shapes = String(capacity: 128 * (facts.len() + 1))
+    let mut vars: Vec[i64] = Vec(capacity: 4 * (facts.len() + 1))
     let mut ordered: Vec[LgOrdered] = Vec(capacity: facts.len())
     for fact in facts {
-        let shape_at = texts.bytes.len()
-        lg_write(arena, fact, true, true, texts)
-        let named_at = texts.bytes.len()
-        lg_write(arena, fact, false, true, texts)
-        let end = texts.bytes.len()
+        let shape_at = shapes.bytes.len()
+        let vars_at = vars.len()
+        lg_write(arena, fact, true, true, vars, shapes)
+        let one = LgOrdered { shape_at: shape_at, shape_end: shapes.bytes.len(), vars_at: vars_at, vars_end: vars.len(), fact: fact }
+        // Sorted by shape, stably: after every fact whose shape is not greater.
+        let mut at = ordered.len()
+        while at > 0 && shapes.bytes[one.shape_at..<one.shape_end] < shapes.bytes[ordered[at - 1].shape_at..<ordered[at - 1].shape_end] {
+            at -= 1
+        }
         let mut seen = false
-        for one in ordered {
-            if texts.bytes[one.named_at..<one.end] == texts.bytes[named_at..<end] {
-                seen = true
-            }
+        let mut same = at
+        while !seen && same > 0 && shapes.bytes[one.shape_at..<one.shape_end] == shapes.bytes[ordered[same - 1].shape_at..<ordered[same - 1].shape_end] {
+            same -= 1
+            seen = lg_same_vars(arena, vars, one, ordered[same])
         }
         if !seen {
-            // Sorted by shape, stably: after every fact whose shape is not greater.
-            let mut at = ordered.len()
-            while at > 0
-                && texts.bytes[shape_at..<named_at] < texts.bytes[ordered[at - 1].shape_at..<ordered[at - 1].named_at] {
-                at -= 1
-            }
-            ordered.insert(at, LgOrdered { shape_at: shape_at, named_at: named_at, end: end, fact: fact })
+            ordered.insert(at, one)
         }
     }
     let mut normal = LgNormal { arena: TermArena::empty(), facts: [], goal: 0, names: [] }
-    let mut renamed = LgRenamed { numbered: collections::BTreeMap(), named: collections::BTreeMap() }
+    let mut renamed = LgRenamed { by_node: collections::BTreeMap(), named: collections::BTreeMap() }
     for one in ordered {
         let copied = lg_copy(normal, arena, one.fact, renamed, true)
         normal.facts.push(copied)
@@ -81,61 +82,82 @@ pub fn lg_normal_of(arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> LgN
     return normal
 }
 
+/// Whether two facts of one shape read the same variables in the same places.
+fn lg_same_vars(arena: ref TermArena, vars: ref Vec[i64], a: ref LgOrdered, b: ref LgOrdered) -> bool {
+    let mut at = 0
+    while a.vars_at + at < a.vars_end && b.vars_at + at < b.vars_end {
+        let x = vars[a.vars_at + at]
+        let y = vars[b.vars_at + at]
+        if x != y && !lg_same_list(arena, x, y) {
+            return false
+        }
+        at += 1
+    }
+    return true
+}
+
 /// A term in prefix form, appended to `out`, each variable written by its
-/// name, or as `?` where `shape` is asked for. With `turn`, `a >= b` is read
+/// name, or as `?`, its node appended to `vars`, where `shape` is asked for. With `turn`, `a >= b` is read
 /// as `b <= a` and `a > b` as `b < a`, down through `not`, `and` and `or`:
 /// one way of writing each comparison, so that the two spellings share a
 /// key. One buffer for the whole term, not a text per node (#727).
-fn lg_write(arena: ref TermArena, id: i64, shape: bool, turn: bool, mut out: String) {
+fn lg_write(arena: ref TermArena, id: i64, shape: bool, turn: bool, mut vars: Vec[i64], mut out: String) {
     let node = arena.nodes[id]
     if turn {
         match node {
-            SolverTerm::Ge(a, b) => return lg_write_binary("<=", arena, b, a, shape, out),
-            SolverTerm::Gt(a, b) => return lg_write_binary("<", arena, b, a, shape, out),
+            SolverTerm::Ge(a, b) => return lg_write_binary("<=", arena, b, a, shape, vars, out),
+            SolverTerm::Gt(a, b) => return lg_write_binary("<", arena, b, a, shape, vars, out),
             SolverTerm::Not(a) => {
                 out.push_str("(not ")
-                lg_write(arena, a, shape, true, out)
+                lg_write(arena, a, shape, true, vars, out)
                 out.push_str(")")
                 return
             },
-            SolverTerm::And(parts) => return lg_write_joined("and", arena, parts, shape, true, out),
-            SolverTerm::Or(parts) => return lg_write_joined("or", arena, parts, shape, true, out),
+            SolverTerm::And(parts) => return lg_write_joined("and", arena, parts, shape, true, vars, out),
+            SolverTerm::Or(parts) => return lg_write_joined("or", arena, parts, shape, true, vars, out),
             else => {},
         }
     }
     match node {
         SolverTerm::Bool(b) => out.push_str(if b { "true" } else { "false" }),
         SolverTerm::Int(n) => lg_write_int(n, out),
-        SolverTerm::Var(name) => out.push_str(if shape { "?" } else { name }),
+        SolverTerm::Var(name) => {
+            if shape {
+                vars.push(id)
+                out.push_str("?")
+            } else {
+                out.push_str(name)
+            }
+        },
         SolverTerm::Neg(a) => {
             out.push_str("(- ")
-            lg_write(arena, a, shape, false, out)
+            lg_write(arena, a, shape, false, vars, out)
             out.push_str(")")
         },
         SolverTerm::Not(a) => {
             out.push_str("(not ")
-            lg_write(arena, a, shape, false, out)
+            lg_write(arena, a, shape, false, vars, out)
             out.push_str(")")
         },
-        SolverTerm::Add(a, b) => lg_write_binary("+", arena, a, b, shape, out),
-        SolverTerm::Sub(a, b) => lg_write_binary("-", arena, a, b, shape, out),
-        SolverTerm::Mul(a, b) => lg_write_binary("*", arena, a, b, shape, out),
+        SolverTerm::Add(a, b) => lg_write_binary("+", arena, a, b, shape, vars, out),
+        SolverTerm::Sub(a, b) => lg_write_binary("-", arena, a, b, shape, vars, out),
+        SolverTerm::Mul(a, b) => lg_write_binary("*", arena, a, b, shape, vars, out),
         SolverTerm::Quot(a, k) => {
             out.push_str("(quot ")
-            lg_write(arena, a, shape, false, out)
+            lg_write(arena, a, shape, false, vars, out)
             out.push_str(" ")
             lg_write_int(k, out)
             out.push_str(")")
         },
-        SolverTerm::Read(a, b) => lg_write_binary("select", arena, a, b, shape, out),
-        SolverTerm::Le(a, b) => lg_write_binary("<=", arena, a, b, shape, out),
-        SolverTerm::Lt(a, b) => lg_write_binary("<", arena, a, b, shape, out),
-        SolverTerm::Ge(a, b) => lg_write_binary(">=", arena, a, b, shape, out),
-        SolverTerm::Gt(a, b) => lg_write_binary(">", arena, a, b, shape, out),
-        SolverTerm::Eq(a, b) => lg_write_binary("=", arena, a, b, shape, out),
-        SolverTerm::Ne(a, b) => lg_write_binary("distinct", arena, a, b, shape, out),
-        SolverTerm::And(parts) => lg_write_joined("and", arena, parts, shape, false, out),
-        SolverTerm::Or(parts) => lg_write_joined("or", arena, parts, shape, false, out),
+        SolverTerm::Read(a, b) => lg_write_binary("select", arena, a, b, shape, vars, out),
+        SolverTerm::Le(a, b) => lg_write_binary("<=", arena, a, b, shape, vars, out),
+        SolverTerm::Lt(a, b) => lg_write_binary("<", arena, a, b, shape, vars, out),
+        SolverTerm::Ge(a, b) => lg_write_binary(">=", arena, a, b, shape, vars, out),
+        SolverTerm::Gt(a, b) => lg_write_binary(">", arena, a, b, shape, vars, out),
+        SolverTerm::Eq(a, b) => lg_write_binary("=", arena, a, b, shape, vars, out),
+        SolverTerm::Ne(a, b) => lg_write_binary("distinct", arena, a, b, shape, vars, out),
+        SolverTerm::And(parts) => lg_write_joined("and", arena, parts, shape, false, vars, out),
+        SolverTerm::Or(parts) => lg_write_joined("or", arena, parts, shape, false, vars, out),
         SolverTerm::Other => out.push_str("false"),
     }
 }
@@ -164,17 +186,17 @@ pub fn lg_write_int(value: i64, mut out: String) {
     }
 }
 
-fn lg_write_binary(op: String, arena: ref TermArena, a: i64, b: i64, shape: bool, mut out: String) {
+fn lg_write_binary(op: String, arena: ref TermArena, a: i64, b: i64, shape: bool, mut vars: Vec[i64], mut out: String) {
     out.push_str("(")
     out.push_str(op)
     out.push_str(" ")
-    lg_write(arena, a, shape, false, out)
+    lg_write(arena, a, shape, false, vars, out)
     out.push_str(" ")
-    lg_write(arena, b, shape, false, out)
+    lg_write(arena, b, shape, false, vars, out)
     out.push_str(")")
 }
 
-fn lg_write_joined(op: String, arena: ref TermArena, parts: ref Vec[i64], shape: bool, turn: bool, mut out: String) {
+fn lg_write_joined(op: String, arena: ref TermArena, parts: ref Vec[i64], shape: bool, turn: bool, mut vars: Vec[i64], mut out: String) {
     out.push_str("(")
     out.push_str(op)
     out.push_str(" ")
@@ -184,18 +206,28 @@ fn lg_write_joined(op: String, arena: ref TermArena, parts: ref Vec[i64], shape:
             out.push_str(" ")
         }
         first = false
-        lg_write(arena, part, shape, turn, out)
+        lg_write(arena, part, shape, turn, vars, out)
     }
     out.push_str(")")
 }
 
 /// **The variables a normal form has renamed so far, to the node made for
-/// each** (#4297): by the number `from` gave the variable, or by its name
-/// where it has none (a node a builder appended that `from` has not
-/// counted yet, `TermArena::var_number`).
+/// each** (#4297): by the variable's node, or by its name where `from` has not
+/// numbered it (a node a builder appended, `TermArena::read_all`).
 struct LgRenamed {
-    numbered: collections::BTreeMap[i64, i64],
+    by_node: collections::BTreeMap[i64, i64],
     named: collections::BTreeMap[String, i64],
+}
+
+impl LgRenamed {
+    /// The node made for the name `name`, where it was met: `first` is the node
+    /// `from` keeps for it, -1 where it keeps none.
+    fn met(ref self, first: i64, name: String) -> i64 {
+        if first >= 0 {
+            return self.by_node.get(first) ?? -1
+        }
+        return self.named.get(name) ?? -1
+    }
 }
 
 /// A term of `from`, copied into the normal form with its variables renamed by
@@ -241,17 +273,27 @@ fn lg_copy(mut normal: LgNormal, from: ref TermArena, id: i64, mut renamed: LgRe
         SolverTerm::Other => normal.arena.boolean(false),
         SolverTerm::Var(name) => {
             // A name met before is the arena's already: no text made (#2382),
-            // and it is found by its number, not its text (#4297).
-            let number = from.var_number(id)
-            let known = if number >= 0 { renamed.numbered.get(number) } else { renamed.named.get(name) }
+            // and it is found by its node, not its text (#4297).
+            let known = renamed.by_node.get(id)
             if known != null {
                 return known ?? -1
             }
-            let fresh = f"v{normal.names.len()}"
+            // Another node of the same name is known by the one `var` gives.
+            let number = from.variable_id(name) ?? -1
+            let first = if number >= 0 { from.variable_node(number) } else { -1 }
+            let met = renamed.met(first, name)
+            if met >= 0 {
+                renamed.by_node.insert(id, met)
+                return met
+            }
+            let mut fresh = String(capacity: 8)
+            fresh.push('v')
+            lg_write_int(normal.names.len(), fresh)
             normal.names.push(name.clone())
             let made = normal.arena.var(fresh)
-            if number >= 0 {
-                renamed.numbered.insert(number, made)
+            renamed.by_node.insert(id, made)
+            if first >= 0 {
+                renamed.by_node.insert(first, made)
             } else {
                 renamed.named.insert(name.clone(), made)
             }
@@ -339,13 +381,14 @@ fn lg_copy(mut normal: LgNormal, from: ref TermArena, id: i64, mut renamed: LgRe
 impl LgNormal {
     /// The normal form written out: what the key is the hash of.
     pub fn text(ref self) -> String sync {
-        let mut out = String(capacity: 256 * (self.facts.len() + 1))
+        let mut out = String(capacity: 128 * (self.facts.len() + 1))
+        let mut vars: Vec[i64] = []
         for fact in self.facts {
-            lg_write(self.arena, fact, false, false, out)
+            lg_write(self.arena, fact, false, false, vars, out)
             out.push_str("\n")
         }
         out.push_str("|- ")
-        lg_write(self.arena, self.goal, false, false, out)
+        lg_write(self.arena, self.goal, false, false, vars, out)
         return out
     }
 

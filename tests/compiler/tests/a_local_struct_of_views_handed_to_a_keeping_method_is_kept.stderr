@@ -1,0 +1,66 @@
+error[NK2302]: `State.handed_back` keeps `picked` after this call, but `picked: ref World` doesn't say whose data it points into.
+   --> tests/a_local_struct_of_views_handed_to_a_keeping_method_is_kept.nika:44:3
+    |
+ 44 | 		let judge = Judge { world: picked, seen: [] }
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It's stored in `Judge.world`.
+    = note: `Judge.world` is a `ref World`, so it points into some data, but `picked: ref World` doesn't say whose.
+    = help: Put the view in a struct and pass the struct, so its declaration says whose data it is (like `Reading` in `examples/1brc.nika`):
+           struct Held { picked: ref World }
+           …
+           fn handed_back(…, held: Held) { … held.picked … }
+       Or keep a copy of the text with `.clone()`, which costs one allocation.
+error[NK2302]: `State.wrapped` keeps `wrapped` after this call, but `wrapped: ref World` doesn't say whose data it points into.
+   --> tests/a_local_struct_of_views_handed_to_a_keeping_method_is_kept.nika:49:3
+    |
+ 49 | 		let judge = Judge { world: wrapped, seen: [] }
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It's stored in `Judge.world`.
+    = note: `Judge.world` is a `ref World`, so it points into some data, but `wrapped: ref World` doesn't say whose.
+    = help: Put the view in a struct and pass the struct, so its declaration says whose data it is (like `Reading` in `examples/1brc.nika`):
+           struct Held { wrapped: ref World }
+           …
+           fn wrapped(…, held: Held) { … held.wrapped … }
+       Or keep a copy of the text with `.clone()`, which costs one allocation.
+error[NK2302]: `State.put_elsewhere` keeps `put` after this call, but `put: ref World` doesn't say whose data it points into.
+   --> tests/a_local_struct_of_views_handed_to_a_keeping_method_is_kept.nika:54:3
+    |
+ 54 | 		let judge = Judge { world: put, seen: [] }
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It's stored in `Judge.world`.
+    = note: `Judge.world` is a `ref World`, so it points into some data, but `put: ref World` doesn't say whose.
+    = help: Put the view in a struct and pass the struct, so its declaration says whose data it is (like `Reading` in `examples/1brc.nika`):
+           struct Held { put: ref World }
+           …
+           fn put_elsewhere(…, held: Held) { … held.put … }
+       Or keep a copy of the text with `.clone()`, which costs one allocation.
+error[NK2302]: `stored_in_self` keeps `stored` after this call, but `stored: ref World` doesn't say whose data it points into.
+   --> tests/a_local_struct_of_views_handed_to_a_keeping_method_is_kept.nika:67:2
+    |
+ 67 | 	let judge = Judge { world: stored, seen: [] }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It's stored in `Judge.world`.
+    = note: `Judge.world` is a `ref World`, so it points into some data, but `stored: ref World` doesn't say whose.
+    = help: Put the view in a struct and pass the struct, so its declaration says whose data it is (like `Reading` in `examples/1brc.nika`):
+           struct Held { stored: ref World }
+           …
+           fn stored_in_self(…, held: Held) { … held.stored … }
+       Or keep a copy of the text with `.clone()`, which costs one allocation.
+error[NK2302]: `stored_in_another` keeps `hidden` after this call, but `hidden: ref World` doesn't say whose data it points into.
+   --> tests/a_local_struct_of_views_handed_to_a_keeping_method_is_kept.nika:74:2
+    |
+ 74 | 	let judge = Judge { world: hidden, seen: [] }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It's stored in `Judge.world`.
+    = note: `Judge.world` is a `ref World`, so it points into some data, but `hidden: ref World` doesn't say whose.
+    = help: Put the view in a struct and pass the struct, so its declaration says whose data it is (like `Reading` in `examples/1brc.nika`):
+           struct Held { hidden: ref World }
+           …
+           fn stored_in_another(…, held: Held) { … held.hidden … }
+       Or keep a copy of the text with `.clone()`, which costs one allocation.
+5 views kept past the call that was given it

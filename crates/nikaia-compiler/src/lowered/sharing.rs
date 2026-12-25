@@ -252,6 +252,10 @@ pub(crate) fn a_held_value(ty: &Ty, name: &str, args: &[Ty]) -> Option<String> {
 }
 
 pub(crate) fn literal_type(expr: &Expr) -> Option<String> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::LitStr { .. } => Some(String::from("String")),
         Expr::LitInterpolated { .. } => Some(String::from("String")),
@@ -259,8 +263,14 @@ pub(crate) fn literal_type(expr: &Expr) -> Option<String> {
         Expr::LitFloat(_, _) => Some(String::from("f64")),
         Expr::LitBool(_, _) => Some(String::from("bool")),
         Expr::LitChar(_, _) => Some(String::from("scalar")),
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); literal_type(expr) },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -293,11 +303,21 @@ pub(crate) fn by_value_shared(ty: &Ty) -> bool {
 pub(crate) fn is_hull(name: &str) -> bool { name == "Shared" || name == "SharedMut" || name == "Locked" }
 
 pub(crate) fn holds_shared(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, args, .. } => name == "Shared" || name == "SharedMut" || any_holds_shared(args),
         Ty::Tuple(parts) => any_holds_shared(parts),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); holds_shared(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -1350,6 +1370,10 @@ pub(crate) fn sharing_admission(expr: Option<&Expr>, asked: &Asked<'_, '_, '_>, 
 }
 
 pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Spawn { body, .. } => {
             let body = nikaia_std::boxed::open(body);
@@ -1357,7 +1381,7 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
                 if a_handle_by_value(&named, &walk) && (!walk.moves.known || walk.moves.task_handles.contains(&(node_key(body), nikaia_std::block::Text::from(named.to_string())))) { walk.slots.duplicates(&walk.function, &named, String::from("used by a `spawn` body, which takes a handle of its own")); }
                 a_crossing_reaches(&named, "a `spawn` body uses it, and a task runs on a thread of its own", None, asked, walk);
             }
-            sharing_expression(body, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            break '__nikaia_again body;
         },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -1374,7 +1398,7 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
             }
             if walk.variants.contains(nikaia_std::index::as_text(&path)) { for arg in args.iter() { a_handle_given(arg, asked, &format!("put into variant `{}`", path), walk); } }
             sharing_arguments(&SharingCall { callee, is_method: false, node: node_key(func) }, args, config, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
-            sharing_expression(func, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            break '__nikaia_again func;
         },
         Expr::MethodCall { .. } => { sharing_method(expr, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
         Expr::SafeMethod { .. } => { sharing_method(expr, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
@@ -1410,10 +1434,10 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             sharing_expression(lhs, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
-            sharing_expression(rhs, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            break '__nikaia_again rhs;
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); sharing_expression(expr, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); sharing_expression(inner, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         Expr::Async(inner, id, within, admission, on) => {
             let inner = nikaia_std::boxed::open(inner); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let on = nikaia_std::boxed::open(on); let id = *id;
             sharing_option((within).as_ref(), asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
@@ -1423,20 +1447,20 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
             for named in names_used_by(inner, asked) { if walk.keep_holders.contains(nikaia_std::index::as_text(&named)) { walk.slots.force(&walk.function, KEEP, format!("`{}` holds a view of it: a child task borrows it, and a task may run on a thread of its own", named), None); } }
             sharing_expression(inner, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
         },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); sharing_expression(inner, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); sharing_expression(expr, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); sharing_expression(base, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); sharing_expression(base, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             sharing_expression(base, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
-            sharing_expression(index, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            break '__nikaia_again index;
         },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             for named in names_used_by(value, asked) { if walk.keep_holders.contains(nikaia_std::index::as_text(&named)) { walk.slots.force(&walk.function, KEEP, format!("`{}` holds a view of it and is read with `??`, which `std` answers for an atomically counted view only", named), Some(Fallback::UnseenMethod)); } }
             sharing_expression(value, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
-            sharing_expression(fallback, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            break '__nikaia_again fallback;
         },
         Expr::TryCatch { expr, handler, .. } => {
             let expr = nikaia_std::boxed::open(expr);
@@ -1452,12 +1476,12 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             sharing_expression(start, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
-            sharing_expression(end, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            break '__nikaia_again end;
         },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             sharing_expression(value, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
-            sharing_expression(count, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            break '__nikaia_again count;
         },
         Expr::ListLit { items, .. } => {
             for item in items.iter() {
@@ -1471,6 +1495,12 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
             for at in 1..listed.len() as i64 { walk.slots.join(unsafe { nikaia_std::proven::read(&listed, (0) as usize) }, unsafe { nikaia_std::proven::read(&listed, (at) as usize) }); }
         },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

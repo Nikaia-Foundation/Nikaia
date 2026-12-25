@@ -1,0 +1,17 @@
+[package]
+name = "stack-limit"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+description = "What a raised limit of the first thread's stack needs: its overflow still said, and children started with the limit from before."
+publish = false
+
+[target.'cfg(all(target_os = "linux", target_pointer_width = "64"))'.dependencies]
+libc = "0.2"
+
+[workspace]
+
+[[test]]
+name = "limit"
+harness = false

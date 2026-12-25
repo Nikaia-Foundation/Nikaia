@@ -157,6 +157,10 @@ pub(crate) fn emit_order_place(expr: &Expr, proofs: &EmitOrderProofs, words: &wi
 }
 
 pub(crate) fn emit_order_quiet(expr: &Expr, proofs: &EmitOrderProofs, words: &winnow_grammar::InternerContext, touch: &mut EmitOrderTouch) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::LitInt { .. } => return true,
         Expr::LitBool(_, _) => return true,
@@ -180,10 +184,10 @@ pub(crate) fn emit_order_quiet(expr: &Expr, proofs: &EmitOrderProofs, words: &wi
         Expr::Unary { op, expr: inner, .. } => {
             let inner = nikaia_std::boxed::open(inner);
             match op {
-                UnaryOp::Not => return emit_order_quiet(inner, proofs, words, touch),
+                UnaryOp::Not => return break '__nikaia_again inner,
                 UnaryOp::Neg => {
                     if !emit_order_proved(&proofs.negations, &proofs.proved_negations, node_key(expr)) { return false; }
-                    return emit_order_quiet(inner, proofs, words, touch);
+                    return break '__nikaia_again inner;
                 },
                 _ => return false,
             }
@@ -197,6 +201,12 @@ pub(crate) fn emit_order_quiet(expr: &Expr, proofs: &EmitOrderProofs, words: &wi
             return emit_order_quiet(lhs, proofs, words, touch) && emit_order_quiet(rhs, proofs, words, touch);
         },
         _ => return false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

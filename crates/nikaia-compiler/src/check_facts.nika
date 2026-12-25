@@ -125,6 +125,11 @@ pub struct CheckFacts {
 	/// `keep_marks_sites` names, after the walk, the statement of the
 	/// callee's body that keeps it where its signature does not write `keep`.
 	pub kept_by_calls: collections::BTreeMap[i64, (String, String)],
+	/// **A lambda's code parameters its type lends** (ADR-views-v5 D2,
+	/// #2428), by the lambda's id: each parameter's name and the type as it
+	/// would read with `keep` written there. `keep_marks_check` refuses
+	/// (`NK2302`) a body that keeps one.
+	pub lambda_lent_code: collections::BTreeMap[i64, Vec[(String, String)]],
 	/// **A call of a `std` helper** (`pub = false` in `std`'s ledger, #1606),
 	/// by the start of the call's span: refused (`NK1110`) in a program, and
 	/// let through by `check_access_inside_std` where the file is `std`'s own;
@@ -431,6 +436,11 @@ pub struct CheckFacts {
 	/// **The calls whose result may be `null`**, by node: what the bounds
 	/// walk is told of such a result holds only where it is a value.
 	pub null_calls: collections::BTreeSet[i64],
+	/// **The expressions a failure leaves the function at**, by node (#4802):
+	/// a call that can fail, a wait, a step, where no `catch` of the function
+	/// takes it. Control leaves the body there as at a `throw`, so the bounds
+	/// walk asks for a type's found rules there.
+	pub failure_leaves: collections::BTreeSet[i64],
 	/// **Each `let` of one name without a written type whose value is a whole
 	/// number**, by the statement's start, with the type (#1358): the prover
 	/// reads the name as a whole number, as it reads `let n: i64`. A list, a
@@ -595,6 +605,9 @@ pub struct CheckFacts {
 	/// slot declared before the statement, filled only on `null`; `true`
 	/// where the answer is a view of text.
 	pub slot_fallbacks: collections::BTreeMap[i64, bool],
+	/// Those of `slot_fallbacks` whose left side a test proved not `null`
+	/// (#4761): the fallback is never made, and has no slot.
+	pub unmade_fallbacks: collections::BTreeSet[i64],
 	pub optional_fallbacks: collections::BTreeSet[i64],
 	pub flat_reads: collections::BTreeSet[i64],
 	/// **Where each `async e` task is waited for**, by the `async` node
@@ -686,7 +699,8 @@ pub struct CheckFacts {
 	/// (`names::received_reads`).
 	pub async_received: collections::BTreeSet[i64],
 	/// **`m.get(k)` on a map**, by the call: an `Option<&T>` below already,
-	/// so a nullable view it is lent to opens nothing.
+	/// so a nullable view it is lent to opens nothing. A list's `get`, and its
+	/// `first()` or `last()` of an element that does not copy, too (#4563).
 	pub map_gets: collections::BTreeSet[i64],
 	pub copied_reads: collections::BTreeSet[i64],
 	/// **What a `let` with no type written binds its name to**, by the
@@ -695,6 +709,10 @@ pub struct CheckFacts {
 	/// a view.
 	pub let_types: collections::BTreeMap[i64, Ty],
 	pub text_in_lists: collections::BTreeSet[i64],
+	/// **A run searched for in a list of runs** (#3776), by the argument: a
+	/// `&[T]` below (`s.bytes`, a lent parameter), where the list's own
+	/// search takes the run as it is held, so the items are compared as runs.
+	pub runs_in_lists: collections::BTreeSet[i64],
 	pub owned_patterns: collections::BTreeSet[i64],
 	/// **A view of text handed to a pattern of `str`** (#490), by the
 	/// argument: on the block types it may be a `&Text`, which Rust's
@@ -756,6 +774,15 @@ pub struct CheckFacts {
 	/// of a turn-local function. The emitter opens the body with a
 	/// `block::Turn`, which goes back to the mark on every way out.
 	pub turn_loops: collections::BTreeSet[i64],
+	/// **The self calls that start their function's body again** (#4761), by
+	/// the function's key (`tail_calls.nika`).
+	pub tail_calls: collections::BTreeMap[String, Vec[TailCall]],
+	/// Those inside the value handed back, which fill a hole
+	/// (ADR-tail-calls-v1 D2, `tail_holes.nika`).
+	pub tail_holes: collections::BTreeMap[String, TailHoles],
+	/// The functions whose every self call something is added to, or is
+	/// multiplied (ADR-tail-calls-v1 D5, `tail_adds.nika`).
+	pub tail_adds: collections::BTreeMap[String, TailAdds],
 	/// **The arguments lent in a turn that are not dropped** (ADR-327 D18,
 	/// *Built whole in the turn*), by the argument's key: the result of a
 	/// call that builds it whole in the turn, of a type that holds nothing
@@ -1081,6 +1108,10 @@ pub struct CheckFacts {
 	/// no result.
 	pub valueless_lambdas: collections::BTreeSet[i64],
 	pub run_code_fails: collections::BTreeSet[i64],
+	/// **A call by name of a lambda an untyped `let` bound, run as an
+	/// `async` closure** (`run_lambdas`, #3762): awaited, as a call of a
+	/// parameter of code that may pause is (ADR-277 D11).
+	pub run_lambda_calls: collections::BTreeSet[i64],
 	/// **A run lambda that changes a binding bound outside it** (ADR-views-v5
 	/// D17): the first such binding, by the lambda's node.
 	pub changing_lambdas: collections::BTreeMap[i64, String],
@@ -1195,6 +1226,10 @@ pub struct CheckFacts {
 	/// `index::get_mut`, and the text lends the map as `mut_view_reads`'
 	/// does (`&mut ` for a local or a field, nothing for a `mut` parameter).
 	pub mut_reaches: collections::BTreeMap[i64, String],
+	/// `x?.m(…)` whose method changes its receiver (#4764, Part I 2.3): the
+	/// receiver's id, and in a chain `a?.b?.m(…)` the id of every base too.
+	/// Each is reached through a mutable view, so the value changes in place.
+	pub changed_reaches: collections::BTreeSet[i64],
 	pub held_reaches: collections::BTreeSet[i64],
 	pub nullable_fields: collections::BTreeMap[(i64, String), FactWrap],
 	pub nullable_args: collections::BTreeMap[i64, FactWrap],
@@ -1704,6 +1739,7 @@ impl CheckFacts {
 	pub fn empty() -> CheckFacts {
 		return CheckFacts {
 			kept_by_calls: collections::BTreeMap(),
+			lambda_lent_code: collections::BTreeMap(),
 			std_helpers_reached: collections::BTreeSet(),
 			privates_reached: collections::BTreeMap(),
 			held_across_a_pause: collections::BTreeSet(),
@@ -1804,6 +1840,7 @@ impl CheckFacts {
 			whole_parts: collections::BTreeMap(),
 			whole_arms: collections::BTreeMap(),
 			null_calls: collections::BTreeSet(),
+			failure_leaves: collections::BTreeSet(),
 			whole_lets: collections::BTreeMap(),
 			zero_divisors: collections::BTreeSet(),
 			unfit_numbers: collections::BTreeSet(),
@@ -1852,6 +1889,7 @@ impl CheckFacts {
 			text_owned_fallbacks: collections::BTreeSet(),
 			lent_map_fallbacks: collections::BTreeSet(),
 			slot_fallbacks: collections::BTreeMap(),
+			unmade_fallbacks: collections::BTreeSet(),
 			map_gets: collections::BTreeSet(),
 			optional_fallbacks: collections::BTreeSet(),
 			flat_reads: collections::BTreeSet(),
@@ -1877,6 +1915,7 @@ impl CheckFacts {
 			copied_reads: collections::BTreeSet(),
 			let_types: collections::BTreeMap(),
 			text_in_lists: collections::BTreeSet(),
+			runs_in_lists: collections::BTreeSet(),
 			owned_patterns: collections::BTreeSet(),
 			view_patterns: collections::BTreeSet(),
 			view_list_drops: collections::BTreeMap(),
@@ -1889,6 +1928,9 @@ impl CheckFacts {
 			placed_maps: collections::BTreeSet(),
 			rebuilt_sites: collections::BTreeMap(),
 			turn_loops: collections::BTreeSet(),
+			tail_calls: collections::BTreeMap(),
+			tail_holes: collections::BTreeMap(),
+			tail_adds: collections::BTreeMap(),
 			unwalked_in_turn: collections::BTreeSet(),
 			unwalked_in_block: collections::BTreeSet(),
 			unwalked_after: collections::BTreeMap(),
@@ -1983,6 +2025,7 @@ impl CheckFacts {
 			budgeted_lambdas: collections::BTreeSet(),
 			valueless_lambdas: collections::BTreeSet(),
 			run_code_fails: collections::BTreeSet(),
+			run_lambda_calls: collections::BTreeSet(),
 			changing_lambdas: collections::BTreeMap(),
 			changed_captures: collections::BTreeMap(),
 			lambda_runs: collections::BTreeMap(),
@@ -2020,6 +2063,7 @@ impl CheckFacts {
 			viewed_reaches: collections::BTreeMap(),
 			lent_reaches: collections::BTreeSet(),
 			mut_reaches: collections::BTreeMap(),
+			changed_reaches: collections::BTreeSet(),
 			held_reaches: collections::BTreeSet(),
 			nullable_fields: collections::BTreeMap(),
 			nullable_args: collections::BTreeMap(),

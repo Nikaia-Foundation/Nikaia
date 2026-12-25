@@ -10,11 +10,12 @@ pub struct UnwrittenCheck {
     pub index: bool,
     pub within: String,
     pub site: Span,
+    pub left: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for UnwrittenCheck {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.term) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.fails) + nikaia_std::__nikaia_deep_size!(self.holds) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.site)
+        nikaia_std::__nikaia_deep_size!(self.term) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.fails) + nikaia_std::__nikaia_deep_size!(self.holds) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.site) + nikaia_std::__nikaia_deep_size!(self.left)
     }
 }
 
@@ -64,11 +65,13 @@ pub struct OutsideIndex {
     pub stated: bool,
     pub within: String,
     pub site: i64,
+    pub base: i64,
+    pub by_ranges: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for OutsideIndex {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.proved) + nikaia_std::__nikaia_deep_size!(self.guard_at) + nikaia_std::__nikaia_deep_size!(self.guard) + nikaia_std::__nikaia_deep_size!(self.operation) + nikaia_std::__nikaia_deep_size!(self.stated) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.site)
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.proved) + nikaia_std::__nikaia_deep_size!(self.guard_at) + nikaia_std::__nikaia_deep_size!(self.guard) + nikaia_std::__nikaia_deep_size!(self.operation) + nikaia_std::__nikaia_deep_size!(self.stated) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.site) + nikaia_std::__nikaia_deep_size!(self.base) + nikaia_std::__nikaia_deep_size!(self.by_ranges)
     }
 }
 

@@ -1,0 +1,57 @@
+// ADR-tail-calls-v1 D5 (#5195): the length and the sum of a list of ten million
+// cells, `1 + length(next)`, run as loops; the memory a deep recursion would
+// have taken for its frames is not taken.
+// The empty `.stderr` holds that the generated loops give no warning.
+use std::fs
+use std::text
+
+struct Cell {
+	value: i64,
+	next: Cell?,
+}
+
+impl Cell {
+	fn total(ref self) -> i64 {
+		let next = self.next ?? return self.value
+		return self.value + next.total()
+	}
+}
+
+fn built(levels: i64) -> Cell {
+	let mut top = Cell { value: 1, next: null }
+	for k in 2..levels {
+		top = Cell { value: k, next: top }
+	}
+	return top
+}
+
+fn length(of: ref Cell) -> i64 {
+	let next = of.next ?? return 1
+	return 1 + length(next)
+}
+
+fn sum(of: ref Cell) -> i64 {
+	let next = of.next ?? return of.value
+	return of.value + sum(next)
+}
+
+/// A line of the process's status, in MiB.
+fn used(named: String) -> i64 throws {
+	for line in fs::read_to_string("/proc/self/status", fs::Root::Anywhere).lines() {
+		if line.starts_with(named) {
+			return (text::parse_i64(line.split_whitespace().skip(1).next() ?? "0") ?? 0) / 1024
+		}
+	}
+	return 0
+}
+
+fn main() throws {
+	let list = built(10_000_000)
+	let before = used("VmHWM")
+	println(f"length {length(list)}")
+	println(f"sum {sum(list)}")
+	println(f"method {list.total()}")
+	println(f"no stack taken: {used("VmHWM") - before < 50}")
+	let mut rest: Cell? = list
+	while rest != null { rest = (rest ?? break).next }
+}

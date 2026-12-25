@@ -2,6 +2,10 @@
 // Edit names.nika in the directory above, not this file.
 
 pub fn names_in(expr: &Expr, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -28,38 +32,38 @@ pub fn names_in(expr: &Expr, words: &winnow_grammar::InternerContext, out: &mut 
             for arg in args.iter() { names_in(arg, words, out); }
             for setting in config.iter() { names_in(&setting.value, words, out); }
         },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); names_in(base, words, out); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); names_in(base, words, out); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             names_in(lhs, words, out);
-            names_in(rhs, words, out);
+            break '__nikaia_again rhs;
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); names_in(expr, words, out); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); names_in(inner, words, out); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); names_in(inner, words, out); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); names_in(expr, words, out); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             names_in(base, words, out);
-            names_in(index, words, out);
+            break '__nikaia_again index;
         },
         Expr::Tuple(parts, _) => { for part in parts.iter() { names_in(part, words, out); } },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             names_in(value, words, out);
-            names_in(count, words, out);
+            break '__nikaia_again count;
         },
         Expr::ListLit { items, .. } => { for item in items.iter() { names_in(item, words, out); } },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             names_in(value, words, out);
-            names_in(fallback, words, out);
+            break '__nikaia_again fallback;
         },
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             names_in(start, words, out);
-            names_in(end, words, out);
+            break '__nikaia_again end;
         },
         Expr::StructLit { name, fields, .. } => {
             let name = *name;
@@ -106,8 +110,8 @@ pub fn names_in(expr: &Expr, words: &winnow_grammar::InternerContext, out: &mut 
                 names_in(&arm.body, words, out);
             }
         },
-        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); names_in(body, words, out); },
-        Expr::Throw(thrown, _) => { let thrown = nikaia_std::boxed::open(thrown); names_in(thrown, words, out); },
+        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); break '__nikaia_again body; },
+        Expr::Throw(thrown, _) => { let thrown = nikaia_std::boxed::open(thrown); break '__nikaia_again thrown; },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); maybe_names_in((value).as_ref(), words, out); },
         Expr::Break(_) => { },
         Expr::Continue(_) => { },
@@ -142,6 +146,12 @@ pub fn names_in(expr: &Expr, words: &winnow_grammar::InternerContext, out: &mut 
         Expr::TypeArgument(_, _) => { },
         Expr::LitChar(_, _) => { },
         Expr::LitStr { .. } => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

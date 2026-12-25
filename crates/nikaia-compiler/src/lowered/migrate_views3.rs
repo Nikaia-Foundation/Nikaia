@@ -355,7 +355,7 @@ pub(crate) fn migrate_name_a_code(tokens: &[MigrateToken], k: i64, prefix: &mut 
         if ends && j > start {
             let mut name: String = String::from("");
             let mut type_at = start;
-            if unsafe { nikaia_std::proven::read(&tokens, (start) as usize) }.kind == MigrateKind::Word && migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(start, 1) }) == ":" {
+            if (&tokens[nikaia_std::index::at(start)]).kind == MigrateKind::Word && migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(start, 1) }) == ":" {
                 name = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&tokens, (start) as usize) }.text.to_string());
                 type_at = unsafe { nikaia_std::proven::add::<i64>(start, 2) };
             } else {
@@ -363,7 +363,7 @@ pub(crate) fn migrate_name_a_code(tokens: &[MigrateToken], k: i64, prefix: &mut 
                 { let __nikaia_stored = format!("{}: ", name); (prefix)[nikaia_std::index::at(start)] = __nikaia_stored; }
             }
             if migrate_text_at(tokens, type_at) == "ref" && migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(type_at, 1) }) != "mut" { sources.push_in(name, nikaia_std::block::place::Block); }
-            position += 1;
+            position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
         }
         if ends { start = unsafe { nikaia_std::proven::add::<i64>(j, 1) }; }
         match unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.kind {

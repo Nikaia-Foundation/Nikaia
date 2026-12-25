@@ -1,0 +1,83 @@
+// **Types that reach each other have one height** (#4793): an object holds
+// members and a member a value, and a level of the text is one step, as a
+// reader of JSON counts it. `doc` hands on what `value(0)` gave, past a `catch`
+// that leaves, and `count` is bounded by it.
+pub enum Value {
+	Null,
+	Number(i64),
+	Array(Vec[Value]),
+	Object(Vec[Member]),
+}
+pub struct Member {
+	pub key: String,
+	pub value: Value,
+}
+struct Doc {
+	root: Value,
+	name: String,
+}
+struct Deep {
+	at: i64,
+}
+impl Error for Deep {
+	fn message(self) -> String {
+		return f"too deep at {self.at}"
+	}
+}
+
+fn value(depth: i64) -> Value throws {
+	if depth > 9 {
+		throw Deep { at: depth }
+	}
+	if depth % 3 == 2 {
+		return Value::Number(depth)
+	}
+	if depth % 3 == 1 {
+		let mut items: Vec[Value] = []
+		while true {
+			let item = value(depth + 1) catch {
+				throw error
+			}
+			items.push(item)
+			if items.len() > 1 {
+				return Value::Array(items)
+			}
+		}
+	}
+	let mut members: Vec[Member] = []
+	let v = value(depth + 1)
+	members.push(Member { key: "a", value: v })
+	return Value::Object(members)
+}
+
+fn doc() -> Doc throws {
+	let v = value(0) catch {
+		throw error
+	}
+	return Doc { root: v, name: "d" }
+}
+
+fn count(v: ref Value) -> i64 {
+	return match v {
+		Value::Array(items) => {
+			let mut n = 1
+			for i in items {
+				n = n.saturating_add(count(i))
+			}
+			n
+		},
+		Value::Object(members) => {
+			let mut n = 1
+			for m in members {
+				n = n.saturating_add(count(m.value))
+			}
+			n
+		},
+		else => 1,
+	}
+}
+
+fn main() throws {
+	let d = doc()
+	println(count(d.root))
+}

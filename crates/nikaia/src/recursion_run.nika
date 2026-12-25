@@ -19,10 +19,37 @@ pub fn recursion_over(
 ) -> compiler::RecGraph sync {
 	let mut methods: collections::BTreeMap[String, compiler::CheckMethodCalls] = collections::BTreeMap()
 	let mut codes: Vec[collections::BTreeMap[String, compiler::CheckStoredCode]] = []
-	let mut facts: Vec[ref compiler::CheckFacts] = []
 	for found in checked {
 		methods.extend(found.methods.clone())
 		codes.push(found.stored_code.clone())
+	}
+	return recursion_graph_of(
+		units,
+		sources,
+		paths,
+		checked,
+		methods,
+		compiler::ledger_items_stored(codes),
+		own,
+		library,
+	)
+}
+
+/// **The graph of a package's calls** (`recursion.nika`): `methods` and
+/// `stored` are what the checks of its units found, joined; `sources` and
+/// `paths` say only where a call stands.
+pub fn recursion_graph_of(
+	units: ref Vec[ref Parsed],
+	sources: ref Vec[ref String],
+	paths: ref Vec[String],
+	checked: ref Vec[check::Checked],
+	methods: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
+	stored: ref collections::BTreeMap[String, compiler::CheckStoredCode],
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> compiler::RecGraph sync {
+	let mut facts: Vec[ref compiler::CheckFacts] = []
+	for found in checked {
 		facts.push(found.facts)
 	}
 	let mut programs: Vec[ref compiler::Program] = []
@@ -38,7 +65,7 @@ pub fn recursion_over(
 		paths,
 		facts,
 		methods,
-		compiler::ledger_items_stored(codes),
+		stored,
 		own,
 		library,
 		fn(file, e) { emit::literal_expressions(units[file], e) },

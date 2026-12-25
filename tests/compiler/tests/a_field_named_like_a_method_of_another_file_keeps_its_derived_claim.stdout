@@ -1,0 +1,8 @@
+7  self.letters[at]  proved
+19  xs[by]            proved
+derived  ahead: 0 <= at, at <= self.letters.len(), at < self.letters.len(), proved at the calls on lines 12
+derived  later: 0 <= by, by <= xs.len(), by < xs.len(), proved at the calls on lines 24
+with a field that hands the function on
+7  self.letters[at]  proved
+19  xs[by]            checked: a parameter no precondition bounds, of a function another file of the package calls, whose calls the derivation does not gather (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+derived  ahead: 0 <= at, at <= self.letters.len(), at < self.letters.len(), proved at the calls on lines 12

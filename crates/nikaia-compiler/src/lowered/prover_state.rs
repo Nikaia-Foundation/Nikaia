@@ -15,6 +15,8 @@ pub struct ProverState {
     pub unstated: collections::BTreeMap<String, Vec<UnwrittenCheck>>,
     pub sinks: collections::BTreeMap<String, Vec<ParamSink>>,
     pub known_sinks: collections::BTreeMap<String, Vec<ParamSink>>,
+    pub sinks_read: collections::BTreeSet<String>,
+    pub sinks_stale: bool,
     pub edges: collections::BTreeSet<(String, String)>,
     pub candidates: collections::BTreeMap<String, Vec<PostClaim>>,
     pub postconditions: collections::BTreeMap<String, Vec<PostClaim>>,
@@ -41,6 +43,8 @@ pub struct ProverState {
     pub method_callees: collections::BTreeMap<i64, String>,
     pub option_lists: collections::BTreeMap<String, i64>,
     pub option_carried: collections::BTreeMap<String, Vec<Expr>>,
+    pub option_carried_from: collections::BTreeMap<i64, String>,
+    pub option_carried_each: collections::BTreeSet<i64>,
     pub caught: i64,
     pub mut_starts: collections::BTreeMap<String, Expr>,
     pub mut_proved: collections::BTreeSet<String>,
@@ -50,6 +54,8 @@ pub struct ProverState {
     pub mut_judge_at: i64,
     pub mut_params: collections::BTreeMap<String, Vec<bool>>,
     pub mut_params_built: bool,
+    pub lends: collections::BTreeMap<String, bool>,
+    pub lends_built: bool,
     pub code_params: collections::BTreeMap<String, Vec<bool>>,
     pub std_properties: collections::BTreeSet<String>,
     pub std_ensured: collections::BTreeMap<String, (Vec<String>, Vec<String>)>,
@@ -77,12 +83,12 @@ pub struct ProverState {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ProverState {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.foreign) + nikaia_std::__nikaia_deep_size!(self.preconditions) + nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.unwritten) + nikaia_std::__nikaia_deep_size!(self.known_unwritten) + nikaia_std::__nikaia_deep_size!(self.unstated) + nikaia_std::__nikaia_deep_size!(self.sinks) + nikaia_std::__nikaia_deep_size!(self.known_sinks) + nikaia_std::__nikaia_deep_size!(self.edges) + nikaia_std::__nikaia_deep_size!(self.candidates) + nikaia_std::__nikaia_deep_size!(self.postconditions) + nikaia_std::__nikaia_deep_size!(self.broken) + nikaia_std::__nikaia_deep_size!(self.before_return) + nikaia_std::__nikaia_deep_size!(self.collecting) + nikaia_std::__nikaia_deep_size!(self.in_test) + nikaia_std::__nikaia_deep_size!(self.resumable) + nikaia_std::__nikaia_deep_size!(self.readers) + nikaia_std::__nikaia_deep_size!(self.value_readers) + nikaia_std::__nikaia_deep_size!(self.pinned) + nikaia_std::__nikaia_deep_size!(self.comptime_at) + nikaia_std::__nikaia_deep_size!(self.whole_lets) + nikaia_std::__nikaia_deep_size!(self.typed_lambdas) + nikaia_std::__nikaia_deep_size!(self.unsigned_lists) + nikaia_std::__nikaia_deep_size!(self.deep_paths) + nikaia_std::__nikaia_deep_size!(self.zero_divisors) + nikaia_std::__nikaia_deep_size!(self.field_owners) + nikaia_std::__nikaia_deep_size!(self.outside) + nikaia_std::__nikaia_deep_size!(self.arithmetic) + nikaia_std::__nikaia_deep_size!(self.divisions) + nikaia_std::__nikaia_deep_size!(self.unfit_numbers) + nikaia_std::__nikaia_deep_size!(self.map_indices) + nikaia_std::__nikaia_deep_size!(self.method_callees) + nikaia_std::__nikaia_deep_size!(self.option_lists) + nikaia_std::__nikaia_deep_size!(self.option_carried) + nikaia_std::__nikaia_deep_size!(self.caught) + nikaia_std::__nikaia_deep_size!(self.mut_starts) + nikaia_std::__nikaia_deep_size!(self.mut_proved) + nikaia_std::__nikaia_deep_size!(self.mut_empty) + nikaia_std::__nikaia_deep_size!(self.mut_plans) + nikaia_std::__nikaia_deep_size!(self.mut_plan_at) + nikaia_std::__nikaia_deep_size!(self.mut_judge_at) + nikaia_std::__nikaia_deep_size!(self.mut_params) + nikaia_std::__nikaia_deep_size!(self.mut_params_built) + nikaia_std::__nikaia_deep_size!(self.code_params) + nikaia_std::__nikaia_deep_size!(self.std_properties) + nikaia_std::__nikaia_deep_size!(self.std_ensured) + nikaia_std::__nikaia_deep_size!(self.call_sites) + nikaia_std::__nikaia_deep_size!(self.call_args) + nikaia_std::__nikaia_deep_size!(self.wanted) + nikaia_std::__nikaia_deep_size!(self.not_run) + nikaia_std::__nikaia_deep_size!(self.stopped) + nikaia_std::__nikaia_deep_size!(self.summaries) + nikaia_std::__nikaia_deep_size!(self.summing) + nikaia_std::__nikaia_deep_size!(self.unsummed) + nikaia_std::__nikaia_deep_size!(self.second_queries) + nikaia_std::__nikaia_deep_size!(self.divisor_queries) + nikaia_std::__nikaia_deep_size!(self.divisor_notes) + nikaia_std::__nikaia_deep_size!(self.loops_found) + nikaia_std::__nikaia_deep_size!(self.loops_failed) + nikaia_std::__nikaia_deep_size!(self.loop_claims) + nikaia_std::__nikaia_deep_size!(self.loop_queries) + nikaia_std::__nikaia_deep_size!(self.loops_recorded) + nikaia_std::__nikaia_deep_size!(self.loops_used) + nikaia_std::__nikaia_deep_size!(self.loops_searched) + nikaia_std::__nikaia_deep_size!(self.loops_read) + nikaia_std::__nikaia_deep_size!(self.loops_unfound)
+        nikaia_std::__nikaia_deep_size!(self.foreign) + nikaia_std::__nikaia_deep_size!(self.preconditions) + nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.unwritten) + nikaia_std::__nikaia_deep_size!(self.known_unwritten) + nikaia_std::__nikaia_deep_size!(self.unstated) + nikaia_std::__nikaia_deep_size!(self.sinks) + nikaia_std::__nikaia_deep_size!(self.known_sinks) + nikaia_std::__nikaia_deep_size!(self.sinks_read) + nikaia_std::__nikaia_deep_size!(self.sinks_stale) + nikaia_std::__nikaia_deep_size!(self.edges) + nikaia_std::__nikaia_deep_size!(self.candidates) + nikaia_std::__nikaia_deep_size!(self.postconditions) + nikaia_std::__nikaia_deep_size!(self.broken) + nikaia_std::__nikaia_deep_size!(self.before_return) + nikaia_std::__nikaia_deep_size!(self.collecting) + nikaia_std::__nikaia_deep_size!(self.in_test) + nikaia_std::__nikaia_deep_size!(self.resumable) + nikaia_std::__nikaia_deep_size!(self.readers) + nikaia_std::__nikaia_deep_size!(self.value_readers) + nikaia_std::__nikaia_deep_size!(self.pinned) + nikaia_std::__nikaia_deep_size!(self.comptime_at) + nikaia_std::__nikaia_deep_size!(self.whole_lets) + nikaia_std::__nikaia_deep_size!(self.typed_lambdas) + nikaia_std::__nikaia_deep_size!(self.unsigned_lists) + nikaia_std::__nikaia_deep_size!(self.deep_paths) + nikaia_std::__nikaia_deep_size!(self.zero_divisors) + nikaia_std::__nikaia_deep_size!(self.field_owners) + nikaia_std::__nikaia_deep_size!(self.outside) + nikaia_std::__nikaia_deep_size!(self.arithmetic) + nikaia_std::__nikaia_deep_size!(self.divisions) + nikaia_std::__nikaia_deep_size!(self.unfit_numbers) + nikaia_std::__nikaia_deep_size!(self.map_indices) + nikaia_std::__nikaia_deep_size!(self.method_callees) + nikaia_std::__nikaia_deep_size!(self.option_lists) + nikaia_std::__nikaia_deep_size!(self.option_carried) + nikaia_std::__nikaia_deep_size!(self.option_carried_from) + nikaia_std::__nikaia_deep_size!(self.option_carried_each) + nikaia_std::__nikaia_deep_size!(self.caught) + nikaia_std::__nikaia_deep_size!(self.mut_starts) + nikaia_std::__nikaia_deep_size!(self.mut_proved) + nikaia_std::__nikaia_deep_size!(self.mut_empty) + nikaia_std::__nikaia_deep_size!(self.mut_plans) + nikaia_std::__nikaia_deep_size!(self.mut_plan_at) + nikaia_std::__nikaia_deep_size!(self.mut_judge_at) + nikaia_std::__nikaia_deep_size!(self.mut_params) + nikaia_std::__nikaia_deep_size!(self.mut_params_built) + nikaia_std::__nikaia_deep_size!(self.lends) + nikaia_std::__nikaia_deep_size!(self.lends_built) + nikaia_std::__nikaia_deep_size!(self.code_params) + nikaia_std::__nikaia_deep_size!(self.std_properties) + nikaia_std::__nikaia_deep_size!(self.std_ensured) + nikaia_std::__nikaia_deep_size!(self.call_sites) + nikaia_std::__nikaia_deep_size!(self.call_args) + nikaia_std::__nikaia_deep_size!(self.wanted) + nikaia_std::__nikaia_deep_size!(self.not_run) + nikaia_std::__nikaia_deep_size!(self.stopped) + nikaia_std::__nikaia_deep_size!(self.summaries) + nikaia_std::__nikaia_deep_size!(self.summing) + nikaia_std::__nikaia_deep_size!(self.unsummed) + nikaia_std::__nikaia_deep_size!(self.second_queries) + nikaia_std::__nikaia_deep_size!(self.divisor_queries) + nikaia_std::__nikaia_deep_size!(self.divisor_notes) + nikaia_std::__nikaia_deep_size!(self.loops_found) + nikaia_std::__nikaia_deep_size!(self.loops_failed) + nikaia_std::__nikaia_deep_size!(self.loop_claims) + nikaia_std::__nikaia_deep_size!(self.loop_queries) + nikaia_std::__nikaia_deep_size!(self.loops_recorded) + nikaia_std::__nikaia_deep_size!(self.loops_used) + nikaia_std::__nikaia_deep_size!(self.loops_searched) + nikaia_std::__nikaia_deep_size!(self.loops_read) + nikaia_std::__nikaia_deep_size!(self.loops_unfound)
     }
 }
 
 impl ProverState {
-    pub fn fresh() -> ProverState { ProverState { foreign: collections::BTreeMap::new(), preconditions: collections::BTreeMap::new(), known: collections::BTreeMap::new(), unwritten: collections::BTreeMap::new(), known_unwritten: collections::BTreeMap::new(), unstated: collections::BTreeMap::new(), sinks: collections::BTreeMap::new(), known_sinks: collections::BTreeMap::new(), edges: collections::BTreeSet::new(), candidates: collections::BTreeMap::new(), postconditions: collections::BTreeMap::new(), broken: collections::BTreeSet::new(), before_return: collections::BTreeMap::new(), collecting: true, in_test: false, resumable: None, readers: collections::BTreeSet::new(), value_readers: collections::BTreeSet::new(), pinned: collections::BTreeMap::new(), comptime_at: collections::BTreeMap::new(), whole_lets: collections::BTreeMap::new(), typed_lambdas: collections::BTreeMap::new(), unsigned_lists: collections::BTreeSet::new(), deep_paths: collections::BTreeSet::new(), zero_divisors: collections::BTreeSet::new(), field_owners: collections::BTreeMap::new(), outside: ProverOutside::nothing(), arithmetic: collections::BTreeMap::new(), divisions: collections::BTreeMap::new(), unfit_numbers: collections::BTreeSet::new(), map_indices: collections::BTreeSet::new(), method_callees: collections::BTreeMap::new(), option_lists: collections::BTreeMap::new(), option_carried: collections::BTreeMap::new(), caught: 0, mut_starts: collections::BTreeMap::new(), mut_proved: collections::BTreeSet::new(), mut_empty: collections::BTreeSet::new(), mut_plans: vec![], mut_plan_at: 0, mut_judge_at: -1, mut_params: collections::BTreeMap::new(), mut_params_built: false, code_params: collections::BTreeMap::new(), std_properties: collections::BTreeSet::new(), std_ensured: collections::BTreeMap::new(), call_sites: collections::BTreeMap::new(), call_args: collections::BTreeMap::new(), wanted: collections::BTreeSet::new(), not_run: collections::BTreeMap::new(), stopped: collections::BTreeMap::new(), summaries: collections::BTreeMap::new(), summing: vec![], unsummed: false, second_queries: 0, loops_found: collections::BTreeMap::new(), loops_failed: collections::BTreeSet::new(), loop_claims: 0, loop_queries: 0, loops_recorded: collections::BTreeMap::new(), loops_used: collections::BTreeMap::new(), loops_searched: 0, loops_read: 0, loops_unfound: 0, divisor_queries: 0, divisor_notes: collections::BTreeMap::new() } }
+    pub fn fresh() -> ProverState { ProverState { foreign: collections::BTreeMap::new(), preconditions: collections::BTreeMap::new(), known: collections::BTreeMap::new(), unwritten: collections::BTreeMap::new(), known_unwritten: collections::BTreeMap::new(), unstated: collections::BTreeMap::new(), sinks: collections::BTreeMap::new(), known_sinks: collections::BTreeMap::new(), sinks_read: collections::BTreeSet::new(), sinks_stale: false, edges: collections::BTreeSet::new(), candidates: collections::BTreeMap::new(), postconditions: collections::BTreeMap::new(), broken: collections::BTreeSet::new(), before_return: collections::BTreeMap::new(), collecting: true, in_test: false, resumable: None, readers: collections::BTreeSet::new(), value_readers: collections::BTreeSet::new(), pinned: collections::BTreeMap::new(), comptime_at: collections::BTreeMap::new(), whole_lets: collections::BTreeMap::new(), typed_lambdas: collections::BTreeMap::new(), unsigned_lists: collections::BTreeSet::new(), deep_paths: collections::BTreeSet::new(), zero_divisors: collections::BTreeSet::new(), field_owners: collections::BTreeMap::new(), outside: ProverOutside::nothing(), arithmetic: collections::BTreeMap::new(), divisions: collections::BTreeMap::new(), unfit_numbers: collections::BTreeSet::new(), map_indices: collections::BTreeSet::new(), method_callees: collections::BTreeMap::new(), option_lists: collections::BTreeMap::new(), option_carried: collections::BTreeMap::new(), option_carried_from: collections::BTreeMap::new(), option_carried_each: collections::BTreeSet::new(), caught: 0, mut_starts: collections::BTreeMap::new(), mut_proved: collections::BTreeSet::new(), mut_empty: collections::BTreeSet::new(), mut_plans: vec![], mut_plan_at: 0, mut_judge_at: -1, mut_params: collections::BTreeMap::new(), mut_params_built: false, lends: collections::BTreeMap::new(), lends_built: false, code_params: collections::BTreeMap::new(), std_properties: collections::BTreeSet::new(), std_ensured: collections::BTreeMap::new(), call_sites: collections::BTreeMap::new(), call_args: collections::BTreeMap::new(), wanted: collections::BTreeSet::new(), not_run: collections::BTreeMap::new(), stopped: collections::BTreeMap::new(), summaries: collections::BTreeMap::new(), summing: vec![], unsummed: false, second_queries: 0, loops_found: collections::BTreeMap::new(), loops_failed: collections::BTreeSet::new(), loop_claims: 0, loop_queries: 0, loops_recorded: collections::BTreeMap::new(), loops_used: collections::BTreeMap::new(), loops_searched: 0, loops_read: 0, loops_unfound: 0, divisor_queries: 0, divisor_notes: collections::BTreeMap::new() } }
     pub fn reaches(&self, from: &str, to: &str) -> bool {
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
         let mut next: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(from.to_string())], nikaia_std::block::place::Block);
@@ -552,6 +558,7 @@ impl ProverState {
                 let ignored = self.outside_call(arena, callee, check, goal, &at_call, span, scope, &mut *ask, &mut *model, outside);
                 continue;
             }
+            if check.left { continue; }
             let mut stands = format!("`{}` in `{}`", check.written, callee);
             let mut holds = nikaia_std::block::Text::from(check.holds.to_string());
             if check.within != "" {
@@ -593,7 +600,7 @@ impl ProverState {
         let mut record = OutsideIndex { at, written: nikaia_std::block::Text::from(written.to_string()), name: nikaia_std::block::Text::from(first.to_string()), source: nikaia_std::index::or(match source.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || "".into()), proved: true, guard_at: -1, guard: String::from(""), operation: !check.index, stated: true, within: String::from(""), site: -1 };
+        }, || "".into()), proved: true, guard_at: -1, guard: String::from(""), operation: !check.index, stated: true, within: String::from(""), site: -1, base: -1, by_ranges: false };
         if is_proved(&ask(&arena, &scope.facts, goal)) || scope.history_reads(&arena, goal) && is_proved(&ask(&arena, &scope.with_history(), goal)) {
             match scope.guard_of(&arena, goal) {
                 None => { },
@@ -632,16 +639,16 @@ impl ProverState {
         let term = match carried { Some(__nikaia_value) => __nikaia_value, None => {
             let claim = match scope.claim_at_entry(arena, check.term, &at.params) { Some(__nikaia_value) => __nikaia_value, None => return };
             let mut open = nikaia_std::index::or(self.unstated.remove(nikaia_std::index::as_text(&owner)), || vec![].into());
-            open.push(UnwrittenCheck { term: claim, written: check.written, fails: check.fails, holds: check.holds, index: check.index, within: check.within, site: check.site });
+            open.push(UnwrittenCheck { term: claim, written: check.written, fails: check.fails, holds: check.holds, index: check.index, within: check.within, site: check.site, left: check.left });
             self.unstated.insert(owner, open);
             return;
         } };
         let mut found = nikaia_std::index::or(self.unwritten.remove(nikaia_std::index::as_text(&owner)), || vec![].into());
-        found.push(UnwrittenCheck { term, written: check.written, fails: check.fails, holds: check.holds, index: check.index, within: check.within, site: check.site });
+        found.push(UnwrittenCheck { term, written: check.written, fails: check.fails, holds: check.holds, index: check.index, within: check.within, site: check.site, left: check.left });
         self.unwritten.insert(owner, found);
     }
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn carry_unwritten(&mut self, arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, callee: &str, params: &[String], args: &[Expr], span: Span, scope: &ProverScope, at: &ProverWhere, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) {
+    pub(crate) fn carry_unwritten(&mut self, arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, callee: &str, params: &[String], args: &[Expr], span: Span, scope: &ProverScope, at: &ProverWhere, left: bool, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) {
         let owner = match carrying_function((at.function).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return };
         if self.in_test || self.reaches(callee, &owner) { return; }
         let checks = match match *nikaia_std::index::get(&self.known_unwritten, callee) {
@@ -653,7 +660,7 @@ impl ProverState {
             let goal = match at_call.goal { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut within = nikaia_std::block::Text::from(check.within.to_string());
             if within == "" { within = nikaia_std::block::Text::from(callee.to_string()); }
-            self.an_unwritten_check(arena, UnwrittenCheck { term: goal, written: nikaia_std::block::Text::from(check.written.to_string()), fails: nikaia_std::block::Text::from(check.fails.to_string()), holds: nikaia_std::block::Text::from(check.holds.to_string()), index: check.index, within, site: span }, scope, at, &mut *ask, &mut *model);
+            self.an_unwritten_check(arena, UnwrittenCheck { term: goal, written: nikaia_std::block::Text::from(check.written.to_string()), fails: nikaia_std::block::Text::from(check.fails.to_string()), holds: nikaia_std::block::Text::from(check.holds.to_string()), index: check.index, within, site: span, left: check.left || left }, scope, at, &mut *ask, &mut *model);
         }
     }
     #[allow(clippy::too_many_arguments)]
@@ -671,6 +678,10 @@ impl ProverState {
 }
 
 pub(crate) fn unread_path(expr: &Expr, root: &str, scope: &ProverScope, words: &winnow_grammar::InternerContext) -> Option<String> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -692,10 +703,16 @@ pub(crate) fn unread_path(expr: &Expr, root: &str, scope: &ProverScope, words: &
             return None;
         },
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); return nikaia_std::index::or_maybe(unread_path(lhs, root, scope, words), || unread_path(rhs, root, scope, words)) },
-        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return unread_path(inner, root, scope, words) },
-        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return unread_path(inner, root, scope, words) },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); return nikaia_std::index::or_maybe(unread_path(base, root, scope, words), || unread_path(index, root, scope, words)) },
         _ => return None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -847,6 +864,10 @@ pub(crate) fn summed_notes(arena: &mut logic::TermArena, scope: &ProverScope, re
 }
 
 pub(crate) fn length_given(arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, expr: &Expr, scope: &ProverScope, pinned: &collections::BTreeMap<String, i64>) -> Option<i64> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::ListLit { items, .. } => {
             let count: i64 = items.len() as i64;
@@ -885,7 +906,7 @@ pub(crate) fn length_given(arena: &mut logic::TermArena, words: &winnow_grammar:
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if !args.is_empty() || words.resolve(method) != "clone" { return None; }
-            return length_given(arena, words, receiver, scope, pinned);
+            return break '__nikaia_again receiver;
         },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -904,13 +925,19 @@ pub(crate) fn length_given(arena: &mut logic::TermArena, words: &winnow_grammar:
                 Expr::Variable(callee, _) => {
                     let callee = *callee;
                     let named = words.resolve(callee);
-                    if named == "Bytes" && !scope.locals.contains(nikaia_std::index::as_text(&named)) { return length_given(arena, words, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, scope, pinned); }
+                    if named == "Bytes" && !scope.locals.contains(nikaia_std::index::as_text(&named)) { return break '__nikaia_again unsafe { nikaia_std::proven::read(&args, (0) as usize) }; }
                 },
                 _ => { },
             }
             return None;
         },
         _ => return None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

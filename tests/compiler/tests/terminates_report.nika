@@ -104,7 +104,7 @@ fn drained(xs: ref Vec[i64], n: i64) -> i64 {
 fn main() throws {
 	let links = [Link { next: 1, value: 4 }, Link { next: -1, value: 6 }]
 	println(counted(5) + walked([1, 2]) + down(3) + forever([1]) + linked(links, 0))
-	println(half([1, 2, 3], 2) + back(2) + drained([1], 2))
+	println(half([1, 2, 3], 2) + back(links[0].next) + drained([1], 2))
 	if links.is_empty() {
 		let more = stuck(1) + skips(1)
 		println(more)

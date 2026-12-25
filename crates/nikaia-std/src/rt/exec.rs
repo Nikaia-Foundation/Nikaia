@@ -351,9 +351,7 @@ fn lend<'a>(
     LENT.lock().unwrap_or_else(|e| e.into_inner()).push(relay);
     LENT_BELL.notify_all();
     STAND_IN.call_once(|| {
-        let _ = std::thread::Builder::new()
-            .name("nikaia-stand-in".into())
-            .spawn(stand_in_loop);
+        let _ = crate::rt::stack::spawn("nikaia-stand-in", || stand_in_loop);
     });
     Some(lent)
 }
@@ -404,6 +402,8 @@ fn stand_in_loop() {
     let mut done: Vec<(usize, u64)> = Vec::new();
     let key = |relay: &Arc<stand_in::Relay<Queue>>| (Arc::as_ptr(relay) as usize, relay.lends());
     loop {
+        // About to wait: before the list is locked, since it may take a while.
+        crate::rt::stack::rest();
         let lent: Vec<(Arc<stand_in::Relay<Queue>>, u64)> = {
             let mut list = LENT.lock().unwrap_or_else(|e| e.into_inner());
             loop {

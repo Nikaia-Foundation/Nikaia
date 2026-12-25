@@ -678,6 +678,7 @@ pub fn sysroot_ledger_text(ledger: &Ledger, provenance: &Provenance, found: &[(S
         if !contract.held_whole.is_empty() { by_value += ::core::convert::AsRef::<str>::as_ref(&format!("h\t{}\t{}\n", name, nikaia_std::block::Text::from(contract.held_whole.join(",")))); }
         if !contract.rebuilds.is_empty() { by_value += ::core::convert::AsRef::<str>::as_ref(&format!("r\t{}\t{}\n", name, nikaia_std::block::Text::from(contract.rebuilds.join(",")))); }
         if !contract.lands.is_empty() { by_value += ::core::convert::AsRef::<str>::as_ref(&format!("d\t{}\t{}\n", name, nikaia_std::block::Text::from(contract.lands.join(",")))); }
+        if contract.adds_up { by_value += ::core::convert::AsRef::<str>::as_ref(&format!("a\t{}\t\n", name)); }
     }
     for (name, lock) in ledger.code_locks.iter() {
         let lock = *lock;
@@ -759,6 +760,10 @@ pub fn sysroot_ledger_read(text: &str) -> Option<SysrootKeptLedger> {
             "d" => {
                 let contract = match nikaia_std::index::get_mut(&mut ledger.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 contract.lands = list;
+            },
+            "a" => {
+                let contract = match nikaia_std::index::get_mut(&mut ledger.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                contract.adds_up = true;
             },
             "l" => {
                 let lock = match ::core::convert::AsRef::<str>::as_ref(&said) {

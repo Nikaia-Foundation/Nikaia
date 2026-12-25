@@ -174,6 +174,12 @@ impl EmitState {
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         emit_stream_pool(plan, at)
     }
+    pub(crate) fn a_mixed_choice_of_text(&self, arg: &Expr) -> bool {
+        if !self.facts.lent_arms.contains(&node_key(arg)) { return false; }
+        let mut leaves: Vec<&Expr> = vec![];
+        emit_choice_leaves(arg, &mut leaves);
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |leaf| { self.facts.mixed_leaves.contains_key(&node_key(leaf)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    }
     pub(crate) fn argument_keep(&self, walk: &EmitWalk, function: &str, statement: i64, callee: &str, i: i64) -> Option<String> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -522,8 +528,12 @@ impl EmitState {
 }
 
 pub(crate) fn emit_keeps_received_on(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Option<String> {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
-        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); return emit_keeps_received_on(world, value) },
+        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); return break '__nikaia_again value },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if emit_text(world, method) != "recv" || !args.is_empty() { return None; }
@@ -533,6 +543,12 @@ pub(crate) fn emit_keeps_received_on(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '
             };
         },
         _ => return None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 

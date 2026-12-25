@@ -1,0 +1,657 @@
+// crates/nikaia-compiler/src/recursion_depth.nika
+//
+// **Which functions can reach a recursion that stays a call**
+// (ADR-recursion-depth-v1 D6, #4795): the part `"stack"` of a function's
+// `reaches`. The emitter gives a program whose `main` names it a large stack;
+// every other program starts as before. Read from the graph of
+// `recursion.nika`: a cycle of calls, but for the self calls the emitter
+// writes as a loop (`tail_calls.nika`, `tail_adds.nika`); a value of a type that
+// holds itself, whose drop, copy and comparison walk it call by call; a
+// grammar's rules that come round to themselves.
+//
+// Where the graph does not know, a program is taken to recurse: that costs it
+// a few system calls at its start. A package's function is not, where only code
+// outside could close the cycle: the program's own graph has that code.
+
+use std::collections
+
+/// The name of the part in `reaches`. It installs nothing of the runtime.
+comptime RECURSION_STACK: String = "stack"
+
+/// The part of a function that reaches a loop which starts again as a
+/// recursion where its sum overflows (ADR-tail-calls-v1 D5) and no other one.
+/// The stack of the first thread is raised there; the threads that run a
+/// program's functions get theirs when they start, so its `main` asks for it.
+comptime RECURSION_AGAIN: String = "stack-again"
+
+/// **The `reaches` of `own` with the part `"stack"`**: `programs` are the
+/// package's files, each with its words and its check's facts, in the order
+/// `graph` was made from; `library` holds the parts of the other packages'
+/// functions already. Before it, which functions' self calls are the loop of a
+/// sum (`FnContract.adds_up`), which that part asks.
+pub fn recursion_reaches(
+	graph: ref RecGraph,
+	programs: ref Vec[ref Program],
+	words: ref Vec[ref winnow_grammar::InternerContext],
+	facts: ref Vec[ref CheckFacts],
+	methods: ref collections::BTreeMap[String, CheckMethodCalls],
+	mut own: Ledger,
+	library: ref Ledger,
+) {
+	depth_adds(graph, facts, own, library)
+	let mut holding: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	let mut rules: Vec[DepthEntry] = []
+	let mut seeds: collections::BTreeSet[String] = collections::BTreeSet()
+	// The methods of another package's traits: that package calls them, or the
+	// end of a value does (`Cleanup`).
+	let mut answers: collections::BTreeSet[String] = collections::BTreeSet()
+	// The functions that call each entry of a grammar.
+	let mut callers: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	// Those of `"stack-again"`, as `seeds` are of `"stack"`.
+	let mut again: collections::BTreeSet[String] = collections::BTreeSet()
+	for file in 0..<programs.len() {
+		let mut asking = DepthAsking {
+			aliases: aliases_of(programs[file].items, words[file]),
+			holding: holding,
+			calls: collections::BTreeSet(),
+			deep: false,
+			again: false,
+		}
+		for item in programs[file].items {
+			match item.node {
+				Item::Grammar(definition) => depth_grammar(
+					asking,
+					definition,
+					programs[file],
+					words[file],
+					own,
+					library,
+					rules,
+				),
+				Item::Fn { name, body, .. } => {
+					let key = key_of_function(name, "", words[file])
+					depth_asked(
+						asking,
+						visited_in_block(body),
+						programs[file],
+						words[file],
+						own,
+						library,
+					)
+					depth_kept(asking, key, seeds, again, callers)
+				},
+				Item::Impl { target, trait_name, methods: written, .. } => {
+					let mut foreign = false
+					if trait_name != null {
+						foreign = !own.traits.contains_key(words[file].resolve(trait_name ?? continue))
+					}
+					let owner = words[file].resolve(target.name).clone()
+					for method in written {
+						match method.node {
+							Item::Fn { name, body, .. } => {
+								let key = key_of_function(name, owner, words[file])
+								depth_asked(
+									asking,
+									visited_in_block(body),
+									programs[file],
+									words[file],
+									own,
+									library,
+								)
+								if foreign {
+									answers.insert(key.clone())
+								}
+								depth_kept(asking, key, seeds, again, callers)
+							},
+							else => {},
+						}
+					}
+				},
+				else => {},
+			}
+		}
+		holding = asking.holding
+	}
+	for (key, calls) in methods {
+		for callee in calls.resolved.iter().chain(calls.in_a_task.resolved.iter()) {
+			if depth_library(callee, RECURSION_STACK, library) {
+				seeds.insert(key.clone())
+			}
+			if depth_library(callee, RECURSION_AGAIN, library) {
+				again.insert(key.clone())
+			}
+		}
+	}
+	// **An action calls functions, and functions call the entry**: asked again
+	// until no further entry is found.
+	let mut entries: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut deep: Vec[bool] = []
+	let mut more = true
+	while more {
+		more = false
+		deep = depth_reached(graph, facts, own, seeds, answers)
+		for rule in rules {
+			let reaches = rule.recurses || rule.calls.iter().any(fn(callee) {
+				let at = graph.index.get(callee) ?? -1
+				at >= 0 && deep[at]
+			})
+			if reaches && !entries.contains(rule.key) {
+				entries.insert(rule.key.clone())
+				for caller in callers.get(rule.key)?.clone() ?? [] {
+					more = true
+					seeds.insert(caller)
+				}
+			}
+		}
+	}
+	for key in entries {
+		depth_named(own, key, RECURSION_STACK)
+	}
+	for k in 0..<graph.functions.len() {
+		if deep[k] {
+			depth_named(own, graph.functions[k].key, RECURSION_STACK)
+		}
+	}
+	// **And what reaches a loop that may start again**, likewise.
+	for function in graph.functions {
+		if own.functions.get(function.key)?.adds_up ?? false {
+			again.insert(function.key.clone())
+		}
+	}
+	let mut starts: collections::BTreeSet[String] = collections::BTreeSet()
+	more = !again.is_empty() || rules.iter().any(fn(rule) { rule.again })
+	while more {
+		more = false
+		deep = depth_callers(graph, again, answers)
+		for rule in rules {
+			let reaches = rule.again || rule.calls.iter().any(fn(callee) {
+				let at = graph.index.get(callee) ?? -1
+				at >= 0 && deep[at]
+			})
+			if reaches && !starts.contains(rule.key) {
+				starts.insert(rule.key.clone())
+				for caller in callers.get(rule.key)?.clone() ?? [] {
+					more = true
+					again.insert(caller)
+				}
+			}
+		}
+	}
+	for key in starts {
+		depth_named(own, key, RECURSION_AGAIN)
+	}
+	for k in 0..<graph.functions.len() {
+		if deep[k] && !again.is_empty() {
+			depth_named(own, graph.functions[k].key, RECURSION_AGAIN)
+		}
+	}
+}
+
+/// **Which functions' self calls are the loop of a sum** (`tail_adds.nika`),
+/// into the ledger.
+fn depth_adds(
+	graph: ref RecGraph,
+	facts: ref Vec[ref CheckFacts],
+	mut own: Ledger,
+	library: ref Ledger,
+) {
+	for k in 0..<graph.functions.len() {
+		let function = graph.functions[k]
+		if !facts[function.unit].tail_adds.contains_key(function.key) {
+			continue
+		}
+		let mut around = 0
+		for group in graph.known {
+			if group == graph.known[k] {
+				around += 1
+			}
+		}
+		if tail_adds_taken(function, facts[function.unit], own, library, around == 1) {
+			let mut contract = own.functions.get(function.key) ?? continue
+			contract.adds_up = true
+		}
+	}
+}
+
+/// An entry of a grammar: whether its own rules can recurse, and the
+/// functions of the package its actions call.
+struct DepthEntry {
+	key: String,
+	recurses: bool,
+	again: bool,
+	calls: collections::BTreeSet[String],
+}
+
+/// What is asked of the expressions of one body, in a file with `aliases`:
+/// `deep` where they make a value of a type that holds itself or call a
+/// library's function that can recurse, `again` where that one starts again;
+/// `calls` the package's own functions they name. `holding` keeps the answer for each type.
+struct DepthAsking {
+	aliases: collections::BTreeMap[String, String],
+	holding: collections::BTreeMap[String, bool],
+	calls: collections::BTreeSet[String],
+	deep: bool,
+	again: bool,
+}
+
+/// The answers of a function's body go to its key, and `asking` is empty again.
+fn depth_kept(
+	mut asking: DepthAsking,
+	key: String,
+	mut seeds: collections::BTreeSet[String],
+	mut again: collections::BTreeSet[String],
+	mut callers: collections::BTreeMap[String, Vec[String]],
+) {
+	if asking.deep {
+		seeds.insert(key.clone())
+	}
+	if asking.again {
+		again.insert(key.clone())
+	}
+	for callee in asking.calls {
+		rec_listed(callers, callee.clone(), key.clone())
+	}
+	asking.calls = collections::BTreeSet()
+	asking.deep = false
+	asking.again = false
+}
+
+/// `key`'s contract names the part; `"stack"` holds what `"stack-again"` asks.
+fn depth_named(mut own: Ledger, key: String, part: String) {
+	let mut contract = own.functions.remove(key) ?? return
+	if !contract.reaches.contains(part) && !contract.reaches.contains(RECURSION_STACK) {
+		contract.reaches.push(part.clone())
+	}
+	own.functions.insert(key.clone(), contract)
+}
+
+fn depth_library(callee: String, part: String, library: ref Ledger) -> bool {
+	return library.functions.get(callee)?.reaches?.contains(part) ?? false
+}
+
+/// Of each node of the graph, whether a call of it can reach one of `seeds`.
+fn depth_callers(
+	graph: ref RecGraph,
+	seeds: ref collections::BTreeSet[String],
+	answers: ref collections::BTreeSet[String],
+) -> Vec[bool] {
+	let mut callers: Vec[Vec[i64]] = []
+	for _ in graph.edges {
+		callers.push([])
+	}
+	for from in 0..<graph.edges.len() {
+		for to in graph.edges[from] {
+			callers[to].push(from)
+		}
+	}
+	let mut found: Vec[bool] = [false; graph.edges.len()]
+	let mut todo: Vec[i64] = []
+	for k in 0..<graph.functions.len() {
+		if seeds.contains(graph.functions[k].key) {
+			found[k] = true
+			todo.push(k)
+		}
+	}
+	while !todo.is_empty() {
+		let at = todo.pop() ?? break
+		for from in callers[at] {
+			if !found[from] {
+				found[from] = true
+				todo.push(from)
+			}
+		}
+	}
+	let main = graph.index.get("main") ?? return found
+	for k in 0..<graph.functions.len() {
+		if found[k] && main < found.len() && answers.contains(graph.functions[k].key) {
+			found[main] = true
+		}
+	}
+	return found
+}
+
+/// Of each node of the graph, whether a call of it can reach a recursion:
+/// it is one of `seeds` or on a cycle, or calls one that is.
+fn depth_reached(
+	graph: ref RecGraph,
+	facts: ref Vec[ref CheckFacts],
+	own: ref Ledger,
+	seeds: ref collections::BTreeSet[String],
+	answers: ref collections::BTreeSet[String],
+) -> Vec[bool] {
+	let unknown = graph.edges.len() - 1
+	let count = graph.functions.len()
+	let program = graph.index.contains_key("main") && (graph.index.get("main") ?? count) < count
+	let mut edges = graph.edges.clone()
+	for k in 0..<count {
+		let function = graph.functions[k]
+		let loops = depth_loops(function, facts[function.unit], own)
+		// What a call that is no function value may reach outside (a `dsl`
+		// block, a library's trait) does not come back into this program but
+		// through a function value.
+		let closed = !program || !function.opaque.iter().any(fn(call) { call.value })
+		edges[k].retain(fn(to) { !(to == k && loops) && !(to == unknown && closed) })
+	}
+	if !program {
+		for from in count..<edges.len() {
+			edges[from].retain(fn(to) { to != unknown })
+		}
+	}
+	let group = rec_components(edges, -1)
+	let cycle = rec_cycles(edges, group)
+	let mut callers: Vec[Vec[i64]] = []
+	for _ in edges {
+		callers.push([])
+	}
+	for from in 0..<edges.len() {
+		for to in edges[from] {
+			callers[to].push(from)
+		}
+	}
+	let mut deep: Vec[bool] = [false; edges.len()]
+	let mut todo: Vec[i64] = []
+	for k in 0..<edges.len() {
+		let seeded = k < count && seeds.contains(graph.functions[k].key)
+		if seeded || (group[k] >= 0 && cycle[group[k]]) {
+			deep[k] = true
+			todo.push(k)
+		}
+	}
+	while !todo.is_empty() {
+		let at = todo.pop() ?? break
+		for from in callers[at] {
+			if !deep[from] {
+				deep[from] = true
+				todo.push(from)
+			}
+		}
+	}
+	if program {
+		// A library calls it: no call in the program does.
+		let main = graph.index.get("main") ?? return deep
+		for k in 0..<count {
+			if deep[k] && answers.contains(graph.functions[k].key) {
+				deep[main] = true
+			}
+		}
+	}
+	return deep
+}
+
+/// **Whether every call of itself in a function is written as a loop**: each is
+/// one of a sum (`tail_adds.nika`), or one `tail_calls.nika` allows, and the emitter takes it
+/// (`emit_tail_fits`, `emit_tail_planned`). Where a condition of the emitter's
+/// is about the text it writes, the answer is no as soon as that text could
+/// refuse. A call that fills a hole (`tail_holes.nika`) needs no answer: its
+/// value is of a type that holds itself.
+fn depth_loops(function: ref RecFunction, facts: ref CheckFacts, own: ref Ledger) -> bool {
+	if own.functions.get(function.key)?.adds_up ?? false {
+		return true
+	}
+	if facts.settle_fns.contains_key(function.key) {
+		return false
+	}
+	let calls = facts.tail_calls.get(function.key) ?? return false
+	let contract = own.functions.get(function.key) ?? return false
+	for site in function.sites {
+		if site.callee != function.key {
+			continue
+		}
+		let mut fits = false
+		for call in calls {
+			if call.node == site.node {
+				fits = depth_call_fits(function, contract, facts, call)
+			}
+		}
+		if !fits {
+			return false
+		}
+	}
+	return true
+}
+
+fn depth_call_fits(
+	function: ref RecFunction,
+	contract: ref FnContract,
+	facts: ref CheckFacts,
+	call: ref TailCall,
+) -> bool {
+	if call.loops.iter().any(fn(opened) { facts.turn_loops.contains(opened) }) {
+		return false
+	}
+	let method = function.params.len() > 0 && function.params[0] == "self"
+	let mut answers = call.args.clone()
+	if method {
+		answers.insert(0, call.receiver)
+	}
+	let signature = contract.signature?.clone() ?? Signature::empty()
+	for k in 0..<answers.len() {
+		if answers[k] == TAIL_SAME {
+			continue
+		}
+		// An option after the parameters: its type is not among them.
+		if k >= function.params.len() {
+			return false
+		}
+		for (name, ty) in signature.params {
+			if name == function.params[k] && check_core_stmt_holds_code(ty) {
+				return false
+			}
+		}
+		// Made in the turn before, it can only be handed on by value.
+		if answers[k] == TAIL_MADE
+			&& !rec_plain_type(function.types[k])
+			&& !contract.keeps.contains(function.params[k])
+			&& !contract.by_value.contains(function.params[k]) {
+			return false
+		}
+	}
+	return true
+}
+
+fn depth_asked(
+	mut asking: DepthAsking,
+	exprs: ref Vec[ref Expr],
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+) {
+	for expr in exprs {
+		match expr {
+			Expr::StructLit { name, .. } => {
+				let made = unaliased_in(asking.aliases, words.resolve(name).clone())
+				depth_made(asking, made, own, library)
+			},
+			Expr::Call { func, .. } => {
+				let callee = callee_of(words, expr, own, library, program.items)
+				match callee {
+					Callee::Own(name) => {
+						asking.calls.insert(name.clone())
+					},
+					Callee::Library { key, .. } => {
+						asking.deep = asking.deep || depth_library(key, RECURSION_STACK, library)
+						asking.again = asking.again || depth_library(key, RECURSION_AGAIN, library)
+					},
+					// `Tree::Node(…)` builds a value and calls nothing.
+					null => {
+						let written = called_name(words, func) ?? continue
+						if written.contains("::") {
+							let made = unaliased_in(asking.aliases, written)
+							depth_made(asking, made, own, library)
+						}
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// A value is made by `written`, a type or its variant. It is walked call by
+/// call where the type can hold another of itself; a variant that holds none
+/// (`Json::Null`, `Json::Text(…)`) ends such a walk and starts none. Asked once
+/// per name, of this package's types or another's.
+fn depth_made(mut asking: DepthAsking, written: String, own: ref Ledger, library: ref Ledger) {
+	if !asking.holding.contains_key(written) {
+		let holds = if own.types.contains_key(written)
+			|| own.types.contains_key(struct_type(written)) {
+			depth_holds(written, own)
+		} else {
+			depth_holds(written, library)
+		}
+		asking.holding.insert(written.clone(), holds)
+	}
+	asking.deep = asking.deep || (asking.holding.get(written) ?? false)
+}
+
+fn depth_holds(written: String, ledger: ref Ledger) -> bool {
+	if ledger.types.contains_key(written) {
+		return rec_holds_itself(written, ledger)
+	}
+	let name = struct_type(written)
+	let contract = ledger.types.get(name) ?? return false
+	for variant in contract.variants {
+		if f"{name}::{variant.name}" != written {
+			continue
+		}
+		let mut held: collections::BTreeSet[String] = collections::BTreeSet()
+		for field in variant.holds {
+			rec_type_names(field.ty.text(), held)
+		}
+		// Through another type it holds: that one then reaches this again.
+		return held.iter().any(fn(inside) {
+			inside == name || (rec_holds_itself(inside, ledger) && rec_holds_itself(name, ledger))
+		})
+	}
+	return rec_holds_itself(name, ledger)
+}
+
+/// **What the entries of a grammar can reach**: a rule that comes round to
+/// itself, and what their actions do and call.
+fn depth_grammar(
+	mut asking: DepthAsking,
+	definition: ref GrammarDef,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	mut entries: Vec[DepthEntry],
+) {
+	let mut index: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for k in 0..<definition.rules.len() {
+		index.insert(words.resolve(definition.rules[k].name).clone(), k)
+	}
+	let mut edges: Vec[Vec[i64]] = []
+	let mut deep: Vec[bool] = []
+	let mut again: Vec[bool] = []
+	let mut calls: Vec[collections::BTreeSet[String]] = []
+	for rule in definition.rules {
+		let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+		let mut exprs: Vec[ref Expr] = []
+		for alt in rule.alts {
+			depth_pattern(words, alt.pattern.node, named, exprs)
+			visited_in_maybe_block_into(alt.action, exprs)
+		}
+		depth_asked(asking, exprs, program, words, own, library)
+		let mut to: collections::BTreeSet[i64] = collections::BTreeSet()
+		for name in named {
+			to.insert(index.get(name) ?? continue)
+		}
+		edges.push(to.iter().collect())
+		deep.push(asking.deep)
+		again.push(asking.again)
+		calls.push(asking.calls.clone())
+		asking.calls = collections::BTreeSet()
+		asking.deep = false
+		asking.again = false
+	}
+	let group = rec_components(edges, -1)
+	let cycle = rec_cycles(edges, group)
+	let owner = words.resolve(definition.name).clone()
+	for k in 0..<definition.rules.len() {
+		if !definition.rules[k].is_entry {
+			continue
+		}
+		let mut entry = DepthEntry {
+			key: f"{owner}::{words.resolve(definition.rules[k].name)}",
+			recurses: false,
+			again: false,
+			calls: collections::BTreeSet(),
+		}
+		let mut seen: Vec[bool] = [false; edges.len()]
+		let mut todo: Vec[i64] = [k]
+		while !todo.is_empty() {
+			let at = todo.pop() ?? break
+			if seen[at] {
+				continue
+			}
+			seen[at] = true
+			entry.recurses = entry.recurses || deep[at] || cycle[group[at]]
+			entry.again = entry.again || again[at]
+			entry.calls.extend(calls[at].clone())
+			todo.extend(edges[at].clone())
+		}
+		entries.push(entry)
+	}
+}
+
+/// The rules a pattern names, into `named`, and the expressions it holds.
+fn depth_pattern(
+	words: ref winnow_grammar::InternerContext,
+	pattern: ref Pattern,
+	mut named: collections::BTreeSet[String],
+	mut exprs: Vec[ref Expr],
+) {
+	match pattern {
+		Pattern::Seq(parts) => {
+			for part in parts {
+				depth_pattern(words, part.node, named, exprs)
+			}
+		},
+		Pattern::Choice(parts) => {
+			for part in parts {
+				depth_pattern(words, part.node, named, exprs)
+			}
+		},
+		Pattern::Bind { pat, .. } => depth_pattern(words, pat.node, named, exprs),
+		Pattern::Group(pat) => depth_pattern(words, pat.node, named, exprs),
+		Pattern::Repeat { pat, .. } => depth_pattern(words, pat.node, named, exprs),
+		Pattern::Counted { pat, .. } => depth_pattern(words, pat.node, named, exprs),
+		Pattern::Ref { name, args, .. } => {
+			named.insert(words.resolve(name).clone())
+			for arg in args {
+				depth_pattern(words, arg.node, named, exprs)
+			}
+		},
+		Pattern::Call { name, args, .. } => {
+			named.insert(words.resolve(name).clone())
+			visited_in_all_into(args, exprs)
+		},
+		Pattern::Guard { cond, .. } => visited_in_expr_into(cond, exprs),
+		Pattern::Fold(spec) => {
+			named.insert(words.resolve(spec.rule).clone())
+			visited_in_expr_into(spec.init, exprs)
+			visited_in_expr_into(spec.step, exprs)
+			visited_in_maybe_into(spec.merge, exprs)
+		},
+		Pattern::Choose { arms, .. } => {
+			for arm in arms {
+				for alt in arm.alts {
+					depth_pattern(words, alt.pattern.node, named, exprs)
+					visited_in_maybe_block_into(alt.action, exprs)
+				}
+			}
+		},
+		Pattern::Members { key, value, sep, fields, .. } => {
+			named.insert(words.resolve(value).clone())
+			for field in fields {
+				named.insert(words.resolve(field.value).clone())
+			}
+			depth_pattern(words, key.node, named, exprs)
+			depth_pattern(words, sep.node, named, exprs)
+		},
+		else => {},
+	}
+}

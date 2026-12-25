@@ -1,7 +1,8 @@
 // The path `NK1152` names (ADR-321 D7) is shown whole up to 12 calls, and
 // past that by its first and last 6 with `…` between them
 // (`runtime/build_time.nika`, #2069): `TWELVE` stops 12 calls deep, `THIRTEEN`
-// one deeper.
+// one deeper. `down` does two sums with what it gets back, so each call is a
+// frame: with one it would be a loop (ADR-tail-calls-v1 D5).
 fn spin(n: int) -> int {
     let mut total = 0
     for i in 0..<n { total += i }
@@ -12,7 +13,7 @@ fn down(n: int) -> int {
     if n == 0 {
         return spin(1000)
     }
-    return down(n - 1)
+    return 2 + down(n - 1) - 1
 }
 
 comptime(steps: 100) TWELVE = down(9)

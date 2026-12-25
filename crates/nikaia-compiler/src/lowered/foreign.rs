@@ -166,6 +166,10 @@ pub(crate) fn a_raced_walk(receiver: &Expr, method: &winnow_grammar::Symbol, nam
 pub(crate) fn maybe_expression_paths(expr: Option<&Expr>, span: &Span, names: &winnow_grammar::InternerContext, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn ::core::ops::FnMut(&str) -> i64, found: &mut Walked) { expression_paths(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); }
 
 pub(crate) fn expression_paths(expr: &Expr, span: &Span, names: &winnow_grammar::InternerContext, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn ::core::ops::FnMut(&str) -> i64, found: &mut Walked) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Spawn { .. } => { found.seen.push(Seen::Spawn { span: span.clone() }); },
         Expr::Dsl { .. } => { found.seen.push(Seen::Opaque { span: span.clone() }); },
@@ -207,33 +211,33 @@ pub(crate) fn expression_paths(expr: &Expr, span: &Span, names: &winnow_grammar:
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             expression_paths(lhs, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
-            expression_paths(rhs, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
+            break '__nikaia_again rhs;
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); expression_paths(expr, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); expression_paths(inner, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); expression_paths(inner, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); expression_paths(inner, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); expression_paths(expr, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); expression_paths(base, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); expression_paths(base, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             expression_paths(base, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
-            expression_paths(index, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
+            break '__nikaia_again index;
         },
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             expression_paths(start, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
-            expression_paths(end, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
+            break '__nikaia_again end;
         },
         Expr::Tuple(parts, _) => { for part in parts.iter() { expression_paths(part, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); } },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             expression_paths(value, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
-            expression_paths(fallback, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
+            break '__nikaia_again fallback;
         },
-        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); expression_paths(expr, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
-        Expr::If { cond, .. } => { let cond = nikaia_std::boxed::open(cond); expression_paths(cond, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
+        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::If { cond, .. } => { let cond = nikaia_std::boxed::open(cond); break '__nikaia_again cond; },
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
             expression_paths(value, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
@@ -246,7 +250,7 @@ pub(crate) fn expression_paths(expr: &Expr, span: &Span, names: &winnow_grammar:
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             expression_paths(value, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
-            expression_paths(count, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
+            break '__nikaia_again count;
         },
         Expr::ListLit { items, .. } => { for item in items.iter() { expression_paths(item, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); } },
         Expr::With { base, fields, .. } => {
@@ -257,6 +261,12 @@ pub(crate) fn expression_paths(expr: &Expr, span: &Span, names: &winnow_grammar:
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); maybe_expression_paths((value).as_ref(), span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
         Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { expression_paths(&arm.value, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); } },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -277,6 +287,10 @@ pub(crate) fn statement_blocks(stmt: &Stmt, names: &winnow_grammar::InternerCont
 }
 
 pub(crate) fn expression_blocks(expr: &Expr, names: &winnow_grammar::InternerContext, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn ::core::ops::FnMut(&str) -> i64, found: &mut Walked) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     for hole in holes_of(expr) { expression_blocks(&hole, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); }
     match expr {
         Expr::Block(block, _) => { block_names(block, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
@@ -329,35 +343,35 @@ pub(crate) fn expression_blocks(expr: &Expr, names: &winnow_grammar::InternerCon
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             expression_blocks(lhs, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
-            expression_blocks(rhs, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
+            break '__nikaia_again rhs;
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); expression_blocks(expr, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); expression_blocks(inner, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); expression_blocks(inner, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); expression_blocks(inner, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); expression_blocks(expr, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); expression_blocks(base, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); expression_blocks(base, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             expression_blocks(base, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
-            expression_blocks(index, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
+            break '__nikaia_again index;
         },
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             expression_blocks(start, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
-            expression_blocks(end, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
+            break '__nikaia_again end;
         },
         Expr::Tuple(parts, _) => { for part in parts.iter() { expression_blocks(part, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); } },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             expression_blocks(value, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
-            expression_blocks(fallback, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
+            break '__nikaia_again fallback;
         },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             expression_blocks(value, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
-            expression_blocks(count, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
+            break '__nikaia_again count;
         },
         Expr::ListLit { items, .. } => { for item in items.iter() { expression_blocks(item, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); } },
         Expr::StructLit { fields, .. } => { for field in fields.iter() { maybe_expression_blocks((field.value).as_ref(), names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); } },
@@ -368,6 +382,12 @@ pub(crate) fn expression_blocks(expr: &Expr, names: &winnow_grammar::InternerCon
         },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); maybe_expression_blocks((value).as_ref(), names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

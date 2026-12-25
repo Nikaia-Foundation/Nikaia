@@ -199,7 +199,7 @@ fn measures_call(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	if !context.measures.on || walk.collecting || walk.checking {
 		return
@@ -230,7 +230,7 @@ fn measures_compare(
 	own: i64,
 	handed: i64,
 	facts: ref BoundsFacts,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> i64 {
 	let kept = walk.arena.le(handed, own)
 	if !bounding_proves(walk, facts, kept, ask) {
@@ -496,7 +496,7 @@ fn measures_loop(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	if !context.measures.loops || walk.collecting || walk.checking {
 		return

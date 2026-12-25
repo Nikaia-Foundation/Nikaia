@@ -1019,6 +1019,10 @@ pub(crate) fn map_named(receiver: &Expr, words: &winnow_grammar::InternerContext
 }
 
 pub(crate) fn tm_walk_expr(expr: &Expr, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, classes: &mut MapClasses, walk: &mut MapWalk) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Block(b, _) => { tm_walk_block(b, words, library, env, classes, walk); },
         Expr::AsyncGroup(b, _, _, _, _) => { tm_walk_block(b, words, library, env, classes, walk); },
@@ -1070,7 +1074,7 @@ pub(crate) fn tm_walk_expr(expr: &Expr, words: &winnow_grammar::InternerContext,
                     _ => { },
                 }
             } else { tm_walk_expr(base, words, library, env, classes, walk); }
-            tm_walk_expr(index, words, library, env, classes, walk);
+            break '__nikaia_again index;
         },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -1090,34 +1094,34 @@ pub(crate) fn tm_walk_expr(expr: &Expr, words: &winnow_grammar::InternerContext,
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             tm_walk_expr(lhs, words, library, env, classes, walk);
-            tm_walk_expr(rhs, words, library, env, classes, walk);
+            break '__nikaia_again rhs;
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); tm_walk_expr(expr, words, library, env, classes, walk); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); tm_walk_expr(expr, words, library, env, classes, walk); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); tm_walk_expr(inner, words, library, env, classes, walk); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); tm_walk_expr(inner, words, library, env, classes, walk); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); tm_walk_expr(inner, words, library, env, classes, walk); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             if tm_a_map_field(name, words, env) { mc_poison(classes, &tm_field_node(name, words)); }
-            tm_walk_expr(base, words, library, env, classes, walk);
+            break '__nikaia_again base;
         },
         Expr::SafeField { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             if tm_a_map_field(name, words, env) { mc_poison(classes, &tm_field_node(name, words)); }
-            tm_walk_expr(base, words, library, env, classes, walk);
+            break '__nikaia_again base;
         },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             tm_walk_expr(value, words, library, env, classes, walk);
-            tm_walk_expr(fallback, words, library, env, classes, walk);
+            break '__nikaia_again fallback;
         },
         Expr::Tuple(items, _) => { for i in items.iter() { tm_walk_expr(i, words, library, env, classes, walk); } },
         Expr::ListLit { items, .. } => { for i in items.iter() { tm_walk_expr(i, words, library, env, classes, walk); } },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             tm_walk_expr(value, words, library, env, classes, walk);
-            tm_walk_expr(count, words, library, env, classes, walk);
+            break '__nikaia_again count;
         },
         Expr::LitInterpolated { parts, .. } => {
             for part in parts.iter() {
@@ -1173,7 +1177,7 @@ pub(crate) fn tm_walk_expr(expr: &Expr, words: &winnow_grammar::InternerContext,
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             tm_walk_expr(start, words, library, env, classes, walk);
-            tm_walk_expr(end, words, library, env, classes, walk);
+            break '__nikaia_again end;
         },
         Expr::Path(_, _) => { },
         Expr::LitInt { .. } => { },
@@ -1203,6 +1207,12 @@ pub(crate) fn tm_walk_expr(expr: &Expr, words: &winnow_grammar::InternerContext,
             es_fog(expr, words, library, env, walk);
         },
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn tm_all_deps(items: &[Expr], words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, walk: &MapWalk) -> KeyDeps {
@@ -1215,6 +1225,10 @@ pub(crate) fn tm_all_deps(items: &[Expr], words: &winnow_grammar::InternerContex
 }
 
 pub(crate) fn tm_deps_of(value: &Expr, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, walk: &MapWalk) -> KeyDeps {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::LitInt { .. } => tm_nothing(),
         Expr::LitFloat(_, _) => tm_nothing(),
@@ -1240,11 +1254,11 @@ pub(crate) fn tm_deps_of(value: &Expr, words: &winnow_grammar::InternerContext, 
         Expr::Tuple(items, _) => tm_all_deps(items, words, library, env, walk),
         Expr::ListLit { items, .. } => tm_all_deps(items, words, library, env, walk),
         Expr::ListRepeat { value, count, .. } => { let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count); tm_join(&tm_deps_of(value, words, library, env, walk), &tm_deps_of(count, words, library, env, walk)) },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); tm_deps_of(expr, words, library, env, walk) },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); tm_deps_of(expr, words, library, env, walk) },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); tm_join(&tm_deps_of(lhs, words, library, env, walk), &tm_deps_of(rhs, words, library, env, walk)) },
         Expr::Range { start, end, .. } => { let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); tm_join(&tm_deps_of(start, words, library, env, walk), &tm_deps_of(end, words, library, env, walk)) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); tm_deps_of(base, words, library, env, walk) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); tm_join(&tm_deps_of(base, words, library, env, walk), &tm_deps_of(index, words, library, env, walk)) },
         Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); tm_join(&tm_deps_of(value, words, library, env, walk), &tm_deps_of(fallback, words, library, env, walk)) },
         Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); tm_call_deps(func, args, config, words, library, env, walk) },
@@ -1254,6 +1268,12 @@ pub(crate) fn tm_deps_of(value: &Expr, words: &winnow_grammar::InternerContext, 
             if env.sources.contains(nikaia_std::index::as_text(&name)) && !env.own.contains(nikaia_std::index::as_text(&name)) { tm_from(name) } else if env.own.contains(nikaia_std::index::as_text(&name)) { tm_never() } else { tm_join(&tm_deps_of(receiver, words, library, env, walk), &tm_all_deps(args, words, library, env, walk)) }
         },
         _ => tm_never(),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 

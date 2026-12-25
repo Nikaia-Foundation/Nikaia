@@ -360,11 +360,11 @@ impl<T> MapTable<T> {
         ();
         let slots = self.end;
         let control = unsafe { slots.cast::<u8>() };
-        let mut index = {
+        let mut index = ({
             ();
             ();
             self.insert_index(control, hash)
-        } & self.mask;
+        }) & self.mask;
         let was = unsafe {
             let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) };
             *nikaia_std::proven::read(&ctrl, (index) as usize)
@@ -633,11 +633,11 @@ impl<T> MapTable<T> {
                         self.slot(slots, at)
                     })).as_ptr().add((0) as usize)))
                 };
-                let index = {
+                let index = ({
                     ();
                     ();
                     self.insert_index(control, hash)
-                } & self.mask;
+                }) & self.mask;
                 let probe = (hash & self.mask as u64) as i64;
                 if (unsafe { nikaia_std::proven::sub::<i64>(at, probe) } & self.mask) / 16 == (unsafe { nikaia_std::proven::sub::<i64>(index, probe) } & self.mask) / 16 {
                     {

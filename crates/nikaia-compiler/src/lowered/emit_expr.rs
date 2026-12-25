@@ -36,6 +36,7 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_expr<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = node_key(node);
+        if walk.tail.open && self.emit_tail_again(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
         let run: String = nikaia_std::block::Text::from(nikaia_std::index::or(self.facts.run_views.get(&at), || "").to_string());
         if run != "" {
             self.emit_run_view(world, walk, out, host, node, &run, depth, flow, scope)?;
@@ -74,10 +75,7 @@ impl EmitState {
         }
         let variant: Option<String> = walk.plain_variants.remove(&at);
         if variant.is_some() {
-            out.push(nikaia_std::index::or(variant.as_deref(), || ""));
-            out.push("(");
-            self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
-            out.push(")");
+            self.emit_expr_as_a_variant(world, walk, out, host, node, depth, flow, scope, nikaia_std::index::or(variant.as_deref(), || ""))?;
             return Ok(());
         }
         if self.emit_async_operands(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
@@ -302,6 +300,17 @@ impl EmitState {
             return Ok(());
         }
         self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_expr_as_a_variant<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope, named: &str) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        out.push(named);
+        out.push("(");
+        self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
+        out.push(")");
+        for _ in named.split('(').skip(1) { out.push(")"); }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -94,6 +94,7 @@ fn sv_check_test_clause_log(drop_hint: bool) -> SvLog {
 			columns: 0,
 			limit: 0,
 			walk: sv_assumes(),
+			stream: null,
 		}
 	let c0 = log.input(0)
 	let c1 = log.input(1)
@@ -120,6 +121,7 @@ fn sv_check_test_farkas_log(m: i64, den: i64, lits: Vec[u32]) -> SvLog {
 			columns: 0,
 			limit: 0,
 			walk: sv_assumes(),
+			stream: null,
 		}
 	let a = log.input(0)
 	let b = log.input(1)
@@ -152,6 +154,7 @@ fn sv_check_test_lemma_log(query: ref SvQuery, m: Vec[i64], den: i64) -> SvLog {
 			columns: 0,
 			limit: 0,
 			walk: sv_assumes(),
+			stream: null,
 		}
 	let a = log.input(0)
 	let b = log.input(1)
@@ -188,6 +191,7 @@ fn sv_check_test_parity_lits(divisor: i64, m: i64, q: u32, lits: Vec[u32]) -> Sv
 			columns: 0,
 			limit: 0,
 			walk: sv_assumes(),
+			stream: null,
 		}
 	let a = log.input(0)
 	let b = log.input(1)
@@ -232,6 +236,7 @@ fn sv_check_test_split_log(ge_constant: i64) -> SvLog {
 			columns: 0,
 			limit: 0,
 			walk: sv_assumes(),
+			stream: null,
 		}
 	let a = log.input(0)
 	let b = log.input(1)
@@ -261,6 +266,7 @@ fn sv_check_test_single(query: ref SvQuery, steps: Vec[SvStep]) -> SvLog {
 			columns: 0,
 			limit: 0,
 			walk: sv_assumes(),
+			stream: null,
 		}
 	log.steps = sv_steps_of(steps)
 	return log
@@ -499,6 +505,7 @@ fn sv_check_test_big_log(shift: i64, negated: bool) -> SvLog {
 		columns: 0,
 		limit: 0,
 		walk: sv_assumes(),
+		stream: null,
 	}
 	let mut inputs: Vec[u32] = []
 	let mut lits: Vec[u32] = []

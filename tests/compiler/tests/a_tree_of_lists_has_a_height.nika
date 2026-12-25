@@ -1,0 +1,79 @@
+// **A list has one bound on the heights of all it holds**
+// (ADR-recursion-depth-v1 D2, #4793), kept by a list literal and by `push`,
+// also in a loop, and handed on to what a `for` takes out. The `.bounds` file
+// has what is found: the reader's `result.height <= 6 - depth`, and the height
+// every caller of `doubled` and `grown` keeps to.
+pub enum Tree {
+	Leaf(i64),
+	Node(Vec[Tree]),
+}
+
+fn read(depth: i64) -> Tree throws {
+	if depth > 6 {
+		throw TooDeep { at: depth }
+	}
+	if depth == 3 {
+		return Tree::Leaf(depth)
+	}
+	let mut kids: Vec[Tree] = []
+	while true {
+		let kid = read(depth + 1)
+		kids.push(kid)
+		if kids.len() >= 2 {
+			return Tree::Node(kids)
+		}
+	}
+	return Tree::Leaf(0)
+}
+
+struct TooDeep {
+	at: i64,
+}
+impl Error for TooDeep {
+	fn message(self) -> String {
+		return f"too deep at {self.at}"
+	}
+}
+
+fn sum(t: ref Tree) -> i64 {
+	return match t {
+		Tree::Leaf(n) => n,
+		Tree::Node(kids) => sum_all(kids),
+	}
+}
+
+fn sum_all(kids: ref Vec[Tree]) -> i64 {
+	let mut out = 0
+	for kid in kids {
+		out = out.saturating_add(sum(kid))
+	}
+	return out
+}
+
+fn doubled(t: ref Tree) -> Tree {
+	return match t {
+		Tree::Leaf(n) => Tree::Leaf(n.saturating_mul(2)),
+		Tree::Node(kids) => {
+			let mut out: Vec[Tree] = []
+			for kid in kids {
+				out.push(doubled(kid))
+			}
+			Tree::Node(out)
+		},
+	}
+}
+
+fn grown(t: ref Tree, n: i64) -> Tree {
+	let mut out = t.clone()
+	for _ in 0..<n {
+		out = Tree::Node([out])
+	}
+	return out
+}
+
+fn main() throws {
+	let t = read(0)
+	println(sum(t))
+	println(sum(doubled(t)))
+	println(sum(grown(t, 3)))
+}

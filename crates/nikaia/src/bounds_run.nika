@@ -169,11 +169,11 @@ fn bounds_run(
 		proofs::rules_here(),
 		fn(text, names) { prove::condition_nodes(text, names) },
 		fn(arena, known, goal) {
-			proofs::ask(arena, known, goal) == compiler::ProofsAsked::Proved
+			proofs::ask(arena, known, goal)
 		},
 		fn(function, at, how, arena, known, goal) {
 			proofs::in_function(function, at, fn() {
-				proofs::ask_walk(arena, known, goal, how) == compiler::ProofsAsked::Proved
+				proofs::ask_walk(arena, known, goal, how)
 			})
 		},
 		fn(function, at, texts, how) {
@@ -507,7 +507,7 @@ pub fn bounds_found_walked(
 		fn(text, names) { prove::condition_nodes(text, names) },
 		fn(function, at, how, arena, known, goal) {
 			proofs::in_function(function, at, fn() {
-				proofs::ask_walk(arena, known, goal, how) == compiler::ProofsAsked::Proved
+				proofs::ask_walk(arena, known, goal, how)
 			})
 		},
 		fn(function, at, texts, how) {
@@ -781,7 +781,7 @@ fn bounds_functions_hash(ledger: ref compiler::Ledger) -> BoundsHash sync {
 }
 
 /// What the walk reads of one function (`bounds_matched.nika`): its
-/// signature, `ensures`, `ensures_each`, `requires` and `from`, by its key.
+/// signature, `ensures`, `ensures_each`, `requires`, `from` and `height`, by its key.
 fn bounds_function_hash(key: String, c: ref compiler::FnContract) -> BoundsHash sync {
 	// Room for nearly every function, so the text is not moved as it grows.
 	let mut text = String(capacity: 1024)
@@ -789,7 +789,7 @@ fn bounds_function_hash(key: String, c: ref compiler::FnContract) -> BoundsHash 
 		null => text.push_str(f"{key:?}(None, "),
 		signature => text.push_str(f"{key:?}(Some({signature:?}), "),
 	}
-	text.push_str(f"{c.ensures:?}, {c.ensures_each:?}, {c.requires:?}, {c.from:?})")
+	text.push_str(f"{c.ensures:?}, {c.ensures_each:?}, {c.requires:?}, {c.from:?}, {c.height:?})")
 	return BoundsHash::of(text)
 }
 

@@ -115,12 +115,13 @@ pub fn verdict_beside(earlier: &Operation, later: &Operation, levels: &[String])
     let bound = written_or_nothing((earlier.binds).as_deref());
     if earlier.binds.is_some() && later.mentions.contains(nikaia_std::index::as_text(&bound)) { return Verdict::DataDependency(nikaia_std::block::Text::from(bound.to_string())); }
     if earlier.binds.is_some() && later.binds.is_some() && earlier.binds.as_deref().unwrap() == later.binds.as_deref().unwrap() { return Verdict::Shadowed(bound); }
-    for a in earlier.reaches.iter() { for b in later.reaches.iter() { if a.conflicts_with(b) && !open_order(a, b, levels) { return conflict(a, b); } } }
+    for a in earlier.reaches.iter() { for b in later.reaches.iter() { if a.conflicts_with(b) && !a.waits_beside(b) && !open_order(a, b, levels) { return conflict(a, b); } } }
     Verdict::Overlap
 }
 
 pub fn meeting_status(a: &Reached, b: &Reached, levels: &[String]) -> Option<String> {
     if !a.conflicts_with(b) { return None; }
+    if a.waits_beside(b) { return Some(String::from("allowed: waits")); }
     if !open_order(a, b, levels) { return Some(String::from("refused")); }
     if a.how == "line" { return Some(String::from("allowed: whole lines")); }
     if a.how == "any_order" { return Some(String::from("allowed: marked")); }
@@ -229,19 +230,19 @@ pub(crate) fn accounted_value(binds: Option<String>, value: &Expr, names: &winno
         Expr::TryCatch { expr, handler, .. } => {
             let expr = nikaia_std::boxed::open(expr);
             if !beside && diverts_within(&handler.stmts, false) { return Accounted::DivertingHandler; }
-            #[allow(unused_mut)] let mut reduced = Reduced { calls: vec![], performs: false, methods: vec![], refused: None };
+            let mut reduced = Reduced { calls: vec![], performs: false, methods: vec![], refused: None };
             reduce(expr, names, &mut reduced);
             let guarded = reduced.calls.len() as i64;
             reduce_handler(handler, names, &mut reduced);
-            let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut reduced = reduced;
+            let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new();
             names_in(expr, names, &mut mentions);
             names_in_block(handler, names, &mut mentions);
             accounted_reduced(binds, mentions, &reduced, guarded, beside, walking, typed)
         },
         _ => {
-            #[allow(unused_mut)] let mut reduced = Reduced { calls: vec![], performs: false, methods: vec![], refused: None };
+            let mut reduced = Reduced { calls: vec![], performs: false, methods: vec![], refused: None };
             reduce(value, names, &mut reduced);
-            let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut reduced = reduced;
+            let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new();
             names_in(value, names, &mut mentions);
             accounted_reduced(binds, mentions, &reduced, 0, beside, walking, typed)
         },
@@ -427,6 +428,10 @@ pub(crate) fn reduce_handler(block: &Block, names: &winnow_grammar::InternerCont
 }
 
 pub(crate) fn reduce(node: &Expr, names: &winnow_grammar::InternerContext, reduced: &mut Reduced) {
+    let mut node = node;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match node {
         Expr::LitInt { .. } => { },
         Expr::LitFloat(_, _) => { },
@@ -453,8 +458,8 @@ pub(crate) fn reduce(node: &Expr, names: &winnow_grammar::InternerContext, reduc
             }
             reduced.calls.push(OneCall { key, arguments: args.copy_owned(), literals, bindings });
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); reduce(expr, names, reduced); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); reduce(expr, names, reduced); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             if a_short_circuit(op) {
@@ -462,7 +467,7 @@ pub(crate) fn reduce(node: &Expr, names: &winnow_grammar::InternerContext, reduc
                 return;
             }
             reduce(lhs, names, reduced);
-            reduce(rhs, names, reduced);
+            break '__nikaia_again rhs;
         },
         Expr::Tuple(parts, _) => { for part in parts.iter() { reduce(part, names, reduced); } },
         Expr::ListLit { items, .. } => { for item in items.iter() { reduce(item, names, reduced); } },
@@ -473,18 +478,18 @@ pub(crate) fn reduce(node: &Expr, names: &winnow_grammar::InternerContext, reduc
         Expr::Field { base, .. } => {
             let base = nikaia_std::boxed::open(base);
             noted(reduced, Accounted::Opaque(String::from("a value read from somewhere else")));
-            reduce(base, names, reduced);
+            break '__nikaia_again base;
         },
         Expr::SafeField { base, .. } => {
             let base = nikaia_std::boxed::open(base);
             noted(reduced, Accounted::Opaque(String::from("a value read from somewhere else")));
-            reduce(base, names, reduced);
+            break '__nikaia_again base;
         },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             noted(reduced, Accounted::Opaque(String::from("a value read from somewhere else")));
             reduce(base, names, reduced);
-            reduce(index, names, reduced);
+            break '__nikaia_again index;
         },
         Expr::Path(_, _) => { },
         Expr::StructLit { fields, .. } => {
@@ -495,13 +500,13 @@ pub(crate) fn reduce(node: &Expr, names: &winnow_grammar::InternerContext, reduc
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             noted(reduced, Accounted::Opaque(String::from("a value read from somewhere else")));
             reduce(start, names, reduced);
-            reduce(end, names, reduced);
+            break '__nikaia_again end;
         },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             noted(reduced, Accounted::Opaque(String::from("a `??`, whose fallback runs only sometimes")));
             reduce(value, names, reduced);
-            reduce(fallback, names, reduced);
+            break '__nikaia_again fallback;
         },
         Expr::LitInterpolated { parts, .. } => {
             for part in parts.iter() {
@@ -515,6 +520,12 @@ pub(crate) fn reduce(node: &Expr, names: &winnow_grammar::InternerContext, reduc
         Expr::SafeMethod { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; reduce_method(receiver, method, args, config, names, reduced); },
         Expr::Closure { .. } => { stopped(reduced, Accounted::Opaque(String::from("a lambda, whose body this analysis does not read"))); },
         _ => { stopped(reduced, Accounted::Opaque(String::from("something with its own control flow"))); },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            node = __nikaia_next;
+        }
     }
 }
 
@@ -609,7 +620,7 @@ pub(crate) fn padded_right(text: &str, width: i64) -> String {
 
 pub fn task_report(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, source: &str, waits: &collections::BTreeMap<i64, CheckAsyncWait>, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool) -> String {
     let lines: Vec<&str> = source.split("\n").collect::<Vec<_>>();
-    let mut out: String = String::from(""); #[allow(clippy::redundant_locals)] let lines = lines;
+    let mut out: String = String::from("");
     for item in items.iter() {
         match &item.node {
             Item::Fn { name, body, .. } => { let name = *name; tasks_of_function(&function_name(names, name), body, &lines, waits, &mut *pauses, &mut out); },

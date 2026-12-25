@@ -125,8 +125,10 @@ pub = true
 sync = true
 throws = ["Error"]
 panics = true
+reaches = ["stack"]
 touches = []
 views = ["text: borrowed"]
+height = ["512"]
 signature = "(text: String) -> Value"
 
 [fn."peek"]
@@ -148,6 +150,7 @@ signature = "(mut r: Reader) -> String"
 pub = true
 sync = true
 panics = false
+reaches = ["stack"]
 touches = []
 views = ["v: borrowed"]
 signature = "(v: ref Value) -> String"
@@ -156,6 +159,7 @@ signature = "(v: ref Value) -> String"
 sync = "inferred"
 throws = ["Error"]
 panics = true
+reaches = ["stack"]
 touches = []
 views = ["r: borrowed"]
 signature = "(mut r: Reader, depth: i64) -> Value"
@@ -178,6 +182,7 @@ signature = "(s: String, mut out: String)"
 [fn."write_value"]
 sync = "inferred"
 panics = false
+reaches = ["stack"]
 touches = []
 views = ["v: borrowed"]
 signature = "(v: ref Value, mut out: String)"

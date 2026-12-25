@@ -50,11 +50,21 @@ pub(crate) fn bm_is_digit(class: Option<&Range>) -> bool {
 }
 
 pub(crate) fn bm_matched(words: &winnow_grammar::InternerContext, rules: &collections::BTreeSet<String>, pattern: &Pattern, found: &mut BmMatched) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Seq(parts) => { for part in parts.iter() { bm_matched(words, rules, &part.node, found); } },
-        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); bm_matched(words, rules, &inner.node, found); },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &inner.node; },
         Pattern::Bind { name, pat } => { let pat = nikaia_std::boxed::open(pat); let name = *name; bm_bound(words, rules, &nikaia_std::block::Text::from(words.resolve(name).to_string()), &pat.node, found); },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
@@ -430,7 +440,7 @@ pub fn bm_key_reads(key: &str, entries: &[&FnContract]) -> String {
     let mut required = false;
     let mut free = String::new();
     let mut shared: collections::BTreeSet<String> = collections::BTreeSet::new();
-    let last = nikaia_std::index::or(key.rsplit("::").next(), || "");
+    let last = after_last_path(key);
     for at in 0..entries.len() as i64 {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let contract = *unsafe { nikaia_std::proven::read(&entries, (at) as usize) };

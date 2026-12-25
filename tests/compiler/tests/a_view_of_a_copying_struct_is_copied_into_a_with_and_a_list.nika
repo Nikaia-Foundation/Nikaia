@@ -1,0 +1,30 @@
+struct One { n: i64, m: i64 }
+
+struct Pair { both: Array[One, 2] }
+
+// Where the value is wanted, a view of one that copies is copied out
+// (ADR-387 D1): by a `with`, and by a list literal.
+fn four(one: ref One) -> Array[One, 2] { return [one, one] }
+
+fn moved(one: ref One) -> One { return one with { n: 7 } }
+
+fn whole(one: ref One) -> One { return one with { n: 8, m: 9 } }
+
+fn add(mut out: Vec[ref One], one: ref One) { out.push(one) }
+
+fn main() throws {
+	let all = [One { n: 1, m: 10 }, One { n: 2, m: 20 }]
+	let one: ref One = all[1]
+	let mut two: Vec[One] = [one, one]
+	two[0].n = 5
+	let p = Pair { both: [one, one] }
+	println(f"{two[0].n} {two[1].n} {four(one)[0].n} {p.both[1].n}")
+	println(f"{moved(one).n} {moved(one).m} {whole(one).m} {one.n}")
+	// The name goes to a list of views, and is copied out as well.
+	let mut out: Vec[ref One] = []
+	let last = all[1]
+	add(out, last)
+	let next = last with { n: 3 }
+	let pair: Array[One, 2] = [last, last]
+	println(f"{out[0].n} {next.n} {next.m} {pair[1].n}")
+}

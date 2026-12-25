@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1814 (Draft)
+**Version:** 0.0.1822 (Draft)
 **Date:** 2026-12-25
 
 ---
@@ -1675,6 +1675,9 @@ replaces a `null` element.
 **`?.` takes nothing.** It reaches through a view of its receiver, so `user` is
 usable on the line after `user?.name`. What comes out is a copy where the
 member copies and a view of the receiver otherwise, as a field read is (6.6).
+A method that changes its receiver changes it in place, and the receiver is
+declared `mut` as for `.`: `v?.push("x")` pushes into the list `v` holds, and
+where `v` is absent nothing runs, the arguments included.
 A receiver that is a call's result is a temporary: a field reached through it
 is taken out of it, and a method that hands back a view of it keeps it, to the
 end of the block, in a binding the compiler writes on the line before. Where
@@ -1857,8 +1860,9 @@ afterwards, the refusal names the copy to write. Across a package, `with` names
 A field the type does not have is `NK1107` and a private one `NK1110`, both the
 literal's own refusals. A field named twice is `NK1172`, here and in a plain
 literal. A `with` that names none is `NK1174`. `NK1173` refuses the operand: an
-`enum`, a **view** (there is nothing to move out of one), a type with no
-fields, or a value whose type the compiler did not work out.
+`enum`, a **view** of a type that does not copy (there is nothing to move out of
+one; a type that copies is copied out), a type with no fields, or a value whose
+type the compiler did not work out.
 
 **Usage Example**
 Another package reaches `User` through its constructor.
@@ -2140,7 +2144,8 @@ in number literals are one number without a type, decided as a `let`'s is
 not fit an `i32`. An item a walk of the list hands a lambda is that number too, and a use of it inside the lambda is a use of the list's number: `xs.iter().filter(fn(v) { byte(v) })` makes `xs` a `Vec[u8]`. `[]` is the empty
 list and **takes its element type from the first use that says one**:
 `let xs: Vec[i64] = []`, or a `push`. Where nothing ever says the type, `[]` is
-refused with `NK1153`, asking for the type. A `[` at the **start of a line**
+refused with `NK1153`, asking for the type, and so are `Vec()` and
+`Shared([])`. A `[` at the **start of a line**
 begins a literal and never an index of the line above it, so an index is always
 written where its subject is. The list *type* is written `Vec[T]`; there is no
 second spelling `[User]`.
@@ -2861,7 +2866,7 @@ fn checked(rows: Vec[i64]) -> i64 {
 
 ### 5.7. A Call to Itself That Takes No Stack
 
-A function or method that calls itself runs as a loop in two forms. The depth of
+A function or method that calls itself runs as a loop in three forms. The depth of
 such a recursion is not limited by the stack, in any build.
 
 **The call is the last thing done.** Its value is the function's value,
@@ -2891,6 +2896,28 @@ fn up(c: Cell?) -> Cell? {
 
 Where a later step fails, the error leaves the function and the part already
 built is freed.
+
+**The call's result is added to, or multiplied.** The function returns a whole
+number, and each path that calls it returns `e + f(…)` or `f(…) + e`, with the
+same operator, `+` or `*`, on every path. What is written after the call is made
+of names, fields, literals and comparisons.
+
+```nika
+fn length(of: ref Cell) -> i64 {
+    let next = of.next ?? return 1
+    return 1 + length(next)
+}
+```
+
+The loop adds from the first call on, the calls would add from the last. Where
+the loop's order overflows, the function is computed again as calls, which take
+stack: it ends with the sum, or with the overflow (2.2) where that order
+overflows too. Where only the calls' order would overflow, the sum is right. So
+the loop is taken only where running a step twice cannot be seen. It is ordinary
+calls where the function has a `mut` parameter or owns one that is no number,
+where it writes, reads or waits for something outside, takes a lock, or calls
+what does, and where a type of the program does so in its own `Drop`,
+`Cleanup` or comparison and the function calls another or makes a value.
 
 The call is an ordinary call, and takes stack, where something is left to do
 after it:

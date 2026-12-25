@@ -1,0 +1,569 @@
+// crates/nikaia-compiler/src/emit_tail_adds.nika
+//
+// **A recursion that adds to its own result, written as a loop**
+// (ADR-tail-calls-v1 D5, #5195). `tail_adds.nika` says which functions; the
+// body is written twice, for the first call and for a turn, so a call that
+// makes no other costs what it did:
+//
+//     fn sum(n: i64) -> i64 {
+//         let (mut __nikaia_sum, __nikaia_put): (i64, i64) = '__nikaia_first: { return { body } };
+//         let __nikaia_from0 = n;
+//         let mut n = __nikaia_put;
+//         loop {
+//             let __nikaia_next: i64 = '__nikaia_again: {
+//                 let __nikaia_last: i64 = '__nikaia_ended: { body };
+//                 return match __nikaia_sum.checked_add(__nikaia_last) { Some(v) => v, None => again };
+//             };
+//             n = __nikaia_next;
+//         }
+//     }
+//     #[cold] #[inline(never)] fn sum__calls(n: i64) -> i64 { body, calling sum__calls }
+//
+// `again` is `return sum__again(__nikaia_from0)`, which raises the stack, as
+// the `main` of a program with a recursion does, and calls `sum__calls`: the
+// recursion with the arguments of the first call, which ends where it always
+// did. Where every addition is proved to stay inside its type, the loop's order
+// needs no check: whatever it passes through, its end is that sum, and there is
+// no second function.
+//
+// **Where a pass adds the same on every path** (`TailAdds.ahead`), the loop
+// adds it first and the body is written once: one addition, and nothing is read
+// for it after the path is known. A path that hands the next call's value back
+// as it is begins the next pass inside the turn, so the number carried is not
+// written there.
+use std::collections
+
+/// How the sums of the body being written are written: `first` in the first
+/// call, else in a turn, `returned` the result's type, `again` what stands
+/// where a sum overflows (empty where none can), `taken` the self calls
+/// written so far; `ahead` whether a turn adds first, and `value` what it adds
+/// then. `calls` is the function whose calls of itself go to the
+/// recursion beside it.
+pub struct EmitTailAdds {
+	pub on: bool,
+	pub first: bool,
+	pub adds: Vec[TailAdd],
+	pub times: bool,
+	pub returned: String,
+	pub throws_: bool,
+	pub again: String,
+	pub taken: Vec[i64],
+	pub broken: bool,
+	pub ahead: bool,
+	pub value: String,
+	pub calls: String,
+}
+
+impl EmitTailAdds {
+	pub fn nothing() -> EmitTailAdds {
+		return EmitTailAdds {
+			on: false,
+			first: false,
+			adds: [],
+			times: false,
+			returned: "",
+			throws_: false,
+			again: "",
+			taken: [],
+			broken: false,
+			ahead: false,
+			value: "",
+			calls: "",
+		}
+	}
+}
+
+/// A function written as the loop of a sum: its body, and the recursion beside
+/// it. No body where it is written as it stands.
+struct EmitTailSummed {
+	body: EmitOut?,
+	helper: EmitOut,
+}
+
+/// `value` goes into the number the loop carries.
+fn emit_tail_step(planned: ref EmitTailAdds, value: String) -> String {
+	let step = if planned.times { "mul" } else { "add" }
+	if planned.again == "" {
+		return f"__nikaia_sum = __nikaia_sum.wrapping_{step}({value})"
+	}
+	return f"__nikaia_sum = match __nikaia_sum.checked_{step}({value}) {{ Some(__nikaia_sum) => __nikaia_sum, None => {planned.again} }}"
+}
+
+impl EmitState {
+	/// **A function whose self calls are the loop of a sum**, whole. Where the
+	/// text of the body refuses the loop, it raises the stack and calls the
+	/// recursion, since the program's `main` does not.
+	fn emit_tail_summed[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		body: ref Block,
+		depth: i64,
+		throws_: bool,
+		awaited: ref Vec[winnow_grammar::Symbol],
+		key: String,
+		channel: String,
+		emitted: String,
+		declared: ref Vec[String],
+		signed: ref Vec[String],
+		ret: String,
+		returned: String,
+		here: bool,
+		owned: bool,
+		only_in_tests: bool,
+	) -> EmitTailSummed sync throws {
+		let mut summed = EmitTailSummed { body: null, helper: EmitOut::empty() }
+		if self.kani != null
+			|| self.facts.settle_fns.contains_key(key)
+			|| !(self.own_contracts.functions.get(key)?.adds_up ?? false) {
+			return summed
+		}
+		let method = signed.len() > 0 && emit_tail_name(signed[0]) == "__nikaia_self"
+		let called = f"{if owned { "Self::" } else { "" }}{emitted}__calls"
+		let mut from: Vec[String] = []
+		let mut names: Vec[String] = []
+		for place in 0..<signed.len() {
+			let name = emit_tail_name(signed[place])
+			names.push(if name == "__nikaia_self" { "self" } else { name })
+			from.push(f"__nikaia_from{place}")
+		}
+		let again = f"return {if owned { "Self::" } else { "" }}{emitted}__again({from.join(", ")})"
+		let outer_here = walk.here_block
+		let outer = walk.tail.clone()
+		walk.here_block = here
+		let looped = self.emit_tail_adding(
+			world,
+			walk,
+			host,
+			body,
+			depth,
+			throws_,
+			awaited,
+			key,
+			channel,
+			signed,
+			if method { 1 } else { 0 },
+			names,
+			returned,
+			again,
+		)
+		walk.here_block = false
+		let mut calls = true
+		let mut again_too = false
+		match looped {
+			whole => {
+				calls = whole.buf.contains("__nikaia_from0")
+				again_too = calls
+				summed.body = whole
+			},
+			null => {
+				let mut handed = EmitOut::empty()
+				handed.push(
+					f"{{ nikaia_std::rt::stack::raise(); {called}({names.join(", ")}) }}",
+				)
+				summed.body = handed
+			},
+		}
+		if calls {
+			let pad = "    ".repeat(depth)
+			let mut marks = if only_in_tests { f"{pad}#[cfg(test)]\n" } else { "" }
+			marks = f"{marks}{pad}#[cold]\n{pad}#[inline(never)]\n{pad}#[allow(non_snake_case)]\n"
+			if signed.len() > 7 {
+				marks = f"{marks}{pad}#[allow(clippy::too_many_arguments)]\n"
+			}
+			if again_too {
+				let head = emit_fn_signature("", "", f"{emitted}__again", declared, signed, ret)
+				summed.helper.push(
+					f"{marks}{pad}{head}{{ nikaia_std::rt::stack::raise(); {called}({names.join(", ")}) }}\n",
+				)
+			}
+			let head = emit_fn_signature("", "", f"{emitted}__calls", declared, signed, ret)
+			summed.helper.push(f"{marks}{pad}{head}")
+			let mut written = EmitTailLoop::nothing()
+			written.adds.calls = key.clone()
+			walk.tail = written
+			self.emit_function_body(
+				world,
+				walk,
+				summed.helper,
+				host,
+				body,
+				depth,
+				throws_,
+				true,
+				awaited,
+				key,
+				channel,
+				host.counts_steps(),
+				host.skip_free_at_exit(),
+			)
+			summed.helper.push("\n")
+		}
+		walk.tail = outer
+		walk.here_block = outer_here
+		return summed
+	}
+
+	/// The loop; `null` where a self call would stay in it.
+	fn emit_tail_adding[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		body: ref Block,
+		depth: i64,
+		throws_: bool,
+		awaited: ref Vec[winnow_grammar::Symbol],
+		key: String,
+		channel: String,
+		signed: ref Vec[String],
+		recv: i64,
+		names: ref Vec[String],
+		returned: String,
+		again: String,
+	) -> EmitOut? sync throws {
+		let found = self.facts.tail_adds.get(key) ?? return null
+		if walk.specialising != null
+			|| walk.value_copy != null
+			|| walk.instance
+			|| !walk.either_prelude.is_empty()
+			|| signed.is_empty() {
+			return null
+		}
+		let mut planned = EmitTailLoop::nothing()
+		planned.params = signed.clone()
+		planned.recv = recv
+		let mut proved = true
+		for add in found.adds {
+			if !self.emit_tail_fits(planned, add.call) {
+				return null
+			}
+			proved = proved
+				&& (add.site < 0 || (self.proven_arithmetic.contains_key(add.site) && !self
+						.tested_arithmetic
+						.contains_key(add.site)))
+		}
+		planned.changed.sort()
+		planned.open = true
+		planned.adds = EmitTailAdds {
+			on: true,
+			first: true,
+			adds: found.adds.clone(),
+			times: found.times,
+			returned: returned.clone(),
+			throws_: throws_,
+			again: if proved { "" } else { again.clone() },
+			taken: [],
+			broken: false,
+			ahead: found.ahead,
+			value: "",
+			calls: "",
+		}
+		let mut bodies: Vec[EmitOut] = []
+		let mut value = EmitOut::empty()
+		let plain = found.adds.iter().any(fn(add) { add.site < 0 })
+		for turn in (if found.ahead { 1 } else { 0 })..<2 {
+			planned.adds.first = turn == 0
+			walk.tail = planned.clone()
+			let mut inner = EmitOut::empty()
+			self.emit_function_body(
+				world,
+				walk,
+				inner,
+				host,
+				body,
+				depth + turn + (if turn == 1 && plain { 1 } else { 0 }),
+				throws_,
+				true,
+				awaited,
+				key,
+				channel,
+				host.counts_steps(),
+				host.skip_free_at_exit(),
+			)
+			let all = walk.tail.adds.taken.len() == found.adds.len()
+			let broken = walk.tail.adds.broken
+			value = EmitOut::empty()
+			value.push(walk.tail.adds.value.clone())
+			walk.tail = EmitTailLoop::nothing()
+			if broken || !all {
+				return null
+			}
+			bodies.push(inner)
+		}
+		let mut turn = bodies.pop() ?? return null
+		if recv == 1 && planned.changed.contains(0) {
+			emit_tail_renamed(turn)
+			emit_tail_renamed(value)
+		}
+		planned.adds.value = value.buf
+		return self.emit_tail_added_up(planned, bodies.pop(), turn, names, plain, depth)
+	}
+
+	/// The first call and the loop after it, or the loop alone (`first` is
+	/// `null`). `plain`: a path adds nothing.
+	fn emit_tail_added_up(
+		ref self,
+		planned: ref EmitTailLoop,
+		first: EmitOut?,
+		turn: EmitOut,
+		names: ref Vec[String],
+		plain: bool,
+		depth: i64,
+	) -> EmitOut sync {
+		let adds = planned.adds
+		let pad = "    ".repeat(depth + 1)
+		let mut types: Vec[String] = []
+		let mut lets = String()
+		let mut puts = String()
+		let mut inner_lets = String()
+		let mut inner_puts = String()
+		let used = match first {
+			whole => whole.buf.clone(),
+			null => turn.buf.clone(),
+		}
+		if adds.again != "" {
+			// A turn may bind a parameter's name again.
+			for place in 0..<names.len() {
+				lets.push_str(f"{pad}let __nikaia_from{place} = {names[place]};\n")
+			}
+		}
+		for place in 0..<names.len() {
+			// One only handed on as it is was used by the call.
+			if adds.again == ""
+				&& !planned.changed.contains(place)
+				&& emit_tail_words(used, names[place]).is_empty() {
+				lets.push_str(f"{pad}let _ = &{names[place]};\n")
+			}
+		}
+		for place in planned.changed {
+			let name = emit_tail_name(planned.params[place])
+			let part = if planned.changed.len() == 1 { "" } else { f".{types.len()}" }
+			types.push(emit_tail_type(planned.params[place]))
+			let begins = if adds.ahead { names[place].clone() } else { f"__nikaia_put{part}" }
+			lets.push_str(f"{pad}let mut {name} = {begins};\n")
+			puts.push_str(f"{pad}        {name} = __nikaia_next{part};\n")
+			if plain {
+				inner_lets.push_str(f"{pad}        let mut {name} = {name};\n")
+				inner_puts.push_str(f"{pad}                {name} = __nikaia_plain{part};\n")
+			}
+		}
+		let ty = if types.len() == 1 { types[0].clone() } else { f"({types.join(", ")})" }
+		let result = adds.returned
+		let mut out = EmitOut::empty()
+		let allowed = "#[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression, clippy::identity_op)]"
+		match first {
+			whole => {
+				out.push(f"{{\n{pad}{allowed}\n{pad}let (mut __nikaia_sum, __nikaia_put): ({result}, {ty}) = '__nikaia_first: {{ return ")
+				out.append(whole)
+				out.push(" };\n")
+			},
+			null => {
+				let none = if adds.times { "1" } else { "0" }
+				out.push(f"{{\n{pad}let mut __nikaia_sum: {result} = {none};\n")
+			},
+		}
+		out.push(f"{lets}{pad}loop {{\n")
+		if adds.ahead {
+			out.push(f"{pad}    let __nikaia_add: {result} = {adds.value};\n{pad}    {emit_tail_step(adds, "__nikaia_add")};\n")
+		}
+		out.push(f"{pad}    {allowed}\n{pad}    let __nikaia_next: {ty} = '__nikaia_again: {{\n")
+		if plain {
+			out.push(f"{inner_lets}{pad}        loop {{\n{pad}        let __nikaia_plain: {ty} = '__nikaia_plain: {{\n")
+		}
+		out.push(f"{pad}        let __nikaia_last")
+		let labelled = turn.buf.contains("break '__nikaia_ended")
+		let label = if labelled { "'__nikaia_ended: { " } else { "" }
+		let closing = if labelled { " }" } else { "" }
+		if adds.throws_ {
+			// Its failure is the function's, as the call's was.
+			out.push(f" = {label}")
+			out.append(turn)
+			out.push(f"{closing};\n{pad}        let __nikaia_last: {result} = match __nikaia_last {{ Ok(__nikaia_last) => __nikaia_last, Err(__nikaia_error) => return Err(__nikaia_error) }};\n")
+		} else {
+			out.push(f": {result} = {label}")
+			out.append(turn)
+			out.push(f"{closing};\n")
+		}
+		let ends = if adds.throws_ { "Ok(__nikaia_sum)" } else { "__nikaia_sum" }
+		if adds.ahead {
+			out.push(f"{pad}        let _ = __nikaia_last;\n{pad}        return {ends};\n")
+		} else {
+			out.push(f"{pad}        {emit_tail_step(adds, "__nikaia_last")};\n{pad}        return {ends};\n")
+		}
+		if plain {
+			out.push(f"{pad}        }};\n{pad}        #[allow(unused_assignments)]\n{pad}        {{\n{inner_puts}{pad}        }}\n{pad}        }}\n")
+		}
+		out.push(f"{pad}    }};\n{pad}    #[allow(unused_assignments)]\n{pad}    {{\n{puts}{pad}    }}\n{pad}}}\n{"    ".repeat(depth)}}}")
+		return out
+	}
+
+	/// **A sum with the self call in it**, where `node` is one: what is added
+	/// goes into the number the loop carries, and the next turn begins. False
+	/// for any other expression.
+	fn emit_tail_added[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		let at = node_key(node)
+		let mut found: TailAdd? = null
+		for add in walk.tail.adds.adds {
+			if add.node == at {
+				found = add.clone()
+			}
+		}
+		let add = found ?? return false
+		let mut added: Expr? = null
+		let mut call = node.clone()
+		if add.site >= 0 {
+			match node {
+				Expr::Binary { lhs, rhs, .. } => {
+					added = if add.before { lhs.clone() } else { rhs.clone() }
+					call = if add.before { rhs.clone() } else { lhs.clone() }
+				},
+				else => return false,
+			}
+		}
+		let planned = walk.tail.clone()
+		let adds = planned.adds.clone()
+		walk.tail.open = false
+		let mut value = EmitOut::empty()
+		match added {
+			one => {
+				let mut written = EmitOut::empty()
+				self.emit_expr(world, walk, written, host, one, depth, flow, scope)
+				let side = if add.before { "lhs" } else { "rhs" }
+				if self.facts.compared_numbers.contains((add.site, side)) {
+					value.push("nikaia_std::num::value(")
+					value.append(written)
+					value.push(")")
+				} else {
+					value.append(written)
+					match one {
+						// A name may be bound to a reference.
+						Expr::Variable(_, _) => value.push(f" + 0_{adds.returned}"),
+						else => {},
+					}
+				}
+			},
+			// Nothing is added.
+			null => value.push(if adds.times { "1" } else { "0" }),
+		}
+		let mut lets = EmitOut::empty()
+		let mut parts: Vec[EmitOut] = []
+		let known = self.emit_tail_parts(
+			world,
+			walk,
+			host,
+			call,
+			add.call,
+			planned,
+			lets,
+			parts,
+			depth,
+			flow,
+			scope,
+		)
+		walk.tail.open = true
+		if !known {
+			return false
+		}
+		if !walk.tail.adds.taken.contains(at) {
+			walk.tail.adds.taken.push(at)
+		}
+		let count = parts.len()
+		let mut put = EmitOut::empty()
+		put.push(if count == 1 { "" } else { "(" })
+		let mut n = 0
+		for part in parts {
+			if n > 0 {
+				put.push(", ")
+			}
+			put.append(part)
+			n += 1
+		}
+		put.push(if count == 1 { "" } else { ")" })
+		if adds.first {
+			out.push(f"{{ let __nikaia_add: {adds.returned} = ")
+			out.append(value)
+			out.push("; ")
+			out.append(lets)
+			out.push("break '__nikaia_first (__nikaia_add, ")
+			out.append(put)
+			out.push(") }")
+			return true
+		}
+		if add.site < 0 {
+			let block = lets.buf != ""
+			out.push(if block { "{ " } else { "" })
+			out.append(lets)
+			out.push("break '__nikaia_plain ")
+			out.append(put)
+			out.push(if block { " }" } else { "" })
+			return true
+		}
+		if adds.ahead {
+			walk.tail.adds.value = value.buf
+			let block = lets.buf != ""
+			out.push(if block { "{ " } else { "" })
+			out.append(lets)
+			out.push("break '__nikaia_again ")
+			out.append(put)
+			out.push(if block { " }" } else { "" })
+			return true
+		}
+		out.push(f"{{ let __nikaia_add: {adds.returned} = ")
+		out.append(value)
+		out.push("; ")
+		out.append(lets)
+		let mut types: Vec[String] = []
+		for place in planned.changed {
+			types.push(emit_tail_type(planned.params[place]))
+		}
+		let ty = if types.len() == 1 { types[0].clone() } else { f"({types.join(", ")})" }
+		out.push(f"let __nikaia_put: {ty} = ")
+		out.append(put)
+		out.push(f"; {emit_tail_step(adds, "__nikaia_add")}; break '__nikaia_again __nikaia_put }}")
+		return true
+	}
+
+	/// **A `return` in a turn**: its value goes to the end of the turn, where
+	/// it is added. False in the first call, where it is the function's.
+	fn emit_tail_summed_up[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		value: ref Expr,
+		at: i64,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		if flow.returns_out {
+			walk.tail.adds.broken = true
+			return false
+		}
+		if self.emit_tail_again(world, walk, out, host, value, depth, flow, scope) {
+			return true
+		}
+		let fails = walk.tail.adds.throws_
+		out.push(f"break '__nikaia_ended {if fails { "Ok(" } else { "" }}")
+		if at < 0 {
+			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+		} else {
+			self.emit_core_handed_back(world, walk, out, host, value, at, depth, flow, scope)
+		}
+		out.push(if fails { ")" } else { "" })
+		return true
+	}
+}

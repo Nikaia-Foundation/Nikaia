@@ -375,6 +375,10 @@ pub(crate) fn sv_encode_row(book: &mut SvBook, row: &SvRow, l: u32, s: i64, doma
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sv_encode_covers(ws: &[i64], rest: &[i64], at: i64, sum: i64, slack: i64, chosen: &mut Vec<i64>, out: &mut Vec<Vec<i64>>, cap: i64, nodes: &mut i64) -> bool {
+    let mut at = at;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: i64 = '__nikaia_again: { return {
     *nodes += 1;
     if *nodes > 100 * (cap + 1) { return false; }
     if sum > slack {
@@ -389,6 +393,12 @@ pub(crate) fn sv_encode_covers(ws: &[i64], rest: &[i64], at: i64, sum: i64, slac
     let ok = sv_encode_covers(ws, rest, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, taken, slack, chosen, out, cap, nodes);
     chosen.pop();
     if !ok { return false; }
-    sv_encode_covers(ws, rest, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, sum, slack, chosen, out, cap, nodes)
+    break '__nikaia_again unsafe { nikaia_std::proven::add::<i64>(at, 1) }
+} };
+        #[allow(unused_assignments)]
+        {
+            at = __nikaia_next;
+        }
+    }
 }
 

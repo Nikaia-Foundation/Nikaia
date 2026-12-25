@@ -201,6 +201,10 @@ pub(crate) fn grammar_packages_maybe_type(ty: &mut Option<Type>, words: &winnow_
 pub(crate) fn grammar_packages_patterns(parts: &mut Vec<Spanned<Pattern>>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { for part in parts.iter_mut() { grammar_packages_pattern(&mut (*part).node, words, &mut &mut *intern, walk); } }
 
 pub(crate) fn grammar_packages_pattern(pattern: &mut Pattern, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &mut Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Seq(parts) => { grammar_packages_patterns(&mut *parts, words, &mut &mut *intern, walk); },
         Pattern::Choice(parts) => { grammar_packages_patterns(&mut *parts, words, &mut &mut *intern, walk); },
@@ -214,8 +218,8 @@ pub(crate) fn grammar_packages_pattern(pattern: &mut Pattern, words: &winnow_gra
             grammar_packages_patterns(&mut *args, words, &mut &mut *intern, walk);
             grammar_packages_config(&mut *config, words, &mut &mut *intern, walk);
         },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_packages_pattern(&mut pat.node, words, &mut &mut *intern, walk); },
-        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); grammar_packages_pattern(&mut inner.node, words, &mut &mut *intern, walk); },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &mut pat.node; },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &mut inner.node; },
         Pattern::Fold(spec) => {
             grammar_packages_all(&mut spec.args, words, &mut &mut *intern, walk);
             grammar_packages_config(&mut spec.options, words, &mut &mut *intern, walk);
@@ -254,6 +258,12 @@ pub(crate) fn grammar_packages_pattern(pattern: &mut Pattern, words: &winnow_gra
             *pattern = Pattern::Members { ty, key: nikaia_std::block::Boxed::new(key), value, sep: nikaia_std::block::Boxed::new(sep), on_null, on_unknown, on_name: named, fields };
         },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
@@ -343,6 +353,10 @@ pub(crate) fn grammar_packages_config(config: &mut Vec<ConfigArg>, words: &winno
 pub(crate) fn grammar_packages_fields(fields: &mut Vec<FieldInit>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { for field in fields.iter_mut() { grammar_packages_maybe(&mut (*field).value, words, &mut &mut *intern, walk); } }
 
 pub(crate) fn grammar_packages_expr(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &mut Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, id) => {
             let id = *id; let name = *name;
@@ -397,24 +411,24 @@ pub(crate) fn grammar_packages_expr(expr: &mut Expr, words: &winnow_grammar::Int
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             grammar_packages_expr(&mut *lhs, words, &mut &mut *intern, walk);
-            grammar_packages_expr(&mut *rhs, words, &mut &mut *intern, walk);
+            break '__nikaia_again &mut *rhs;
         },
-        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); grammar_packages_expr(&mut *inner, words, &mut &mut *intern, walk); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); grammar_packages_expr(&mut *inner, words, &mut &mut *intern, walk); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); grammar_packages_expr(&mut *inner, words, &mut &mut *intern, walk); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); grammar_packages_expr(&mut *inner, words, &mut &mut *intern, walk); },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &mut *inner; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &mut *inner; },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &mut *inner; },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &mut *inner; },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); grammar_packages_maybe(&mut *value, words, &mut &mut *intern, walk); },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); grammar_packages_expr(&mut *base, words, &mut &mut *intern, walk); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); grammar_packages_expr(&mut *base, words, &mut &mut *intern, walk); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again &mut *base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again &mut *base; },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             grammar_packages_expr(&mut *base, words, &mut &mut *intern, walk);
-            grammar_packages_expr(&mut *index, words, &mut &mut *intern, walk);
+            break '__nikaia_again &mut *index;
         },
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             grammar_packages_expr(&mut *start, words, &mut &mut *intern, walk);
-            grammar_packages_expr(&mut *end, words, &mut &mut *intern, walk);
+            break '__nikaia_again &mut *end;
         },
         Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms.iter_mut() {
@@ -430,12 +444,12 @@ pub(crate) fn grammar_packages_expr(expr: &mut Expr, words: &winnow_grammar::Int
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             grammar_packages_expr(&mut *value, words, &mut &mut *intern, walk);
-            grammar_packages_expr(&mut *count, words, &mut &mut *intern, walk);
+            break '__nikaia_again &mut *count;
         },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             grammar_packages_expr(&mut *value, words, &mut &mut *intern, walk);
-            grammar_packages_expr(&mut *fallback, words, &mut &mut *intern, walk);
+            break '__nikaia_again &mut *fallback;
         },
         Expr::TryCatch { expr: inner, handler, .. } => {
             let inner = nikaia_std::boxed::open(inner);
@@ -478,8 +492,14 @@ pub(crate) fn grammar_packages_expr(expr: &mut Expr, words: &winnow_grammar::Int
             grammar_packages_block(&mut *body, words, &mut &mut *intern, walk);
             walk.bound.truncate(nikaia_std::count::of(depth));
         },
-        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); grammar_packages_expr(&mut *body, words, &mut &mut *intern, walk); },
+        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); break '__nikaia_again &mut *body; },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

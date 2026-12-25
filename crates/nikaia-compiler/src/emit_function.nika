@@ -234,7 +234,7 @@ impl EmitState {
 			}
 			walk.async_pausing = outer_pausing
 		} else if group == 0 {
-			self.emit_function_body(
+			self.emit_function_looped(
 				world,
 				walk,
 				out,
@@ -246,8 +246,6 @@ impl EmitState {
 				awaited,
 				key,
 				channel,
-				host.counts_steps(),
-				host.skip_free_at_exit(),
 			)
 			walk.async_pausing = outer_pausing
 		} else {
@@ -1974,21 +1972,21 @@ impl EmitState {
 						r => self.seeds.count(world.words, r) > 0,
 						null => false,
 					}
-					if ret_holds {
-						// What each callee takes into its result (#3783).
-						let mut flows: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
-						for e in visited_in_block(body) {
-							match e {
-								Expr::Call { func, .. } => {
-									let callee = emit_callee_text(world, func) ?? continue
-									let parts: Vec[String] = callee.split("::").collect()
-									let last = parts[parts.len() - 1].clone()
-									let shape = host.seeds_shape(last) ?? continue
-									flows.insert(last, shape.into_result.clone())
-								},
-								else => {},
-							}
+					// What each callee takes into its result (#3783).
+					let mut flows: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
+					for e in visited_in_block(body) {
+						match e {
+							Expr::Call { func, .. } => {
+								let callee = emit_callee_text(world, func) ?? continue
+								let parts: Vec[String] = callee.split("::").collect()
+								let last = parts[parts.len() - 1].clone()
+								let shape = host.seeds_shape(last) ?? continue
+								flows.insert(last, shape.into_result.clone())
+							},
+							else => {},
 						}
+					}
+					if ret_holds {
 						emit_seeds_returned_names(
 							self.seeds,
 							flows,
@@ -1997,14 +1995,25 @@ impl EmitState {
 							true,
 							walk.returned_names,
 						)
-						emit_seeds_flowing(
-							self.seeds,
-							flows,
-							world.words,
-							body,
-							walk.returned_names,
-						)
 					}
+					// What goes into a parameter's maps takes theirs (#4929).
+					let mut held: collections::BTreeSet[String] = collections::BTreeSet()
+					emit_seeds_held(
+						self.seeds,
+						world.words,
+						args,
+						begun.in_seeded_impl,
+						body,
+						held,
+					)
+					walk.returned_names.extend(held)
+					emit_seeds_flowing(
+						self.seeds,
+						flows,
+						world.words,
+						body,
+						walk.returned_names,
+					)
 					emit_seeds_pinned(world.words, body, walk.returned_names, walk.pinned_values)
 				}
 				let mut vis: String = ""
@@ -2267,7 +2276,114 @@ impl EmitState {
 						signed.push(each.clone())
 					}
 				}
-				if here_twin {
+				// **The parameters a call has to await** (ADR-277 D11): those
+				// whose type is code and does not say `sync`.
+				let mut awaited: Vec[winnow_grammar::Symbol] = []
+				for each in args {
+					match each.ty.code {
+						code => {
+							if !code.is_sync {
+								awaited.push(each.name)
+							}
+						},
+						null => {},
+					}
+				}
+				walk.tail = self.emit_tail_planned(walk, key, params, recv, returned)
+				let beside = if checks.is_empty()
+					&& value_lets == ""
+					&& harness == null
+					&& params.len() == args.len() + recv {
+					self.emit_tail_beside(
+						world,
+						walk,
+						host,
+						body,
+						depth,
+						throws_,
+						awaited,
+						key,
+						channel,
+						emitted,
+						declared,
+						signed,
+						ret,
+						returned,
+						pausing,
+						here_twin,
+						has_owner,
+						has_declared_by,
+						only_in_tests,
+					)
+				} else {
+					EmitTailBeside { helper: EmitOut::empty(), front: EmitOut::empty() }
+				}
+				let summed = if checks.is_empty() || !copy {
+					self.emit_tail_summed(
+						world,
+						walk,
+						host,
+						body,
+						depth,
+						throws_,
+						awaited,
+						key,
+						channel,
+						emitted,
+						declared,
+						signed,
+						ret,
+						returned,
+						here_twin,
+						has_owner,
+						only_in_tests,
+					)
+				} else {
+					EmitTailSummed { body: null, helper: EmitOut::empty() }
+				}
+				let fronted = beside.front.buf != ""
+				if fronted && hint == null {
+					out.push("#[inline]\n")
+					out.push(pad)
+				}
+				if fronted && !here_twin {
+					// **The test the body starts with, before it is entered**
+					// (ADR-tail-calls-v1 D2).
+					let mut forwarded: Vec[String] = []
+					let mut plain: Vec[String] = []
+					for each in signed {
+						let name = emit_tail_name(each)
+						forwarded.push(if name == "__nikaia_self" { "self" } else { name })
+						plain.push((each.strip_prefix("mut ") ?? each).clone())
+					}
+					out.push(emit_fn_signature(vis, pausing, emitted, declared, plain, ret))
+					out.push("{ ")
+					out.append(beside.front.clone())
+					out.push(f" {if has_owner { "Self::" } else { "" }}{emitted}__on({forwarded.join(", ")}) }}\n{pad}")
+					if only_in_tests {
+						out.push("#[cfg(test)]\n")
+						out.push(pad)
+					}
+					out.push("#[allow(non_snake_case)]\n")
+					out.push(pad)
+					if owned_version {
+						out.push("#[allow(unused_assignments, unused_mut, unused_variables)]\n")
+						out.push(pad)
+					}
+					if signed.len() > 7 {
+						out.push("#[allow(clippy::too_many_arguments)]\n")
+						out.push(pad)
+					}
+					out.push(emit_fn_signature(
+						"",
+						pausing,
+						f"{emitted}__on",
+						declared,
+						signed,
+						ret,
+					))
+					walk.here_block = false
+				} else if here_twin {
 					let mut forwarded: Vec[String] = []
 					for each in params {
 						forwarded.push((each.split(": ").next() ?? "").clone())
@@ -2276,8 +2392,13 @@ impl EmitState {
 					out.push("#[allow(dead_code)]\n")
 					out.push(pad)
 					out.push(emit_fn_signature(vis, pausing, emitted, declared, signed, ret))
+					out.push("{")
+					if fronted {
+						out.push(" ")
+						out.append(beside.front.clone())
+					}
 					out.push(
-						f"{{ nikaia_std::block::here(move |__here| {emitted}__here({forwarded.join(", ")})) }}\n{pad}",
+						f" nikaia_std::block::here(move |__here| {emitted}__here({forwarded.join(", ")})) }}\n{pad}",
 					)
 					let mut handed = signed
 					handed.push("__here: &nikaia_std::block::Block")
@@ -2308,19 +2429,6 @@ impl EmitState {
 					}
 					out.push(value_lets)
 					pending = "}"
-				}
-				// **The parameters a call has to await** (ADR-277 D11): those
-				// whose type is code and does not say `sync`.
-				let mut awaited: Vec[winnow_grammar::Symbol] = []
-				for each in args {
-					match each.ty.code {
-						code => {
-							if !code.is_sync {
-								awaited.push(each.name)
-							}
-						},
-						null => {},
-					}
 				}
 				let returns_value = ret_type != null
 				let settle = self.facts.settle_fns.get(key)
@@ -2376,23 +2484,30 @@ impl EmitState {
 							out.push(f"){awaits} }}")
 						}
 					},
-					null => {
-						self.emit_function_grouped(
-							world,
-							walk,
-							out,
-							host,
-							body,
-							depth,
-							throws_,
-							returns_value,
-							awaited,
-							key,
-							channel,
-							ret,
-							returned,
-							pausing,
-						)
+					null => match summed.body {
+						// The loop of a sum (ADR-tail-calls-v1 D5).
+						whole => {
+							out.append(whole)
+							walk.tail = EmitTailLoop::nothing()
+						},
+						null => {
+							self.emit_function_grouped(
+								world,
+								walk,
+								out,
+								host,
+								body,
+								depth,
+								throws_,
+								returns_value,
+								awaited,
+								key,
+								channel,
+								ret,
+								returned,
+								pausing,
+							)
+						},
 					},
 				}
 				walk.unpinned = outer_unpinned
@@ -2410,6 +2525,8 @@ impl EmitState {
 						out.push("\n")
 					},
 				}
+				out.append(beside.helper)
+				out.append(summed.helper)
 				let mut unwound: Vec[String] = []
 				for at in kani_before..<walk.kani_unwound.len() {
 					unwound.push(walk.kani_unwound[at].clone())

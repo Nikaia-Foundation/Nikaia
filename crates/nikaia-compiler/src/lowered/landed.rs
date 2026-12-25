@@ -67,6 +67,11 @@ pub(crate) fn lands_element(signature: &Signature, name: &str) -> Option<Ty> {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn lands_as(value: &Ty, element: &Ty) -> bool {
+    let mut value = value;
+    let mut element = element;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Ty, &Ty) = '__nikaia_again: { return {
     match value {
         Ty::OpenInteger => match element {
             Ty::Named { name, args, view } => { let view = *view; !view && args.is_empty() && an_integer_name(name) },
@@ -81,10 +86,17 @@ pub(crate) fn lands_as(value: &Ty, element: &Ty) -> bool {
             _ => false,
         },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match element {
-            Ty::Nullable(wanted) => { let wanted = nikaia_std::boxed::open(wanted); lands_as(inner, wanted) },
+            Ty::Nullable(wanted) => { let wanted = nikaia_std::boxed::open(wanted); break '__nikaia_again (inner, wanted) },
             _ => false,
         } },
         _ => value == element,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next.0;
+            element = __nikaia_next.1;
+        }
     }
 }
 

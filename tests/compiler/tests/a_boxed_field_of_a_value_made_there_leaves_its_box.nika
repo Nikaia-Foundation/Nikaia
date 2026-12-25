@@ -1,0 +1,56 @@
+// ADR-327 D16: a boxed field handed over from a value nobody else has, a call's
+// or the one a `??` takes out of its option, leaves its box as a name's field
+// does. `rest = (rest ?? break).next` was a move out of the box (`NK1343`).
+use std::collections
+
+struct Cell {
+	value: i64,
+	next: Cell?,
+}
+
+fn made(levels: i64) -> Cell {
+	let mut top = Cell { value: 1, next: null }
+	for k in 2..levels {
+		top = Cell { value: k, next: top }
+	}
+	return top
+}
+
+fn perhaps(levels: i64) -> Cell? {
+	return if levels == 0 { null } else { made(levels) }
+}
+
+fn below(levels: i64) -> Cell? {
+	return made(levels).next
+}
+
+fn below_one(levels: i64) -> Cell? {
+	let cell = perhaps(levels)
+	return (cell ?? return null).next
+}
+
+fn count(first: Cell) -> i64 {
+	let mut rest: Cell? = first
+	let mut n = 0
+	while rest != null {
+		rest = (rest ?? break).next
+		n += 1
+	}
+	return n
+}
+
+fn main() throws {
+	println(count(made(4)))
+	let mut rest: Cell? = made(3)
+	rest = made(6).next
+	println(rest?.value ?? 0)
+	let held = [below(5), below_one(3), below_one(0), (perhaps(9) ?? return).next]
+	for cell in held {
+		println(cell?.value ?? 0)
+	}
+	let mut maps: collections::BTreeMap[String, Cell] = collections::BTreeMap()
+	maps.insert("x", made(2))
+	let kept = maps.get("x") ?? return
+	println((kept.next ?? return).value)
+	println((maps.get("x") ?? return).next?.value ?? 0)
+}

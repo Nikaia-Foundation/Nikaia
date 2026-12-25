@@ -8,6 +8,111 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1822] — 2026-12-25
+
+**A walk over what a package returns has a known depth, calls keep a list's length bound, and lambdas and views kept under a name build**
+- A height reaches through lists and over a package's border: what `json::parse` returns has a known depth, so a recursion over it needs no overflow check on its depth. (#4793)
+- A bounds site is asked once, and the lowering reads that answer. (#4044)
+- A name a nested `for` head takes out of a lent element is lent; rustc no longer refuses it (NK1343).
+- `let one = all[i]` over a struct of numbers may be put into a `Vec[ref One]`; the name is the view the place gives, not a copy that dies first. A `with` on a view of a copying struct copies it. (#5120)
+- A lambda bound by `let` may be handed to a method, to a parameter whose code may fail, to one written with a type parameter, and may itself take code; rustc no longer refuses it (NK1343). A name bound again in between is not mistaken for it. (#5119)
+- `t with { c: C { .. } }`, where `c: C?` is held in a box because the type is recursive, is built as the literal builds it; rustc no longer refuses it (NK1343). (#5120)
+- A lambda bound by `let` and handed to a `fn(ref ..)` parameter, or kept in a field, is written with the types of the `fn` type it is handed to, its views, tuples and lists among them; rustc no longer refuses it (NK1343). (#5119)
+- Values that disproved one guess about a loop now rule out the next guesses they disprove, so checking bounds in a large package asks about a fifth fewer questions; what is proved does not change. (#4929)
+- A function that made a struct holding maps and pushed it into a list of a parameter ended in an internal compiler error (NK1343); the new struct now takes the parameter's hashers. (#4929)
+- `out.push(all[i])` on a `Vec[ref Part]` ended in an internal compiler error (NK1343); the element is now lent, as a field is. (#5120)
+- A `pub` function that pushed or inserted such a struct into a list of its parameter ended in an internal compiler error (NK1343); it now builds. (#4929)
+- After `let q = skip(data, pos)`, where the compiler finds the result within `data.len()`, it forgot that a length is at most 2^60 for the whole function, so sums like `q + 4` or `n + i` kept their overflow check and the callee lost the lower bounds its callers prove. It now keeps that bound; a name that may stand for a list of elements that take no space still gets none. (#4974)
+- An operation left open is asked once more with the 48 nearest facts, as an index already was, so `at_column += 1` beside `at_column = 1` needs no overflow check. (#4881)
+- `NK1207` said an index, a division or an overflow fails every time it is reached, also where the callee may return or throw before it, as past `find(xs, 3) ?? return 0`. Such a check no longer refuses the call; data from outside is still asked (`NK1302`). (#4876)
+- Faster build of a package with many functions that keep views: the index of methods the tether analysis reads is built once, not per function (-0.15 % instructions on a cold check of `packages/parser-generator`).
+
+## [0.0.1821] — 2026-12-25
+
+**The bounds prover collects what a mutation may reach once per question**
+- `nikaia check` and `nikaia build` prove indexes with less work: the prover walked the following statements again for each path it asked about, and now collects their calls and closures once (-3.6 % instructions on a cold check of `packages/parser-generator`). What is proved is unchanged.
+
+## [0.0.1820] — 2026-12-25
+
+**A struct or a variant built from a lent struct's text is a view of it, a list's or a map's read kept as a `T?` is copied out or refused by name, and helpers inlined at opt-level 0 (#3771, #3772, #3773, #3774, #3776, #3784, #3785, #3786, #4563, #4564, #4586)**
+- Faster `??` at opt-level 0: `index::or` and its `Or` impls are inlined matches (-10 instructions a read, -31 for a view). (#3771)
+- Faster number reads out of a view at opt-level 0: `num::value` is inlined (-10 instructions a read). (#3772)
+- Faster text-keyed map lookups at opt-level 0: a text key is read through an inlined trait, not std's `AsRef` calls (-4 instructions for a `&String` key, -3 for a `&str`, -5 to -10 for a mixed text). (#3773)
+- An empty list made with `Vec()`, or held by a `Shared`, `SharedMut` or `Locked`, whose element type nothing says, and a map without types that nothing writes into inside one of these or a tuple, are refused with NK1153 instead of an internal compiler error. (#3774)
+- A map or a set keyed by `Bytes` is looked up with a text's `.bytes` (`m[s.bytes]`, `m.contains_key(s.bytes)`), and a `Vec[Bytes]` searched for them; both were an internal compiler error (NK1343). (#3776)
+- A variant or a struct built from a lent struct's text and handed back is a view of that text, also through a `let` or as the arm of an `if` or a `match`, where the program was refused with NK2105; `let kind = m[k]` over a map of numbers, then `kind ?? continue`, compiles. (#3784)
+- A test pins that a named variant's field built from a parameter is a view of it. (#3785)
+- A struct or a variant built in the lambda of `map`, `filter_map` or `for_each` over a lent list's `iter()` holds a view of the element, as the `for` form does, where the program was refused with NK1106 or NK2106. (#3786)
+- A list's `first()` or `last()` kept as a `T?` of its own is copied out where `T` copies and refused with NK1102 naming the `?.clone()` to write otherwise, as its `get` is, and over a `Vec[T?]` both are one `T?`. (#4563)
+- Fixed: a method of the compiler package called from `crates/nikaia` lends its parameter as the compiler lowered it. (#4564)
+- A map's or a list's read kept as a `T?` of its own in a field, in a `with`, or behind `?? null` or `??` with another `T?` is copied out or refused with NK1102 likewise, instead of an internal compiler error (NK1343). (#4586)
+- Fixed: NK1308 is no longer drawn for a list of checked program arguments that is bound to another name or extended by another such list (ADR-raw-sinks-1 D18).
+
+## [0.0.1819] — 2026-12-25
+
+**The solver builds a congruence of two reads only where it splits on it**
+- **The prover answers faster on programs that read many elements of one list.** Every pair of reads of a list used to give a disjunction of three cases, built before the search began. The search now keeps the pairs and builds one only where it splits on it. The proofs and the certificates stay the same.
+
+## [0.0.1818] — 2026-12-25
+
+**A lambda typed by its use or by its parameters can be called wherever it pauses or fails, a handed-back element or thrown struct that is still a view is refused, and a `wait_until` beside the writer is no race (#2659, #2665, #2670, #3677, #3702, #3723, #3724, #3740, #3742, #3745, #3761, #3762, #3767)**
+- A struct thrown as an error owns its text: storing a view of a borrowed value in one is refused with a `.clone()` help (NK1106, NK2106) instead of an internal compiler error, and its constructor's `String` parameters are kept (#2659).
+- A lambda handed for code whose result is `T?` wraps its plain last value and each plain `return v` in `Some`, as under a `let`'s type (#2665).
+- A kept function type whose parameter is code taking text (`fn(fn(String) -> i64) -> i64`) builds instead of failing in rustc with a shadowed lifetime (#2670).
+- A `wait_until` beside the task that writes its lock is no race and draws no NK2104; a plain `get` beside that writer still does (ADR-281 D39, #3677).
+- NK2720 on a task that sends on the channel it waits on no longer suggests `try_send`; it names a local frontier or a collector task holding the only sender (ADR-wait-order-v1 D5, #3702).
+- A generic struct with a type parameter that no field uses compiles (#3723).
+- An element of a list that is not lent, handed back by value where the result is no view, is NK1131 with a `.clone()` help (`T: Clone` for a type parameter) instead of an internal compiler error (#3724).
+- A raw pointer's read as the value of an `unsafe` block draws no warning; a test holds it (#3740).
+- An option element of a lent list bound by a `let` and handed back is refused with NK1104 instead of an internal compiler error, and the copy offered on an option is `?.clone()` (#3742).
+- An uncaught `io::read_line(within:)` passes `task::TimedOut` on: the throws, sync and panics walks resolve a `within:` call to its ledger entry as the checker does (ADR-external-waits-v1 D4, #3745).
+- A lambda typed only by its written parameter types whose body fails can be called instead of stopping at NK1343 (#3761).
+- A lambda bound by an untyped `let` and typed by a use that may pause is awaited where it is called by name, instead of stopping at NK1343 (#3762).
+- A fixed array of copied elements handed back whole is a value of its own, not a view of the caller's array (ADR-152 D2, #3767).
+
+## [0.0.1817] — 2026-12-25
+
+**A field or a variant declared twice is refused, a kept lambda parameter is checked, and the prover follows a value out of an optional (#2428, #2605, #2606, #3341, #3443, #3446, #3485, #3520, #3523, #3598, #3612, #3626, #3629, #3643)**
+- A `struct` that declares a field twice and an `enum` that declares a variant twice are refused by the checker (#3341).
+- A function type's parameter says `keep`, and a lambda that keeps a lent code parameter is refused (ADR-views-v5 D2, #2428).
+- A lambda written `fn(mut b)` handed to a `fn(Box)` is refused with NK1102, as the reverse is (#3523).
+- A view of a walk held in a list, by `first()`, `get(0)`, `last()` or `iter()`, is not used up by reading it; what would use it up is NK2702 (#2605).
+- `par_iter()` walks with different lambdas can stand in one list, one `if` or one `match` (#2606).
+- An owned `String?` a call hands back is kept where the returned value views it (#3598).
+- An instant minus an instant is a `Duration` (#3643).
+- The prover keeps the facts of a value taken out of an optional (#3446), a parameter shifted right by a literal gets a derived `0 <= x` (#3626), and NK1302 is not drawn for an outside index that is proved (#3629).
+- A method that is one expression is read as that expression by the prover, its fields included (ADR-prover-method-facts-v1).
+- NK1308 follows outside data into `process::run` through a list that a private function fills (#3612).
+- A `@stream` grammar over an `io::Stream` that uses `here` or `span(p)` reads bytes and no longer checks each one as UTF-8 (#3485).
+- A task's start no longer reads `/proc` each time for the descriptor count (#3520).
+- `packages/logic`: a large termination query no longer gives up with an overflow after its first stages (#3443).
+
+## [0.0.1816] — 2026-12-25
+
+**A found rule holds on every way out of a body, and over a list assigned as a whole (#4802)**
+- **A found rule is asked for where a failure nobody catches leaves the body** (ADR-369 D4, amended). Between `self.start.push(v)` and `self.size.push(n)` a call that throws left the method with lists of two lengths, and the prover still took the rule `self.size.len() == self.start.len()` as kept: the check of `size[k]` was left out and the program read past the list. The rule is now asked for there as at a `throw`.
+- **A found rule over a list's elements survives a list assigned as a whole.** (#4802)
+- **The height of a value reaches through lists, maps, options and types that hold each other.** (Part of #4793)
+- **A `??` fallback that holds a `continue`, `break` or `return` on the way to its value compiles.** It was written as a closure, which rustc refuses, and showed as an internal compiler error.
+- **The bounds prover looks up where a rule's places are by the fields of the type.** What is proved does not
+  change; checking the compiler's own package for unproved places took 249 s instead of 419 s.
+
+## [0.0.1815] — 2026-12-25
+
+**A `ParseError` answers what was expected, a span ends where its last part matched, and the solver's proofs are checked from outside (#4785, #4783, #4896, #4032, #4470, #4487, #4633, #4993, #4560, #4764, #4453, #4920)**
+- A changing method called through `?.` (`v?.push(x)`) changes the value in place, also over several hops and behind an index; the receiver needs `mut` as with `.`, and a view made through `?.` that is still used refuses the change with NK2305 (#4764).
+- `packages/logic`: the solver checks its proof log while the search runs, so its memory stays small; `keep=0` keeps the whole log (#4453).
+- A `ParseError` answers where the parse stopped (`offset()`), what was expected (`expected()`, `also()`), what stood there (`found()`) and why a `fail` ended it (`reason()`); a guard's text is what was expected, not the reason (#4785, #4896).
+- A `catch` arm that names one of several errors reaches that error's own fields and methods (Part of #4785).
+- A `span(..)`, `text(..)` or `bytes(..)` in a grammar ends where its last part that matched something ended: whitespace skipped before an absent last part is no longer in it (Part of #4781).
+- In a grammar, a labelled `span(..)` that ends in `fail("…")` no longer stops with NK1343, whether or not it binds names (#4032).
+- `Pair(value, 1)`, the constructor of a generic struct, has its arguments' types, an `entry rule` without a type can be called as a statement, and a `match` whose arms each hand over the same name is no longer refused with NK2105 (#4032).
+- The compiler's grammar written in Nikaia refuses with the same words and finds the same comments as the Rust one (#4783).
+- A choice or a sum of a literal and made text is lent from the kept text (Part of #4993).
+- `packages/logic`: the SAT search shrinks a learned clause per decision level (#4487), eliminates variables and works on its clauses between searches (Part of #4435), and `scripts/solver.nika judge` has its answers checked by drat-trim and VeriPB (#4993).
+- `nikaia test` in a package lowers the packages under it without their `test` blocks, so their committed ledgers and locks stay as they are (#4920).
+- A `std` or tools file with tests, and the proofs of a package's ledger, are worked out once instead of twice; what is printed does not change (Part of #727).
+
 ## [0.0.1814] — 2026-12-25
 
 **The official package gzip, and five compiler fixes met on the way to it (#4749)**

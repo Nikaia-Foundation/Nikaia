@@ -617,29 +617,39 @@ pub(crate) fn grammar_types_wanted(def: &GrammarDef) -> bool {
 }
 
 pub(crate) fn grammar_types_has_members(pattern: &Spanned<Pattern>) -> bool {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Spanned<Pattern> = '__nikaia_again: { return {
     match &pattern.node {
         Pattern::Members { .. } => { return true; },
         Pattern::Seq(parts) => { for part in parts.iter() { if grammar_types_has_members(part) { return true; } } },
         Pattern::Choice(parts) => { for part in parts.iter() { if grammar_types_has_members(part) { return true; } } },
         Pattern::Bind { pat, .. } => {
             let pat = nikaia_std::boxed::open(pat);
-            return grammar_types_has_members(pat);
+            return break '__nikaia_again pat;
         },
         Pattern::Repeat { pat, .. } => {
             let pat = nikaia_std::boxed::open(pat);
-            return grammar_types_has_members(pat);
+            return break '__nikaia_again pat;
         },
         Pattern::Group(inner) => {
             let inner = nikaia_std::boxed::open(inner);
-            return grammar_types_has_members(inner);
+            return break '__nikaia_again inner;
         },
         Pattern::Counted { pat, .. } => {
             let pat = nikaia_std::boxed::open(pat);
-            return grammar_types_has_members(pat);
+            return break '__nikaia_again pat;
         },
         _ => { },
     }
     false
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn grammar_types_called(words: &winnow_grammar::InternerContext, rule: &str, types: &[Type]) -> String {
@@ -751,13 +761,17 @@ pub(crate) fn grammar_types_reached(rules: &[GrammarRule], seeds: Vec<String>, w
 }
 
 pub(crate) fn grammar_types_calls_in(pattern: &Pattern, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Seq(parts) => { for part in parts.iter() { grammar_types_calls_in(&part.node, words, out); } },
         Pattern::Choice(parts) => { for part in parts.iter() { grammar_types_calls_in(&part.node, words, out); } },
-        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_types_calls_in(&pat.node, words, out); },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_types_calls_in(&pat.node, words, out); },
-        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); grammar_types_calls_in(&inner.node, words, out); },
-        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_types_calls_in(&pat.node, words, out); },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &inner.node; },
+        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
         Pattern::Ref { name, args, .. } => {
             let name = *name;
             out.insert(format!("{}", words.resolve(name)));
@@ -782,9 +796,15 @@ pub(crate) fn grammar_types_calls_in(pattern: &Pattern, words: &winnow_grammar::
             }
             for field in fields.iter() { out.insert(format!("{}", words.resolve(field.value))); }
             grammar_types_calls_in(&key.node, words, out);
-            grammar_types_calls_in(&sep.node, words, out);
+            break '__nikaia_again &sep.node;
         },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 

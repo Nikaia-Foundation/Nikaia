@@ -189,8 +189,13 @@ pub(crate) fn room_loop_source(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn room_length_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, upto: i64, expr: &Expr) -> Option<String> {
+    let mut upto = upto;
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (i64, &Expr) = '__nikaia_again: { return {
     match expr {
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return room_length_of(world, block, upto, expr); },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return break '__nikaia_again (upto, expr); },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if !args.is_empty() || world.words.resolve(method) != "len" { return None; }
@@ -199,16 +204,28 @@ pub(crate) fn room_length_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
         Expr::Variable(..) => {
             let bound_at = room_let_at(world, block, upto, &room_named(world, expr));
             if bound_at < 0 { return None; }
-            return room_length_of(world, block, bound_at, match stmt_value(&(&block.stmts[nikaia_std::index::at(bound_at)]).node) { Some(__nikaia_value) => __nikaia_value, None => return None });
+            return break '__nikaia_again (bound_at, match stmt_value(&(&block.stmts[nikaia_std::index::at(bound_at)]).node) { Some(__nikaia_value) => __nikaia_value, None => return None });
         },
         _ => { },
     }
     None
+} };
+        #[allow(unused_assignments)]
+        {
+            upto = __nikaia_next.0;
+            expr = __nikaia_next.1;
+        }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn room_view_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, upto: i64, expr: &Expr) -> Option<String> {
+    let mut upto = upto;
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (i64, &Expr) = '__nikaia_again: { return {
     match expr {
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
@@ -221,11 +238,18 @@ pub(crate) fn room_view_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_
         Expr::Variable(..) => {
             let bound_at = room_let_at(world, block, upto, &room_named(world, expr));
             if bound_at < 0 { return None; }
-            return room_view_of(world, block, bound_at, match stmt_value(&(&block.stmts[nikaia_std::index::at(bound_at)]).node) { Some(__nikaia_value) => __nikaia_value, None => return None });
+            return break '__nikaia_again (bound_at, match stmt_value(&(&block.stmts[nikaia_std::index::at(bound_at)]).node) { Some(__nikaia_value) => __nikaia_value, None => return None });
         },
         _ => { },
     }
     None
+} };
+        #[allow(unused_assignments)]
+        {
+            upto = __nikaia_next.0;
+            expr = __nikaia_next.1;
+        }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -305,9 +329,13 @@ pub(crate) fn room_pushes_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn room_part_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, upto: i64, expr: &Expr, source: &RoomSource) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(..) => { return source.item != "" && room_named(world, expr) == source.item; },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return room_part_of(world, block, upto, inner, source); },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner; },
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); return room_rooted(world, block, upto, base, source); },
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -323,6 +351,12 @@ pub(crate) fn room_part_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_
         _ => { },
     }
     false
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

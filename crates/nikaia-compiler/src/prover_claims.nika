@@ -32,6 +32,10 @@ pub struct UnwrittenCheck {
 	/// division, or the call that carried it here - where a `pub` function
 	/// that leaves it open is refused (ADR-prover-refusals-v1 D11).
 	pub site: Span,
+	/// **Whether the body may have left before it** (#4876), with nothing in
+	/// the goal saying so: the state that breaks it may never reach it, so a
+	/// call is refused for it only with data from outside.
+	pub left: bool,
 }
 
 /// **A raw sink a parameter reaches** (ADR-raw-sinks-1 D2, #2354): in the
@@ -118,6 +122,14 @@ pub struct OutsideIndex {
 	/// function: the bounds walk may prove what the prover leaves open (an
 	/// `i64`'s by ranges, ADR-prover-refusals-v1 D3). -1 for an index or a call.
 	pub site: i64,
+	/// **The node of the list an index reads, where the index stands in
+	/// this function** (#3629): the bounds walk may prove by ranges an index
+	/// the prover cannot state or leaves open (ADR-prover-refusals-v1 D3,
+	/// D7). -1 for an operation or a call.
+	pub base: i64,
+	/// Whether the bounds walk proved it where the prover did not
+	/// (`check_walked_outside_ranges`).
+	pub by_ranges: bool,
 }
 
 /// One claim of a precondition (ADR-269 D15).

@@ -1,0 +1,35 @@
+// `return (if … { 2 } else { 1 }) * f(x)`: at the start of a statement an `if`,
+// a `match` or a block is a statement to Rust, so without its parentheses the
+// line did not compile (`NK1343`).
+fn twice(n: i64) -> i64 {
+	return n * 2
+}
+
+fn chosen(n: i64) -> i64 {
+	return (if n % 5 == 0 { 2 } else { 1 }) * twice(n) + 1
+}
+
+fn matched(n: i64) -> bool {
+	return (match n {
+		0 => 7,
+		else => n,
+	}) > twice(n)
+}
+
+fn block(n: i64) -> i64 {
+	return ({
+		let m = n + 1
+		m
+	}) - twice(n)
+}
+
+fn cast(n: i64) -> f64 {
+	return (if n > 3 { n } else { 3 }) as f64
+}
+
+fn main() throws {
+	println(f"{chosen(5)} {chosen(4)}")
+	println(f"{matched(0)} {matched(3)}")
+	println(block(4))
+	println(f"{cast(2)} {cast(9)}")
+}

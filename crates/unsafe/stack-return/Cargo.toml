@@ -1,0 +1,17 @@
+[package]
+name = "stack-return"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+description = "Gives the memory below the calling thread's current frame back to the system, where its stack was once deep."
+publish = false
+
+[target.'cfg(all(target_os = "linux", target_pointer_width = "64"))'.dependencies]
+libc = "0.2"
+
+[workspace]
+
+[[test]]
+name = "first_thread"
+harness = false

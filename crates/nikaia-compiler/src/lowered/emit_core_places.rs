@@ -25,6 +25,8 @@ pub(crate) fn emit_place_an_index(node: &Expr) -> bool { matches!(node, Expr::In
 
 pub(crate) fn emit_place_a_safe_call(node: &Expr) -> bool { matches!(node, Expr::SafeMethod { .. }) }
 
+pub(crate) fn emit_place_a_safe_field(node: &Expr) -> bool { matches!(node, Expr::SafeField { .. }) }
+
 pub(crate) fn emit_place_already_lent(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, node: &Expr) -> bool {
     match node {
         Expr::MethodCall { receiver, method, .. } => {
@@ -141,7 +143,7 @@ impl EmitState {
     pub(crate) fn emit_core_safe_method<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let flattens = self.facts.flattened_reaches.contains(&node_key(receiver));
         let mut lent: &'static str = "";
-        if self.facts.lent_reaches.contains(&node_key(receiver)) && !emit_place_already_lent(world, receiver) { lent = ".as_ref()"; }
+        if self.facts.lent_reaches.contains(&node_key(receiver)) && !emit_place_already_lent(world, receiver) { lent = ".as_ref()"; } else if self.facts.changed_reaches.contains(&node_key(receiver)) && !emit_place_a_safe_field(receiver) { lent = ".as_mut()"; }
         out.push("match ");
         let name = nikaia_std::block::Text::from(nikaia_std::index::or(walk.held.get(&node_key(receiver)), || "").to_string());
         let mut_lend: Option<String> = match self.facts.mut_reaches.get(&node_key(receiver)) {
@@ -151,7 +153,10 @@ impl EmitState {
         if walk.held.contains_key(&node_key(receiver)) { out.push(&name); } else if mut_lend.is_some() && !self.a_list_read(receiver) { self.emit_place_mut_entry(world, walk, out, host, receiver, nikaia_std::index::or(mut_lend.as_deref(), || ""), depth, flow, scope)?; } else if lent == "" && emit_place_an_index(receiver) {
             if self.a_list_read(receiver) { out.push("&"); }
             self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)?;
-        } else if lent == "" && emit_place_a_safe_call(receiver) { self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)?; } else { self.emit_core_postfix_base(world, walk, out, host, receiver, depth, flow, scope)?; }
+        } else if lent == "" && emit_place_a_safe_call(receiver) { self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)?; } else {
+            let inside = if self.facts.changed_elements.contains(&node_key(receiver)) { flow.place() } else { flow };
+            self.emit_core_postfix_base(world, walk, out, host, receiver, depth, inside, scope)?;
+        }
         out.push(lent);
         let inner = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
         let outer = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
@@ -410,6 +415,17 @@ impl EmitState {
         let flattens = self.facts.flattened_reaches.contains(&node_key(base));
         let mut how: &'static str = "map";
         if flattens { how = "and_then"; }
+        if self.facts.changed_reaches.contains(&node_key(node)) {
+            let mut hop = format!("__nikaia_it.{}", field);
+            if self.facts.boxed_reads.contains(&node_key(node)) { hop = format!("(*__nikaia_it.{})", field); }
+            if flattens { hop = format!("{}.as_mut()", hop); } else { hop = format!("&mut {}", hop); }
+            let mut held = ".as_mut()";
+            if emit_place_a_safe_field(base) { held = ""; }
+            let inside = if self.facts.changed_elements.contains(&node_key(node)) { flow.place() } else { flow };
+            self.emit_core_postfix_base(world, walk, out, host, base, depth, inside, scope)?;
+            out.push(&format!("{}.{}(|__nikaia_it| {})", held, how, hop));
+            return Ok(());
+        }
         let copies = self.facts.copied_reaches.contains(&node_key(base));
         let viewed = self.facts.viewed_reaches.contains_key(&node_key(base));
         let mut lent: &'static str = "";
@@ -623,12 +639,13 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    #[inline(never)]
     pub(crate) fn emit_core_struct_lit<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, name: winnow_grammar::Symbol, fields: &[FieldInit], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let owner = unaliased_in(world.aliases, &emit_text(world, name));
         let cleaned = self.cleaned_types.contains(nikaia_std::index::as_text(&owner));
         if cleaned { out.push(&format!("{}::new(", emit_cleaned(host.overlaps_user_code()))); }
         out.push(&format!("{} {{ ", owner));
-        let boxed_built: &'static str = if self.facts.placed_in_turn.contains(&node_key(node)) { "turned" } else if self.facts.placed_in_block.contains(&node_key(node)) { "placed" } else { "new" };
+        let boxed_built: String = if self.facts.placed_in_turn.contains(&node_key(node)) { String::from("turned") } else if self.facts.placed_in_block.contains(&node_key(node)) { String::from("placed") } else { String::from("new") };
         let mut i = 0;
         let trusting = walk.trusting;
         for field in fields.iter() {
@@ -642,6 +659,11 @@ impl EmitState {
             let (around_before, around_after) = self.emit_place_around(node, &plain)?;
             let kept = emit_place_kept_box(&self.facts.boxes_kept, (field.value).as_ref());
             let boxed = self.is_boxed_field(&owner, &plain) && !kept;
+            if self.emit_tail_is_hole(&walk, (field.value).as_ref()) {
+                out.push(": ");
+                self.emit_tail_hole(walk, out, boxed, &boxed_built);
+                continue;
+            }
             let mut before = nikaia_std::block::Text::from(around_before.to_string());
             let mut after = nikaia_std::block::Text::from(around_after.to_string());
             if boxed && walk.here_block && boxed_built != "new" {
@@ -712,6 +734,11 @@ impl EmitState {
             after_one = true;
             out.push(&self.emit_place_field_default(&owner, &field, &default, &ty));
         }
+        for hidden in self.phantom_inits(&owner) {
+            if after_one { out.push(", "); }
+            after_one = true;
+            out.push(&hidden);
+        }
         out.push(" }");
         if cleaned { out.push(")"); }
         Ok(())
@@ -725,6 +752,7 @@ impl EmitState {
         let owner = unaliased_in(world.aliases, name);
         let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for (field, default, ty) in self.field_defaults(world, &owner) { parts.push_in(self.emit_place_field_default(&owner, &field, &default, &ty), nikaia_std::block::place::Block); }
+        parts.extend_in(self.phantom_inits(&owner), nikaia_std::block::place::Block);
         format!("{} {{ {} }}", owner, nikaia_std::block::Text::from(parts.join(", ")))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -735,7 +763,7 @@ impl EmitState {
         if known.is_none() { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The type of this `with` is unknown. This is a compiler bug: the check should have reported it first."), at: Some(at as i64) }, &"emit_core_with")); }
         let owner = nikaia_std::block::Text::from(nikaia_std::index::or(known, || "").to_string());
         let a_name = matches!(base, Expr::Variable(_, _));
-        let whole = a_name && emit_core_with_names_every_field(world, &owner, fields.len() as i64);
+        let whole = a_name && emit_core_with_names_every_field(world, &owner, fields.len() as i64) && self.phantom_inits(&owner).is_empty();
         if whole {
             out.push("{ let _ = ");
             self.emit_expr(world, walk, out, host, base, depth, flow, scope)?;
@@ -745,17 +773,12 @@ impl EmitState {
         for field in fields.iter() {
             let written = escaped_name(&emit_text(world, field.name));
             out.push(&written);
-            if self.is_boxed_field(&owner, &emit_text(world, field.name)) {
-                out.push(": nikaia_std::block::Boxed::new(");
-                if field.value.is_some() {
-                    let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-                    self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
-                } else { out.push(&written); }
-                out.push("), ");
-                continue;
-            }
             let either = self.either_field(world, &owner, field.name) && !emit_place_null((field.value).as_ref()) && !emit_place_mixed(&self.facts.mixed_choices, (field.value).as_ref());
-            let (before, after) = self.emit_place_around(node, &emit_text(world, field.name))?;
+            #[allow(unused_mut)] let (mut before, mut after) = self.emit_place_around(node, &emit_text(world, field.name))?;
+            if self.is_boxed_field(&owner, &emit_text(world, field.name)) {
+                before = format!("nikaia_std::block::Boxed::new({}", before);
+                after = format!("{})", after);
+            }
             if field.value.is_some() {
                 let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                 out.push(": ");

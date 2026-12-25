@@ -388,6 +388,17 @@ impl EmitState {
                     let name = *name;
                     if world.words.resolve(name) == own { for each in fields.iter() { if each.ty.either && world.words.resolve(each.name) == wanted { return true; } } }
                 },
+                Item::Enum { name, variants, .. } => {
+                    let name = *name;
+                    for variant in variants.iter() {
+                        let of = format!("{}::{}", world.words.resolve(name), world.words.resolve(variant.name));
+                        let named = match &variant.fields {
+                            VariantFields::Named(named) => of == owner && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match named.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { each.ty.either && world.words.resolve(each.name) == wanted }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+                            _ => false,
+                        };
+                        if named { return true; }
+                    }
+                },
                 _ => { },
             }
         }
@@ -664,19 +675,29 @@ pub(crate) fn emit_choice_leaves<'a>(value: &'a Expr, out: &mut Vec<&'a Expr>) {
 }
 
 pub(crate) fn either_catch_value<'r: 'a, 'a>(value: &'r Expr, lets: &mut Vec<&'a Block>) -> &'r Expr {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &'_ Expr = '__nikaia_again: { return {
     match value {
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return either_catch_value(inner, lets) },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
         Expr::AsyncGroup(block, _, _, _, _) => {
             let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return value };
             lets.push(block);
-            return either_catch_value(tail, lets);
+            return break '__nikaia_again tail;
         },
         Expr::Block(block, _) => {
             let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return value };
             lets.push(block);
-            return either_catch_value(tail, lets);
+            return break '__nikaia_again tail;
         },
         _ => return value,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 

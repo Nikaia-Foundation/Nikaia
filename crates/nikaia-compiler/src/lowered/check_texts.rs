@@ -669,15 +669,25 @@ pub(crate) fn check_texts_text_for(element: &Ty, item: &Expr) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_texts_holds_text(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     if a_plain_string(ty) { return true; }
     match ty {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_texts_holds_text(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Ty::Named { name, args, view } => { let view = *view; !view && name == "Vec" && args.len() == 1 && check_texts_holds_text(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) },
         Ty::Tuple(each) => {
             for part in each.iter() { if !check_texts_holds_text(part) { return false; } }
             return !each.is_empty();
         },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 

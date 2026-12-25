@@ -1145,6 +1145,11 @@ impl EmitState {
 		let boxed_here = i < boxed_mask.len()
 			&& boxed_mask[i]
 			&& !self.facts.boxes_kept.contains(node_key(arg))
+		// **The part the next pass fills** (ADR-tail-calls-v1 D2).
+		if self.emit_tail_is_hole(walk, arg) {
+			self.emit_tail_hole(walk, out, boxed_here, boxed_built)
+			return
+		}
 		// **In the block at hand** (#3865): no read of the running one.
 		let boxed_in = boxed_here && walk.here_block && boxed_built != "new"
 		// **Into a box the arm took apart** (ADR-views-v5 D36, #577).
@@ -1423,6 +1428,16 @@ impl EmitState {
 							} else {
 								""
 							}
+							// **A choice of views and text made there whose text the
+							// result reads** goes into the keep as well (D13): lent
+							// for the call only, it would be gone when the result
+							// leaves.
+							let either_keep = if !lend && self.a_mixed_choice_of_text(arg) {
+								self.argument_keep(walk, scope.function, flow.statement, callee, i)
+									?? ""
+							} else {
+								""
+							}
 							// **A struct of views made in the call** goes into a slot
 							// beside the statement, not the keep (#3394).
 							let slot = if keep != "" {
@@ -1447,6 +1462,9 @@ impl EmitState {
 									out.push("&")
 								}
 								out.push(f"({keep}).put(")
+								kept_here = true
+							} else if either_keep != "" {
+								out.push(f"nikaia_std::either_text::put_either({either_keep}, ")
 								kept_here = true
 							} else if self.facts.lent_arms.contains(node) {
 								// **Arms that are views and values made there** (#894):
@@ -2744,6 +2762,11 @@ impl EmitState {
 			&& self.emit_here_callee(world, func)
 		if here_call {
 			out.push("__here")
+		}
+		// The recursion beside a loop that starts again (ADR-tail-calls-v1 D5).
+		if walk.tail.adds.calls != ""
+			&& walk.tail.adds.calls == self.emit_call_callee(world, func) {
+			out.push("__calls")
 		}
 		out.push(path_types)
 		// **A hidden map parameter no argument fixes is filled here** (ADR-010

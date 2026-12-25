@@ -132,6 +132,11 @@ impl<'a, 'a1> nikaia_std::block::DeepSize for Walking<'a, 'a1> {
 }
 
 pub(crate) fn crossing_walk(ty: &Ty, walking: &Walking<'_, '_>, seen: &mut collections::BTreeSet<String>, depth: i64) -> Crossing {
+    let mut ty = ty;
+    let mut depth = depth;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Ty, i64) = '__nikaia_again: { return {
     if depth == 0 { return Crossing::Undecided { part: ty.text() }; }
     match ty {
         Ty::Unknown | Ty::OpenInteger => Crossing::Undecided { part: String::from("?") },
@@ -141,9 +146,16 @@ pub(crate) fn crossing_walk(ty: &Ty, walking: &Walking<'_, '_>, seen: &mut colle
         Ty::Var { .. } => Crossing::Undecided { part: ty.text() },
         Ty::Fn { .. } => Crossing::Undecided { part: ty.text() },
         Ty::Seq { .. } => Crossing::Undecided { part: ty.text() },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); crossing_walk(inner, walking, seen, depth - 1) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again (inner, depth - 1) },
         Ty::Tuple(parts) => all_of(parts, walking, seen, depth),
         Ty::Named { name, args, .. } => named_crossing(ty, name, args, walking, seen, depth),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next.0;
+            depth = __nikaia_next.1;
+        }
     }
 }
 
@@ -231,10 +243,7 @@ pub(crate) fn in_one_ledger(name: &str, suffix: &str, ledger: &Ledger) -> Option
     None
 }
 
-pub(crate) fn base_name(name: &str) -> String {
-    let parts: Vec<&str> = name.split("::").collect::<Vec<_>>();
-    nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }).to_string())
-}
+pub(crate) fn base_name(name: &str) -> String { nikaia_std::block::Text::from(after_last_path(name).to_string()) }
 
 pub(crate) fn one_of(names: &[&str], name: &str) -> bool {
     for one in names.iter() {

@@ -181,10 +181,20 @@ struct EmitStmtKept {
 	/// It is put into the keep again, and its place bound again beside it
 	/// (#2848), so the place is `mut`.
 	replaced: bool,
+	/// The buffer is optional (#3598): the keep holds the option, and the
+	/// binding is the view in it.
+	optional: bool,
 }
 
 fn emit_stmt_kept_none() -> EmitStmtKept {
-	return EmitStmtKept { put: null, packed: false, holding: null, placed: false, replaced: false }
+	return EmitStmtKept {
+		put: null,
+		packed: false,
+		holding: null,
+		placed: false,
+		replaced: false,
+		optional: false,
+	}
 }
 
 /// The name of the mark taken before the `let` of `value` (ADR-327 D21): a
@@ -892,6 +902,18 @@ impl EmitState {
 		node: ref Stmt,
 	) -> collections::BTreeSet[i64] {
 		let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
+		// **A seeded call written as an argument its callee joins with a
+		// parameter's maps** (#4929): filled from those.
+		if walk.unpinned && !walk.returned_names.is_empty() {
+			for value in emit_seeds_joined(
+				self.seeds,
+				world.words,
+				check_visit_stmt(node),
+				walk.returned_names,
+			) {
+				self.emit_stmt_open_calls(world, value, out)
+			}
+		}
 		match node {
 			Stmt::Let { names, ty, value, .. } => {
 				let one = names.len() == 1
@@ -1187,7 +1209,10 @@ impl EmitState {
 				}
 				if value != null {
 					let given = value ?? return
-					if is_return {
+					// Going on from a hole (ADR-tail-calls-v1 D2).
+					if self.emit_tail_left(world, walk, out, host, value, at, depth, here, scope) {
+						out.push(if is_return { "" } else { ";" })
+					} else if is_return {
 						// A `return` that ends a function body is that
 						// function's value, written as one; brackets where
 						// it starts with a proved operation's `unsafe { … }`
@@ -1341,12 +1366,14 @@ impl EmitState {
 		if plan.element_keepers.contains(bound) {
 			holding = plan.widths.get(bound) ?? 1
 		}
+		let optional = put != null && plan.optional_puts.contains(at)
 		return EmitStmtKept {
 			put: put,
 			packed: packed,
 			holding: holding,
 			placed: placed,
 			replaced: emit_stmt_replaced(plan, at),
+			optional: optional,
 		}
 	}
 
@@ -1537,7 +1564,12 @@ impl EmitState {
 	) -> String {
 		if ty == null {
 			let found = self.facts.number_lets.get(at) ?? return ""
-			return f": {found}"
+			// A `Shared` over an empty list its walk typed (#3774) is written
+			// as a declared one is, by what counts it (ADR-281 D2).
+			let shared = found.strip_prefix("Shared<") ?? return f": {found}"
+			let crossings = host.crossings_are_possible()
+			let hull = self.written_name(world, crossings, walk.trusting, "Shared", count)
+			return f": {hull}<{shared}"
 		}
 		if kept || self.facts.text_bytes_typed_lets.contains(at) {
 			return ""
@@ -1828,6 +1860,11 @@ impl EmitState {
 				let viewed = (kept.put ?? "").contains(".put_viewed") && either_keep == null
 				let view = if viewed { f"&**{local}" } else { local.clone() }
 				out.push(f" let {mut_word}{local} = Some({view});")
+			} else if kept.optional && either_keep == null {
+				// **An optional buffer is viewed in its option** (ADR-tether-v1
+				// D9/D23, #3598): the keep holds the `Option`, and the name is
+				// the view in it, as a hulled one is.
+				out.push(f" let {mut_word}{local} = {local}.as_deref();")
 			}
 			return
 		}

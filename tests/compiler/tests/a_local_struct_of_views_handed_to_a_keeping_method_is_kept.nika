@@ -1,0 +1,78 @@
+// A method that hands the view back, puts it into another argument or stores it
+// in its own `self` keeps what a local struct lent to it holds (ADR-views-v5 D5):
+// each of these is refused, as where the view itself is stored.
+struct World {
+	n: i64,
+}
+
+struct Judge {
+	world: ref World,
+	seen: Vec[i64],
+}
+
+struct Held {
+	world: ref World,
+}
+
+struct State {
+	k: i64,
+}
+
+struct Book {
+	k: i64,
+	all: Vec[ref World],
+}
+
+impl State {
+	fn pick(ref self, judge: ref Judge) -> ref World {
+		return judge.world
+	}
+
+	fn wrap(judge: ref Judge) -> Held {
+		return Held { world: judge.world }
+	}
+
+	fn put(ref self, mut into: Vec[ref World], judge: ref Judge) {
+		into.push(judge.world)
+	}
+
+	fn note(ref self, judge: ref Judge) -> i64 {
+		return judge.world.n + self.k
+	}
+
+	fn handed_back(ref self, picked: ref World, other: ref World) -> ref World {
+		let judge = Judge { world: picked, seen: [] }
+		return self.pick(judge)
+	}
+
+	fn wrapped(ref self, wrapped: ref World) -> Held {
+		let judge = Judge { world: wrapped, seen: [] }
+		return State::wrap(judge)
+	}
+
+	fn put_elsewhere(ref self, mut into: Vec[ref World], put: ref World) {
+		let judge = Judge { world: put, seen: [] }
+		self.put(into, judge)
+	}
+}
+
+impl Book {
+	fn note(ref mut self, judge: ref Judge) -> i64 {
+		self.all.push(judge.world)
+		return self.k
+	}
+}
+
+fn stored_in_self(mut book: Book, stored: ref World) -> i64 {
+	let judge = Judge { world: stored, seen: [] }
+	return book.note(judge)
+}
+
+// The name `book` is a `State` no longer where the method is called.
+fn stored_in_another(book: ref State, hidden: ref World) -> i64 {
+	let mut book = Book { k: 1, all: [] }
+	let judge = Judge { world: hidden, seen: [] }
+	return book.note(judge)
+}
+
+fn main() {}

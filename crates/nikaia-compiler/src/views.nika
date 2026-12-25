@@ -102,8 +102,13 @@ struct Unit {
 	// where it lies, not copied into each unit (#4371).
 	package: ref ResultPackage,
 	// **What each tuple variant holds**, by `Enum::Variant`, in order: what a
-	// `match` arm `Enum::Variant(a, b)` binds. Empty outside `places_stored`.
+	// `match` arm `Enum::Variant(a, b)` binds, for the enums this file
+	// declares; `variant_held` asks. Empty outside `places_stored`.
 	variants: collections::BTreeMap[String, Vec[Type]],
+	// **Whether a type of a file next door is asked of the package's ledger**
+	// (`view_unit_fields`, `variant_held`): in `places_stored` alone. A type is
+	// read when it is asked for, not every type of the package for every unit.
+	beside: bool,
 	// **What the check found each `let` with no type written binds**, by the let's value (`CheckFacts::let_types`): a local's
 	// type is known, not guessed. Empty where the caller had no check to
 	// hand, and a local missing here is one whose type is not known.
@@ -123,6 +128,7 @@ fn plain_unit(
 		readonly: collections::BTreeSet(),
 		package: package,
 		variants: collections::BTreeMap(),
+		beside: false,
 		lets: collections::BTreeMap(),
 	}
 }
@@ -141,6 +147,9 @@ pub struct ResultPackage {
 	// package that its ledger says it does not keep (#1152): a local struct
 	// handed there is read, not handed on.
 	pub read_by_free: collections::BTreeSet[String],
+	/// `method#position` for each argument no method so called keeps, of any
+	/// type: what a call on a receiver of unknown type may be lent.
+	pub lent_by_name: collections::BTreeSet[String],
 }
 
 /// The package's `ResultPackage`, from the ledgers alone.
@@ -148,6 +157,7 @@ pub fn result_package(asked: ref Asked) -> ResultPackage {
 	return ResultPackage {
 		owned_results: owned_result_methods(asked),
 		read_by_free: read_by_free_functions(asked),
+		lent_by_name: lent_by_name(asked),
 	}
 }
 
@@ -169,6 +179,37 @@ fn read_by_free_functions(asked: ref Asked) -> collections::BTreeSet[String] {
 		}
 	}
 	return out
+}
+
+// The keys of `ResultPackage::lent_by_name`.
+fn lent_by_name(asked: ref Asked) -> collections::BTreeSet[String] {
+	let mut lent: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut not: collections::BTreeSet[String] = collections::BTreeSet()
+	for ledger in [asked.own, asked.library] {
+		for (key, contract) in ledger.functions {
+			if !key.contains("::") {
+				continue
+			}
+			let last = (key.rsplit("::").next() ?? "").clone()
+			let signature = contract.signature?.clone()
+			if signature == null {
+				not.insert(last)
+				continue
+			}
+			let known = signature ?? continue
+			let own = if known.takes_a_receiver() { 1 } else { 0 }
+			for i in 0..<(known.params.len() - own) {
+				if only_lent(asked, key, i, false) {
+					lent.insert(f"{last}#{i}")
+				} else {
+					not.insert(f"{last}#{i}")
+				}
+			}
+		}
+	}
+	return lent.iter().filter(fn(one) {
+		!not.contains(one) && !not.contains(one.split("#").next() ?? "")
+	}).map(fn(one) { one.clone() }).collect()
 }
 
 // The names of `ResultPackage::owned_results`: a method called on a receiver
@@ -276,6 +317,9 @@ struct Here {
 	// Local `Vec`s that are handed back whole and otherwise only pushed to,
 	// measured, indexed or walked (#1000).
 	backs: collections::BTreeSet[String],
+	// The parameters whose name the body binds again: a receiver so named may
+	// be of another type than the parameter's.
+	rebound: collections::BTreeSet[winnow_grammar::Symbol],
 	// The `mut` parameters whose type may hold a view: the places of ADR-tether-v1
 	// D27. A literal pushed into one is stored in the caller's place, which
 	// `places_stored_in` follows and the lowering gives the parameter's
@@ -669,53 +713,79 @@ fn brings_buffer(unit: ref Unit, asked: ref Asked, ty: ref Type) -> bool {
 	return holds_view(ty) || names_borrowing(asked.names, ty, unit.borrowing)
 }
 
-/// **The fields of the package's structs and enums, the file next door's
-/// among them**: `view_fields` of this file, and each type of the package's
-/// ledger this file does not declare, by the types its ledger writes (an
-/// enum's variants flattened, as `view_fields` does). Without them a field of
+/// **The fields of a struct or enum of the package, by its name, a type of a
+/// file next door among them** (`Unit::beside`): this file's from its own
+/// declarations, another's by the types the package's ledger writes (an enum's
+/// variants flattened, as `view_fields` does). Without them a field of
 /// a type declared beside (`g.rules[i].label` with `Grammar` in another file,
 /// `Pat::Call(name, ..)` with `Pat` there) has no type here, so its `.clone()`
 /// counted as a view of `g` or `p`, and the function tied them to every struct
-/// it wrote into.
-fn package_view_fields(
-	asked: ref Asked,
-	items: ref Vec[Spanned[Item]],
-) -> collections::BTreeMap[String, Vec[(String, Type)]] {
-	let mut out = view_fields(asked.names, items)
-	for (name, described) in asked.own.types {
-		if out.contains_key(name) || name.contains("::") {
-			continue
-		}
-		let mut written: Vec[(String, Ty)] = []
-		for field in described.fields {
-			written.push((field.name.clone(), field.ty.clone()))
-		}
-		for variant in described.variants {
-			for i in 0..<variant.holds.len() {
-				let held = variant.holds[i]
-				let named = if variant.positional { f"{i}" } else { held.name.clone() }
-				written.push((named, held.ty.clone()))
-			}
-		}
-		if written.len() == 0 {
-			continue
-		}
-		let mut declared: Vec[(String, Type)] = []
-		for (field, ty) in written {
-			let converted = tier_written_type(ty, asked.names) ?? continue
-			declared.push((field.clone(), converted))
-		}
-		if declared.len() == written.len() {
-			out.insert(name.clone(), declared)
+/// it wrote into. None where a field's type cannot be written.
+fn view_unit_fields(unit: ref Unit, asked: ref Asked, name: ref String) -> Vec[(String, Type)]? {
+	let here = unit.fields.get(name)
+	if here != null {
+		return here?.clone()
+	}
+	if !unit.beside || name.contains("::") {
+		return null
+	}
+	let described = asked.own.types.get(name) ?? return null
+	let mut declared: Vec[(String, Type)] = []
+	for field in described.fields {
+		let converted = tier_written_type(field.ty, asked.names) ?? return null
+		declared.push((field.name.clone(), converted))
+	}
+	for variant in described.variants {
+		for i in 0..<variant.holds.len() {
+			let held = variant.holds[i]
+			let named = if variant.positional { f"{i}" } else { held.name.clone() }
+			let converted = tier_written_type(held.ty, asked.names) ?? return null
+			declared.push((named, converted))
 		}
 	}
-	return out
+	if declared.len() == 0 {
+		return null
+	}
+	return declared
 }
 
-/// **What the package's tuple variants hold**, by `Enum::Variant`: this
-/// file's enums from their declarations, the others' from the package's
-/// ledger. A variant with a part whose type cannot be written is left out.
-fn package_variant_types(
+// Whether `view_unit_fields` knows the type.
+fn has_fields(unit: ref Unit, asked: ref Asked, name: ref String) -> bool {
+	return unit.fields.contains_key(name) || (unit.beside && view_unit_fields(unit, asked, name) != null)
+}
+
+/// **What a tuple variant of the package holds**: this file's enums from their
+/// declarations, the others' from the package's ledger. None for a variant with
+/// a part whose type cannot be written.
+fn variant_held(
+	unit: ref Unit,
+	asked: ref Asked,
+	owner: ref String,
+	named: ref String,
+) -> Vec[Type]? {
+	let here = unit.variants.get(f"{owner}::{named}")
+	if here != null {
+		return here?.clone()
+	}
+	if !unit.beside || owner.contains("::") {
+		return null
+	}
+	let described = asked.own.types.get(owner) ?? return null
+	for variant in described.variants {
+		if variant.name != named || !variant.positional || variant.holds.len() == 0 {
+			continue
+		}
+		let mut held: Vec[Type] = []
+		for part in variant.holds {
+			held.push(tier_written_type(part.ty, asked.names) ?? return null)
+		}
+		return held
+	}
+	return null
+}
+
+// What the tuple variants this file declares hold, by `Enum::Variant`.
+fn variant_types(
 	asked: ref Asked,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeMap[String, Vec[Type]] {
@@ -734,24 +804,6 @@ fn package_variant_types(
 				}
 			}
 			else => {}
-		}
-	}
-	for (name, described) in asked.own.types {
-		if name.contains("::") {
-			continue
-		}
-		for variant in described.variants {
-			let key = f"{name}::{variant.name}"
-			if !variant.positional || variant.holds.len() == 0 || out.contains_key(key) {
-				continue
-			}
-			let mut held: Vec[Type] = []
-			for part in variant.holds {
-				held.push(tier_written_type(part.ty, asked.names) ?? break)
-			}
-			if held.len() == variant.holds.len() {
-				out.insert(key, held)
-			}
 		}
 	}
 	return out
@@ -873,6 +925,12 @@ fn scan(
 			let subject_name = text_of(asked, target)
 			let function = function_name(asked.names, name)
 			let subject_fields = fields_of_type(unit, asked, target)
+			let mut rebound = nonnegative_rebound(body)
+			for (param, _) in declared {
+				if loop_binds_again(body, asked.names.resolve(param), asked.names) {
+					rebound.insert(param)
+				}
+			}
 			for (param, ty) in declared {
 				if !ty.is_view {
 					continue
@@ -889,6 +947,7 @@ fn scan(
 					locals: collections::BTreeSet(),
 					ours_listed: listed_struct(unit, asked, ret_type),
 					backs: collections::BTreeSet(),
+					rebound: rebound.clone(),
 					places: if result_holds_view { collections::BTreeSet() } else {
 						places.clone()
 					},
@@ -1051,7 +1110,7 @@ fn listed_struct(unit: ref Unit, asked: ref Asked, ty: ref Type?) -> String? {
 	let name = asked.names.resolve(element.name).clone()
 	// A declared `ref E` field points into the list itself, not into what
 	// its elements view: that stays a store.
-	let declared = unit.fields.get(name) ?? return null
+	let declared = view_unit_fields(unit, asked, name) ?? return null
 	for (_, ty) in declared {
 		if a_ref_of_a_type(asked, ty) {
 			return null
@@ -1087,7 +1146,7 @@ fn rsrc_unknown_named(unit: ref Unit, asked: ref Asked, ty: ref Type) -> bool {
 	}
 	let first: Vec[scalar] = name.scalars.collect()
 	let a_word = first.len() > 0 && first[0].is_alphabetic()
-	if a_word && !rsrc_plain_name(name) && name != "Self" && !unit.fields.contains_key(name) {
+	if a_word && !rsrc_plain_name(name) && name != "Self" && !has_fields(unit, asked, name) {
 		if asked.own.types.contains_key(name) {
 			let described = asked.own.types[name]?.clone() ?? return true
 			if described.tethered.len() > 0 {
@@ -1131,7 +1190,7 @@ fn function_name(
 
 fn fields_of_type(unit: ref Unit, asked: ref Asked, ty: ref Type?) -> Vec[(String, Type)] {
 	let named = ty ?? return []
-	return unit.fields[asked.names.resolve(named.name)]?.clone() ?? []
+	return view_unit_fields(unit, asked, asked.names.resolve(named.name)) ?? []
 }
 
 // `tail` says whether the last statement of this block is the function's
@@ -1178,7 +1237,7 @@ fn walk_block(
 					descend_items(unit, asked, value, span, own_buffer, here)
 				} else if handed > 0 && here.ours_listed != null {
 					handed_back(unit, asked, value, span, own_buffer, here)
-				} else if views_a_local_struct(unit, asked, block, i, names, value, here.ours) {
+				} else if views_a_local_struct(unit, asked, here, block, i, names, value) {
 					descend(unit, asked, value, span, own_buffer, here)
 				} else {
 					stores(unit, asked, value, span, own_buffer, here)
@@ -1295,23 +1354,11 @@ fn local_vec_handed_back(
 						allowed += 1
 					}
 				},
-				Expr::MethodCall { receiver, method, args, config, .. } => {
+				Expr::MethodCall { receiver, method, .. } => {
 					if a_variable_named(asked.names, receiver, name)
 						&& a_reading_method(asked.names.resolve(method)) {
 							allowed += 1
 						}
-					if config.len() == 0 {
-						let lent = read_by_a_method_call(
-							unit,
-							asked,
-							here,
-							receiver,
-							method,
-							args,
-							name,
-						)
-						allowed = allowed.checked_add(lent) ?? return -1
-					}
 				},
 				// **An argument of a function that does not keep it** is read
 				// there, as a local struct's is (#1152).
@@ -1320,7 +1367,7 @@ fn local_vec_handed_back(
 						Expr::Variable(n, _) => asked.names.resolve(n).clone(),
 						else => "",
 					}
-					if config.len() == 0 && hands_no_view_on(asked, callee) {
+					if config.len() == 0 && hands_no_view_on(asked, callee, "") {
 						let lent = read_by_a_free_call(
 							asked.names,
 							func,
@@ -1333,6 +1380,8 @@ fn local_vec_handed_back(
 				},
 				else => {},
 			}
+			let lent = read_by_a_method_call(unit, asked, here, each, name)
+			allowed = allowed.checked_add(lent) ?? return -1
 		}
 	}
 	if uses != allowed + handed {
@@ -1422,11 +1471,11 @@ fn descend_items(
 fn views_a_local_struct(
 	unit: ref Unit,
 	asked: ref Asked,
+	here: ref Here,
 	block: ref Block,
 	at: i64,
 	names: ref Vec[winnow_grammar::Symbol],
 	value: ref Expr,
-	ours: String?,
 ) -> bool {
 	let literal = match value {
 		Expr::StructLit { name, .. } => asked.names.resolve(name).clone(),
@@ -1435,19 +1484,29 @@ fn views_a_local_struct(
 	if names.len() != 1 {
 		return false
 	}
+	let bound = asked.names.resolve(names[0])
+	// **An argument of a method that does not keep it** is read there, as one
+	// of a free function is.
+	let mut lent = 0
+	for j in (at + 1)..<block.stmts.len() {
+		for each in visited_in_stmt(block.stmts[j].node) {
+			lent += read_by_a_method_call(unit, asked, here, each, bound)
+		}
+	}
 	let handed = struct_handed_back(
 		asked.names,
 		block,
 		at,
-		asked.names.resolve(names[0]),
+		bound,
 		literal,
 		unit.readonly,
 		unit.package.read_by_free,
+		lent,
 	)
 	if handed == 0 {
 		return true
 	}
-	let result = ours ?? return false
+	let result = here.ours ?? return false
 	return handed > 0 && result == literal
 }
 
@@ -1461,11 +1520,12 @@ fn local_struct_handed_back(
 	name: String,
 ) -> i64 {
 	let nowhere: collections::BTreeSet[String] = collections::BTreeSet()
-	return struct_handed_back(names, block, at, name, "", nowhere, nowhere)
+	return struct_handed_back(names, block, at, name, "", nowhere, nowhere, 0)
 }
 
 // The same, where `readonly` says which positions of the owner's `ref self`
-// methods only read what they are handed (#813).
+// methods only read what they are handed (#813), and `lent` how often the name
+// is an argument of a method that does not keep it.
 fn struct_handed_back(
 	names: ref winnow_grammar::InternerContext,
 	block: ref Block,
@@ -1474,9 +1534,10 @@ fn struct_handed_back(
 	owner: String,
 	readonly: ref collections::BTreeSet[String],
 	read_by_free: ref collections::BTreeSet[String],
+	lent: i64,
 ) -> i64 {
 	let mut uses = 0
-	let mut through = 0
+	let mut through = lent
 	let mut handed = 0
 	for j in (at + 1)..<block.stmts.len() {
 		if returns_named(names, block.stmts[j].node, name) {
@@ -1555,12 +1616,12 @@ fn read_by_a_free_call(
 }
 
 // Whether what the function `callee` is lent ends with the call: it takes no
-// `mut` argument to put a view into, and its result can hold none.
-fn hands_no_view_on(asked: ref Asked, callee: String) -> bool {
+// `mut` argument but `but` to put a view into, and its result can hold none.
+fn hands_no_view_on(asked: ref Asked, callee: String, but: String) -> bool {
 	let contract = asked.own.functions[callee] ?? asked.library.functions[callee] ?? return false
 	let signature = contract.signature?.clone() ?? return false
 	for name in signature.mutable {
-		if name != "self" {
+		if name != "self" && name != but {
 			return false
 		}
 	}
@@ -1571,37 +1632,124 @@ fn hands_no_view_on(asked: ref Asked, callee: String) -> bool {
 	}
 }
 
-// The same of a method called on `self` or on a parameter, whose type says
-// which method it is: 0 where that is not known, or the method keeps the name.
+// **How many arguments of a call are the local `name` itself, lent to a method
+// or an associated function that keeps nothing of it** (#813, #1152): read
+// there, as an argument of a free function is. 0 where the call hands it on, or
+// where which function it names is not known.
 fn read_by_a_method_call(
+	unit: ref Unit,
+	asked: ref Asked,
+	here: ref Here,
+	call: ref Expr,
+	name: String,
+) -> i64 {
+	let given = match call {
+		Expr::MethodCall { args, config, .. } if config.len() == 0 => args,
+		Expr::SafeMethod { args, config, .. } if config.len() == 0 => args,
+		Expr::Call { args, config, .. } if config.len() == 0 => args,
+		else => return 0,
+	}
+	let mut read = 0
+	for i in 0..<given.len() {
+		if a_variable_named(asked.names, given[i], name) {
+			if !lent_to_a_method(unit, asked, here, call, i) {
+				return 0
+			}
+			read += 1
+		}
+	}
+	return read
+}
+
+// Whether the argument `at` of a call of a method or an associated function is
+// only lent there. A receiver whose type is not known names any method so
+// called, so none of them may keep it.
+fn lent_to_a_method(
+	unit: ref Unit,
+	asked: ref Asked,
+	here: ref Here,
+	call: ref Expr,
+	at: i64,
+) -> bool {
+	return match call {
+		Expr::MethodCall { receiver, method, .. } => {
+			lent_to_the_method(unit, asked, here, receiver, method, at)
+		}
+		Expr::SafeMethod { receiver, method, .. } => {
+			lent_to_the_method(unit, asked, here, receiver, method, at)
+		}
+		Expr::Call { func, .. } => match func {
+			Expr::Path(segments, _) => lent_to_the_known(
+				unit,
+				asked,
+				joined_path(asked, segments),
+				at,
+			),
+			else => false,
+		},
+		else => false,
+	}
+}
+
+fn lent_to_the_method(
 	unit: ref Unit,
 	asked: ref Asked,
 	here: ref Here,
 	receiver: ref Expr,
 	method: winnow_grammar::Symbol,
-	args: ref Vec[Expr],
-	name: String,
-) -> i64 {
-	let mut read = 0
-	for i in 0..<args.len() {
-		if a_variable_named(asked.names, args[i], name) {
-			read += 1
-		}
+	at: i64,
+) -> bool {
+	let callee = method_of(unit, asked, here, receiver, method)
+	if callee == "" {
+		return unit.package.lent_by_name.contains(f"{asked.names.resolve(method)}#{at}")
 	}
-	if read == 0 {
-		return 0
+	return lent_to_the_known(unit, asked, callee, at)
+}
+
+// The method a call names, as the ledgers key it; empty where the type of the
+// receiver is not known, or its name is one the body binds again.
+fn method_of(
+	unit: ref Unit,
+	asked: ref Asked,
+	here: ref Here,
+	receiver: ref Expr,
+	method: winnow_grammar::Symbol,
+) -> String {
+	match receiver {
+		Expr::Variable(name, _) => {
+			if here.rebound.contains(name) {
+				return ""
+			}
+		},
+		else => {},
 	}
-	let owner = text_of(asked, type_of(unit, asked, here, receiver)) ?? return 0
-	let callee = f"{owner}::{asked.names.resolve(method)}"
-	if !hands_no_view_on(asked, callee) {
-		return 0
+	let owner = text_of(asked, type_of(unit, asked, here, receiver)) ?? return ""
+	return f"{owner}::{asked.names.resolve(method)}"
+}
+
+// The same of the method `callee`. **What a method stores in its own `self`**
+// is no part of the ledger's `keeps`; the unit's own methods have it from the
+// fixpoint (#818).
+fn lent_to_the_known(unit: ref Unit, asked: ref Asked, callee: String, at: i64) -> bool {
+	let followed = unit.methods.contains_key(callee) && !kept_by_callee(unit, asked, callee, at)
+	return only_lent(asked, callee, at, followed)
+}
+
+// Whether the argument `at` of the method `callee` is only lent to it: the
+// ledger's `keeps`, which a free function's arguments are judged by too, does
+// not name it, and nothing the call changes or hands back can hold it.
+// `followed`: a walk has seen that the method does not store it in its `self`.
+fn only_lent(asked: ref Asked, callee: String, at: i64, followed: bool) -> bool {
+	let contract = asked.own.functions[callee] ?? asked.library.functions[callee] ?? return false
+	let signature = contract.signature?.clone() ?? return false
+	let position = if signature.takes_a_receiver() { at + 1 } else { at }
+	if !followed && contract.mutates && signature.takes_a_receiver()
+		&& rsrc_ty_holds_view(asked, signature.params[0].1.unseen()) {
+		return false
 	}
-	for i in 0..<args.len() {
-		if a_variable_named(asked.names, args[i], name) && kept_by_callee(unit, asked, callee, i) {
-			return 0
-		}
-	}
-	return read
+	return position < signature.params.len()
+		&& !contract.keeps.contains(signature.params[position].0)
+		&& hands_no_view_on(asked, callee, signature.params[position].0)
 }
 
 fn only_read_by(
@@ -1777,7 +1925,7 @@ fn field_of_param(
 	mut here: Here,
 ) {
 	let owner = a_struct_parameter(unit, asked, here, param) ?? return
-	let declared = unit.fields[owner]?.clone() ?? []
+	let declared = view_unit_fields(unit, asked, owner) ?? []
 	for (name, ty) in declared {
 		if name == field {
 			if brings_buffer(unit, asked, ty) {
@@ -1881,7 +2029,7 @@ fn fields_reached(
 		return here.subject_fields.clone()
 	}
 	let ty = type_of(unit, asked, here, base) ?? return null
-	return unit.fields[asked.names.resolve(ty.name)]?.clone()
+	return view_unit_fields(unit, asked, asked.names.resolve(ty.name))
 }
 
 fn is_self(asked: ref Asked, expr: ref Expr) -> bool {
@@ -1948,7 +2096,7 @@ fn stores(
 		Expr::StructLit { name, fields, .. } => {
 			let owner = asked.names.resolve(name).clone()
 			if unit.borrowing.contains(owner) {
-				let declared = unit.fields[owner]?.clone() ?? []
+				let declared = view_unit_fields(unit, asked, owner) ?? []
 				for init in fields {
 					a_field_built(unit, asked, owner, declared, init, span, here)
 				}
@@ -1956,7 +2104,7 @@ fn stores(
 			descend(unit, asked, expr, span, own_buffer, here)
 		}
 		Expr::Spawn { body, .. } => {
-			if mentions(unit, asked, here, body) {
+			if mentions(unit, asked, here, expr) {
 				here.found.push((span.clone(), Destination::Task))
 			}
 			descend(unit, asked, expr, span, own_buffer, here)
@@ -2083,7 +2231,7 @@ fn handed_to(
 			// **A subject another file declares** has fields this walk does
 			// not see, so a method's store into one is not followed: the
 			// call keeps what it is given, as before the fixpoint (#818).
-			named = unit.fields.contains_key(owner) || !declared_elsewhere_with_a_view(asked, owner)
+			named = has_fields(unit, asked, owner) || !declared_elsewhere_with_a_view(asked, owner)
 		}
 		Root::SubjectField(_) => {
 			let field_ty = type_of(unit, asked, here, receiver)
@@ -2194,7 +2342,7 @@ fn value_mentions(
 // number, a flag or owned text has nowhere to keep one.
 fn subject_destination(unit: ref Unit, asked: ref Asked, span: ref Span, mut here: Here) {
 	let owner = text_of(asked, here.subject) ?? return
-	let known = unit.fields.contains_key(owner)
+	let known = has_fields(unit, asked, owner)
 	let mut can_hold = false
 	for (_, ty) in here.subject_fields {
 		if brings_buffer(unit, asked, ty) {
@@ -2302,12 +2450,24 @@ fn a_variable_root(
 fn mentions(unit: ref Unit, asked: ref Asked, here: ref Here, node: ref Expr) -> bool {
 	return match node {
 		Expr::Variable(name, _) => here.carriers.contains(asked.names.resolve(name)),
-		Expr::MethodCall { receiver, args, config, .. } => mentions(unit, asked, here, receiver)
-			|| any_mentions(unit, asked, here, args)
-			|| config_mentions(unit, asked, here, config),
-		Expr::SafeMethod { receiver, args, config, .. } => mentions(unit, asked, here, receiver)
-			|| any_mentions(unit, asked, here, args)
-			|| config_mentions(unit, asked, here, config),
+		Expr::MethodCall { receiver, method, args, config, .. } => (mentions(
+			unit,
+			asked,
+			here,
+			receiver,
+		)
+				|| any_mentions(unit, asked, here, args)
+				|| config_mentions(unit, asked, here, config))
+			&& !a_result_of_its_own(asked, method_of(unit, asked, here, receiver, method)),
+		Expr::SafeMethod { receiver, method, args, config, .. } => (mentions(
+			unit,
+			asked,
+			here,
+			receiver,
+		)
+				|| any_mentions(unit, asked, here, args)
+				|| config_mentions(unit, asked, here, config))
+			&& !a_result_of_its_own(asked, method_of(unit, asked, here, receiver, method)),
 		Expr::Call { func, args, config, .. } => mentions(unit, asked, here, func)
 			|| call_args_mention(unit, asked, here, func, args)
 			|| config_mentions(unit, asked, here, config),
@@ -2319,10 +2479,12 @@ fn mentions(unit: ref Unit, asked: ref Asked, here: ref Here, node: ref Expr) ->
 			|| mentions(unit, asked, here, rhs),
 		Expr::Unary { expr, .. } => mentions(unit, asked, here, expr),
 		Expr::Try(inner, _) => mentions(unit, asked, here, inner),
-		Expr::Async(inner, _, _, _, _) => mentions(unit, asked, here, inner),
+		Expr::Async(inner, _, _, _, _) => mentions(unit, asked, here, inner)
+			|| a_call_captures(unit, asked, here, inner),
 		Expr::Throw(inner, _) => mentions(unit, asked, here, inner),
 		Expr::Cast { expr, .. } => mentions(unit, asked, here, expr),
-		Expr::Spawn { body, .. } => mentions(unit, asked, here, body),
+		Expr::Spawn { body, .. } => mentions(unit, asked, here, body)
+			|| a_call_captures(unit, asked, here, body),
 		Expr::Coalesce { value, fallback, .. } => mentions(unit, asked, here, value)
 			|| mentions(unit, asked, here, fallback),
 		Expr::Range { start, end, .. } => mentions(unit, asked, here, start)
@@ -2344,7 +2506,8 @@ fn mentions(unit: ref Unit, asked: ref Asked, here: ref Here, node: ref Expr) ->
 		Expr::Block(block, _) => block_mentions(unit, asked, here, block),
 		Expr::AsyncGroup(block, _, _, _, _) => block_mentions(unit, asked, here, block),
 		Expr::Unsafe(block, _) => block_mentions(unit, asked, here, block),
-		Expr::Closure { body, .. } => block_mentions(unit, asked, here, body),
+		Expr::Closure { body, .. } => block_mentions(unit, asked, here, body)
+			|| a_call_captures(unit, asked, here, node),
 		// An arm holds both: what is raced is an expression, and what runs if
 		// it wins is a block (ADR-292 D12).
 		Expr::Select(arms, _, _, _, _, _) => select_mentions(unit, asked, here, arms),
@@ -2364,6 +2527,106 @@ fn mentions(unit: ref Unit, asked: ref Asked, here: ref Here, node: ref Expr) ->
 		// `null` holds nothing, so it borrows nothing.
 		Expr::LitNull(_) => false,
 		Expr::TypeArgument(_, _) => false,
+	}
+}
+
+// **What a call inside a lambda or a task is handed is captured there**, where
+// the call's own result is none of it: `async(detached) fn { count(held) }`
+// holds `held`. What stands in a hole of a text is not asked, as in `mentions`.
+fn a_call_captures(unit: ref Unit, asked: ref Asked, here: ref Here, node: ref Expr) -> bool {
+	let mut holes: collections::BTreeSet[i64] = collections::BTreeSet()
+	for each in visited_in_expr(node) {
+		match each {
+			Expr::LitInterpolated { parts, .. } => {
+				for part in parts {
+					match part {
+						FPart::Hole { expr, .. } => {
+							for inner in visited_in_expr(expr) {
+								holes.insert(node_key(inner))
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+		let handed = match each {
+			Expr::Call { args, config, .. } => any_mentions(unit, asked, here, args)
+				|| config_mentions(unit, asked, here, config),
+			Expr::MethodCall { receiver, args, config, .. } => mentions(
+				unit,
+				asked,
+				here,
+				receiver,
+			)
+				|| any_mentions(unit, asked, here, args)
+				|| config_mentions(unit, asked, here, config),
+			Expr::SafeMethod { receiver, args, config, .. } => mentions(
+				unit,
+				asked,
+				here,
+				receiver,
+			)
+				|| any_mentions(unit, asked, here, args)
+				|| config_mentions(unit, asked, here, config),
+			else => false,
+		}
+		if handed && !holes.contains(node_key(each)) {
+			return true
+		}
+	}
+	return false
+}
+
+// **Whether the function `key` hands back a value nothing else holds a part
+// of**: no view stands in its type, and no text, which may be a view of an
+// argument (ADR-text-representation-v2 D5). Such a value is none of what the
+// call was lent, so storing it stores no argument.
+fn a_result_of_its_own(asked: ref Asked, key: String) -> bool {
+	let contract = asked.own.functions[key] ?? asked.library.functions[key] ?? return false
+	let result = contract.signature?.result?.clone() ?? return false
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	return owns_its_parts(asked, result, seen)
+}
+
+fn owns_its_parts(
+	asked: ref Asked,
+	ty: ref Ty,
+	mut seen: collections::BTreeSet[String],
+) -> bool {
+	return match ty {
+		Ty::Named { name, args, view } => {
+			if view || !args.iter().all(fn(arg) { owns_its_parts(asked, arg, seen) }) {
+				return false
+			}
+			if name == "String" || name == "str" {
+				return false
+			}
+			let described = asked.own.types.get(name) ?? return rsrc_plain_name(name)
+			if described.tethered.len() > 0 {
+				return false
+			}
+			if !seen.insert(name.clone()) {
+				return true
+			}
+			for field in described.fields {
+				if !owns_its_parts(asked, field.ty, seen) {
+					return false
+				}
+			}
+			for variant in described.variants {
+				for part in variant.holds {
+					if !owns_its_parts(asked, part.ty, seen) {
+						return false
+					}
+				}
+			}
+			true
+		},
+		Ty::Tuple(parts) => parts.iter().all(fn(part) { owns_its_parts(asked, part, seen) }),
+		Ty::Nullable(inner) => owns_its_parts(asked, inner, seen),
+		else => false,
 	}
 }
 
@@ -2400,6 +2663,9 @@ fn call_args_mention(
 		?? asked.library.functions[key]
 		?? return any_mentions(unit, asked, here, args)
 	let signature = contract.signature?.clone() ?? return any_mentions(unit, asked, here, args)
+	if a_result_of_its_own(asked, key) {
+		return false
+	}
 	if contract.borrows.len() == 0 || contract.stores.len() > 0 || signature.mutable.len() > 0 {
 		return any_mentions(unit, asked, here, args)
 	}
@@ -2513,6 +2779,49 @@ fn statement_mentions(unit: ref Unit, asked: ref Asked, here: ref Here, stmt: re
 	}
 }
 
+// **A struct literal handed to a function that does not keep it** (#1152) is
+// read there and dies with the call: its fields are no store, what stands in
+// them is asked on its own.
+fn stores_arguments(
+	unit: ref Unit,
+	asked: ref Asked,
+	call: ref Expr,
+	args: ref Vec[Expr],
+	span: ref Span,
+	own_buffer: fn(ref Expr) -> bool sync,
+	mut here: Here,
+) {
+	let free = match call {
+		Expr::Call { func, .. } => match func {
+			Expr::Variable(n, _) => asked.names.resolve(n).clone(),
+			else => "",
+		},
+		else => "",
+	}
+	let plain = match call {
+		Expr::Call { config, .. } => config.len() == 0,
+		Expr::MethodCall { config, .. } => config.len() == 0,
+		Expr::SafeMethod { config, .. } => config.len() == 0,
+		else => false,
+	}
+	for i in 0..<args.len() {
+		let literal = match args[i] {
+			Expr::StructLit { .. } => true,
+			else => false,
+		}
+		let lent = if free != "" {
+			unit.package.read_by_free.contains(f"{free}#{i}")
+		} else {
+			lent_to_a_method(unit, asked, here, call, i)
+		}
+		if literal && plain && lent {
+			descend(unit, asked, args[i], span, own_buffer, here)
+		} else {
+			stores(unit, asked, args[i], span, own_buffer, here)
+		}
+	}
+}
+
 // The sub-expressions of `expr`, for `stores` to recurse into. A lambda's
 // trailing expression is the lambda's result, not the function's.
 fn descend(
@@ -2526,37 +2835,17 @@ fn descend(
 	match node {
 		Expr::MethodCall { receiver, args, config, .. } => {
 			stores(unit, asked, receiver, span, own_buffer, here)
-			stores_all(unit, asked, args, span, own_buffer, here)
+			stores_arguments(unit, asked, node, args, span, own_buffer, here)
 			stores_config(unit, asked, config, span, own_buffer, here)
 		}
 		Expr::SafeMethod { receiver, args, config, .. } => {
 			stores(unit, asked, receiver, span, own_buffer, here)
-			stores_all(unit, asked, args, span, own_buffer, here)
+			stores_arguments(unit, asked, node, args, span, own_buffer, here)
 			stores_config(unit, asked, config, span, own_buffer, here)
 		}
 		Expr::Call { func, args, config, .. } => {
 			stores(unit, asked, func, span, own_buffer, here)
-			// **A struct literal handed to a free function that does not
-			// keep it** (#1152) is read there and dies with the call: its
-			// fields are no store, what stands in them is asked on its own.
-			let callee = match func {
-				Expr::Variable(n, _) => asked.names.resolve(n).clone(),
-				else => "",
-			}
-			for i in 0..<args.len() {
-				let literal = match args[i] {
-					Expr::StructLit { .. } => true,
-					else => false,
-				}
-				if literal
-					&& callee != ""
-					&& config.len() == 0
-					&& unit.package.read_by_free.contains(f"{callee}#{i}") {
-						descend(unit, asked, args[i], span, own_buffer, here)
-					} else {
-						stores(unit, asked, args[i], span, own_buffer, here)
-					}
-			}
+			stores_arguments(unit, asked, node, args, span, own_buffer, here)
 			stores_config(unit, asked, config, span, own_buffer, here)
 		}
 		Expr::Field { base, .. } => stores(unit, asked, base, span, own_buffer, here),
@@ -3155,7 +3444,7 @@ fn rsrc_textless(unit: ref Unit, asked: ref Asked, ty: ref Type, open: Vec[Strin
 	if rsrc_library_copy(asked, name) {
 		return true
 	}
-	let fields = unit.fields[name] ?? return false
+	let fields = view_unit_fields(unit, asked, name) ?? return false
 	let mut deeper = open.clone()
 	deeper.push(name)
 	for (_, field) in fields {
@@ -3830,7 +4119,7 @@ fn rsrc_struct_fields(
 	fields: ref Vec[FieldInit],
 	mut flow: ResultSrcFlow,
 ) -> collections::BTreeSet[String] {
-	let declared = unit.fields[owner]
+	let declared = view_unit_fields(unit, asked, owner)
 		?? return rsrc_ledger_fields(unit, asked, here, known, own_buffer, owner, fields, flow)
 	let mut out = rsrc_none()
 	for field in fields {
@@ -4086,8 +4375,7 @@ fn rsrc_variant_parts(
 				return
 			}
 			let variant = asked.names.resolve(path[path.len() - 1])
-			let key = f"{asked.names.resolve(ty.name)}::{variant}"
-			let held = unit.variants[key] ?? return
+			let held = variant_held(unit, asked, asked.names.resolve(ty.name), variant) ?? return
 			if held.len() != parts.len() {
 				return
 			}
@@ -4452,6 +4740,23 @@ fn rsrc_root_local(
 	}
 }
 
+/// **A step's lambda is handed the elements of what it is called on**
+/// (ADR-views-v5 D8, D16, #3786), so its one parameter carries what the
+/// receiver carries, as a `for` binding over it does: `words.iter()
+/// .for_each(fn(w) { r.push(W { w: w }) })` makes `r` a view of `words`. The
+/// parameter's name, or `""` for any other argument.
+fn rsrc_step_element(asked: ref Asked, arg: ref Expr) -> String {
+	return match arg {
+		Expr::Closure { params, .. } => {
+			if params.len() != 1 {
+				return ""
+			}
+			asked.names.resolve(params[0]).clone()
+		}
+		else => "",
+	}
+}
+
 fn rsrc_method(
 	unit: ref Unit,
 	asked: ref Asked,
@@ -4468,8 +4773,28 @@ fn rsrc_method(
 	let mut positional: Vec[collections::BTreeSet[String]] = []
 	positional.push(on.clone())
 	let mut everything = on.clone()
+	let name = asked.names.resolve(method)
+	let steps = name == "map" || name == "filter_map" || name == "for_each"
 	for arg in args {
+		// Bound for the lambda alone: a later lambda's or local's name is its
+		// own.
+		let element = if steps { rsrc_step_element(asked, arg) } else { "" }
+		let outer = flow.env[element]?.clone()
+		let shadowed = flow.shadow.contains(element)
+		if element != "" {
+			rsrc_shadow(asked, here, element, flow)
+			flow.env.insert(element.clone(), on.clone())
+		}
 		let reach = rsrc_eval(unit, asked, here, known, own_buffer, arg, flow)
+		if element != "" {
+			flow.env.remove(element)
+			if outer != null {
+				flow.env.insert(element.clone(), outer?.clone() ?? rsrc_none())
+			}
+			if !shadowed {
+				flow.shadow.remove(element)
+			}
+		}
 		rsrc_join(everything, reach)
 		positional.push(reach)
 	}
@@ -4477,7 +4802,6 @@ fn rsrc_method(
 		let reach = rsrc_eval(unit, asked, here, known, own_buffer, option.value, flow)
 		rsrc_join(everything, reach)
 	}
-	let name = asked.names.resolve(method)
 	if name == "clone" || name == "to_string" {
 		return rsrc_copy(unit, asked, here, flow, receiver, on)
 	}
@@ -5099,6 +5423,7 @@ fn rsrc_function(
 				locals: collections::BTreeSet(),
 				ours_listed: null,
 				backs: collections::BTreeSet(),
+				rebound: collections::BTreeSet(),
 				places: collections::BTreeSet(),
 				found: [],
 			}
@@ -5300,7 +5625,7 @@ fn rsrc_holds_either_text(unit: ref Unit, asked: ref Asked, ty: ref Type?) -> bo
 	if result.code != null || result.is_view || result.is_nullable || result.generics.len() > 0 {
 		return false
 	}
-	let fields = unit.fields[asked.names.resolve(result.name)] ?? return false
+	let fields = view_unit_fields(unit, asked, asked.names.resolve(result.name)) ?? return false
 	return fields.iter().any(fn(field) { field.1.either && rsrc_text_or_none(asked, field.1) })
 }
 
@@ -5347,7 +5672,7 @@ fn rsrc_text_list(unit: ref Unit, asked: ref Asked, ty: ref Type) -> bool {
 			asked,
 			element,
 			[],
-		) && unit.fields.contains_key(asked.names.resolve(element.name)))
+		) && has_fields(unit, asked, asked.names.resolve(element.name)))
 }
 
 // Whether a type holds a view among its type arguments: `Vec[ref String]`,
@@ -5734,9 +6059,10 @@ pub fn places_stored_in(
 	let mut unit = plain_unit(
 		package,
 		package_borrowing_types(asked, items),
-		package_view_fields(asked, items),
+		view_fields(asked.names, items),
 	)
-	unit.variants = package_variant_types(asked, items)
+	unit.variants = variant_types(asked, items)
+	unit.beside = true
 	unit.lets = lets.clone()
 	let mut known: collections::BTreeMap[String, ResultSrcKnown] = collections::BTreeMap()
 	let mut ignored: Vec[Finding] = []
@@ -5872,6 +6198,7 @@ fn places_of(
 				locals: collections::BTreeSet(),
 				ours_listed: null,
 				backs: collections::BTreeSet(),
+				rebound: collections::BTreeSet(),
 				places: collections::BTreeSet(),
 				found: [],
 			}

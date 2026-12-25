@@ -117,15 +117,16 @@ pub(crate) struct EmitStmtKept {
     pub(crate) holding: Option<i64>,
     pub(crate) placed: bool,
     pub(crate) replaced: bool,
+    pub(crate) optional: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for EmitStmtKept {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.put) + nikaia_std::__nikaia_deep_size!(self.packed) + nikaia_std::__nikaia_deep_size!(self.holding) + nikaia_std::__nikaia_deep_size!(self.placed) + nikaia_std::__nikaia_deep_size!(self.replaced)
+        nikaia_std::__nikaia_deep_size!(self.put) + nikaia_std::__nikaia_deep_size!(self.packed) + nikaia_std::__nikaia_deep_size!(self.holding) + nikaia_std::__nikaia_deep_size!(self.placed) + nikaia_std::__nikaia_deep_size!(self.replaced) + nikaia_std::__nikaia_deep_size!(self.optional)
     }
 }
 
-pub(crate) fn emit_stmt_kept_none() -> EmitStmtKept { EmitStmtKept { put: None, packed: false, holding: None, placed: false, replaced: false } }
+pub(crate) fn emit_stmt_kept_none() -> EmitStmtKept { EmitStmtKept { put: None, packed: false, holding: None, placed: false, replaced: false, optional: false } }
 
 pub(crate) fn emit_stmt_turn_mark(value: &Expr) -> String { format!("__nikaia_mark·{}", node_key(value)) }
 
@@ -493,6 +494,7 @@ impl EmitState {
     }
     pub(crate) fn emit_stmt_fills_open(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, node: &Stmt) -> collections::BTreeSet<i64> {
         let mut out: collections::BTreeSet<i64> = collections::BTreeSet::new();
+        if walk.unpinned && !walk.returned_names.is_empty() { for value in emit_seeds_joined(&self.seeds, world.words, &check_visit_stmt(node), &walk.returned_names) { self.emit_stmt_open_calls(world, value, &mut out); } }
         match node {
             Stmt::Let { names, ty, value, .. } => {
                 let one = names.len() == 1;
@@ -650,7 +652,7 @@ impl EmitState {
                 let is_return = matches!(tail, EmitTail::Return);
                 if value.is_some() {
                     let given = match value { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-                    if is_return {
+                    if self.emit_tail_left(world, walk, out, host, Option::as_ref(value), at, depth, here, scope)? { out.push(&if is_return { String::from("") } else { String::from(";") }); } else if is_return {
                         let start = out.mark();
                         self.emit_core_handed_back(world, walk, out, host, given, at, depth, here, scope)?;
                         if out.block_headed_from(start) {
@@ -702,7 +704,8 @@ impl EmitState {
         let packed = nikaia_std::index::or(plan.tethered.get(nikaia_std::index::as_text(&bound)), || -1) == at;
         let mut holding: Option<i64> = None;
         if plan.element_keepers.contains(nikaia_std::index::as_text(&bound)) { holding = Some(nikaia_std::index::or(plan.widths.get(nikaia_std::index::as_text(&bound)), || 1)); }
-        EmitStmtKept { put, packed, holding, placed, replaced: emit_stmt_replaced(plan, at) }
+        let optional = put.is_some() && plan.optional_puts.contains(&at);
+        EmitStmtKept { put, packed, holding, placed, replaced: emit_stmt_replaced(plan, at), optional }
     }
     pub(crate) fn emit_stmt_held_place(&self, walk: &EmitWalk, function: &str, at: i64, bound: &str) -> Option<(i64, bool)> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -809,7 +812,10 @@ impl EmitState {
     pub(crate) fn emit_stmt_annotation<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, ty: Option<&Type>, at: i64, count: &Count, kept: bool) -> String {
         if ty.is_none() {
             let found = match self.facts.number_lets.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-            return format!(": {}", found);
+            let shared = match found.strip_prefix("Shared<") { Some(__nikaia_value) => __nikaia_value, None => return format!(": {}", found) };
+            let crossings = host.crossings_are_possible();
+            let hull = self.written_name(world, crossings, walk.trusting, "Shared", &count);
+            return format!(": {}<{}", hull, shared);
         }
         if kept || self.facts.text_bytes_typed_lets.contains(&at) { return String::from(""); }
         let own = match ty { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
@@ -951,7 +957,7 @@ impl EmitState {
                 let viewed = nikaia_std::index::or(kept.put.as_deref(), || "").contains(".put_viewed") && either_keep.is_none();
                 let view = if viewed { format!("&**{}", local) } else { nikaia_std::block::Text::from(local.to_string()) };
                 out.push(&format!(" let {}{} = Some({});", mut_word, local, view));
-            }
+            } else if kept.optional && either_keep.is_none() { out.push(&format!(" let {}{} = {}.as_deref();", mut_word, local, local)); }
             return Ok(());
         }
         let held_keeps = self.emit_stmt_held_keeps(&walk, &scope.function, at, &bound);
