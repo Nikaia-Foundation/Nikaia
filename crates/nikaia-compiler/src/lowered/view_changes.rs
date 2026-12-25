@@ -1298,16 +1298,22 @@ pub(crate) fn vc_block_from(block: &Block, outer: &[VcView], seeds: &[VcView], a
     for (name, entry) in declared.iter() {
         let entry = *entry;
         if !entry.1 { continue; }
-        let mut rebound = false;
-        let mut other = false;
+        let mut bound: Option<i64> = None;
+        let mut changed = false;
         for stmt in block.stmts.iter() {
             let start = stmt.span.start as i64;
             if start == entry.0 { continue; }
-            if walk.give_ups.rebound.contains_key(&start) && vc_assigns_to(&stmt.node, name, ask) { rebound = true; } else if vc_changes(&stmt.node, name, ask, &mut &mut *holes_of, &walk, &mut nodes, &mut blocks) { other = true; }
+            if walk.give_ups.rebound.contains_key(&start) && vc_assigns_to(&stmt.node, name, ask) {
+                vc_settle_binding(entry.0, bound, changed, walk);
+                bound = Some(start);
+                changed = false;
+            } else if vc_changes(&stmt.node, name, ask, &mut &mut *holes_of, &walk, &mut nodes, &mut blocks) { changed = true; }
         }
-        if rebound && !other { walk.give_ups.unmuted.insert(entry.0); }
+        if bound.is_some() { vc_settle_binding(entry.0, std::convert::identity(bound), changed, walk); }
     }
 }
+
+pub(crate) fn vc_settle_binding(declared_at: i64, bound: Option<i64>, changed: bool, walk: &mut VcWalk) { if bound.is_some() { walk.give_ups.rebound.insert(nikaia_std::index::or(bound, || 0), changed); } else if !changed { walk.give_ups.unmuted.insert(declared_at); } }
 
 pub(crate) fn vc_descend(stmt: &Stmt, at: &Span, views: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, walk: &mut VcWalk) {
     let matched = match stmt {
@@ -1395,18 +1401,7 @@ pub(crate) fn vc_assign(block: &Block, j: i64, target: &Expr, whole: bool, at: &
         if pointed >= 0 { vc_refuse_pointer(&root, "given a new value", at, unsafe { nikaia_std::proven::read(&views, (pointed) as usize) }, walk); }
     }
     let viewer = vc_first_viewing(&views, &root);
-    if whole && vc_looped_over(&views, &root) || !whole && vc_any_watches(&views, &root, &vc_path_of(target, ask)) { vc_refuse(&root, at, &views, walk); } else if whole && viewer >= 0 && declared.contains_key(nikaia_std::index::as_text(&root)) {
-        let mut changed = false;
-        let mut nodes: Vec<&Expr> = vec![];
-        let mut blocks: Vec<&Block> = vec![];
-        for k in unsafe { nikaia_std::proven::add::<i64>(j, 1) }..block.stmts.len() as i64 {
-            if vc_changes(&unsafe { nikaia_std::proven::read(&block.stmts, (k) as usize) }.node, &root, ask, &mut *holes_of, &walk, &mut nodes, &mut blocks) {
-                changed = true;
-                break;
-            }
-        }
-        walk.give_ups.rebound.insert(at.start as i64, changed);
-    } else if whole && viewer >= 0 && walk.lets.contains_key(nikaia_std::index::as_text(&root)) {
+    if whole && vc_looped_over(&views, &root) || !whole && vc_any_watches(&views, &root, &vc_path_of(target, ask)) { vc_refuse(&root, at, &views, walk); } else if whole && viewer >= 0 && declared.contains_key(nikaia_std::index::as_text(&root)) { walk.give_ups.rebound.insert(at.start as i64, false); } else if whole && viewer >= 0 && walk.lets.contains_key(nikaia_std::index::as_text(&root)) {
         let bound = nikaia_std::index::or(*nikaia_std::index::get(&walk.lets, &root), || 0);
         walk.give_ups.kept.insert(bound, nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&views, (viewer) as usize) }.name.to_string()));
     }

@@ -2393,22 +2393,36 @@ fn vc_block_from(
 		if !entry.1 {
 			continue
 		}
-		let mut rebound = false
-		let mut other = false
+		// **Each binding answers for the changes up to the next one** (#4941):
+		// what follows a new binding changes that one, not the `let`.
+		let mut bound: i64? = null
+		let mut changed = false
 		for stmt in block.stmts {
 			let start = stmt.span.start as i64
 			if start == entry.0 {
 				continue
 			}
 			if walk.give_ups.rebound.contains_key(start) && vc_assigns_to(stmt.node, name, ask) {
-				rebound = true
+				vc_settle_binding(entry.0, bound, changed, walk)
+				bound = start
+				changed = false
 			} else if vc_changes(stmt.node, name, ask, holes_of, walk, nodes, blocks) {
-				other = true
+				changed = true
 			}
 		}
-		if rebound && !other {
-			walk.give_ups.unmuted.insert(entry.0)
+		if bound != null {
+			vc_settle_binding(entry.0, bound, changed, walk)
 		}
+	}
+}
+
+/// Whether one binding of a name is written `mut` below: the `let` itself, or
+/// the binding a value given up under a view made at `bound`.
+fn vc_settle_binding(declared_at: i64, bound: i64?, changed: bool, mut walk: VcWalk) {
+	if bound != null {
+		walk.give_ups.rebound.insert(bound ?? 0, changed)
+	} else if !changed {
+		walk.give_ups.unmuted.insert(declared_at)
 	}
 }
 
@@ -2582,17 +2596,9 @@ fn vc_assign(
 		vc_refuse(root, at, views, walk)
 	} else if whole && viewer >= 0 && declared.contains_key(root) {
 		// Given up (D3): the old data lives on under the old binding, the
-		// new value is a binding of its own.
-		let mut changed = false
-		let mut nodes: Vec[ref Expr] = []
-		let mut blocks: Vec[ref Block] = []
-		for k in j + 1..<block.stmts.len() {
-			if vc_changes(block.stmts[k].node, root, ask, holes_of, walk, nodes, blocks) {
-				changed = true
-				break
-			}
-		}
-		walk.give_ups.rebound.insert(at.start as i64, changed)
+		// new value is a binding of its own; whether it is `mut` is settled
+		// at the end of the block (`vc_settle_binding`).
+		walk.give_ups.rebound.insert(at.start as i64, false)
 	} else if whole && viewer >= 0 && walk.lets.contains_key(root) {
 		// Given up in a nested block: the frame's keep.
 		let bound = walk.lets[root] ?? 0

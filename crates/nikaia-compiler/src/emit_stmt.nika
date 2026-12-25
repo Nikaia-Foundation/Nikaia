@@ -160,6 +160,58 @@ fn emit_stmt_turn_mark(value: ref Expr) -> String {
 	return f"__nikaia_mark·{node_key(value)}"
 }
 
+/// **Whether a value leaves its type to where it goes**: `[]`, `null`, a
+/// type's own maker (`collections::BTreeMap()`, `Slot::Empty`), and what is put
+/// together of one. A choice is open where any of its values is.
+fn emit_stmt_leaves_type_open(world: ref EmitWorld, value: ref Expr) -> bool sync {
+	return match value {
+		Expr::LitNull(_) => true,
+		Expr::ListLit { items, .. } => {
+			items.len() == 0 || emit_stmt_any_type_open(world, items)
+		},
+		Expr::ListRepeat { value, .. } => emit_stmt_leaves_type_open(world, value),
+		Expr::Tuple(parts, _) => emit_stmt_any_type_open(world, parts),
+		Expr::Path(..) => true,
+		Expr::Call { func, .. } => {
+			let callee = emit_callee_text(world, func) ?? ""
+			callee.split("::").any(fn(part) { starts_with_a_capital(part) })
+		},
+		Expr::StructLit { fields, .. } => {
+			let mut open = false
+			for field in fields {
+				let given = field.value ?? continue
+				open = open || emit_stmt_leaves_type_open(world, given)
+			}
+			open
+		},
+		Expr::If { then_branch, else_branch, .. } => {
+			let otherwise = else_branch ?? return false
+			emit_stmt_block_type_open(world, then_branch) || emit_stmt_block_type_open(
+				world,
+				otherwise,
+			)
+		},
+		Expr::Match { arms, .. } => {
+			let mut open = false
+			for arm in arms {
+				open = open || emit_stmt_leaves_type_open(world, arm.body)
+			}
+			open
+		},
+		Expr::Block(block, _) => emit_stmt_block_type_open(world, block),
+		else => false,
+	}
+}
+
+fn emit_stmt_any_type_open(world: ref EmitWorld, values: ref Vec[Expr]) -> bool sync {
+	return values.iter().any(fn(one) { emit_stmt_leaves_type_open(world, one) })
+}
+
+fn emit_stmt_block_type_open(world: ref EmitWorld, block: ref Block) -> bool sync {
+	let tail = tail_value_of(block) ?? return false
+	return emit_stmt_leaves_type_open(world, tail)
+}
+
 /// The operator of an assignment: `+` for `+=`, nothing for `=`.
 fn emit_stmt_op_text(op: ref BinaryOp?) -> String {
 	let given = op ?? return ""
@@ -2206,8 +2258,23 @@ impl EmitState {
 		} else {
 			""
 		}
+		// **A new binding whose value names no type takes the old one's**
+		// (ADR-views-v5 D9, #4941): `team = []` under a view of `team` is a
+		// `let` of its own, and `vec![]` alone tells Rust no item type.
+		let mut anew: String? = null
+		if rebound != null && op == null && emit_stmt_leaves_type_open(world, value) {
+			match target {
+				Expr::Variable(name, _) => {
+					anew = self.emit_stmt_local(emit_text(world, name))
+				},
+				else => {},
+			}
+		}
 		if op == null {
 			out.push(" = ")
+			if anew != null {
+				out.push("{ let __nikaia_anew = ")
+			}
 		} else if grown != "" {
 			out.push(".push_str_in(")
 		} else if spanned != "" {
@@ -2454,6 +2521,10 @@ impl EmitState {
 		}
 		if bound_first {
 			out.push("; __nikaia_value }")
+		}
+		if anew != null {
+			let old = anew ?? ""
+			out.push(f"; if false {{ let _ = [&{old}, &__nikaia_anew]; }} __nikaia_anew }}")
 		}
 		out.push(";")
 	}

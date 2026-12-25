@@ -1,4 +1,4 @@
-// Known defect: An empty list assigned while a view of the old one is still read is an internal compiler error (#4941)
+// An empty list assigned while a view of the old one is still read (#4941)
 
 struct Person {
 	name: String,

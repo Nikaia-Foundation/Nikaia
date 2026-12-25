@@ -1,0 +1,102 @@
+// A name given `[]`, an empty map or `null` while a view of its old value is
+// still read (#4941, ADR-views-v5 D9): the new value takes the old one's type.
+
+use std::collections
+
+struct Person {
+	name: String,
+}
+
+struct Page[T] {
+	items: Vec[T],
+}
+
+fn person(n: i64) -> Person {
+	return Person { name: f"Ada{n}" }
+}
+
+fn people(n: i64) -> Vec[Person] {
+	return [person(n)]
+}
+
+fn ages() -> collections::BTreeMap[String, String] {
+	let mut all: collections::BTreeMap[String, String] = collections::BTreeMap()
+	all.insert("a", f"x{1}")
+	return all
+}
+
+fn maybe(n: i64) -> Person? {
+	return if n > 0 { person(n) } else { null }
+}
+
+fn an_inferred_list() throws {
+	let mut team = people(1)
+	let v = team[0].name
+	team = []
+	println(f"{v} {team.len()}")
+}
+
+fn a_map() throws {
+	let mut all = ages()
+	let v = all["a"] ?? "none"
+	all = collections::BTreeMap()
+	println(f"{v} {all.len()}")
+}
+
+fn no_value() throws {
+	let mut one = maybe(2)
+	let v = one?.name ?? "none"
+	one = null
+	println(f"{v} {one == null}")
+}
+
+fn pushed_onto_afterwards() throws {
+	let mut team = people(3)
+	let v = team[0].name
+	team = []
+	team.push(person(4))
+	println(f"{v} {team[0].name}")
+}
+
+fn pushed_onto_before_and_given_twice() throws {
+	let mut team = people(5)
+	team.push(person(6))
+	let v = team[1].name
+	team = []
+	team.push(person(7))
+	let w = team[0].name
+	team = []
+	println(f"{v} {w} {team.len()}")
+}
+
+fn by_a_choice(k: i64) throws {
+	let mut team = people(8)
+	let v = team[0].name
+	team = if k > 0 { [] } else { [] }
+	println(f"{v} {team.len()}")
+}
+
+fn a_list_of_an_empty_list() throws {
+	let mut teams = [people(9)]
+	let v = teams[0][0].name
+	teams = [[]]
+	println(f"{v} {teams.len()} {teams[0].len()}")
+}
+
+fn a_field_that_is_empty() throws {
+	let mut page = Page { items: people(10) }
+	let v = page.items[0].name
+	page = Page { items: [] }
+	println(f"{v} {page.items.len()}")
+}
+
+fn main() throws {
+	an_inferred_list()
+	a_map()
+	no_value()
+	pushed_onto_afterwards()
+	pushed_onto_before_and_given_twice()
+	by_a_choice(1)
+	a_list_of_an_empty_list()
+	a_field_that_is_empty()
+}

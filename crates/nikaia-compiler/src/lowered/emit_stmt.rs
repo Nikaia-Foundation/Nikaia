@@ -100,6 +100,53 @@ pub(crate) fn emit_stmt_kept_none() -> EmitStmtKept { EmitStmtKept { put: None, 
 
 pub(crate) fn emit_stmt_turn_mark(value: &Expr) -> String { format!("__nikaia_mark·{}", node_key(value)) }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn emit_stmt_leaves_type_open(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    match value {
+        Expr::LitNull(_) => true,
+        Expr::ListLit { items, .. } => { items.is_empty() || emit_stmt_any_type_open(world, items) },
+        Expr::ListRepeat { value, .. } => { let value = nikaia_std::boxed::open(value); emit_stmt_leaves_type_open(world, value) },
+        Expr::Tuple(parts, _) => emit_stmt_any_type_open(world, parts),
+        Expr::Path(..) => true,
+        Expr::Call { func, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            let callee = nikaia_std::index::or(emit_callee_text(world, func), || "".into());
+            callee.split("::").any(|part| { starts_with_a_capital(part) })
+        },
+        Expr::StructLit { fields, .. } => {
+            let mut open = false;
+            for field in fields.iter() {
+                let given = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                open = open || emit_stmt_leaves_type_open(world, given);
+            }
+            open
+        },
+        Expr::If { then_branch, else_branch, .. } => {
+            let otherwise = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return false };
+            emit_stmt_block_type_open(world, then_branch) || emit_stmt_block_type_open(world, otherwise)
+        },
+        Expr::Match { arms, .. } => {
+            let mut open = false;
+            for arm in arms.iter() { open = open || emit_stmt_leaves_type_open(world, &arm.body); }
+            open
+        },
+        Expr::Block(block, _) => emit_stmt_block_type_open(world, block),
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn emit_stmt_any_type_open(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, values: &[Expr]) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match values.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { emit_stmt_leaves_type_open(world, one) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn emit_stmt_block_type_open(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, block: &Block) -> bool {
+    let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    emit_stmt_leaves_type_open(world, tail)
+}
+
 pub(crate) fn emit_stmt_op_text(op: Option<&BinaryOp>) -> String {
     let given = match op { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     format!("{}=", binary_op(given))
@@ -1099,7 +1146,20 @@ impl EmitState {
         self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)?;
         if reput_place.is_some() { out.push(&format!(", __place_{})", nikaia_std::index::or(reput_place, || 0))); }
         let grown: &'static str = if op.is_some() && self.on_block_types() && reput_place.is_none() && self.facts.appended_texts.contains(&at) && self.facts.grown_in_block.contains(&node_key(target)) && self.emit_stmt_reput(&walk, &scope.function, at).is_none() { if self.facts.grown_in_turn.contains(&node_key(target)) { "Turn" } else { "Block" } } else { "" };
-        if op.is_none() { out.push(" = "); } else if grown != "" { out.push(".push_str_in("); } else if spanned != "" { out.push(", "); } else { out.push(&format!(" {} ", emit_stmt_op_text(std::convert::identity(op)))); }
+        let mut anew: Option<String> = None;
+        if rebound.is_some() && op.is_none() && emit_stmt_leaves_type_open(world, value) {
+            match target {
+                Expr::Variable(name, _) => {
+                    let name = *name;
+                    anew = Some(self.emit_stmt_local(&emit_text(world, name)));
+                },
+                _ => { },
+            }
+        }
+        if op.is_none() {
+            out.push(" = ");
+            if anew.is_some() { out.push("{ let __nikaia_anew = "); }
+        } else if grown != "" { out.push(".push_str_in("); } else if spanned != "" { out.push(", "); } else { out.push(&format!(" {} ", emit_stmt_op_text(std::convert::identity(op)))); }
         let bound_first = op.is_none() && self.facts.view_list_assigns.contains(&at);
         if bound_first { out.push("{ let __nikaia_value = "); }
         let reput = self.emit_stmt_reput(&walk, &scope.function, at);
@@ -1214,6 +1274,10 @@ impl EmitState {
         if grown != "" { out.push(&format!(", nikaia_std::block::place::{})", grown)); }
         if reputted { out.push(")"); }
         if bound_first { out.push("; __nikaia_value }"); }
+        if anew.is_some() {
+            let old = nikaia_std::index::or(anew, || "".into());
+            out.push(&format!("; if false {{ let _ = [&{}, &__nikaia_anew]; }} __nikaia_anew }}", old));
+        }
         out.push(";");
         Ok(())
     }
