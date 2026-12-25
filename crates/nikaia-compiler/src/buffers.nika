@@ -2653,7 +2653,10 @@ fn late_puts(walk: ref BufferWalk, mut plan: BufferPlan) {
 	let mut found: Vec[(i64, Mutated)] = []
 	for (at, _) in plan.puts {
 		let changed = walk.mutated.get(at)
-		let rebound = if plan.opaque_puts.contains(at) && !reput_somewhere(at, walk, plan) {
+		// An optional buffer is viewed in its option (#3598), which no
+		// later assignment writes through either.
+		let whole_only = plan.opaque_puts.contains(at) || plan.optional_puts.contains(at)
+		let rebound = if whole_only && !reput_somewhere(at, walk, plan) {
 			walk.rebound.get(at)
 		} else {
 			null

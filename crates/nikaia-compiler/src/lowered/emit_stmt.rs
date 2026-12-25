@@ -602,6 +602,7 @@ impl EmitState {
     }
     pub(crate) fn emit_stmt_fills_open(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, node: &Stmt) -> collections::BTreeSet<i64> {
         let mut out: collections::BTreeSet<i64> = collections::BTreeSet::new();
+        if walk.unpinned && !walk.returned_names.is_empty() { for value in emit_seeds_joined(&self.seeds, world.words, &check_visit_stmt(node), &walk.returned_names) { self.emit_stmt_open_calls(world, value, &mut out); } }
         match node {
             Stmt::Let { names, ty, value, .. } => {
                 let one = names.len() == 1;
@@ -865,11 +866,13 @@ impl EmitState {
             let mut_word = if late.reassigned { "mut " } else { "" };
             if plan.placed.contains(&at) && !plan.opaque_puts.contains(&at) {
                 let place_mut = if emit_stmt_replaced(plan, at) { "mut " } else { "" };
-                let put_at = nikaia_std::block::Text::from(put.replace(".put_viewed(", ".put_viewed_at("));
+                let put_at = nikaia_std::search::replaced(put, &".put_viewed(", &".put_viewed_at(");
                 written = format!("{} let ({}{}, {}__place_{}) = {}{});", written, mut_word, local, place_mut, at, put_at, local);
-                continue;
+            } else { written = format!("{} let {}{} = {}{});", written, mut_word, local, put, local); }
+            if plan.optional_puts.contains(&at) {
+                walk.hulled_lets.insert(at);
+                written = format!("{} let {}{} = {}.as_deref();", written, mut_word, local, local);
             }
-            written = format!("{} let {}{} = {}{});", written, mut_word, local, put, local);
         }
         written
     }
@@ -1065,7 +1068,10 @@ impl EmitState {
                 let viewed = nikaia_std::index::or(kept.put.as_deref(), || "").contains(".put_viewed") && either_keep.is_none();
                 let view = if viewed { format!("&**{}", local) } else { nikaia_std::block::Text::from(local.to_string()) };
                 out.push(&format!(" let {}{} = Some({});", mut_word, local, view));
-            } else if kept.optional && either_keep.is_none() { out.push(&format!(" let {}{} = {}.as_deref();", mut_word, local, local)); }
+            } else if kept.optional && either_keep.is_none() {
+                walk.hulled_lets.insert(at);
+                out.push(&format!(" let {}{} = {}.as_deref();", mut_word, local, local));
+            }
             return Ok(());
         }
         let held_keeps = self.emit_stmt_held_keeps(&walk, &scope.function, at, &bound);

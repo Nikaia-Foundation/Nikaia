@@ -7708,11 +7708,10 @@ signature = "(rows: ref Vec[SvRow], columns: i64) -> Vec[bool]"
 
 [fn."sv_lineality_kinds"]
 sync = "inferred"
-keeps = ["setting"]
 panics = false
 touches = []
 views = ["setting: borrowed", "<result>: borrowed"]
-signature = "(keep setting: ref String) -> Vec[ref(setting) String]"
+signature = "(setting: ref String) -> Vec[ref(setting) String]"
 
 [fn."sv_lineality_least"]
 sync = "inferred"
@@ -9627,13 +9626,12 @@ signature = "(cnf: ref SvCnf, ids: ref Vec[u32], mut book: SvBook, mut units: Ve
 
 [fn."sv_smt_ended"]
 sync = "inferred"
-keeps = ["end"]
 locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["cnf: borrowed", "arena: borrowed", "facts: borrowed"]
-signature = "[T: SvTh](mut s: SvSmt[T], keep end: SvSmtEnd, cnf: ref SvCnf, arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> SvEngineRun"
+signature = "[T: SvTh](mut s: SvSmt[T], end: SvSmtEnd, cnf: ref SvCnf, arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> SvEngineRun"
 
 [fn."sv_smt_engine"]
 sync = "inferred"
@@ -10344,7 +10342,7 @@ signature = "(checked: ref SvChecked) -> String"
 sync = "inferred"
 panics = true
 places = true
-signature = "(keep h: SvHeld, mut book: SvBook) -> SvHeld?"
+signature = "(h: SvHeld, mut book: SvBook) -> SvHeld?"
 
 [fn."sv_trim"]
 sync = "inferred"

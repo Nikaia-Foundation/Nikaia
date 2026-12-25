@@ -1069,6 +1069,18 @@ impl EmitState {
 		node: ref Stmt,
 	) -> collections::BTreeSet[i64] {
 		let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
+		// **A seeded call written as an argument its callee joins with a
+		// parameter's maps** (#4929): filled from those.
+		if walk.unpinned && !walk.returned_names.is_empty() {
+			for value in emit_seeds_joined(
+				self.seeds,
+				world.words,
+				check_visit_stmt(node),
+				walk.returned_names,
+			) {
+				self.emit_stmt_open_calls(world, value, out)
+			}
+		}
 		match node {
 			Stmt::Let { names, ty, value, .. } => {
 				let one = names.len() == 1
@@ -1632,9 +1644,15 @@ impl EmitState {
 				let place_mut = if emit_stmt_replaced(plan, at) { "mut " } else { "" }
 				let put_at = put.replace(".put_viewed(", ".put_viewed_at(")
 				written = f"{written} let ({mut_word}{local}, {place_mut}__place_{at}) = {put_at}{local});"
-				continue
+			} else {
+				written = f"{written} let {mut_word}{local} = {put}{local});"
 			}
-			written = f"{written} let {mut_word}{local} = {put}{local});"
+			// **An optional buffer is viewed in its option** here too, as one
+			// put at its `let` is (#3598, #4872).
+			if plan.optional_puts.contains(at) {
+				walk.hulled_lets.insert(at)
+				written = f"{written} let {mut_word}{local} = {local}.as_deref();"
+			}
 		}
 		return written
 	}
@@ -2019,6 +2037,7 @@ impl EmitState {
 				// **An optional buffer is viewed in its option** (ADR-tether-v1
 				// D9/D23, #3598): the keep holds the `Option`, and the name is
 				// the view in it, as a hulled one is.
+				walk.hulled_lets.insert(at)
 				out.push(f" let {mut_word}{local} = {local}.as_deref();")
 			}
 			return

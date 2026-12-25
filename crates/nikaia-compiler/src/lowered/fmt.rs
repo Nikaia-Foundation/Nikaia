@@ -758,7 +758,7 @@ impl FmtPrinter {
                     }
                     if at < 0 { return vec![FmtLine { toks: fmt_slice(&toks, 0, k), blank: line.blank }, FmtLine { toks: fmt_slice(&toks, unsafe { nikaia_std::proven::add::<i64>(k, 1) }, n), blank: false }]; }
                     let close = fmt_partner(&toks, at);
-                    if close < 0 { return vec![FmtLine { toks: fmt_slice(&toks, 0, at + 1), blank: line.blank }, FmtLine { toks: fmt_slice(&toks, at + 1, n), blank: false }]; }
+                    if close < 0 { return vec![FmtLine { toks: fmt_slice(&toks, 0, unsafe { nikaia_std::proven::add::<i64>(at, 1) }), blank: line.blank }, FmtLine { toks: fmt_slice(&toks, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, n), blank: false }]; }
                     return fmt_broken(line, at, close);
                 }
             }

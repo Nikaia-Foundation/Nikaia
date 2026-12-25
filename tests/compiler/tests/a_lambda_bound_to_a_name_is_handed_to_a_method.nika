@@ -1,0 +1,63 @@
+// A lambda bound by `let` takes its parameters' types from a method's `fn`
+// parameter as from a function's (Part I 5.3, ADR-lambdas-v2 D5, #5119):
+// whichever way the receiver is written, and with the type parameters its type
+// and the other arguments bind.
+struct Person { name: String }
+
+struct Asker { times: i64 }
+
+struct Office { asker: Asker }
+
+struct Held[T] { item: T }
+
+impl Asker {
+	fn ask(ref self, f: fn(ref Person) -> i64 sync) -> i64 {
+		return f(Person { name: "ann" }) * self.times
+	}
+
+	fn twice(ref self) -> Asker {
+		return Asker { times: self.times * 2 }
+	}
+
+	fn itself(ref self) -> i64 {
+		let length = fn(p) { p.name.bytes.len() }
+		return self.ask(length)
+	}
+}
+
+impl[T] Held[T] {
+	fn ask(ref self, f: fn(ref T) -> i64 sync) -> i64 {
+		return f(self.item)
+	}
+}
+
+fn asker() -> Asker {
+	return Asker { times: 3 }
+}
+
+fn ask_of[T](x: T, f: fn(ref T) -> i64 sync) -> i64 {
+	return f(x)
+}
+
+fn main() throws {
+	let first = fn(p) { p.name.bytes.len() }
+	println(f"a literal: {Asker { times: 1 }.ask(first)}")
+	let before = Asker { times: 2 }
+	let second = fn(p) { p.name.bytes.len() }
+	println(f"a name bound before: {before.ask(second)}")
+	let third = fn(p) { p.name.bytes.len() }
+	let after = asker()
+	println(f"a name bound after: {after.ask(third)}")
+	let fourth = fn(p) { p.name.bytes.len() }
+	println(f"a chain: {asker().twice().ask(fourth)}")
+	let office = Office { asker: Asker { times: 4 } }
+	let fifth = fn(p) { p.name.bytes.len() }
+	println(f"a field: {office.asker.ask(fifth)}")
+	println(f"self: {before.itself()}")
+	let held: Held[Person] = Held { item: Person { name: "bo" } }
+	let sixth = fn(p) { p.name.bytes.len() }
+	println(f"a type parameter of the receiver: {held.ask(sixth)}")
+	let cy = Person { name: "cyra" }
+	let seventh = fn(p) { p.name.bytes.len() }
+	println(f"a type parameter of an argument: {ask_of(cy, seventh)}")
+}

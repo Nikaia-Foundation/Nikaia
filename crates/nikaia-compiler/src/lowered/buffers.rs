@@ -1507,7 +1507,8 @@ pub(crate) fn late_puts(walk: &BufferWalk, plan: &mut BufferPlan) {
     found.reserve_in(plan.puts.iter().size_hint().0, nikaia_std::block::place::Block); for (at, _) in plan.puts.iter() {
         let at = *at;
         let changed = walk.mutated.get(&at);
-        let rebound = if plan.opaque_puts.contains(&at) && !reput_somewhere(at, walk, &plan) { walk.rebound.get(&at) } else { None };
+        let whole_only = plan.opaque_puts.contains(&at) || plan.optional_puts.contains(&at);
+        let rebound = if whole_only && !reput_somewhere(at, walk, &plan) { walk.rebound.get(&at) } else { None };
         if nikaia_std::index::or(rebound.as_ref().map(|__nikaia_it| __nikaia_it.last), || -1) > nikaia_std::index::or(changed.as_ref().map(|__nikaia_it| __nikaia_it.last), || -1) {
             let whole = match rebound { Some(__nikaia_value) => __nikaia_value, None => continue };
             found.push_in((at, whole.clone()), nikaia_std::block::place::Block);

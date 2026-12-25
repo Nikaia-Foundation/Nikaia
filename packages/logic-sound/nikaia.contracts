@@ -7826,11 +7826,10 @@ signature = "(rows: ref Vec[logic::SvRow], columns: i64) -> Vec[bool]"
 
 [fn."logic::sv_lineality_kinds"]
 sync = "inferred"
-keeps = ["setting"]
 panics = false
 touches = []
 views = ["setting: borrowed", "<result>: borrowed"]
-signature = "(keep setting: ref String) -> Vec[ref(setting) String]"
+signature = "(setting: ref String) -> Vec[ref(setting) String]"
 
 [fn."logic::sv_lineality_least"]
 sync = "inferred"
@@ -7894,11 +7893,10 @@ signature = "(a: u32, negated: bool) -> u32"
 
 [fn."logic::sv_lit_bound"]
 sync = "inferred"
-keeps = ["atom"]
 panics = true
 touches = []
 views = ["atom: borrowed"]
-signature = "(keep atom: ref logic::SvAtom, l: u32, real: bool) -> logic::SvBound?"
+signature = "(atom: ref logic::SvAtom, l: u32, real: bool) -> logic::SvBound?"
 
 [fn."logic::sv_lit_holds"]
 pub = true
@@ -9746,13 +9744,12 @@ signature = "(cnf: ref logic::SvCnf, ids: ref Vec[u32], mut book: logic::SvBook,
 
 [fn."logic::sv_smt_ended"]
 sync = "inferred"
-keeps = ["end"]
 locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["cnf: borrowed", "arena: borrowed", "facts: borrowed"]
-signature = "[T: logic::SvTh](mut s: logic::SvSmt[T], keep end: logic::SvSmtEnd, cnf: ref logic::SvCnf, arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64) -> logic::SvEngineRun"
+signature = "[T: logic::SvTh](mut s: logic::SvSmt[T], end: logic::SvSmtEnd, cnf: ref logic::SvCnf, arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64) -> logic::SvEngineRun"
 
 [fn."logic::sv_smt_engine"]
 sync = "inferred"
@@ -10461,10 +10458,9 @@ signature = "(checked: ref logic::SvChecked) -> String"
 
 [fn."logic::sv_tidy"]
 sync = "inferred"
-keeps = ["h"]
 panics = true
 places = true
-signature = "(keep h: logic::SvHeld, mut book: logic::SvBook) -> logic::SvHeld?"
+signature = "(h: logic::SvHeld, mut book: logic::SvBook) -> logic::SvHeld?"
 
 [fn."logic::sv_trim"]
 sync = "inferred"

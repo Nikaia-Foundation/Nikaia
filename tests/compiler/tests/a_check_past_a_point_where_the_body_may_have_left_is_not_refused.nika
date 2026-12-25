@@ -1,0 +1,92 @@
+// #4876 (ADR-269 D8): the body may have left before the check, so arguments that
+// break the check do not show that a call reaches it. Each function here leaves
+// first, or skips the part that holds the check.
+enum Missing { Three }
+
+impl Error for Missing {
+	fn message(self) -> String { "no three" }
+}
+
+enum Way { Read, Skip, Stop }
+
+fn find(xs: ref Vec[i64], x: i64) -> i64 throws {
+	for i in 0..<xs.len() {
+		if xs[i] == x { return i }
+	}
+	throw Missing::Three
+}
+
+fn position(xs: ref Vec[i64], x: i64) -> i64? {
+	for i in 0..<xs.len() {
+		if xs[i] == x { return i }
+	}
+	return null
+}
+
+fn last(xs: ref Vec[i64]) -> i64 { return xs[xs.len() - 1] }
+
+fn in_one_statement(xs: ref Vec[i64]) -> i64 throws { return find(xs, 3) + xs[xs.len() - 1] }
+
+// The check of `last`, carried through this function, stands past the exit too.
+fn carried(xs: ref Vec[i64]) -> i64 {
+	let at = position(xs, 3) ?? return 1
+	return at + last(xs)
+}
+
+fn carried_twice(xs: ref Vec[i64]) -> i64 { return carried(xs) }
+
+fn divides(xs: ref Vec[i64], d: i64) -> i64 {
+	let at = position(xs, 3) ?? return 2
+	return at / d
+}
+
+fn divides_in_place(xs: ref Vec[i64], d: i64) -> i64 {
+	let mut at = position(xs, 3) ?? return 3
+	at /= d
+	return at
+}
+
+fn a_handler_leaves(xs: ref Vec[i64]) -> i64 {
+	let at = find(xs, 3) catch { else => return 4 }
+	return at + xs[xs.len() - 1]
+}
+
+fn a_match_leaves(xs: ref Vec[i64]) -> i64 {
+	let at = match position(xs, 3) { null => return 5, i => i }
+	return at + xs[xs.len() - 1]
+}
+
+fn one_side_may_leave(xs: ref Vec[i64], ask: bool) -> i64 throws {
+	if ask { find(xs, 3) }
+	return xs[xs.len() - 1]
+}
+
+fn one_of_three_leaves(way: Way, xs: ref Vec[i64]) -> i64 {
+	let mut n = 0
+	match way {
+		Way::Read => { n = 1 },
+		Way::Skip => { n = 2 },
+		Way::Stop => return 7,
+	}
+	return n + xs[xs.len() - 1]
+}
+
+fn a_fallback(n: i64?, xs: ref Vec[i64]) -> i64 { return n ?? xs[xs.len() - 1] }
+
+fn an_arm(way: Way, xs: ref Vec[i64]) -> i64 {
+	let n = match way { Way::Read => xs[xs.len() - 1], Way::Skip => 9, Way::Stop => 10 }
+	return n
+}
+
+fn main() throws {
+	println(in_one_statement([]) catch { else => 0 })
+	println(carried_twice([]))
+	println(divides([], 0))
+	println(divides_in_place([], 0))
+	println(a_handler_leaves([]))
+	println(a_match_leaves([]))
+	println(one_side_may_leave([], true) catch { else => 6 })
+	println(one_of_three_leaves(Way::Stop, []))
+	println(a_fallback(8, []))
+	println(an_arm(Way::Skip, []))
+}
