@@ -7,7 +7,7 @@ index.toml: the member `license` names no field at line 15, column 11
 a field twice: exit 1
 index.toml: the field `licence` is given twice at line 15, column 1
 a wrong type: exit 1
-index.toml: expected one of: `"`, `'`, `[[`, `i == 0`, `i == 10`, `i == 11`, `i == 1`, `i == 2`, `i == 3`, `i == 4`, `i == 5`, `i == 7`, `i == 8`, `i == 9`; found unexpected token `3` at line 11, column 11
+index.toml: expected one of: `"`, `'`, `[[`; found unexpected token `3` at line 11, column 11
 out of order: exit 1
 index.toml: base85n: version 0.1.0 stands after 0.2.0, versions ascend
 out of order by number: exit 1
