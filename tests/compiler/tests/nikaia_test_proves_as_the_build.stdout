@@ -1,6 +1,6 @@
 build: exit 0
 test: exit 0
 test result: ok. 1 passed; 0 failed
-build walks 15 asks 47
-test walks 15 asks 47
+build walks 15 asks 30
+test walks 15 asks 30
 the same walks
