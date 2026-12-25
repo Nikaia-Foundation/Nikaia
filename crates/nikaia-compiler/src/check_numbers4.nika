@@ -807,11 +807,24 @@ impl CheckState {
 		if self.open_numbers_in(world, receiver).len() > 0 {
 			return
 		}
-		let at = -(id_of(receiver) as i64) - 1
+		let at = self.literals_placed(world, receiver, span)
+		self.flow.open_receivers.insert(id_of(receiver) as i64, at)
+	}
+
+	/// **The open number a value written in literals only is**, where no `let`
+	/// binds it: its literals carry the type (`open_literal_lists`). The entry
+	/// is keyed below every byte, by the value's node.
+	fn literals_placed(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		span: ref Span,
+	) -> i64 sync {
+		let at = -(id_of(value) as i64) - 1
 		self.flow.open_numbers.insert(
 			at,
 			CheckOpenNumber {
-				name: written_expression(world.words, receiver),
+				name: written_expression(world.words, value),
 				element: false,
 				levels: 0,
 				at: span.clone(),
@@ -829,8 +842,8 @@ impl CheckState {
 			},
 		)
 		self.flow.open_literal_lists.insert(at)
-		self.flow.open_receivers.insert(id_of(receiver) as i64, at)
-		self.open_number_given(world, at, receiver, span)
+		self.open_number_given(world, at, value, span)
+		return at
 	}
 
 	/// **A method called on an open number needs its type written** (#629
@@ -1455,7 +1468,7 @@ impl CheckState {
 		if items == null {
 			// **A walk of slices, mapped to a number** (#4237): `windows(2)`'s
 			// `map(fn(w) { w[0] })` walks the lambda's number.
-			self.open_walk_of_a_value(signature, result, args)
+			self.open_walk_of_a_value(world, signature, result, args)
 			return
 		}
 		let number: i64 = items ?? return
@@ -1479,13 +1492,14 @@ impl CheckState {
 			self.open_walk_found(number, open_walk_a_view(made))
 			return
 		}
-		self.open_walk_of_a_value(signature, result, args)
+		self.open_walk_of_a_value(world, signature, result, args)
 	}
 
 	/// **A walk of what a lambda comes to**, where the signature hands back
 	/// that value and it is an open number.
 	fn open_walk_of_a_value(
 		ref mut self,
+		world: ref CheckWorld,
 		signature: ref Signature,
 		result: ref Ty,
 		args: ref Vec[Expr],
@@ -1497,7 +1511,7 @@ impl CheckState {
 		let mut at = 0
 		for arg in args {
 			if at < arguments.len() as i64 && open_walk_hands_back(arguments[at].1, name) {
-				let value = self.open_lambda_value(arg)
+				let value = self.open_lambda_value(world, arg)
 				if value != null {
 					self.open_walk_found(value ?? 0, view)
 					return
@@ -1568,7 +1582,7 @@ impl CheckState {
 		let mut at = 0
 		for arg in args {
 			if at < arguments.len() as i64 && open_walk_hands_back(arguments[at].1, name) {
-				let value = self.open_lambda_value(arg)
+				let value = self.open_lambda_value(world, arg)
 				if value != null {
 					self.open_walk_found(value ?? 0, false)
 					return
@@ -1650,16 +1664,35 @@ impl CheckState {
 		}
 	}
 
-	/// **A lambda's value is an open number** where its body comes to one.
-	fn open_lambda_value(ref self, lambda: ref Expr) -> i64? sync {
+	/// **A lambda's value is an open number** where its body comes to one, or
+	/// is written in literals only (#4949): `map(fn(x) { 1 })` walks a number
+	/// of its own, typed by the uses of the walk (ADR-285 D1), so the `sum`
+	/// after it is typed.
+	fn open_lambda_value(
+		ref mut self,
+		world: ref CheckWorld,
+		lambda: ref Expr,
+	) -> i64? sync {
 		return match lambda {
 			Expr::Closure { body, .. } => {
 				let tail = block_tail(body)
 				if tail.len() == 0 {
 					return null
 				}
-				let number = self.flow.open_tails[id_of(tail[0]) as i64] ?? return null
-				self.open_root(number)
+				let node = id_of(tail[0]) as i64
+				let number = self.flow.open_tails[node]
+				if number != null {
+					return self.open_root(number ?? 0)
+				}
+				// The names the body bound are gone here: a value made of any
+				// name is none of its literals only.
+				if !self.number_shaped(world, tail[0])
+					|| self.open_numbers_in(world, tail[0]).len() > 0 {
+					return null
+				}
+				let at = self.literals_placed(world, tail[0], body.stmts[body.stmts.len() - 1].span)
+				self.flow.open_tails.insert(node, at)
+				at
 			},
 			else => null,
 		}

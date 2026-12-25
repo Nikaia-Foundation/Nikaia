@@ -1,4 +1,4 @@
-// Known defect: A lambda whose value is a plain literal, walked and summed (#4949)
+// A lambda whose value is a plain literal, walked and summed (#4949).
 //
 // `map(fn(x) { 1 })` walks an open number of its own, made of the lambda's
 // literals: the walk's uses type it, and where none asks it is the first
