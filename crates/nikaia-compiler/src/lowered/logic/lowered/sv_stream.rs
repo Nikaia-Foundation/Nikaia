@@ -6,6 +6,7 @@ pub(crate) const SV_STREAM_STEPS: i64 = 32768;
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvStream {
     pub(crate) on: bool,
+    pub(crate) reading: bool,
     pub(crate) keep: i64,
     pub(crate) done: i64,
     pub(crate) rich: Option<SvRich>,
@@ -26,7 +27,7 @@ pub struct SvRich {
     pub(crate) checker: SvChecker,
 }
 
-pub(crate) fn sv_stream() -> SvStream { SvStream { on: false, keep: 0, done: 0, rich: None, atoms: 0, place: vec![], words: vec![], dead: 0, value: vec![], odd_in: vec![], refuted: false, failed: -1, why: String::from("") } }
+pub(crate) fn sv_stream() -> SvStream { SvStream { on: false, reading: false, keep: 0, done: 0, rich: None, atoms: 0, place: vec![], words: vec![], dead: 0, value: vec![], odd_in: vec![], refuted: false, failed: -1, why: String::from("") } }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvInputs {
@@ -198,7 +199,10 @@ pub(crate) fn sv_stream_ids(named: &[SvEntry]) -> Vec<u32> {
 }
 
 impl SvLog {
-    pub(crate) fn stream_on(&mut self, keep: i64) { self.stream.start(self.atoms as i64, keep); }
+    pub(crate) fn stream_on(&mut self, keep: i64) {
+        self.stream.start(self.atoms as i64, keep);
+        self.stream.reading = true;
+    }
     pub(crate) fn stream_rich(&mut self, query: SvQuery, keep: i64) {
         let checker = sv_checker(&query, false);
         self.stream.on = true;
@@ -210,6 +214,10 @@ impl SvLog {
     pub(crate) fn stream_take(&mut self, inputs: &SvInputs) {
         self.stream.replay(inputs, &self.steps);
         self.steps.truncate(0);
+    }
+    pub(crate) fn stream_inputs_read(&mut self, inputs: &SvInputs) {
+        self.stream_take(inputs);
+        self.stream.reading = false;
     }
     pub(crate) fn stream_verdict(&mut self) -> SvVerdict {
         self.stream_take(&SvInputs { clauses: sv_clauses(), xors: vec![] });

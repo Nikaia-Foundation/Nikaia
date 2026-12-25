@@ -119,6 +119,18 @@ pub struct CheckAsyncWait {
 	pub group: i64,
 }
 
+/// **How a call takes an argument** (ADR-views-v5 D1, D3, D11): lent by
+/// reference, lent `mut`, given to it, or read before it (a copy). A
+/// `Relent` argument is lent `mut` as well, and a `&mut` already, lent on
+/// where the call is made: a later argument that copies is read before it.
+pub enum HandedAs {
+	Lent,
+	Changed,
+	Relent,
+	Kept,
+	Copied,
+}
+
 pub struct CheckFacts {
 	/// **An `NK1102` for a view handed to a parameter the callee keeps**, by
 	/// the start of the finding's span: the callee's key and the parameter.
@@ -151,6 +163,9 @@ pub struct CheckFacts {
 	/// each pair the window, task and lambda walks of `check_walks.nika`
 	/// compared, with what was decided: `nikaia build --races` lists them.
 	pub races: Vec[CheckRace],
+	/// **The way the checker went** (ADR-check-walk-v1), where `check --walk`
+	/// asked for it: `check_steps.nika`.
+	pub walk: CheckSteps,
 	pub comptime_values: collections::BTreeMap[i64, (String, String)],
 	/// A `comptime` that reads the turn's field (#1087), once per turn: by
 	/// `"<start>:<type>:<field>"`, as `comptime_values` has it; and one inside
@@ -162,6 +177,11 @@ pub struct CheckFacts {
 	/// `"<start>:<S>"`, the call's place.
 	pub member_names: collections::BTreeMap[String, Vec[String?]],
 	pub dsl_values: collections::BTreeMap[i64, (String, String)],
+	/// **Why a `dsl` block over a known grammar runs none of its rules**
+	/// (ADR-database-v2 D21), by the block's node, and why a call enters no
+	/// rule of a grammar (ADR-grammar-syntax-v1 D6), by the called path's: what
+	/// the lowering refuses it with, in the same words for both.
+	pub dsl_refused: collections::BTreeMap[i64, String],
 	pub with_types: collections::BTreeMap[i64, String],
 	/// **The type each `throw` raises**, by the thrown expression's node (Part
 	/// I 7.1, #3478): `throw e` with `let e = Bad { .. }` raises `Bad`, which
@@ -275,6 +295,9 @@ pub struct CheckFacts {
 	/// **The loops whose arm-less catch takes only errors the walk goes on
 	/// after** (ADR-loop-failure-v2 D8), by the node of what they walk.
 	pub resuming_loops: collections::BTreeSet[i64],
+	/// The sequence of each `for` whose failing step leaves to a `catch` around
+	/// the loop, by its node: that `catch` guards more than a call (#5147).
+	pub caught_steps: collections::BTreeSet[i64],
 	pub owned_loops: collections::BTreeSet[i64],
 	/// **The `for`s over a value of a type declared `impl Iterator ... replays`**
 	/// (ADR-iterator-v2 D3): each walk walks a clone (`.clone()`), so the
@@ -297,6 +320,10 @@ pub struct CheckFacts {
 	pub stream_lets: collections::BTreeMap[i64, i64],
 	pub stream_let_loops: collections::BTreeMap[i64, i64],
 	pub walked_stream_lets: collections::BTreeSet[i64],
+	/// **A `let` whose value is a list in a C library's place**, by its start
+	/// (ADR-c-boundary-v2 D16): the list's owner is its declaration's, which
+	/// the written type doesn't say, so the emitter writes no type there.
+	pub c_owned_lets: collections::BTreeSet[i64],
 	/// **A named list that is not built** (ADR-chain-loop-v2 D1, #4770,
 	/// `check_named_walk`): the `let`'s start to its one walk, which is a
 	/// `for`, by its start, or a chain's end, by its node. The chain is
@@ -356,6 +383,10 @@ pub struct CheckFacts {
 	/// call's node: the view-change walk watches the receiver while the
 	/// result is used.
 	pub receiver_views: collections::BTreeSet[i64],
+	/// **What a call that hands back a view is made on or handed, where its
+	/// type holds views itself** (#4921), by its own node: the result may point
+	/// into what those view.
+	pub view_holders: collections::BTreeSet[i64],
 	/// **A `Bytes` cut by a set** (ADR-375 D3), by the receiver: written
 	/// `nikaia_std::bytes::split(&b, set)`, since a slice's own `split` takes
 	/// a closure and is the one the language below would pick.
@@ -412,6 +443,15 @@ pub struct CheckFacts {
 	/// `stored_handle_fields` and `task_handles` likewise.
 	pub moved_handles: collections::BTreeSet[i64],
 	pub copied_tuple_parts: collections::BTreeSet[(i64, String)],
+	/// **The names that keep a value with something to end** (ADR-291 D26): a
+	/// `Drop` or a `Cleanup`, its own or one it holds. Such a name may be
+	/// there for that alone, so the lowering counts it as read. By the start
+	/// of its `let`, a `for`'s walked value, or a `match`
+	/// arm's body.
+	pub kept_to_end: collections::BTreeSet[(i64, String)],
+	/// The parameters of `main` that `NK1430` said nothing reads: `rustc` is
+	/// not asked to say it again.
+	pub unread_of_main: collections::BTreeSet[String],
 	pub std_lengths: collections::BTreeSet[i64],
 	pub sized_lengths: collections::BTreeSet[i64],
 	/// **The field reads of a whole-number type**, by node (ADR-prover-walk-v1 D3):
@@ -545,6 +585,12 @@ pub struct CheckFacts {
 	/// an open number. The block sees a reference into the lock, so the
 	/// emitter writes `*v`, the copy.
 	pub door_copies: collections::BTreeSet[i64],
+	/// **An entry's `or_insert` of a value that copies** (#1207), by the
+	/// call's id: a value of its own, and not Rust's `&mut` into the map,
+	/// which would keep the map lent while the name lives. The emitter writes
+	/// `*m.entry(k).or_insert(v)`. Not where a `let mut` binds it, a view of
+	/// the entry (#974).
+	pub entry_copies: collections::BTreeSet[i64],
 	/// The copies among them that copy text, by the receiver's id: reached
 	/// through `?.`, the receiver is a reference to the text, which may itself
 	/// be a view (ADR-text-representation-v2 D29), and only `to_string` copies both.
@@ -699,6 +745,10 @@ pub struct CheckFacts {
 	/// so a nullable view it is lent to opens nothing. A list's `get`, and its
 	/// `first()` or `last()` of an element that does not copy, too (#4563).
 	pub map_gets: collections::BTreeSet[i64],
+	/// **The names bound to a map's or a list's read** (`let one = v.get(0)`,
+	/// #4204), by binding, each with the read: an `Option<&T>` below, unless
+	/// the read is copied out (`copied_reads`, `copied_walks`).
+	pub held_reads: collections::BTreeMap[i64, i64],
 	pub copied_reads: collections::BTreeSet[i64],
 	/// **What a `let` with no type written binds its name to**, by the
 	/// let's value: the type the check found, so the view analysis
@@ -816,7 +866,19 @@ pub struct CheckFacts {
 	/// parameter**, by the arm's body (#1139): `match h.node` binds them
 	/// `ref mut`, so the arm changes the part where it is.
 	pub in_place_bindings: collections::BTreeMap[i64, collections::BTreeSet[String]],
+	/// **The names a `match` is over that are a `&mut` below**, by the
+	/// subject (#1138): a `mut` parameter, a `for mut` element, a `let mut`
+	/// view. The `match` is over the name, never `*name`, so each arm binds
+	/// its parts through the reference.
+	pub matched_references: collections::BTreeSet[i64],
+	/// **The arms over a field of such a name**, by the arm's body: the place
+	/// is no reference, so a boxed part looked into is bound `ref mut`.
+	pub in_place_boxes: collections::BTreeSet[i64],
 	pub taking_arms: collections::BTreeMap[i64, String],
+	/// **The parts a taking arm's guard copies out**, by the arm's body
+	/// (#1136): the guard is asked before the parts are taken, so it reads
+	/// them through the reference, where the arm holds the values.
+	pub taking_guard_copies: collections::BTreeMap[i64, collections::BTreeSet[String]],
 	/// **A part taken out of a `mut` parameter or a `let mut` view** to be
 	/// given back (ADR-views-v5 D20), by the field's node: what stands in its
 	/// place meanwhile, empty where the type's empty value does
@@ -836,10 +898,6 @@ pub struct CheckFacts {
 	/// node: each is written under the binding's own name.
 	pub shadowing_reads: collections::BTreeSet[i64],
 	pub lent_scrutinees: collections::BTreeSet[i64],
-	/// **Of those, a field of a `for mut` element whose arms change a part**,
-	/// by the subject (#1267): it is written `&mut subject`, so the parts the
-	/// arms bind are `&mut` of the element's own and change it in place.
-	pub changed_scrutinees: collections::BTreeSet[i64],
 	/// **A `match` over an owned `String` with a text literal among its
 	/// patterns**, by the subject (#704): the language below matches a
 	/// literal against a `&str`, so the subject is written as one.
@@ -966,6 +1024,10 @@ pub struct CheckFacts {
 	/// **Such a lambda, made kept by a use**, by the lambda (#1043): the
 	/// `let` names no type, so its closure is cast to the `dyn Fn` below.
 	pub let_kept_lambdas: collections::BTreeSet[i64],
+	/// **The parameters a kept lambda is lent `mut`** (Part I 5.4 C), by the
+	/// lambda: `true` at each one its function type writes `mut`, which is an
+	/// address below and no value of the lambda's own. None where none is.
+	pub lent_lambda_params: collections::BTreeMap[i64, Vec[bool]],
 	/// **Which text a position or a match a `let` holds belongs to**
 	/// (ADR-text-positions-v3 D5), by the binding.
 	pub pos_texts: collections::BTreeMap[i64, CheckPosText],
@@ -1137,6 +1199,10 @@ pub struct CheckFacts {
 	/// count of its parameters. That type's channel is the box, so the
 	/// lowering hands over a closure that puts the function's own error in it.
 	pub boxed_fn_values: collections::BTreeMap[i64, i64],
+	/// **How wide each spread of a call is that still stands in the tree**
+	/// (ADR-call-spread-v1 D1), by the byte its `..` stands at: what the file
+	/// is read again with, the calls written out (`spread.nika`).
+	pub spreads: collections::BTreeMap[i64, SpreadWidth],
 	/// A declared function that cannot fail, named where a parameter of a
 	/// `fn(..) throws` type runs it (ADR-351 D4, #732): the argument and the
 	/// count of its parameters. The lowering hands over a closure that wraps
@@ -1274,12 +1340,22 @@ pub struct CheckFacts {
 	/// is a `text::Pos` and its `span(p)` a `text::Match` of the input
 	/// (ADR-text-positions-v3 D7).
 	pub text_grammars: collections::BTreeSet[String],
+	/// **A grammar of this file another file of the package enters**, by its
+	/// name: the functions its `@stream` entries are walked through from there
+	/// are written beside it (#5073, `emit_stream_walks`).
+	pub grammars_entered_beside: collections::BTreeSet[String],
 	pub method_options: collections::BTreeMap[(i64, String), Vec[(String, String)]],
 	pub lent_args: collections::BTreeSet[i64],
 	/// **A lent argument read before the call lends its place `mut`**
 	/// (ADR-294 D9.1, #4745): in `use_rule(c.rules[0], c)` the element copies
 	/// by itself, so the lowering hands a copy of it, `&{ c.rules[0] }`.
 	pub read_ahead: collections::BTreeSet[i64],
+	/// **How each argument of a call is taken**, by the argument's node, where
+	/// it may change one (#5153): at a call through a function value, by its
+	/// type, and at a call that takes an argument `mut`, by the callee's
+	/// contract. A method's receiver is `Lent` there where the method borrows
+	/// it, by the receiver's node.
+	pub handed_as: collections::BTreeMap[i64, HandedAs],
 	/// **A rule's value it is lent** (ADR-grammar-actions-v1 D7), by
 	/// `Grammar::rule::value`: written plain or `ref`, not `mut` or `keep`,
 	/// and not a word. The rule takes it as a reference and a call hands it
@@ -1741,10 +1817,12 @@ impl CheckFacts {
 			held_across_a_pause: collections::BTreeSet(),
 			order_free: collections::BTreeSet(),
 			races: [],
+			walk: CheckSteps::off(),
 			comptime_values: collections::BTreeMap(),
 			turn_comptime_values: collections::BTreeMap(),
 			member_names: collections::BTreeMap(),
 			dsl_values: collections::BTreeMap(),
+			dsl_refused: collections::BTreeMap(),
 			with_types: collections::BTreeMap(),
 			thrown_types: collections::BTreeMap(),
 			unrolled: collections::BTreeMap(),
@@ -1781,11 +1859,13 @@ impl CheckFacts {
 			receiver_loops: collections::BTreeSet(),
 			resuming_arms: collections::BTreeSet(),
 			resuming_loops: collections::BTreeSet(),
+			caught_steps: collections::BTreeSet(),
 			lent_stream_loops: collections::BTreeSet(),
 			stream_read_loops: collections::BTreeSet(),
 			stream_lets: collections::BTreeMap(),
 			stream_let_loops: collections::BTreeMap(),
 			walked_stream_lets: collections::BTreeSet(),
+			c_owned_lets: collections::BTreeSet(),
 			unbuilt_lets: collections::BTreeMap(),
 			unbuilt_loops: collections::BTreeMap(),
 			unbuilt_chains: collections::BTreeMap(),
@@ -1810,6 +1890,7 @@ impl CheckFacts {
 			narrated: collections::BTreeSet(),
 			hasher_adds: collections::BTreeSet(),
 			receiver_views: collections::BTreeSet(),
+			view_holders: collections::BTreeSet(),
 			bytes_splits: collections::BTreeSet(),
 			char_patterns: collections::BTreeMap(),
 			standard_compares: collections::BTreeMap(),
@@ -1828,6 +1909,8 @@ impl CheckFacts {
 			texts_read_again: collections::BTreeSet(),
 			moved_handles: collections::BTreeSet(),
 			copied_tuple_parts: collections::BTreeSet(),
+			kept_to_end: collections::BTreeSet(),
+			unread_of_main: collections::BTreeSet(),
 			std_lengths: collections::BTreeSet(),
 			sized_lengths: collections::BTreeSet(),
 			whole_fields: collections::BTreeSet(),
@@ -1868,6 +1951,7 @@ impl CheckFacts {
 			owned_copies: collections::BTreeSet(),
 			copied_doors: collections::BTreeSet(),
 			door_copies: collections::BTreeSet(),
+			entry_copies: collections::BTreeSet(),
 			text_copies: collections::BTreeSet(),
 			tuple_copies: collections::BTreeMap(),
 			struct_copies: collections::BTreeMap(),
@@ -1887,6 +1971,7 @@ impl CheckFacts {
 			lent_map_fallbacks: collections::BTreeSet(),
 			slot_fallbacks: collections::BTreeMap(),
 			map_gets: collections::BTreeSet(),
+			held_reads: collections::BTreeMap(),
 			optional_fallbacks: collections::BTreeSet(),
 			flat_reads: collections::BTreeSet(),
 			async_waits: collections::BTreeMap(),
@@ -1934,7 +2019,10 @@ impl CheckFacts {
 			counted: collections::BTreeSet(),
 			lent_bindings: collections::BTreeMap(),
 			in_place_bindings: collections::BTreeMap(),
+			matched_references: collections::BTreeSet(),
+			in_place_boxes: collections::BTreeSet(),
 			taking_arms: collections::BTreeMap(),
+			taking_guard_copies: collections::BTreeMap(),
 			taken_parts: collections::BTreeMap(),
 			views_handed_on: collections::BTreeSet(),
 			comptime_uses: collections::BTreeMap(),
@@ -1942,7 +2030,6 @@ impl CheckFacts {
 			folded_comptimes: collections::BTreeSet(),
 			shadowing_reads: collections::BTreeSet(),
 			lent_scrutinees: collections::BTreeSet(),
-			changed_scrutinees: collections::BTreeSet(),
 			text_scrutinees: collections::BTreeSet(),
 			viewed_text_scrutinees: collections::BTreeSet(),
 			text_parts: collections::BTreeMap(),
@@ -1978,6 +2065,7 @@ impl CheckFacts {
 			lending_let_lambdas: collections::BTreeMap(),
 			let_lambdas: collections::BTreeMap(),
 			let_kept_lambdas: collections::BTreeSet(),
+			lent_lambda_params: collections::BTreeMap(),
 			pos_texts: collections::BTreeMap(),
 			pos_moves: collections::BTreeMap(),
 			pos_cursor_moves: collections::BTreeSet(),
@@ -2028,6 +2116,7 @@ impl CheckFacts {
 			changing_code_args: collections::BTreeMap(),
 			sync_functions_run_async: collections::BTreeMap(),
 			boxed_fn_values: collections::BTreeMap(),
+			spreads: collections::BTreeMap(),
 			infallible_fn_values: collections::BTreeMap(),
 			never_fn_values: collections::BTreeMap(),
 			named_fn_values: collections::BTreeMap(),
@@ -2075,9 +2164,11 @@ impl CheckFacts {
 			awaited_stream_rules: collections::BTreeSet(),
 			bytes_grammars: collections::BTreeSet(),
 			text_grammars: collections::BTreeSet(),
+			grammars_entered_beside: collections::BTreeSet(),
 			method_options: collections::BTreeMap(),
 			lent_args: collections::BTreeSet(),
 			read_ahead: collections::BTreeSet(),
+			handed_as: collections::BTreeMap(),
 			lent_rule_values: collections::BTreeSet(),
 			changed_rule_bindings: collections::BTreeSet(),
 			emitting_entries: collections::BTreeSet(),

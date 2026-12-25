@@ -1,0 +1,37 @@
+// An argument that reads what the call changes is bound before the call; one
+// put into a `String?` or a list option is lent inside the option.
+struct Out {
+	said: Vec[String],
+}
+
+impl Out {
+	fn text(ref self, n: i64) -> String {
+		return f"t {n + self.said.len()}"
+	}
+
+	fn numbers(ref self) -> Vec[i64] {
+		return [self.said.len(), 7]
+	}
+}
+
+fn say(mut out: Out, name: String?) {
+	out.said.push(match name {
+		null => "null",
+		held => f"<{held}>",
+	})
+}
+
+fn count(mut out: Out, all: Vec[i64]?) {
+	out.said.push(match all {
+		null => "none",
+		held => f"{held.len()}",
+	})
+}
+
+fn main() throws {
+	let mut out = Out { said: [] }
+	say(out, out.text(4))
+	say(out, null)
+	count(out, out.numbers())
+	println(out.said.join(";"))
+}

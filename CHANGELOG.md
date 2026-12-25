@@ -8,6 +8,69 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1828] — 2026-12-25
+
+**A call may spread a tuple, a `dsl` block names its entry, and a grammar action may return early**
+- A `dsl` block names the entry it runs, `dsl Json::value { .. } eod` or `dsl json::Json::value { .. } eod`. A grammar with several entries may mark one `main entry rule`, which a block that names none runs; without one the block is NK1242, and two `main` entries are NK1243. A block also runs a grammar of a package or of another file of the program. (#518)
+- `comptime X = lib::Num::n("4")` runs a `pub grammar` of a package while the program is built; it was NK1127. (#518)
+- `a ?? return made(k)` and a `match` arm that returns a call keep the call's text for the caller (was NK1343). (#518)
+- `[[0; 2]; 3]` is a `Vec[Array[i64, 2]]` or an `Array[Array[i64, 2], 3]` where one is asked for. A list literal is also the `Array[T, N]` asked for where a function ends in it, where it is assigned and where a method is handed it; one of the wrong length there is NK1157. (#643)
+- `return e` in a grammar's action ends the action with the rule's value, and the parse goes on. A value returned where a function or a rule declares no result is NK1104. An action may end in the bytes of a text where its rule returns `Bytes`, and in a view of the input where its rule returns `String?`. (#1040)
+- A call of a grammar's entry in a function that neither says `throws` nor handles the failure is NK2605; it reached rustc before. Direct left recursion in a grammar is specified: it groups to the left. (#1216)
+- A call may spread a tuple into its positional arguments: `f(..t)`, `f(x, ..t)`, `f(..t, y)`. A second spread before the `;`, or a spread of a value that is not a tuple, is NK1355. The struct spread after the `;` is not built yet. (#2636)
+- A list a C function hands back is followed when it is bound or assigned to another name, without a copy; a `return` or an assignment of such a list inside a branch is NK2509 instead of an internal compiler error. (#4489)
+- The help of NK1110 names what makes the item public, `pub grammar Priv` or `pub fn of` in the `impl`, and a private generic called with its types in brackets is NK1110, not NK1117. (#5124)
+- Calling a rule of a package's grammar, or of one in another file, that is no entry says so and proposes `entry rule`; it was NK1245. (#5125)
+
+## [0.0.1827] — 2026-12-25
+
+**An arm of an assigned `if` hands its text over whole**
+- `why = if why == "" { changed } else { f"{why}; {changed}" }` builds: a name that holds text of its own, or was bound to a `.clone()`, takes the text an arm names whole (was NK1343).
+- A field written in a list of structs of views that another file of the package declares builds: the compiler read the struct's field types in the wrong file's names and could stop with `Key out of bounds`.
+
+## [0.0.1826] — 2026-12-25
+
+**A change of what a view or a lambda still reads is refused by the checker, `match` and `??` change a value in place, and `nikaia check --walk` prints the checker's way through a program**
+- A `ref` bound to an element or a field is watched like any view: a change of the list while it is used is NK2305, no longer an internal error. (#4922)
+- A lambda that reads the list its method changes is NK2305 - `w.retain fn(x) { x != w[0] }`, on an element, in `sort_by_key`, on a map's entry and through a captured view; a lambda whose own parameter is called as the list is not. (#4922)
+- A view a call makes is refused beside the change of what it points into, also through `??`, `if` and `match`: `w[0].push_str(w[1].trim())` is NK2305; a view read out of a list of views is a copy. (#4921)
+- A `match` over the element of a `for mut` or over a `let mut` view changes the value in place, and an arm with a guard may take parts out of a `mut` place. (#1138)
+- What `or_insert`, `or_insert_with` and `or_default` hand back is a value of its own where its type copies; a `let mut` over it still changes the entry. (#1207)
+- An argument and an index may read the list whose element the method changes (`w[0].push(w[1][1])`), and `extend` on an element changes it in place. (#1206)
+- A `let mut` taken through `??` from an optional `mut` parameter changes the caller's value. (#3017)
+- A map's or list's read, also one bound to a name, goes straight to an optional parameter, and `v.get(i) ?? continue` in a `for` over a literal range builds. (#1258)
+- A field of an optional value a null test proved can be returned, lent and put into an optional; returning one of a `mut` parameter is NK1131, with the test as without it. (#1113)
+- Fewer false refusals about kept values: an `int` or a `scalar` beside a text is no view of its parameter, a change without `mut` is NK1138 alone, and a `ref` parameter in a tuple or list that stays in the function needs no `keep`. (#1215)
+- `nikaia check --walk FILE` prints the checker's way through a program as one JSON document: every pass with its worker, each expression it entered, and in `calc` what was compared, bound and joined, attempts that failed included. (#5021, #5022, #5023)
+- `nikaia lower-std --walk` prints the same for the compiler's own package. (#5036)
+- An inner node of an operator or cast chain, the lambda after `async` and the block of `async(on: s) { … }` have their own place in the file. (#5042, #5038)
+
+## [0.0.1825] — 2026-12-25
+
+**A function value may change what it is lent `mut`, and a change through one is watched by the views of it**
+- Changing a value through a function value, or as a `mut` argument of a method, while a view of it is still read is NK2305 and no longer an internal compiler error; `s.add(xs, xs.len())` through a function value builds. (#5153)
+- An element of a list, or a field of one, may be handed to a function value that takes it `mut`: `s.bump(xs[0])` changes the list. (#4963)
+- A name bound to a text literal may be handed to a struct's function field that takes it `mut` or `keep`. (#4963)
+- A lambda kept as a value may assign the `mut` parameter its function type lends it, and a lambda's `mut` parameter may be written with its type, `fn(mut t: String)`. (#4964)
+- A lambda passed for a `fn(mut T)` parameter may hand its `mut` parameter on to a function, a method or other code that takes it `mut`. (#4964)
+- A local struct that holds views can be lent to a method: a method that only reads or changes it no longer counts as keeping what its views point into (was NK2302). (#5051)
+- The compiler can write a program's syntax tree as JSON, one entry per node with its parent, role and place (ADR-check-tree-v1); the switch `nikaia check --tree` follows. (#5034)
+
+## [0.0.1824] — 2026-12-25
+
+**Grammars with `@stream` entries walk, fail and collect as any sequence, and `let _ = expr` ignores a value everywhere**
+- `here` and `span(p)` are a `u32` and a `text::Span` whichever file of the package hands the grammar its `Bytes`. A grammar that writes them and is handed text by one file and a `Bytes` by another is refused with NK1187. (#4977)
+- A function whose parameter is named `input` and that hands it to a grammar is called as the function it is, not as an entry of the grammar (was NK1343). (#5072)
+- A `for` over a `@stream` entry of another file's grammar builds when the grammar is not `pub`. (#5073)
+- A loop's `catch` over a `@stream` walk builds without `throws`, and a `catch` around a loop takes a failing step instead of leaving the function. (#5147)
+- The walk of a `@stream` entry can be collected, mapped, filtered, summed, zipped and held; the `ParseError` of a step fails the call that ends the walk. (#5148)
+- `let _ = expr` ignores a value everywhere: a name or field on the right is read, not moved, and a value with a `Drop` or a `Cleanup` is the warning NK1144. A name that keeps such a value to its end is no longer reported as unused. (#5186)
+- A `catch` that guards a view and whose handler makes its own text hands back owned text. (#4746)
+- A text parameter that a `catch` hands on whole beside a view is kept, as an arm of an `if` keeps it; `return b.text() catch { other }` was a wrong NK2302.
+- Text a function hands back as a view on one path and as its own on another can be bound and kept, and a method can keep a view of text it made in a field of `self`. (#5128)
+- A parameter of `main` that nothing reads is a checker warning, so `--deny-warnings` refuses it, and its hint no longer renames the flag. (#4748)
+- A rustc warning about `std` or another crate is no longer shown at an unrelated line of the program. (#4747)
+
 ## [0.0.1823] — 2026-12-25
 
 **check: a part taken out of a mut place is moved or refused, and a parameter a branch gives out is kept**

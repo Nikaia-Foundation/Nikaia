@@ -1527,7 +1527,7 @@ impl SvSat {
             xors.push(SvXor { vars: x.vars.copy_owned(), odd: x.odd });
             k += 1;
         }
-        if self.book.log.stream.on { self.book.log.stream_take(inputs); }
+        if self.book.log.stream.on { self.book.log.stream_inputs_read(inputs); }
         for g in sv_xor_gather(&inputs.clauses, gather) {
             let mut ids: Vec<u32> = vec![];
             ids.reserve(g.clauses.iter().size_hint().0); for at in g.clauses.iter() {

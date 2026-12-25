@@ -497,6 +497,14 @@ impl EmitState {
 		return emit_arg_lends_own(contract, at, world.library, self.described)
 	}
 
+	/// Whether a method call goes to a method the ledger does not know as the
+	/// program's: `entries.push(e)` is `Vec::push`, whatever a `push` the file
+	/// declares takes (`either_param` asks by the bare name).
+	fn emit_arg_of_no_own_method(ref self, method_callee: String?) -> bool {
+		let key = method_callee ?? return false
+		return !self.own_contracts.functions.contains_key(key)
+	}
+
 	/// Whether `callee` takes its parameter `i` as a `Bytes` with its owner
 	/// (ADR-373 D1, D4): a `ref Bytes` it keeps, lowered to `&Bytes`.
 	fn emit_arg_keeps_bytes(
@@ -963,10 +971,23 @@ impl EmitState {
 					flow,
 					scope,
 				)
+				// **A value lent inside an option is bound without it**: the
+				// parameter's type turns `Some(&text)` into the option of a
+				// `&str` at the call, and a `let` has no such type.
+				let lent_inside = one.buf.starts_with("Some(&")
+					&& one.buf.ends_with(")")
+					&& !one.buf.starts_with("Some(&*")
+					&& !one.buf.starts_with("Some(&mut ")
+					&& emit_leaf_wrapped(self.facts.nullable_args, node_key(arg)).0 == "Some("
 				lets.push(f"let __nikaia_arg{i} = ")
-				lets.append(one)
+				if lent_inside {
+					lets.append(one.without("Some(&", ")"))
+					out.push(f"Some(&__nikaia_arg{i})")
+				} else {
+					lets.append(one)
+					out.push(f"__nikaia_arg{i}")
+				}
 				lets.push("; ")
-				out.push(f"__nikaia_arg{i}")
 			} else {
 				self.emit_core_argument(
 					world,
@@ -1270,6 +1291,7 @@ impl EmitState {
 		let either = !lend
 			&& !change
 			&& !emit_arg_is_null(arg)
+			&& !self.emit_arg_of_no_own_method(method_callee)
 			&& self.either_param(world, callee, i)
 			&& !self.emit_arg_only_read(world, callee, method_callee, i)
 			&& !self.facts.mixed_choices.contains(node_key(arg))
@@ -1347,6 +1369,15 @@ impl EmitState {
 				} else {
 					how = ""
 				}
+			}
+		}
+		// **So is a name bound to such a read** (#4204): `let one = v.get(0)`
+		// is an `Option<&T>`, whether the checker lends the name or not.
+		if self.emit_arg_a_held_read(arg) {
+			let opening = self.emit_arg_opening(world, callee, method_callee, i)
+			if opening != "" {
+				has_how = true
+				how = if opening == ".as_deref()" { ".map(std::ops::Deref::deref)" } else { "" }
 			}
 		}
 		// **A kept buffer's option is already the view** (#3405): `let t:
@@ -1626,10 +1657,33 @@ impl EmitState {
 		}
 	}
 
-	/// Whether the argument is a read of a map whose keys the checker typed.
+	/// Whether the argument is a name bound to a map's or a list's read that
+	/// was not copied out (`held_reads`).
+	fn emit_arg_a_held_read(ref self, arg: ref Expr) -> bool {
+		let used = match arg {
+			Expr::Variable(_, _) => self.facts.declared.get(node_key(arg)) ?? return false,
+			else => return false,
+		}
+		let id = match used {
+			CheckDeclared::Binding(id) => id,
+			else => return false,
+		}
+		let read = self.facts.held_reads.get(id) ?? return false
+		return !self.facts.copied_reads.contains(read) && !self.facts.copied_walks.contains(read)
+	}
+
+	/// Whether the argument is a map read through its brackets, whatever the
+	/// key is: a literal's or a view's text has no form in `map_keys` (#1258).
+	/// **An end of a list or of a sorted set is the same option of a view.**
 	fn emit_arg_a_map_read(ref self, arg: ref Expr) -> bool {
 		return match arg {
-			Expr::Index { index, .. } => self.map_key(index, false) != null,
+			Expr::Index { base, .. } => self.facts.map_indices.contains(node_key(base)),
+			Expr::MethodCall { receiver, .. } => [
+				"Vec::first",
+				"Vec::last",
+				"collections::BTreeSet::first",
+				"collections::BTreeSet::last",
+			].contains(self.facts.method_callees[node_key(receiver)] ?? ""),
 			else => false,
 		}
 	}

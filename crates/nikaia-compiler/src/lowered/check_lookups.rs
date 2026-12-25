@@ -73,7 +73,8 @@ impl CheckState {
         match expr {
             Expr::Dsl { .. } => true,
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
-                Expr::Path(segments, _) => self.names_a_grammar_rule(world, segments),
+                Expr::Path(segments, _) => self.names_a_grammar_rule(world, segments) || self.facts.dsl_refused.contains_key(&node_key(func)),
+                Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); self.facts.dsl_refused.contains_key(&node_key(base)) },
                 _ => false,
             } },
             _ => false,

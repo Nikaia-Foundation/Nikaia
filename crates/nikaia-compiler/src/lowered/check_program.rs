@@ -132,6 +132,7 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
             _ => { },
         }
     }
+    check_program_grammars_beside(state, world, host);
     for item in world.here.items.iter() {
         match &item.node {
             Item::Grammar(gram) => { check_function_grammar(state, world, host, gram); },
@@ -188,9 +189,60 @@ pub(crate) fn check_program_instantiations_beside<H: CheckHost>(state: &mut Chec
         }
     }
     if mine.is_empty() { return; }
-    for (key, fields) in host.instantiations_beside(&state.modules, &mine) {
-        check_core_instantiate(state, world, &key.0, -1, &parse(&key.1), false);
-        state.facts.unrolled.entry(key).or_insert(fields);
+    for at in 0..world.beside.len() as i64 {
+        if at == world.here_at { continue; }
+        for (key, fields) in host.instantiations_beside(at, &state.modules) {
+            if mine.contains(nikaia_std::index::as_text(&key.0)) {
+                check_core_instantiate(state, world, &key.0, -1, &parse(&key.1), false);
+                state.facts.unrolled.entry(key).or_insert(fields);
+            }
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_program_grammars_beside<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
+    if state.flow.harvesting || world.beside.is_empty() { return; }
+    let mut mine: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Grammar(def) => { mine.insert(world.here.text(def.name)); },
+            _ => { },
+        }
+    }
+    if mine.is_empty() { return; }
+    let mut said: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for name in mine.iter() { if state.facts.bytes_grammars.contains(nikaia_std::index::as_text(&name)) && state.facts.text_grammars.contains(nikaia_std::index::as_text(&name)) { said.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    for at in 0..world.beside.len() as i64 {
+        if at == world.here_at || !check_core_names_any(unsafe { nikaia_std::proven::read(&world.beside, (at) as usize) }, &mine) { continue; }
+        let mut bytes: collections::BTreeSet<String> = collections::BTreeSet::new();
+        let mut text: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for ((name, kind), _) in host.instantiations_beside(at, &state.modules) {
+            if mine.contains(nikaia_std::index::as_text(&name)) {
+                state.facts.grammars_entered_beside.insert(nikaia_std::block::Text::from(name.to_string()));
+                if kind == "Bytes" { bytes.insert(name); } else if kind == "String" { text.insert(name); }
+            }
+        }
+        for name in bytes.iter() {
+            if text.contains(nikaia_std::index::as_text(&name)) { said.insert(nikaia_std::block::Text::from(name.to_string())); }
+            state.facts.bytes_grammars.insert(nikaia_std::block::Text::from(name.to_string()));
+        }
+        for name in text.iter() { state.facts.text_grammars.insert(nikaia_std::block::Text::from(name.to_string())); }
+    }
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Grammar(def) => {
+                let name = world.here.text(def.name);
+                if state.facts.bytes_grammars.contains(nikaia_std::index::as_text(&name)) && state.facts.text_grammars.contains(nikaia_std::index::as_text(&name)) && !said.contains(nikaia_std::index::as_text(&name)) {
+                    match grammar_positions_over_both(world, &name, &name, &item.span) {
+                        Some(refused) => { state.findings.push(refused); },
+                        None => { },
+                    }
+                }
+            },
+            _ => { },
+        }
     }
 }
 
@@ -346,7 +398,7 @@ pub(crate) fn check_program_copy_findings(state: &mut CheckState, before: i64, c
     let mut already: collections::BTreeSet<(String, u32)> = collections::BTreeSet::new();
     let mut at: i64 = 0;
     while at < before {
-        let found = match state.findings.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => break };
+        let found = match state.findings.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => break };
         already.insert((nikaia_std::block::Text::from(found.code.to_string()), found.span.start));
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
@@ -363,7 +415,7 @@ pub(crate) fn check_program_copy_findings(state: &mut CheckState, before: i64, c
     let mut fresh: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut next = before;
     while next < state.findings.len() as i64 {
-        let mut found = match state.findings.get(nikaia_std::count::of(next)) { Some(__nikaia_value) => __nikaia_value, None => break }.clone();
+        let mut found = match state.findings.get::<usize>(nikaia_std::count::of(next)) { Some(__nikaia_value) => __nikaia_value, None => break }.clone();
         if !already.contains(&(nikaia_std::block::Text::from(found.code.to_string()), found.span.start)) {
             already.insert((nikaia_std::block::Text::from(found.code.to_string()), found.span.start));
             found.notes.push(nikaia_std::block::Text::from(said.to_string()));
@@ -512,7 +564,7 @@ pub(crate) fn check_program_declares(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
     false
 }
 
-pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> CheckPackage {
+pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> CheckPackage {
     let mut walks_fields: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for file in files.iter() { check_function_field_walks(file, &mut walks_fields); }
     let mut changed = true;

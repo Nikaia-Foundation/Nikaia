@@ -971,7 +971,8 @@ pub fn project_check_races(rows: String, asked: String) -> String {
 	return out
 }
 
-// `text` as a JSON string, quoted.
+/// `text` as a JSON string, quoted: every character below U+0020 is escaped,
+/// as JSON asks.
 fn project_check_json(text: String) -> String {
 	let mut out = "\""
 	for c in text.scalars {
@@ -983,6 +984,9 @@ fn project_check_json(text: String) -> String {
 			out.push_str("\\n")
 		} else if c == '\t' {
 			out.push_str("\\t")
+		} else if (c as i64) < 32 {
+			let hex = hex_of(c as i64)
+			out.push_str(f"\\u{"0".repeat(4 - hex.bytes.len())}{hex}")
 		} else {
 			out.push(c)
 		}

@@ -1,0 +1,40 @@
+// A step of a walk that fails in a lambda fails the lambda, as a call in it
+// does (ADR-loop-failure-v2 D1, ADR-277 D7, #5147): the walk `collect` drives
+// fails with it, and the `catch` around the caller takes it.
+use std::winnow_grammar
+
+grammar Lines {
+	rule WS = "" -> { }
+
+	@stream
+	entry rule sizes -> i64 = L*
+
+	rule L -> i64 = b:bytes(until("\n")) "\n" -> { b.len() as i64 }
+}
+
+fn sums(texts: Vec[String]) -> Vec[i64] throws {
+	return texts.iter().map(fn(text) {
+		let mut total = 0
+		for n in Lines::sizes(text) {
+			total += n
+		}
+		total
+	}).collect()
+}
+
+// The same by a walk to the end.
+fn counts(texts: Vec[String]) -> Vec[i64] throws {
+	return texts.iter().map(fn(text) {
+		let sizes = Lines::sizes(text).collect()
+		sizes.len()
+	}).collect()
+}
+
+fn main() throws {
+	println(f"{sums(["ab\nc\n"]):?}")
+	let bad = sums(["ab\nc"]) catch { [-1] }
+	println(f"{bad:?}")
+	println(f"{counts(["ab\nc\n"]):?}")
+	let none = counts(["ab\nc"]) catch { [-1] }
+	println(f"{none:?}")
+}

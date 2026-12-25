@@ -1,0 +1,6 @@
+the page's library: true
+exit 0
+with a variable the program does not use:
+exit 0
+warning: Unused variable: `spare`.
+--> /src/main.nika:2:2

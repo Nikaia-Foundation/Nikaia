@@ -1,0 +1,72 @@
+warning[NK1144]: `let _ = …` ignores this `Log`, so it ends on this line.
+   --> tests/let_underscore_over_a_value_that_ends_is_nk1144.nika:56:2
+    |
+ 56 | 	let _ = log("log")
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `Log` does something when it ends, itself or through a value it holds: it has a `Drop` or a `Cleanup`. What follows runs without it.
+    = help: Give it a name to keep it until the end of the block, or write the expression on its own to let it end here.
+warning[NK1144]: `let _ = …` ignores this `Guard`, so it ends on this line.
+   --> tests/let_underscore_over_a_value_that_ends_is_nk1144.nika:61:2
+    |
+ 61 | 	let _ = guard("own")
+    |  ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `Guard` does something when it ends, itself or through a value it holds: it has a `Drop` or a `Cleanup`. What follows runs without it.
+    = help: Give it a name to keep it until the end of the block, or write the expression on its own to let it end here.
+warning[NK1144]: `let _ = …` ignores this `Holder`, so it ends on this line.
+   --> tests/let_underscore_over_a_value_that_ends_is_nk1144.nika:63:2
+    |
+ 63 | 	let _ = holder("field")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `Holder` does something when it ends, itself or through a value it holds: it has a `Drop` or a `Cleanup`. What follows runs without it.
+    = help: Give it a name to keep it until the end of the block, or write the expression on its own to let it end here.
+warning[NK1144]: `let _ = …` ignores this `(Guard, i64)`, so it ends on this line.
+   --> tests/let_underscore_over_a_value_that_ends_is_nk1144.nika:65:2
+    |
+ 65 | 	let _ = pair("part")
+    |  ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `(Guard, i64)` does something when it ends, itself or through a value it holds: it has a `Drop` or a `Cleanup`. What follows runs without it.
+    = help: Give it a name to keep it until the end of the block, or write the expression on its own to let it end here.
+warning[NK1144]: `let _ = …` ignores this `Guard?`, so it ends on this line.
+   --> tests/let_underscore_over_a_value_that_ends_is_nk1144.nika:67:2
+    |
+ 67 | 	let _ = maybe("nullable", true)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `Guard?` does something when it ends, itself or through a value it holds: it has a `Drop` or a `Cleanup`. What follows runs without it.
+    = help: Give it a name to keep it until the end of the block, or write the expression on its own to let it end here.
+warning[NK1144]: `let _ = …` ignores this `Vec[Guard]`, so it ends on this line.
+   --> tests/let_underscore_over_a_value_that_ends_is_nk1144.nika:69:2
+    |
+ 69 | 	let _ = [guard("element")]
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `Vec[Guard]` does something when it ends, itself or through a value it holds: it has a `Drop` or a `Cleanup`. What follows runs without it.
+    = help: Give it a name to keep it until the end of the block, or write the expression on its own to let it end here.
+warning[NK1144]: `let _ = …` ignores this `Guard`, so it ends on this line.
+   --> tests/let_underscore_over_a_value_that_ends_is_nk1144.nika:71:2
+    |
+ 71 | 	let _: Guard = guard("typed")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `Guard` does something when it ends, itself or through a value it holds: it has a `Drop` or a `Cleanup`. What follows runs without it.
+    = help: Give it a name to keep it until the end of the block, or write the expression on its own to let it end here.
+warning[NK1144]: `let _ = …` ignores this `Guard`, so it ends on this line.
+   --> tests/let_underscore_over_a_value_that_ends_is_nk1144.nika:73:2
+    |
+ 73 | 	let _ = if true { guard("then") } else { guard("else") }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `Guard` does something when it ends, itself or through a value it holds: it has a `Drop` or a `Cleanup`. What follows runs without it.
+    = help: Give it a name to keep it until the end of the block, or write the expression on its own to let it end here.
+warning[NK1144]: `let _ = …` ignores this `Writer`, so it ends on this line.
+   --> tests/let_underscore_over_a_value_that_ends_is_nk1144.nika:75:2
+    |
+ 75 | 	let _ = fs::create("let_underscore_nk1144.txt", fs::scratch())
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `Writer` does something when it ends, itself or through a value it holds: it has a `Drop` or a `Cleanup`. What follows runs without it.
+    = help: Give it a name to keep it until the end of the block, or write the expression on its own to let it end here.

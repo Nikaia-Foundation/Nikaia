@@ -1,0 +1,29 @@
+// A `for` over a `@stream` entry (ADR-grammar-typed-read-v2 D7) walks it from
+// any file of the package, whether or not the grammar is `pub` (#5073); one
+// with a `catch` stands in a function without `throws` (#5147).
+// The walks stand in `../grammar_beside`, a project of its own: a grammar in
+// `../src` would keep every returned tree of this package's programs outside the
+// task (ADR-327 D17).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::command("cp", ["-r", f"{root()}/tests/compiler/grammar_beside", dir.clone()]).run()
+	process::command("rm", ["-rf", f"{dir}/grammar_beside/target"]).run()
+	let ran = process::command(toolchain(), ["run", "--", "stream"]).dir(f"{dir}/grammar_beside").run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr) }
+}

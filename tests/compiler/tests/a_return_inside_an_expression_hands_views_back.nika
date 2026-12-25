@@ -1,0 +1,45 @@
+// A `return` inside an expression (`a ?? return made(k)`, a `match` arm) hands
+// views back as a `return` statement does: what the call keeps goes into the
+// caller's keep, and so does a buffer of this body the returned view points
+// into. The call was written without its keep, which rustc refused (NK1343).
+struct Named { path: Vec[i64], w: String, }
+
+fn put(path: Vec[i64], w: String) -> Named {
+	return Named { path: path, w: w }
+}
+
+fn made(n: i64, path: Vec[i64]) -> Named? {
+	if n > 300 {
+		return null
+	}
+	let w = f"own{n}"
+	return put(path, w)
+}
+
+fn by_call(a: i64?, k: i64) -> Named? {
+	let first = a ?? return made(k, [k])
+	return made(first + 100, [k])
+}
+
+fn by_buffer(a: i64?, k: i64) -> Named {
+	let w = f"here{k}"
+	let first = a ?? return put([k], w)
+	return put([first], w)
+}
+
+fn by_arm(a: i64?, k: i64) -> Named? {
+	let first = match a {
+		null => return made(k, [k]),
+		n => n * 2,
+	}
+	return made(first, [k])
+}
+
+fn main() throws {
+	for a in [null, 5] {
+		let call = by_call(a, 3) ?? continue
+		let buffer = by_buffer(a, 3)
+		let arm = by_arm(a, 3) ?? continue
+		println(f"{call.w} {call.path[0]} {buffer.w} {buffer.path[0]} {arm.w} {arm.path[0]}")
+	}
+}

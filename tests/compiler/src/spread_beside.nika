@@ -1,0 +1,13 @@
+/// A spread in a package's own call, for a program that reads the package's
+/// shipped ledger and not its bodies (ADR-call-spread-v1 D1, #2636).
+pub fn spread_beside_total(t: (int, int)) -> int {
+    return spread_beside_sum(..t)
+}
+
+pub fn spread_beside_sum(a: int, b: int) -> int {
+    return a + b
+}
+
+pub fn spread_beside_pair() -> (int, int) {
+    return (3, 4)
+}

@@ -508,7 +508,7 @@ impl SvLog {
     pub(crate) fn over(&self) -> bool { self.limit > 0 && self.step_count() > self.limit }
     pub(crate) fn add(&mut self, step: SvStep, made: u32) -> u32 {
         let id = self.entries;
-        if self.stream.on { if self.stream_due() { self.stream_take(&SvInputs { clauses: sv_clauses(), xors: vec![] }); } } else {
+        if self.stream.on { if self.stream_due() && !self.stream.reading { self.stream_take(&SvInputs { clauses: sv_clauses(), xors: vec![] }); } } else {
             let at = nikaia_std::index::or(u32::try_from(self.steps.len() as i64).ok(), || 0u32);
             self.walk.made(at, made);
         }
