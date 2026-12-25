@@ -316,8 +316,8 @@
 // sides were never generated from the combination (develop red on
 // 2026-11-07, 576d862e). A conflict only in the generated
 // `crates/nikaia-compiler/src/lowered/*.rs` is re-lowered (#1430,
-// drive_merge_relower: their side, `lower-std` and the build until the
-// lowered files settle, `MERGE <sha8> re-lowered <paths>`); any other is
+// drive_merge_relower: their side of each conflicting hunk, #2078,
+// `lower-std` and the build until the lowered files settle, `MERGE <sha8> re-lowered <paths>`); any other is
 // never left open in the shared checkout (2026-10-31: both lanes write
 // docs/briefs/, and the checkout stayed mid-rebase until fixed by hand): the
 // conflicted paths are noted, `git merge --abort` (HEAD and the autostash
@@ -3730,7 +3730,7 @@ fn drive_lowered_print(dir: String) -> String throws {
 
 // A merge that conflicted only in the generated lowered files (#1430): they
 // are output of `lower-std`, so the conflict has one mechanical resolution.
-// Takes their side of each conflicted file, then drive_merge_regenerate
+// Takes their side of each conflicting hunk (#2078), then drive_merge_regenerate
 // lowers (from our side when theirs fails, #2253, with the compiler of their
 // commit when ours fails too, #2432), regenerates the badges and commits.
 // Prints `MERGE <sha8> re-lowered [from ours |with their emitter ]<paths>`.
@@ -3738,10 +3738,22 @@ fn drive_lowered_print(dir: String) -> String throws {
 // (drive_merge_abort_paths): a partly resolved merge is never left behind.
 fn drive_merge_relower(cause: String, unmerged: String, lower: String, build: String, badges: String) throws {
 	for p in unmerged.split(" ") {
+		if drive_merge_their_hunks(p) { continue }
 		let took = process::command("git", ["checkout", "--theirs", "--", "./" + p]).run()
 		if !took.ok { drive_merge_abort_paths(cause, unmerged, f"re-lowering failed (git checkout --theirs {p})") }
 	}
 	drive_merge_regenerate(cause, unmerged, lower, build, badges)
+}
+
+// The conflicted lowered file P with their side in each conflicting hunk and
+// both sides everywhere else (#2078): their whole file would drop what our side
+// lowered in it, so the merged tree did not build and was lowered by a compiler
+// that knows one side only. The digest names neither side's set then, so it is
+// one of its own, and no cache takes the merged compiler for theirs. False when
+// a side or the base has no such file, or git cannot merge it.
+fn drive_merge_their_hunks(p: String) -> bool throws {
+	let script = "d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT && git show \":1:$1\" > \"$d/base\" 2>/dev/null && git show \":2:$1\" > \"$d/ours\" 2>/dev/null && git show \":3:$1\" > \"$d/theirs\" 2>/dev/null && git merge-file -q --theirs \"$d/ours\" \"$d/base\" \"$d/theirs\" && sum=$(sha256sum < \"$d/ours\" | cut -c1-64) && sed \"s/^pub const LOWERED_DIGEST: .*/pub const LOWERED_DIGEST: \\&str = \\\"$sum\\\";/\" \"$d/ours\" > \"$1\""
+	return process::command("sh", ["-c", script, "sh", "./" + p]).run().ok
 }
 
 // Finishes a merge left uncommitted (#1333; UNMERGED the lowered paths that
