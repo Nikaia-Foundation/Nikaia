@@ -378,7 +378,7 @@ impl SvSat {
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     if !(sv_inproc_log10(1) == 0 && sv_inproc_log10(1024) == 3082) { nikaia_std::abort::assertion_failed("assert(sv_inproc_log10(1) == 0 && sv_inproc_log10(1024) == 3082)", None, &[]) };
     let mut last: i64 = 0;
-    for n in 1..50 {
+    for n in 1i64..50i64 {
         let next = sv_inproc_interval(500, n);
         if !(next >= 470 * n && next > last) { nikaia_std::abort::assertion_failed("assert(next >= 470 * n && next > last)", None, &[]) };
         last = next;
@@ -401,7 +401,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(s.inproc.eliminated > 0) { nikaia_std::abort::assertion_failed("assert(s.inproc.eliminated > 0)", None, &[("s.inproc.eliminated", (&&nikaia_std::abort::Operand(&(s.inproc.eliminated))).shown()), ]) };
     let answer = s.solve(1000);
     if !(answer == SvSatAnswer::Sat) { nikaia_std::abort::assertion_failed("assert(answer == SvSatAnswer::Sat)", None, &[("answer", (&&nikaia_std::abort::Operand(&(answer))).shown()), ("SvSatAnswer::Sat", (&&nikaia_std::abort::Operand(&(SvSatAnswer::Sat))).shown()), ]) };
-    if !(sv_sat_test_satisfied(&q, &s) == 4) { nikaia_std::abort::assertion_failed("assert(sv_sat_test_satisfied(q, s) == 4)", None, &[("sv_sat_test_satisfied(q, s)", (&&nikaia_std::abort::Operand(&(sv_sat_test_satisfied(&q, &s)))).shown()), ]) };
+    match ((sv_sat_test_satisfied(&q, &s)), ) { (__nikaia_left, ) => if !(__nikaia_left == 4) { nikaia_std::abort::assertion_failed("assert(sv_sat_test_satisfied(q, s) == 4)", None, &[("sv_sat_test_satisfied(q, s)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     Ok(())
 }
 
@@ -412,7 +412,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(s.inproc.eliminated > 0) { nikaia_std::abort::assertion_failed("assert(s.inproc.eliminated > 0)", None, &[("s.inproc.eliminated", (&&nikaia_std::abort::Operand(&(s.inproc.eliminated))).shown()), ]) };
     let answer = s.solve(1000);
     if !(answer == SvSatAnswer::Sat) { nikaia_std::abort::assertion_failed("assert(answer == SvSatAnswer::Sat)", None, &[("answer", (&&nikaia_std::abort::Operand(&(answer))).shown()), ("SvSatAnswer::Sat", (&&nikaia_std::abort::Operand(&(SvSatAnswer::Sat))).shown()), ]) };
-    if !(sv_sat_test_satisfied(&q, &s) == 5) { nikaia_std::abort::assertion_failed("assert(sv_sat_test_satisfied(q, s) == 5)", None, &[("sv_sat_test_satisfied(q, s)", (&&nikaia_std::abort::Operand(&(sv_sat_test_satisfied(&q, &s)))).shown()), ]) };
+    match ((sv_sat_test_satisfied(&q, &s)), ) { (__nikaia_left, ) => if !(__nikaia_left == 5) { nikaia_std::abort::assertion_failed("assert(sv_sat_test_satisfied(q, s) == 5)", None, &[("sv_sat_test_satisfied(q, s)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     Ok(())
 }
 
@@ -432,10 +432,10 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut sat = 0;
     let mut unsat = 0;
     let mut eliminated: i64 = 0;
-    for seed in 1..41 {
+    for seed in 1i64..41i64 {
         let vars: u32 = 60u32;
         let mut q = sv_sat_test_random3(vars, 225u32, seed);
-        for i in 0..8 {
+        for i in 0i64..8i64 {
             let a = u32::try_from(i * 7).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
             let odd = (seed + i) % 3 == 0;
             for signs in 0..8 {
@@ -452,7 +452,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
         eliminated += s.inproc.eliminated;
         if answer == SvSatAnswer::Sat {
             sat += 1;
-            if !(sv_sat_test_satisfied(&q, &s) == q.clauses.len() as i64) { nikaia_std::abort::assertion_failed("assert(sv_sat_test_satisfied(q, s) == q.clauses.len())", None, &[("sv_sat_test_satisfied(q, s)", (&&nikaia_std::abort::Operand(&(sv_sat_test_satisfied(&q, &s)))).shown()), ("q.clauses.len()", (&&nikaia_std::abort::Operand(&(q.clauses.len() as i64))).shown()), ]) };
+            match ((sv_sat_test_satisfied(&q, &s)), ) { (__nikaia_left, ) => if !(__nikaia_left == q.clauses.len() as i64) { nikaia_std::abort::assertion_failed("assert(sv_sat_test_satisfied(q, s) == q.clauses.len())", None, &[("sv_sat_test_satisfied(q, s)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("q.clauses.len()", (&&nikaia_std::abort::Operand(&(q.clauses.len() as i64))).shown()), ]) } };
             if !(s.xor_model_holds(&q.xors)) { nikaia_std::abort::assertion_failed("assert(s.xor_model_holds(q.xors))", None, &[]) };
         } else {
             if !(answer == SvSatAnswer::Unsat) { nikaia_std::abort::assertion_failed("assert(answer == SvSatAnswer::Unsat)", None, &[("answer", (&&nikaia_std::abort::Operand(&(answer))).shown()), ("SvSatAnswer::Unsat", (&&nikaia_std::abort::Operand(&(SvSatAnswer::Unsat))).shown()), ]) };
