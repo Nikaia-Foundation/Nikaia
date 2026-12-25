@@ -16,6 +16,11 @@ const STILL = 0, GLOW = 1, SAIL = 2, BEAM = 3, CLOTH = 4, SMOKE = 5, PAN = 6, CA
 const PAINT = 0, TIMBER = 1, MASONRY = 2, SHINGLE = 3, METAL = 4, PLASTER = 5, ROCK = 6;
 const STUFF = new Map([[WOOD, TIMBER], [PLANK, TIMBER], [DARK, TIMBER], [STONE, MASONRY], [PALE, MASONRY], [ROOF, SHINGLE], [GOLD, METAL], [IRON, METAL], [WHITE, PLASTER], [GRANITE, ROCK]]);
 
+// Tones for what stands beside the trail; those not listed in STUFF are painted.
+const STEEL = [0.6, 0.63, 0.66], LEATHER = [0.028, 0.02, 0.018], CHARRED = [0.035, 0.028, 0.025];
+STUFF.set(STEEL, METAL).set(CHARRED, TIMBER);
+const TONES = { WOOD, PLANK, DARK, STONE, ROOF, RED, GOLD, BLUE, WHITE, IRON, GRANITE, STEEL, LEATHER, CHARRED, LIGHT, IVORY: [0.85, 0.78, 0.6], CREAM: [0.8, 0.7, 0.52], NAVY: [0.03, 0.09, 0.27] };
+
 // A rock cut by planes [a, b, c, distance] whose edges the weather has rounded.
 export function hewn(w, h, d, planes, sides, rows) {
   const K = 16, unit = planes.map(([a, b, c, far]) => { const l = Math.hypot(a, b, c); return [a / l / far, b / l / far, c / l / far]; });
@@ -60,6 +65,7 @@ class Shape {
       this.part.push(part);
       this.pivot.push(...pivot);
     }
+    return this;
   }
   within(frame, build) {
     this.frame = frame;
@@ -104,17 +110,48 @@ class Shape {
       () => this.loft(ring(r, y), ring(Math.max(top, 0.001), y + h), tone, part, pivot));
   }
   ball(x, y, z, r, tone, part, pivot) {
+    const [a, b, c] = Array.isArray(r) ? r : [r, r, r];
+    r = Math.max(a, b, c);
     const sides = r < 0.12 ? 10 : 18, rows = r < 0.12 ? 6 : 11;
-    const ring = (q, v) => Array.from({ length: sides }, (_, i) => [x + q * r * Math.sin((-i / sides) * 2 * Math.PI), y + v * r, z + q * r * Math.cos((-i / sides) * 2 * Math.PI)]);
+    const ring = (q, v) => Array.from({ length: sides }, (_, i) => [x + q * a * Math.sin((-i / sides) * 2 * Math.PI), y + v * b, z + q * c * Math.cos((-i / sides) * 2 * Math.PI)]);
     const levels = Array.from({ length: rows + 1 }, (_, i) => [Math.max(0.01, Math.sin((i / rows) * Math.PI)), -Math.cos((i / rows) * Math.PI)]);
-    const smooth = (p) => { const n = [p[0] - x, p[1] - y, p[2] - z], l = Math.hypot(...n); return n.map((v) => v / l); };
-    return this.within({ at: (p) => [p[0] - x, p[1] - y, p[2] - z], lean: 9, size: [r * 2, r * 2, r * 2], smooth }, () => {
+    const smooth = (p) => { const n = [(p[0] - x) / a / a, (p[1] - y) / b / b, (p[2] - z) / c / c], l = Math.hypot(...n); return n.map((v) => v / l); };
+    return this.within({ at: (p) => [p[0] - x, p[1] - y, p[2] - z], lean: 9, size: [a * 2, b * 2, c * 2], smooth }, () => {
       for (let i = 0; i < rows; i++) for (let k = 0; k < sides; k++) {
         const low = ring(...levels[i]), high = ring(...levels[i + 1]), j = (k + 1) % sides;
         this.tri(low[k], high[k], high[j], tone, part, pivot);
         this.tri(low[k], high[j], low[j], tone, part, pivot);
       }
     });
+  }
+  // A surface bent freely: `at(u, v)` gives its points. With `thick` it has an underside.
+  sheet(at, nu, nv, tone, thick = 0) {
+    const e = 1e-3, normal = (u, v) => {
+      const a = at(Math.min(1, u + e), v), b = at(Math.max(0, u - e), v), c = at(u, Math.min(1, v + e)), d = at(u, Math.max(0, v - e));
+      const p = a.map((q, i) => q - b[i]), q = c.map((r, i) => r - d[i]), n = [q[1] * p[2] - q[2] * p[1], q[2] * p[0] - q[0] * p[2], q[0] * p[1] - q[1] * p[0]], l = Math.hypot(...n) || 1;
+      return n.map((r) => r / l);
+    };
+    for (const down of thick ? [0, 1] : [0]) {
+      const point = (i, k) => { const n = normal(i / nu, k / nv), p = at(i / nu, k / nv).map((q, j) => q - down * thick * n[j]); p.n = n.map((q) => (down ? -q : q)); return p; };
+      this.within({ at: (p) => p, lean: 9, size: [1, 1, 1], smooth: (p) => p.n }, () => {
+        for (let i = 0; i < nu; i++) for (let k = 0; k < nv; k++) {
+          const a = point(i, k), b = point(i + 1, k), c = point(i + 1, k + 1), d = point(i, k + 1);
+          if (down) this.tri(a, b, c, tone).tri(a, c, d, tone); else this.tri(a, c, b, tone).tri(a, d, c, tone);
+        }
+      });
+    }
+    return this;
+  }
+  // What `build` adds is turned and moved: `turn` is a matrix.
+  turned(turn, build) {
+    const from = this.at.length;
+    build(this);
+    const e = turn.elements;
+    for (let i = from; i < this.at.length; i += 3) for (const [list, w] of [[this.at, 1], [this.normal, 0]]) {
+      const [x, y, z] = list.slice(i, i + 3);
+      for (let j = 0; j < 3; j++) list[i + j] = e[j] * x + e[j + 4] * y + e[j + 8] * z + e[j + 12] * w;
+    }
+    return this;
   }
   // A gable roof with its ridge along x.
   roof(x, y, z, w, h, d, tone, thick = 0.09) {
@@ -322,8 +359,8 @@ export function landmarks(THREE, map, field, shared, lit) {
         if(part==${SMOKE}.){float k=fract(time*.22+pivot.z+order*.37);vec3 c=vec3(pivot.xy,-.2);p=c+(p-c)*on*(.45+1.5*k)*(1.-k*k*k)+vec3(k*.55,k*1.5,k*.2);vSmoke=1.-k*k;}
         if(part==7.){p+=on*(vec3(0.,-abs(pivot.x),pivot.y)*1.1-vec3(0.,on*.7,0.));if(on>.97)p=vec3(0.);}
         p*=1.+.16*on*exp(-age*3.5)*sin(age*13.)*step(0.,p.y);
-        vec4 w=instanceMatrix*vec4(p,1.);
-        vW=w.xyz;vN=normalize(mat3(instanceMatrix)*n);vTone=tone;vOn=on;vGlow=part==${GLOW}.?1.:0.;vPart=part;vIn=inside;vSize=size;vX=mat3(instanceMatrix)*vec3(ax,0.);vZ=mat3(instanceMatrix)*vec3(0.,0.,1.);
+        mat4 M=modelMatrix*instanceMatrix; vec4 w=M*vec4(p,1.);
+        vW=w.xyz;vN=normalize(mat3(M)*n);vTone=tone;vOn=on;vGlow=part==${GLOW}.?1.:0.;vPart=part;vIn=inside;vSize=size;vX=mat3(M)*vec3(ax,0.);vZ=mat3(M)*vec3(0.,0.,1.);
         gl_Position=projectionMatrix*viewMatrix*w;}`,
     alphaToCoverage: true,
     fragmentShader: `varying vec3 vW,vN,vTone; varying float vOn,vSmoke; flat varying float vGlow,vPart; varying vec4 vIn; flat varying vec4 vSize; varying vec3 vX,vZ; uniform float time; uniform vec3 rock,lamp,nik; ${NOISE} ${lit} ${ROCKFACE}
@@ -360,7 +397,7 @@ export function landmarks(THREE, map, field, shared, lit) {
         float board=wide>.3&&!round_?.143:9., id=floor(at.y/board+.5), gap=wide>.3&&!round_?abs(fract(at.y/board)-.5)*board:1.;
         gap=smoothstep(.001,.011,gap); float line=mix(.5,vnoise(vec2(at.x*3.1+id*9.,at.y*70.+vnoise(at*vec2(3.,9.)+id)*5.)),fine), ring_=vnoise(vec2(at.x*1.3+id*5.,at.y*22.+cloudy*2.));
         if(stuff==${TIMBER}.){tone*=mix(1.,(.55+.5*line+.4*ring_)*(.78+.45*hash(vec2(id,2.))),close*.85+.15);tone=mix(tone,vec3(dot(tone,vec3(.33)))*vec3(1.05,1.,.93),.28*cloudy);}
-        else{float worn=smoothstep(.62,.78,line*.6+cloudy*.55);tone=mix(tone*(.82+.28*ring_),vec3(.36,.27,.2)*(.6+.7*line),worn*.55*close);shine=.18;}
+        else{float worn=smoothstep(.66,.8,line*.5+ring_*.3+cloudy*.3);tone=mix(tone*(.82+.28*ring_),vec3(.36,.27,.2)*(.6+.7*line),worn*.3*close);shine=.18;}
         tone*=mix(1.,gap,.75*close);H+=(line*.004*fine+ring_*.004*fine+gap*.010*close)*fine;
       }else if(stuff==${MASONRY}.){vec2 p=round_&&face.y<.9?at.yx:at;vec2 k=stones(p*vec2(4.2,5.4)+3.);float joint=smoothstep(.03,.17,k.x), rough_=mix(.5,vnoise(p*31.)*.6+vnoise(p*77.)*.4,fine);
         tone*=mix(1.,mix(.34,(.72+.5*k.y)*(.68+.6*rough_),joint),.25+.75*close);tone*=mix(vec3(1.),mix(vec3(1.08,1.,.9),vec3(.88,.97,1.08),fract(k.y*7.3)),.8);
@@ -392,7 +429,7 @@ export function landmarks(THREE, map, field, shared, lit) {
       if(vPart==${CLOTH}.)lit_=max(lit_,.55*max(-dot(N,toSun),0.)+.12);
       if(cover>0.)lit_=mix(lit_,(lit_+.18)/1.18,cover);
       vec3 half_=normalize(V+toSun);float edge_=pow(1.-max(dot(N,V),0.),4.);
-      vec3 light=c*(sunColour*lit_*sun+(skyLight*(.55+.38*N.y)+vec3(.10,.085,.06)*sunColour*max(-N.y+.3,0.))*open
+      vec3 light=c*(fireOn(vW,N)+sunColour*lit_*sun+(skyLight*(.55+.38*N.y)+vec3(.10,.085,.06)*sunColour*max(-N.y+.3,0.))*open
         // The sunlit ground shines back at the walls, brightest from snow.
         +sunColour*mix(vec3(.045,.05,.022),snow*.24,smoothstep(8.5,12.,vW.y))*(.62-.38*N.y)*mix(.45,1.,sun)*open);
       vec3 mirror=air(reflect(-V,N));
@@ -420,8 +457,8 @@ export function landmarks(THREE, map, field, shared, lit) {
   material.userData.cut = "varying float vSmoke; flat varying float vGlow; void main(){if(vGlow>.5)discard;gl_FragColor=vec4(1.);}";
   const things = [], smoke = material.clone();
   Object.assign(smoke, { uniforms: shared, transparent: true, depthWrite: false, alphaToCoverage: false });
-  for (const [name, places] of groups) {
-    const shape = BUILDINGS[name](), order = new THREE.InstancedBufferAttribute(new Float32Array(places.map((p) => p.number)), 1);
+  const meshes = (shape, places) => {
+    const made = [], order = new THREE.InstancedBufferAttribute(new Float32Array(places.map((p) => p.number)), 1);
     // Smoke is drawn after everything else, as it lets it through.
     for (const airy of [false, true]) {
       const which = shape.part.flatMap((p, i) => ((p === SMOKE) === airy ? [i] : []));
@@ -441,10 +478,15 @@ export function landmarks(THREE, map, field, shared, lit) {
       all.frustumCulled = false;
       all.userData.casts = !airy;
       if (airy) all.renderOrder = 3;
-      things.push(all);
+      made.push(all);
     }
-  }
-  return { things, tops };
+    return made;
+  };
+  for (const [name, places] of groups) things.push(...meshes(BUILDINGS[name](), places));
+  // The same materials for whatever else is built: a single thing, always awake.
+  const make = (build) => { const shape = new Shape(); build(shape); return meshes(shape, [{ matrix: new THREE.Matrix4(), number: -99 }])[0]; };
+  make.tones = TONES;
+  return { things, tops, make };
 }
 
 // The type that was found, on a board above the station Nik has reached.

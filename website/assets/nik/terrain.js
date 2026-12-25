@@ -281,8 +281,10 @@ float fbm(vec2 p){float s=0.,w=.5;for(int i=0;i<4;i++){s+=w*vnoise(p);p=mat2(1.6
 // The air: the clear sky in a direction, and what of it lies between the eye
 // and a place. Mist fills the valleys and thins out upwards.
 export const HAZE = `
-uniform vec3 hazeLow,hazeHigh,zenith,sunColour,toSun; uniform float hazeFar,stars;
+uniform vec3 hazeLow,hazeHigh,zenith,sunColour,toSun; uniform float hazeFar,stars; uniform vec4 fire;
 ${SUNLIGHT}
+// The light of the campfire: its place, and how strongly it burns.
+vec3 fireOn(vec3 w,vec3 n){vec3 d=fire.xyz-w;float l=dot(d,d);return vec3(1.,.40,.10)*fire.w*max(dot(n,d)/sqrt(l+.001)*.75+.25,0.)/(.6+l)*smoothstep(90.,30.,l);}
 vec3 air(vec3 d){
   float up=max(d.y,0.),s=max(dot(d,toSun),0.),low=exp(-up*5.);
   vec3 c=mix(mix(zenith,hazeHigh,exp(-up*3.2)),hazeLow,low*low);
@@ -382,7 +384,7 @@ void main(){
   vec3 l=sunColour*sun*(lit+back*.35);
   l+=(skyLight*.95+vec3(.22,.17,.12)*(1.-stars))*open*(.66+.44*N.y+.30*bare)*mix(1.,.55+.6*relief_,.8*near);
   l+=sunColour*vec3(.95,.92,.80)*.13*open*max(dot(N,normalize(vec3(-toSun.x,.25,-toSun.z))),0.);
-  vec3 col=c*l;
+  vec3 col=c*(l+fireOn(vW,N));
   // Close under his feet, where the shadow of the sun does not reach in.
   float gap=max(0.,nik.y-vW.y), d=length(vW.xz-nik.xz);
   col*=1.-.42*smoothstep(.75,.05,d/(1.+gap*.12))/(1.+gap*.9);

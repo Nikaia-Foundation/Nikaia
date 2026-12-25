@@ -2,6 +2,8 @@
 // hand counter: every value of the list goes round once, he clicks, and after
 // the last one he lets the barrier down. The values are those of the example's
 // own document: {"name": "a\nb", "tags": [1, 2.5, true, null], "empty": {}}.
+import { marmots } from "./marmot.js";
+
 const TURNS = {
   32: ["2.5", "true", "null"], 44: ["tags", "empty"],
   102: ["1", "2.5", "true", "null"], 139: ["name", "tags", "empty"], 169: ["a", "\\", "n", "b"],
@@ -38,69 +40,74 @@ export function gates(map, field) {
   }
 }
 
-export function guards(THREE, map, field, kit) {
-  const { solid, paint, ball, brick, page, eyes, text, number } = kit;
-  const V = (x, y, z) => new THREE.Vector3(x, y, z), all = new THREE.Group();
-  const cone = new THREE.ConeGeometry(1, 1, 4), hat = new THREE.SphereGeometry(1, 24, 12, 0, FULL, 0, Math.PI / 2);
-  const timber = paint("#8a5a34", 0.85), blue = paint("#2f5fa8", 0.7), roof = paint("#a5342a", 0.8), cap = paint("#f4f7fb", 0.9);
-  const cream = paint("#fff3dc", 0.8), red = paint("#d8372c", 0.6), fur = paint("#b98455", 0.9), belly = paint("#f0d9b5", 0.9), dark = paint("#3a2b2a");
-  const brass = paint("#f1bb3c", 0.35), steel = paint("#c9d2da", 0.28);
+export function guards(THREE, map, field, shared, light, fur, make, kit) {
+  const { page, text, number } = kit;
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), all = new THREE.Group(), M = () => new THREE.Matrix4();
+  const { DARK, STONE, ROOF, RED, GOLD, WHITE, IRON, WOOD, PLANK, CREAM, LIGHT } = make.tones, GLOW = 1;
+  const any = (n) => { const s = Math.sin(n * 127.1) * 43758.5; return s - Math.floor(s); };
 
-  function hut() {
-    const g = new THREE.Group();
-    solid(brick, timber, [0.64, 0.07, 0.55], [0, 0.04, 0], g);
-    for (const x of [-0.46, 0.46]) for (const z of [-0.36, 0.36]) solid(brick, timber, [0.07, 0.75, 0.07], [x, -0.7, z], g);
-    solid(brick, blue, [0.56, 0.72, 0.06], [0, 0.8, -0.42], g);
-    for (const s of [-1, 1]) {
-      solid(brick, blue, [0.06, 0.72, 0.42], [s * 0.5, 0.8, 0], g);
-      for (const y of [0.35, 0.8, 1.25]) solid(brick, cream, [0.064, 0.1, 0.425], [s * 0.5, y, 0], g);
+  // The guard hut: boards laid over each other between corner posts, on a
+  // foot of field stones that reaches down into the slope.
+  const COAT = [0.05, 0.15, 0.36];
+  const hut = () => make((s) => {
+    s.box(0, -0.62, -0.02, 1.2, 1.24, 1.06, STONE).box(0, 0.03, 0.02, 1.3, 0.07, 1.16, STONE).box(0, -0.06, 0.62, 0.8, 0.14, 0.26, STONE);
+    for (let i = 0; i < 7; i++) s.box(-0.45 + i * 0.15, 0.085, 0.04, 0.142, 0.05, 1.0, PLANK);
+    const rows = 11, high = 0.125, tone = (i) => (i % 4 === 3 ? CREAM : COAT);
+    for (let i = 0; i < rows; i++) {
+      const y = 0.17 + i * high, n = any(i) * 0.012;
+      for (const e of [-1, 1]) s.turned(M().makeTranslation(e * 0.475, y, -0.02).multiply(M().makeRotationZ(e * 0.13)), (t) => t.box(0, 0, 0, 0.03, high + 0.028, 0.84 + n, tone(i)));
+      s.turned(M().makeTranslation(0, y, -0.435).multiply(M().makeRotationX(0.13)), (t) => t.box(0, 0, 0, 0.94 + n, high + 0.028, 0.03, tone(i)));
     }
-    for (const y of [0.35, 0.8, 1.25]) solid(brick, cream, [0.565, 0.1, 0.065], [0, y, -0.42], g);
-    solid(brick, blue, [0.56, 0.14, 0.05], [0, 1.4, 0.38], g);
-    solid(cone, roof, [0.95, 0.6, 0.9], [0, 1.8, 0], g).rotation.y = Math.PI / 4;
-    solid(cone, cap, [0.6, 0.38, 0.57], [0, 1.94, 0], g).rotation.y = Math.PI / 4;
-    solid(ball, brass, 0.07, [0, 2.15, 0], g);
-    return g;
-  }
+    for (const x of [-0.485, 0.485]) for (const z of [-0.445, 0.4]) s.box(x, 0.8, z, 0.085, 1.44, 0.085, WOOD);
+    // Lintel, braces, sill and a bench inside.
+    s.box(0, 1.46, 0.4, 1.12, 0.12, 0.1, WOOD).box(0, 1.46, -0.445, 1.06, 0.1, 0.1, WOOD);
+    for (const e of [-1, 1]) {
+      s.box(e * 0.485, 1.47, -0.02, 0.09, 0.09, 1.02, WOOD);
+      s.turned(M().makeTranslation(e * 0.375, 1.31, 0.4).multiply(M().makeRotationZ(e * -0.8)), (t) => t.box(0, 0, 0, 0.055, 0.33, 0.06, WOOD));
+    }
+    s.box(0, 0.46, -0.27, 0.86, 0.045, 0.26, PLANK).box(0, 1.02, -0.38, 0.5, 0.03, 0.1, PLANK);
+    // The gable faces the way; its triangle is boarded upright.
+    s.turned(M().makeRotationY(Math.PI / 2), (t) => t.roof(0, 1.5, 0, 1.24, 0.56, 1.34, ROOF, 0.06));
+    for (const z of [0.4, -0.44]) for (let i = -4; i <= 4; i++) { const h = 0.5 * (1 - Math.abs(i) / 5.2); s.box(i * 0.106, 1.5 + h / 2, z, 0.1, h, 0.035, i % 2 ? COAT : CREAM); }
+    for (const e of [-1, 1]) for (const z of [0.63, -0.63]) s.turned(M().makeTranslation(e * 0.335, 1.785, z).multiply(M().makeRotationZ(e * -0.695)), (t) => t.box(0, 0, 0, 0.9, 0.085, 0.035, WOOD));
+    // Snow lies on the roof as one soft cover, thinner and uneven at the edges.
+    s.sheet((u, v) => {
+      const a = (u - 0.5) * 2, b = (v - 0.5) * 2, edge = Math.min(1, (1 - Math.abs(a)) * 5, (1 - Math.abs(b)) * 7), k = Math.sqrt(1 - (1 - edge) ** 2);
+      const x = a * (0.66 + 0.035 * Math.sin(b * 7)), z = b * (0.6 + 0.02 * Math.sin(a * 9 + 1));
+      return [x, 1.55 + 0.56 * (1 - Math.sqrt(a * a + 0.012) * 0.985) + k * (0.095 + 0.02 * Math.sin(b * 5 + a * 3)), z];
+    }, 30, 22, WHITE);
+    // A lantern hangs under the gable, a brass ball sits at its tip.
+    s.box(0, 1.41, 0.58, 0.016, 0.1, 0.016, IRON).box(0, 1.52, 0.52, 0.03, 0.03, 0.26, IRON).box(0, 1.26, 0.58, 0.1, 0.14, 0.1, LIGHT, GLOW).post(0, 1.33, 0.58, 0.085, 0.02, 0.06, IRON, 4).box(0, 1.18, 0.58, 0.13, 0.02, 0.13, IRON);
+    s.post(0, 2.02, 0.56, 0.022, 0.012, 0.22, IRON, 10).ball(0, 2.27, 0.56, 0.05, GOLD);
+  });
 
-  // A marmot, the animal that stands watch in the mountains.
+  // The barrier: a post with an iron collar, a tapered pole with a stone to balance it.
+  const pillar = () => make((s) => {
+    s.post(0, -0.5, 0, 0.075, 0.066, 1.2, WOOD, 14).post(0, 0.68, 0, 0.082, 0.05, 0.05, IRON, 14).post(0, 0.36, 0, 0.076, 0.076, 0.05, IRON, 14);
+    for (const z of [-0.085, 0.085]) s.box(0, 0.6, z, 0.1, 0.24, 0.022, IRON);
+    s.stone(0.13, 0.0, 0.1, 0.13, 0.1, 0.12, [[1, 0.3, 0.2, 0.12], [-1, 0.2, 0, 0.12], [0.2, 1, 0.2, 0.08], [0, 0.3, 1, 0.1], [0.3, 0.2, -1, 0.1], [0, -1, 0, 0.14]], make.tones.GRANITE, 14, 9);
+  });
+  const bar = () => make((s) => {
+    s.turned(M().makeRotationZ(-Math.PI / 2), (t) => {
+      const wide = (y) => 0.052 - 0.014 * (y / 1.45);
+      for (let i = 0; i < 7; i++) { const y = -0.11 + i * 0.225; t.post(0, y, 0, wide(y), wide(y + 0.225), 0.225, i % 2 ? CREAM : RED, 16); }
+      t.post(0, 1.465, 0, 0.045, 0.045, 0.03, IRON, 16).post(0, -0.03, 0, 0.06, 0.06, 0.06, IRON, 16).post(0, -0.42, 0, 0.045, 0.052, 0.32, WOOD, 14).post(0, -0.2, 0, 0.056, 0.056, 0.025, IRON, 14);
+      t.box(0, -0.33, 0, 0.17, 0.2, 0.2, DARK).box(0, -0.33, 0, 0.185, 0.03, 0.215, IRON);
+    });
+    s.turned(M().makeRotationX(Math.PI / 2), (t) => t.post(0, -0.115, 0, 0.022, 0.022, 0.23, IRON, 10));
+  });
+
+  const marmot = marmots(THREE, shared, light, fur, make);
   function guard() {
-    const whole = new THREE.Group(), body = new THREE.Group();
-    whole.add(body);
-    solid(ball, blue, [0.34, 0.4, 0.31], [0, 0.42, 0], body);
-    solid(ball, belly, [0.2, 0.25, 0.1], [0, 0.4, 0.245], body);
-    for (const y of [0.3, 0.45]) solid(ball, brass, 0.03, [0, y, 0.345], body);
-    solid(ball, fur, [0.32, 0.29, 0.29], [0, 0.93, 0], body);
-    solid(ball, belly, [0.17, 0.115, 0.12], [0, 0.85, 0.235], body);
-    solid(ball, dark, [0.05, 0.036, 0.035], [0, 0.905, 0.345], body);
-    solid(brick, cream, [0.045, 0.05, 0.015], [0, 0.765, 0.335], body);
-    eyes(body, 0.99, 0.235, 0.125, 0.095);
-    for (const s of [-1, 1]) {
-      solid(ball, fur, [0.09, 0.1, 0.05], [s * 0.27, 1.13, -0.02], body);
-      solid(ball, dark, [0.12, 0.07, 0.17], [s * 0.15, 0.06, 0.05], whole);
-    }
-    solid(hat, blue, [0.27, 0.2, 0.27], [0, 1.13, -0.01], body);
-    solid(ball, dark, [0.285, 0.035, 0.285], [0, 1.135, 0], body);
-    solid(ball, dark, [0.2, 0.025, 0.13], [0, 1.125, 0.24], body);
-    solid(ball, brass, [0.05, 0.05, 0.02], [0, 1.21, 0.24], body);
-    solid(ball, blue, [0.075, 0.2, 0.08], [-0.34, 0.46, 0.05], body).rotation.z = -0.35;
-    solid(ball, fur, 0.075, [-0.4, 0.28, 0.08], body);
-    // The other paw holds up the counter.
-    const arm = new THREE.Group();
-    arm.position.set(0.3, 0.58, 0.08);
-    body.add(arm);
-    solid(ball, blue, [0.075, 0.2, 0.08], [0.1, 0.1, 0.06], arm).rotation.z = -0.8;
-    solid(ball, fur, 0.085, [0.23, 0.2, 0.12], arm);
-    const dial = new THREE.Group();
-    dial.position.set(0.36, 0.5, 0.2);
-    arm.add(dial);
-    solid(ball, steel, [0.36, 0.36, 0.12], [0, 0, 0], dial);
-    const knob = solid(brick, brass, [0.055, 0.08, 0.055], [0.06, 0.41, 0], dial);
+    const one = marmot();
+    // The face of his counter: the number rolls on when he presses.
     const canvas = Object.assign(document.createElement("canvas"), { width: 256, height: 256 }), pen = canvas.getContext("2d");
     const face = new THREE.CanvasTexture(canvas);
     face.colorSpace = "srgb"; face.anisotropy = 4;
-    solid(page, new THREE.MeshStandardMaterial({ map: face, transparent: true, roughness: 0.5 }), [0.62, 0.62, 1], [0, 0, 0.125], dial);
-    // The number rolls on like the wheels of a real one.
+    const plate = new THREE.Mesh(page, new THREE.MeshStandardMaterial({ map: face, transparent: true, roughness: 0.5 }));
+    plate.scale.set(one.page, one.page, 1);
+    plate.position.z = one.front;
+    one.dial.add(plate);
     const write = (from, to, k, of) => {
       pen.clearRect(0, 0, 256, 256);
       pen.fillStyle = "#26303a"; pen.beginPath(); pen.arc(128, 128, 124, 0, 7); pen.fill();
@@ -114,7 +121,7 @@ export function guards(THREE, map, field, kit) {
       pen.fillText(`of ${of}`, 128, 218);
       face.needsUpdate = true;
     };
-    return { whole, body, arm, knob, write };
+    return { ...one, write };
   }
 
   const posts = map.rings.filter((ring) => TURNS[ring.node.id]).map((ring, n) => {
@@ -130,11 +137,9 @@ export function guards(THREE, map, field, kit) {
     const foot = at(g + 0.08 * w, r + 0.6), post = new THREE.Group(), pole = new THREE.Group();
     post.position.copy(foot);
     post.rotation.y = g + 0.08 * w + Math.PI / 2;
-    solid(brick, dark, [0.08, 0.5, 0.08], [0, 0.25, 0], post);
     pole.position.set(0, 0.62, 0);
-    for (let i = 0; i < 6; i++) solid(brick, i % 2 ? cream : red, [0.13, 0.05, 0.05], [0.02 + i * 0.25, 0, 0], pole);
-    solid(brick, dark, [0.13, 0.11, 0.09], [-0.24, 0, 0], pole);
-    post.add(pole);
+    pole.add(bar());
+    post.add(pillar(), pole);
     group.add(box, man.whole, post, near);
     all.add(group);
 
@@ -209,6 +214,7 @@ export function guards(THREE, map, field, kit) {
       man.knob.position.y = 0.41 - 0.07 * press;
       man.arm.rotation.z = 0.12 * press;
       man.body.scale.set(1 + 0.05 * press, 1 - 0.06 * press + 0.012 * Math.sin(time * 2.2), 1 + 0.05 * press);
+      man.live(time, far);
       // He shows his counter to whoever looks.
       man.whole.rotation.y = Math.atan2(camera.position.x - man.whole.position.x, camera.position.z - man.whole.position.z) - 0.1;
       const down = soft((t - post.last) / 0.7) * soft((post.round - t) / 0.5);

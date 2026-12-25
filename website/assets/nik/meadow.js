@@ -128,7 +128,7 @@ export function meadow(THREE, shared, lit, grain, rockMap) {
       vec3 c=mix(meadow,meadowDry,clamp(dry+(lean.w-.5)*.35+cold*1.1+reed*.5,0.,1.)); c=mix(c,c*vec3(1.25,.92,.62),smoothstep(.55,.75,fine)*.45);
       c*=mix(.62,1.25,t)*(.82+.36*lean.w); vC=mix(c,vec3(.62,.64,.68),cold*(1.-t)*(1.-t)*.8); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`, `
       float straight=max(dot(N,toSun),0.),thru=pow(max(dot(-V,toSun),0.),3.);
-      l=sunColour*sun*(straight*(.75+.25*vUp)+thru*.9*vUp+.05*vUp)+(skyLight*.95+vec3(.22,.17,.12)*(1.-stars))*open*(.62+.45*vUp);`, 2);
+      l=sunColour*sun*(straight*(.75+.25*vUp)+thru*.9*vUp+.05*vUp)+(skyLight*.95+vec3(.22,.17,.12)*(1.-stars))*open*(.62+.45*vUp)+fireOn(vW,vec3(0.,1.,0.))*(.35+.8*vUp);`, 2);
 
   add(patch(THREE, 1500, blossom(), 1234), `attribute float kind;
     void main(){vec2 p=place(); vec4 g=land(p); vec2 s=slope(p); float steep=1.-normalize(vec3(s.x,1.,s.y)).y,big=fbm(p*.16);
@@ -146,7 +146,7 @@ export function meadow(THREE, shared, lit, grain, rockMap) {
       vec3 petal=which<.3?vec3(.86,.85,.80):which<.52?vec3(.90,.62,.06):which<.76?vec3(.10,.13,.62):vec3(.62,.14,.36);
       vC=kind<.5?meadow*.8:kind<1.5?petal*(.55+.45*smoothstep(.05,.3,length(position.xz))):vec3(.85,.52,.05);
       gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`, `
-      l=sunColour*sun*(max(dot(N,toSun),0.)*.8+pow(max(dot(-V,toSun),0.),2.)*.5+.1)+skyLight*open*.95;`, 2);
+      l=sunColour*sun*(max(dot(N,toSun),0.)*.8+pow(max(dot(-V,toSun),0.),2.)*.5+.1)+skyLight*open*.95+fireOn(vW,N);`, 2);
 
   add(patch(THREE, 2600, pebble(), 4321), `
     void main(){vec2 p=place(); vec4 g=land(p); vec2 s=slope(p); vec3 up=normalize(vec3(s.x,1.,s.y)); float steep=1.-up.y,big=fbm(p*.16);

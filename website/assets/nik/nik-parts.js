@@ -51,7 +51,7 @@ void main(){
   // The sky from above, and from below what the bright land throws back.
   vec3 sky=skyLight*(.72+.28*N.y)*1.25+sunColour*(.075+.05*max(-N.y+.4,0.));
   sky=mix(sky,vec3(dot(sky,vec3(.3,.5,.2))),.35)*(1.+.55*stars);
-  vec3 l=sun*mix(vec3(1.),vec3(1.10,.96,.84),1.-smoothstep(0.,.5,wrap))+sky;
+  vec3 l=sun*mix(vec3(1.),vec3(1.10,.96,.84),1.-smoothstep(0.,.5,wrap))+sky+fireOn(vW,N);
   float edge=1.-max(dot(N,V),0.), th=dot(T,toSun), tv=dot(T,V);
   float shine=pow(max(sqrt(max(1.-th*th,0.))*sqrt(max(1.-tv*tv,0.))-th*tv,0.),22.)*smoothstep(-.1,.4,nl);
   float behind=pow(max(dot(-V,toSun)*.5+.5,0.),2.);

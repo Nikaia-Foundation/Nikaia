@@ -90,7 +90,7 @@ const NIGHT = {
   tint: 0xa3bfd6, sky: 0x9fc0d8, earth: 0x4a5a60, hemi: 1.5, trail: 0x8a8272, done: 0xffa25e, lamp: 0xffb066, unlit: 0x55656f, fir: 0x2e5048, flake: 0xd8e8f2,
 };
 const toSun = new THREE.Vector3(-0.66, 0.40, 0.56).normalize();
-const shared = { landMap: { value: null }, hillMap: { value: null }, castMap: { value: null }, castAt: { value: new THREE.Matrix4() }, landWide: { value: 1 }, hazeFar: { value: 190 }, toSun: { value: toSun }, stars: { value: 0 }, tint: { value: new THREE.Color() }, time: { value: 0 }, nik: { value: new THREE.Vector3() }, reached: { value: new THREE.Vector3() }, since: { value: new THREE.Vector3(9, 9, 9) }, from: { value: new THREE.Vector3(0, 1e9, 1e9) }, wool0: { value: new THREE.Color() }, wool1: { value: new THREE.Color() }, wool2: { value: new THREE.Color() }, dyed: { value: 0 } };
+const shared = { fire: { value: new THREE.Vector4(0, 0, 0, 0) }, landMap: { value: null }, hillMap: { value: null }, castMap: { value: null }, castAt: { value: new THREE.Matrix4() }, landWide: { value: 1 }, hazeFar: { value: 190 }, toSun: { value: toSun }, stars: { value: 0 }, tint: { value: new THREE.Color() }, time: { value: 0 }, nik: { value: new THREE.Vector3() }, reached: { value: new THREE.Vector3() }, since: { value: new THREE.Vector3(9, 9, 9) }, from: { value: new THREE.Vector3(0, 1e9, 1e9) }, wool0: { value: new THREE.Color() }, wool1: { value: new THREE.Color() }, wool2: { value: new THREE.Color() }, dyed: { value: 0 } };
 // Up to three checkers are on their way at once, each with its own stretch of
 // the order: `from` says where a stretch begins, `pick` finds the right one.
 for (const [key, value] of Object.entries(DAY)) if (value > 1000 && !shared[key]) shared[key] = { value: new THREE.Color() };
@@ -344,7 +344,7 @@ export async function open(where, team = false) {
   sky.renderOrder = -1;
   const flakes = snowfall(1300);
   gates(map, field);
-  const { things, tops } = landmarks(THREE, map, field, shared, LIT), calls = bridges(THREE, map, field, shared, LIT), watch = guards(THREE, map, field, calls.kit), camp = team ? { all: new THREE.Group() } : together(THREE, map, field, shared, calls.kit);
+  const { things, tops, make } = landmarks(THREE, map, field, shared, LIT), coat = { hairs: { value: hairTexture(THREE) }, pixel: { value: 0.002 } }, calls = bridges(THREE, map, field, shared, LIT), watch = guards(THREE, map, field, shared, LIT, coat, make, calls.kit), camp = team ? { all: new THREE.Group() } : together(THREE, map, field, shared, LIT, sheets, make, calls.kit);
   scene.add(sky, ground, woods.group, plants.group, trails(map, field, sheets), ...weights(THREE, map, field, shared, LIT), ...things, calls.bow, calls.crowd, watch.all, camp.all, lights(map, tops), flakes);
   const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 2), sun = new THREE.DirectionalLight(0xffffff, 2);
   sun.position.copy(toSun);
@@ -778,12 +778,14 @@ export async function open(where, team = false) {
     for (const one of workers) one.sign.yield(dt, camera, one.nik.body.position, jump);
     const pixel = ((2 * Math.tan((camera.fov * Math.PI) / 360)) / (canvas.clientHeight * renderer.getPixelRatio())) / SIZE;
     for (const one of workers) one.nik.pixel.value = pixel;
+    coat.pixel.value = pixel;
     calls.move(now, camera);
     watch.move(now, camera, shared.reached.value.x, jump || !playing, stands);
     if (aside) camp.move(aside.gone, camera);
+    else shared.fire.value.w = 0;
     woods.sort(camera);
     plants.move(camera, field.heightAt(camera.position.x, camera.position.z));
-    shade.draw(scene, me.nik.body.position);
+    shade.draw(scene, aside ? camp.middle : me.nik.body.position);
     reel.take(scene, camera, camera.position.distanceTo(me.nik.body.position));
     nameThem();
   }
