@@ -1,0 +1,1 @@
+red 44f15dd80a0abaa019fe3671b6eee4aa5b570d09 nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)

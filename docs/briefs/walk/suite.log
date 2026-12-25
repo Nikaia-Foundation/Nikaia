@@ -1,0 +1,21 @@
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+warnings red: 3 more than the census in 313 files counted
+  scripts/drive.nika NK1308: 16, the census says 13
+    scripts/drive.nika:3245  NK1308  `exe.clone()` reaches the program `process::command` names, through `drive_package_tests`, and it comes from outside the program.
+    scripts/drive.nika:3247  NK1308  `exe` reaches the program `process::command` names, and it comes from outside the program.
+    scripts/drive.nika:3320  NK1308  `parent` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+    scripts/drive.nika:3321  NK1308  `parent` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+    scripts/drive.nika:3325  NK1308  `drive_abs(fresh)` reaches the program `process::command` names, through `drive_package_tests`, and it comes from outside the program.
+    scripts/drive.nika:3327  NK1308  `parent` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+    scripts/drive.nika:3331  NK1308  `parent` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+    scripts/drive.nika:3331  NK1308  `bin.clone()` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+    scripts/drive.nika:3332  NK1308  `parent` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+    scripts/drive.nika:7048  NK1308  `p.clone()` reaches the path `fs::exists` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+    scripts/drive.nika:7049  NK1308  `p.clone()` reaches the path `fs::size` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+    scripts/drive.nika:7050  NK1308  `p.clone()` reaches the path `fs::remove` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+    scripts/drive.nika:9545  NK1308  `waits` reaches the arguments of `process::command`, each of which the program may read as an option, through `drive_queue_plan`, and it comes from outside the program.
+    scripts/drive.nika:10304  NK1308  `open` reaches the arguments of `process::command`, each of which the program may read as an option, through `drive_queue_plan`, and it comes from outside the program.
+    scripts/drive.nika:10310  NK1308  `open` reaches the arguments of `process::command`, each of which the program may read as an option, through `drive_issue_check`, and it comes from outside the program.
+    scripts/drive.nika:10484  NK1308  `dirs` reaches the path `fs::exists` opens under `fs::Root::Anywhere`, which may name any file, through `drive_old_deps`, and it comes from outside the program.
+fix each new warning; never add it to the census
