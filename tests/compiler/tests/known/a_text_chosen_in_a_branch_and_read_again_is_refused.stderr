@@ -1,0 +1,10 @@
+error[NK2105]: You're using `named` again, but it was bound to `own` by a `let`.
+  --> tests/a_text_chosen_in_a_branch_and_read_again_is_refused.nika:7:3
+   |
+ 7 | 		return f"late {named}"
+   |   ^
+   |
+   = note: `named` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+   = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+   = help: If both need it, hand over a copy: `named.clone()`.
+
