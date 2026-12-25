@@ -1,0 +1,17 @@
+# GENERATED from `nikaia.toml`. Do not edit - it is rewritten by every build.
+# Native Rust dependencies pass through unchanged (ADR-002 D1); a Nikaia one
+# is the crate generated beside this, under this crate's own name for it
+# (ADR-286 D20). The profile is the workspace root's.
+
+[package]
+name = "logic"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+
+[lib]
+name = "logic"
+path = "/home/user/Nikaia/target/ledger-tree/packages/logic/src/main.nika"
+
+[dependencies]
+nikaia-std = { path = "/home/user/Nikaia/target/ledger-tree/crates/nikaia-std" }
