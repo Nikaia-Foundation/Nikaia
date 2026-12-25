@@ -1486,7 +1486,13 @@ impl EmitState {
 			out.push("&mut ")
 		}
 		if count {
-			out.push("nikaia_std::count::of(")
+			out.push(
+				if number_arms(arg) {
+					"nikaia_std::count::of::<i64>("
+				} else {
+					"nikaia_std::count::of("
+				},
+			)
 			out.push(before)
 		}
 		// A count written only in literals is left for Rust to infer as a
