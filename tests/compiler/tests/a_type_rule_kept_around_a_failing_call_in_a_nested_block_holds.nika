@@ -1,0 +1,86 @@
+// A type's rule that holds at a failing call is not refused where the call
+// stands in an `if` inside an argument, an assignment, a `return` or an
+// operand (ADR-369 D2, #5345): broken and mended before the call, or changed
+// only after it.
+struct Bad { at: i64 }
+
+impl Error for Bad {
+	fn message(self) -> String {
+		return "bad"
+	}
+}
+
+struct C {
+	n: i64,
+
+	assert(n >= 0; message: "never negative"),
+}
+
+fn fail(x: i64) -> i64 throws {
+	if x > 1 {
+		throw Bad { at: x }
+	}
+	return x
+}
+
+fn id(x: i64) -> i64 {
+	return x
+}
+
+impl C {
+	fn argument(mut self, c: bool) -> i64 throws {
+		let y = id(if c {
+			self.n = -1
+			self.n = 1
+			let z = fail(2)
+			z
+		} else {
+			0
+		})
+		return y
+	}
+
+	fn assigned(mut self, c: bool) -> i64 throws {
+		let mut y = 0
+		y = if c {
+			let z = fail(1)
+			self.n = -1
+			self.n = 5
+			z
+		} else {
+			0
+		}
+		return y
+	}
+
+	fn returned(mut self, c: bool) -> i64 throws {
+		return if c {
+			self.n = 6
+			let z = fail(1)
+			z
+		} else {
+			0
+		}
+	}
+
+	fn operand(self, k: i64) -> i64 throws {
+		let y = 1 + match k {
+			1 => fail(1),
+			else => 0,
+		}
+		return y + self.n
+	}
+}
+
+fn main() throws {
+	let mut c = C { n: 1 }
+	let y = c.argument(true) catch {
+		else => 7
+	}
+	println(f"{y} {c.n}")
+	println(f"{c.assigned(true)}")
+	println(f"{c.n}")
+	println(f"{c.returned(true)}")
+	println(f"{c.n}")
+	println(f"{c.operand(1)}")
+}

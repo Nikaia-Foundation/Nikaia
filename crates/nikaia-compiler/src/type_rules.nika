@@ -3402,118 +3402,155 @@ fn tr_calls_nested(
 	base: ref Expr,
 	mut stmt: Stmt,
 ) sync {
+	tr_blocks_of(stmt, fn(mut block) {
+		tr_before_calls(words, intern, renew, rules, type_name, base, block)
+	})
 	match stmt {
-		Stmt::For { iter, body, handler, .. } => {
-			tr_before_calls(
-				words,
-				intern,
-				renew,
-				rules,
-				type_name,
-				base,
-				body,
-			)
+		Stmt::For { iter, body, .. } => {
 			if tr_steps_may_fail(iter) {
 				tr_before_steps(words, intern, renew, rules, type_name, base, body)
 			}
+		},
+		else => {},
+	}
+}
+
+/// **Every block a statement holds, at any depth of its expressions**
+/// (#5345): a loop's body, and an `if`, a `match` or a block wherever a value
+/// stands - an argument, an assignment, a `return`, a condition. `job` gets
+/// each one once and goes into its statements itself; a lambda's body and a
+/// `spawn`'s are no part of the method's own way through.
+fn tr_blocks_of(mut stmt: Stmt, job: fn(mut Block) sync) sync {
+	match stmt {
+		Stmt::For { iter, body, handler, .. } => {
+			tr_blocks_in(iter, job)
+			job(body)
 			match handler {
 				null => {},
-				inner => tr_before_calls(
-					words,
-					intern,
-					renew,
-					rules,
-					type_name,
-					base,
-					inner,
-				),
+				inner => job(inner),
 			}
 		},
-		Stmt::While { body, .. } => tr_before_calls(
-			words,
-			intern,
-			renew,
-			rules,
-			type_name,
-			base,
-			body,
-		),
-		Stmt::Let { value, .. } => tr_calls_nested_in(
-			words,
-			intern,
-			renew,
-			rules,
-			type_name,
-			base,
-			value,
-		),
-		Stmt::Expr(value) => tr_calls_nested_in(
-			words,
-			intern,
-			renew,
-			rules,
-			type_name,
-			base,
-			value,
-		),
+		Stmt::While { cond, body, .. } => {
+			tr_blocks_in(cond, job)
+			job(body)
+		},
+		Stmt::Let { value, .. } => tr_blocks_in(value, job),
+		Stmt::Expr(value) => tr_blocks_in(value, job),
+		Stmt::Emit(value) => tr_blocks_in(value, job),
+		Stmt::Assign { target, value, .. } => {
+			tr_blocks_in(target, job)
+			tr_blocks_in(value, job)
+		},
+		Stmt::Return(value) => tr_blocks_maybe(value, job),
 		else => {},
 	}
 }
 
-/// The blocks an expression holds as statements of its own: an `if`'s
-/// branches, a `match`'s arms, a block.
-fn tr_calls_nested_in(
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
-	renew: fn(ref Expr) -> Expr sync,
-	rules: ref TrRuled,
-	type_name: String,
-	base: ref Expr,
-	mut expr: Expr,
-) sync {
+fn tr_blocks_maybe(mut expr: Expr?, job: fn(mut Block) sync) sync {
+	if expr != null {
+		tr_blocks_in(expr, job)
+	}
+}
+
+fn tr_blocks_all(mut exprs: Vec[Expr], job: fn(mut Block) sync) sync {
+	for mut expr in exprs {
+		tr_blocks_in(expr, job)
+	}
+}
+
+fn tr_blocks_config(mut config: Vec[ConfigArg], job: fn(mut Block) sync) sync {
+	for mut option in config {
+		tr_blocks_in(option.value, job)
+	}
+}
+
+fn tr_blocks_fields(mut fields: Vec[FieldInit], job: fn(mut Block) sync) sync {
+	for mut field in fields {
+		tr_blocks_maybe(field.value, job)
+	}
+}
+
+/// The blocks of one expression, for `tr_blocks_of`.
+fn tr_blocks_in(mut expr: Expr, job: fn(mut Block) sync) sync {
 	match expr {
-		Expr::If { then_branch, else_branch, .. } => {
-			tr_before_calls(words, intern, renew, rules, type_name, base, then_branch)
-			tr_calls_in_else(words, intern, renew, rules, type_name, base, else_branch)
+		Expr::Call { func, args, config, .. } => {
+			tr_blocks_in(func, job)
+			tr_blocks_all(args, job)
+			tr_blocks_config(config, job)
 		},
-		Expr::Block(block, _) => tr_before_calls(
-			words,
-			intern,
-			renew,
-			rules,
-			type_name,
-			base,
-			block,
-		),
-		Expr::Unsafe(block, _) => tr_before_calls(
-			words,
-			intern,
-			renew,
-			rules,
-			type_name,
-			base,
-			block,
-		),
-		Expr::Match { arms, .. } => {
+		Expr::MethodCall { receiver, args, config, .. } => {
+			tr_blocks_in(receiver, job)
+			tr_blocks_all(args, job)
+			tr_blocks_config(config, job)
+		},
+		Expr::SafeMethod { receiver, args, config, .. } => {
+			tr_blocks_in(receiver, job)
+			tr_blocks_all(args, job)
+			tr_blocks_config(config, job)
+		},
+		Expr::Binary { lhs, rhs, .. } => {
+			tr_blocks_in(lhs, job)
+			tr_blocks_in(rhs, job)
+		},
+		Expr::Unary { expr: inner, .. } => tr_blocks_in(inner, job),
+		Expr::Try(inner, _) => tr_blocks_in(inner, job),
+		Expr::Async(inner, _, _, _, _) => tr_blocks_in(inner, job),
+		Expr::Throw(inner, _) => tr_blocks_in(inner, job),
+		Expr::Cast { expr: inner, .. } => tr_blocks_in(inner, job),
+		Expr::Return(value, _) => tr_blocks_maybe(value, job),
+		Expr::Field { base, .. } => tr_blocks_in(base, job),
+		Expr::SafeField { base, .. } => tr_blocks_in(base, job),
+		Expr::Index { base, index, .. } => {
+			tr_blocks_in(base, job)
+			tr_blocks_in(index, job)
+		},
+		Expr::Range { start, end, .. } => {
+			tr_blocks_in(start, job)
+			tr_blocks_in(end, job)
+		},
+		Expr::Tuple(items, _) => tr_blocks_all(items, job),
+		Expr::ListLit { items, .. } => tr_blocks_all(items, job),
+		Expr::ListRepeat { value, count, .. } => {
+			tr_blocks_in(value, job)
+			tr_blocks_in(count, job)
+		},
+		Expr::Coalesce { value, fallback, .. } => {
+			tr_blocks_in(value, job)
+			tr_blocks_in(fallback, job)
+		},
+		Expr::TryCatch { expr: inner, handler, .. } => {
+			tr_blocks_in(inner, job)
+			job(handler)
+		},
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			tr_blocks_in(cond, job)
+			job(then_branch)
+			if else_branch != null {
+				job(else_branch)
+			}
+		},
+		Expr::Match { value, arms, .. } => {
+			tr_blocks_in(value, job)
 			for mut arm in arms {
-				tr_calls_nested_in(words, intern, renew, rules, type_name, base, arm.body)
+				tr_blocks_maybe(arm.guard, job)
+				tr_blocks_in(arm.body, job)
+			}
+		},
+		Expr::StructLit { fields, .. } => tr_blocks_fields(fields, job),
+		Expr::With { base, fields, .. } => {
+			tr_blocks_in(base, job)
+			tr_blocks_fields(fields, job)
+		},
+		Expr::Block(block, _) => job(block),
+		Expr::AsyncGroup(block, _, _, _, _) => job(block),
+		Expr::Unsafe(block, _) => job(block),
+		Expr::Select(arms, _, _, _, _, _) => {
+			for mut arm in arms {
+				tr_blocks_in(arm.value, job)
+				job(arm.body)
 			}
 		},
 		else => {},
-	}
-}
-
-fn tr_calls_in_else(
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
-	renew: fn(ref Expr) -> Expr sync,
-	rules: ref TrRuled,
-	type_name: String,
-	base: ref Expr,
-	mut block: Block?,
-) sync {
-	if block != null {
-		tr_before_calls(words, intern, renew, rules, type_name, base, block)
 	}
 }
 
@@ -3560,136 +3597,12 @@ fn tr_returns_in(
 	given: bool,
 	mut stmt: Stmt,
 ) -> bool {
-	match stmt {
-		Stmt::Return(_) => return true,
-		Stmt::For { body, handler, .. } => {
-			tr_before_returns(
-				words,
-				intern,
-				renew,
-				rules,
-				type_name,
-				base,
-				given,
-				body,
-			)
-			match handler {
-				null => {},
-				inner => tr_before_returns(
-					words,
-					intern,
-					renew,
-					rules,
-					type_name,
-					base,
-					given,
-					inner,
-				),
-			}
-		},
-		Stmt::While { body, .. } => tr_before_returns(
-			words,
-			intern,
-			renew,
-			rules,
-			type_name,
-			base,
-			given,
-			body,
-		),
-		Stmt::Let { value, .. } => tr_nested_returns(
-			words,
-			intern,
-			renew,
-			rules,
-			type_name,
-			base,
-			given,
-			value,
-		),
-		Stmt::Expr(value) => tr_nested_returns(
-			words,
-			intern,
-			renew,
-			rules,
-			type_name,
-			base,
-			given,
-			value,
-		),
-		else => {},
-	}
-	return false
-}
-
-/// The blocks an expression holds as statements of its own: an `if`'s
-/// branches, a `match`'s arms, a block.
-fn tr_nested_returns(
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
-	renew: fn(ref Expr) -> Expr sync,
-	rules: ref TrRuled,
-	type_name: String,
-	base: ref Expr,
-	given: bool,
-	mut expr: Expr,
-) sync {
-	match expr {
-		Expr::If { then_branch, else_branch, .. } => {
-			tr_before_returns(words, intern, renew, rules, type_name, base, given, then_branch)
-			tr_returns_in_else(words, intern, renew, rules, type_name, base, given, else_branch)
-		},
-		Expr::Block(block, _) => tr_before_returns(
-			words,
-			intern,
-			renew,
-			rules,
-			type_name,
-			base,
-			given,
-			block,
-		),
-		Expr::AsyncGroup(block, _, _, _, _) => tr_before_returns(
-			words,
-			intern,
-			renew,
-			rules,
-			type_name,
-			base,
-			given,
-			block,
-		),
-		Expr::Unsafe(block, _) => tr_before_returns(
-			words,
-			intern,
-			renew,
-			rules,
-			type_name,
-			base,
-			given,
-			block,
-		),
-		Expr::Match { arms, .. } => {
-			for mut arm in arms {
-				tr_nested_returns(words, intern, renew, rules, type_name, base, given, arm.body)
-			}
-		},
-		else => {},
-	}
-}
-
-fn tr_returns_in_else(
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
-	renew: fn(ref Expr) -> Expr sync,
-	rules: ref TrRuled,
-	type_name: String,
-	base: ref Expr,
-	given: bool,
-	mut block: Block?,
-) sync {
-	if block != null {
+	tr_blocks_of(stmt, fn(mut block) {
 		tr_before_returns(words, intern, renew, rules, type_name, base, given, block)
+	})
+	return match stmt {
+		Stmt::Return(_) => true,
+		else => false,
 	}
 }
 
@@ -3809,57 +3722,21 @@ fn tr_calls_in(
 	changing: ref collections::BTreeSet[String],
 	mut stmt: Stmt,
 ) -> bool {
-	match stmt {
-		Stmt::For { body, handler, .. } => {
-			tr_given_after_calls(
-				words,
-				intern,
-				renew,
-				rules,
-				type_name,
-				changing,
-				body,
-			)
-			match handler {
-				null => {},
-				inner => tr_given_after_calls(
-					words,
-					intern,
-					renew,
-					rules,
-					type_name,
-					changing,
-					inner,
-				),
-			}
-		},
-		Stmt::While { body, .. } => tr_given_after_calls(
-			words,
-			intern,
-			renew,
-			rules,
-			type_name,
-			changing,
-			body,
-		),
-		Stmt::Let { value, .. } => {
-			tr_nested_given(words, intern, renew, rules, type_name, changing, value)
-			return tr_changes_self(value, words, changing)
-		},
-		Stmt::Expr(value) => {
-			tr_nested_given(words, intern, renew, rules, type_name, changing, value)
-			return tr_changes_self(value, words, changing)
-		},
+	tr_blocks_of(stmt, fn(mut block) {
+		tr_given_after_calls(words, intern, renew, rules, type_name, changing, block)
+	})
+	return match stmt {
+		Stmt::Let { value, .. } => tr_changes_self(value, words, changing),
+		Stmt::Expr(value) => tr_changes_self(value, words, changing),
 		Stmt::Assign { target, value, .. } => {
 			let a_name = match target {
 				Expr::Variable(..) => true,
 				else => false,
 			}
-			return a_name && !tr_is_self(target, words) && tr_changes_self(value, words, changing)
+			a_name && !tr_is_self(target, words) && tr_changes_self(value, words, changing)
 		},
-		else => {},
+		else => false,
 	}
-	return false
 }
 
 fn tr_changes_self(
@@ -3871,72 +3748,6 @@ fn tr_changes_self(
 		Expr::MethodCall { receiver, method, .. } => tr_is_self(receiver, words)
 			&& changing.contains(words.resolve(method)),
 		else => false,
-	}
-}
-
-/// The blocks an expression holds as statements of its own, for
-/// `tr_given_after_calls`.
-fn tr_nested_given(
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
-	renew: fn(ref Expr) -> Expr sync,
-	rules: ref TrRuled,
-	type_name: String,
-	changing: ref collections::BTreeSet[String],
-	mut expr: Expr,
-) sync {
-	match expr {
-		Expr::If { then_branch, else_branch, .. } => {
-			tr_given_after_calls(words, intern, renew, rules, type_name, changing, then_branch)
-			tr_given_in_else(words, intern, renew, rules, type_name, changing, else_branch)
-		},
-		Expr::Block(block, _) => tr_given_after_calls(
-			words,
-			intern,
-			renew,
-			rules,
-			type_name,
-			changing,
-			block,
-		),
-		Expr::AsyncGroup(block, _, _, _, _) => tr_given_after_calls(
-			words,
-			intern,
-			renew,
-			rules,
-			type_name,
-			changing,
-			block,
-		),
-		Expr::Unsafe(block, _) => tr_given_after_calls(
-			words,
-			intern,
-			renew,
-			rules,
-			type_name,
-			changing,
-			block,
-		),
-		Expr::Match { arms, .. } => {
-			for mut arm in arms {
-				tr_nested_given(words, intern, renew, rules, type_name, changing, arm.body)
-			}
-		},
-		else => {},
-	}
-}
-
-fn tr_given_in_else(
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
-	renew: fn(ref Expr) -> Expr sync,
-	rules: ref TrRuled,
-	type_name: String,
-	changing: ref collections::BTreeSet[String],
-	mut block: Block?,
-) sync {
-	if block != null {
-		tr_given_after_calls(words, intern, renew, rules, type_name, changing, block)
 	}
 }
 

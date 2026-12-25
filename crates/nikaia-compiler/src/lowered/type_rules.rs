@@ -1805,6 +1805,7 @@ pub(crate) fn tr_checked_literal(words: &winnow_grammar::InternerContext, intern
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn tr_before_calls(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, block: &mut Block) {
     let mut out: Vec<Spanned<Stmt>> = vec![];
     for mut stmt in block.stmts.drain(..) {
@@ -1864,40 +1865,151 @@ pub(crate) fn tr_calls_here(words: &winnow_grammar::InternerContext, stmt: &Stmt
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn tr_calls_nested(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, stmt: &mut Stmt) {
+    tr_blocks_of(stmt, &mut |block| { tr_before_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, block); });
+    match stmt {
+        Stmt::For { iter, body, .. } => { if tr_steps_may_fail(iter) { tr_before_steps(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *body); } },
+        _ => { },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn tr_blocks_of(stmt: &mut Stmt, job: &mut impl ::core::ops::FnMut(&mut Block)) {
     match stmt {
         Stmt::For { iter, body, handler, .. } => {
-            tr_before_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *body);
-            if tr_steps_may_fail(iter) { tr_before_steps(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *body); }
+            tr_blocks_in(&mut *iter, &mut *job);
+            job(&mut *body);
             match handler {
                 None => { },
-                Some(inner) => { let mut inner = inner; tr_before_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut inner); },
+                Some(inner) => { let mut inner = inner; job(&mut inner); },
             }
         },
-        Stmt::While { body, .. } => { tr_before_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *body); },
-        Stmt::Let { value, .. } => { tr_calls_nested_in(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *value); },
-        Stmt::Expr(value) => { tr_calls_nested_in(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *value); },
-        _ => { },
-    }
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn tr_calls_nested_in(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, expr: &mut Expr) {
-    match expr {
-        Expr::If { then_branch, else_branch, .. } => {
-            tr_before_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *then_branch);
-            tr_calls_in_else(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *else_branch);
+        Stmt::While { cond, body, .. } => {
+            tr_blocks_in(&mut *cond, &mut *job);
+            job(&mut *body);
         },
-        Expr::Block(block, _) => { tr_before_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *block); },
-        Expr::Unsafe(block, _) => { tr_before_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *block); },
-        Expr::Match { arms, .. } => { for arm in arms.iter_mut() { tr_calls_nested_in(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut (*arm).body); } },
+        Stmt::Let { value, .. } => { tr_blocks_in(&mut *value, &mut *job); },
+        Stmt::Expr(value) => { tr_blocks_in(&mut *value, &mut *job); },
+        Stmt::Emit(value) => { tr_blocks_in(&mut *value, &mut *job); },
+        Stmt::Assign { target, value, .. } => {
+            tr_blocks_in(&mut *target, &mut *job);
+            tr_blocks_in(&mut *value, &mut *job);
+        },
+        Stmt::Return(value) => { tr_blocks_maybe(&mut *value, &mut *job); },
         _ => { },
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_calls_in_else(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, block: &mut Option<Block>) { if block.is_some() { tr_before_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, block.as_mut().unwrap()); } }
+pub(crate) fn tr_blocks_maybe(expr: &mut Option<Expr>, job: &mut dyn ::core::ops::FnMut(&mut Block)) { if expr.is_some() { tr_blocks_in(expr.as_mut().unwrap(), &mut &mut *job); } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn tr_blocks_all(exprs: &mut Vec<Expr>, job: &mut dyn ::core::ops::FnMut(&mut Block)) { for expr in exprs.iter_mut() { tr_blocks_in(&mut *expr, &mut &mut *job); } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn tr_blocks_config(config: &mut Vec<ConfigArg>, job: &mut dyn ::core::ops::FnMut(&mut Block)) { for option in config.iter_mut() { tr_blocks_in(&mut (*option).value, &mut &mut *job); } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn tr_blocks_fields(fields: &mut Vec<FieldInit>, job: &mut dyn ::core::ops::FnMut(&mut Block)) { for field in fields.iter_mut() { tr_blocks_maybe(&mut (*field).value, &mut &mut *job); } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn tr_blocks_in(expr: &mut Expr, job: &mut dyn ::core::ops::FnMut(&mut Block)) {
+    match expr {
+        Expr::Call { func, args, config, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            tr_blocks_in(&mut *func, &mut &mut *job);
+            tr_blocks_all(&mut *args, &mut &mut *job);
+            tr_blocks_config(&mut *config, &mut &mut *job);
+        },
+        Expr::MethodCall { receiver, args, config, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver);
+            tr_blocks_in(&mut *receiver, &mut &mut *job);
+            tr_blocks_all(&mut *args, &mut &mut *job);
+            tr_blocks_config(&mut *config, &mut &mut *job);
+        },
+        Expr::SafeMethod { receiver, args, config, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver);
+            tr_blocks_in(&mut *receiver, &mut &mut *job);
+            tr_blocks_all(&mut *args, &mut &mut *job);
+            tr_blocks_config(&mut *config, &mut &mut *job);
+        },
+        Expr::Binary { lhs, rhs, .. } => {
+            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+            tr_blocks_in(&mut *lhs, &mut &mut *job);
+            tr_blocks_in(&mut *rhs, &mut &mut *job);
+        },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); tr_blocks_in(&mut *inner, &mut &mut *job); },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); tr_blocks_in(&mut *inner, &mut &mut *job); },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); tr_blocks_in(&mut *inner, &mut &mut *job); },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); tr_blocks_in(&mut *inner, &mut &mut *job); },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); tr_blocks_in(&mut *inner, &mut &mut *job); },
+        Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); tr_blocks_maybe(&mut *value, &mut &mut *job); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); tr_blocks_in(&mut *base, &mut &mut *job); },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); tr_blocks_in(&mut *base, &mut &mut *job); },
+        Expr::Index { base, index, .. } => {
+            let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+            tr_blocks_in(&mut *base, &mut &mut *job);
+            tr_blocks_in(&mut *index, &mut &mut *job);
+        },
+        Expr::Range { start, end, .. } => {
+            let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
+            tr_blocks_in(&mut *start, &mut &mut *job);
+            tr_blocks_in(&mut *end, &mut &mut *job);
+        },
+        Expr::Tuple(items, _) => { tr_blocks_all(&mut *items, &mut &mut *job); },
+        Expr::ListLit { items, .. } => { tr_blocks_all(&mut *items, &mut &mut *job); },
+        Expr::ListRepeat { value, count, .. } => {
+            let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
+            tr_blocks_in(&mut *value, &mut &mut *job);
+            tr_blocks_in(&mut *count, &mut &mut *job);
+        },
+        Expr::Coalesce { value, fallback, .. } => {
+            let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
+            tr_blocks_in(&mut *value, &mut &mut *job);
+            tr_blocks_in(&mut *fallback, &mut &mut *job);
+        },
+        Expr::TryCatch { expr: inner, handler, .. } => {
+            let inner = nikaia_std::boxed::open(inner);
+            tr_blocks_in(&mut *inner, &mut &mut *job);
+            job(&mut *handler);
+        },
+        Expr::If { cond, then_branch, else_branch, .. } => {
+            let cond = nikaia_std::boxed::open(cond);
+            tr_blocks_in(&mut *cond, &mut &mut *job);
+            job(&mut *then_branch);
+            if else_branch.is_some() { job(&mut *else_branch.as_mut().unwrap()); }
+        },
+        Expr::Match { value, arms, .. } => {
+            let value = nikaia_std::boxed::open(value);
+            tr_blocks_in(&mut *value, &mut &mut *job);
+            for arm in arms.iter_mut() {
+                tr_blocks_maybe(&mut (*arm).guard, &mut &mut *job);
+                tr_blocks_in(&mut (*arm).body, &mut &mut *job);
+            }
+        },
+        Expr::StructLit { fields, .. } => { tr_blocks_fields(&mut *fields, &mut &mut *job); },
+        Expr::With { base, fields, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            tr_blocks_in(&mut *base, &mut &mut *job);
+            tr_blocks_fields(&mut *fields, &mut &mut *job);
+        },
+        Expr::Block(block, _) => { job(&mut *block); },
+        Expr::AsyncGroup(block, _, _, _, _) => { job(&mut *block); },
+        Expr::Unsafe(block, _) => { job(&mut *block); },
+        Expr::Select(arms, _, _, _, _, _) => {
+            for arm in arms.iter_mut() {
+                tr_blocks_in(&mut (*arm).value, &mut &mut *job);
+                job(&mut (*arm).body);
+            }
+        },
+        _ => { },
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -1913,44 +2025,9 @@ pub(crate) fn tr_before_returns(words: &winnow_grammar::InternerContext, intern:
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tr_returns_in(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, given: bool, stmt: &mut Stmt) -> bool {
-    match stmt {
-        Stmt::Return(_) => { return true; },
-        Stmt::For { body, handler, .. } => {
-            tr_before_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, &mut *body);
-            match handler {
-                None => { },
-                Some(inner) => { let mut inner = inner; tr_before_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, &mut inner); },
-            }
-        },
-        Stmt::While { body, .. } => { tr_before_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, &mut *body); },
-        Stmt::Let { value, .. } => { tr_nested_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, &mut *value); },
-        Stmt::Expr(value) => { tr_nested_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, &mut *value); },
-        _ => { },
-    }
-    false
+    tr_blocks_of(stmt, &mut |block| { tr_before_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, block); });
+    matches!(stmt, Stmt::Return(_))
 }
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_nested_returns(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, given: bool, expr: &mut Expr) {
-    match expr {
-        Expr::If { then_branch, else_branch, .. } => {
-            tr_before_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, &mut *then_branch);
-            tr_returns_in_else(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, &mut *else_branch);
-        },
-        Expr::Block(block, _) => { tr_before_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, &mut *block); },
-        Expr::AsyncGroup(block, _, _, _, _) => { tr_before_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, &mut *block); },
-        Expr::Unsafe(block, _) => { tr_before_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, &mut *block); },
-        Expr::Match { arms, .. } => { for arm in arms.iter_mut() { tr_nested_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, &mut (*arm).body); } },
-        _ => { },
-    }
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_returns_in_else(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, given: bool, block: &mut Option<Block>) { if block.is_some() { tr_before_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, block.as_mut().unwrap()); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -2001,6 +2078,7 @@ pub(crate) fn tr_tails_else(block: &mut Option<Block>, spans: &collections::BTre
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn tr_given_after_calls(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, changing: &collections::BTreeSet<String>, block: &mut Block) {
     let mut out: Vec<Spanned<Stmt>> = vec![];
     for mut stmt in block.stmts.drain(..) {
@@ -2016,30 +2094,16 @@ pub(crate) fn tr_given_after_calls(words: &winnow_grammar::InternerContext, inte
 }
 
 pub(crate) fn tr_calls_in(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, changing: &collections::BTreeSet<String>, stmt: &mut Stmt) -> bool {
+    tr_blocks_of(stmt, &mut |block| { tr_given_after_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, block); });
     match stmt {
-        Stmt::For { body, handler, .. } => {
-            tr_given_after_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, &mut *body);
-            match handler {
-                None => { },
-                Some(inner) => { let mut inner = inner; tr_given_after_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, &mut inner); },
-            }
-        },
-        Stmt::While { body, .. } => { tr_given_after_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, &mut *body); },
-        Stmt::Let { value, .. } => {
-            tr_nested_given(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, &mut *value);
-            return tr_changes_self(&value, words, changing);
-        },
-        Stmt::Expr(value) => {
-            tr_nested_given(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, &mut *value);
-            return tr_changes_self(&value, words, changing);
-        },
+        Stmt::Let { value, .. } => tr_changes_self(value, words, changing),
+        Stmt::Expr(value) => tr_changes_self(value, words, changing),
         Stmt::Assign { target, value, .. } => {
             let a_name = matches!(target, Expr::Variable(..));
-            return a_name && !tr_is_self(target, words) && tr_changes_self(value, words, changing);
+            a_name && !tr_is_self(target, words) && tr_changes_self(value, words, changing)
         },
-        _ => { },
+        _ => false,
     }
-    false
 }
 
 pub(crate) fn tr_changes_self(e: &Expr, words: &winnow_grammar::InternerContext, changing: &collections::BTreeSet<String>) -> bool {
@@ -2048,26 +2112,6 @@ pub(crate) fn tr_changes_self(e: &Expr, words: &winnow_grammar::InternerContext,
         _ => false,
     }
 }
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn tr_nested_given(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, changing: &collections::BTreeSet<String>, expr: &mut Expr) {
-    match expr {
-        Expr::If { then_branch, else_branch, .. } => {
-            tr_given_after_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, &mut *then_branch);
-            tr_given_in_else(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, &mut *else_branch);
-        },
-        Expr::Block(block, _) => { tr_given_after_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, &mut *block); },
-        Expr::AsyncGroup(block, _, _, _, _) => { tr_given_after_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, &mut *block); },
-        Expr::Unsafe(block, _) => { tr_given_after_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, &mut *block); },
-        Expr::Match { arms, .. } => { for arm in arms.iter_mut() { tr_nested_given(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, &mut (*arm).body); } },
-        _ => { },
-    }
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn tr_given_in_else(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, changing: &collections::BTreeSet<String>, block: &mut Option<Block>) { if block.is_some() { tr_given_after_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, block.as_mut().unwrap()); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
