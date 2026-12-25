@@ -1,8 +1,8 @@
 // The congruences of a list's reads are added after the first case is closed:
 // a hundred the values break are given up without them, and a proof that
-// needs one names it as the checker does, also where an index is a quotient
-// the query does not read elsewhere. Values of reads are no model the solver
-// can check, so what has a counterexample is unknown here.
+// needs one or two of them names each as the checker does, also where an index
+// is a quotient the query does not read elsewhere. Values of reads are no
+// model the solver can check, so what has a counterexample is unknown here.
 use logic
 
 fn answered(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64) -> String {
@@ -46,6 +46,15 @@ fn main() throws {
     let at_j = arena.read(xs, j)
     let equal = arena.equal(at_i, at_j)
     println(f"needed: {answered(arena, [either, below], equal)}")
+    let k = arena.var("k")
+    let l = arena.var("l")
+    let same_kl = arena.equal(k, l)
+    let at_k = arena.read(xs, k)
+    let at_l = arena.read(xs, l)
+    let left = arena.add(at_i, at_k)
+    let right = arena.add(at_j, at_l)
+    let sums = arena.equal(left, right)
+    println(f"two of six needed: {answered(arena, [same, same_kl], sums)}")
     let half_i = arena.quot(i, 2)
     let half_j = arena.quot(j, 2)
     let by_i = arena.read(xs, half_i)
