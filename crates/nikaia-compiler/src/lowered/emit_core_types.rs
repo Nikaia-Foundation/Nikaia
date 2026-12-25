@@ -31,6 +31,24 @@ pub(crate) fn emit_counted_turn(counts_steps: bool, opening: Option<String>) -> 
     Some(step)
 }
 
+pub(crate) fn lends_outside_kept(written: &str) -> bool {
+    let opener = "nikaia_std::func::Kept<";
+    let mut rest: String = nikaia_std::block::Text::from(written.to_string());
+    loop {
+        let at = match nikaia_std::text::find_first(&rest, &opener) { Some(__nikaia_value) => __nikaia_value, None => return rest.contains('&') || rest.contains("'_") };
+        let before = { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&rest, 0, __nikaia_at) } };
+        if before.contains('&') || before.contains("'_") { return true; }
+        let mut depth = 1;
+        let mut prev = ' ';
+        let mut tail = String::new();
+        for c in { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&rest, __nikaia_at) } }.chars() {
+            if depth == 0 { tail.push(c); } else if c == '<' { depth += 1; } else if c == '>' && prev != '-' { depth -= 1; }
+            prev = c;
+        }
+        rest = tail;
+    }
+}
+
 impl EmitState {
     pub(crate) fn turn_opened(&self, opened: i64, opening: Option<String>) -> Option<String> {
         if !self.facts.turn_loops.contains(&opened) { return opening; }
@@ -141,10 +159,10 @@ impl EmitState {
                 let mut lent = 0;
                 for part in ty.generics.iter() {
                     let written = self.emit_code_part(world, walk, crossings, overlaps, part, &EmitLifetimes::Elided, &count);
-                    if written.contains('&') || written.contains("'_") { lent += 1; }
+                    if lends_outside_kept(&written) { lent += 1; }
                 }
                 let back = self.emit_code_part(world, walk, crossings, overlaps, result, &EmitLifetimes::Elided, &count);
-                if lent > 1 && (back.contains('&') || back.contains("'_")) {
+                if lent > 1 && lends_outside_kept(&back) {
                     #[allow(unused_mut)] let mut called: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                     called.reserve_in(ty.generics.iter().size_hint().0, nikaia_std::block::place::Block); for part in ty.generics.iter() { called.push_in(a_list_read_as_a_slice(self.emit_code_part(world, walk, crossings, overlaps, part, &EmitLifetimes::Call, &count)), nikaia_std::block::place::Block); }
                     let inner = a_list_read_as_a_slice(self.emit_code_part(world, walk, crossings, overlaps, result, &EmitLifetimes::Call, &count));
@@ -172,7 +190,7 @@ impl EmitState {
                 let mut lent = false;
                 elided.reserve_in(ty.generics.iter().size_hint().0, nikaia_std::block::place::Block); for part in ty.generics.iter() {
                     let written = a_list_read_as_a_slice(self.emit_code_part(world, walk, crossings, overlaps, part, &EmitLifetimes::Elided, &count));
-                    if written.contains('&') || written.contains("'_") { lent = true; }
+                    if lends_outside_kept(&written) { lent = true; }
                     elided.push_in(written, nikaia_std::block::place::Block);
                 }
                 if !code.is_sync && lent {

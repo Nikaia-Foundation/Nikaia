@@ -2958,7 +2958,10 @@ fn solver_judge_one(
 		return solver_verdict("fault", f"answer `{said}` with exit code {out.code}")
 	}
 	let proof = f"{dir}/proof.out"
-	let args = if form == "drat" { [path, proof, "-t", f"{timeout * 10}"] } else {
+	// `--timeout -5` would give the checker `-50`, an option.
+	let limit = f"{timeout * 10}"
+	if !process::is_operand(limit) { process::exit(2) }
+	let args = if form == "drat" { [path, proof, "-t", limit] } else {
 		["--cnf", path, proof]
 	}
 	let seen = process::command(checker, args).within((timeout * 10).seconds()).run()

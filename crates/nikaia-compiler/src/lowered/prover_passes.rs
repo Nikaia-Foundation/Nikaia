@@ -32,8 +32,10 @@ pub fn prover_passes(walk: &mut ProverWalk, program: &Program, words: &winnow_gr
     for _ in 0..bound {
         walk.state.known = preconditions;
         walk.state.known_unwritten = unwritten;
-        walk.state.known_sinks = sinks;
+        walk.state.known_sinks = sinks.copy_owned();
         walk.state.sinks.clear();
+        walk.state.sinks_read.clear();
+        walk.state.sinks_stale = false;
         walk.state.preconditions.clear();
         walk.state.candidates.clear();
         walk.state.unwritten.clear();
@@ -41,8 +43,9 @@ pub fn prover_passes(walk: &mut ProverWalk, program: &Program, words: &winnow_gr
         prover_bodies(walk, program, words, own, library, &mut *ask, &mut *model, &mut *escape, &mut *holes_of, &mut *unaliased, &mut *written_of, &mut *condition);
         preconditions = walk.state.preconditions.copy_owned();
         unwritten = walk.state.unwritten.copy_owned();
+        let sinks_settled = same_sinks(&walk.state.sinks, &sinks) || !walk.state.sinks_stale && preconditions.is_empty() && walk.state.known.is_empty() && same_sinks(&walk.state.sinks, &walk.state.known_sinks);
         sinks = walk.state.sinks.copy_owned();
-        if same_preconditions(&walk.arena, &preconditions, &walk.state.known) && same_unwritten(&unwritten, &walk.state.known_unwritten) && same_sinks(&sinks, &walk.state.known_sinks) { break; }
+        if same_preconditions(&walk.arena, &preconditions, &walk.state.known) && same_unwritten(&unwritten, &walk.state.known_unwritten) && sinks_settled { break; }
     }
     walk.state.known_unwritten.clear();
     walk.state.known_sinks = sinks;
