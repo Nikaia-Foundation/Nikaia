@@ -449,7 +449,7 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
     let ask_left = common.is_none();
     let ask_right = common.is_none();
     if !check_core_ops_logical(&op) {
-        if ask_left { check_core_ops_literal_beside(state, &op, lhs, &asked_right, false); }
+        if ask_left && !check_core_ops_shift(&op) { check_core_ops_literal_beside(state, &op, lhs, &asked_right, false); }
         if ask_right { check_core_ops_literal_beside(state, &op, rhs, &asked_left, true); }
     }
     if !check_core_ops_logical(&op) && !check_core_ops_shift(&op) {

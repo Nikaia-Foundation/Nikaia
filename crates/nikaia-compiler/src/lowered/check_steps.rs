@@ -230,7 +230,7 @@ pub fn check_steps_path(path: &std::path::Path, from: &std::path::Path) -> Strin
     if shared == 0 { return nikaia_std::fs::path::display(&(path)); }
     let mut out: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for _ in shared..here.len() as i64 { out.push_in(String::from(".."), nikaia_std::block::place::Block); }
-    out.reserve_in(nikaia_std::index::get(&there, nikaia_std::index::at(shared..)).iter().size_hint().0, nikaia_std::block::place::Block); for part in nikaia_std::index::get(&there, nikaia_std::index::at(shared..)).iter() { out.push_in(nikaia_std::fs::path::display(&(part)), nikaia_std::block::place::Block); }
+    out.reserve_in(nikaia_std::index::get(&there, nikaia_std::index::part_from(shared..)).iter().size_hint().0, nikaia_std::block::place::Block); for part in nikaia_std::index::get(&there, nikaia_std::index::part_from(shared..)).iter() { out.push_in(nikaia_std::fs::path::display(&(part)), nikaia_std::block::place::Block); }
     nikaia_std::block::Text::from(out.join("/"))
 }
 

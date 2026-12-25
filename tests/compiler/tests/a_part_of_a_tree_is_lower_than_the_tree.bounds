@@ -1,0 +1,14 @@
+bounds in tests/a_part_of_a_tree_is_lower_than_the_tree.nika: 0 indexes, 0 proved; 6 operations, 6 proved
+    11  depth + 1                     proved
+    16  inner(l) % 9 + a % 9 + b % 9  proved
+    16  inner(l) % 9 + a % 9          proved
+    17  inner(l) % 9 + inner(r) % 9   proved
+    24  at + 1                        proved
+    30  count(rest) % 1000 + 1        proved
+  derived  count: c.height <= 50, proved at the calls on lines 28, 42
+  derived  inner: t.height <= 100, proved at the calls on lines 15, 15, 15, 40
+  derived  last: c.height <= 50, proved at the calls on lines 36, 43
+  derived  links: 0 <= at, at < 1152921504606846976, proved at the calls on lines 24, 41
+  derived  read: 0 <= depth, depth < 1152921504606846976, proved at the calls on lines 11, 40
+  derived  read: result.height <= 100 - depth where depth <= 100
+  derived  links: result.height <= 50 - at where at <= 50
