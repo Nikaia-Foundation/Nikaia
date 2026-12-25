@@ -1,0 +1,13 @@
+// A relation found under an `assert` that fails does not prove it (#4841)
+fn climbs(depth: i64) -> i64 {
+	if depth <= 0 {
+		return 0
+	}
+	let below = climbs(depth - 1)
+	assert(below <= 0)
+	return below + 1
+}
+
+fn main() throws {
+	println(climbs(3))
+}

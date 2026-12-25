@@ -1495,7 +1495,13 @@ impl EmitState {
 			out.push("&mut ")
 		}
 		if count {
-			out.push("nikaia_std::count::of(")
+			out.push(
+				if number_arms(arg) {
+					"nikaia_std::count::of::<i64>("
+				} else {
+					"nikaia_std::count::of("
+				},
+			)
 			out.push(before)
 		}
 		// A count written only in literals is left for Rust to infer as a
@@ -1528,6 +1534,12 @@ impl EmitState {
 		// `unused_parens`. A read lent to the parameter is not alone: it is
 		// `&(*…)`, a view of the one kept value (#2596).
 		let shared = emit_arg_a_shared_read(world, walk, arg)
+		// **A copy of what the call changes, taken before it is lent**
+		// (`read_ahead`, #4745): `use_rule(&{ c.one }, &mut c)`.
+		let ahead = self.facts.read_ahead.contains(node) && vc_is_a_place(arg)
+		if ahead {
+			out.push("{ ")
+		}
 		if shared != ""
 			&& out.buf.bytes.len() == arg_start
 			&& in_place == 0
@@ -1538,6 +1550,9 @@ impl EmitState {
 			self.emit_arg_future(world, walk, out, host, arg, i, depth, inside, scope)
 		} else {
 			self.emit_arg_value(world, walk, out, host, arg, i, depth, inside, scope)
+		}
+		if ahead {
+			out.push(" }")
 		}
 		if in_place > 0 {
 			out.push("); __nk_acc }")

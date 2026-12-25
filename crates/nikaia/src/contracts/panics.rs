@@ -343,7 +343,15 @@ pub(super) fn proved_for_the_ledger(
         &facts.unfit_numbers,
         &facts.map_indices,
     );
-    crate::prove::prove(parsed, own, library, &claims, &comptimes, None)
+    crate::prove::prove(
+        parsed,
+        own,
+        library,
+        &claims,
+        &comptimes,
+        None,
+        &BTreeMap::new,
+    )
 }
 
 /// **The unit's facts with the result summaries its check proves** (ADR-359

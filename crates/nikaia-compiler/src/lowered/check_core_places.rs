@@ -505,6 +505,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
     let mut found: Ty = given.clone();
     if value.is_some() {
         let v: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
+        state.constant_fits(world, v, Some(&want), &check_span_at(world, v, span));
         found = nikaia_std::index::or(check_core_literal_by_use(state, world, host, &found, &want, v, span), || found.into());
     }
     let mut owns_it = match found {
@@ -745,6 +746,7 @@ pub(crate) fn check_core_places_a_with_field<H: CheckHost>(state: &mut CheckStat
     if init.value.is_some() {
         let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         said = check_span_at(world, v, span);
+        state.constant_fits(world, v, Some(&want), &said);
         given = nikaia_std::index::or(check_core_literal_by_use(state, world, host, &given, &want, v, span), || given.into());
     }
     let pushed = state.findings.len() as i64;

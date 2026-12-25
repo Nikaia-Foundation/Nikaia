@@ -37,6 +37,8 @@ pub fn analyse(
     cut_gives: &BTreeSet<i64>,
     positions: &Positions,
     lent_fields: &BTreeSet<i64>,
+    lent_args: &BTreeSet<i64>,
+    read_ahead: &BTreeSet<i64>,
 ) -> (Vec<Finding>, GiveUps) {
     use nikaia_compiler::view_changes::{VcAsk, vc_analyse};
     let ask = VcAsk {
@@ -53,6 +55,8 @@ pub fn analyse(
         cut_gives,
         positions,
         lent_fields,
+        lent_args,
+        read_ahead,
         refused: &parsed.refused_moves,
         viewed: &parsed.viewed_arms,
     };

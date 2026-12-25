@@ -1642,15 +1642,13 @@ fn keeps_expression(
 			library,
 			walk,
 		),
-		Expr::Throw(inner, _) => keeps_expression(
-			inner,
-			interner,
-			holes_of,
-			context,
-			own,
-			library,
-			walk,
-		),
+		// **What a `throw` raises is kept** (ADR-views-v5 D2, #5043): the error
+		// owns its value and outlives the call, and no `from` can say it views
+		// a parameter, so a result that is a view does not lend it (D12).
+		Expr::Throw(inner, _) => {
+			hand_over(inner, interner, holes_of, context, own, library, walk)
+			keeps_expression(inner, interner, holes_of, context, own, library, walk)
+		}
 		Expr::Cast { expr, .. } => keeps_expression(
 			expr,
 			interner,

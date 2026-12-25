@@ -709,7 +709,11 @@ pub(crate) fn keeps_expression(expr: &Expr, interner: &winnow_grammar::InternerC
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); keeps_expression(expr, interner, &mut &mut *holes_of, context, own, library, walk); },
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); keeps_expression(inner, interner, &mut &mut *holes_of, context, own, library, walk); },
         Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); keeps_expression(inner, interner, &mut &mut *holes_of, context, own, library, walk); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); keeps_expression(inner, interner, &mut &mut *holes_of, context, own, library, walk); },
+        Expr::Throw(inner, _) => {
+            let inner = nikaia_std::boxed::open(inner);
+            hand_over(inner, interner, &mut &mut *holes_of, context, own, library, walk);
+            keeps_expression(inner, interner, &mut &mut *holes_of, context, own, library, walk);
+        },
         Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); keeps_expression(expr, interner, &mut &mut *holes_of, context, own, library, walk); },
         Expr::Field { base, .. } => {
             let base = nikaia_std::boxed::open(base);
