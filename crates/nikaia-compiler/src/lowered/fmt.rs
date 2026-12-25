@@ -977,7 +977,7 @@ pub async fn fmt_run<H: FmtHost>(host: &H, start: &std::path::Path, named: &[fs:
             Ok(value) => value,
             Err(error) => { return Err(nikaia_std::error::throwing(FmtRefusal::Failed(format!("cannot read {}", nikaia_std::fs::path::display(&(file))), format!("{}", error)), &"fmt_run").into()) },
         };
-        let formatted = match host.formatted(&source) {
+        let formatted = match host.formatted(&source) { __nikaia_result => match __nikaia_result {
             Ok(value) => value,
             Err(error) => {
                 let error: std::boxed::Box<dyn std::error::Error> = error.into();
@@ -985,7 +985,7 @@ pub async fn fmt_run<H: FmtHost>(host: &H, start: &std::path::Path, named: &[fs:
                 code = 1;
                 continue;
             },
-        };
+        } };
         if formatted == source { continue; }
         if check {
             nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(nikaia_std::fs::path::display(&(file))))), false, true)?;

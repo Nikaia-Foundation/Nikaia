@@ -200,6 +200,8 @@
     clippy::unit_arg,
     // A `catch` that only jumps lowers to `if let Ok(_) = … {} else`.
     clippy::redundant_pattern_matching,
+    // The same with an empty handler: `else { }`.
+    clippy::needless_else,
     clippy::manual_swap,
     clippy::while_immutable_condition,
     clippy::unneeded_wildcard_pattern,

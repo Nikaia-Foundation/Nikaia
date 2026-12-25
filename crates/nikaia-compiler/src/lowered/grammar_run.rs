@@ -31,10 +31,7 @@ impl std::fmt::Display for CheckWall {
 impl std::error::Error for CheckWall {}
 
 pub async fn grammar_run_compile_and_run<H: GrammarRunHost>(host: &H, at: &std::path::Path, input: &str) -> Result<String, nikaia_std::error::Thrown<CheckWall>> {
-    let program = match host.driver() {
-        Ok(value) => value,
-        Err(_error) => { return Err(nikaia_std::error::throwing(CheckWall::NowhereToBuild, &"grammar_run_compile_and_run")) },
-    };
+    let program = if let Ok(value) = host.driver() { value } else { return Err(nikaia_std::error::throwing(CheckWall::NowhereToBuild, &"grammar_run_compile_and_run")) };
     let bytes: Vec<u8> = program.bytes().collect::<Vec<_>>();
     let key = hash::sha256_hex(&bytes);
     let dir = nikaia_std::fs::path::join(&(at), std::path::Path::new(&(key)));

@@ -1530,6 +1530,17 @@ fn maybe_thrown_in(
 	thrown_in(expr ?? return, names, holes_of, contribution_of, in_a_handler, caught, out)
 }
 
+fn maybe_thrown_in_blocks(
+	expr: ref Expr?,
+	names: ref winnow_grammar::InternerContext,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	contribution_of: fn(ref Expr) -> Contribution sync,
+	in_a_handler: bool,
+	mut out: Thrown,
+) {
+	thrown_in_blocks(expr ?? return, names, holes_of, contribution_of, in_a_handler, out)
+}
+
 // Every block an expression holds, the body of a lambda passed as an argument
 // included - and a `catch`'s handler, walked as one.
 fn thrown_in_blocks(
@@ -1621,7 +1632,8 @@ fn thrown_in_blocks(
 				thrown_in_blocks(setting.value, names, holes_of, contribution_of, in_a_handler, out)
 			}
 		}
-		Expr::If { then_branch, else_branch, .. } => {
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			thrown_in_blocks(cond, names, holes_of, contribution_of, in_a_handler, out)
 			thrown_in_block(then_branch, names, holes_of, contribution_of, in_a_handler, out)
 			thrown_in_block(
 				else_branch ?? return,
@@ -1652,8 +1664,17 @@ fn thrown_in_blocks(
 				thrown_in_block(handler, names, holes_of, contribution_of, true, out)
 			}
 		}
-		Expr::Match { arms, .. } => {
+		Expr::Match { value, arms, .. } => {
+			thrown_in_blocks(value, names, holes_of, contribution_of, in_a_handler, out)
 			for arm in arms {
+				maybe_thrown_in_blocks(
+					arm.guard,
+					names,
+					holes_of,
+					contribution_of,
+					in_a_handler,
+					out,
+				)
 				thrown_in_blocks(arm.body, names, holes_of, contribution_of, in_a_handler, out)
 			}
 		}
@@ -1665,6 +1686,120 @@ fn thrown_in_blocks(
 				thrown_in_block(arm.body, names, holes_of, contribution_of, in_a_handler, out)
 			}
 		}
+		Expr::LitInterpolated { .. } => {
+			for hole in holes_of(expr) {
+				thrown_in_blocks(hole, names, holes_of, contribution_of, in_a_handler, out)
+			}
+		}
+		// **An operand, an index, a part of a literal holds blocks as an
+		// argument does** (#5286): the handler of a `catch` written there
+		// throws in this function too.
+		Expr::Binary { lhs, rhs, .. } => {
+			thrown_in_blocks(lhs, names, holes_of, contribution_of, in_a_handler, out)
+			thrown_in_blocks(rhs, names, holes_of, contribution_of, in_a_handler, out)
+		}
+		Expr::Unary { expr, .. } => thrown_in_blocks(
+			expr,
+			names,
+			holes_of,
+			contribution_of,
+			in_a_handler,
+			out,
+		),
+		Expr::Try(inner, _) => thrown_in_blocks(
+			inner,
+			names,
+			holes_of,
+			contribution_of,
+			in_a_handler,
+			out,
+		),
+		Expr::Throw(inner, _) => thrown_in_blocks(
+			inner,
+			names,
+			holes_of,
+			contribution_of,
+			in_a_handler,
+			out,
+		),
+		Expr::Cast { expr, .. } => thrown_in_blocks(
+			expr,
+			names,
+			holes_of,
+			contribution_of,
+			in_a_handler,
+			out,
+		),
+		Expr::Field { base, .. } => thrown_in_blocks(
+			base,
+			names,
+			holes_of,
+			contribution_of,
+			in_a_handler,
+			out,
+		),
+		Expr::SafeField { base, .. } => thrown_in_blocks(
+			base,
+			names,
+			holes_of,
+			contribution_of,
+			in_a_handler,
+			out,
+		),
+		Expr::Index { base, index, .. } => {
+			thrown_in_blocks(base, names, holes_of, contribution_of, in_a_handler, out)
+			thrown_in_blocks(index, names, holes_of, contribution_of, in_a_handler, out)
+		}
+		Expr::Range { start, end, .. } => {
+			thrown_in_blocks(start, names, holes_of, contribution_of, in_a_handler, out)
+			thrown_in_blocks(end, names, holes_of, contribution_of, in_a_handler, out)
+		}
+		Expr::Coalesce { value, fallback, .. } => {
+			thrown_in_blocks(value, names, holes_of, contribution_of, in_a_handler, out)
+			thrown_in_blocks(fallback, names, holes_of, contribution_of, in_a_handler, out)
+		}
+		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				maybe_thrown_in_blocks(
+					field.value,
+					names,
+					holes_of,
+					contribution_of,
+					in_a_handler,
+					out,
+				)
+			}
+		}
+		Expr::ListRepeat { value, count, .. } => {
+			thrown_in_blocks(value, names, holes_of, contribution_of, in_a_handler, out)
+			thrown_in_blocks(count, names, holes_of, contribution_of, in_a_handler, out)
+		}
+		Expr::ListLit { items, .. } => {
+			for item in items {
+				thrown_in_blocks(item, names, holes_of, contribution_of, in_a_handler, out)
+			}
+		}
+		Expr::With { base, fields, .. } => {
+			thrown_in_blocks(base, names, holes_of, contribution_of, in_a_handler, out)
+			for field in fields {
+				maybe_thrown_in_blocks(
+					field.value,
+					names,
+					holes_of,
+					contribution_of,
+					in_a_handler,
+					out,
+				)
+			}
+		}
+		Expr::Return(value, _) => thrown_in_blocks(
+			value ?? return,
+			names,
+			holes_of,
+			contribution_of,
+			in_a_handler,
+			out,
+		),
 		else => {},
 	}
 }

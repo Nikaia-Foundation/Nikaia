@@ -734,14 +734,14 @@ pub async fn comptime_bundle_run<H: ComptimeBundleHost>(at: &std::path::Path, bu
         libraries.push(nikaia_std::fs::path::clone(&(dir)));
     } } } }
     libraries.push(comptime_bundle_path(nikaia_std::either_text::either(host.target_libdir())));
-    let ran = match host.run_child(&binary, &named, &arch, &libraries, name) {
+    let ran = match host.run_child(&binary, &named, &arch, &libraries, name) { __nikaia_result => match __nikaia_result {
         Ok(value) => value,
         Err(error) => {
             let error: std::boxed::Box<dyn std::error::Error> = error.into();
             comptime_bundle_tidy(&binary, &dir, &scratch);
             return Err(nikaia_std::error::throwing(CheckWall::DidNotBuild { detail: format!("running {}: {}", nikaia_std::fs::path::display(&(binary)), error) }, &"comptime_bundle_run"))
         },
-    };
+    } };
     comptime_bundle_tidy(&binary, &dir, &scratch);
     if ran.success {
         let answer = nikaia_std::block::Text::from(ran.stdout.trim().to_string());

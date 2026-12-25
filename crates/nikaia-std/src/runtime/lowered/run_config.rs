@@ -184,9 +184,9 @@ pub(crate) async fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::err
 pub(crate) async fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let before = rt::worker::on_io_worker();
     if !(!before) { nikaia_std::abort::assertion_failed("assert(!before)", None, &[]) };
-    let root = fs::scratch()?;
-    fs::write(std::path::Path::new(&("eins")), &root, "eins", false, true).await?;
-    let bytes = fs::read(std::path::Path::new(&("eins")), &root).await?;
+    let root = (match fs::scratch() { __nikaia_result => __nikaia_result? });
+    (match fs::write(std::path::Path::new(&("eins")), &root, "eins", false, true).await { __nikaia_result => __nikaia_result? });
+    let bytes = (match fs::read(std::path::Path::new(&("eins")), &root).await { __nikaia_result => __nikaia_result? });
     if !(bytes.len() == 4) { nikaia_std::abort::assertion_failed("assert(bytes.len() == 4)", None, &[("bytes.len()", (&&nikaia_std::abort::Operand(&(bytes.len() as i64))).shown()), ]) };
     let after = rt::worker::on_io_worker();
     if !(!after) { nikaia_std::abort::assertion_failed("assert(!after)", None, &[]) };

@@ -966,6 +966,7 @@ impl EmitState {
 				at: flow.refused_at(),
 			}
 		}
+		let opened = out.mark()
 		out.push("(")
 		if reached {
 			out.push("__nikaia_it")
@@ -1002,7 +1003,7 @@ impl EmitState {
 		}
 		if flow.can_throw && !flow.caught && self.method_can_fail(node_key(receiver)) {
 			out.push(emit_async_settle(walk))
-			out.push("?")
+			self.emit_call_leaves(walk, out, host, scope, opened, 1, false)
 		}
 		return true
 	}

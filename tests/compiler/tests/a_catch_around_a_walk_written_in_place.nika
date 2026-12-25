@@ -1,0 +1,35 @@
+// **A `catch` around a walk written where it is used** (#5286): the struct
+// literal is the receiver of the call that throws, inside an expression.
+struct Bad {
+	why: String,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return self.why.clone()
+	}
+}
+
+struct Steps {
+	at: i64,
+}
+
+impl Iterator for Steps {
+	fn next(mut self) -> i64? throws {
+		self.at += 1
+		if self.at == 3 {
+			return null
+		}
+		if self.at == 9 {
+			throw Bad { why: "nine" }
+		}
+		return self.at
+	}
+}
+
+fn main() throws {
+	let whole = (Steps { at: 0 }.collect().len() + 1) catch { 0 }
+	println(whole)
+	let failed = (Steps { at: 5 }.collect().len() + 1) catch { 0 }
+	println(failed)
+}

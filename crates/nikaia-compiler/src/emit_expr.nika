@@ -543,7 +543,7 @@ impl EmitState {
 				out.push(") { __value => { let __part = ::std::string::ToString::to_string(&__value); if nikaia_std::process::is_operand(&__part) { Ok(__value) } else { Err(nikaia_std::io::IoError::Other(::std::format!(\"an argument of process::command that the program may read as an option: {}\", nikaia_std::text::escape_control(&__part)))) } } }")
 			}
 			if breaks {
-				self.emit_expr_break_close(out, flow)
+				self.emit_expr_break_close(out, flow, false)
 			} else {
 				out.push("?")
 			}
@@ -557,7 +557,7 @@ impl EmitState {
 			out.push(")); if db::is_identifier(&__part) { Ok(__part) } else { Err(db::NotIdentifier { part: ::std::convert::Into::into(nikaia_std::text::escape_control(&__part)) }) } }")
 		}
 		if breaks {
-			self.emit_expr_break_close(out, flow)
+			self.emit_expr_break_close(out, flow, false)
 		} else {
 			out.push("?")
 		}
@@ -648,9 +648,17 @@ impl EmitState {
 	}
 
 	/// The end of a call that leaves to the labelled block the `catch` opened
-	/// (`emit_core_try_catch`) with its error.
-	fn emit_expr_break_close(ref self, mut out: EmitOut, flow: EmitFlow) sync {
+	/// (`emit_core_try_catch`) with its error. `held` says the failure is a box
+	/// no later pause may hold (`emit_call_holds_a_box`, #5286): the call's
+	/// result ends in the arm of a `match` around this one then.
+	fn emit_expr_break_close(ref self, mut out: EmitOut, flow: EmitFlow, held: bool) sync {
+		if held {
+			out.push(" { __nikaia_result => match __nikaia_result")
+		}
 		out.push(f" {{ Ok(value) => value, Err(error) => break '__nikaia_caught_{flow.breaks_to} Err(error.into()) }}")
+		if held {
+			out.push(" }")
+		}
 	}
 
 	/// `emit_expr_as_written`, past the copy of a text's bytes: the dispatch.
@@ -1171,6 +1179,7 @@ impl EmitState {
 			),
 			Expr::Call { func, args, config, .. } => {
 				let breaks = self.emit_expr_breaks_out(world, node, flow)
+				let held = breaks && self.emit_call_holds_a_box(world, walk, host, node)
 				if breaks {
 					out.push("match ")
 				}
@@ -1201,7 +1210,7 @@ impl EmitState {
 					out.push(".absurd()")
 				}
 				if breaks {
-					self.emit_expr_break_close(out, flow)
+					self.emit_expr_break_close(out, flow, held)
 				}
 			},
 			// **A `?.` after a value that cannot be absent is the plain call**
@@ -1967,7 +1976,11 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let breaks = self.emit_expr_breaks_out(world, node, flow)
-		if breaks {
+		let held = breaks && self.emit_call_holds_a_box(world, walk, host, node)
+		let headed = breaks && emit_flow_struct_headed(receiver)
+		if headed {
+			out.push("match (")
+		} else if breaks {
 			out.push("match ")
 		}
 		self.emit_core_method_arm(
@@ -1984,8 +1997,11 @@ impl EmitState {
 			flow,
 			scope,
 		)
+		if headed {
+			out.push(")")
+		}
 		if breaks {
-			self.emit_expr_break_close(out, flow)
+			self.emit_expr_break_close(out, flow, held)
 		}
 	}
 

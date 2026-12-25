@@ -1,0 +1,58 @@
+// What the handler of a `catch` throws is part of what its function throws,
+// also where the `catch` is an operand or a part of a literal (#5286).
+enum Refused { Large }
+
+impl Error for Refused {
+	fn message(ref self) -> String { return "too large" }
+}
+
+fn small(n: i64) -> i64 throws {
+	if n > 5 {
+		throw Refused::Large
+	}
+	return n
+}
+
+struct Pair { a: i64, b: i64 }
+
+fn operand() -> i64 throws {
+	let x = (small(9) catch {
+		println("operand")
+		2
+	}) + 1
+	return x + small(0)
+}
+
+fn part_of_a_struct() -> i64 throws {
+	let pair = Pair {
+		a: small(9) catch {
+			println("struct")
+			2
+		},
+		b: small(1),
+	}
+	return pair.a + pair.b
+}
+
+fn part_of_a_list() -> i64 throws {
+	let list = [small(9) catch {
+		println("list")
+		2
+	}, small(1)]
+	return list[0]
+}
+
+fn index() -> i64 throws {
+	let list = [4, small(5)]
+	return list[small(9) catch {
+		println("index")
+		1
+	}]
+}
+
+fn main() throws {
+	println(operand())
+	println(part_of_a_struct())
+	println(part_of_a_list())
+	println(index())
+}

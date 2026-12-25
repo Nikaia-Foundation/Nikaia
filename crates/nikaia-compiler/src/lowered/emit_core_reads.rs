@@ -442,6 +442,7 @@ impl EmitState {
             };
             return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This lambda calls `{}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{}` outside the lambda and pass in the value.", named, named), at: flow.refused_at() }, &"emit_core_a_field_call"));
         }
+        let opened = out.mark();
         out.push("(");
         if reached { out.push("__nikaia_it"); } else { self.emit_core_postfix_base(world, walk, out, host, receiver, depth, flow, scope)?; }
         out.push(&format!(".{})(", escaped_name(&emit_text(world, method))));
@@ -460,7 +461,7 @@ impl EmitState {
         if pauses { out.push(&emit_async_pause(&walk)); }
         if flow.can_throw && !flow.caught && self.method_can_fail(node_key(receiver)) {
             out.push(&emit_async_settle(&walk));
-            out.push("?");
+            self.emit_call_leaves(&walk, out, host, scope, opened, 1, false);
         }
         Ok(true)
     }
