@@ -1410,6 +1410,66 @@ fn check_core_args_a_closure(value: ref Expr) -> bool {
 	}
 }
 
+/// The view a list's elements are, where the list is declared a list of them
+/// (ADR-views-v5 D5, #4984); nothing for any other type.
+fn check_core_args_views_of(declared: ref Ty?) -> Ty? sync {
+	let ty: Ty = declared?.clone() ?? return null
+	return match ty {
+		Ty::Named { name, args, .. } => {
+			if (name != "Vec" && name != "Array") || args.len() == 0 {
+				return null
+			}
+			let held = match args[0] {
+				Ty::Nullable(inner) => inner.is_a_view(),
+				else => args[0].is_a_view(),
+			}
+			return if held { args[0].clone() } else { null }
+		},
+		else => null,
+	}
+}
+
+/// Whether `item` makes its value where it stands: a call or a struct written
+/// out, with no name that holds it.
+fn check_core_args_made_here(item: ref Expr) -> bool {
+	return match item {
+		Expr::Call { .. } => true,
+		Expr::MethodCall { .. } => true,
+		Expr::StructLit { .. } => true,
+		else => false,
+	}
+}
+
+/// **Whether `item` goes into a list of `want` as a view** (ADR-views-v5 D5,
+/// #4984): a local, or an element or a field read off a place, is lent, and a
+/// parameter the function lends is the view already. What the list makes
+/// itself is not: nothing would own it.
+fn check_core_args_lent_item(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	item: ref Expr,
+	found: ref Ty,
+	want: ref Ty,
+) -> bool sync {
+	// **A `T?` of its own is lent inside its option** (#4290), as into a field.
+	let opening = check_core_places_opening_at(state, world, item, found, want)
+	if opening.is_empty()
+		&& (!want.is_a_view() || check_core_stmt_read_viewed(state, world, found, want) != 1) {
+		return false
+	}
+	if state.a_lent_parameter(world, item) || state.an_either_parameter(world, item) {
+		return true
+	}
+	if !check_core_places_a_local_lent(state, world, item) && !check_core_stmt_a_place(state, item) {
+		return false
+	}
+	state.facts.lent_fields.insert(node_key(item))
+	if !opening.is_empty() {
+		state.facts.opened_fields.insert(node_key(item), opening)
+	}
+	return true
+}
+
 /// **A list literal**: one element type, the elements' agreed type, with a
 /// `null` meeting the rest at `T?` (#312), a text literal taking its
 /// neighbours' text (ADR-text-representation-v2 D4), and two integer types their common one
@@ -1448,7 +1508,29 @@ fn check_core_list_literal[H: CheckHost](
 		walked.push(found)
 	}
 	let mut at = 0
+	let views_of = check_core_args_views_of(declared)
 	for item in items {
+		// **A list of views is lent what it holds** (ADR-views-v5 D5, #4984),
+		// as a `ref` field is: `[own[0]]` under `Vec[ref P]` is a view.
+		let held: Ty = views_of?.clone() ?? Ty::Unknown
+		if check_core_args_lent_item(state, world, item, walked[at], held) {
+			// Under `Vec[ref P?]` the lent value stands in `Some(…)`.
+			if check_arguments_nullable(held) && !check_arguments_nullable(walked[at]) {
+				state.some_at_the_tails(item)
+			}
+			walked[at] = held
+			at += 1
+			continue
+		}
+		// **A value made in the list is held by nothing once the list lends it**.
+		if !said && check_core_args_made_here(item)
+			&& check_core_stmt_read_viewed(state, world, walked[at], held) == 1 {
+			said = true
+			state.a_made_value_among_views(walked[at].unseen(), span)
+			walked[at] = held
+			at += 1
+			continue
+		}
 		state.hands_over(world, item, walked[at], "put into a list", span)
 		check_core_places_store_handle(state, item, walked[at])
 		if check_core_places_a_handle(walked[at]) {

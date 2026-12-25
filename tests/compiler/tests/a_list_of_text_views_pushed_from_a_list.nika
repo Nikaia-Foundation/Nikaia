@@ -1,0 +1,14 @@
+// A pushed view of an element of a list of text leaves the list readable, also
+// after a new value (#4982).
+fn name(s: String) -> String {
+	return f"{s}2"
+}
+
+fn main() throws {
+	let mut own = [name("b")]
+	let mut views: Vec[ref String] = []
+	views.push(own[0])
+	println(f"{views[0]} {own[0]}")
+	own = [name("c")]
+	println(f"{views[0]} {own[0]}")
+}

@@ -4851,7 +4851,10 @@ pub(crate) fn late_makes_its_text(item: &Item, names: &winnow_grammar::InternerC
     if is_extern || !ret_from.is_empty() || names.resolve(result.name) != "String" || !result.generics.is_empty() || result.is_view || result.is_slice || (*result.code).is_some() { return false; }
     let ways = hb_ways_out(body);
     if ways.is_empty() { return false; }
-    for way in ways { for arm in hb_text_arms(way) { if !late_made_here(arm, names) { return false; } } }
+    for way in ways.iter() {
+        let way = *way;
+        for arm in hb_text_arms(way) { if !late_made_here(arm, names) { return false; } }
+    }
     true
 }
 
@@ -9005,7 +9008,10 @@ pub(crate) fn hb_text_arms(value: &Expr) -> Vec<&Expr> {
     let arms = tail_arms(value);
     if arms.is_empty() { return vec![value]; }
     let mut out: Vec<&Expr> = vec![]; #[allow(clippy::redundant_locals)] let arms = arms;
-    for arm in arms { out.extend(hb_text_arms(arm)); }
+    for arm in arms.iter() {
+        let arm = *arm;
+        out.extend(hb_text_arms(arm));
+    }
     out
 }
 

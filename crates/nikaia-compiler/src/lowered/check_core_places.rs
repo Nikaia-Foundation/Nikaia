@@ -540,7 +540,10 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
             Some(v) => plain && check_core_stmt_element_view(&state, world, v, &found, &want) == 1,
         };
         if read && state.facts.lent_fields.contains(&key) { found = want.clone(); }
-        let opening = check_core_places_opening(&found, &want);
+        let opening = match value {
+            None => check_core_places_opening_of(&state, state.binding_id(field), &found, &want),
+            Some(v) => check_core_places_opening_at(&state, world, v, &found, &want),
+        };
         let placed = match value {
             None => local,
             Some(v) => local || check_core_stmt_a_place(&state, v),
@@ -815,6 +818,33 @@ pub(crate) fn check_core_places_opening(found: &Ty, want: &Ty) -> String {
     if !check_core_places_viewed_as(held, wanted) { return String::from(""); }
     if type_last_segment(&name) == "Bytes" || name == "fs::Path" { return String::from(".as_deref()"); }
     String::from(".as_ref()")
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_places_opening_at(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, found: &Ty, want: &Ty) -> String {
+    let bound = match value {
+        Expr::Variable(name, _) => { let name = *name; state.binding_id(world.words.resolve(name)) },
+        _ => None,
+    };
+    check_core_places_opening_of(state, bound, found, want)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_places_opening_of(state: &CheckState, bound: Option<i64>, found: &Ty, want: &Ty) -> String {
+    if !state.narrowing.option_refs.contains(&nikaia_std::index::or(bound, || -1)) { return check_core_places_opening(found, want); }
+    match found {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
+            Ty::Named { name, args, .. } => {
+                let named = if name == TEXT_VIEW { String::from("String") } else { nikaia_std::block::Text::from(name.to_string()) };
+                let own = Ty::Named { name: named, args: args.copy_owned(), view: false };
+                check_core_places_opening(&Ty::Nullable(nikaia_std::block::Boxed::new(own)), want)
+            },
+            _ => String::from(""),
+        } },
+        _ => String::from(""),
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

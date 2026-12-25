@@ -245,9 +245,28 @@ pub(crate) fn check_simd_element(declared: Option<&Ty>) -> Option<Ty> {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if check_simd_holds_views(&ty) {
+        return match ty {
+            Ty::Named { ref args, .. } => match args.first() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            },
+            _ => None,
+        };
+    }
     match ty {
         Ty::Named { ref name, ref args, view } => if !view && (name == "Vec" || name == "Array") && !args.is_empty() && !check_simd_kind(unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_empty() { Some((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()) } else { None },
         _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_simd_holds_views(ty: &Ty) -> bool {
+    if check_core_args_views_of(Some(ty)).is_some() { return true; }
+    match ty {
+        Ty::Named { name, args, .. } => (name == "Vec" || name == "Array") && !args.is_empty() && check_simd_holds_views(unsafe { nikaia_std::proven::read(&args, (0) as usize) }),
+        _ => false,
     }
 }
 

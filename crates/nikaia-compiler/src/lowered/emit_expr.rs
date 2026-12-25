@@ -83,7 +83,7 @@ impl EmitState {
         if self.emit_async_operands(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
         let how = nikaia_std::index::or(self.facts.narrowed_reads.get(&at), || -1);
         if how >= 0 {
-            let (before, after) = if self.facts.wrapped.contains_key(&at) { emit_around(self.facts.wrapped.get(&at))? } else if self.facts.some_tails.contains(&at) { emit_two("Some(", ")") } else { emit_two("", "") };
+            let (before, after) = if self.facts.wrapped.contains_key(&at) { emit_around(self.facts.wrapped.get(&at))? } else if self.facts.some_tails.contains(&at) { emit_two(&self.some_tail_opens(at), ")") } else { emit_two("", "") };
             match node {
                 Expr::Variable(name, _) => {
                     let name = *name;
@@ -149,6 +149,7 @@ impl EmitState {
         if at != walk.uncopied && self.facts.kept_fn_copies.contains(&at) && !self.facts.kept_functions.contains_key(&at) { out.push(".clone()"); }
         Ok(())
     }
+    pub(crate) fn some_tail_opens(&self, at: i64) -> String { if self.facts.lent_fields.contains(&at) { String::from("Some(&") } else { String::from("Some(") } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_expr_narrowed(&self, out: &mut EmitOut, name: &EmitOut, how: i64, path: bool) {
@@ -210,7 +211,7 @@ impl EmitState {
     pub(crate) fn emit_expr_unmixed<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = node_key(node);
         if self.facts.some_tails.contains(&at) {
-            out.push("Some(");
+            out.push(&self.some_tail_opens(at));
             self.emit_expr_as_written(world, walk, out, host, node, depth, flow, scope)?;
             out.push(")");
             return Ok(());

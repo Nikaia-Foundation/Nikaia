@@ -137,7 +137,7 @@ impl EmitState {
 			// plain arm beside a `null` (`some_tails`): `[w, null]`.
 			let (before, after) = if self.facts.wrapped.contains_key(at) {
 				emit_around(self.facts.wrapped.get(at))
-			} else if self.facts.some_tails.contains(at) { emit_two("Some(", ")") } else {
+			} else if self.facts.some_tails.contains(at) { emit_two(self.some_tail_opens(at), ")") } else {
 				emit_two("", "")
 			}
 			match node {
@@ -259,6 +259,12 @@ impl EmitState {
 		}
 	}
 
+	/// What stands before a plain value beside a `null`: its `Some(`, with the
+	/// `&` inside where the value is lent (ADR-views-v5 D5, #4984).
+	fn some_tail_opens(ref self, at: i64) -> String {
+		return if self.facts.lent_fields.contains(at) { "Some(&" } else { "Some(" }
+	}
+
 	/// A narrowed read of `name`, by the checker's flags in `how`: 1 copied,
 	/// 2 an operand, 4 a struct or a list lent out of the option (#621), 8
 	/// given up where the read hands it to something that keeps it, 16
@@ -364,7 +370,7 @@ impl EmitState {
 		let at = node_key(node)
 		// **A plain arm beside a `null` is `Some`** (`some_tails`).
 		if self.facts.some_tails.contains(at) {
-			out.push("Some(")
+			out.push(self.some_tail_opens(at))
 			self.emit_expr_as_written(world, walk, out, host, node, depth, flow, scope)
 			out.push(")")
 			return

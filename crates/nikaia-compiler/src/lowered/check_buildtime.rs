@@ -49,6 +49,12 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_made_value_among_views(&mut self, made: &Ty, span: &Span) {
+        let name = made.text();
+        self.findings.push(check_refusal("NK1154", span, format!("This list is declared to hold views of `{}`, but one element is a `{}` made here, which nothing else holds.", name, name), vec![String::from("A view needs a value that lives on beside the list.")], Some(String::from("Bind the value to a name with `let` first and put that name in the list, or declare the list without `ref`."))));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn an_empty_list_with_no_element_type(&mut self, name: &str, span: &Span) {
         if self.flow.empty_maps.contains(&(span.start as i64)) {
             self.findings.push(check_refusal("NK1153", span, format!("`{}` is a map, and nothing says what it holds.", name), vec![String::from("A map gets its key and value types from what is written into it, and nothing is written into it here.")], Some(format!("Write the type, `let {}: collections::HashMap[String, i64] = collections::HashMap()`, or write a first entry into it.", name))));

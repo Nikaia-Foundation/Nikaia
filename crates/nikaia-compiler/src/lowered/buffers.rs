@@ -4223,8 +4223,9 @@ pub(crate) fn untethered_returns(function: &str, ret_type: Option<&Type>, body: 
     let text = untethered_text_view(written, ask);
     let owned_text = untethered_owned_text(written, ask);
     let owned_text_fields = untethered_fields(written, ask, 2);
-    if !bare && !text && !owned_text && fields.is_empty() && text_fields.is_empty() && owned_text_fields.is_empty() { return walk; }
-    let asked = UntetheredAsk { function: nikaia_std::block::Text::from(function.to_string()), bare, text, owned_text, struct_name: nikaia_std::block::Text::from(ask.names.resolve(written.name).to_string()), fields, text_fields, owned_text_fields };
+    let items = untethered_views_list(written, ask);
+    if !bare && !items && !text && !owned_text && fields.is_empty() && text_fields.is_empty() && owned_text_fields.is_empty() { return walk; }
+    let asked = UntetheredAsk { function: nikaia_std::block::Text::from(function.to_string()), bare, items, text, owned_text, struct_name: nikaia_std::block::Text::from(ask.names.resolve(written.name).to_string()), fields, text_fields, owned_text_fields };
     untethered_block(body, &asked, ask, &mut walk);
     if !body.stmts.is_empty() {
         let last = unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) };
@@ -4240,6 +4241,7 @@ pub(crate) fn untethered_returns(function: &str, ret_type: Option<&Type>, body: 
 pub(crate) struct UntetheredAsk {
     pub(crate) function: String,
     pub(crate) bare: bool,
+    pub(crate) items: bool,
     pub(crate) text: bool,
     pub(crate) owned_text: bool,
     pub(crate) struct_name: String,
@@ -4268,6 +4270,8 @@ pub(crate) fn untethered_view(ty: &Type, ask: &BufferAsk<'_, '_, '_, '_, '_, '_,
     if ty.generics.len() == 1 && ask.names.resolve(unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }.name) == "u8" { return false; }
     true
 }
+
+pub(crate) fn untethered_views_list(ty: &Type, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool { !ty.is_view && !ty.is_tuple && ty.generics.len() == 1 && is_a_container_name(ask.names.resolve(ty.name)) && untethered_view(unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }, ask) }
 
 pub(crate) fn untethered_owned_text(ty: &Type, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     if ty.is_view || ty.is_tuple || (*ty.code).is_some() || ty.is_nullable || ty.lasting { return false; }
@@ -4532,7 +4536,7 @@ pub(crate) fn untethered_made_by(func: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_
         _ => return false,
     };
     let contract = match *nikaia_std::index::get(&ask.own.functions, named) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if !contract.views.is_empty() { return false; }
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.views.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |held| { held.position == RESULT_POSITION }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     let held: &Ty = match result {
@@ -4567,7 +4571,7 @@ pub(crate) fn untethered_root(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '
 
 pub(crate) fn untethered_struct(value: &Expr, asked: &UntetheredAsk, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &UntetheredWalk) -> Vec<String> {
     let mut found: Vec<String> = vec![];
-    if asked.fields.is_empty() && asked.text_fields.is_empty() { return found; }
+    if !asked.items && asked.fields.is_empty() && asked.text_fields.is_empty() { return found; }
     let fields = match value {
         Expr::StructLit { name, fields, .. } => {
             let name = *name;
@@ -4583,6 +4587,14 @@ pub(crate) fn untethered_struct(value: &Expr, asked: &UntetheredAsk, ask: &Buffe
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || found.into()) },
+        Expr::ListLit { items, .. } => {
+            if !asked.items { return found; }
+            for item in items.iter() {
+                let root = match untethered_root(item, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if walk.owned.contains(nikaia_std::index::as_text(&root)) { found.push(root); }
+            }
+            return found;
+        },
         _ => return found,
     };
     for field in fields.iter() {

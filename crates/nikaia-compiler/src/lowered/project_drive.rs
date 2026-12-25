@@ -813,7 +813,7 @@ pub(crate) async fn project_drive_sweep_programs(tree: &std::path::Path, tag: &s
         Ok(value) => value,
         Err(_error) => { return; },
     };
-    #[allow(unused_mut)] let mut gone: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut gone: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for name in names.iter() {
         let root = match fs::read_to_string(&nikaia_std::fs::path::join(&(records), name), &fs::Root::Anywhere).await {
             Ok(value) => value,
@@ -826,7 +826,7 @@ pub(crate) async fn project_drive_sweep_programs(tree: &std::path::Path, tag: &s
         } { gone.push_in(nikaia_std::fs::path::display(&(name)), nikaia_std::block::place::Block); }
     }
     if gone.is_empty() { return; }
-    let subs: Vec<&'static str> = vec!["", "deps", ".fingerprint", "incremental", "build"]; #[allow(unused_mut, clippy::redundant_locals)] let mut gone = gone;
+    let subs: Vec<&'static str> = vec!["", "deps", ".fingerprint", "incremental", "build"];
     for dir in project_drive_profile_dirs(tree) {
         for sub in subs.iter() {
             let sub = *sub;

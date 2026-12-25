@@ -1,0 +1,22 @@
+// Under `Vec[ref P?]` a list literal takes a `P`, a `P?` and `null`, and
+// lends them (#4984).
+struct P { n: String }
+
+fn mk(s: String) -> P {
+	return P { n: f"{s}1" }
+}
+
+fn some(on: bool) -> P? {
+	return if on { mk("s") } else { null }
+}
+
+fn main() throws {
+	let a = mk("a")
+	let own = [mk("b")]
+	let w = some(true)
+	let views: Vec[ref P?] = [w, null, a, own[0]]
+	for v in views {
+		println(v?.n ?? "none")
+	}
+	println(f"{w?.n ?? "gone"} {a.n} {own[0].n}")
+}

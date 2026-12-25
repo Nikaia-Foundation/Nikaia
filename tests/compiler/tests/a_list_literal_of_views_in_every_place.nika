@@ -1,0 +1,38 @@
+// A list literal under a declared list of views lends what is written in it:
+// a local, an element, a parameter, text, a nested list, an argument (#4984).
+struct P { n: String }
+
+fn mk(s: String) -> P {
+	return P { n: f"{s}1" }
+}
+
+fn all(ps: Vec[ref P]) -> String {
+	let mut s = String()
+	for p in ps {
+		s.push_str(p.n)
+	}
+	return s
+}
+
+fn show(a: P, own: Vec[P]) throws {
+	let views: Vec[ref P] = [a, own[0]]
+	println(f"{views[0].n}{views[1].n}")
+}
+
+fn main() throws {
+	let own = [mk("a"), mk("b")]
+	let one = mk("c")
+	println(all([own[0], one, own[1]]))
+	show(one, own)
+	for p in own {
+		let views: Vec[ref P] = [p, own[0]]
+		println(f"{views[0].n}{views[1].n}")
+	}
+	let nested: Vec[Vec[ref P]] = [[own[0]], [own[1], own[0]]]
+	let fixed: Array[ref P, 2] = [own[1], own[0]]
+	println(f"{nested[1][0].n} {fixed[1].n}")
+	let word = f"{one.n}2"
+	let texts: Vec[ref String] = [word, own[0].n, "lit"]
+	println(f"{texts[0]} {texts[1]} {texts[2]}")
+	println(f"{own[0].n} {own[1].n} {one.n} {word}")
+}

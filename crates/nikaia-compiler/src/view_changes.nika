@@ -2315,7 +2315,12 @@ fn vc_lent_parts(value: ref Expr, ask: ref VcAsk, mut out: Vec[(String, Expr)]) 
 		}
 		Expr::ListLit { items, .. } => {
 			for item in items {
-				vc_lent_parts(item, ask, out)
+				// An element lent to a list of views (#4984).
+				if ask.lent_fields.contains(node_key(item)) {
+					out.push(("", item.clone()))
+				} else {
+					vc_lent_parts(item, ask, out)
+				}
 			}
 		}
 		else => {},
@@ -3108,6 +3113,9 @@ fn vc_moved_parts(name: String, value: ref Expr, ask: ref VcAsk) -> Vec[(String,
 		}
 		Expr::ListLit { items, .. } => {
 			for item in items {
+				if ask.lent_fields.contains(node_key(item)) {
+					continue
+				}
 				out.push((vc_variable(item, ask) ?? continue, name.clone(), node_key(item)))
 			}
 		}

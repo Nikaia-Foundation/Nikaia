@@ -1840,8 +1840,8 @@ pub(crate) fn check_core_call_on_named_types(world: &CheckWorld<'_, '_, '_, '_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_declared_type_parameters(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Vec<String> {
-    #[allow(unused_mut)] let mut found: Vec<String> = vec![];
-    let mut parts: Vec<&str> = key.split("::").collect::<Vec<_>>(); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
+    let mut found: Vec<String> = vec![];
+    let mut parts: Vec<&str> = key.split("::").collect::<Vec<_>>();
     let method: &str = match parts.pop() { Some(__nikaia_value) => __nikaia_value, None => return found };
     let owner: String = nikaia_std::block::Text::from(parts.join("::"));
     for item in world.here.items.iter() {

@@ -506,7 +506,26 @@ impl EmitState {
 				out.push(", ")
 			}
 			i += 1
+			// **What a list of views holds is lent to it** (ADR-views-v5 D5).
+			// A value put into `Some(…)` has its `&` inside (`some_tail_opens`).
+			// A `T?` of its own is opened, as for a field (#4290).
+			let named = match item {
+				Expr::Variable(v, _) => emit_text(world, v),
+				else => "",
+			}
+			let opening = self.emit_stmt_field_opening(walk, named, node_key(item))
+			let opened: String = opening?.clone() ?? ""
+			if opened != "" {
+				out.push("(")
+			} else if opening == null
+				&& self.facts.lent_fields.contains(node_key(item))
+				&& !self.facts.some_tails.contains(node_key(item)) {
+				out.push("&")
+			}
 			self.emit_expr(world, walk, out, host, item, depth, flow, scope)
+			if opened != "" {
+				out.push(f"){opened}")
+			}
 			// **A handle stored by value is duplicated** (ADR-312 D1, #1411),
 			// where it is read again (D2, #1502).
 			if self.facts.stored_handles.contains(node_key(item)) {

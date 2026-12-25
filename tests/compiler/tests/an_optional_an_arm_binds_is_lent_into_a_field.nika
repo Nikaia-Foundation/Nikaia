@@ -1,0 +1,43 @@
+// A `T?` a `match` arm binds out of a lent value is lent into a `ref T?` field
+// inside its option, longhand and shorthand, as a `T?` of its own is.
+struct P { n: String }
+struct V { p: ref P?, t: ref String? }
+enum E { A { p: P?, t: String? }, B }
+enum F { A { p: ref P?, t: ref String? }, B }
+
+fn seen(v: V) -> i64 {
+	let a = if v.p == null { 0 } else { 1 }
+	let b = if v.t == null { 0 } else { 2 }
+	return a + b
+}
+
+fn f(e: ref E) -> i64 {
+	return match e {
+		E::A { p, t } => seen(V { p: p, t: t }) + seen(V { p, t }),
+		E::B => 9,
+	}
+}
+
+fn g(e: ref F) -> i64 {
+	return match e {
+		F::A { p, t } => seen(V { p: p, t: t }) + seen(V { p, t }),
+		F::B => 9,
+	}
+}
+
+fn l(e: ref E) -> i64 {
+	return match e {
+		E::A { p, .. } => {
+			let views: Vec[ref P?] = [p, null]
+			views.len()
+		}
+		E::B => 9,
+	}
+}
+
+fn main() throws {
+	let e = E::A { p: P { n: "x" }, t: "y" }
+	let own = P { n: "x" }
+	println(f"{f(e)} {f(E::A { p: null, t: null })} {f(E::B)} {l(e)}")
+	println(f"{g(F::A { p: own, t: null })} {g(F::B)}")
+}

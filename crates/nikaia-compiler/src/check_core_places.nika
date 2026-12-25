@@ -921,7 +921,10 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		// **A `T?` of its own read off a place into a `ref T?` field is lent
 		// inside its option** (Part I 2.3, ADR-views-v5 D5, #4290), as a `T`
 		// is into a `ref T` field: `V { p: o.p }` is `V { p: o.p.as_deref() }`.
-		let opening = check_core_places_opening(found, want)
+		let opening = match value {
+			null => check_core_places_opening_of(state, state.binding_id(field), found, want),
+			v => check_core_places_opening_at(state, world, v, found, want),
+		}
 		let placed = match value {
 			null => local,
 			v => local || check_core_stmt_a_place(state, v),
@@ -1448,6 +1451,44 @@ fn check_core_places_opening(found: ref Ty, want: ref Ty) -> String sync {
 		return ".as_deref()"
 	}
 	return ".as_ref()"
+}
+
+/// The same for the value `value`: a name an arm bound out of a lent value is
+/// a reference to the option (#898), opened as an option of its own is.
+fn check_core_places_opening_at(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	found: ref Ty,
+	want: ref Ty,
+) -> String sync {
+	let bound = match value {
+		Expr::Variable(name, _) => state.binding_id(world.words.resolve(name)),
+		else => null,
+	}
+	return check_core_places_opening_of(state, bound, found, want)
+}
+
+fn check_core_places_opening_of(
+	state: ref CheckState,
+	bound: i64?,
+	found: ref Ty,
+	want: ref Ty,
+) -> String sync {
+	if !state.narrowing.option_refs.contains(bound ?? -1) {
+		return check_core_places_opening(found, want)
+	}
+	return match found {
+		Ty::Nullable(inner) => match inner {
+			Ty::Named { name, args, .. } => {
+				let named = if name == TEXT_VIEW { "String" } else { name.clone() }
+				let own = Ty::Named { name: named, args: args.clone(), view: false }
+				check_core_places_opening(Ty::Nullable(own), want)
+			}
+			else => "",
+		},
+		else => "",
+	}
 }
 
 /// Whether `want` is a view of exactly what `found` owns (#1152).

@@ -117,6 +117,19 @@ impl CheckState {
 		))
 	}
 
+	/// `NK1154` of a declared list of views (ADR-views-v5 D5, #4984): one
+	/// element is a value made in the list, which no name holds.
+	fn a_made_value_among_views(ref mut self, made: ref Ty, span: ref Span) sync {
+		let name = made.text()
+		self.findings.push(check_refusal(
+			"NK1154",
+			span,
+			f"This list is declared to hold views of `{name}`, but one element is a `{name}` made here, which nothing else holds.",
+			["A view needs a value that lives on beside the list."],
+			"Bind the value to a name with `let` first and put that name in the list, or declare the list without `ref`.",
+		))
+	}
+
 	/// `NK1153`: an empty list whose element type nothing ever says
 	/// ([ADR-135](../../docs/specification/adr/adr-135.md) D2).
 	///

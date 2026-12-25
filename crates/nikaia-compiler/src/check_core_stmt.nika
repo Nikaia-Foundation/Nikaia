@@ -7385,7 +7385,11 @@ fn check_core_view_list_rebound(
 				let mut viewed = false
 				for one in names {
 					let named = f"{world.words.resolve(one)}"
+					// A list of views filled from a list of own text views it
+					// (#4982), so the owner stays bound where it is.
+					let views_it = own_text && check_core_a_list_of_views(state, named)
 					if together.contains(named)
+						&& !views_it
 						&& check_core_a_binding_naming(state, world, named, viewed_ty) {
 						viewed = true
 					}

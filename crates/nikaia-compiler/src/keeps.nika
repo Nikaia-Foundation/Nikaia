@@ -34,6 +34,10 @@ pub struct KeepsBody {
 	pub fields: collections::BTreeMap[String, collections::BTreeMap[String, Ty]],
 	/// The result is a view, so a `return` keeps nothing by returning.
 	pub returns_a_view: bool,
+	/// The result as it is declared: a list or a tuple written out where the
+	/// body hands one back holds views where its parts are declared views
+	/// (`keeps_lent_into_result`, #4984).
+	pub result: ref Type?,
 	/// The body's last expression is its value and leaves the call.
 	pub hands_back_its_last: bool,
 	/// A method call of this body went to an entry no ledger has, so the
@@ -142,6 +146,7 @@ pub fn uses_in(
 		held: collections::BTreeMap(),
 		parts: collections::BTreeMap(),
 	}
+	keeps_lent_into_last(body, interner, context, walk.declared_views)
 	keeps_block_from(
 		body,
 		0,
@@ -239,6 +244,7 @@ fn keeps_without(context: ref KeepsBody, hidden: collections::BTreeSet[String]) 
 			(each.0.clone(), each.1.clone())
 		}).collect(),
 		returns_a_view: context.returns_a_view,
+		result: context.result,
 		hands_back_its_last: context.hands_back_its_last,
 		unresolved: context.unresolved,
 		types: context.types.iter().filter(fn(each) { !hidden.contains(each.0) }).map(fn(each) {
@@ -584,6 +590,7 @@ fn keeps_statement_parts(
 		// a `let` of one.
 		Stmt::Return(value) => {
 			let returned = value ?? return
+			keeps_lent_into_result(returned, interner, context, walk.declared_views)
 			if context.returns_a_view && a_read_option(returned, interner, context) {
 				keeps_read_option(returned, interner, holes_of, context, own, library, walk)
 			} else {
@@ -671,7 +678,8 @@ fn keeps_lent_into_declared(
 	context: ref KeepsBody,
 	mut marked: collections::BTreeSet[i64],
 ) {
-	if ty.is_nullable {
+	// A `T` put where a `ref T?` is declared is lent inside its option.
+	if ty.is_nullable && !ty.is_view {
 		return
 	}
 	match expr {
@@ -702,6 +710,51 @@ fn keeps_lent_into_declared(
 			}
 		}
 		else => {}
+	}
+}
+
+// **The same where a list or a tuple written out is what the body hands
+// back** (ADR-views-v5 D12, D16, #4984): `return [a, b]` under `-> Vec[ref P]`
+// holds the views the parameters are, as a struct literal's `ref` field and a
+// `push` into a list of views do. Through each way the value can come out.
+fn keeps_lent_into_result(
+	expr: ref Expr,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	mut marked: collections::BTreeSet[i64],
+) {
+	if !context.returns_a_view {
+		return
+	}
+	let result = context.result ?? return
+	match expr {
+		Expr::If { then_branch, else_branch, .. } => {
+			keeps_lent_into_last(then_branch, interner, context, marked)
+			keeps_lent_into_last(else_branch ?? return, interner, context, marked)
+		}
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				keeps_lent_into_result(arm.body, interner, context, marked)
+			}
+		}
+		Expr::Block(block, _) => keeps_lent_into_last(block, interner, context, marked),
+		else => keeps_lent_into_declared(expr, result, interner, context, marked),
+	}
+}
+
+// The value `block` ends in, where it is what the body hands back.
+fn keeps_lent_into_last(
+	block: ref Block,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	mut marked: collections::BTreeSet[i64],
+) {
+	if block.stmts.len() == 0 {
+		return
+	}
+	match block.stmts[block.stmts.len() - 1].node {
+		Stmt::Expr(value) => keeps_lent_into_result(value, interner, context, marked),
+		else => {},
 	}
 }
 
@@ -1567,6 +1620,14 @@ fn keeps_expression(
 		Expr::Return(value, _) => {
 			if !context.returns_a_view {
 				hand_over_maybe(value, interner, holes_of, context, own, library, walk)
+			}
+			if value != null {
+				keeps_lent_into_result(
+					value ?? return,
+					interner,
+					context,
+					walk.declared_views,
+				)
 			}
 			keeps_maybe(value, interner, holes_of, context, own, library, walk)
 		}
@@ -5483,6 +5544,7 @@ fn keeps_uses_walked(
 				lent: lent,
 				fields: fields,
 				returns_a_view: returns_a_view,
+				result: ret_type,
 				hands_back_its_last: ret_type != null && !returns_a_view,
 				unresolved: unresolved,
 				types: types,

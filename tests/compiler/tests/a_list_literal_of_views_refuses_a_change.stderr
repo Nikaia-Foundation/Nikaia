@@ -1,0 +1,12 @@
+error[NK2305]: `own` is changed here, but `views` may point into its data and is used later.
+   --> tests/a_list_literal_of_views_refuses_a_change.nika:12:2
+    |
+ 11 | 	let views: Vec[ref P] = [own[0]]
+    |      ----- `views` keeps a view into `own` here
+ 12 | 	own.push(mk("c"))
+    |  ^^^ `own` changes here
+ 13 | 	println(views[0].n)
+    |          ----- `views` is used here, after the change
+    |
+    = help: Use `views` before this change, or put a copy of the text into it with `.clone()`.
+1 change to data a view still to be used may point into

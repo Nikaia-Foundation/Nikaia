@@ -1,4 +1,4 @@
-// Known defect: A list literal of places is refused where the `let` declares a list of views (NK1103, NK1131) (#4984)
+// A list literal of places lends them where the `let` declares a list of views (#4984).
 
 struct P { n: String }
 

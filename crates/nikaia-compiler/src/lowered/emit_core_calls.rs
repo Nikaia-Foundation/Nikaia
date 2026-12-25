@@ -3211,7 +3211,7 @@ impl EmitState {
     }
     pub(crate) fn emit_stream_kept_steps(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, on: &Expr, name: &str, args: &[Expr], steps: &mut Vec<(Expr, String, Vec<Expr>)>) -> Option<Expr> {
         let allowed: Vec<String> = vec![String::from("map"), String::from("filter"), String::from("then"), String::from("then_filter"), String::from("take"), String::from("skip"), String::from("step_by"), String::from("cloned"), String::from("zip")];
-        let carried = vec!["map", "then"]; #[allow(clippy::redundant_locals)] let allowed = allowed;
+        let carried = vec!["map", "then"];
         if !nikaia_std::list::contains(&allowed, &name) || nikaia_std::index::or(self.facts.failing_through_calls.get(&node_key(on)), || 0) != 0 && !nikaia_std::list::contains(&carried, &name) { return None; }
         let mut found: Vec<Expr> = vec![];
         let mut start: Option<Expr> = emit_chain_over_stream(world, on, &allowed, &mut found);

@@ -7015,7 +7015,9 @@ fn untethered_returns(
 	let text = untethered_text_view(written, ask)
 	let owned_text = untethered_owned_text(written, ask)
 	let owned_text_fields = untethered_fields(written, ask, 2)
+	let items = untethered_views_list(written, ask)
 	if !bare
+		&& !items
 		&& !text
 		&& !owned_text
 		&& fields.len() == 0
@@ -7026,6 +7028,7 @@ fn untethered_returns(
 	let asked = UntetheredAsk {
 		function: function.clone(),
 		bare: bare,
+		items: items,
 		text: text,
 		owned_text: owned_text,
 		struct_name: ask.names.resolve(written.name).clone(),
@@ -7048,6 +7051,8 @@ struct UntetheredAsk {
 	function: String,
 	/// The result is a view that is no text: `ref L`, `ref Array[i64]`.
 	bare: bool,
+	/// The result is a list of such views, `Vec[ref L]` (#4984).
+	items: bool,
 	/// The result is a text view the tier pass made (#1368).
 	text: bool,
 	/// The result is text of its own, `String` (#1368).
@@ -7100,6 +7105,15 @@ fn untethered_view(ty: ref Type, ask: ref BufferAsk) -> bool {
 		return false
 	}
 	return true
+}
+
+// A list of such views, `Vec[ref P]`.
+fn untethered_views_list(ty: ref Type, ask: ref BufferAsk) -> bool {
+	return !ty.is_view
+		&& !ty.is_tuple
+		&& ty.generics.len() == 1
+		&& is_a_container_name(ask.names.resolve(ty.name))
+		&& untethered_view(ty.generics[0], ask)
 }
 
 // Text of its own: `String` the tier pass left so (#1368).
@@ -7501,15 +7515,15 @@ fn untethered_text_root(value: ref Expr, ask: ref BufferAsk, walk: ref Untethere
 	}
 }
 
-// A function of the file that hands back a value of its own: no view in its
-// contract, a result that is no view and no struct of views.
+// A function of the file that hands back a value of its own: a result that is
+// no view and no struct of views. A view it only takes is not in the result.
 fn untethered_made_by(func: ref Expr, ask: ref BufferAsk) -> bool {
 	let named = match func {
 		Expr::Variable(name, _) => ask.names.resolve(name),
 		else => return false,
 	}
 	let contract = ask.own.functions[named] ?? return false
-	if contract.views.len() > 0 {
+	if contract.views.iter().any(fn(held) { held.position == RESULT_POSITION }) {
 		return false
 	}
 	let signature = contract.signature ?? return false
@@ -7553,7 +7567,7 @@ fn untethered_struct(
 	walk: ref UntetheredWalk,
 ) -> Vec[String] {
 	let mut found: Vec[String] = []
-	if asked.fields.len() == 0 && asked.text_fields.len() == 0 {
+	if !asked.items && asked.fields.len() == 0 && asked.text_fields.len() == 0 {
 		return found
 	}
 	let fields = match value {
@@ -7568,6 +7582,19 @@ fn untethered_struct(
 			fields
 		},
 		Expr::Variable(name, _) => return walk.carrying[ask.names.resolve(name)]?.clone() ?? found,
+		// **A list of views handed back** holds a view of each item (#4984).
+		Expr::ListLit { items, .. } => {
+			if !asked.items {
+				return found
+			}
+			for item in items {
+				let root = untethered_root(item, ask, walk) ?? continue
+				if walk.owned.contains(root) {
+					found.push(root)
+				}
+			}
+			return found
+		},
 		else => return found,
 	}
 	for field in fields {

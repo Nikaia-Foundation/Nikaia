@@ -1251,7 +1251,7 @@ pub(crate) fn vc_lent_parts(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_
             vc_lent_in_fields(value, fields, ask, out);
         },
         Expr::Tuple(items, _) => { for item in items.iter() { vc_lent_parts(item, ask, out); } },
-        Expr::ListLit { items, .. } => { for item in items.iter() { vc_lent_parts(item, ask, out); } },
+        Expr::ListLit { items, .. } => { for item in items.iter() { if ask.lent_fields.contains(&node_key(item)) { out.push((String::from(""), item.clone())); } else { vc_lent_parts(item, ask, out); } } },
         _ => { },
     }
 }
@@ -1693,7 +1693,12 @@ pub(crate) fn vc_moved_parts(name: &str, value: &Expr, ask: &VcAsk<'_, '_, '_, '
             vc_moved_in_fields(name, value, fields, ask, &mut out);
         },
         Expr::Tuple(items, _) => { out.reserve(items.iter().size_hint().0); for item in items.iter() { out.push((match vc_variable(item, ask) { Some(__nikaia_value) => __nikaia_value, None => continue }, nikaia_std::block::Text::from(name.to_string()), node_key(item))); } },
-        Expr::ListLit { items, .. } => { out.reserve(items.iter().size_hint().0); for item in items.iter() { out.push((match vc_variable(item, ask) { Some(__nikaia_value) => __nikaia_value, None => continue }, nikaia_std::block::Text::from(name.to_string()), node_key(item))); } },
+        Expr::ListLit { items, .. } => {
+            out.reserve(items.iter().size_hint().0); for item in items.iter() {
+                if ask.lent_fields.contains(&node_key(item)) { continue; }
+                out.push((match vc_variable(item, ask) { Some(__nikaia_value) => __nikaia_value, None => continue }, nikaia_std::block::Text::from(name.to_string()), node_key(item)));
+            }
+        },
         _ => { },
     }
     out

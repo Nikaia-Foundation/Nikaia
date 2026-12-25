@@ -1070,8 +1070,8 @@ pub(crate) fn emit_item_package_traits(world: &EmitWorld<'_, '_, '_, '_, '_, '_,
 
 pub(crate) fn emit_item_copied(name: &str, lifetimes: i64, fields: &[(String, String)], vis: &str, borrowing: &collections::BTreeSet<String>) -> String {
     let count = if lifetimes > 0 { lifetimes } else { 1 };
-    #[allow(unused_mut)] let mut own: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    let mut kept: Vec<&'static str> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut own = own;
+    let mut own: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut kept: Vec<&'static str> = vec![];
     let mut k: i64 = 0;
     while k < count {
         own.push_in(if k == 0 { String::from("'a") } else { format!("'a{}", k) }, nikaia_std::block::place::Block);
@@ -1096,8 +1096,8 @@ pub(crate) fn emit_item_copied(name: &str, lifetimes: i64, fields: &[(String, St
 
 pub(crate) fn emit_item_owned(name: &str, lifetimes: i64, fields: &[(String, String)]) -> String {
     let count = if lifetimes > 0 { lifetimes } else { 1 };
-    #[allow(unused_mut)] let mut own: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    #[allow(unused_mut)] let mut lasting: Vec<&'static str> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut own = own;
+    let mut own: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    #[allow(unused_mut)] let mut lasting: Vec<&'static str> = vec![];
     let mut k: i64 = 0;
     while k < count {
         own.push_in(if k == 0 { String::from("'a") } else { format!("'a{}", k) }, nikaia_std::block::place::Block);

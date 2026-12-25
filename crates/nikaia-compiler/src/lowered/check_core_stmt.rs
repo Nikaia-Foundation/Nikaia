@@ -4163,7 +4163,8 @@ pub(crate) fn check_core_view_list_rebound(state: &mut CheckState, world: &Check
                 for one in names.iter() {
                     let one = *one;
                     let named = format!("{}", world.words.resolve(one));
-                    if together.contains(nikaia_std::index::as_text(&named)) && check_core_a_binding_naming(&state, world, &named, viewed_ty) { viewed = true; }
+                    let views_it = own_text && check_core_a_list_of_views(&state, &named);
+                    if together.contains(nikaia_std::index::as_text(&named)) && !views_it && check_core_a_binding_naming(&state, world, &named, viewed_ty) { viewed = true; }
                 }
                 if viewed && !check_core_a_part_is_out(&state, name, unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.span.start as i64) {
                     let key = unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.span.start as i64;

@@ -1,46 +1,37 @@
 error[NK2302]: `give` keeps `text`, but `text` is not marked `keep`.
-   --> tests/a_list_literal_that_leaves_keeps_its_parameter.nika:12:2
+   --> tests/a_list_literal_that_leaves_keeps_its_parameter.nika:14:2
     |
- 12 | 	return l
+ 14 | 	return l
     |  ^^^^^^^^
     |
     = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
     = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
     = help: Write `keep text` in the signature of `give`.
-error[NK2302]: `give_last` keeps `text`, but `text` is not marked `keep`.
-   --> tests/a_list_literal_that_leaves_keeps_its_parameter.nika:16:2
-    |
- 16 | 	(text, 1)
-    |  ^^^^^^^^^
-    |
-    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
-    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
-    = help: Write `keep text` in the signature of `give_last`.
 error[NK2302]: `stored` keeps `text`, but `text` is not marked `keep`.
-   --> tests/a_list_literal_that_leaves_keeps_its_parameter.nika:21:2
+   --> tests/a_list_literal_that_leaves_keeps_its_parameter.nika:19:2
     |
- 21 | 	all.push(l)
+ 19 | 	all.push(l)
     |  ^^^^^^^^^^^
     |
     = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
     = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
     = help: Write `keep text` in the signature of `stored`.
 error[NK2302]: `kept` keeps `text`, but `text` is not marked `keep`.
-   --> tests/a_list_literal_that_leaves_keeps_its_parameter.nika:26:2
+   --> tests/a_list_literal_that_leaves_keeps_its_parameter.nika:24:2
     |
- 26 | 	let h = hold(l)
+ 24 | 	let h = hold(l)
     |  ^^^^^^^^^^^^^^^
     |
     = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
     = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
     = help: Write `keep text` in the signature of `kept`.
 error[NK2302]: `walked` keeps `text`, but `text` is not marked `keep`.
-   --> tests/a_list_literal_that_leaves_keeps_its_parameter.nika:32:2
+   --> tests/a_list_literal_that_leaves_keeps_its_parameter.nika:30:2
     |
- 32 | 	for x in l {
+ 30 | 	for x in l {
     |  ^^^^^^^^^^^^
     |
     = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
     = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
     = help: Write `keep text` in the signature of `walked`.
-5 views kept past the call that was given it
+4 views kept past the call that was given it

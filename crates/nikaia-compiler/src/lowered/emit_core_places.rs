@@ -245,7 +245,18 @@ impl EmitState {
         for item in items.iter() {
             if i > 0 { out.push(", "); }
             i += 1;
+            let named = match item {
+                Expr::Variable(v, _) => { let v = *v; emit_text(world, v) },
+                _ => String::from(""),
+            };
+            let opening = self.emit_stmt_field_opening(&walk, &named, node_key(item));
+            let opened: String = nikaia_std::index::or(match opening.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || "".into());
+            if opened != "" { out.push("("); } else if opening.is_none() && self.facts.lent_fields.contains(&node_key(item)) && !self.facts.some_tails.contains(&node_key(item)) { out.push("&"); }
             self.emit_expr(world, walk, out, host, item, depth, flow, scope)?;
+            if opened != "" { out.push(&format!("){}", opened)); }
             if self.facts.stored_handles.contains(&node_key(item)) { out.push(".clone()"); }
         }
         out.push(&if placed { format!("], nikaia_std::block::place::{})", place) } else { String::from("]") });

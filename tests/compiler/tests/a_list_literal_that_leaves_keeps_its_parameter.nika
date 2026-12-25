@@ -1,8 +1,10 @@
 // ADR-views-v5 D2, D5: a list or a tuple literal lends a parameter moved
-// whole into it only while it stays in the function (#3935). Handed back,
-// pushed into a `mut` parameter or given to a parameter that keeps it, the
-// list leaves with the parameter, and so does an element a `for` over it
-// hands on: `give`, `give_last`, `stored`, `kept` and `walked` keep `text`.
+// whole into it only while it stays in the function (#3935). Handed back by
+// its name, pushed into a `mut` parameter or given to a parameter that keeps
+// it, the list leaves with the parameter, and so does an element a `for` over
+// it hands on: `give`, `stored`, `kept` and `walked` keep `text`. A literal
+// that is itself the result lends it (D16):
+// `a_text_in_a_literal_handed_back_is_lent`.
 fn hold(keep s: Vec[String]) -> Vec[String] {
 	return s
 }
@@ -10,10 +12,6 @@ fn hold(keep s: Vec[String]) -> Vec[String] {
 fn give(text: String) -> Vec[String] {
 	let l = [text]
 	return l
-}
-
-fn give_last(text: String) -> (String, i64) {
-	(text, 1)
 }
 
 fn stored(text: String, mut all: Vec[Vec[String]]) {
@@ -37,7 +35,6 @@ fn walked(text: String, mut all: Vec[String]) {
 fn main() throws {
 	let mut all: Vec[Vec[String]] = []
 	println(give(String()).len())
-	println(give_last(String()).1)
 	stored(String(), all)
 	println(all.len())
 	println(kept(String()))
