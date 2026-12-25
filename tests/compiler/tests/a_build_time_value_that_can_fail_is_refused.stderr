@@ -14,7 +14,7 @@ error[NK2605]: `NESTED` can't be computed while the program is built, because it
     |
     = note: It is computed before the program runs, so there is no function its failure could pass to, not even one that declares `throws` around it.
     = help: Handle the failure in the value, `… catch { … }`, or write `let NESTED = …` to compute it while the program runs.
-error[NK2605]: `MAPPED` can't be computed while the program is built, because it can fail.
+error[NK2605]: `MAPPED` can't be computed while the program is built, because it can fail with `TooBig`.
    --> tests/a_build_time_value_that_can_fail_is_refused.nika:22:1
     |
  22 | comptime MAPPED: Vec[i64] = [1, 2].iter().map(fn(x) { small(x) }).collect()
