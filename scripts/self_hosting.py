@@ -289,6 +289,8 @@ COMPILER_NIKA = {
     "view_changes.nika": "view_changes: a change in place under a view still used (NK2305) and the give-ups - a new value as a binding of its own, or into the frame's keep (0.0.1260)",
     "panics.nika": "ledger: whether a function can panic (ADR-async-v7 D35) (0.0.1356)",
     "migrate_print_throws.nika": "migrate: print-throws writes throws on every function that prints and its callers (ADR-392) (0.0.1357)",
+    "spread.nika": "a tuple spread in a call: the call written out with the widths the checker found, its value bound once (0.0.1827)",
+    "check_spread.nika": "check: how wide the tuple of a spread is, and NK1355 for a spread that has none or stands beside another (0.0.1827)",
 }
 
 
