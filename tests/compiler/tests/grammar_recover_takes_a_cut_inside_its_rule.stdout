@@ -1,0 +1,11 @@
+cut: 1 null 3
+inline: 1 null 3
+plain: 1 null 3
+all: null null null 5
+at most 2 at line 1, column 23
+   1 | { let 1; let x; let 3; let 2; }
+                             ^
+in stmt
+in block
+refused: 0
+taken: 1 null 2

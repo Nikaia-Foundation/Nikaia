@@ -775,11 +775,14 @@ fn main() throws {
 
 The commit point after `{` and the recovery work together: the commit point decides
 that a failure inside the block is reported rather than a reason to try another
-alternative, and the recovery decides where parsing resumes. Two parts of the
-specified behaviour are not available yet. The program receives `null` for a failed
-item, but not the message the failure would have produced. And a commit point
-inside the recovered rule itself, such as `"let" => n:NUM ";"`, makes its failure
-end the whole parse instead of being recovered.
+alternative, and the recovery decides where parsing resumes. A commit point inside
+the recovered rule itself, such as `"let" => n:NUM ";"`, commits within that rule: no
+other alternative of `stmt` is tried after `let`, and the broken item is still
+skipped, so the program above prints the same. An action that throws after a commit
+point refuses what it has read, and that ends the whole parse.
+
+One part of the specified behaviour is not available yet: the program receives
+`null` for a failed item, but not the message the failure would have produced.
 
 **Specification:** [Part II, §10.6, *Fault tolerance*](../docs/specification/20-nikaia-advance.md#106-advanced-parser-features)
 

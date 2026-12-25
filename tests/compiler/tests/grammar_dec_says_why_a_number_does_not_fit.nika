@@ -1,0 +1,37 @@
+// `dec[T](p)` reports why the text it matched is no `T`, at the number's
+// start, not the digit its run looked for one character further (#1216).
+grammar Numbers {
+	entry rule one -> i64 = n:NUM eof -> { n }
+	entry rule list -> Vec[i64] = xs:NUM* eof -> { xs }
+	// In a lowercase rule `digit+` takes the blank between two digits, so
+	// "1 2" is one text that is no `i64`: the repetition ends before it.
+	entry rule spaced -> Vec[i64] = xs:dec[i64](digit+)* eof -> { xs }
+	rule NUM -> i64 = n:dec[i64](digit+) -> { n }
+}
+
+fn list(text: String) -> String {
+	let xs = Numbers::list(text) catch {
+		return f"{error}"
+	}
+	return xs.iter().join(" ")
+}
+
+fn spaced(text: String) -> String {
+	let xs = Numbers::spaced(text) catch {
+		return f"{error}"
+	}
+	return xs.iter().join(" ")
+}
+
+fn main() throws {
+	let n = Numbers::one("99999999999999999999") catch {
+		println(f"{error}")
+		0
+	}
+	println(f"{n}")
+	println(list("1 2"))
+	println(list("1 99999999999999999999 3"))
+	println(spaced("12"))
+	println(spaced("1 2"))
+	println(spaced("99999999999999999999"))
+}
