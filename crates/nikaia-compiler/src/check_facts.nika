@@ -418,6 +418,9 @@ pub struct CheckFacts {
 	/// of its `let`, a `for`'s walked value, or a `match`
 	/// arm's body.
 	pub kept_to_end: collections::BTreeSet[(i64, String)],
+	/// The parameters of `main` that `NK1430` said nothing reads: `rustc` is
+	/// not asked to say it again.
+	pub unread_of_main: collections::BTreeSet[String],
 	pub std_lengths: collections::BTreeSet[i64],
 	pub sized_lengths: collections::BTreeSet[i64],
 	/// **The field reads of a whole-number type**, by node (ADR-prover-walk-v1 D3):
@@ -1822,6 +1825,7 @@ impl CheckFacts {
 			moved_handles: collections::BTreeSet(),
 			copied_tuple_parts: collections::BTreeSet(),
 			kept_to_end: collections::BTreeSet(),
+			unread_of_main: collections::BTreeSet(),
 			std_lengths: collections::BTreeSet(),
 			sized_lengths: collections::BTreeSet(),
 			whole_fields: collections::BTreeSet(),

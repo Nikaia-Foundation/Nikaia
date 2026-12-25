@@ -2737,6 +2737,8 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1412` | *(decided, not built yet)* an enum read by its shape (`variant_by_shape`) two of whose variants can begin with the same byte; the message names both and the byte ([ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md) D13). |
 | `NK1413` | *(decided, not built yet)* a type written where a rule stands that does not implement the trait whose rule names it; the help writes the `impl` ([ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md) D16). |
 | `NK1420` | a `hint::here(value)` whose value one register of the target does not hold: a text, a list, a struct, a tuple, or a `simd::Fixed` wider than the target's vector register; the help names the bytes that register holds and asks for one value of it ([ADR-hint-here-v1](adr/adr-hint-here-v1.md) D3, Chapter 16). |
+| `NK1430` | is a **warning**: a parameter of `main`, an option or a subject, that nothing in its body reads; `let _ = name` reads it. The help asks to read it, to ignore it with `let _ = name`, or to remove it (Part I 5.5). |
+| `NK1431` | a parameter of `main` whose name starts with `_`: the command line and the help show the name, and an option's flag would be `---name` (Part I 5.5). |
 
 **`NK21xx`: Running at once, and capture.**
 
