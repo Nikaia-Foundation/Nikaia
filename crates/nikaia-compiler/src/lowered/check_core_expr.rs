@@ -65,10 +65,18 @@ pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &Chec
     state.flow.reached = reaching;
     check_narrow_reads_of_the_maybe(state, expr);
     let said_before = state.flow.unknown_said;
+    let around = state.flow.expression;
+    let failures = state.flow.failures;
+    state.flow.expression = id_of(expr) as i64;
     let walked = match expr {
         Expr::Async(_, _, _, _, _) => check_core_task_walked(state, world, host, expr, span),
         _ => check_core_value_of(state, world, host, expr, span),
     };
+    match expr {
+        Expr::LitInterpolated { .. } => { if state.flow.failures > failures { state.a_failure_leaves(); } },
+        _ => { },
+    }
+    state.flow.expression = around;
     let said_inside = state.flow.unknown_said > said_before;
     let opened = check_core_expr_open_receiver(state, expr, walked);
     let flat = check_core_expr_flat_get(state, world, expr, opened);
@@ -1230,6 +1238,7 @@ pub(crate) fn check_core_walk_timed_out(state: &mut CheckState, span: &Span) {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_async_fails(state: &mut CheckState, span: &Span, error: &str, message: &str, note: &str, help: &str) {
     let fails: Vec<String> = vec![nikaia_std::block::Text::from(error.to_string())];
+    state.a_failure_leaves();
     if state.flow.guarded.is_some() {
         let held: Option<CheckGuarded> = match state.flow.guarded.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),

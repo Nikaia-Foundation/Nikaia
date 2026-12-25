@@ -149,6 +149,7 @@ pub(crate) fn check_core_call_kept<H: CheckHost>(state: &mut CheckState, world: 
     state.kept_arguments_are_its_own(world, args, params);
     state.facts.kept_calls.insert(id_of(func) as i64, (!is_sync, fails));
     state.a_call_that_may_pause(name, !is_sync, false, span);
+    if fails { state.a_failure_leaves(); }
     if state.current.is_some() {
         let current: String = nikaia_std::index::or(match state.current.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -512,7 +513,10 @@ pub(crate) fn check_core_call_unresolved<H: CheckHost>(state: &mut CheckState, w
                 }, || "".into());
                 let key = format!("{}::{}", current, name);
                 if can_throw && state.current.is_some() { check_core_args_a_field_called(state, &current, &key); }
-                if can_throw { state.facts.run_code_fails.insert(id_of(func) as i64); }
+                if can_throw {
+                    state.facts.run_code_fails.insert(id_of(func) as i64);
+                    state.a_failure_leaves();
+                }
                 if can_throw && world.own.code_throws.contains_key(nikaia_std::index::as_text(&key)) {
                     let set = match *nikaia_std::index::get(&world.own.code_throws, &key) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
                     let mut contract = FnContract::empty();
@@ -1000,8 +1004,8 @@ pub(crate) fn check_core_folded_count(state: &CheckState, world: &CheckWorld<'_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_constructor_with_options(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
-    let __keep_58028 = nikaia_std::tether::Keep::new();
-    let contract = match ledger_function(world, (&__keep_58028).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let __keep_58100 = nikaia_std::tether::Keep::new();
+    let contract = match ledger_function(world, (&__keep_58100).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     !signature.config.is_empty()
 }
