@@ -289,7 +289,9 @@
 // `docs-only` or `suite`; `--scripts-only` prints `scripts`/`docs`/`code`
 // and `scripts-only` or `suite`; `--named-filters` prints the filters of the
 // named tests; `--cache-limit FREE HELD` the cache limit for so many MB
-// (drive_cache_limit_for); `--merge-check BASE` runs a landing's short checks of HEAD
+// (drive_cache_limit_for); `--check-target DIR` the two target directories of
+// a check in the worktree DIR and what it cleans before its first build
+// (drive_check_mixed); `--merge-check BASE` runs a landing's short checks of HEAD
 // and prints `CHECK green` or `CHECK red` (exit 1) with every red step;
 // `--local-tests` runs them and prints `LOCAL green` or `LOCAL
 // red` and the output (for tests).
@@ -3936,7 +3938,7 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 		if needs_lower {
 			at = drive_now()
 			// LOWER may name this checkout's binary, the one from before the
-			// merge (a check's merge, drive_check_suite): with their emitter it
+			// merge (`--merge-fetched` with such a command): with their emitter it
 			// is the compiler just built in the tree target that lowers first.
 			// The later rounds take LOWER as given, built from the merged tree.
 			let first_lower = if side == "emitter" {
@@ -5397,6 +5399,49 @@ fn drive_check_toolchains(wt: String) throws {
 	}
 }
 
+// The target directory of the check worktree WT (absolute), and the one the
+// merge of a check builds in (drive_merge_build there). Two, never one
+// (#5415): the merge builds the tree WT/target/ledger-tree, which lies below
+// the first, and cargo writes a source below its target directory relative to
+// that directory. The library built so names the merge's tree for good, and a
+// change in WT is never compiled.
+fn drive_check_targets(wt: String) -> (String, String) {
+	return (f"{wt}/target", f"{wt}/{drive_tree_target()}")
+}
+
+// The packages built in the check worktree WT whose list of sources names the
+// merge's tree, `ledger-tree`: a check from before #5415 left them.
+fn drive_check_mixed(wt: String) -> Vec[String] throws {
+	let listed = process::command("sh", ["-c", "grep -lsaF ledger-tree target/fast/build/*/*/fingerprint/dep-*"]).dir(wt).run().stdout
+	let mut mixed: Vec[String] = []
+	for line in listed.split("\n") {
+		let name = (line.strip_prefix("target/fast/build/") ?? "").split("/").collect()[0].clone()
+		if name != "" && !mixed.contains(name) { mixed.push(name) }
+	}
+	return mixed
+}
+
+// Cleans the check worktree WT (absolute) of such a build before its first
+// one: every package of the workspace, and those of drive_check_mixed (the
+// path dependencies under `crates/unsafe` are no members); the other
+// dependencies stay. Where cargo refuses, a package of that name being gone
+// from the tree, the whole build directory goes.
+fn drive_check_unmix(wt: String) throws {
+	let mixed = drive_check_mixed(wt)
+	if mixed.len() == 0 { return }
+	let mut args: Vec[String] = ["-u", "CARGO_TARGET_DIR", "cargo", "clean", "-q", "--profile", "fast", "--workspace"]
+	for name in mixed.iter() {
+		args.push("-p")
+		args.push(drive_operand(name.clone()))
+	}
+	let mut what = "the workspace and these cleaned"
+	if !process::command("env", args).dir(wt).run().ok {
+		process::command("rm", ["-rf", f"{drive_check_tree()}/target/fast"]).run()
+		what = "target/fast removed"
+	}
+	drive_log(f"CHECK {mixed.len()} packages were built from the merge's tree, {what}: {mixed.join(" ")}")
+}
+
 // Merges develop into the check worktree at SHA and runs the short checks
 // (`--check-short`) on the result, its output in LOG; (verdict, the commit tested, what).
 fn drive_check_suite(sha: String, log: String) -> (String, String, String) throws {
@@ -5408,6 +5453,8 @@ fn drive_check_suite(sha: String, log: String) -> (String, String, String) throw
 	// This script, not the one of the commit: a stranded branch has an old one.
 	let script = process::command("realpath", ["scripts/drive.nika"]).run().stdout.trim().clone()
 	let abs = drive_abs(wt)
+	let (target, merge_target) = drive_check_targets(abs)
+	drive_check_unmix(abs)
 	let fetched = process::command("git", ["-C", wt.clone(), "fetch", "-q", "origin", "+refs/heads/develop:refs/remotes/origin/develop"]).run()
 	if !fetched.ok { return ("incomplete", sha, f"develop not fetched: {fetched.stderr.trim()}") }
 	let develop = drive_operand(process::command("git", ["-C", wt.clone(), "rev-parse", "FETCH_HEAD"]).run().stdout.trim().clone())
@@ -5421,8 +5468,12 @@ fn drive_check_suite(sha: String, log: String) -> (String, String, String) throw
 		let own = drive_abs(drive_check_claim()) + "/nikaia"
 		let copied = process::command("cp", [env::current_exe()?.display() ?? drive_exe(), own.clone()]).run()
 		if !copied.ok { return ("incomplete", sha, f"copying the compiler: {copied.stderr.trim()}") }
-		let merge = f"'{own}' run '{script}' -- --merge-fetched \"'{abs}/target/fast/nikaia' lower-std\" \"CARGO_TARGET_DIR='{abs}/target' {build}\" 'python3 scripts/badges.py'"
-		let code = drive_check_run(f"{build} && {merge}", log)
+		let lower = f"{merge_target}/fast/nikaia"
+		// `lower-std` may run before the merge's first build: with no compiler
+		// of an earlier merge there, the one just built is copied to it.
+		let first = f"{{ [ -x '{lower}' ] || {{ mkdir -p '{merge_target}/fast' && cp '{target}/fast/nikaia' '{lower}'; }}; }}"
+		let merge = f"'{own}' run '{script}' -- --merge-fetched \"'{lower}' lower-std\" \"CARGO_TARGET_DIR='{merge_target}' {build}\" 'python3 scripts/badges.py'"
+		let code = drive_check_run(f"{build} && {first} && {merge}", log)
 		if code != "0" {
 			if code.starts_with("stopped: ") { return ("incomplete", sha, code) }
 			return ("red", sha, "merge-develop")
@@ -5431,7 +5482,7 @@ fn drive_check_suite(sha: String, log: String) -> (String, String, String) throw
 	let tested = drive_operand(process::command("git", ["-C", wt.clone(), "rev-parse", "HEAD"]).run().stdout.trim().clone())
 	if !process::command("git", ["merge-base", "--is-ancestor", develop.clone(), tested.clone()]).run().ok { return ("incomplete", sha, "develop is not in the merged commit") }
 	let code = drive_check_run(
-		f"{build} || {{ echo 'CHECK red'; echo '{build}'; exit 1; }}; '{abs}/target/fast/nikaia' run '{script}' -- --check-short {develop}",
+		f"{build} || {{ echo 'CHECK red'; echo '{build}'; exit 1; }}; '{target}/fast/nikaia' run '{script}' -- --check-short {develop}",
 		log,
 	)
 	let (verdict, what) = drive_check_judge(code, drive_read(log))
@@ -11349,6 +11400,14 @@ fn main() throws {
 	}
 	if args.len() == 4 && args[1] == "--cache-limit" {
 		println(drive_cache_limit_for(text::parse_i64(args[2]) ?? 0, text::parse_i64(args[3]) ?? 0))
+		return
+	}
+	if args.len() == 3 && args[1] == "--check-target" {
+		let (check, merge) = drive_check_targets(args[2])
+		println(f"check builds in {check}")
+		println(f"its merge builds in {merge}")
+		let mixed = drive_check_mixed(args[2])
+		println(if mixed.len() == 0 { "cleans nothing" } else { f"cleans the workspace and {mixed.join(" ")}" })
 		return
 	}
 	if args.len() == 2 && args[1] == "--named-filters" {
