@@ -318,7 +318,9 @@
 // 2026-11-07, 576d862e). A conflict only in the generated
 // `crates/nikaia-compiler/src/lowered/*.rs` is re-lowered (#1430,
 // drive_merge_relower: their side, `lower-std` and the build until the
-// lowered files settle, `MERGE <sha8> re-lowered <paths>`); one in the line of
+// lowered files settle, `MERGE <sha8> re-lowered <paths>`; then the same from
+// our side, then with the compiler of their commit built with the merged
+// `std.contracts`, #5253); one in the line of
 // `WALK_VERSION` alone, raised by both sides, is settled above both (`MERGE
 // walk version <ours>, <theirs>: <new>`, drive_walk_settle); any other is
 // never left open in the shared checkout (2026-10-31: both lanes write
@@ -3405,7 +3407,7 @@ fn drive_pin_log(dir: String, line: String) throws {
 fn drive_repin(dir: String) -> bool throws {
 	let old = drive_short(drive_pin_commit(dir))
 	let package = drive_pin_package(dir)
-	let bin = drive_pin_binary(dir)
+	let bin = drive_operand(drive_pin_binary(dir))
 	drive_merge_lock("repinning")
 	drive_pull("merging origin/develop for a new pin", drive_merge_lower(), drive_merge_build(), "python3 scripts/badges.py")
 	let head = drive_operand(process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone())
@@ -3416,7 +3418,7 @@ fn drive_repin(dir: String) -> bool throws {
 		drive_pin_log(dir, f"PIN repin red: the compiler of {drive_short(head)} did not build, kept {old}")
 		return false
 	}
-	let parent = drive_parent(bin)
+	let parent = drive_operand(drive_parent(bin))
 	let fresh_dir = parent + "/new"
 	let fresh = fresh_dir.clone() + "/nikaia"
 	process::command("mkdir", ["-p", fresh_dir.clone()]).run()
@@ -3846,7 +3848,8 @@ fn drive_lowered_print(dir: String) -> String throws {
 // are output of `lower-std`, so the conflict has one mechanical resolution.
 // Takes their side of each conflicted file, then drive_merge_regenerate
 // lowers (from our side when theirs fails, #2253, with the compiler of their
-// commit when ours fails too, #2432), regenerates the badges and commits.
+// commit and the merged `std.contracts` when ours fails too, #2432, #5253),
+// regenerates the badges and commits.
 // Prints `MERGE <sha8> re-lowered [from ours |with their emitter ]<paths>`.
 // Any other failure, or all three failing, aborts the merge and escalates
 // (drive_merge_abort_paths): a partly resolved merge is never left behind.
@@ -3876,7 +3879,13 @@ fn drive_merge_relower(cause: String, unmerged: String, lower: String, build: St
 // target with drive_tree_exe, where LOWER finds it; the merged index is
 // lowered with it first, then BUILD and LOWER run until settled (#2432: their
 // emitter wrote `Boxed` where the binary from before the merge wrote `Box`,
-// which the merged hand-written Rust refused on both sides). Only all three
+// which the merged hand-written Rust refused on both sides). That compiler is
+// built with the merged index's `std.contracts` in place of its own
+// (drive_tree_with_staged, #5253: their emitter fixed `?? continue` while our
+// runtime called `io::out_whole_begin`, declared on our side only, so neither
+// side's compiler lowered the merge). When it does not build so, or its first
+// lowering fails (a key of the merged file it does not know), the log says why
+// and the attempt goes on with their commit as it is. Only all three
 // failing aborts, each one's tail printed. BUILD and LOWER run in the tree worktree moved to the merged index
 // (drive_tree_move, #1916), never on the shared checkout's working tree, which
 // holds the other agents' modified sources. The lowered paths they changed
@@ -3942,6 +3951,10 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 	let mut side = "theirs"
 	let mut failed_theirs: String = ""
 	let mut failed_ours: String = ""
+	// The tree of their commit, and whether the compiler of the third attempt
+	// was built from it with the merged `std.contracts` (#5253).
+	let mut their_tree: String = ""
+	let mut declared = false
 	let mut wt: String = ""
 	while true {
 		let merged = process::command("git", ["write-tree"]).run()
@@ -4004,6 +4017,19 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 			}
 			settled = drive_lowered_print(wt) == old
 		}
+		if declared && failed == "lower-std before the build" {
+			// Their compiler may refuse the merged `std.contracts` (a key it does
+			// not know yet, its refusal printed above): once more with their
+			// commit as it is.
+			drive_log("MERGE their emitter with the merged std.contracts failed (lower-std before the build), trying their emitter as it is")
+			failed = ""
+			declared = false
+			at = drive_now()
+			let exe = drive_tree_exe(their_tree)
+			times.push(f"their build {drive_now() - at}s")
+			if exe != "" { continue }
+			failed = "the build of the compiler"
+		}
 		if failed == "" || unmerged == "" || side == "emitter" { break }
 		if side == "ours" {
 			// Our side failed too (#2432: their side changed the emitter, Box to
@@ -4026,9 +4052,21 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 				}
 				if !took.ok { drive_merge_abort_paths(cause, unmerged, f"re-lowering failed ({failed_theirs} from theirs, {failed_ours} from ours), and taking their side of {p} again failed") }
 			}
-			let their_tree = drive_operand(process::command("git", ["rev-parse", f"MERGE_HEAD^{{tree}}"]).run().stdout.trim().clone())
+			their_tree = drive_operand(process::command("git", ["rev-parse", f"MERGE_HEAD^{{tree}}"]).run().stdout.trim().clone())
 			at = drive_now()
-			let exe = if their_tree == "" { "" } else { drive_tree_exe(their_tree) }
+			// Their emitter with both sides' declarations (#5253).
+			let both = drive_tree_with_staged(their_tree, "crates/nikaia-std/std.contracts")
+			let mut exe: String = ""
+			if both != "" && both != their_tree {
+				exe = drive_tree_exe(both)
+				declared = exe != ""
+				if declared {
+					drive_log("MERGE their emitter built with the merged std.contracts")
+				} else {
+					drive_log("MERGE their emitter did not build with the merged std.contracts, trying their emitter as it is")
+				}
+			}
+			if exe == "" && their_tree != "" { exe = drive_tree_exe(their_tree) }
 			times.push(f"their build {drive_now() - at}s")
 			if exe == "" {
 				drive_log(f"MERGE timing {times.join(", ")}, total {drive_now() - began}s")
@@ -4178,6 +4216,25 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 	}
 	let what = if changed.len() == 0 { "nothing changed" } else { changed.join(" ") }
 	drive_log(f"MERGE {drive_short(merge)} regenerated {what}")
+}
+
+// The git tree TREE with the checkout index's copy of PATH in place of its own
+// (#5253), a file that is no program, written through an index of its own, so
+// the checkout's stays as it is; "" when the index holds no such file or git
+// refuses.
+fn drive_tree_with_staged(tree: String, path: String) -> String throws {
+	// `<mode> <blob> <stage>\t<path>`
+	let entry = process::command("git", ["ls-files", "-s", "--", "./" + path]).run().stdout
+	let (_, rest) = entry.split_once(" ") ?? ("", "")
+	let (blob, _) = rest.split_once(" ") ?? ("", "")
+	if tree == "" || blob == "" { return "" }
+	let own = fs::scratch()
+	let index = own.path().to_text() + "/index"
+	if !process::command("git", ["read-tree", drive_operand(tree.clone())]).env("GIT_INDEX_FILE", index).run().ok { return "" }
+	let put = process::command("git", ["update-index", "--add", "--cacheinfo", f"100644,{blob},{path}"]).env("GIT_INDEX_FILE", index).run()
+	if !put.ok { return "" }
+	let written = process::command("git", ["write-tree"]).env("GIT_INDEX_FILE", index).run()
+	return if written.ok { drive_operand(written.stdout.trim().clone()) } else { "" }
 }
 
 // Runs BADGES on an export of the git tree SHA (as drive_badges does on HEAD,

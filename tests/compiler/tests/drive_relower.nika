@@ -16,8 +16,10 @@
 // changed only its `LOWERED_DIGEST` line settles the lowering (#2154). A
 // conflict whose regeneration fails from their side of the lowered files is
 // regenerated from ours (#2253); when ours fails too, with the compiler of
-// their commit (#2432: their emitter change), and it escalates only when all
-// fail. Each
+// their commit (#2432: their emitter change), built with the merged
+// `std.contracts` where ours changed it (#5253: a function declared there that
+// a runtime `.nika` calls) or, when that does not build or refuses the merged
+// file, as it is; and it escalates only when all fail. Each
 // step's seconds are logged. A conflict only in the runtime's lowered index
 // `runtime/lowered.rs`, which `lower-std` writes too, is re-lowered, not
 // escalated as a source (#2256). The proofs book `nikaia.proofs` the
@@ -81,7 +83,10 @@ fn sh(dir: String, script: String) -> String throws {
 // ours another source; "docs": theirs only a note in `docs/`; "index": both
 // change only the lowered index `lowered.rs`, theirs a new source;
 // "runtime": both change only the runtime's lowered index, theirs a new source;
-// "emitter": as "lowered" (theirs brings the new emitter, #2432).
+// "emitter": as "lowered" (theirs brings the new emitter, #2432); "declared":
+// as "emitter", and each side declares a function in `std.contracts`, ours
+// with a runtime `.nika` that calls it (#5253); "declared unbuilt": as
+// "declared", where no compiler builds with our declaration.
 fn setup(tmp: ref fs::Root, name: String, kind: String) -> String throws {
     let base = f"{tmp.path().to_text()}/{name}"
     let low = "crates/nikaia-compiler/src/lowered"
@@ -91,15 +96,18 @@ fn setup(tmp: ref fs::Root, name: String, kind: String) -> String throws {
     let work = f"{base}/work"
     sh(work, f"{id}; mkdir -p {low} crates/src crates/nikaia-std/src; echo base > {low}/a.rs; echo file > crates/nikaia-std/src/abort.rs; echo index > {low}.rs; echo base > crates/nikaia-compiler/src/nikaia.proofs; echo base > crates/src/a.nika; echo notes > notes.txt; mkdir -p assets/badges; echo old > assets/badges/self-hosted.svg; git add -A; git commit -q -m base; git remote add origin ../origin.git; git push -q origin develop; echo target/ >> .git/info/exclude")
     if kind == "runtime" { sh(work, f"mkdir -p {rt}; echo index > {rt}.rs; git add -A; git commit -q -m runtime; git push -q origin develop") }
+    let std = "crates/nikaia-std"
+    if kind.starts_with("declared") { sh(work, f"printf 'one\\ntwo\\nthree\\nfour\\nfive\\n' > {std}/std.contracts; git add -A; git commit -q -m contracts; git push -q origin develop") }
     sh(base, "git clone -q -b develop origin.git other")
     let other = f"{base}/other"
-    let lowered = kind == "lowered" || kind == "both" || kind == "emitter"
+    let lowered = kind == "lowered" || kind == "both" || kind == "emitter" || kind.starts_with("declared")
     let mut theirs = if kind == "both" { "echo theirs > crates/src/a.nika; " } else { "echo theirs-side > crates/src/b.nika; " }
     if kind == "docs" { theirs = "mkdir -p docs; echo theirs > docs/x.md; " }
     if kind.starts_with("example") { theirs = "mkdir -p examples/a/src; echo theirs > examples/a/src/main.nika; " }
     if lowered { theirs = f"echo theirs > {low}/a.rs; {theirs}" }
     if kind == "index" { theirs = f"echo theirs > {low}.rs; {theirs}" }
     if kind == "runtime" { theirs = f"echo theirs > {rt}.rs; {theirs}" }
+    if kind.starts_with("declared") { theirs = f"sed -i '1i their_fn' {std}/std.contracts; {theirs}" }
     sh(other, f"{id}; {theirs}git add -A; git commit -q -m theirs; git push -q origin develop")
     // Ours changes a generator input too (but for "docs"): with only one side
     // changing inputs the merge takes that side's generated files unchanged
@@ -108,6 +116,7 @@ fn setup(tmp: ref fs::Root, name: String, kind: String) -> String throws {
     if lowered { ours = f"echo ours > {low}/a.rs; {ours}" }
     if kind == "index" { ours = f"echo ours > {low}.rs; {ours}" }
     if kind == "runtime" { ours = f"echo ours > {rt}.rs; {ours}" }
+    if kind.starts_with("declared") { ours = f"echo our_fn >> {std}/std.contracts; mkdir -p {std}/src/runtime; echo our_fn > {std}/src/runtime/stdout.nika; {ours}" }
     sh(work, f"{ours}git add -A; git commit -q -m ours; echo local > notes.txt; git fetch -q origin develop")
     return work
 }
@@ -144,8 +153,9 @@ fn case_built(nikaia: String, repo: String, tmp: ref fs::Root, name: String, kin
         // A conflict both sides fail to regenerate builds the compiler of
         // their commit with `cargo build` in the tree worktree (drive_tree_exe,
         // #2432); the stub `cargo` writes as that "compiler" the sources of
-        // the tree it was built from.
-        sh(work, "mkdir -p bin; printf '#!/bin/sh\\nmkdir -p \"$CARGO_TARGET_DIR/fast\"\\nls crates/src > \"$CARGO_TARGET_DIR/fast/nikaia\"\\n' > bin/cargo; chmod +x bin/cargo; echo bin/ >> .git/info/exclude")
+        // the tree it was built from, and the declarations built into it.
+        let refuse = if kind == "declared unbuilt" { "if grep -qx our_fn crates/nikaia-std/std.contracts; then echo \"error: our_fn does not build\"; exit 1; fi\\n" } else { "" }
+        sh(work, f"mkdir -p bin; printf '#!/bin/sh\\n{refuse}mkdir -p \"$CARGO_TARGET_DIR/fast\"\\n(ls crates/src; cat crates/nikaia-std/std.contracts 2>/dev/null || true) > \"$CARGO_TARGET_DIR/fast/nikaia\"\\n' > bin/cargo; chmod +x bin/cargo; echo bin/ >> .git/info/exclude")
     }
     // The stub badges: the sources of the tree they are measured on.
     let badges = "ls crates/src | tr '\\n' ' ' > assets/badges/self-hosted.svg"
@@ -212,5 +222,20 @@ fn main() throws {
     let target = f"{tmp.path().to_text()}/their-emitter/work/target/ledger-target/fast/nikaia"
     let their_lower = f"if ! grep -qx b.nika '{target}' 2>/dev/null; then echo 'error: the old emitter'; exit 1; fi; {lower}"
     let refuses_old = f"if grep -qx -e theirs -e ours {low}/a.rs; then echo 'error[E0433]: failed to resolve: Box'; false; fi"
-    case_built(nikaia, repo, tmp, "their emitter", "emitter", their_lower, refuses_old)
+    case_built(nikaia, repo, tmp, "their emitter", "emitter", their_lower, refuses_old.clone())
+    // Each side brings something the other needs (#5253): their emitter, and
+    // our declaration in `std.contracts`, which the lowering of our runtime
+    // `.nika` asks of the compiler. Only their compiler with both sides'
+    // declarations lowers the merge.
+    let declared = f"{tmp.path().to_text()}/their-emitter,-our-declaration/work/target/ledger-target/fast/nikaia"
+    let needs_both = f"for w in b.nika their_fn our_fn; do if ! grep -qx $w '{declared}' 2>/dev/null; then echo \"error: the compiler lacks $w\"; exit 1; fi; done; {lower}"
+    case_built(nikaia, repo, tmp, "their emitter, our declaration", "declared", needs_both, refuses_old.clone())
+    // Their compiler refuses the merged `std.contracts`: their commit as it is.
+    let refusing = f"{tmp.path().to_text()}/merged-declarations-refused/work/target/ledger-target/fast/nikaia"
+    let refuses_ours = f"if ! grep -qx b.nika '{refusing}' 2>/dev/null; then echo 'error: the old emitter'; exit 1; fi; if grep -qx our_fn '{refusing}'; then echo 'error: unknown key our_fn'; exit 1; fi; {lower}"
+    case_built(nikaia, repo, tmp, "merged declarations refused", "declared", refuses_ours, refuses_old.clone())
+    // Their compiler does not build with it: the same.
+    let unbuilt = f"{tmp.path().to_text()}/merged-declarations-unbuilt/work/target/ledger-target/fast/nikaia"
+    let as_it_is = f"if ! grep -qx b.nika '{unbuilt}' 2>/dev/null; then echo 'error: the old emitter'; exit 1; fi; {lower}"
+    case_built(nikaia, repo, tmp, "merged declarations unbuilt", "declared unbuilt", as_it_is, refuses_old)
 }
