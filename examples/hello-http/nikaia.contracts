@@ -267,7 +267,7 @@ signature = "()"
 [fn."refresh"]
 locks = true
 panics = true
-touches = ["lock(asked) read", "lock(crashed) read", "lock(crashed) add", "lock(refreshed) add"]
+touches = ["lock(asked) wait", "lock(crashed) read", "lock(crashed) add", "lock(refreshed) add"]
 sharing = ["asked: word", "crashed: word", "refreshed: word"]
 signature = "(refreshed: SharedMut[i64], asked: SharedMut[i64], crashed: SharedMut[i64])"
 

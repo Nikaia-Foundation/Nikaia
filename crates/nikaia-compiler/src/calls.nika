@@ -40,7 +40,10 @@ pub fn callee_of(
 	items: ref Vec[Spanned[Item]],
 ) -> Callee? {
 	let name = match expr {
-		Expr::Call { func, .. } => called_name(names, func) ?? return Callee::Opaque(null),
+		Expr::Call { func, config, .. } => {
+			let written = called_name(names, func) ?? return Callee::Opaque(null)
+			return callee_of_call(names, written, config, own, library, items)
+		}
 		Expr::MethodCall { .. } => return Callee::Method,
 		Expr::SafeMethod { .. } => return Callee::Method,
 		Expr::Spawn { .. } => return Callee::Opaque(null),
@@ -48,6 +51,56 @@ pub fn callee_of(
 		else => return null,
 	}
 	return callee_named(names, name, own, library, items)
+}
+
+/// What a call by `written` with the options `config` goes to: **a
+/// `within:` reaches the entry `{name}(within)`** (ADR-external-waits-v1 D4)
+/// where a ledger holds it and the plain function takes no option of that
+/// name itself, the rule `check_core_call_within_at` gives the checker; so
+/// `io::read_line(within: d)` throws `task::TimedOut` too (#3745).
+fn callee_of_call(
+	names: ref winnow_grammar::InternerContext,
+	written: String,
+	config: ref Vec[ConfigArg],
+	own: ref Ledger,
+	library: ref Ledger,
+	items: ref Vec[Spanned[Item]],
+) -> Callee? {
+	let plain = callee_named(names, written.clone(), own, library, items)
+	if written.ends_with(")") {
+		return plain
+	}
+	let mut within = false
+	for option in config {
+		if names.resolve(option.name) == "within" {
+			within = true
+		}
+	}
+	if !within {
+		return plain
+	}
+	let entry = callee_named(names, f"{written}(within)", own, library, items) ?? return plain
+	let found = match entry {
+		Callee::Own(_) => true,
+		Callee::Library { .. } => true,
+		else => false,
+	}
+	if !found {
+		return plain
+	}
+	let resolved = plain ?? return entry
+	let contract = match resolved {
+		Callee::Own(key) => own.functions[key],
+		Callee::Library { key, .. } => library.functions[key],
+		else => null,
+	}
+	let signature = contract?.signature ?? return entry
+	for option in signature.config {
+		if option.name == "within" {
+			return resolved
+		}
+	}
+	return entry
 }
 
 /// What a call by `name` goes to, as written: `f`, or `a::b::c`. `null`

@@ -208,6 +208,14 @@ impl EmitState {
         None
     }
     pub(crate) fn type_contract(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: &str) -> Option<TypeContract> { emit_type_contract(&self.own_contracts, world.library, owner) }
+    pub fn phantom_inits(&self, owner: &str) -> Vec<String> {
+        let mut out: Vec<String> = vec![];
+        match self.phantoms.get(nikaia_std::index::as_text(&owner)) {
+            None => { },
+            Some(hidden) => { out.reserve(hidden.iter().size_hint().0); for (field, _) in hidden.iter() { out.push(format!("{}: ::core::marker::PhantomData", field)); } },
+        }
+        out
+    }
     pub fn field_defaults(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: &str) -> Vec<(String, String, Ty)> {
         let contract = match emit_type_contract(&self.own_contracts, world.library, owner) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
         let mut out: Vec<(String, String, Ty)> = vec![];

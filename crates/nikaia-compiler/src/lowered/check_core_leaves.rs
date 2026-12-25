@@ -105,6 +105,35 @@ pub(crate) fn check_core_leaves_an_element_read_given_away(state: &mut CheckStat
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_leaves_an_owned_element_handed_back<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, base: &Expr, read: &str, list: &str, root: &str, span: &Span) {
+    if state.a_mut_parameter(world, root) { return; }
+    let ty = check_core_expr(state, world, host, value, span).unseen();
+    if !state.facts.list_indices.contains(&(id_of(base) as i64)) { return; }
+    if state.facts.bytes_cuts.contains(&node_key(value)) { return; }
+    let held: Ty = match ty {
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+        _ => ty.clone(),
+    };
+    if ty.is_a_view() || !state.does_not_copy(world, &held) { return; }
+    let unbounded: Option<String> = match held {
+        Ty::Named { ref name, ref args, .. } => {
+            let bounds = state.type_parameters.get(nikaia_std::index::as_text(&name));
+            if !args.is_empty() || bounds.is_none() { None } else if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match match bounds { Some(__nikaia_value) => __nikaia_value, None => return }.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |b| { ::core::convert::AsRef::<str>::as_ref(&(b)) == ::core::convert::AsRef::<str>::as_ref(&("Clone")) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { None } else { Some(nikaia_std::block::Text::from(name.to_string())) }
+        },
+        _ => None,
+    };
+    if unbounded.is_none() {
+        check_core_leaves_an_element_read_given_away(state, read, list, read, read, false, span);
+        return;
+    }
+    let parameter = match unbounded { Some(__nikaia_value) => __nikaia_value, None => return };
+    let notes: Vec<String> = vec![format!("`{}` reads an element `{}` keeps, and what `{}` keeps is lent, whether `{}` is owned here or borrowed. Giving it away by value would take it out of `{}`, and Nikaia never copies behind your back.", read, list, list, list, list)];
+    state.findings.push(check_refusal("NK1131", span, format!("You can't give away `{}` here: it is an element of `{}`, which keeps it.", read, list), notes, Some(format!("Declare `{}: Clone` and write `{}.clone()` for a copy.", parameter, read))));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, span: &Span, handed_back: bool, keeps: bool) {
     let mut element = false;
     let mut in_an_element = false;
@@ -204,13 +233,22 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
             check_core_leaves_an_element_read_given_away(state, &read, &held, &read, &format!("{}?", read), false, span);
             return;
         },
-        Expr::Index { base, .. } => {
-            let base = nikaia_std::boxed::open(base);
+        Expr::Index { base, index, .. } => {
+            let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             let list = match state.place_path(world, base) { Some(__nikaia_value) => __nikaia_value, None => return };
             path = format!("{}[…]", list);
             root = match state.rooted_at(world, base) { Some(__nikaia_value) => __nikaia_value, None => return };
             element = true;
             in_an_element = true;
+            if handed_back && keeps && root != "self" && !state.lent_here(&root) && state.binding(&root).is_some() {
+                let at: String = match index {
+                    Expr::LitInt { value: n, negative, .. } => { let n = *n; let negative = *negative; if negative { format!("-{}", n) } else { format!("{}", n) } },
+                    Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+                    _ => String::from("…"),
+                };
+                check_core_leaves_an_owned_element_handed_back(state, world, host, value, base, &format!("{}[{}]", list, at), &list, &root, span);
+                return;
+            }
         },
         _ => { return; },
     }
@@ -238,13 +276,25 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
         if text || ty.is_a_view() || held.is_a_view() || state.copied(world, &held) || in_package { return; }
     }
     let nullable = matches!(ty, Ty::Nullable(_));
-    if element && nullable { return; }
+    let a_list_element = match value {
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); state.facts.list_indices.contains(&(id_of(base) as i64)) },
+        _ => false,
+    };
+    if element && nullable && !a_list_element { return; }
+    if a_list_element && nullable {
+        let held: Ty = match ty {
+            Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+            _ => ty.clone(),
+        };
+        if !state.takes_away(world, &held) || state.copied(world, &held) { return; }
+    }
     if state.a_text_bytes_view(world, value) { return; }
     if !handed_back && state.facts.bytes_cuts.contains(&node_key(value)) { return; }
     let notes: Vec<String> = vec![format!("`{}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `{}` is a `{}`. Giving it away would take a piece out of something this function doesn't own.", root, path, ty.shown())];
-    let mut help: String = format!("Write `{}.clone()` for a copy. A result that is a view of a parameter on every way out is handed back as it is, with no mark.", path); #[allow(clippy::redundant_locals)] let notes = notes;
-    if handed_back && !state.flow.lambda_returns.is_empty() { help = format!("Write `{}.clone()` for a copy: a lambda hands back a value of its own.", path); }
-    if !handed_back { help = format!("Write `{}.clone()` to pass a copy, or take the parameter without `keep` if the function called only reads it.", path); }
+    let copy = check_core_clone_word(&ty);
+    let mut help: String = format!("Write `{}{}` for a copy. A result that is a view of a parameter on every way out is handed back as it is, with no mark.", path, copy); #[allow(clippy::redundant_locals)] let notes = notes;
+    if handed_back && !state.flow.lambda_returns.is_empty() { help = format!("Write `{}{}` for a copy: a lambda hands back a value of its own.", path, copy); }
+    if !handed_back { help = format!("Write `{}{}` to pass a copy, or take the parameter without `keep` if the function called only reads it.", path, copy); }
     state.findings.push(check_refusal("NK1131", span, format!("You can't give away `{}` here: `{}` is only borrowed.", path, root), notes, Some(help)));
 }
 
@@ -1105,7 +1155,7 @@ pub(crate) fn check_core_a_lent_tuple_handed_back(state: &mut CheckState, world:
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_lent_tuple(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, found: &Ty) -> bool {
     let a_tuple = match found {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_core_a_tuple_type(inner) },
+        Ty::Nullable(_) => true,
         _ => check_core_a_tuple_type(found),
     };
     if !a_tuple || holds_a_view(found) || !(state.lent_here(name) || state.a_tuple_a_walk_lends(name)) { return false; }
@@ -1113,7 +1163,11 @@ pub(crate) fn check_core_a_lent_tuple(state: &CheckState, world: &CheckWorld<'_,
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
         _ => found.clone(),
     };
-    state.does_not_copy(world, &held)
+    let text_of_its_own = match found {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); *inner == a_string_type() },
+        _ => false,
+    };
+    state.does_not_copy(world, &held) || text_of_its_own && state.takes_away(world, &held)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1156,9 +1210,16 @@ pub(crate) fn check_core_a_lent_value_handed_back(state: &mut CheckState, world:
     let mut help: String = format!("Make it {} `{}`.", article_of(&wanted), wanted);
     if shown == wanted {
         said = format!("{} `{}` of its own", article_of(&wanted), wanted);
-        help = String::from("Write `.clone()` to turn this view into a value of its own.");
+        help = format!("Write `{}` to turn this view into a value of its own.", check_core_clone_word(found));
     }
     state.findings.push(check_refusal("NK1104", &check_span_at(world, given, span), format!("You're returning a view of {} `{}`, but the function is declared to return {}.", article_of(&shown), shown, said), vec![], Some(help)));
+}
+
+pub(crate) fn check_core_clone_word(ty: &Ty) -> &'static str {
+    match ty {
+        Ty::Nullable(_) => "?.clone()",
+        _ => ".clone()",
+    }
 }
 
 pub(crate) fn check_core_a_number_literal(expr: &Expr) -> bool { matches!(expr, Expr::LitInt { .. } | Expr::LitFloat(_, _)) }

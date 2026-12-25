@@ -93,10 +93,14 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
             },
             Item::Struct { fields, .. } => {
                 for field in fields.iter() { check_defaults_a_field_default(state, world, host, field); }
+                state.names_declared_once(world, &item.node);
                 state.an_extern_struct(world, &item.node, &item.span);
             },
             Item::Trait { methods, .. } => { for method in methods.iter() { for option in method.node.config.iter() { check_defaults_an_option_default(state, world, host, option); } } },
-            Item::Enum { .. } => { state.an_extern_enum(world, &item.node, &item.span); },
+            Item::Enum { .. } => {
+                state.names_declared_once(world, &item.node);
+                state.an_extern_enum(world, &item.node, &item.span);
+            },
             Item::Impl { target, methods, trait_name, bounds, generics, .. } => {
                 let trait_name = *trait_name;
                 for method in methods.iter() { state.an_entry_point(world, &method.node, &method.span, trait_name.is_some()); }
