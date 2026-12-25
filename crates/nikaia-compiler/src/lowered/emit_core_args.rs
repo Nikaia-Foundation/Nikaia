@@ -740,7 +740,7 @@ impl EmitState {
         if held { out.push("("); }
         if pointer == 3 { out.push("&"); } else if pointer == 4 { out.push("&mut "); }
         if count {
-            out.push("nikaia_std::count::of(");
+            out.push(&if number_arms(arg) { String::from("nikaia_std::count::of::<i64>(") } else { String::from("nikaia_std::count::of(") });
             out.push(&before);
         }
         let mut inside = flow;

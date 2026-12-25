@@ -3023,7 +3023,14 @@ fn check_core_stmt_let[H: CheckHost](
 		&& shape.len() == 0
 		&& check_reference_nullable(local.ty)
 		&& state.leaves_hand_on_lent_names(world, value, -1)
-	local.lent = read_through_a_jump || lent_option
+	// **The tuple a lent `(A, B)?` holds, past a jump, is lent**: a `let`
+	// that takes it apart reads its numbers out of the view.
+	let lent_tuple = !mutable
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& check_core_stmt_a_tuple(local.ty)
+		&& state.a_tuple_over_a_lent_name(world, value)
+	local.lent = read_through_a_jump || lent_option || lent_tuple
 	local.empty_list = pending
 	if ty == null && names.len() == 1 && shape.len() == 0 {
 		let texts = check_core_stmt_listed_texts(value)
