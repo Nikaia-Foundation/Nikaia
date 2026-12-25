@@ -1,0 +1,15 @@
+# Written by `nikaia build`: `cargo publish` on this file publishes the Nikaia
+# package `solver_rod` (ADR-286 D25). Cargo only finds it; nothing here is built.
+[package]
+name = "nikaia_solver_rod"
+version = "0.1.0"
+edition = "2024"
+description = "The Nikaia package `solver_rod`."
+include = ["Cargo.toml", "lib.rs", "nikaia.toml", "nikaia.contracts", "src/**/*.nika"]
+
+[lib]
+path = "lib.rs"
+
+[workspace]
+
+[dependencies]
