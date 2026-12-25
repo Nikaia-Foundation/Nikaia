@@ -1047,10 +1047,16 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
             None => None,
         }, || Ty::Tuple(vec![])); check_core_code_wanted(state, world, given, __nikaia_arg3) });
     }
+    let gives_out = state.flow.lambda_returns.is_empty() && !nikaia_std::index::or(match state.expected.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.is_a_view()),
+        None => None,
+    }, || true);
+    if value.is_some() && gives_out && !lending && !refused { state.leaves_handed_back(world, match value { Some(__nikaia_value) => __nikaia_value, None => return }); }
     let mut found: Ty = Ty::Tuple(vec![]);
     if value.is_some() {
         let given = match value { Some(__nikaia_value) => __nikaia_value, None => return };
         found = check_core_expr(state, world, host, given, span);
+        if gives_out && !lending && !refused { state.parts_handed_back(world, given, &found, span); }
         if !lending { check_core_ops_a_boxed_move(state, world, given, &found); }
         if !lending && state.a_made_element_lent(world, given, &nikaia_std::index::or(match state.expected.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),

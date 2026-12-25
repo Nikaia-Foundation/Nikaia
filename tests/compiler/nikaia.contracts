@@ -313,6 +313,22 @@ panics = false
 touches = []
 signature = "(ty: KeepsBesideType) -> KeepsBesidePointer?"
 
+[fn."lent_beside_all"]
+pub = true
+sync = "inferred"
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+views = ["xs: borrowed", "f: borrowed"]
+signature = "(xs: ref Vec[LentItem], f: fn(ref Vec[LentItem]) -> i64 sync) -> i64"
+
+[fn."lent_beside_one"]
+pub = true
+sync = "inferred"
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+views = ["x: borrowed", "f: borrowed"]
+signature = "(x: ref LentItem, f: fn(ref LentItem) -> i64 sync) -> i64"
+
 [fn."limits_beside"]
 pub = true
 sync = "inferred"
@@ -717,6 +733,13 @@ copies = true
 [type."KeepsBesideType"]
 pub = true
 fields = ["pub name: String", "pub is_slice: bool", "pub is_mut: bool"]
+compares = true
+equates = true
+hashes = true
+
+[type."LentItem"]
+pub = true
+fields = ["pub n: i64", "pub name: String"]
 compares = true
 equates = true
 hashes = true

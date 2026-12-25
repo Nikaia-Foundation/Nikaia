@@ -298,6 +298,7 @@ impl CheckState {
 			Expr::Call { .. } => true,
 			Expr::MethodCall { .. } => true,
 			Expr::Tuple(parts, _) => return self.a_tuple_copied_out(world, found, want, parts),
+			Expr::ListLit { items, .. } => return self.a_list_copied_out(world, found, want, items),
 			else => false,
 		}
 		if !named || !self.a_view_that_copies(world, found) {
@@ -376,8 +377,8 @@ impl CheckState {
 				if !named
 					|| !self.a_view_that_copies(world, found_parts[at])
 					|| unviewed_type(found_parts[at]) != want_parts[at] {
-						return false
-					}
+					return false
+				}
 				copied = true
 			}
 			at += 1
@@ -392,6 +393,49 @@ impl CheckState {
 				self.a_view_copied_out(world, found_parts[at], want_parts[at], one)
 			}
 			at += 1
+		}
+		return true
+	}
+
+	/// **A list literal of named views of values that copy** (ADR-387 D1):
+	/// each name is copied out as a lone one is, `[one, one]` over a `ref One`
+	/// where a `Vec[One]` or an `Array[One, 2]` is wanted.
+	fn a_list_copied_out(
+		ref mut self,
+		world: ref CheckWorld,
+		found: ref Ty,
+		want: ref Ty,
+		items: ref Vec[Expr],
+	) -> bool sync {
+		let wanted_list = match want {
+			Ty::Nullable(inner) => inner,
+			else => want,
+		}
+		let (has, wants) = match (found, wanted_list) {
+			(
+				Ty::Named { name: made, args: has, view: false },
+				Ty::Named { name: asked, args: wants, view: false },
+			) if made == asked && (made == "Vec" || made == "Array") => (has, wants),
+			else => return false,
+		}
+		if items.len() == 0 || has.len() == 0 || has.len() != wants.len() {
+			return false
+		}
+		if has.len() == 2 && has[1] != wants[1] {
+			return false
+		}
+		if !self.a_view_that_copies(world, has[0]) || unviewed_type(has[0]) != wants[0] {
+			return false
+		}
+		if !items.iter().all(fn(item) { match item {
+			Expr::Variable(_, _) => true,
+			else => false,
+		} }) {
+			return false
+		}
+		for item in items {
+			let one: Expr? = item.clone()
+			self.a_view_copied_out(world, has[0], wants[0], one)
 		}
 		return true
 	}

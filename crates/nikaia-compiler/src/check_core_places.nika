@@ -811,7 +811,16 @@ fn check_core_places_a_declared_field[H: CheckHost](
 			state.hands_over_name(world, field, to, span)
 		} else {
 			let v: ref Expr = value ?? return true
-			state.hands_over(world, v, given, to, span)
+			if given == a_string_type()
+				&& either_field(world.here, name, field)
+				&& state.a_place_of_a_lent_parameter(world, v) {
+				// **Text read off a lent parameter goes into a field both kinds
+				// flow into as a view** (ADR-text-representation-v2 D14,
+				// ADR-views-v5 D16, #3784): the lender keeps it.
+				state.facts.lent_reads.insert(node_key(v))
+			} else {
+				state.hands_over(world, v, given, to, span)
+			}
 			// **A name put whole into a boxed field may keep its box** (#4763).
 			state.a_box_moved_in(world, name, -1, field, v, given, want)
 		}
@@ -920,12 +929,18 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		found = want.clone()
 	}
 	let keeper = f"`{name}` keeps its `{field}` after this line"
+	// **A field keeps a `T?` of its own** (ADR-collections-v4 D26, #4586, #4807): a
+	// map's or a list's read is copied out where `T` copies, else refused.
+	if value != null {
+		let read: ref Expr = value ?? return true
+		state.a_map_read_kept(world, found, want, read, span)
+	}
 	let how: FactWrap? = check_widened_slot(state, world, host, found, want, value, span)
 	if how != null {
 		let wrap: FactWrap = how ?? return true
 		state.facts.nullable_fields.insert((id_of(expr) as i64, field.clone()), wrap)
-		// A view into a `String?` is still a view kept (ADR-text-representation-v2 D12).
-		if views_into_nullable_text(found, want) {
+		// A view into a `T?` is still a view kept (ADR-text-representation-v2 D12, #4807).
+		if check_core_places_a_view_into_an_option(state, world, found, want) {
 			state.flow.field_either = either_field(world.here, name, field)
 				|| a_mixed_field_of_the_ledger(world, name, field)
 			state.expect_kept_asked(
@@ -956,6 +971,27 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		fn(was, wanted) { f"`{name}.{field}` holds `{wanted}`, but you're giving it `{was}`." },
 	)
 	return true
+}
+
+/// **A view put into a `T?` that owns its value** (ADR-views-v5 D5, #4807):
+/// the wrap makes a `Some` of it, and the view inside is kept all the same. A
+/// view of a value that copies is copied out instead (ADR-387 D1).
+fn check_core_places_a_view_into_an_option(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	found: ref Ty,
+	want: ref Ty,
+) -> bool sync {
+	if views_into_nullable_text(found, want) {
+		return true
+	}
+	return match want {
+		Ty::Nullable(inner) => found.is_a_view()
+			&& !inner.is_a_view()
+			&& unviewed_type(found) == inner
+			&& !state.a_view_that_copies(world, found),
+		else => false,
+	}
 }
 
 /// **One field of a struct literal**: written twice, code put into it, its
@@ -1192,7 +1228,7 @@ fn check_core_with[H: CheckHost](
 	fields: ref Vec[FieldInit],
 	span: ref Span,
 ) -> Ty sync {
-	let found = check_core_expr(state, world, host, base, span)
+	let mut found = check_core_expr(state, world, host, base, span)
 	let mut written: String = ""
 	let mut view = false
 	match found {
@@ -1211,7 +1247,13 @@ fn check_core_with[H: CheckHost](
 		state.a_with_over_something_else(name, CheckCopyable::AnEnum, span)
 		return found
 	}
-	// **A view is not something to move from** (D3).
+	// **A view is not something to move from** (D3), but one of a value that
+	// copies is copied out where the value is wanted (ADR-387 D1).
+	let named: Expr? = base.clone()
+	if view && state.a_view_copied_out(world, found, unviewed_type(found), named) {
+		found = unviewed_type(found)
+		view = false
+	}
 	if view {
 		state.a_with_over_something_else(name, CheckCopyable::AView, span)
 		return check_core_places_named(name)
@@ -1305,6 +1347,11 @@ fn check_core_places_a_with_field[H: CheckHost](
 		fn(was, wanted) { f"`{name}.{field}` holds `{wanted}`, but you're giving it `{was}`." },
 	)
 	state.findings_moved(span, said, pushed, waiting)
+	// **A read kept in the copy's field is judged as in a literal's** (#4586).
+	if init.value != null {
+		let read: ref Expr = init.value ?? return
+		state.a_map_read_kept(world, given, want, read, said)
+	}
 	// Part I 2.3: a plain value in a field the struct declares nullable, as
 	// in a literal, by the `with`'s id (#1515).
 	let how: FactWrap? = check_widened_slot(state, world, host, given, want, init.value, span)

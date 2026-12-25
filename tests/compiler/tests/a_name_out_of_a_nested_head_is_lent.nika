@@ -1,0 +1,84 @@
+// **A name a nested head takes out of a lent element is lent too**: beside
+// another view it compares as one, and a number is read out of it.
+struct Mark {
+	at: i64,
+	of: String,
+}
+
+fn places(wanted: ref Vec[String], pairs: ref Vec[(String, i64)]) -> i64 {
+	let mut n = 0
+	for one in wanted {
+		for (at, (name, _)) in pairs.iter().enumerate() {
+			if name == one {
+				n += at
+			}
+		}
+	}
+	return n
+}
+
+fn twice(n: i64) -> i64 {
+	return n * 2
+}
+
+fn numbers(pairs: ref Vec[(String, i64)]) -> i64 {
+	let mut n = 0
+	for (at, (name, k)) in pairs.iter().enumerate() {
+		n += twice(k) + at + name.bytes.len()
+		if k == 3 {
+			n += 100
+		}
+	}
+	return n
+}
+
+fn deep(rows: ref Vec[((String, i64), String)], wanted: String) -> i64 {
+	let mut n = 0
+	for ((name, k), other) in rows.iter() {
+		if name == wanted || other == wanted {
+			n += twice(k)
+		}
+	}
+	return n
+}
+
+fn sides(names: ref Vec[(String, i64)], more: ref Vec[String]) -> i64 {
+	let mut n = 0
+	for ((name, k), other) in names.iter().zip(more.iter()) {
+		if name == other {
+			n += twice(k)
+		}
+	}
+	return n
+}
+
+// A walk over numbers or flags hands the values, not views of them.
+fn cut(names: ref Vec[String], cuts: ref Vec[bool], by: ref Vec[i64]) -> i64 {
+	let mut n = 0
+	for ((name, off), k) in names.iter().zip(cuts.iter()).zip(by.iter()) {
+		if off {
+			n += twice(k) + name.bytes.len()
+		}
+	}
+	return n
+}
+
+fn marks(rows: ref Vec[(Mark, i64)]) -> i64 {
+	let mut n = 0
+	for (at, (mark, k)) in rows.iter().enumerate() {
+		if mark.of == "b" {
+			n += mark.at + twice(k) + at
+		}
+	}
+	return n
+}
+
+fn main() throws {
+	let pairs = [("a", 1), ("b", 2), ("c", 3)]
+	println(places(["b", "c"], pairs))
+	println(numbers(pairs))
+	println(deep([(("a", 4), "b"), (("b", 5), "c"), (("c", 6), "d")], "b"))
+	println(sides(pairs, ["a", "x", "c"]))
+	println(marks([(Mark { at: 1, of: "a" }, 2), (Mark { at: 3, of: "b" }, 4)]))
+	println(cut(["ab", "c", "d"], [true, false, true], [1, 2, 3]))
+}

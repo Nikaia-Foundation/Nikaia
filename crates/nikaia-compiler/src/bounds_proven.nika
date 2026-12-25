@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "55.0"
+pub comptime WALK_VERSION: ref String = "57.0"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -190,8 +190,8 @@ pub fn bounds_proven(
 	file: String,
 	seeds: ref collections::BTreeMap[String, String],
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
-	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
 	counted: fn(ref Block, ref Vec[winnow_grammar::Symbol]) sync,
 	folded: fn(ref collections::BTreeMap[String, collections::BTreeMap[String, FbGiven]]) -> collections::BTreeSet[i64] sync,
@@ -297,8 +297,8 @@ fn bp_proven_run(
 	file: String,
 	seeds: ref collections::BTreeMap[String, String],
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
-	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
 	counted: fn(ref Block, ref Vec[winnow_grammar::Symbol]) sync,
 	folded: fn(ref collections::BTreeMap[String, collections::BTreeMap[String, FbGiven]]) -> collections::BTreeSet[i64] sync,
@@ -942,7 +942,7 @@ pub fn bounds_found(
 	ledgers: ref Vec[ref Ledger],
 	seeds: ref collections::BTreeMap[String, String],
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
-	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
 ) -> BoundsFound {
 	let none: collections::BTreeSet[i64] = collections::BTreeSet()
@@ -992,7 +992,7 @@ pub fn bounds_found(
 	}
 	let mut returns: collections::BTreeMap[String, BoundsReturns] = collections::BTreeMap()
 	for (name, found) in context.returns {
-		if !returned.contains_key(name) {
+		if !returned.contains_key(name) && !context.tall.stated.contains_key(name) {
 			returns.insert(name.clone(), found.clone())
 		}
 	}
@@ -1199,6 +1199,7 @@ fn bp_context(
 			else => {},
 		}
 	}
+	let tall = tall_types(program, ledgers, words)
 	let mut context = BoundsContext {
 		lengths: facts.std_lengths,
 		sized: facts.sized_lengths,
@@ -1241,8 +1242,8 @@ fn bp_context(
 		list_indices: facts.list_indices,
 		text_bytes: facts.text_bytes,
 		text_scalars: facts.text_scalars,
-		returns: collections::BTreeMap(),
-		tall: tall_types(program, words),
+		returns: tall.stated.clone(),
+		tall: tall,
 		owner: "",
 		questions: [],
 	}
@@ -1360,7 +1361,7 @@ fn bp_rules_again(
 	mut used: collections::BTreeMap[i64, collections::BTreeMap[String, collections::BTreeSet[String]]],
 	mut work: BpWork,
 	mut parts: collections::BTreeMap[i64, BoundsAllProven],
-	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
 	counted: fn(ref Block, ref Vec[winnow_grammar::Symbol]) sync,
 ) {
@@ -1467,7 +1468,7 @@ fn bp_pre_walks(
 	mut context: BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
 ) {
 	let whole = ""
@@ -1493,7 +1494,7 @@ fn bp_pre_walks(
 			context.questions = []
 			return
 		}
-		if !ask_in(whole, 0, BP_SEARCH_LEFT, logic::TermArena::empty(), [], 0) {
+		if !bounding_is_proved(ask_in(whole, 0, BP_SEARCH_LEFT, logic::TermArena::empty(), [], 0)) {
 			keep(whole, 0, context.questions, BP_TRACE_WRITE)
 			context.questions = []
 			return
@@ -1543,7 +1544,7 @@ fn bp_walk_adopted(
 	words: ref winnow_grammar::InternerContext,
 	function: String,
 	at: i64,
-	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
 ) -> BoundsProven {
 	// A book that holds no trace adopts no walk: the first walk is skipped.
@@ -1566,7 +1567,14 @@ fn bp_walk_adopted(
 		// Each site is asked once (ADR-prover-graph-v1 D5a, #4044): what
 		// the book left open is searched, and only a search that proved
 		// one walks the body again, reading what it found.
-		if !ask_in(function, at, BP_SEARCH_LEFT, logic::TermArena::empty(), [], 0) {
+		if !bounding_is_proved(ask_in(
+			function,
+			at,
+			BP_SEARCH_LEFT,
+			logic::TermArena::empty(),
+			[],
+			0,
+		)) {
 			keep(function, at, first.questions, BP_TRACE_WRITE)
 			return first
 		}
@@ -1655,7 +1663,7 @@ fn bp_rule_ranges(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> collections::BTreeMap[String, Range] {
 	let mut out: collections::BTreeMap[String, Range] = collections::BTreeMap()
 	for _round in 0..<def.rules.len() {

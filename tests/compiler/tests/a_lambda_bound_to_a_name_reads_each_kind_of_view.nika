@@ -1,0 +1,113 @@
+// A lambda bound by `let` and handed on is written with the types of the `fn`
+// type it is handed to, its views among them (#5119): each view is lent for
+// one call, and the lambda may be called with several.
+use std::collections
+
+struct Person { name: String }
+
+struct Word { text: String, rest: ref Bytes }
+
+enum Shape { Named(String), Plain }
+
+struct Holder { asks: fn(ref Person) -> i64 sync }
+
+fn person(f: fn(ref Person, ref Person) -> i64 sync) -> i64 {
+	let ann = Person { name: "ann" }
+	let bo = Person { name: "bo" }
+	return f(ann, bo) * 10 + f(bo, ann)
+}
+
+fn unmarked(f: fn(Person) -> i64 sync) -> i64 {
+	return f(Person { name: "ann" })
+}
+
+fn changed(f: fn(mut Person) -> i64 sync) -> i64 {
+	let mut ann = Person { name: "ann" }
+	return f(ann) + ann.name.bytes.len()
+}
+
+fn pausing(f: fn(ref Person) -> i64) -> i64 {
+	return f(Person { name: "ann" })
+}
+
+fn people(f: fn(ref Vec[Person]) -> i64 sync) -> i64 {
+	return f([Person { name: "ann" }])
+}
+
+fn numbers(f: fn(ref Array[i64]) -> i64 sync) -> i64 {
+	return f([1, 2, 3])
+}
+
+fn pairs(f: fn(ref Vec[(i64, String)]) -> i64 sync) -> i64 {
+	return f([(4, f"ann")])
+}
+
+fn ages(f: fn(ref collections::HashMap[String, i64]) -> i64 sync) -> i64 {
+	let mut ages: collections::HashMap[String, i64] = collections::HashMap()
+	ages.insert(f"ann", 7)
+	return f(ages)
+}
+
+fn word(f: fn(ref Word) -> i64 sync) -> i64 {
+	return f(Word { text: "ann", rest: "bo".bytes })
+}
+
+fn shape(f: fn(ref Shape) -> i64 sync) -> i64 {
+	return f(Shape::Named("ann")) * 10 + f(Shape::Plain)
+}
+
+fn bytes(f: fn(ref Bytes) -> i64 sync) -> i64 {
+	return f("ann".bytes)
+}
+
+fn parts(text: String, f: fn(ref Vec[ref String]) -> i64 sync) -> i64 {
+	let parts: Vec[ref String] = text.split(" ").collect()
+	return f(parts)
+}
+
+fn any[T](x: T, f: fn(ref T) -> bool sync) -> bool {
+	return f(x)
+}
+
+fn main() throws {
+	let of_two = fn(a, b) { a.name.bytes.len() * 2 + b.name.bytes.len() }
+	println(f"two views: {person(of_two)}")
+	let of_one = fn(p) { p.name.bytes.len() }
+	println(f"unmarked: {unmarked(of_one)}")
+	let changes = fn(mut p) {
+		p.name = "anna"
+		1
+	}
+	println(f"changed: {changed(changes)}")
+	let pauses = fn(p) { p.name.bytes.len() }
+	println(f"pausing: {pausing(pauses)}")
+	let of_people = fn(list) { list.len() + list[0].name.bytes.len() }
+	println(f"list: {people(of_people)}")
+	let of_numbers = fn(run) { run.len() + run[2] }
+	println(f"run: {numbers(of_numbers)}")
+	let of_pairs = fn(list) { list[0].0 + list[0].1.bytes.len() }
+	println(f"tuples: {pairs(of_pairs)}")
+	let of_ages = fn(map) { map["ann"] ?? 0 }
+	println(f"map: {ages(of_ages)}")
+	let of_word = fn(w) { w.text.bytes.len() + w.rest.len() }
+	println(f"struct of views: {word(of_word)}")
+	let of_shape = fn(s) {
+		match s {
+			Shape::Named(name) => name.bytes.len(),
+			Shape::Plain => 1,
+		}
+	}
+	println(f"enum: {shape(of_shape)}")
+	let of_bytes = fn(b) { b.len() }
+	println(f"bytes: {bytes(of_bytes)}")
+	let of_parts = fn(list) { list.len() + list[0].bytes.len() }
+	println(f"list of views: {parts("ann bo", of_parts)}")
+	let of_any = fn(x) { true }
+	println(f"any type: {any(Person { name: "ann" }, of_any)}")
+	let kept = fn(p) { p.name.bytes.len() }
+	let holder = Holder { asks: kept }
+	println(f"kept: {holder.asks(Person { name: "ann" })}")
+	let written = fn(p: ref Person) { p.name.bytes.len() }
+	let ann = Person { name: "ann" }
+	println(f"written: {written(ann)}")
+}

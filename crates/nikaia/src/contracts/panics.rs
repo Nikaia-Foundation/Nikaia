@@ -196,7 +196,11 @@ pub(super) fn infer(
         .iter()
         .map(|p| p.program.items.len() as i64)
         .collect();
-    let plan = plan_of::bounds_package_plan(&offered, &besides, &free, &worth, &sizes);
+    let tall: Vec<bool> = walking
+        .iter()
+        .map(|p| plan_of::bounds_publishes_height(&p.program, &p.interner))
+        .collect();
+    let plan = plan_of::bounds_package_plan(&offered, &besides, &free, &worth, &sizes, &tall);
     let mut founds: Vec<Option<crate::bounds::Found>> = vec![None; walking.len()];
     for at in 0..walking.len() {
         let handed = plan_of::bounds_package_handed(&offered, &founds, at as i64);
@@ -320,6 +324,9 @@ pub(super) fn infer(
         let proven = proofs.remove(&at).unwrap_or_default();
         walk(&mut graph, at, &facts_of(at, Some(proven)), ledger);
     }
+    // **The heights found of what `pub` functions hand back**
+    // (ADR-recursion-depth-v1 D3, #4793).
+    plan_of::bounds_package_heights(ledger, &founds);
     // **Whether it builds a list in its task's block** (ADR-327 D13) and
     // its `panics`, callees first (ADR-100 D7).
     nika::panics_settle(&graph, ledger);

@@ -780,7 +780,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     let a_word_held = state.a_word_by_its_kind(world, &unviewed_type(&inner));
     if from_a_map && nullable && moves(&inner) && !a_word_held && state.jumps(world, fallback) { state.facts.map_read_views.insert(id_of(expr) as i64); }
     if from_a_map && nullable && a_word_held && !a_copy_by_value(&unviewed_type(&inner)) && check_core_stmt_an_index(value) { state.facts.copied_reads.insert(id_of(value) as i64); }
-    if nullable && leaves && check_core_ops_a_word(&inner) && (check_core_stmt_an_index(value) || check_core_stmt_a_get(world, value)) { state.facts.copied_jump_reads.insert(id_of(expr) as i64); }
+    if nullable && leaves && check_core_ops_a_word(&inner) && (from_a_map || check_core_stmt_an_index(value) || check_core_stmt_a_get(world, value)) { state.facts.copied_jump_reads.insert(id_of(expr) as i64); }
     if lending && !from_a_map && check_core_ops_index(value) && (state.jumps(world, fallback) || jumps_at_the_end(fallback) || state.facts.lent_coalesces.contains_key(&(id_of(fallback) as i64))) && nullable && state.takes_away(world, &inner.unseen()) {
         if check_core_ops_plain_text(&inner) { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_deref()")); } else { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_ref()")); }
         return nikaia_std::index::or(a_view_of_type(&inner), || inner.into());
@@ -911,7 +911,9 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     if nullable && !check_core_ops_nullable(&other) && !state.jumps(world, fallback) { check_overflow_list_into_nullables(state, fallback, &other, &inner); }
     if nullable && check_core_ops_nullable(&other) {
         state.facts.optional_fallbacks.insert(id_of(expr) as i64);
+        let refused = state.findings.len() as i64;
         state.a_map_read_kept(world, &other, &left, fallback, span);
+        if (state.findings.len() as i64) == refused && !check_core_ops_inside(&other).is_unknown() { state.a_map_read_kept(world, &left, &other, value, span); }
         if !from_a_map && check_core_ops_inside(&other).is_unknown() { return left; }
         return other;
     }
@@ -1112,7 +1114,25 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
-        if at < given.len() as i64 { ty = (*unsafe { nikaia_std::proven::read(&given, (at) as usize) }).clone(); } else if own.is_some() { ty = nikaia_std::index::or(own, || Ty::Unknown); }
+        if at < given.len() as i64 {
+            ty = (*unsafe { nikaia_std::proven::read(&given, (at) as usize) }).clone();
+            if own.is_some() && (!wholly_known(&ty) || check_arguments_names_a_var(&ty)) {
+                ty = nikaia_std::index::or(match own.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || Ty::Unknown);
+                if state.facts.lambda_params_by_use.contains_key(&id) {
+                    let mut by_use: Vec<Ty> = nikaia_std::index::or(match state.facts.lambda_params_by_use.get(&id) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || vec![].into());
+                    if at < by_use.len() as i64 {
+                        { let __nikaia_stored = ty.clone(); unsafe { nikaia_std::proven::write(&mut by_use, (at) as usize, __nikaia_stored) }; }
+                        state.facts.lambda_params_by_use.insert(id, by_use);
+                    }
+                }
+            }
+        } else if own.is_some() { ty = nikaia_std::index::or(own, || Ty::Unknown); }
         let local = state.lambda_parameter(world, p, mutable, ty, span);
         if local.ty.is_unknown() { state.flow.unknown_bound.insert(local.id); }
         names.push_in(nikaia_std::block::Text::from(local.name.to_string()), nikaia_std::block::place::Block);

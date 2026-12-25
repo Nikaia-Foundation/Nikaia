@@ -518,14 +518,7 @@ impl EmitState {
             return Ok(());
         }
         if self.proven_indices.contains(&node_key(base)) && self.map_key(index, true).is_none() {
-            let mut lent_on = false;
-            match base {
-                Expr::Variable(name, _) => {
-                    let name = *name;
-                    lent_on = self.changes_in_place(&scope.function, &emit_text(world, name));
-                },
-                _ => { },
-            }
+            let lent_on = self.changes_in_place(world, &scope.function, base);
             out.push("(*");
             out.open_unsafe(walk.in_program_unsafe);
             if lent_on { out.push("nikaia_std::proven::slot(&mut *"); } else { out.push("nikaia_std::proven::slot(&mut "); }
@@ -639,6 +632,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    #[inline(never)]
     pub(crate) fn emit_core_struct_lit<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, name: winnow_grammar::Symbol, fields: &[FieldInit], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let owner = unaliased_in(world.aliases, &emit_text(world, name));
         let cleaned = self.cleaned_types.contains(nikaia_std::index::as_text(&owner));
@@ -767,17 +761,12 @@ impl EmitState {
         for field in fields.iter() {
             let written = escaped_name(&emit_text(world, field.name));
             out.push(&written);
-            if self.is_boxed_field(&owner, &emit_text(world, field.name)) {
-                out.push(": nikaia_std::block::Boxed::new(");
-                if field.value.is_some() {
-                    let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-                    self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
-                } else { out.push(&written); }
-                out.push("), ");
-                continue;
-            }
             let either = self.either_field(world, &owner, field.name) && !emit_place_null((field.value).as_ref()) && !emit_place_mixed(&self.facts.mixed_choices, (field.value).as_ref());
-            let (before, after) = self.emit_place_around(node, &emit_text(world, field.name))?;
+            #[allow(unused_mut)] let (mut before, mut after) = self.emit_place_around(node, &emit_text(world, field.name))?;
+            if self.is_boxed_field(&owner, &emit_text(world, field.name)) {
+                before = format!("nikaia_std::block::Boxed::new({}", before);
+                after = format!("{})", after);
+            }
             if field.value.is_some() {
                 let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                 out.push(": ");
