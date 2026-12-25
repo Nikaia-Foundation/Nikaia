@@ -482,8 +482,13 @@ impl CheckState {
 		if members.len() == 0 {
 			return
 		}
+		let known = self.kind_of_the_matched(on) != null
 		for arm in arms {
-			let named = self.a_type_named_whole(world, arm.pattern) ?? continue
+			// `Other { n }` names its type too; over a type
+			// `a_pattern_of_another_type` knows, that one says it.
+			let named = self.a_type_named_whole(world, arm.pattern)
+				?? (if known { null } else { self.a_struct_pattern_names(world, arm.pattern) })
+				?? continue
 			if members.contains(named) {
 				continue
 			}
@@ -553,14 +558,41 @@ impl CheckState {
 				path,
 				kind,
 			),
-			MatchPattern::Named { path, .. } => return self.kind_a_variant_misfit(
-				world,
-				path,
-				kind,
-			),
+			MatchPattern::Named { path, .. } => {
+				let named = self.a_struct_pattern_names(world, pattern)
+				if named != null {
+					return named != kind && !self.is_variant(kind, named ?? "")
+				}
+				return self.kind_a_variant_misfit(world, path, kind)
+			},
 			else => {},
 		}
 		return false
+	}
+
+	/// The struct of the program a pattern with named fields takes apart, `P`
+	/// of `P { x }`; `null` for a variant's, and for every other pattern. A
+	/// library's is not named: a task over its block arrives as a
+	/// `task::Crashed` its handle's set does not list.
+	fn a_struct_pattern_names(
+		ref self,
+		world: ref CheckWorld,
+		pattern: ref MatchPattern,
+	) -> String? sync {
+		let path = match pattern {
+			MatchPattern::Named { path, .. } => path.clone(),
+			else => return null,
+		}
+		let mut written: Vec[String] = []
+		for part in path {
+			written.push(world.words.resolve(part).clone())
+		}
+		let named = written.join("::")
+		if !self.structs.contains_key(named) && !world.own.types.contains_key(named) {
+			return null
+		}
+		let found = self.fields_declared(world, named) ?? return null
+		return if found.variant { null } else { found.key }
 	}
 
 	/// `Shape::Dot` matched on a value that is certainly no `Shape`.

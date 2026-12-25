@@ -288,8 +288,9 @@ impl CheckState {
             }
         }
         if members.is_empty() { return; }
+        let known = self.kind_of_the_matched(on).is_some();
         for arm in arms.iter() {
-            let named = match self.a_type_named_whole(world, &arm.pattern) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let named = match self.a_type_named_whole(world, &arm.pattern) { Some(__nikaia_value) => __nikaia_value, None => match if known { None } else { self.a_struct_pattern_names(world, &arm.pattern) } { Some(__nikaia_value) => __nikaia_value, None => continue } };
             if nikaia_std::list::contains(&members, &named) { continue; }
             let written = written_expression(world.words, value);
             let shown = if members.len() == 1 { format!("a `{}`", *unsafe { nikaia_std::proven::read(&members, (0) as usize) }) } else { format!("one of `{}`", nikaia_std::block::Text::from(members.join("`, `"))) };
@@ -323,10 +324,32 @@ impl CheckState {
             MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { if self.kind_a_misfit(world, alternative, kind) { return true; } } },
             MatchPattern::Path(path) => { return self.kind_a_variant_misfit(world, path, kind); },
             MatchPattern::Tuple { path, .. } => { return self.kind_a_variant_misfit(world, path, kind); },
-            MatchPattern::Named { path, .. } => { return self.kind_a_variant_misfit(world, path, kind); },
+            MatchPattern::Named { path, .. } => {
+                let named = self.a_struct_pattern_names(world, pattern);
+                if named.is_some() { return named.as_ref().unwrap() != kind && !self.is_variant(kind, nikaia_std::index::or(named.as_deref(), || "")); }
+                return self.kind_a_variant_misfit(world, path, kind);
+            },
             _ => { },
         }
         false
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub(crate) fn a_struct_pattern_names(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> Option<String> {
+        let path = match pattern {
+            MatchPattern::Named { path, .. } => path.copy_owned(),
+            _ => return None,
+        };
+        let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        written.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for part in path.iter() {
+            let part = *part;
+            written.push_in(nikaia_std::block::Text::from(world.words.resolve(part).to_string()), nikaia_std::block::place::Block);
+        }
+        let named = nikaia_std::block::Text::from(written.join("::"));
+        if !self.structs.contains_key(nikaia_std::index::as_text(&named)) && !world.own.types.contains_key(nikaia_std::index::as_text(&named)) { return None; }
+        let found = match self.fields_declared(world, &named) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if found.variant { None } else { Some(found.key) }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

@@ -1,0 +1,17 @@
+error[NK1107]: `E::B` has no field called `k`.
+   --> tests/a_literal_gives_no_field_to_a_type_without_fields.nika:11:2
+    |
+ 11 | 	let e = E::B { k: 1 }
+    |  ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `E::B` declares no field a program could name.
+    = help: Leave the field out.
+error[NK1107]: `Empty` has no field called `k`.
+   --> tests/a_literal_gives_no_field_to_a_type_without_fields.nika:12:2
+    |
+ 12 | 	let z = Empty { k: 1 }
+    |  ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Empty` declares no field a program could name.
+    = help: Leave the field out.
+2 type errors

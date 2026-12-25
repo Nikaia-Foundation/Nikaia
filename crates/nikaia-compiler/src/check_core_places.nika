@@ -1162,6 +1162,12 @@ fn check_core_struct_literal[H: CheckHost](
 	if declared == null && !name.contains("::") && !state.declares_a_type(world, name) {
 		state.a_struct_nothing_declares(world, name, span)
 	}
+	// **A type that declares no field takes none** (`NK1107`): `E::B { k: 1 }`
+	// over a variant without values, `Z { k: 1 }` over a `struct Z {}`.
+	if declared == null && fields.len() > 0 && state.fields_declared(world, name) != null {
+		let field = world.words.resolve(fields[0].name).clone()
+		state.no_field_at_all(name, field, "Leave the field out.", span)
+	}
 	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut misspelled = false

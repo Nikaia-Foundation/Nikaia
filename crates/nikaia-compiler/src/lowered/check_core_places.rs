@@ -663,6 +663,10 @@ pub(crate) fn check_core_struct_literal<H: CheckHost>(state: &mut CheckState, wo
     if !state.declared_a_variant(expr, &name) { state.declared_use(expr, CheckDeclared::Type(nikaia_std::block::Text::from(name.to_string()))); }
     let declared: Option<Vec<FieldContract>> = state.fields_of(world, &name);
     if declared.is_none() && !name.contains("::") && !state.declares_a_type(world, &name) { state.a_struct_nothing_declares(world, &name, span); }
+    if declared.is_none() && !fields.is_empty() && state.fields_declared(world, &name).is_some() {
+        let field = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&fields, (0) as usize) }.name).to_string());
+        state.no_field_at_all(&name, &field, String::from("Leave the field out."), span);
+    }
     let mut bound: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut misspelled = false;
