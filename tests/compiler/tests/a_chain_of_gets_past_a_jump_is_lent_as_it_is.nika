@@ -1,0 +1,41 @@
+// `a.get(k) ?? b.get(k) ?? return …` handed to a parameter that is only read is
+// what one of the maps keeps, a view already, as with one map: the call wrote a
+// second reference inside the first (`NK1343`).
+use std::collections
+
+struct Row {
+	n: i64,
+	name: String,
+}
+
+fn many(row: ref Row) -> bool {
+	return row.n > 1
+}
+
+fn both(
+	own: ref collections::BTreeMap[String, Row],
+	library: ref collections::BTreeMap[String, Row],
+	key: String,
+) -> bool {
+	return many(own.get(key) ?? library.get(key) ?? return false)
+}
+
+fn three(maps: ref Vec[collections::BTreeMap[String, Row]], key: String) -> i64 {
+	let mut found = 0
+	for k in 0..<maps.len() {
+		if many(maps[k][key] ?? maps[0].get(key) ?? maps[1].get(key) ?? continue) {
+			found += 1
+		}
+	}
+	return found
+}
+
+fn main() throws {
+	let mut a: collections::BTreeMap[String, Row] = collections::BTreeMap()
+	a.insert("x", Row { n: 2, name: "x" })
+	a.insert("y", Row { n: 1, name: "y" })
+	let mut b: collections::BTreeMap[String, Row] = collections::BTreeMap()
+	b.insert("z", Row { n: 3, name: "z" })
+	println(f"{both(a, b, "x")} {both(b, a, "x")} {both(b, a, "y")} {both(a, b, "none")}")
+	println(three([a, b], "z"))
+}

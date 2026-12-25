@@ -841,15 +841,15 @@ fn check_gives_back_returns(
 }
 
 impl CheckState {
-	/// `m[k] ?? continue`: a read through the brackets of a map whose fallback
-	/// jumps, and which is not copied out.
+	/// `m[k] ?? continue`: a read of a map whose fallback jumps, and which is
+	/// not copied out; `a[k] ?? b[k] ?? continue` is one too.
 	fn a_map_read_past_a_jump(ref self, world: ref CheckWorld, given: ref Expr) -> bool sync {
 		return match given {
 			Expr::Coalesce { value: read, fallback, .. } => {
 				let node = id_of(read) as i64
 				self.flow.map_read_sites.contains(node)
 					&& !self.facts.copied_reads.contains(node)
-					&& self.jumps(world, fallback)
+					&& (self.jumps(world, fallback) || self.a_map_read_past_a_jump(world, fallback))
 			}
 			else => false,
 		}
