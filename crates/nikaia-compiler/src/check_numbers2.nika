@@ -427,7 +427,8 @@ impl CheckState {
 	/// **A `collect` that builds what its position asks** (ADR-collections-v4 D35): a map,
 	/// a set or text, which the language below's own `collect` builds when
 	/// nothing overrides the type it reads off the place; and any of these or a
-	/// list as `C[T]?` from items of `T?` (#1161).
+	/// list as `C[T]?` from items of `T?` (#1161). Plain items into a `C[T]?`
+	/// build the `C[T]`, which the place takes as any `T?` takes a `T` (#4734).
 	fn collect_by_use(
 		ref mut self,
 		world: ref CheckWorld,
@@ -436,93 +437,91 @@ impl CheckState {
 		value: ref Expr,
 	) -> Ty? sync {
 		let receiver = collect_receiver(value)
-		if receiver.len() != 1 || !a_collect_call(world, value) {
+		if receiver.len() != 1 {
 			return null
 		}
-		let made = named_arguments_of(found)
-		let found_name = match found {
-			Ty::Named { name, .. } => name.clone(),
-			else => return null,
+		if a_collect_into_an_option(world, found, want, value) {
+			self.facts.collected_into.insert(number_key(receiver[0]))
+			return want.clone()
 		}
-		if made.len() != 1 || type_last_segment(found_name) != "Vec" {
-			return null
+		let item = collected_item(world, found, value) ?? return null
+		let into = match want {
+			Ty::Nullable(whole) => whole.clone(),
+			else => want.clone(),
 		}
-		// **Items of `T?` into a declared `C[T]?`** (ADR-collections-v4 D35, #1161): the
-		// whole is `null` at the first `null` item, as the language below's
-		// `collect` into an `Option` builds it.
-		let mut item = made[0].clone()
-		let mut into = want.clone()
-		let mut optional = false
-		match want {
-			Ty::Nullable(whole) => match made[0] {
-				Ty::Nullable(each) => {
-					item = each.clone()
-					into = whole.clone()
-					optional = true
-				},
-				else => {},
-			},
-			else => {},
-		}
-		let wanted_name = match into {
-			Ty::Named { name, view, .. } => if view { return null } else { name.clone() },
-			else => return null,
-		}
-		let parts = named_arguments_of(into)
-		let base = type_last_segment(wanted_name)
-		let mut fits = false
-		if optional && base == "Vec" && parts.len() == 1 {
-			fits = item.fits(parts[0])
-		} else if (base == "HashMap"
-				|| base == "BTreeMap"
-				|| base == "TrustedMap") && parts.len() == 2 {
-					fits = item.fits(Ty::Tuple([parts[0].clone(), parts[1].clone()]))
-				} else if (base == "HashSet"
-						|| base == "BTreeSet"
-						|| base == "TrustedSet") && parts.len() == 1 {
-							fits = item.fits(parts[0])
-						} else if base == "String" && parts.len() == 0 {
-							fits = a_type_named(item, "char", false)
-								|| a_type_named(item, "scalar", false)
-								|| a_type_named(item, "str", true)
-								|| a_type_named(item, "String", false)
-						}
-		if !fits {
+		// A list is what `collect` builds where nothing is declared.
+		if a_list_type(into) || !collect_builds(item, into) {
 			return null
 		}
 		self.facts.collected_into.insert(number_key(receiver[0]))
-		return want.clone()
+		return into
 	}
 }
 
 /// **A `collect` of `T?` items into a declared `C[T]?`** (ADR-collections-v4 D35,
-/// #1161): the whole is the option, built by the language below's `collect`,
-/// so it takes no `Some` around it.
+/// #1161): the whole is the option, `null` at the first `null` item, built by
+/// the language below's `collect`, so it takes no `Some` around it. Items of
+/// `T?` into a `C[T?]?` are plain items of it, and are not this (#4734).
 fn a_collect_into_an_option(
 	world: ref CheckWorld,
 	found: ref Ty,
 	want: ref Ty,
 	value: ref Expr,
 ) -> bool sync {
-	if !a_collect_call(world, value) {
-		return false
+	let item = collected_item(world, found, value) ?? return false
+	return match want {
+		Ty::Nullable(whole) => match item {
+			Ty::Nullable(each) => !collect_builds(item, whole) && collect_builds(each, whole),
+			else => false,
+		},
+		else => false,
+	}
+}
+
+/// The item type of a `.collect()` the checker typed as the list it builds
+/// where nothing is declared.
+fn collected_item(world: ref CheckWorld, found: ref Ty, value: ref Expr) -> Ty? sync {
+	if !a_collect_call(world, value) || !a_list_type(found) {
+		return null
 	}
 	let made = named_arguments_of(found)
-	let found_name = match found {
-		Ty::Named { name, .. } => name.clone(),
+	if made.len() != 1 {
+		return null
+	}
+	return made[0].clone()
+}
+
+/// Whether a type is a `Vec`.
+fn a_list_type(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, .. } => type_last_segment(name) == "Vec",
+		else => false,
+	}
+}
+
+/// Whether `collect` of `item`s builds an `into` (ADR-collections-v4 D35): a
+/// list or a set they fit, a map they fit as pairs, or text from characters or
+/// pieces of text.
+fn collect_builds(item: ref Ty, into: ref Ty) -> bool sync {
+	let base = match into {
+		Ty::Named { name, view, .. } => if view { return false } else { type_last_segment(name) },
 		else => return false,
 	}
-	if made.len() != 1 || type_last_segment(found_name) != "Vec" {
-		return false
+	let parts = named_arguments_of(into)
+	if parts.len() == 2 {
+		return (base == "HashMap" || base == "BTreeMap" || base == "TrustedMap")
+			&& item.fits(Ty::Tuple([parts[0].clone(), parts[1].clone()]))
 	}
-	let item_optional = match made[0] {
-		Ty::Nullable(_) => true,
-		else => false,
+	if parts.len() == 1 {
+		return (base == "Vec" || base == "HashSet" || base == "BTreeSet" || base == "TrustedSet")
+			&& item.fits(parts[0])
 	}
-	return item_optional && match want {
-		Ty::Nullable(_) => true,
-		else => false,
-	}
+	return base == "String"
+		&& parts.len() == 0
+		&& (a_type_named(item, "char", false)
+				|| a_type_named(item, "scalar", false)
+				|| a_type_named(item, "str", true)
+				|| a_type_named(item, "String", false))
 }
 
 /// Whether an expression is a `.collect()` call with no arguments.

@@ -616,8 +616,10 @@ impl CheckState {
 	) -> String? sync {
 		let path = dotted_path(world, subject) ?? return null
 		let parts: Vec[ref String] = path.split(".").collect()
-		let a_view = self.a_changing_view(parts[0])
-		if a_view {
+		// **A place in `mut self` is one in a `mut` parameter** (D3).
+		let in_place = self.a_changing_view(parts[0])
+			|| (self.changing_self && parts[0] == "self" && parts.len() > 1)
+		if in_place {
 			return path
 		}
 		return self.a_mut_parameter_place(world, subject)

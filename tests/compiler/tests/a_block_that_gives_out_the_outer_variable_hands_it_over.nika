@@ -1,0 +1,30 @@
+// #4806: a block that gives out the outer variable itself hands it over, also
+// where the block has names of its own, or shadowed it in a block that ended.
+
+enum Tree { Leaf, Node(Tree, i64, Tree) }
+
+fn sum(t: Tree) -> i64 sync {
+	match t {
+		Tree::Leaf => { return 0 }
+		Tree::Node(l, v, r) => { return sum(l) + v + sum(r) }
+	}
+}
+
+fn main() throws {
+	let n = Tree::Node(Tree::Leaf, 1, Tree::Leaf)
+	let pair = ({
+		let m = 1
+		n
+	}, 1)
+	println(f"{sum(pair.0)} {sum(n)}")
+
+	let k = Tree::Node(Tree::Leaf, 2, Tree::Leaf)
+	let other = Tree::Node(if pair.1 > 0 {
+		let n = Tree::Leaf
+		k
+	} else {
+		let k = Tree::Leaf
+		k
+	}, sum(k), Tree::Leaf)
+	println(f"{sum(other)}")
+}

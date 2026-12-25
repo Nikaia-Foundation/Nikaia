@@ -1,0 +1,92 @@
+// `collect()` into an optional place, or as a body's last expression, in the
+// shapes beside the plain one: a failing, a parallel and a text chain, a `with`,
+// a map's slot, and items that are themselves optional (ADR-collections-v4 D35, #4734).
+use std::collections
+use std::text
+
+struct Bad { n: i64 }
+impl Error for Bad { fn message(ref self) -> String { f"bad {self.n}" } }
+
+fn own(s: String) -> String {
+	let mut g = String()
+	g.push_str(s)
+	return g
+}
+
+fn words(s: String) -> collections::HashSet[String]? {
+	if s == "" { return null }
+	return s.split(" ").map(fn(w) { own(w) }).collect()
+}
+
+fn mixed(s: String) -> collections::BTreeSet[String]? {
+	return s.split(" ").map(fn(w) { if w == "x" { "lit" } else { own(w) } }).collect()
+}
+
+fn branch(xs: ref Vec[i64]) -> collections::HashSet[i64]? {
+	if xs.len() < 2 { return null }
+	xs.iter().map(fn(x) { x + 1 }).collect()
+}
+
+fn hard(x: i64) -> i64 throws {
+	if x > 2 { throw Bad { n: x } }
+	return x
+}
+
+fn all_of(xs: ref Vec[i64]) -> collections::HashSet[i64]? throws {
+	return xs.iter().map(fn(x) { hard(x) }).collect()
+}
+
+fn sorted_of(xs: ref Vec[i64]) -> collections::BTreeSet[i64] {
+	xs.iter().map(fn(x) { x % 2 }).collect()
+}
+
+fn pairs(xs: ref Vec[i64]) -> collections::HashMap[i64, i64] {
+	xs.iter().map(fn(x) { (x, x) }).collect()
+}
+
+fn spelled(s: String) -> String {
+	s.scalars.filter(fn(c) { c != 'a' }).collect()
+}
+
+fn parsed(words: ref Vec[String]) -> collections::HashSet[i64]? {
+	words.iter().map(fn(w) { text::parse_i64(w) }).collect()
+}
+
+struct Two { seen: collections::HashSet[i64]?, k: i64 }
+
+fn main() throws {
+	println(f"{words("a b a")?.len() ?? 0} {words("") == null}")
+	println(f"{mixed("a x b")?.len() ?? 0}")
+	println(f"{branch([1, 2])?.len() ?? 0} {branch([1]) == null}")
+	println(f"{all_of([1, 2])?.len() ?? 0}")
+	let got = all_of([1, 2, 3]) catch {
+		println(error.message())
+		null
+	}
+	println(f"{got == null}")
+	let xs: Vec[i64] = [1, 2, 3]
+	let two = Two { seen: null, k: 1 }
+	let three = two with { seen: xs.iter().map(fn(x) { x % 2 }).collect() }
+	println(f"{three.seen?.len() ?? 0}")
+	let mut m: collections::HashMap[i64, collections::HashSet[i64]?] = collections::HashMap()
+	m[1] = xs.iter().map(fn(x) { x % 2 }).collect()
+	println(f"{m.len()}")
+	let par: collections::HashSet[i64]? = xs.par_iter().map(fn(x) { x % 2 }).collect()
+	println(f"{par?.len() ?? 0}")
+	let t: String? = ["a", "b"].iter().map(fn(w) { own(w) }).collect()
+	println(t ?? "none")
+	let ints: collections::HashSet[i64]? = ["1", "x"].iter().map(fn(w) {
+		text::parse_i64(w)
+	}).collect()
+	println(f"{ints == null}")
+	// A body's last expression, as a `return`.
+	println(f"{sorted_of([1, 2, 3]).len()} {pairs([1, 2]).len()} {spelled("banana")}")
+	println(f"{parsed(["1", "2"])?.len() ?? 0} {parsed(["1", "x"]) == null}")
+	// Items of `T?` into a `C[T?]?` are plain items of it: `null` is one.
+	let slots: Vec[i64?]? = xs.iter().map(fn(x) { if x == 2 { null } else { x } }).collect()
+	println(f"{slots?.len() ?? 0}")
+	let kinds: collections::HashSet[i64?]? = xs.iter().map(fn(x) {
+		if x > 1 { null } else { x }
+	}).collect()
+	println(f"{kinds?.len() ?? 0}")
+}

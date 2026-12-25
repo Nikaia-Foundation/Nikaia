@@ -376,6 +376,10 @@ impl CheckState {
                 if at >= from && compare_path_within(&handed.path, name, &format!("{}.", name)) { taken = true; }
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
+            if !taken && !self.flow.parts_given_out.is_empty() {
+                let bound = nikaia_std::index::or(self.binding(name).as_ref().map(|__nikaia_it| __nikaia_it.id), || -1);
+                taken = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.parts_given_out.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { nikaia_std::index::or(one.binding, || -2) == bound }) { __nikaia_found = true; break; } } __nikaia_found } } });
+            }
             at = changed_from;
             while at < self.changed.len() as i64 {
                 if *(&self.changed[nikaia_std::index::at(at)]) == *name { taken = true; }
