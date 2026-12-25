@@ -1455,7 +1455,7 @@ pub(crate) fn project_drive_no_main<H: ProjectDriveHost>(host: &H, entry: &std::
     };
     let message = format!("A program starts at its `fn main`, and `{}` declares none.", path);
     let help: String = String::from("Add `fn main()` to it, or, for a package that is built as a library, name the library under `[build]`: `artifact = \"rust-library\"` or `artifact = \"c-library\"`.");
-    let shown = Shown { warning: false, code: String::from("NK1351"), message, notes: vec![], help: Some(help), span: Span { start: 0, end: 0 }, labels: vec![], edit: None };
+    let shown = Shown { warning: false, code: String::from("NK1351"), message, notes: vec![], help: Some(help), span: Span { start: 0u32, end: 0u32 }, labels: vec![], edit: None };
     host.eprint(&rendered(&shown, &path, source));
     1
 }

@@ -8,7 +8,24 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
-## [0.0.1814] — 2026-12-24
+## [0.0.1816] — 2026-12-25
+
+**A field or a variant declared twice is refused, a kept lambda parameter is checked, and the prover follows a value out of an optional (#2428, #2605, #2606, #3341, #3443, #3446, #3485, #3520, #3523, #3598, #3612, #3626, #3629, #3643)**
+- A `struct` that declares a field twice and an `enum` that declares a variant twice are refused by the checker (#3341).
+- A function type's parameter says `keep`, and a lambda that keeps a lent code parameter is refused (ADR-views-v5 D2, #2428).
+- A lambda written `fn(mut b)` handed to a `fn(Box)` is refused with NK1102, as the reverse is (#3523).
+- A view of a walk held in a list, by `first()`, `get(0)`, `last()` or `iter()`, is not used up by reading it; what would use it up is NK2702 (#2605).
+- `par_iter()` walks with different lambdas can stand in one list, one `if` or one `match` (#2606).
+- An owned `String?` a call hands back is kept where the returned value views it (#3598).
+- An instant minus an instant is a `Duration` (#3643).
+- The prover keeps the facts of a value taken out of an optional (#3446), a parameter shifted right by a literal gets a derived `0 <= x` (#3626), and NK1302 is not drawn for an outside index that is proved (#3629).
+- A method that is one expression is read as that expression by the prover, its fields included (ADR-prover-method-facts-v1).
+- NK1308 follows outside data into `process::run` through a list that a private function fills (#3612).
+- A `@stream` grammar over an `io::Stream` that uses `here` or `span(p)` reads bytes and no longer checks each one as UTF-8 (#3485).
+- A task's start no longer reads `/proc` each time for the descriptor count (#3520).
+- `packages/logic`: a large termination query no longer gives up with an overflow after its first stages (#3443).
+
+## [0.0.1815] — 2026-12-25
 
 **A `ParseError` answers what was expected, a span ends where its last part matched, and the solver's proofs are checked from outside (#4785, #4783, #4896, #4032, #4470, #4487, #4633, #4993, #4560, #4764, #4453, #4920)**
 - A changing method called through `?.` (`v?.push(x)`) changes the value in place, also over several hops and behind an index; the receiver needs `mut` as with `.`, and a view made through `?.` that is still used refuses the change with NK2305 (#4764).
@@ -24,11 +41,24 @@ has no heading here; `CLAUDE.md` draws the line.
 - `nikaia test` in a package lowers the packages under it without their `test` blocks, so their committed ledgers and locks stay as they are (#4920).
 - A `std` or tools file with tests, and the proofs of a package's ledger, are worked out once instead of twice; what is printed does not change (Part of #727).
 
+## [0.0.1814] — 2026-12-25
+
+**The official package gzip, and five compiler fixes met on the way to it (#4749)**
+- **The official package `gzip`** (ADR-338). `use gzip`, then `gzip::decompress(bytes)` gives the text of a gzip or bgzip file, and `gzip::Decoder()` takes it in chunks and gives it in pieces, natively and for `wasm32-unknown`. The CRC-32 and the size of every member are checked; a damaged file throws `gzip::Error` with the byte it is damaged at.
+- **`extend` takes a whole `Bytes`.** `into.extend(piece)` works for a `Vec[u8]`, a `HashSet[u8]` and a `BTreeSet[u8]`, with a `Bytes` or a mapped file; into a list the bytes are copied in one run (#4743).
+- **A `let mut` bound to a cut of a `Bytes` holds a `Bytes` of its own.** `let mut id = b[0..<0]` can be assigned another cut or a copy, returned and stored; and a method on a cut whose bounds are a counter without a written type compiles (#4744).
+- **A part read off a value the same call lends `mut`.** One that copies by itself, `use_rule(c.rules[0], c)`, is read before the call; one that moves, `rename(c.name, c)`, is refused with NK2305 (#4745).
+- **A parameter thrown whole is kept by the function.** `fn end(keep failed: Bad) throws { throw failed }` compiles, and one not marked `keep` is NK2302 in a file that writes `keep` (ADR-views-v5 D2, #5043).
+- **A constant its type cannot hold is refused with NK1116** also in a struct field, a part of a variant, an assignment and a `T?`; one it can hold compiles whatever its size.
+- **Decided, not built:** a library hands its result over, so one call runs a function once (ADR-284 D37 to D39, Part of #5046).
+
 ## [0.0.1813] — 2026-12-24
 
 **A `catch` at a loop's end is seen by every proof that removes a check (#4841)**
 - **A check the program needs is kept again.** The `catch` block after a `for` loop runs when a step of the loop fails. The walk that proves indexes, the prover of claims and the rules of a type did not look into it: a block that emptied a list or moved an index left the checks behind it removed, and the program could read past the list. The block is now walked with the loop.
 - **More bounds are proved.** A bound on the result of a function that calls itself (#4790), a result and a depth that add up to at most a constant (#4791), the height of a recursive value (#4792) and the rows of a flat list (#4803) are found; an `assert` on such a result is proved too (#4841).
+- **A height is known only where the call returned.** What the walk finds about the height of a recursive value holds after the call came back, not before it, so no check is removed on a call that has not finished (Part of #4793).
+- **A choice of bare numbers handed over as a count is an `i64`.** `xs.get(if first { 1 } else { 0 })?.clone()` was refused by Rust for a missing type.
 - **Two programs compile that did not.** A pattern may bind a name that is a Rust keyword, and an error of several types has its `message()` in a `catch` arm.
 
 ## [0.0.1812] — 2026-12-24

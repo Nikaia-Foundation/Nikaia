@@ -533,21 +533,6 @@ pub(crate) fn emit_plain_chain(facts: &CheckFacts, expr: &Expr, stepped: bool) -
     }
 }
 
-pub(crate) fn emit_par_chain(facts: &CheckFacts, expr: &Expr) -> bool {
-    match expr {
-        Expr::MethodCall { receiver, args, config, .. } => {
-            let receiver = nikaia_std::boxed::open(receiver);
-            let named = nikaia_std::index::or(*nikaia_std::index::get(&facts.method_callees, &(node_key(receiver))), || "");
-            if named == "Vec::par_iter" { return args.is_empty() && config.is_empty(); }
-            if !nikaia_std::list::contains(&vec!["Seq::map", "Seq::filter", "Seq::take", "Seq::skip", "Seq::step_by"], &named) { return false; }
-            if nikaia_std::index::or(facts.failing_through_calls.get(&node_key(receiver)), || 0) != 0 || nikaia_std::index::or(facts.failing_through_calls.get(&node_key(expr)), || 0) != 0 { return false; }
-            for arg in args.iter() { if facts.failing_lambdas.contains(&node_key(arg)) || facts.pausing_lambdas.contains_key(&node_key(arg)) { return false; } }
-            emit_par_chain(facts, receiver)
-        },
-        _ => false,
-    }
-}
-
 pub(crate) fn emit_plain_enum(count: i64, name: &str, traits: bool) -> String {
     #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     #[allow(unused_mut)] let mut variants: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
@@ -1977,6 +1962,14 @@ impl EmitState {
             out.push(&if grown != "" { format!(", nikaia_std::block::place::{})", grown) } else { String::from(")") });
             return Ok(());
         }
+        if name == "extend" && args.len() == 1 && receiver.is_some() && self.facts.byte_extends.contains(&node_key(unsafe { nikaia_std::proven::read(&args, (0) as usize) })) {
+            let target = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+            self.emit_core_postfix_base(world, walk, out, host, target, depth, flow, scope)?;
+            out.push(".extend((&");
+            self.emit_expr_written(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
+            out.push(").iter().copied())");
+            return Ok(());
+        }
         if name == "extend" && args.len() == 1 && receiver.is_some() && self.facts.map_clones.contains(&node_key(unsafe { nikaia_std::proven::read(&args, (0) as usize) })) {
             let target = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
             let grown = self.grown_place(on_node);
@@ -3181,7 +3174,6 @@ impl EmitState {
     }
     #[inline(always)]
     pub(crate) fn emit_plain_variants(&self, walk: &mut EmitWalk, out: &mut EmitOut, values: &[Expr], one_of: &str, traits: bool) -> bool {
-        if self.emit_par_variants(walk, out, values) { return true; }
         for value in values.iter() { if walk.plain_variants.contains_key(&node_key(value)) || !emit_plain_chain(&self.facts, value, false) { return false; } }
         let mut at = 0;
         for value in values.iter() {
@@ -3189,27 +3181,6 @@ impl EmitState {
             at += 1;
         }
         out.push(&format!("{{ {}", emit_plain_enum(values.len() as i64, one_of, traits)));
-        true
-    }
-    pub(crate) fn emit_par_variants(&self, walk: &mut EmitWalk, out: &mut EmitOut, values: &[Expr]) -> bool {
-        if values.len() < 2 { return false; }
-        for value in values.iter() { if walk.plain_variants.contains_key(&node_key(value)) || !emit_par_chain(&self.facts, value) { return false; } }
-        let last = unsafe { nikaia_std::proven::sub::<i64>(values.len() as i64, 1) };
-        let mut at: i64 = 0;
-        for value in values.iter() {
-            let mut place = String::new();
-            for right in 0..at {
-                if right > 0 { place.push_str("("); }
-                place.push_str("nikaia_std::par::right");
-            }
-            if at < last {
-                if at > 0 { place.push_str("("); }
-                place.push_str("nikaia_std::par::left");
-            }
-            walk.plain_variants.insert(node_key(value), place);
-            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-        }
-        out.push("{ ");
         true
     }
     pub(crate) fn emit_stream_pushed(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, block: &Block, pad: &str) {
@@ -4084,8 +4055,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple304903| {
-        let (i, word) = __nikaia_tuple304903;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple302947| {
+        let (i, word) = __nikaia_tuple302947;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }
