@@ -1,0 +1,257 @@
+The short checks (drive.nika -- --merge-check, warnings) of 48cd93b98584cd949972422616a25a5f87094cda, this lane's work merged with develop, are red: merge-develop
+
+Step lines:
+Gate: red merge-develop
+
+docs/briefs/meta/check.log (what failed in each failed job, then its last 200 lines):
+Gate: red merge-develop
+error[E0425]: cannot find function `source_is_here` in this scope
+error[E0425]: cannot find function `source_is_here` in this scope
+error[E0425]: cannot find function `source_nowhere` in this scope
+error: could not compile `nikaia-compiler` (lib) due to 134 previous errors
+error[E0308]: mismatched types
+error[E0308]: mismatched types
+error: could not compile `nikaia-compiler` (lib) due to 248 previous errors
+error[E0425]: cannot find function `source_is_here` in this scope
+error[E0425]: cannot find function `source_is_here` in this scope
+error[E0425]: cannot find function `source_nowhere` in this scope
+error: could not compile `nikaia-compiler` (lib) due to 134 previous errors
+ESCALATE drive: merge left open: push rejected, merge conflicted in crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/check_calls.rs crates/nikaia-compiler/src/lowered/check_core_args.rs crates/nikaia-compiler/src/lowered/check_core_call.rs crates/nikaia-compiler/src/lowered/check_core_expr.rs crates/nikaia-compiler/src/lowered/check_decls.rs crates/nikaia-compiler/src/lowered/check_defaults.rs crates/nikaia-compiler/src/lowered/check_grammar.rs crates/nikaia-compiler/src/lowered/check_handed.rs crates/nikaia-compiler/src/lowered/check_items.rs crates/nikaia-compiler/src/lowered/check_members.rs crates/nikaia-compiler/src/lowered/emit_contracts.rs crates/nikaia-compiler/src/lowered/traits.rs crates/nikaia/src/lowered.rs, re-lowering failed (the build of the re-lowered files from theirs, the build of the re-lowered files from ours, the build of the re-lowered files with their emitter), and git merge --abort did not finish (error: Entry 'crates/nikaia-compiler/src/lowered.rs' not uptodate. Cannot merge.); the shared checkout needs a hand now (drive.nika 0544fe8f2a+edited)
+WAKE MERGE read=- do=finish or abort the merge in the shared checkout now, then restart the driver: ESCALATE drive: merge left open: push rejected, merge conflicted in crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/check_calls.rs crates/nikaia-compiler/src/lowered/check_core_args.rs crates/nikaia-compiler/src/lowered/check_core_call.rs crates/nikaia-compiler/src/lowered/check_core_expr.rs crates/nikaia-compiler/src/lowered/check_decls.rs crates/nikaia-compiler/src/lowered/check_defaults.rs crates/nikaia-compiler/src/lowered/check_grammar.rs crates/nikaia-compiler/src/lowered/check_handed.rs crates/nikaia-compiler/src/lowered/check_items.rs crates/nikaia-compiler/src/lowered/check_members.rs crates/nikaia-compiler/src/lowered/emit_contracts.rs crates/nikaia-compiler/src/lowered/traits.rs crates/nikaia/src/lowered.rs, re-lowering failed (the build of the re-lowered files from theirs, the build of the re-lowered files from ours, the build of the re-lowered files with their emitter), and git merge --abort did not finish (error: Entry 'crates/nikaia-compiler/src/lowered.rs' not uptodate. Cannot merge.); the shared checkout needs a hand now (drive.nika 0544fe8f2a+edited)
+warning[NK1308]: `parent` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+     --> /home/user/Nikaia/scripts/drive.nika:3331:2
+      |
+ 3331 | 	process::command("mv", [fresh.clone(), bin.clone()]).run()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `parent` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Check it where it arrives: `if !process::is_operand(parent) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + parent` or as the path of a root it is joined under (`root.join(parent).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `bin.clone()` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+     --> /home/user/Nikaia/scripts/drive.nika:3331:2
+      |
+ 3331 | 	process::command("mv", [fresh.clone(), bin.clone()]).run()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `bin.clone()` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Check it where it arrives: `if !process::is_operand(bin.clone()) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + bin.clone()` or as the path of a root it is joined under (`root.join(bin.clone()).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `parent` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+     --> /home/user/Nikaia/scripts/drive.nika:3332:2
+      |
+ 3332 | 	process::command("rm", ["-rf", fresh_dir]).run()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `parent` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Check it where it arrives: `if !process::is_operand(parent) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + parent` or as the path of a root it is joined under (`root.join(parent).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1350]: `ended` is only lent to this call: `.clone()` copies it only to lend the copy.
+     --> /home/user/Nikaia/scripts/drive.nika:6328:13
+      |
+ 6328 | 		drive_log(ended.clone())
+      |             ^^^^^^^^^^^^^
+      |
+      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+      = help: Delete `.clone()`.
+warning[NK1308]: `p.clone()` reaches the path `fs::exists` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+     --> /home/user/Nikaia/scripts/drive.nika:7004:4
+      |
+ 7004 | 			if !(fs::exists(p.clone(), fs::Root::Anywhere) catch { false }) { continue }
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `p.clone()` comes from `fs::read_dir`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(p.clone()) if !path::is_component(p.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from `file`, `untrusted-paths-read = ["file"]` under `[allow]` in the manifest builds it.
+warning[NK1308]: `p.clone()` reaches the path `fs::size` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+     --> /home/user/Nikaia/scripts/drive.nika:7005:4
+      |
+ 7005 | 			bytes += fs::size(p.clone(), fs::Root::Anywhere) catch { 0 }
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `p.clone()` comes from `fs::read_dir`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(p.clone()) if !path::is_component(p.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from `file`, `untrusted-paths-read = ["file"]` under `[allow]` in the manifest builds it.
+warning[NK1308]: `p.clone()` reaches the path `fs::remove` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+     --> /home/user/Nikaia/scripts/drive.nika:7006:4
+      |
+ 7006 | 			fs::remove(p.clone(), fs::Root::Anywhere; recursive: true) catch {}
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `p.clone()` comes from `fs::read_dir`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(p.clone()) if !path::is_component(p.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to remove paths from `file`, `untrusted-paths-remove = ["file"]` under `[allow]` in the manifest builds it.
+warning[NK1350]: `args` is only lent to this call: `.clone()` copies it only to lend the copy.
+      --> /home/user/Nikaia/scripts/drive.nika:10233:38
+       |
+ 10233 | 		for (m, sha) in drive_met_on_queue(args[2].clone(), numbers) {
+       |                                      ^^^^^^^^^^^^^^^
+       |
+       = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+       = help: Delete `.clone()`.
+warning[NK1308]: `dirs` reaches the path `fs::exists` opens under `fs::Root::Anywhere`, which may name any file, through `drive_old_deps`, and it comes from outside the program.
+      --> /home/user/Nikaia/scripts/drive.nika:10440:3
+       |
+ 10440 | 		println(f"{drive_old_deps(dirs)} old deps variants")
+       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       |
+       = note: `dirs` comes from `k`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+       = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+       = note: `raw-sinks = "warn"` lets this build through.
+       = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(dirs) if !path::is_component(dirs)` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from outside, `untrusted-paths-read = true` under `[allow]` in the manifest builds it.
+warning: Value assigned to `at` is never read.
+     --> /home/user/Nikaia/scripts/drive.nika:3823:2
+      |
+ 3823 | 	let mut at = drive_now()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Value assigned to `wt` is never read.
+     --> /home/user/Nikaia/scripts/drive.nika:3831:2
+      |
+ 3831 | 	let mut wt: String = ""
+      |  ^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Unused variable: `dir`.
+     --> /home/user/Nikaia/scripts/drive.nika:4356:1
+      |
+ 4356 | fn drive_landable(dir: String, state: String) -> bool throws {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: If this is intentional, prefix it with an underscore.
+    |
+216 | pub(crate) fn vc_place_written(expr: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> String {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: a function with a similar name exists
+    |
+354 -                     let place = source_place_written(world, walk.calling, flow.statement);
+354 +                     let place = vc_place_written(world, walk.calling, flow.statement);
+    |
+
+error[E0425]: cannot find function `source_is_here` in this scope
+   --> crates/nikaia-compiler/src/lowered/ledger_items.rs:512:42
+    |
+512 |         if a_literal(&option.default) || source_is_here(view.words, view.aliases, &option.default) { continue; }
+    |                                          ^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `source_is_here` in this scope
+   --> crates/nikaia-compiler/src/lowered/ledger_items.rs:524:48
+    |
+524 | ...   if !a_literal(&option.default) && !source_is_here(view.words, view.aliases, &option.default) { into.push(ComputedAt { key: fo...
+    |                                          ^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `source_nowhere` in this scope
+   --> crates/nikaia-compiler/src/lowered/tether.rs:481:18
+    |
+481 |     let origin = source_nowhere();
+    |                  ^^^^^^^^^^^^^^ not found in this scope
+
+Some errors have detailed explanations: E0063, E0107, E0425, E0614.
+For more information about an error, try `rustc --explain E0063`.
+error: could not compile `nikaia-compiler` (lib) due to 134 previous errors
+MERGE re-lowering from theirs failed (the build of the re-lowered files), trying ours
+
+error[E0308]: mismatched types
+   --> crates/nikaia-compiler/src/lowered/emit_contracts.rs:122:44
+    |
+122 |     let mut state = EmitState { described: described.clone(), view_slots: emit_tables_read_view_slots(&own_contracts).into_iter().f...
+    |                                            ^^^^^^^^^^^^^^^^^ expected `Arc<Ledger>`, found `Ledger`
+    |
+    = note: expected struct `Arc<Ledger>`
+               found struct `Ledger`
+help: call `Into::into` on this expression to convert `ty_lowered::Ledger` into `Arc<ty_lowered::Ledger>`
+    |
+122 |     let mut state = EmitState { described: described.clone().into(), view_slots: emit_tables_read_view_slots(&own_contracts).into_iter().filter(|__nikaia_tuple13874| {
+    |                                                             +++++++
+
+error[E0308]: mismatched types
+   --> crates/nikaia-compiler/src/lowered/emit_contracts.rs:128:323
+    |
+128 | ..._graph: made_graphs.code_cycle_graph, own_contracts, dsl_drivers: drivers(words, items).into_iter().collect(), foreign_params: f...
+    |                                          ^^^^^^^^^^^^^ expected `Arc<Ledger>`, found `Ledger`
+    |
+    = note: expected struct `Arc<Ledger>`
+               found struct `Ledger`
+help: call `Into::into` on this expression to convert `ty_lowered::Ledger` into `Arc<ty_lowered::Ledger>`
+    |
+128 |     }, || collections::BTreeSet::new().into()), shared: shared.counts.copy_owned(), instancing: shared.instancing.clone(), quiet: shared.quiet.copy_owned(), built_at_build_time: emit_holes_built_at_build_time(parsed, words, items), pausing_reach: made_graphs.pausing_reach, code_cycle_graph: made_graphs.code_cycle_graph, own_contracts: own_contracts.into(), dsl_drivers: drivers(words, items).into_iter().collect(), foreign_params: foreign_params(words, items), opaque_handles: opaque_handles(words, items), foreign_results: foreign_results(words, items), entry: true, sums: collections::BTreeMap::new(), sums_written: collections::BTreeSet::new(), here_functions: collections::BTreeSet::new() };
+    |                                                                                                                                                                                                                                                                                                                                   ++++++++++++++              +++++++
+
+Some errors have detailed explanations: E0107, E0308, E0425.
+For more information about an error, try `rustc --explain E0107`.
+error: could not compile `nikaia-compiler` (lib) due to 248 previous errors
+MERGE re-lowering from ours failed (the build of the re-lowered files), trying their emitter
+    |
+216 | pub(crate) fn vc_place_written(expr: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> String {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: a function with a similar name exists
+    |
+354 -                     let place = source_place_written(world, walk.calling, flow.statement);
+354 +                     let place = vc_place_written(world, walk.calling, flow.statement);
+    |
+
+error[E0425]: cannot find function `source_is_here` in this scope
+   --> crates/nikaia-compiler/src/lowered/ledger_items.rs:512:42
+    |
+512 |         if a_literal(&option.default) || source_is_here(view.words, view.aliases, &option.default) { continue; }
+    |                                          ^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `source_is_here` in this scope
+   --> crates/nikaia-compiler/src/lowered/ledger_items.rs:524:48
+    |
+524 | ...   if !a_literal(&option.default) && !source_is_here(view.words, view.aliases, &option.default) { into.push(ComputedAt { key: fo...
+    |                                          ^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `source_nowhere` in this scope
+   --> crates/nikaia-compiler/src/lowered/tether.rs:481:18
+    |
+481 |     let origin = source_nowhere();
+    |                  ^^^^^^^^^^^^^^ not found in this scope
+
+Some errors have detailed explanations: E0063, E0107, E0425, E0614.
+For more information about an error, try `rustc --explain E0063`.
+error: could not compile `nikaia-compiler` (lib) due to 134 previous errors
+MERGE timing build 120s, old lower-std 401s, round 1 build 112s, ours, build 78s, old lower-std 0s, round 1 build 73s, their emitter, their build 730s, their lower-std 0s, round 1 build 123s, total 1640s
+ESCALATE drive: merge left open: push rejected, merge conflicted in crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/check_calls.rs crates/nikaia-compiler/src/lowered/check_core_args.rs crates/nikaia-compiler/src/lowered/check_core_call.rs crates/nikaia-compiler/src/lowered/check_core_expr.rs crates/nikaia-compiler/src/lowered/check_decls.rs crates/nikaia-compiler/src/lowered/check_defaults.rs crates/nikaia-compiler/src/lowered/check_grammar.rs crates/nikaia-compiler/src/lowered/check_handed.rs crates/nikaia-compiler/src/lowered/check_items.rs crates/nikaia-compiler/src/lowered/check_members.rs crates/nikaia-compiler/src/lowered/emit_contracts.rs crates/nikaia-compiler/src/lowered/traits.rs crates/nikaia/src/lowered.rs, re-lowering failed (the build of the re-lowered files from theirs, the build of the re-lowered files from ours, the build of the re-lowered files with their emitter), and git merge --abort did not finish (error: Entry 'crates/nikaia-compiler/src/lowered.rs' not uptodate. Cannot merge.); the shared checkout needs a hand now (drive.nika 0544fe8f2a+edited)
+WAKE MERGE read=- do=finish or abort the merge in the shared checkout now, then restart the driver: ESCALATE drive: merge left open: push rejected, merge conflicted in crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/check_calls.rs crates/nikaia-compiler/src/lowered/check_core_args.rs crates/nikaia-compiler/src/lowered/check_core_call.rs crates/nikaia-compiler/src/lowered/check_core_expr.rs crates/nikaia-compiler/src/lowered/check_decls.rs crates/nikaia-compiler/src/lowered/check_defaults.rs crates/nikaia-compiler/src/lowered/check_grammar.rs crates/nikaia-compiler/src/lowered/check_handed.rs crates/nikaia-compiler/src/lowered/check_items.rs crates/nikaia-compiler/src/lowered/check_members.rs crates/nikaia-compiler/src/lowered/emit_contracts.rs crates/nikaia-compiler/src/lowered/traits.rs crates/nikaia/src/lowered.rs, re-lowering failed (the build of the re-lowered files from theirs, the build of the re-lowered files from ours, the build of the re-lowered files with their emitter), and git merge --abort did not finish (error: Entry 'crates/nikaia-compiler/src/lowered.rs' not uptodate. Cannot merge.); the shared checkout needs a hand now (drive.nika 0544fe8f2a+edited)
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+0aa3ded972 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+193e2c3540 it: an std entry evicted whole from the shared cache is not a write
+c7d7c46297 Two indexes of the meta batch are guarded, so the unproved count does not grow
+b9b1f62f4c Merge develop 076598ae58 into the meta lane
+d03a9eed42 Merge develop 42eb32777f into the meta lane
+c05aa7765b A build-time program knows its dependencies' types and traits
+75e60389ac Known defect: a build-time function reads another package's text attribute
+48cd93b985 Merge develop b535ed6158 into the meta lane
+d31e3ccaa8 A folded index past the end stops with NK1244; a build-time bound of 0 or below is NK1102
+2b3a946a12 A lower-case comptime draws no rustc naming warning
+4f0b21dad5 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+0f90b97a7c std-tree: a dependency added to std is optimized at the first build, not the second
+b29ff1f9f2 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+6664c3b5ca `inner[T]()` in a walk over `T: Struct` calls the copy of `inner` for the caller's type
+6f08412190 A function over a reflected field is written by the file that declares it, whichever file's loop calls it (#4690)
+a21b637319 The known defect of a field function in another file of the package (#4690)
+28f5034a02 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a9ef95e7b8 Merge develop 80b39601d9 into the meta lane
+3f728d97b8 Merge develop 0.0.1804 into the meta lane
+bca5bb7a9f Merge develop into the meta lane
+21e1762301 A copy a call hands back is the value where the value is wanted
+011b84a904 Known defect: a copy a call hands back is refused as a view where the value is wanted
+0307b727db A function with an option, used as a value, takes the option's default
+dc827bf532 A default is checked against the type of its option or field
+5be9b577d7 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c4cbb357f7 meta::here and meta::package add no unproved check to the compiler
+361d919bd0 std.contracts: time::HostInstant::minus touches nothing
+b90177b510 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+40a9189034 A build-time run may call a function that may panic
+b23f2b4b05 A bracket call of a function that walks T::fields hands on its failure and its pause
+e825391c67 The issue's program names its line and file, tested as a package
+fc94d0b49c meta::here() and meta::package() say where a line stands (Part of #4753)
+abf7300afb Merge develop into the meta lane (WALK_VERSION 16.7)
+
+Briefs and reports of this batch (docs/briefs/meta/unpushed.txt, untracked working files):
