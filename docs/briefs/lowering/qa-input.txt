@@ -1,0 +1,638 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/lowering/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo build --profile fast -p nikaia
+warning: unused workspace dependency `clap`
+  --> Cargo.toml:40:1
+   |
+40 | clap = { version = "4.5", features = ["derive"] }
+   | ^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `clap`
+warning: unused workspace dependency `serde`
+  --> Cargo.toml:38:1
+   |
+38 | serde = { version = "1.0", features = ["derive"] }
+   | ^^^^^
+   |
+help: consider removing the workspace dependency `serde`
+warning: unused workspace dependency `serde_json`
+  --> Cargo.toml:39:1
+   |
+39 | serde_json = "1.0"
+   | ^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `serde_json`
+warning: unused workspace dependency `thiserror`
+  --> Cargo.toml:41:1
+   |
+41 | thiserror = "1.0"
+   | ^^^^^^^^^
+   |
+help: consider removing the workspace dependency `thiserror`
+warning: Unused rule: 'fn_arg_defs'
+warning: Unused rule: 'fn_arg_list'
+warning: Unused rule: 'ident_list'
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+warning: Unused rule: 'fn_arg_defs'
+warning: Unused rule: 'fn_arg_list'
+warning: Unused rule: 'ident_list'
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+error[E0425]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/check_core_call.rs:126:78
+    |
+126 | pub(crate) fn check_core_call_taken_mut(state: &CheckState, given: &Expr) -> HandedAs { if state.facts.relent_args.contains(&(id_of...
+    |                                                                              ^^^^^^^^ not found in this scope
+    |
+note: similarly named struct `HandedOn` defined here
+   --> crates/nikaia-compiler/src/lowered/sharing.rs:79:1
+    |
+ 79 | pub struct HandedOn {
+    | ^^^^^^^^^^^^^^^^^^^
+help: a struct with a similar name exists
+    |
+126 - pub(crate) fn check_core_call_taken_mut(state: &CheckState, given: &Expr) -> HandedAs { if state.facts.relent_args.contains(&(id_of(given) as i64)) { HandedAs::Relent } else { HandedAs::Changed } }
+126 + pub(crate) fn check_core_call_taken_mut(state: &CheckState, given: &Expr) -> HandedOn { if state.facts.relent_args.contains(&(id_of(given) as i64)) { HandedAs::Relent } else { HandedAs::Changed } }
+    |
+
+error[E0425]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/check_core_call.rs:128:152
+    |
+128 | ...'_, '_, '_, '_, '_>, param: &Ty, found: &Ty) -> HandedAs {
+    |                                                    ^^^^^^^^ not found in this scope
+    |
+note: similarly named struct `HandedOn` defined here
+   --> crates/nikaia-compiler/src/lowered/sharing.rs:79:1
+    |
+ 79 | pub struct HandedOn {
+    | ^^^^^^^^^^^^^^^^^^^
+help: a struct with a similar name exists
+    |
+128 - pub(crate) fn check_core_call_taken_by_code(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, param: &Ty, found: &Ty) -> HandedAs {
+128 + pub(crate) fn check_core_call_taken_by_code(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, param: &Ty, found: &Ty) -> HandedOn {
+    |
+
+error[E0425]: cannot find type `HandedAs` in this scope
+    --> crates/nikaia-compiler/src/lowered/check_core_call.rs:1661:180
+     |
+1661 | ...Contract, at: i64, own: bool, given: &Expr) -> HandedAs {
+     |                                                   ^^^^^^^^ not found in this scope
+     |
+note: similarly named struct `HandedOn` defined here
+    --> crates/nikaia-compiler/src/lowered/sharing.rs:79:1
+     |
+  79 | pub struct HandedOn {
+     | ^^^^^^^^^^^^^^^^^^^
+help: a struct with a similar name exists
+     |
+1661 - pub(crate) fn check_core_call_taken_by(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, at: i64, own: bool, given: &Expr) -> HandedAs {
+1661 + pub(crate) fn check_core_call_taken_by(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, at: i64, own: bool, given: &Expr) -> HandedOn {
+     |
+
+error[E0425]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/check_walked.rs:323:460
+    |
+323 | ...et<i64>, handed_as: &collections::BTreeMap<i64, HandedAs>) -> Vec<CheckFinding>;
+    |                                                    ^^^^^^^^ not found in this scope
+    |
+note: similarly named struct `HandedOn` defined here
+   --> crates/nikaia-compiler/src/lowered/sharing.rs:79:1
+    |
+ 79 | pub struct HandedOn {
+    | ^^^^^^^^^^^^^^^^^^^
+help: a struct with a similar name exists
+    |
+323 -     fn view_change_findings(&self, lent: &collections::BTreeSet<i64>, coalesced: &collections::BTreeSet<i64>, mut_viewed: &collections::BTreeSet<i64>, receiver_views: &collections::BTreeSet<i64>, cut_gives: &collections::BTreeSet<i64>, positions: &collections::BTreeMap<i64, Vec<(String, Expr)>>, lent_fields: &collections::BTreeSet<i64>, lent_args: &collections::BTreeSet<i64>, read_ahead: &collections::BTreeSet<i64>, handed_as: &collections::BTreeMap<i64, HandedAs>) -> Vec<CheckFinding>;
+323 +     fn view_change_findings(&self, lent: &collections::BTreeSet<i64>, coalesced: &collections::BTreeSet<i64>, mut_viewed: &collections::BTreeSet<i64>, receiver_views: &collections::BTreeSet<i64>, cut_gives: &collections::BTreeSet<i64>, positions: &collections::BTreeMap<i64, Vec<(String, Expr)>>, lent_fields: &collections::BTreeSet<i64>, lent_args: &collections::BTreeSet<i64>, read_ahead: &collections::BTreeSet<i64>, handed_as: &collections::BTreeMap<i64, HandedOn>) -> Vec<CheckFinding>;
+    |
+help: you might be missing a type parameter
+    |
+316 | pub trait CheckWalkedPasses<HandedAs> {
+    |                            ++++++++++
+
+error[E0425]: cannot find type `HandedAs` in this scope
+  --> crates/nikaia-compiler/src/lowered/view_changes.rs:34:53
+   |
+34 |     pub handed_as: &'a15 collections::BTreeMap<i64, HandedAs>,
+   |                                                     ^^^^^^^^ not found in this scope
+   |
+note: similarly named struct `HandedOn` defined here
+  --> crates/nikaia-compiler/src/lowered/sharing.rs:79:1
+   |
+79 | pub struct HandedOn {
+   | ^^^^^^^^^^^^^^^^^^^
+help: a struct with a similar name exists
+   |
+34 -     pub handed_as: &'a15 collections::BTreeMap<i64, HandedAs>,
+34 +     pub handed_as: &'a15 collections::BTreeMap<i64, HandedOn>,
+   |
+help: you might be missing a type parameter
+   |
+18 | pub struct VcAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9, 'a10, 'a11, 'a12, 'a13, 'a14, 'a15, HandedAs> {
+   |                                                                                                     ++++++++++
+
+error[E0425]: cannot find type `HandedAs` in this scope
+  --> crates/nikaia-compiler/src/lowered/view_changes.rs:94:27
+   |
+94 |     pub(crate) taken: Vec<HandedAs>,
+   |                           ^^^^^^^^ not found in this scope
+   |
+note: similarly named struct `HandedOn` defined here
+  --> crates/nikaia-compiler/src/lowered/sharing.rs:79:1
+   |
+79 | pub struct HandedOn {
+   | ^^^^^^^^^^^^^^^^^^^
+help: a struct with a similar name exists
+   |
+94 -     pub(crate) taken: Vec<HandedAs>,
+94 +     pub(crate) taken: Vec<HandedOn>,
+   |
+help: you might be missing a type parameter
+   |
+84 | pub(crate) struct VcCall<HandedAs> {
+   |                         ++++++++++
+
+error[E0425]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/view_changes.rs:433:126
+    |
+433 | ...'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<HandedAs> {
+    |                                                    ^^^^^^^^ not found in this scope
+    |
+note: similarly named struct `HandedOn` defined here
+   --> crates/nikaia-compiler/src/lowered/sharing.rs:79:1
+    |
+ 79 | pub struct HandedOn {
+    | ^^^^^^^^^^^^^^^^^^^
+help: a struct with a similar name exists
+    |
+433 - pub(crate) fn vc_taken_as(args: &[Expr], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<HandedAs> {
+433 + pub(crate) fn vc_taken_as(args: &[Expr], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<HandedOn> {
+    |
+help: you might be missing a type parameter
+    |
+433 | pub(crate) fn vc_taken_as<HandedAs>(args: &[Expr], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<HandedAs> {
+    |                          ++++++++++
+
+error[E0425]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/view_changes.rs:434:22
+    |
+434 |     let mut out: Vec<HandedAs> = vec![];
+    |                      ^^^^^^^^ not found in this scope
+    |
+note: similarly named struct `HandedOn` defined here
+   --> crates/nikaia-compiler/src/lowered/sharing.rs:79:1
+    |
+ 79 | pub struct HandedOn {
+    | ^^^^^^^^^^^^^^^^^^^
+help: a struct with a similar name exists
+    |
+434 -     let mut out: Vec<HandedAs> = vec![];
+434 +     let mut out: Vec<HandedOn> = vec![];
+    |
+help: you might be missing a type parameter
+    |
+433 | pub(crate) fn vc_taken_as<HandedAs>(args: &[Expr], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<HandedAs> {
+    |                          ++++++++++
+
+error[E0425]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/view_changes.rs:447:73
+    |
+447 | pub(crate) fn vc_takes_mut(callee: Option<&str>, method: bool, taken: &[HandedAs], index: i64, ask: &VcAsk<'_, '_, '_, '_, '_, '_, ...
+    |                                                                         ^^^^^^^^ not found in this scope
+    |
+note: similarly named struct `HandedOn` defined here
+   --> crates/nikaia-compiler/src/lowered/sharing.rs:79:1
+    |
+ 79 | pub struct HandedOn {
+    | ^^^^^^^^^^^^^^^^^^^
+help: a struct with a similar name exists
+    |
+447 - pub(crate) fn vc_takes_mut(callee: Option<&str>, method: bool, taken: &[HandedAs], index: i64, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+447 + pub(crate) fn vc_takes_mut(callee: Option<&str>, method: bool, taken: &[HandedOn], index: i64, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+    |
+
+error[E0425]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/view_changes.rs:452:82
+    |
+452 | pub(crate) fn vc_takes_by_reference(callee: Option<&str>, method: bool, taken: &[HandedAs], index: i64, ask: &VcAsk<'_, '_, '_, '_,...
+    |                                                                                  ^^^^^^^^ not found in this scope
+    |
+note: similarly named struct `HandedOn` defined here
+   --> crates/nikaia-compiler/src/lowered/sharing.rs:79:1
+    |
+ 79 | pub struct HandedOn {
+    | ^^^^^^^^^^^^^^^^^^^
+help: a struct with a similar name exists
+    |
+452 - pub(crate) fn vc_takes_by_reference(callee: Option<&str>, method: bool, taken: &[HandedAs], index: i64, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+452 + pub(crate) fn vc_takes_by_reference(callee: Option<&str>, method: bool, taken: &[HandedOn], index: i64, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+    |
+
+error[E0425]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/view_changes.rs:457:55
+    |
+457 | pub(crate) fn vc_copied_before(later: &Expr, taken: &[HandedAs], i: i64, j: i64) -> bool {
+    |                                                       ^^^^^^^^ not found in this scope
+    |
+note: similarly named struct `HandedOn` defined here
+   --> crates/nikaia-compiler/src/lowered/sharing.rs:79:1
+    |
+ 79 | pub struct HandedOn {
+    | ^^^^^^^^^^^^^^^^^^^
+help: a struct with a similar name exists
+    |
+457 - pub(crate) fn vc_copied_before(later: &Expr, taken: &[HandedAs], i: i64, j: i64) -> bool {
+457 + pub(crate) fn vc_copied_before(later: &Expr, taken: &[HandedOn], i: i64, j: i64) -> bool {
+    |
+
+error[E0425]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/view_changes.rs:472:86
+    |
+472 | pub(crate) fn vc_lent_by(callee: Option<&str>, method: bool, args: &[Expr], taken: &[HandedAs], ask: &VcAsk<'_, '_, '_, '_, '_, '_,...
+    |                                                                                      ^^^^^^^^ not found in this scope
+    |
+note: similarly named struct `HandedOn` defined here
+   --> crates/nikaia-compiler/src/lowered/sharing.rs:79:1
+    |
+ 79 | pub struct HandedOn {
+    | ^^^^^^^^^^^^^^^^^^^
+help: a struct with a similar name exists
+    |
+472 - pub(crate) fn vc_lent_by(callee: Option<&str>, method: bool, args: &[Expr], taken: &[HandedAs], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> VcLent {
+472 + pub(crate) fn vc_lent_by(callee: Option<&str>, method: bool, args: &[Expr], taken: &[HandedOn], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> VcLent {
+    |
+
+error[E0425]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/view_changes.rs:807:38
+    |
+807 | pub(crate) fn vc_gives_over(taken: &[HandedAs], index: i64) -> Option<bool> {
+    |                                      ^^^^^^^^ not found in this scope
+    |
+note: similarly named struct `HandedOn` defined here
+   --> crates/nikaia-compiler/src/lowered/sharing.rs:79:1
+    |
+ 79 | pub struct HandedOn {
+    | ^^^^^^^^^^^^^^^^^^^
+help: a struct with a similar name exists
+    |
+807 - pub(crate) fn vc_gives_over(taken: &[HandedAs], index: i64) -> Option<bool> {
+807 + pub(crate) fn vc_gives_over(taken: &[HandedOn], index: i64) -> Option<bool> {
+    |
+
+error[E0609]: no field `handed_as` on type `check_facts_lowered::CheckFacts`
+   --> crates/nikaia-compiler/src/lowered/check_core_call.rs:114:25
+    |
+114 |             state.facts.handed_as.insert(id_of(given) as i64, taken);
+    |                         ^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `kept_by_calls`, `lambda_lent_code`, `std_helpers_reached`, `privates_reached`, `held_across_a_pause` ... and 95 others
+
+error[E0609]: no field `handed_as` on type `check_facts_lowered::CheckFacts`
+   --> crates/nikaia-compiler/src/lowered/check_core_call.rs:119:21
+    |
+119 |         state.facts.handed_as.insert(id_of(given) as i64, taken);
+    |                     ^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `kept_by_calls`, `lambda_lent_code`, `std_helpers_reached`, `privates_reached`, `held_across_a_pause` ... and 95 others
+
+error[E0433]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/check_core_call.rs:126:151
+    |
+126 | ...nt_args.contains(&(id_of(given) as i64)) { HandedAs::Relent } else { HandedAs::Changed } }
+    |                                               ^^^^^^^^ use of undeclared type `HandedAs`
+    |
+help: a struct with a similar name exists
+    |
+126 - pub(crate) fn check_core_call_taken_mut(state: &CheckState, given: &Expr) -> HandedAs { if state.facts.relent_args.contains(&(id_of(given) as i64)) { HandedAs::Relent } else { HandedAs::Changed } }
+126 + pub(crate) fn check_core_call_taken_mut(state: &CheckState, given: &Expr) -> HandedAs { if state.facts.relent_args.contains(&(id_of(given) as i64)) { HandedOn::Relent } else { HandedAs::Changed } }
+    |
+
+error[E0433]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/check_core_call.rs:126:177
+    |
+126 | ...iven) as i64)) { HandedAs::Relent } else { HandedAs::Changed } }
+    |                                               ^^^^^^^^ use of undeclared type `HandedAs`
+    |
+help: a struct with a similar name exists
+    |
+126 - pub(crate) fn check_core_call_taken_mut(state: &CheckState, given: &Expr) -> HandedAs { if state.facts.relent_args.contains(&(id_of(given) as i64)) { HandedAs::Relent } else { HandedAs::Changed } }
+126 + pub(crate) fn check_core_call_taken_mut(state: &CheckState, given: &Expr) -> HandedAs { if state.facts.relent_args.contains(&(id_of(given) as i64)) { HandedAs::Relent } else { HandedOn::Changed } }
+    |
+
+error[E0433]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/check_core_call.rs:129:35
+    |
+129 |     if param.is_a_view() { return HandedAs::Lent; }
+    |                                   ^^^^^^^^ use of undeclared type `HandedAs`
+    |
+help: a struct with a similar name exists
+    |
+129 -     if param.is_a_view() { return HandedAs::Lent; }
+129 +     if param.is_a_view() { return HandedOn::Lent; }
+    |
+
+error[E0433]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/check_core_call.rs:131:26
+    |
+131 |         Ty::Fn { .. } => HandedAs::Lent,
+    |                          ^^^^^^^^ use of undeclared type `HandedAs`
+    |
+help: a struct with a similar name exists
+    |
+131 -         Ty::Fn { .. } => HandedAs::Lent,
+131 +         Ty::Fn { .. } => HandedOn::Lent,
+    |
+
+error[E0433]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/check_core_call.rs:132:28
+    |
+132 |         Ty::OpenInteger => HandedAs::Copied,
+    |                            ^^^^^^^^ use of undeclared type `HandedAs`
+    |
+help: a struct with a similar name exists
+    |
+132 -         Ty::OpenInteger => HandedAs::Copied,
+132 +         Ty::OpenInteger => HandedOn::Copied,
+    |
+
+error[E0433]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/check_core_call.rs:133:24
+    |
+133 |         Ty::Unknown => HandedAs::Copied,
+    |                        ^^^^^^^^ use of undeclared type `HandedAs`
+    |
+help: a struct with a similar name exists
+    |
+133 -         Ty::Unknown => HandedAs::Copied,
+133 +         Ty::Unknown => HandedOn::Copied,
+    |
+
+error[E0433]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/check_core_call.rs:134:75
+    |
+134 |         ty => if ty.is_a_view() || state.a_clone_that_copies(world, ty) { HandedAs::Copied } else { HandedAs::Kept },
+    |                                                                           ^^^^^^^^ use of undeclared type `HandedAs`
+    |
+help: a struct with a similar name exists
+    |
+134 -         ty => if ty.is_a_view() || state.a_clone_that_copies(world, ty) { HandedAs::Copied } else { HandedAs::Kept },
+134 +         ty => if ty.is_a_view() || state.a_clone_that_copies(world, ty) { HandedOn::Copied } else { HandedAs::Kept },
+    |
+
+error[E0433]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/check_core_call.rs:134:101
+    |
+134 |         ty => if ty.is_a_view() || state.a_clone_that_copies(world, ty) { HandedAs::Copied } else { HandedAs::Kept },
+    |                                                                                                     ^^^^^^^^ use of undeclared type `HandedAs`
+    |
+help: a struct with a similar name exists
+    |
+134 -         ty => if ty.is_a_view() || state.a_clone_that_copies(world, ty) { HandedAs::Copied } else { HandedAs::Kept },
+134 +         ty => if ty.is_a_view() || state.a_clone_that_copies(world, ty) { HandedAs::Copied } else { HandedOn::Kept },
+    |
+
+error[E0609]: no field `handed_as` on type `check_facts_lowered::CheckFacts`
+    --> crates/nikaia-compiler/src/lowered/check_core_call.rs:1645:25
+     |
+1645 |             state.facts.handed_as.insert(id_of(unsafe { nikaia_std::proven::read(&args, (i) as usize) }) as i64, taken);
+     |                         ^^^^^^^^^ unknown field
+     |
+     = note: available fields are: `kept_by_calls`, `lambda_lent_code`, `std_helpers_reached`, `privates_reached`, `held_across_a_pause` ... and 95 others
+
+error[E0609]: no field `handed_as` on type `check_facts_lowered::CheckFacts`
+    --> crates/nikaia-compiler/src/lowered/check_core_call.rs:1650:43
+     |
+1650 |                 Some(on) => { state.facts.handed_as.insert(id_of(on) as i64, HandedAs::Lent); },
+     |                                           ^^^^^^^^^ unknown field
+     |
+     = note: available fields are: `kept_by_calls`, `lambda_lent_code`, `std_helpers_reached`, `privates_reached`, `held_across_a_pause` ... and 95 others
+
+error[E0433]: cannot find type `HandedAs` in this scope
+    --> crates/nikaia-compiler/src/lowered/check_core_call.rs:1650:78
+     |
+1650 |                 Some(on) => { state.facts.handed_as.insert(id_of(on) as i64, HandedAs::Lent); },
+     |                                                                              ^^^^^^^^ use of undeclared type `HandedAs`
+     |
+help: a struct with a similar name exists
+     |
+1650 -                 Some(on) => { state.facts.handed_as.insert(id_of(on) as i64, HandedAs::Lent); },
+1650 +                 Some(on) => { state.facts.handed_as.insert(id_of(on) as i64, HandedOn::Lent); },
+     |
+
+error[E0433]: cannot find type `HandedAs` in this scope
+    --> crates/nikaia-compiler/src/lowered/check_core_call.rs:1662:112
+     |
+1662 |     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return HandedAs::Copied };
+     |                                                                                                                ^^^^^^^^ use of undeclared type `HandedAs`
+     |
+help: a struct with a similar name exists
+     |
+1662 -     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return HandedAs::Copied };
+1662 +     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return HandedOn::Copied };
+     |
+
+error[E0433]: cannot find type `HandedAs` in this scope
+    --> crates/nikaia-compiler/src/lowered/check_core_call.rs:1663:69
+     |
+1663 |     if at < 0 || ((at) as usize) >= signature.params.len() { return HandedAs::Copied; }
+     |                                                                     ^^^^^^^^ use of undeclared type `HandedAs`
+     |
+help: a struct with a similar name exists
+     |
+1663 -     if at < 0 || ((at) as usize) >= signature.params.len() { return HandedAs::Copied; }
+1663 +     if at < 0 || ((at) as usize) >= signature.params.len() { return HandedOn::Copied; }
+     |
+
+error[E0433]: cannot find type `HandedAs` in this scope
+    --> crates/nikaia-compiler/src/lowered/check_core_call.rs:1665:39
+     |
+1665 |     if vc_owns(contract, at) { return HandedAs::Kept; }
+     |                                       ^^^^^^^^ use of undeclared type `HandedAs`
+     |
+help: a struct with a similar name exists
+     |
+1665 -     if vc_owns(contract, at) { return HandedAs::Kept; }
+1665 +     if vc_owns(contract, at) { return HandedOn::Kept; }
+     |
+
+error[E0433]: cannot find type `HandedAs` in this scope
+    --> crates/nikaia-compiler/src/lowered/check_core_call.rs:1667:16
+     |
+1667 |     if lends { HandedAs::Lent } else { HandedAs::Copied }
+     |                ^^^^^^^^ use of undeclared type `HandedAs`
+     |
+help: a struct with a similar name exists
+     |
+1667 -     if lends { HandedAs::Lent } else { HandedAs::Copied }
+1667 +     if lends { HandedOn::Lent } else { HandedAs::Copied }
+     |
+
+error[E0433]: cannot find type `HandedAs` in this scope
+    --> crates/nikaia-compiler/src/lowered/check_core_call.rs:1667:40
+     |
+1667 |     if lends { HandedAs::Lent } else { HandedAs::Copied }
+     |                                        ^^^^^^^^ use of undeclared type `HandedAs`
+     |
+help: a struct with a similar name exists
+     |
+1667 -     if lends { HandedAs::Lent } else { HandedAs::Copied }
+1667 +     if lends { HandedAs::Lent } else { HandedOn::Copied }
+     |
+
+error[E0609]: no field `handed_as` on type `check_facts_lowered::CheckFacts`
+   --> crates/nikaia-compiler/src/lowered/check_walked.rs:408:257
+    |
+408 | ..., &lent_args, &state.facts.read_ahead, &state.facts.handed_as));
+    |                                                        ^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `kept_by_calls`, `lambda_lent_code`, `std_helpers_reached`, `privates_reached`, `held_across_a_pause` ... and 95 others
+
+error[E0609]: no field `handed_as` on type `check_facts_lowered::CheckFacts`
+   --> crates/nikaia-compiler/src/lowered/emit_contracts.rs:145:492
+    |
+145 | ...d: &state.facts.read_ahead, handed_as: &state.facts.handed_as };
+    |                                                        ^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `kept_by_calls`, `lambda_lent_code`, `std_helpers_reached`, `privates_reached`, `held_across_a_pause` ... and 95 others
+
+error[E0433]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/view_changes.rs:442:15
+    |
+442 |         }, || HandedAs::Copied));
+    |               ^^^^^^^^ use of undeclared type `HandedAs`
+    |
+help: a struct with a similar name exists
+    |
+442 -         }, || HandedAs::Copied));
+442 +         }, || HandedOn::Copied));
+    |
+
+error[E0433]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/view_changes.rs:809:122
+    |
+809 | ... }, HandedAs::Changed | HandedAs::Relent | HandedAs::Kept))
+    |                                               ^^^^^^^^ use of undeclared type `HandedAs`
+    |
+help: a struct with a similar name exists
+    |
+809 -     Some(matches!(*unsafe { nikaia_std::proven::read(&taken, (index) as usize) }, HandedAs::Changed | HandedAs::Relent | HandedAs::Kept))
+809 +     Some(matches!(*unsafe { nikaia_std::proven::read(&taken, (index) as usize) }, HandedAs::Changed | HandedAs::Relent | HandedOn::Kept))
+    |
+
+error[E0433]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/view_changes.rs:809:103
+    |
+809 | ..., (index) as usize) }, HandedAs::Changed | HandedAs::Relent | HandedAs::Kept))
+    |                                               ^^^^^^^^ use of undeclared type `HandedAs`
+    |
+help: a struct with a similar name exists
+    |
+809 -     Some(matches!(*unsafe { nikaia_std::proven::read(&taken, (index) as usize) }, HandedAs::Changed | HandedAs::Relent | HandedAs::Kept))
+809 +     Some(matches!(*unsafe { nikaia_std::proven::read(&taken, (index) as usize) }, HandedAs::Changed | HandedOn::Relent | HandedAs::Kept))
+    |
+
+error[E0433]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/view_changes.rs:809:83
+    |
+809 |     Some(matches!(*unsafe { nikaia_std::proven::read(&taken, (index) as usize) }, HandedAs::Changed | HandedAs::Relent | HandedAs::...
+    |                                                                                   ^^^^^^^^ use of undeclared type `HandedAs`
+    |
+help: a struct with a similar name exists
+    |
+809 -     Some(matches!(*unsafe { nikaia_std::proven::read(&taken, (index) as usize) }, HandedAs::Changed | HandedAs::Relent | HandedAs::Kept))
+809 +     Some(matches!(*unsafe { nikaia_std::proven::read(&taken, (index) as usize) }, HandedOn::Changed | HandedAs::Relent | HandedAs::Kept))
+    |
+
+error[E0433]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/view_changes.rs:460:84
+    |
+460 |     relent && matches!(*unsafe { nikaia_std::proven::read(&taken, (j) as usize) }, HandedAs::Copied)
+    |                                                                                    ^^^^^^^^ use of undeclared type `HandedAs`
+    |
+help: a struct with a similar name exists
+    |
+460 -     relent && matches!(*unsafe { nikaia_std::proven::read(&taken, (j) as usize) }, HandedAs::Copied)
+460 +     relent && matches!(*unsafe { nikaia_std::proven::read(&taken, (j) as usize) }, HandedOn::Copied)
+    |
+
+error[E0433]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/view_changes.rs:459:87
+    |
+459 |     let relent = matches!(*unsafe { nikaia_std::proven::read(&taken, (i) as usize) }, HandedAs::Relent);
+    |                                                                                       ^^^^^^^^ use of undeclared type `HandedAs`
+    |
+help: a struct with a similar name exists
+    |
+459 -     let relent = matches!(*unsafe { nikaia_std::proven::read(&taken, (i) as usize) }, HandedAs::Relent);
+459 +     let relent = matches!(*unsafe { nikaia_std::proven::read(&taken, (i) as usize) }, HandedOn::Relent);
+    |
+
+error[E0433]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/view_changes.rs:453:131
+    |
+453 | ...:proven::read(&taken, (index) as usize) }, HandedAs::Lent); }
+    |                                               ^^^^^^^^ use of undeclared type `HandedAs`
+    |
+help: a struct with a similar name exists
+    |
+453 -     if index >= 0 && index < taken.len() as i64 { return matches!(*unsafe { nikaia_std::proven::read(&taken, (index) as usize) }, HandedAs::Lent); }
+453 +     if index >= 0 && index < taken.len() as i64 { return matches!(*unsafe { nikaia_std::proven::read(&taken, (index) as usize) }, HandedOn::Lent); }
+    |
+
+error[E0433]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/view_changes.rs:448:157
+    |
+448 | ..., (index) as usize) }, HandedAs::Changed | HandedAs::Relent); }
+    |                                               ^^^^^^^^ use of undeclared type `HandedAs`
+    |
+help: a struct with a similar name exists
+    |
+448 -     if index >= 0 && ((index) as usize) < taken.len() { return matches!(*unsafe { nikaia_std::proven::read(&taken, (index) as usize) }, HandedAs::Changed | HandedAs::Relent); }
+448 +     if index >= 0 && ((index) as usize) < taken.len() { return matches!(*unsafe { nikaia_std::proven::read(&taken, (index) as usize) }, HandedAs::Changed | HandedOn::Relent); }
+    |
+
+error[E0433]: cannot find type `HandedAs` in this scope
+   --> crates/nikaia-compiler/src/lowered/view_changes.rs:448:137
+    |
+448 | ...:proven::read(&taken, (index) as usize) }, HandedAs::Changed | HandedAs::Relent); }
+    |                                               ^^^^^^^^ use of undeclared type `HandedAs`
+    |
+help: a struct with a similar name exists
+    |
+448 -     if index >= 0 && ((index) as usize) < taken.len() { return matches!(*unsafe { nikaia_std::proven::read(&taken, (index) as usize) }, HandedAs::Changed | HandedAs::Relent); }
+448 +     if index >= 0 && ((index) as usize) < taken.len() { return matches!(*unsafe { nikaia_std::proven::read(&taken, (index) as usize) }, HandedOn::Changed | HandedAs::Relent); }
+    |
+
+Some errors have detailed explanations: E0425, E0433, E0609.
+For more information about an error, try `rustc --explain E0425`.
+error: could not compile `nikaia-compiler` (lib) due to 42 previous errors
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+4f23ca811a Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+82b6c5ad5b Merge origin/develop into the lowering lane
+1626f9a706 known defects: a change through a function value or a method while a view is read
+3679582238 Merge origin/develop into the lowering lane
+980fb7946e lowering: the function-field arguments are read behind a proved guard
+898547dcaa tests: a lambda test's loop says which end it means
+6f9b60e8a0 lowering: an element handed to a function value that takes it `mut` is changed in its list
+46637d7c0e lowering: a text literal's binding handed to a `mut` function field is text of its own
+c8a776529c tests: a lambda in a function field that assigns its `mut` number is a test like every other
+f8004bdee8 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+626c17c79e Merge origin/develop into the lowering lane
+1640b8ce1d lowering: a kept lambda changes the value its function type lends it `mut`
+8c9d680b0e lowering: a lambda's `mut` parameter handed to a `mut` parameter goes on as the address it is
+7976083374 Merge origin/develop into the lowering lane
+15de3ef1a9 badges: regenerate for the tree under test
+372832a4e7 Merge origin/develop into the lowering lane
+1408bd7c51 panics: a unit's result summaries come from its requires proof where that still holds
+e520d341fb Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+6c19dcb1d7 panics: each file's offered derivations are worked out on every core
+
+Briefs and reports of this batch (docs/briefs/lowering/unpushed.txt, untracked working files):
