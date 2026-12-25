@@ -877,6 +877,9 @@ fn check_core_places_a_declared_field[H: CheckHost](
 	let mut found: Ty = given.clone()
 	if value != null {
 		let v: ref Expr = value ?? return true
+		// **A number written into it is of its type** (ADR-285 D24, #4749): one
+		// that does not fit is `NK1116`, as after a `let` that says the type.
+		state.constant_fits(world, v, want, check_span_at(world, v, span))
 		found = check_core_literal_by_use(state, world, host, found, want, v, span) ?? found
 	}
 	// **A run this body owns, in a field that views one** (ADR-179 D2):
@@ -1328,6 +1331,7 @@ fn check_core_places_a_with_field[H: CheckHost](
 	if init.value != null {
 		let v: ref Expr = init.value ?? return
 		said = check_span_at(world, v, span)
+		state.constant_fits(world, v, want, said)
 		given = check_core_literal_by_use(state, world, host, given, want, v, span) ?? given
 	}
 	let pushed = state.findings.len() as i64

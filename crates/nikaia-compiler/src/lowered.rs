@@ -135,6 +135,17 @@ mod bounds_frame_lowered {
 pub use bounds_frame_lowered::*;
 
 #[allow(unsafe_code)]
+mod bounds_height_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/bounds_height.rs");
+}
+#[allow(unused_imports)]
+pub use bounds_height_lowered::*;
+
+#[allow(unsafe_code)]
 mod bounds_interval_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3349,6 +3360,10 @@ pub mod bounds_frame {
     #[allow(unused_imports)]
     pub use super::{FieldsSeen, BoundsBeside, bounds_beside};
 }
+pub mod bounds_height {
+    #[allow(unused_imports)]
+    pub use super::{TallPart, TallTypes, height_of};
+}
 pub mod bounds_interval {
     #[allow(unused_imports)]
     pub use super::{Range, candidate};
@@ -4327,4 +4342,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "24c8bf67e116a4b644824952dac50e881a54496c7a19841449134626816575e5";
+pub const LOWERED_DIGEST: &str = "5a9443f3b3ced0b525609d4e629b27b2376a8ff5565963528b65631405698504";

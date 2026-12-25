@@ -214,4 +214,5 @@
 30-nikaia-tooling.md #40 fragment (as written)  pub fn exists(path: Path, root: Root) -> bool throws
 30-nikaia-tooling.md #41 fragment (as written) [about-a-refusal]  use sqlite                                    // a driv…
 30-nikaia-tooling.md #42 refused (items, then a body) [NK1175,NK1181,NK1230]  comptime SCHEMA = asset("contact.schema.json")
-30-nikaia-tooling.md #43 fragment (as written)  // std::collections::List
+30-nikaia-tooling.md #43 lowered (as written)  use gzip
+30-nikaia-tooling.md #44 fragment (as written)  // std::collections::List

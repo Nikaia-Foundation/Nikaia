@@ -1,0 +1,41 @@
+error[NK1116]: `300` doesn't fit in a `u8`.
+   --> tests/a_number_a_field_or_an_assignment_cannot_hold_is_refused.nika:12:32
+    |
+ 12 | 	let mut small = Small { byte: 300 }
+    |                                ^^^
+    |
+    = note: A `u8` holds 0 to 255.
+    = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+error[NK1116]: `256` doesn't fit in a `u8`.
+   --> tests/a_number_a_field_or_an_assignment_cannot_hold_is_refused.nika:13:2
+    |
+ 13 | 	small.byte = 256
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: A `u8` holds 0 to 255.
+    = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+error[NK1116]: `257` doesn't fit in a `u8`.
+   --> tests/a_number_a_field_or_an_assignment_cannot_hold_is_refused.nika:14:2
+    |
+ 14 | 	let part = Part::One(257)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `u8` holds 0 to 255.
+    = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+error[NK1116]: `5000000000` doesn't fit in a `u32`.
+   --> tests/a_number_a_field_or_an_assignment_cannot_hold_is_refused.nika:16:2
+    |
+ 16 | 	wide = 5000000000
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: A `u32` holds 0 to 4294967295.
+    = help: Use `u64` where the number needs more room.
+error[NK1116]: `301` doesn't fit in a `u8`.
+   --> tests/a_number_a_field_or_an_assignment_cannot_hold_is_refused.nika:17:2
+    |
+ 17 | 	let maybe: u8? = 301
+    |  ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `u8` holds 0 to 255.
+    = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+5 type errors

@@ -713,15 +713,15 @@ fn comptime_reads_any(
 	match item {
 		// An option's default is not read here: the call is handed the
 		// value the ledger recorded for it.
-		Item::Fn { name, body, .. } => {
+		Item::Fn { name, args, body, .. } => {
 			let own = a_symbols_text(words, name)
 			if own == "main" || own == VALUE_FN {
 				return false
 			}
-			names_in_block(body, words, named)
+			comptime_names_read(body, args, words, named)
 		},
-		Item::Test { body, .. } => names_in_block(body, words, named),
-		Item::Bench { body, .. } => names_in_block(body, words, named),
+		Item::Test { body, .. } => comptime_names_read(body, [], words, named),
+		Item::Bench { body, .. } => comptime_names_read(body, [], words, named),
 		else => return false,
 	}
 	for name in named {
@@ -730,6 +730,72 @@ fn comptime_reads_any(
 		}
 	}
 	return false
+}
+
+/// The names a function's `body` reads from outside it, added to `out`: not a
+/// parameter of `args`, nor a name a `let`, a `for`, a lambda or a pattern in it
+/// binds, which is no function or method of the same name (#4749). One the body
+/// calls stays in, whatever else it binds.
+fn comptime_names_read(
+	body: ref Block,
+	args: ref Vec[FnArg],
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
+	for arg in args {
+		bound.insert(words.resolve(arg.name).clone())
+	}
+	for block in check_visit_blocks_within(body) {
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Let { names, .. } => comptime_note_bound(names, words, bound),
+				Stmt::For { bindings, .. } => comptime_note_bound(bindings, words, bound),
+				else => {},
+			}
+		}
+	}
+	let mut called: collections::BTreeSet[String] = collections::BTreeSet()
+	for each in visited_in_block(body) {
+		match each {
+			Expr::Closure { params, .. } => comptime_note_bound(params, words, bound),
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					let mut taken: Vec[String] = []
+					frame_pattern_names(arm.pattern, words, taken)
+					bound.extend(taken)
+				}
+			},
+			Expr::Call { func: Expr::Variable(name, _), .. } => {
+				called.insert(words.resolve(name).clone())
+			},
+			Expr::MethodCall { method, .. } => {
+				called.insert(words.resolve(method).clone())
+			},
+			Expr::SafeMethod { method, .. } => {
+				called.insert(words.resolve(method).clone())
+			},
+			else => {},
+		}
+	}
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in_block(body, words, named)
+	for name in named {
+		if called.contains(name) || !bound.contains(name) {
+			out.insert(name.clone())
+		}
+	}
+}
+
+/// The names of `names`, added to `bound`.
+fn comptime_note_bound(
+	names: ref Vec[winnow_grammar::Symbol],
+	words: ref winnow_grammar::InternerContext,
+	mut bound: collections::BTreeSet[String],
+) {
+	for name in names {
+		bound.insert(words.resolve(name).clone())
+	}
 }
 
 /// Every `comptime` one file declares, by name, added to `out`.
@@ -781,7 +847,7 @@ pub fn comptime_value_fn_names(
 		match item.node {
 			Item::Fn { name, body, .. } => {
 				if name != null && a_symbols_text(words, name) == VALUE_FN {
-					names_in_block(body, words, named)
+					comptime_names_read(body, [], words, named)
 				}
 			},
 			else => {},

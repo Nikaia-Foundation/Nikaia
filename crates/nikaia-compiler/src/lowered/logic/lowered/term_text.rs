@@ -36,13 +36,13 @@ pub(crate) fn term_inner(id: i64, at_least: i64, arrow: bool, term_of: &mut dyn 
     text
 }
 
-pub(crate) fn term_binary(op: &str, a: i64, b: i64, r: i64, arrow: bool, term_of: &mut dyn ::core::ops::FnMut(i64) -> SolverTerm) -> String { format!("{} {} {}", term_inner(a, r, arrow, &mut &mut *term_of), op, term_inner(b, r + 1, arrow, &mut &mut *term_of)) }
+pub(crate) fn term_binary(op: &str, a: i64, b: i64, r: i64, arrow: bool, term_of: &mut dyn ::core::ops::FnMut(i64) -> SolverTerm) -> String { format!("{} {} {}", term_inner(a, r, arrow, &mut &mut *term_of), op, term_inner(b, unsafe { nikaia_std::proven::add::<i64>(r, 1) }, arrow, &mut &mut *term_of)) }
 
 pub(crate) fn term_joined(op: &str, parts: &[i64], r: i64, arrow: bool, term_of: &mut dyn ::core::ops::FnMut(i64) -> SolverTerm) -> String {
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     written.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
         let part = *part;
-        written.push_in(term_inner(part, r + 1, arrow, &mut &mut *term_of), nikaia_std::block::place::Block);
+        written.push_in(term_inner(part, unsafe { nikaia_std::proven::add::<i64>(r, 1) }, arrow, &mut &mut *term_of), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(written.join(op))
 }

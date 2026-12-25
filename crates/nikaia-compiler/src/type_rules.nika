@@ -656,9 +656,13 @@ fn tr_in_stmt_into(stmt: ref Stmt, targets: bool, mut out: Vec[ref Expr]) {
 			tr_in_expr_into(target, targets, out)
 			tr_in_expr_into(value, targets, out)
 		},
-		Stmt::For { iter, body, .. } => {
+		Stmt::For { iter, body, handler, .. } => {
 			tr_in_expr_into(iter, targets, out)
 			tr_in_block_into(body, targets, out)
+			match handler {
+				null => {},
+				inner => tr_in_block_into(inner, targets, out),
+			}
 		},
 		Stmt::While { cond, body } => {
 			tr_in_expr_into(cond, targets, out)
@@ -1377,7 +1381,13 @@ fn tr_value_reads(
 						tr_value_read(words, value, out)
 					}
 				},
-				Stmt::For { body: inner, .. } => blocks.push(inner),
+				Stmt::For { body: inner, handler, .. } => {
+					blocks.push(inner)
+					match handler {
+						null => {},
+						caught => blocks.push(caught),
+					}
+				},
 				Stmt::While { body: inner, .. } => blocks.push(inner),
 				else => {},
 			}
@@ -2852,7 +2862,7 @@ fn tr_given_in_stmt(
 	mut stmt: Stmt,
 ) sync {
 	match stmt {
-		Stmt::For { bindings, mutable, mut_names, iter, body, .. } => {
+		Stmt::For { bindings, mutable, mut_names, iter, body, handler, .. } => {
 			tr_given_in_value(words, intern, renew, ruled, changed, shapes, paths, own, seen, iter)
 			let mut inner = TrElements {
 				lists: seen.lists.clone(),
@@ -2882,6 +2892,21 @@ fn tr_given_in_stmt(
 					Span { start: at.start, end: at.start },
 				)
 				tr_prepend(given, body)
+			}
+			match handler {
+				null => {},
+				caught => tr_given_elements(
+					words,
+					intern,
+					renew,
+					ruled,
+					changed,
+					shapes,
+					paths,
+					own,
+					seen,
+					caught,
+				),
 			}
 		},
 		Stmt::While { cond, body } => {
@@ -3318,15 +3343,29 @@ fn tr_calls_nested(
 	mut stmt: Stmt,
 ) sync {
 	match stmt {
-		Stmt::For { body, .. } => tr_before_calls(
-			words,
-			intern,
-			renew,
-			rules,
-			type_name,
-			base,
-			body,
-		),
+		Stmt::For { body, handler, .. } => {
+			tr_before_calls(
+				words,
+				intern,
+				renew,
+				rules,
+				type_name,
+				base,
+				body,
+			)
+			match handler {
+				null => {},
+				inner => tr_before_calls(
+					words,
+					intern,
+					renew,
+					rules,
+					type_name,
+					base,
+					inner,
+				),
+			}
+		},
 		Stmt::While { body, .. } => tr_before_calls(
 			words,
 			intern,
@@ -3460,16 +3499,31 @@ fn tr_returns_in(
 ) -> bool {
 	match stmt {
 		Stmt::Return(_) => return true,
-		Stmt::For { body, .. } => tr_before_returns(
-			words,
-			intern,
-			renew,
-			rules,
-			type_name,
-			base,
-			given,
-			body,
-		),
+		Stmt::For { body, handler, .. } => {
+			tr_before_returns(
+				words,
+				intern,
+				renew,
+				rules,
+				type_name,
+				base,
+				given,
+				body,
+			)
+			match handler {
+				null => {},
+				inner => tr_before_returns(
+					words,
+					intern,
+					renew,
+					rules,
+					type_name,
+					base,
+					given,
+					inner,
+				),
+			}
+		},
 		Stmt::While { body, .. } => tr_before_returns(
 			words,
 			intern,
@@ -3693,15 +3747,29 @@ fn tr_calls_in(
 	mut stmt: Stmt,
 ) -> bool {
 	match stmt {
-		Stmt::For { body, .. } => tr_given_after_calls(
-			words,
-			intern,
-			renew,
-			rules,
-			type_name,
-			changing,
-			body,
-		),
+		Stmt::For { body, handler, .. } => {
+			tr_given_after_calls(
+				words,
+				intern,
+				renew,
+				rules,
+				type_name,
+				changing,
+				body,
+			)
+			match handler {
+				null => {},
+				inner => tr_given_after_calls(
+					words,
+					intern,
+					renew,
+					rules,
+					type_name,
+					changing,
+					inner,
+				),
+			}
+		},
 		Stmt::While { body, .. } => tr_given_after_calls(
 			words,
 			intern,
@@ -3970,10 +4038,17 @@ fn tr_walk_stmt(
 			tr_walk_expr(target, words, intern, renew, ruled, spans, span, job)
 			tr_walk_expr(value, words, intern, renew, ruled, spans, span, job)
 		},
-		Stmt::For { iter, body, .. } => {
+		Stmt::For { iter, body, handler, .. } => {
 			tr_walk_expr(iter, words, intern, renew, ruled, spans, span, job)
 			tr_walk_block(body, words, intern, renew, ruled, spans, span, job)
 			tr_drop_from(body, words, job)
+			match handler {
+				null => {},
+				inner => {
+					tr_walk_block(inner, words, intern, renew, ruled, spans, span, job)
+					tr_drop_from(inner, words, job)
+				},
+			}
 		},
 		Stmt::While { cond, body } => {
 			tr_walk_expr(cond, words, intern, renew, ruled, spans, span, job)
@@ -4860,7 +4935,13 @@ fn tr_sized_lets(
 					}
 				}
 			},
-			Stmt::For { body, .. } => tr_sized_lets(words, body, plain, elements, unsure),
+			Stmt::For { body, handler, .. } => {
+				tr_sized_lets(words, body, plain, elements, unsure)
+				match handler {
+					null => {},
+					inner => tr_sized_lets(words, inner, plain, elements, unsure),
+				}
+			},
 			Stmt::While { body, .. } => tr_sized_lets(words, body, plain, elements, unsure),
 			Stmt::Expr(value) => match value {
 				Expr::If { then_branch, else_branch, .. } => {
@@ -5047,7 +5128,13 @@ fn tr_sized_return_in(
 ) -> bool {
 	match stmt {
 		Stmt::Return(_) => return true,
-		Stmt::For { body, .. } => tr_sized_returns(words, intern, renew, exit, body),
+		Stmt::For { body, handler, .. } => {
+			tr_sized_returns(words, intern, renew, exit, body)
+			match handler {
+				null => {},
+				inner => tr_sized_returns(words, intern, renew, exit, inner),
+			}
+		},
 		Stmt::While { body, .. } => tr_sized_returns(words, intern, renew, exit, body),
 		Stmt::Let { value, .. } => tr_sized_nested(words, intern, renew, exit, value),
 		Stmt::Expr(value) => tr_sized_nested(words, intern, renew, exit, value),

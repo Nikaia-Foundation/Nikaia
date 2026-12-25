@@ -311,7 +311,7 @@ pub(crate) fn check_core_call_on_undescribed<H: CheckHost>(state: &mut CheckStat
         let wants_order = entry == "compare";
         if check_core_call_on_comparable(&state, world, on, wants_order) {
             let given = check_core_expr(state, world, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
-            let code = check_core_call_on_view(on) + check_core_call_on_view(&given) * 2;
+            let code = unsafe { nikaia_std::proven::add::<i64>(check_core_call_on_view(on), nikaia_std::proven::mul::<i64>(check_core_call_on_view(&given), 2)) };
             state.facts.standard_compares.insert(id_of(receiver) as i64, code);
             if wants_order { check_core_call_on_reached(state, Some("Ord::compare")); } else { check_core_call_on_reached(state, Some("Eq::eq")); }
             check_core_call_on_quiet(state, receiver);
@@ -672,6 +672,17 @@ pub(crate) fn check_core_call_on_plain_array_of(on: &Ty, given: &Ty) -> bool {
     };
     match given {
         Ty::Named { name, args, view } => { let view = *view; !view && name == ARRAY && args.len() == 2 && a_copy_by_value(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).text() == item },
+        _ => false,
+    }
+}
+
+pub(crate) fn check_core_call_on_bytes_into(on: &Ty, given: &Ty) -> bool {
+    let takes_bytes = match on {
+        Ty::Named { args: held, .. } => held.len() == 1 && ((*unsafe { nikaia_std::proven::read(&held, (0) as usize) }).text() == "u8" || matches!(*unsafe { nikaia_std::proven::read(&held, (0) as usize) }, Ty::Unknown | Ty::OpenInteger)),
+        _ => false,
+    };
+    takes_bytes && match given {
+        Ty::Named { name, args, .. } => args.is_empty() && (name == "Bytes" || name == "Mapped" || name == "fs::Mapped"),
         _ => false,
     }
 }
@@ -1486,7 +1497,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         let opens: Vec<i64> = check_core_call_on_open_map_parts(&state, world, receiver);
         if parts.len() == 2 && names.len() == 2 {
             let mut taken: Vec<bool> = vec![];
-            for index in 0..2 {
+            for index in 0i64..2i64 {
                 let part = unsafe { nikaia_std::proven::read(&parts, (index) as usize) };
                 let open = *(&opens[(index) as usize]) >= 0;
                 let copies = open || !part.is_unknown() && !part.is_a_view() && !moves(part);
@@ -1543,6 +1554,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         check_core_places_array_length(state, id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, unsafe { nikaia_std::proven::read(&found, (0) as usize) });
         state.facts.list_indices.insert(id_of(receiver) as i64);
     }
+    if found.len() == 1 && args.len() == 1 && check_core_call_on_bytes_into(on, &value_of_a_copy(&(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).unseen())) { if key == "Vec::extend" { state.facts.slice_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); } else if key == "collections::HashSet::extend" || key == "collections::BTreeSet::extend" { state.facts.byte_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); } }
     state.call_keepers.clear();
     let mut failed_through = false;
     if !through.is_empty() {
@@ -1648,6 +1660,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     state.flow.call_written = format!("{}.{}", check_walked_written(receiver, world.words), written);
     state.flow.call_expected = expected.copy_owned();
     let result = check_crossings_arguments(state, world, host, key, &written, &contract, args, &found, &passed, span);
+    check_core_call_read_ahead(state, world, &contract, Some(receiver), args, &found);
     state.flow.call_expected = vec![];
     state.flow.option_values = vec![];
     state.flow.option_literals = vec![];
