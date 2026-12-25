@@ -1,0 +1,80 @@
+// A bound of a function's result against its arguments is found where the
+// function calls itself (ADR-prover-found-facts-v1 D8, #4790): `up(d) >= d`,
+// `down(d) <= d`, `seek(xs, at) <= xs.len()`, each assumed of the inner call
+// and proved at every return, so the reads below need no guard for it.
+fn down(depth: i64) -> i64 {
+	if depth <= 0 { return 0 }
+	let below = down(depth - 1)
+	return below
+}
+
+fn up(depth: i64) -> i64 {
+	if depth >= 512 { return depth }
+	let above = up(depth + 1)
+	return above
+}
+
+fn seek(xs: ref Vec[i64], at: i64) -> i64 {
+	if at >= xs.len() { return xs.len() }
+	if xs[at] == 0 { return at }
+	let next = seek(xs, at + 1)
+	return next
+}
+
+// Not at least its argument: the bound is not kept.
+fn lost(depth: i64) -> i64 {
+	if depth >= 512 { return depth }
+	let above = lost(depth + 1)
+	return above - 2
+}
+
+struct Table { xs: Vec[i64] }
+
+impl Table {
+	fn rise(ref self, depth: i64) -> i64 {
+		if depth >= 512 { return depth }
+		let above = self.rise(depth + 1)
+		return above
+	}
+
+	pub fn at(ref self, from: i64) -> i64 {
+		if from < 0 { return 0 }
+		let k = self.rise(from)
+		if k >= self.xs.len() { return 0 }
+		return self.xs[k]
+	}
+}
+
+pub fn low(xs: ref Vec[i64], at: i64) -> i64 {
+	if at < 0 || at >= xs.len() { return 0 }
+	let k = down(at)
+	if k < 0 { return 0 }
+	return xs[k]
+}
+
+pub fn high(xs: ref Vec[i64], at: i64) -> i64 {
+	if at < 0 { return 0 }
+	let k = up(at)
+	if k >= xs.len() { return 0 }
+	return xs[k]
+}
+
+pub fn sought(xs: ref Vec[i64], ys: ref Vec[i64], at: i64) -> i64 {
+	if at < 0 || ys.len() <= xs.len() { return 0 }
+	let k = seek(xs, at)
+	if k < 0 { return 0 }
+	return ys[k]
+}
+
+pub fn unknown(xs: ref Vec[i64], at: i64) -> i64 {
+	if at < 0 { return 0 }
+	let k = lost(at)
+	if k >= xs.len() { return 0 }
+	return xs[k]
+}
+
+fn main() throws {
+	let xs = [4, 0, 6]
+	let t = Table { xs: [4, 5, 6] }
+	println(f"{low(xs, 2)} {high(xs, 2)} {sought(xs, [1, 2, 3, 4], 0)} {unknown(xs, 512)} {t.at(1)}")
+}

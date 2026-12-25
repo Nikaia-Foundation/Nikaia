@@ -1,0 +1,35 @@
+== nothing rewritten
+build green
+lower-std green fixpoint
+fmt green
+clippy green
+pre-push green
+test green
+guards green part of the test step (--all)
+Gate: green
+exit 0
+== a forgotten lowered file
+build green
+lower-std red checked-in files rewritten: crates/nikaia-compiler/src/lowered/x.rs
+Gate: red lower-std
+exit 1
+== a lock only
+build green
+lower-std green fixpoint
+fmt green
+clippy green
+pre-push green
+test green
+guards green part of the test step (--all)
+Gate: green
+exit 0
+== an edited .nika in the tree
+build green
+lower-std green fixpoint after one rebuild
+fmt green
+clippy green
+pre-push green
+test green
+guards green part of the test step (--all)
+Gate: green
+exit 0

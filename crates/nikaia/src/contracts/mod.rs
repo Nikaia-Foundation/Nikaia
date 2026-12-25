@@ -768,6 +768,7 @@ fn infer_package_with<'a>(
         checked: RefCell::new(Vec::new()),
         resolved: RefCell::new(BTreeMap::new()),
         stored: RefCell::new(BTreeMap::new()),
+        summaries: RefCell::new(panics::KeptSummaries::default()),
         noted: RefCell::new(None),
         column: RefCell::new(None),
         parallel,
@@ -821,6 +822,8 @@ struct InferHost<'a> {
     checked: RefCell<Vec<crate::check::Checked>>,
     resolved: RefCell<BTreeMap<String, crate::check::MethodCalls>>,
     stored: RefCell<BTreeMap<String, crate::check::StoredCode>>,
+    /// What `requires` proved of each unit, for `panics`.
+    summaries: RefCell<panics::KeptSummaries>,
     noted: RefCell<Option<nikaia_compiler::modules::ModulesNoted>>,
     column: RefCell<Option<nikaia_compiler::keeps::KeepsColumn>>,
     /// Whether `check_units` checks the units on every core (#1277).
@@ -1123,6 +1126,7 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
                 self.library,
                 &self.resolved.borrow(),
                 &self.checked.borrow(),
+                &self.summaries.borrow(),
             )
         });
     }
@@ -1137,24 +1141,35 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
             let checked: &[crate::check::Checked] = &held;
             let (units, library) = (self.units, self.library);
             let prove = |at: usize| {
-                let proved = crate::proofs::in_unit(at, || {
+                crate::proofs::in_unit(at, || {
                     panics::proved_for_the_ledger(
                         units[at],
                         checked.get(at).map(|c| &c.facts),
                         ledger,
                         library,
                     )
-                });
-                nikaia_compiler::ledger_items::UnitPreconditions {
-                    published: proved.published,
-                    asked: proved.asked,
-                }
+                })
             };
             let order: Vec<usize> = ats.iter().map(|at| *at as usize).collect();
-            match self.parallel {
+            let proved: Vec<crate::prove::Proved> = match self.parallel {
                 true => crate::proofs::in_parallel(&order, None, prove),
-                false => order.into_iter().map(prove).collect(),
-            }
+                false => order.iter().copied().map(prove).collect(),
+            };
+            let read = std::sync::Arc::new(ledger.clone());
+            let mut kept = self.summaries.borrow_mut();
+            order
+                .into_iter()
+                .zip(proved)
+                .map(|(at, proved)| {
+                    let facts = checked.get(at).map(|c| &c.facts);
+                    let (asked, summaries) = (proved.asked.clone(), proved.summaries);
+                    kept.keep(at, facts, &read, asked, summaries, units[at]);
+                    nikaia_compiler::ledger_items::UnitPreconditions {
+                        published: proved.published,
+                        asked: proved.asked,
+                    }
+                })
+                .collect()
         })
     }
 

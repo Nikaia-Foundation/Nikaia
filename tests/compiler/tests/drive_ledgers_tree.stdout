@@ -21,3 +21,4 @@ same tree: 0 runs, ledger walk-1
 changed compiler, refresh fails: 1 runs, ledger walk-1
 same tree after a failure: 1 runs, ledger walk-2
 same tree again: 0 runs, ledger walk-2
+told to build no program: 0 of 3

@@ -1,0 +1,77 @@
+// A `for` over a range of two literals whose body computes an index from the
+// binding (`rows[k - 1]`), where no proof stands: at build time no index is
+// proved, `index::at` is generic, and rustc knew no type for the element while
+// the binding's was open (E0282, shown as NK1127). The range carries its `i64`
+// there (ADR-285 D27, #4749).
+struct Point {
+	x: i64,
+	ys: Vec[i64],
+}
+
+comptime LISTS: i64 = lists()
+comptime ARRAYS: i64 = arrays()
+comptime FIELDS: i64 = fields()
+comptime ROWS: Array[Array[u32, 4], 3] = rows()
+
+fn lists() -> i64 {
+	let mut t: Vec[Vec[i64]] = [[1, 2], [3, 4], [5, 6]]
+	let mut sum: i64 = 0
+	for k in 1..2 { // the end included
+		for n in 0..<2 {
+			let c = t[k - 1][n]
+			sum += c.abs()
+			t[k - 1][n] += 5
+			t[k][n] = c
+		}
+		t[k - 1].push(4)
+		sum += t[k - 1].len()
+		for y in t[k - 1] {
+			sum += y
+		}
+	}
+	return sum
+}
+
+fn arrays() -> i64 {
+	let mut t: Array[Array[i64, 2], 2] = [[1, 2], [3, 4]]
+	let mut sum: i64 = 0
+	for k in 1..<2 {
+		for n in 0..<2 {
+			sum += t[k - 1][n]
+			t[k - 1][n] = 5
+		}
+		sum += t[k - 1].len()
+	}
+	return sum + t[0][1]
+}
+
+fn fields() -> i64 {
+	let mut t: Vec[Point] = [Point { x: 1, ys: [1, 2] }, Point { x: 7, ys: [3, 4] }]
+	let mut sum: i64 = 0
+	for k in 1..<3 {
+		sum += t[k - 1].x
+		for n in 0..<2 {
+			sum += t[k - 1].ys[n]
+			t[k - 1].ys[n] = 4
+		}
+	}
+	return sum + t[1].ys[1]
+}
+
+fn rows() -> Array[Array[u32, 4], 3] {
+	let mut t: Array[Array[u32, 4], 3] = [[64; 4]; 3]
+	for k in 1..<3 {
+		for n in 0..<4 {
+			let c = t[k - 1][n]
+			t[k][n] = (c >> 1) ^ t[0][(c & 3) as i64]
+		}
+	}
+	return t
+}
+
+fn main() throws {
+	println(f"{LISTS} {lists()}")
+	println(f"{ARRAYS} {arrays()}")
+	println(f"{FIELDS} {fields()}")
+	println(f"{ROWS[1][3]} {ROWS[2][0]} {rows()[2][0]}")
+}

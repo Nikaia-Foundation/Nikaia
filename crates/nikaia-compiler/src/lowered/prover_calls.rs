@@ -535,7 +535,7 @@ pub(crate) fn outside_fills_stmt<'a>(stmt: &'a Stmt, tainted: &mut collections::
             }
             return;
         },
-        Stmt::For { bindings, iter, body, .. } => {
+        Stmt::For { bindings, iter, body, handler, .. } => {
             let outside = from_outside(iter, &tainted, words, library, state, &mut &mut *holes_of);
             let source = nikaia_std::index::or(outside_source(iter, &tainted, &sources, words, library, state, &mut &mut *holes_of), || "".into());
             let mut seen = tainted.copy_owned();
@@ -553,6 +553,7 @@ pub(crate) fn outside_fills_stmt<'a>(stmt: &'a Stmt, tainted: &mut collections::
             for turn in 0..2 {
                 let before = seen.len() as i64;
                 outside_fills_block(body, &mut seen, &mut named, &inner, fills, words, library, state, &mut &mut *holes_of, blocks);
+                if handler.is_some() { outside_fills_block(match handler { Some(__nikaia_value) => __nikaia_value, None => return }, &mut seen, &mut named, &inner, fills, words, library, state, &mut &mut *holes_of, blocks); }
                 if turn == 0 && (seen.len() as i64) == before { break; }
             }
             for n in seen.iter() {

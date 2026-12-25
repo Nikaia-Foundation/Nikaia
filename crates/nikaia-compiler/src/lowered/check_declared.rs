@@ -19,7 +19,7 @@ impl CheckState {
     pub(crate) fn declared_use(&mut self, expr: &Expr, what: CheckDeclared) { self.facts.declared.insert(node_key(expr), what); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn declared_callee(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr, name: &str) {
+    pub(crate) fn declared_callee(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr, name: &str) {
         let bound: Option<i64> = match func {
             Expr::Variable(_, _) => self.binding_id(name),
             _ => None,
@@ -40,7 +40,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn declared_callee_at(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, call: &Expr, func: &Expr) {
+    pub(crate) fn declared_callee_at(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, call: &Expr, func: &Expr) {
         let node = node_key(func);
         if (*nikaia_std::index::get(&world.here.spans, &(u32::try_from(node).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))))).is_some() { return; }
         let at = match *nikaia_std::index::get(&world.here.spans, &(u32::try_from(node_key(call)).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")))) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -53,7 +53,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn declared_path(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, name: &str) {
+    pub(crate) fn declared_path(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, name: &str) {
         if self.declared_a_variant(expr, name) { return; }
         match resolve_call(world, name) {
             None => { },
@@ -142,9 +142,9 @@ pub(crate) fn site_typed(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], packa
 }
 
 pub(crate) fn site_function(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], package: &str, name: &str) -> Option<(i64, Span)> {
-    let mut at = -1;
+    let mut at: i64 = -1;
     for unit in units.iter() {
-        at += 1;
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         if site_package_of(unit) != package { continue; }
         for item in unit.items.iter() {
             match &item.node {
@@ -161,9 +161,9 @@ pub(crate) fn site_function(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], pa
 }
 
 pub(crate) fn site_member(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], package: &str, ty: &str, member: &str, what: i64) -> Option<(i64, Span)> {
-    let mut at = -1;
+    let mut at: i64 = -1;
     for unit in units.iter() {
-        at += 1;
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         if site_package_of(unit) != package { continue; }
         for item in unit.items.iter() {
             match &item.node {

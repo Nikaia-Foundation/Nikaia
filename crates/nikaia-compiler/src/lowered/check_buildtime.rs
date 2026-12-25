@@ -71,7 +71,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_constructor_written_as_new(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, span: &Span) {
+    pub(crate) fn a_constructor_written_as_new(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, span: &Span) {
         let ty = match name.strip_suffix("::new") { Some(__nikaia_value) => __nikaia_value, None => return };
         if !world.own.functions.contains_key(nikaia_std::index::as_text(&name)) && !world.library.functions.contains_key(nikaia_std::index::as_text(&name)) { return; }
         self.findings.push(check_refusal("NK1149", span, format!("Make a `{}` with `{}(…)`, not `{}::new`.", ty, ty, ty), vec![String::from("In Nikaia a type's constructor has no name: it's called as the type itself.")], Some(format!("Write `{}(…)`, or just `{}` where you pass the constructor itself.", ty, ty))));
@@ -91,6 +91,43 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_field_written_twice(&mut self, ty: &str, field: &str, span: &Span) { self.findings.push(check_refusal("NK1172", span, format!("You're setting `{}.{}` twice.", ty, field), vec![String::from("Each field gets its value once; Nikaia won't silently pick one of the two.")], Some(format!("Remove one of the two `{}`.", field)))); }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn names_declared_once(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item) {
+        match item {
+            Item::Struct { name, fields, .. } => {
+                let name = *name;
+                let owner = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
+                self.fields_declared_once(world, &owner, fields);
+            },
+            Item::Enum { name, variants, .. } => {
+                let name = *name;
+                let owner = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
+                let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
+                for variant in variants.iter() {
+                    let written = nikaia_std::block::Text::from(world.words.resolve(variant.name).to_string());
+                    if seen.contains(nikaia_std::index::as_text(&written)) { self.findings.push(check_refusal("NK1317", &variant.span, format!("`{}::{}` is declared twice.", owner, written), vec![String::from("Each variant of an enum is declared once; a value or a `match` arm could not tell which of the two is meant.")], Some(format!("Remove one of the two `{}`, or give one another name.", written)))); }
+                    match &variant.fields {
+                        VariantFields::Named(fields) => { self.fields_declared_once(world, &format!("{}::{}", owner, written), fields); },
+                        _ => { },
+                    }
+                    seen.insert(written);
+                }
+            },
+            _ => { },
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub(crate) fn fields_declared_once(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, fields: &[FieldDef]) {
+        let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for field in fields.iter() {
+            let written = nikaia_std::block::Text::from(world.words.resolve(field.name).to_string());
+            if seen.contains(nikaia_std::index::as_text(&written)) { self.findings.push(check_refusal("NK1315", &field.span, format!("`{}.{}` is declared twice.", owner, written), vec![String::from("Each field is declared once; a literal or a read could not tell which of the two is meant.")], Some(format!("Remove one of the two `{}`, or give one another name.", written)))); }
+            seen.insert(written);
+        }
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_copy_the_source_did_not_write(&mut self, name: &str, want: &str, span: &Span) { self.findings.push(check_refusal("NK1183", span, format!("`{}` is a view of a `{}`, but this `let` declares a `{}` of its own.", name, want, want), vec![format!("A `for` lends each element, so `{}` points at an element the collection still owns. A `{}` of its own would be a copy, and Nikaia never copies behind your back.", name, want)], Some(format!("Remove the type: `let … = {}` keeps the view, which reads the same. If you want a copy, write `{}.clone()`.", name, name)))); }

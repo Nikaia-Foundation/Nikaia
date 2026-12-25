@@ -52,23 +52,50 @@ description: >-
   </div>
 </section>
 
-<!-- Nik, the mascot (owner, 2026-12-22). The still picture is there at once;
-     assets/js/nik.js replaces it with the 3D model. -->
-<section class="nik" id="nik" aria-labelledby="nik-heading" data-model="{{ "/assets/nik.glb?v=" | append: site.github.build_revision | relative_url }}">
-  <img class="nik-still" src="{{ "/assets/nik.webp" | relative_url }}" alt="Nik, a fluffy flying squirrel with big round eyes, sitting with its gliding membrane around it like a coat" width="1200" height="1200" loading="lazy">
-  <canvas class="nik-canvas" tabindex="0" role="img" aria-label="Nik, a fluffy flying squirrel with big round eyes, as a 3D model. The arrow keys turn it." hidden></canvas>
-  <div class="nik-text">
-    <h2>Nik, the Nikaia mascot</h2>
-    <p>Nik is a flying squirrel.<span class="nik-hint" hidden> Drag to turn it in any direction.</span></p>
+<!-- Nik, the mascot (owner, 2026-12-22), in mountains grown from the syntax
+     tree of a program (owner, 2026-12-24). The still picture is there at once;
+     assets/js/nik.js puts the 3D landscape in its place. -->
+<section class="nik" id="nik" aria-labelledby="nik-heading">
+  <div class="nik-stage">
+    <img class="nik-still nik-day" src="{{ "/assets/nik/still-day.webp" | relative_url }}" alt="Nik, a fluffy flying squirrel with big round eyes, in snowy mountains" width="1600" height="900" loading="lazy">
+    <img class="nik-still nik-night" src="{{ "/assets/nik/still-night.webp" | relative_url }}" alt="Nik, a fluffy flying squirrel with big round eyes, in snowy mountains at night" width="1600" height="900" loading="lazy">
+    <canvas tabindex="0" role="img" aria-label="Nik, a flying squirrel, wandering through snowy mountains. Drag or use the arrow keys to look around him, tap him or press Enter to get his attention."></canvas>
+    <div id="nik-tags" aria-hidden="true"></div>
+    <div class="nik-text">
+      <h2 id="nik-heading">Nik, the Nikaia mascot</h2>
+      <p>These mountains are a Nikaia program. Nik takes the way the checker takes.</p>
+    </div>
+    <div id="nik-load" role="status" hidden>
+      <p id="nik-message"></p>
+      <progress id="nik-bar" max="1" value="0" aria-label="Loading progress" hidden></progress>
+      <button id="nik-ask" type="button" hidden>Load the 3D mountains (1 MB)</button>
+    </div>
   </div>
-  <div class="nik-controls" role="group" aria-label="Pose" hidden>
-    <button type="button" data-pose="sit" aria-pressed="true">Sitting</button>
-    <button type="button" data-pose="glide" aria-pressed="false">Gliding</button>
-  </div>
-  <div class="nik-status" role="status" hidden>
-    <span></span>
-    <progress max="1" value="0" aria-label="Loading progress" hidden></progress>
-    <button type="button" hidden>Load the 3D model (1.3 MB)</button>
+  <div class="nik-desk">
+    <div id="nik-tools" role="group" aria-label="What to look at" hidden>
+      <button id="nik-go" type="button">Pause</button>
+      <button id="nik-far" type="button">Whole range</button>
+      <button id="nik-data" type="button">Follow the data</button>
+      <button id="nik-both" type="button">Side by side</button>
+      <button id="nik-cores" type="button">Three checkers</button>
+      <button id="nik-fast" type="button">Time lapse</button>
+      <button id="nik-sound" type="button" aria-pressed="false">Sound on</button>
+    </div>
+    <div id="nik-now" role="group" aria-label="What is being checked" hidden>
+      <div id="nik-team" role="group" aria-label="The checkers at work" hidden></div>
+      <div id="nik-walks" hidden>
+        <select id="nik-stage" aria-label="Which walk"></select>
+        <div id="nik-steps" aria-hidden="true"></div>
+        <p id="nik-about"></p>
+      </div>
+      <div class="nik-step">
+        <p id="nik-where"><span id="nik-fn"></span><span id="nik-count"></span></p>
+        <p id="nik-code"></p>
+        <p id="nik-type"></p>
+        <p id="nik-sum"></p>
+      </div>
+      <div id="nik-track"><i id="nik-done"></i></div>
+    </div>
   </div>
 </section>
 
@@ -266,7 +293,7 @@ println(f"{a + b} words")           // waits for both</code></pre></div>
       <div class="safe-tile safe-tile-a">
         <span class="safe-chip safe-chip-part">Current status</span>
         <h3><a href="{{ "/good/#prealpha" | relative_url }}">Experimental: what to expect</a></h3>
-        <p>The compiler builds real programs today. A formatter (<code>nikaia fmt</code>) is there; a language server (<code>nikaia lsp</code>) shows the checker&rsquo;s messages in the editor; a dependency is named by version and found through crates.io, and no Nikaia package is published there yet.</p>
+        <p>The compiler builds real programs today. A formatter (<code>nikaia fmt</code>) is there; a language server (<code>nikaia lsp</code>) shows the checker&rsquo;s messages in the editor; a Nikaia package is depended on by path or from a Git repository, crates.io serves Rust crates only, and Nikaia&rsquo;s own package registry is in progress: decided in <a href="{{ "/docs/specification/adr/adr-registry-1.html" | relative_url }}">ADR-registry-1</a>, its index file (<a href="https://github.com/Nikaia-Foundation/Nikaia/issues/4609">#4609</a>) waits for the <code>toml</code> package being built now.</p>
 <p class="safe-note">A calculator, a JSON parser, a log analyser, a small HTTP server and the One Billion Row Challenge build today.</p>
         <a class="safe-more" href="{{ "/good/#prealpha" | relative_url }}">Read more →</a>
       </div>

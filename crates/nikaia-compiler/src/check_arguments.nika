@@ -50,7 +50,9 @@ fn check_arguments_names_a_var(ty: ref Ty) -> bool sync {
 fn check_arguments_holds_a_sequence(ty: ref Ty) -> bool sync {
 	return match ty {
 		Ty::Seq { .. } => true,
-		Ty::Named { args, .. } => args.iter().any(fn(arg) { check_arguments_holds_a_sequence(arg) }),
+		Ty::Named { args, .. } => args.iter().any(fn(arg) {
+			check_arguments_holds_a_sequence(arg)
+		}),
 		Ty::Tuple(parts) => parts.iter().any(fn(part) { check_arguments_holds_a_sequence(part) }),
 		Ty::Nullable(inner) => check_arguments_holds_a_sequence(inner),
 		Ty::Pointed { item, .. } => check_arguments_holds_a_sequence(item),
@@ -80,8 +82,8 @@ fn check_arguments_a_bound_wants_string(
 		}
 		if world.own.traits.contains_key(trait_name)
 			&& !state.answers_for(world, "str", trait_name) {
-				own_trait = true
-			}
+			own_trait = true
+		}
 	}
 	return own_trait
 }
@@ -103,8 +105,8 @@ fn check_arguments_owned_literals_bind(
 		if var != null
 			&& a_text_literal_expr(args[at])
 			&& state.facts.owned_texts.contains(id_of(args[at]) as i64) {
-				bound.insert(var ?? "", string_ty())
-			}
+			bound.insert(var ?? "", string_ty())
+		}
 		at += 1
 	}
 }
@@ -461,24 +463,24 @@ fn check_arguments[H: CheckHost](
 				&& state.flow.option_integers[at]
 				&& found_option.is_open()
 				&& state.no_integer_is(world, option.ty) {
-					// The type as declared, not as lowered: `String`, not the
-					// view a lent option is below.
-					let integer = Ty::Named { name: "i64", args: [], view: false }
-					let declared = check_arguments_declared_option(contract, name)
-						?? option.ty.clone()
-					let ty = declared.text()
-					state.expect_type(
-						world,
-						integer,
-						declared,
-						span,
-						"field",
-						fn(found_text, wanted_text) {
-							f"The option `{name}` of `{key}` takes `{ty}`, but you're passing `{found_text}`."
-						},
-					)
-					continue
-				}
+				// The type as declared, not as lowered: `String`, not the
+				// view a lent option is below.
+				let integer = Ty::Named { name: "i64", args: [], view: false }
+				let declared = check_arguments_declared_option(contract, name)
+					?? option.ty.clone()
+				let ty = declared.text()
+				state.expect_type(
+					world,
+					integer,
+					declared,
+					span,
+					"field",
+					fn(found_text, wanted_text) {
+						f"The option `{name}` of `{key}` takes `{ty}`, but you're passing `{found_text}`."
+					},
+				)
+				continue
+			}
 			// **Text of its own handed to a lent `String?` option is lent
 			// inside it** (#1729), as at a `T?` parameter the body only reads
 			// (#1256): `Some(&name)`, and a `String?` of its own opened,
@@ -487,40 +489,40 @@ fn check_arguments[H: CheckHost](
 				&& check_arguments_nullable(option.ty)
 				&& option.ty.is_a_view()
 				&& !found_option.is_a_view() {
-					let value = state.flow.option_values[at]
-					let wanted_inner = match option.ty {
-						Ty::Nullable(held) => held.owned(),
-						else => option.ty.owned(),
-					}
-					let found_inner = match found_option {
-						Ty::Nullable(held) => held.clone(),
-						else => found_option.clone(),
-					}
-					if !found_inner.is_unknown() && found_inner.fits(wanted_inner) {
-						state.facts.lent_options.insert(value)
-						if !check_arguments_nullable(found_option) {
-							state.facts.nullable_args.insert(value, FactWrap::Constructor)
-						}
-						continue
-					}
+				let value = state.flow.option_values[at]
+				let wanted_inner = match option.ty {
+					Ty::Nullable(held) => held.owned(),
+					else => option.ty.owned(),
 				}
+				let found_inner = match found_option {
+					Ty::Nullable(held) => held.clone(),
+					else => found_option.clone(),
+				}
+				if !found_inner.is_unknown() && found_inner.fits(wanted_inner) {
+					state.facts.lent_options.insert(value)
+					if !check_arguments_nullable(found_option) {
+						state.facts.nullable_args.insert(value, FactWrap::Constructor)
+					}
+					continue
+				}
+			}
 			// **A plain value handed to a nullable option goes inside it**
 			// (Part I 2.3), as at a parameter: `Some(value)`.
 			if at < state.flow.option_values.len()
 				&& check_arguments_nullable(option.ty)
 				&& !check_arguments_nullable(found_option) {
-					let inner = match option.ty {
-						Ty::Nullable(held) => held.clone(),
-						else => option.ty.clone(),
-					}
-					if found_option.fits(inner) {
-						state.facts.nullable_args.insert(
-							state.flow.option_values[at],
-							FactWrap::Constructor,
-						)
-						continue
-					}
+				let inner = match option.ty {
+					Ty::Nullable(held) => held.clone(),
+					else => option.ty.clone(),
 				}
+				if found_option.fits(inner) {
+					state.facts.nullable_args.insert(
+						state.flow.option_values[at],
+						FactWrap::Constructor,
+					)
+					continue
+				}
+			}
 			if found_option.fits(option.ty) {
 				continue
 			}
@@ -529,20 +531,20 @@ fn check_arguments[H: CheckHost](
 			if at < state.flow.option_literals.len()
 				&& state.flow.option_literals[at]
 				&& a_plain_string(option.ty) {
-					state.facts.owned_texts.insert(state.flow.option_values[at])
-					continue
-				}
+				state.facts.owned_texts.insert(state.flow.option_values[at])
+				continue
+			}
 			// ...and inside a kept `String?` option, `Some(…)` of one (#1729).
 			if at < state.flow.option_literals.len()
 				&& state.flow.option_literals[at]
 				&& check_arguments_a_plain_string_option(option.ty) {
-					state.facts.owned_texts.insert(state.flow.option_values[at])
-					state.facts.nullable_args.insert(
-						state.flow.option_values[at],
-						FactWrap::Constructor,
-					)
-					continue
-				}
+				state.facts.owned_texts.insert(state.flow.option_values[at])
+				state.facts.nullable_args.insert(
+					state.flow.option_values[at],
+					FactWrap::Constructor,
+				)
+				continue
+			}
 			// **An option of a `ref` type lends what it is passed** (#455),
 			// as a `ref` parameter does (ADR-views-v5 D1): the owned value fits
 			// the view, and the `&` is the compiler's to write.
@@ -550,10 +552,10 @@ fn check_arguments[H: CheckHost](
 				&& option.ty.is_a_view()
 				&& !found_option.is_a_view()
 				&& found_option.fits(option.ty.owned()) {
-					let value = state.flow.option_values[at]
-					state.facts.lent_options.insert(value)
-					continue
-				}
+				let value = state.flow.option_values[at]
+				state.facts.lent_options.insert(value)
+				continue
+			}
 			let ty = option.ty.text()
 			state.expect_type(
 				world,
@@ -591,18 +593,18 @@ fn check_arguments[H: CheckHost](
 	if contract.interns
 		&& !passed.iter().any(fn(p) { p.0 == "words" })
 		&& !signature.config.iter().any(fn(o) { o.name == "words" }) {
-			let result = signature.result_or_unit()
-			let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
-			if check_holds_a_symbol(state, world, result, seen) {
-				state.findings.push(check_refusal(
-					"NK1330",
-					span,
-					f"`{key}` hands back `{result.shown()}`, which holds a `winnow_grammar::Symbol`, but it isn't handed the table its names are interned into.",
-					["Without `words:` the entry interns into a table of its own, which is gone after the call: a symbol it hands back could never be read as text (ADR-grammar-input-v1 D11)."],
-					f"Make a table and hand it over: `let table = winnow_grammar::InternerContext()`, then `{key}(input; words: table)`; `table.resolve(symbol)` reads a name back.",
-				))
-			}
+		let result = signature.result_or_unit()
+		let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+		if check_holds_a_symbol(state, world, result, seen) {
+			state.findings.push(check_refusal(
+				"NK1330",
+				span,
+				f"`{key}` hands back `{result.shown()}`, which holds a `winnow_grammar::Symbol`, but it isn't handed the table its names are interned into.",
+				["Without `words:` the entry interns into a table of its own, which is gone after the call: a symbol it hands back could never be read as text (ADR-grammar-input-v1 D11)."],
+				f"Make a table and hand it over: `let table = winnow_grammar::InternerContext()`, then `{key}(input; words: table)`; `table.resolve(symbol)` reads a name back.",
+			))
 		}
+	}
 
 	let text_view = Ty::Named { name: "str", args: [], view: true }
 	// **An argument that is an `if` or a `match` whose arms did not agree
@@ -654,6 +656,9 @@ fn check_arguments[H: CheckHost](
 		}
 	}
 	let own = world.own.functions.contains_key(key)
+	if own {
+		state.a_rebuilding_call_seen(world, key, contract, given, found, span)
+	}
 	let offset = if signature.takes_a_receiver() { 1 } else { 0 }
 	// **Text of two tiers meeting in one type variable** (ADR-views-v5 D12,
 	// #1498): a type variable this program's function lends holds what the
@@ -723,19 +728,19 @@ fn check_arguments[H: CheckHost](
 			&& given_here != null
 			&& check_arguments_names_a_var(declared)
 			&& check_arguments_holds_a_sequence(argument.found) {
-				let value = given_here ?? continue
-				state.findings.push(check_refusal(
-					"NK1102",
-					check_span_at(world, value, span),
-					f"`{key}` expects `{name}` to be `{declared.shown()}`, but you're passing `{argument.found.shown()}`, which is or holds a sequence.",
-					[
-						"A program cannot write `Seq[T]` or `Par[T]` (ADR-105 D4), so a function of its own takes no sequence, through a type parameter neither: its elements are made as they're asked for, and the function's signature does not say when that is.",
-						f"It's declared as `{key}{signature.shown(keep_marks_as_written(world, key, contract.keeps))}`.",
-					],
-					"Collect the sequence into a list first and pass the list: `.collect()`.",
-				))
-				continue
-			}
+			let value = given_here ?? continue
+			state.findings.push(check_refusal(
+				"NK1102",
+				check_span_at(world, value, span),
+				f"`{key}` expects `{name}` to be `{declared.shown()}`, but you're passing `{argument.found.shown()}`, which is or holds a sequence.",
+				[
+					"A program cannot write `Seq[T]` or `Par[T]` (ADR-105 D4), so a function of its own takes no sequence, through a type parameter neither: its elements are made as they're asked for, and the function's signature does not say when that is.",
+					f"It's declared as `{key}{signature.shown(keep_marks_as_written(world, key, contract.keeps))}`.",
+				],
+				"Collect the sequence into a list first and pass the list: `.collect()`.",
+			))
+			continue
+		}
 		let var_here = check_arguments_var_name(declared)
 		if var_here != null && given_here != null && !check_arguments_nullable(found_here) {
 			let var = var_here ?? continue
@@ -753,15 +758,15 @@ fn check_arguments[H: CheckHost](
 			&& !own
 			&& check_arguments_holds_text_inside(declared, 0)
 			&& !state.check_arguments_a_comptime(world, given_here) {
-				state.findings.push(check_refusal(
-					"NK1102",
-					span,
-					f"`{key}` expects `{name}` to be a `comptime` value: its `ref String` parts are text the build holds (`&'static str` in Rust).",
-					[f"It's declared as `{key}{signature.shown(keep_marks_as_written(world, key, contract.keeps))}`; a value built at run time lives only as long as its function."],
-					f"Declare the value as `comptime` and pass it by name.",
-				))
-				continue
-			}
+			state.findings.push(check_refusal(
+				"NK1102",
+				span,
+				f"`{key}` expects `{name}` to be a `comptime` value: its `ref String` parts are text the build holds (`&'static str` in Rust).",
+				[f"It's declared as `{key}{signature.shown(keep_marks_as_written(world, key, contract.keeps))}`; a value built at run time lives only as long as its function."],
+				f"Declare the value as `comptime` and pass it by name.",
+			))
+			continue
+		}
 		// A literal that cannot fit the parameter it is given, asked here
 		// rather than where the argument was walked: a free call walks its
 		// arguments before it resolves the callee, so the type to measure
@@ -844,6 +849,12 @@ fn check_arguments[H: CheckHost](
 		if own && lent && check_arguments_plain_option(want) {
 			want = a_view_of_type(want) ?? want
 		}
+		// **A name the callee only reads is lent, by its binding** (#4763): a
+		// boxed part the arm moves on later is read through its box there.
+		if (lent || want.is_a_view()) && given_here != null {
+			let value = given_here ?? continue
+			state.a_box_lent(world, value)
+		}
 		// **What the callee keeps, it is given** (ADR-collections-v4 D39): no `&` is
 		// written for this position, so a name here moves. **Not across the C
 		// boundary** (ADR-c-boundary-v2 D5).
@@ -853,10 +864,12 @@ fn check_arguments[H: CheckHost](
 		// keep one (D37). **Any field so, not text alone** (#3306):
 		// `out.push(arm.body)` on a `Vec[ref Tree]` keeps a view of the
 		// `Tree` field, as `out.push(arm)` keeps one of the element.
+		// **And an element read by its index**, `out.push(names[at])` (#577).
 		let read_field = match given_here {
 			null => false,
 			given => match given {
 				Expr::Field { .. } => !found_here.is_a_view(),
+				Expr::Index { .. } => !found_here.is_a_view(),
 				else => false,
 			},
 		}
@@ -870,22 +883,22 @@ fn check_arguments[H: CheckHost](
 			&& !signature.mutable.contains(name)
 			&& !state.foreign_names.contains(written)
 			&& given_here != null {
-				let value = given_here ?? continue
-				let before = state.handed.len()
-				state.hands_over(
-					world,
-					value,
-					found_here,
-					f"passed to `{written}`, which keeps it",
-					span,
-				)
-				// **Only a value the callee builds that stays holds it**
-				// (`held_whole`, ADR-views-v5 D5, #3940): a name read again
-				// after the call is handed a copy, not refused.
-				if own && contract.held_whole.contains(name) {
-					check_arguments_held_copy(state, value, before)
-				}
+			let value = given_here ?? continue
+			let before = state.handed.len()
+			state.hands_over(
+				world,
+				value,
+				found_here,
+				f"passed to `{written}`, which keeps it",
+				span,
+			)
+			// **Only a value the callee builds that stays holds it**
+			// (`held_whole`, ADR-views-v5 D5, #3940): a name read again
+			// after the call is handed a copy, not refused.
+			if own && contract.held_whole.contains(name) {
+				check_arguments_held_copy(state, value, before)
 			}
+		}
 		// **A tuple lent here, handed to a parameter that keeps it** (#2754).
 		if kept && !want.is_a_view() && given_here != null {
 			let value = given_here ?? continue
@@ -940,9 +953,9 @@ fn check_arguments[H: CheckHost](
 			let value = given_here ?? continue
 			if a_text_literal_expr(value)
 				&& check_arguments_a_bound_wants_string(state, world, key, literal_var ?? "") {
-					literal_wants = string_ty()
-					owned_by_bound = true
-				}
+				literal_wants = string_ty()
+				owned_by_bound = true
+			}
 		}
 		// A `ref T` parameter, a parameter handed back among them (D12), is
 		// lent so too (#1498).
@@ -978,8 +991,8 @@ fn check_arguments[H: CheckHost](
 			if found_here.is_open()
 				&& an_integer_literal(value)
 				&& state.no_integer_is(world, want) {
-					found_here = Ty::Named { name: "i64", args: [], view: false }
-				}
+				found_here = Ty::Named { name: "i64", args: [], view: false }
+			}
 		}
 		// **`Bytes::find` takes a byte or a set of them** (ADR-375 D3): the
 		// language below takes either for the one parameter.
@@ -1000,8 +1013,8 @@ fn check_arguments[H: CheckHost](
 			}
 			if a_text_literal_expr(value)
 				&& !state.facts.owned_texts.contains(id_of(value) as i64) {
-					state.facts.lent_literals.insert(id_of(value) as i64)
-				}
+				state.facts.lent_literals.insert(id_of(value) as i64)
+			}
 			let var = check_arguments_var_name(declared) ?? continue
 			if viewed_vars.contains(var) {
 				state.facts.viewed_text_calls.insert(span.start as i64)
@@ -1036,8 +1049,8 @@ fn check_arguments[H: CheckHost](
 			&& (lent || want.is_a_view())
 			&& !check_arguments_nullable(want)
 			&& state.lent_arms_view_and_new(world, given[at]) {
-				continue
-			}
+			continue
+		}
 		// **A view handed to a `String` the callee only reads is lent as it
 		// is** (ADR-text-representation-v2 D11), for a function this compiler declares; **not a
 		// `ref` the source wrote**, which is `NK1137`'s below. **So for a
@@ -1052,37 +1065,37 @@ fn check_arguments[H: CheckHost](
 			&& found_here == text_view
 			&& want == string
 			&& (own || (contract_lends && !contract.described)) {
-				// **Unless it is a name holding `EitherText`** (ADR-text-representation-v2 D14,
-				// #1310): that is lent, `&x`, as text of its own is.
-				if given_here != null {
-					let value = given_here ?? continue
-					if state.an_either_name(world, value) {
-						state.facts.lent_args.insert(id_of(value) as i64)
-					}
+			// **Unless it is a name holding `EitherText`** (ADR-text-representation-v2 D14,
+			// #1310): that is lent, `&x`, as text of its own is.
+			if given_here != null {
+				let value = given_here ?? continue
+				if state.an_either_name(world, value) {
+					state.facts.lent_args.insert(id_of(value) as i64)
 				}
-				continue
 			}
+			continue
+		}
 		// **A view handed to a parameter both kinds flow into** is borrowed as
 		// it is (ADR-text-representation-v2 D2). **So is one another package's
 		// ledger lists as `mixed`** (Part III 13.5, D23): the parameter takes
 		// either kind from every caller, a view lent, text of its own moved.
 		if views_into_text(found_here, want)
 			&& (either_param(world.here, key, at) || contract.mixed.contains(name)) {
-				// **An `if` or a `match` asked arm by arm** is wrapped arm by arm
-				// below (#562).
-				if argument.arm
-					&& at < given.len()
-					&& check_arguments_a_choice(given[at])
-					&& given_here != null {
-						state.note_mixed(world, given[at], check_arguments_nullable(want))
-					} else if given_here != null && check_arguments_nullable(want) && !check_arguments_nullable(found_here) {
-						// A plain view into a `String?` goes inside its option
-						// (#598): `Some(either(s))`, as text of its own does.
-						let value = given_here ?? continue
-						state.facts.nullable_args.insert(id_of(value) as i64, FactWrap::Constructor)
-					}
-				continue
+			// **An `if` or a `match` asked arm by arm** is wrapped arm by arm
+			// below (#562).
+			if argument.arm
+				&& at < given.len()
+				&& check_arguments_a_choice(given[at])
+				&& given_here != null {
+				state.note_mixed(world, given[at], check_arguments_nullable(want))
+			} else if given_here != null && check_arguments_nullable(want) && !check_arguments_nullable(found_here) {
+				// A plain view into a `String?` goes inside its option
+				// (#598): `Some(either(s))`, as text of its own does.
+				let value = given_here ?? continue
+				state.facts.nullable_args.insert(id_of(value) as i64, FactWrap::Constructor)
 			}
+			continue
+		}
 		// **A `usize` at the C boundary takes this language's own integer**
 		// (ADR-c-boundary-v2 D6, ADR-285 D1): this *is* the fit.
 		if state.a_count_at_the_boundary(written, want, found_here) {
@@ -1181,13 +1194,13 @@ fn check_arguments[H: CheckHost](
 		if given_here != null
 			&& check_arguments_nullable(want)
 			&& !check_arguments_nullable(found_here) {
-				let value = given_here ?? continue
-				if check_core_stmt_element_view(state, world, value, found_here, want) == 1 {
-					state.facts.lent_reads.insert(node_key(value))
-					state.facts.nullable_args.insert(id_of(value) as i64, FactWrap::Constructor)
-					continue
-				}
+			let value = given_here ?? continue
+			if check_core_stmt_element_view(state, world, value, found_here, want) == 1 {
+				state.facts.lent_reads.insert(node_key(value))
+				state.facts.nullable_args.insert(id_of(value) as i64, FactWrap::Constructor)
+				continue
 			}
+		}
 		// **A view into a `String?` the callee keeps** (ADR-text-representation-v2 D3, D12;
 		// #2821): the option takes text of its own, as a `String` does, so a
 		// name bound to a literal is refused below as it is there, not
@@ -1232,9 +1245,9 @@ fn check_arguments[H: CheckHost](
 				&& unviewed_type(seen).fits(want)
 			if (copies || (open && an_integer_named(want) != null))
 				&& check_arguments_a_place(given_here) {
-					state.facts.copied_args.insert(id_of(value) as i64)
-					continue
-				}
+				state.facts.copied_args.insert(id_of(value) as i64)
+				continue
+			}
 		}
 		// **A place widened only inside** (Part I 2.3, #3518): `Vec[C]` for
 		// a `Vec[C?]` is refused, as `check_widened_slot` marked it.
@@ -1248,10 +1261,10 @@ fn check_arguments[H: CheckHost](
 		if state.a_view_that_copies(world, found_here)
 			&& unviewed_type(found_here) == want
 			&& check_arguments_a_variable(given_here) {
-				let value = given_here ?? continue
-				state.facts.copied_args.insert(id_of(value) as i64)
-				continue
-			}
+			let value = given_here ?? continue
+			state.facts.copied_args.insert(id_of(value) as i64)
+			continue
+		}
 		// A plain value where a hull is wanted, refused by a code of its own
 		// (ADR-281 D2): the word goes here, at the call.
 		if becomes_shared(found_here, want) {
@@ -1323,6 +1336,12 @@ fn check_arguments[H: CheckHost](
 			notes.push(f"Parameter {differs} differs in `mut`: `fn(S)` and `fn(mut S)` are different types, and the code a `fn(mut S)` stands for changes that argument in place.")
 			help = f"Declare parameter {differs} the way `{want.shown()}` says, with or without `mut`."
 		}
+		// **Which code parameter differs in `keep`** (ADR-views-v5 D2, #2428).
+		let kept_code: i64 = check_arguments_keep_differs(found_here, want)
+		if kept_code > 0 {
+			notes.push(f"Parameter {kept_code} differs in `keep`: the function keeps the code it is handed there, and a function type's plain parameter is lent (ADR-views-v5 D2).")
+			help = f"Write `keep` before parameter {kept_code} of the declaration's type, or hand a function that does not keep it."
+		}
 		let mut at_span = span.clone()
 		if given_here != null {
 			let value = given_here ?? continue
@@ -1374,6 +1393,32 @@ fn check_arguments_plain_option(ty: ref Ty) -> bool sync {
 
 /// The first parameter, counted from 1, at which two function types differ
 /// only in `mut` (#1134); 0 where they do not.
+/// **The code parameter a function keeps where the type lends it**
+/// (ADR-views-v5 D2, #2428), counted from 1; 0 where none differs so.
+fn check_arguments_keep_differs(found: ref Ty, want: ref Ty) -> i64 sync {
+	let (had, had_keeps) = match found {
+		Ty::Fn { params, spelled, .. } => (params.clone(), spelled.keeps.clone()),
+		else => return 0,
+	}
+	let (wanted, wanted_keeps) = match want {
+		Ty::Fn { params, spelled, .. } => (params.clone(), spelled.keeps.clone()),
+		else => return 0,
+	}
+	if had.len() != wanted.len()
+		|| had_keeps.len() != had.len()
+		|| wanted_keeps.len() != wanted.len() {
+		return 0
+	}
+	let mut at = 0
+	for one in wanted {
+		if had_keeps[at] && !wanted_keeps[at] && a_code_part(one) {
+			return at + 1
+		}
+		at += 1
+	}
+	return 0
+}
+
 fn check_arguments_mut_differs(found: ref Ty, want: ref Ty) -> i64 sync {
 	let had: Vec[Ty] = match found {
 		Ty::Fn { params, .. } => params.clone(),
@@ -1392,8 +1437,8 @@ fn check_arguments_mut_differs(found: ref Ty, want: ref Ty) -> i64 sync {
 		let changes = lent_mut(one) != null
 		if changes != (lent_mut(other) != null)
 			&& (lent_mut(one) ?? one.clone()).fits(lent_mut(other) ?? other) {
-				return at + 1
-			}
+			return at + 1
+		}
 		at += 1
 	}
 	return 0
@@ -1447,11 +1492,11 @@ impl CheckState {
 				&& !params[at].is_a_view()
 				&& check_arguments_its_view_fits(params[at], wanted[at])
 				&& lends_in_own(contract, at, [world.library]) {
-					eased.push(wanted[at].clone())
-					any = true
-				} else {
-					eased.push(params[at].clone())
-				}
+				eased.push(wanted[at].clone())
+				any = true
+			} else {
+				eased.push(params[at].clone())
+			}
 		}
 		return any
 			&& Ty::Fn {

@@ -1,0 +1,29 @@
+// A raw sink is followed up a chain of calls whichever way round the
+// functions are written (ADR-raw-sinks-1 D2, #2354): here each function
+// stands before the one it calls, so the sink of the last is only known to
+// the first after the walk has been taken again; and `through` calls
+// itself before it calls on.
+use std::cli
+use std::process
+
+fn top(a: String) -> String throws {
+	return through(a, 2)
+}
+
+fn through(b: String, turns: i64) -> String throws {
+	return through(b, turns - 1) if turns > 0
+	return middle(b)
+}
+
+fn middle(c: String) -> String throws {
+	return bottom(c)
+}
+
+fn bottom(exe: String) -> String throws {
+	return process::command(exe, []).run().stdout
+}
+
+fn main() throws {
+	let name = cli::args().nth(1) ?? "true"
+	println(top(name))
+}

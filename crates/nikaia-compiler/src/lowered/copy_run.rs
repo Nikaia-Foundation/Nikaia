@@ -292,7 +292,7 @@ pub(crate) fn copy_run_lent_to(contract: &FnContract, at: i64, given: i64) -> bo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_site(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> String {
+pub(crate) fn copy_run_site(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> String {
     match value {
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -357,7 +357,7 @@ pub(crate) fn copy_run_end_at(signature: &Signature, end: &str) -> String {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_original(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, site: &str) -> String {
+pub(crate) fn copy_run_original(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, site: &str) -> String {
     if site == "clone" {
         match value {
             Expr::MethodCall { receiver, .. } => {
@@ -383,7 +383,7 @@ pub(crate) fn copy_run_original(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_mentions(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, x: &str) -> i64 {
+pub(crate) fn copy_run_mentions(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, x: &str) -> i64 {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -423,7 +423,7 @@ pub(crate) fn copy_run_mentions(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_unwalked(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, x: &str) -> i64 {
+pub(crate) fn copy_run_unwalked(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, x: &str) -> i64 {
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(expr, world.words, &mut named);
     if named.contains(nikaia_std::index::as_text(&x)) { 1000 } else { 0 }
@@ -431,7 +431,7 @@ pub(crate) fn copy_run_unwalked(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, x: &str) -> bool {
+pub(crate) fn copy_run_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, x: &str) -> bool {
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in_statement(stmt, world.words, &mut named);
     named.contains(nikaia_std::index::as_text(&x))
@@ -439,7 +439,7 @@ pub(crate) fn copy_run_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_only_read(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, c: &str, elements: bool) -> bool {
+pub(crate) fn copy_run_only_read(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, c: &str, elements: bool) -> bool {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -503,7 +503,7 @@ pub(crate) fn copy_run_only_read(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn copy_run_stmt_only_reads(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, c: &str, elements: bool) -> bool {
+pub(crate) fn copy_run_stmt_only_reads(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, c: &str, elements: bool) -> bool {
     match stmt {
         Stmt::Let { names, value, .. } => {
             for name in names.iter() {
@@ -529,7 +529,7 @@ pub(crate) fn copy_run_stmt_only_reads(world: &CheckWorld<'_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_block_only_reads(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, c: &str, elements: bool) -> bool {
+pub(crate) fn copy_run_block_only_reads(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, c: &str, elements: bool) -> bool {
     for inner in block.stmts.iter() {
         match &inner.node {
             Stmt::Let { names, .. } => {
@@ -563,7 +563,7 @@ pub(crate) fn copy_run_number_elements(ty: &Ty) -> bool {
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn copies_of_a_run(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block) {
+    pub(crate) fn copies_of_a_run(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block) {
         if self.reading_only { return; }
         let mut at: i64 = 0;
         for stmt in block.stmts.iter() {
@@ -575,7 +575,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub(crate) fn copies_of_a_run_bound(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64) {
+    pub(crate) fn copies_of_a_run_bound(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64) {
         let stmt = unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) };
         let (c, value) = match &stmt.node {
             Stmt::Let { names, mutable, mut_names, ty, value, .. } => {
@@ -621,7 +621,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn copies_of_a_run_handed(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, span: &Span) {
+    pub(crate) fn copies_of_a_run_handed(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, span: &Span) {
         match stmt {
             Stmt::Let { value, .. } => { self.copies_of_a_run_in(world, stmt, value, span); },
             Stmt::Expr(value) => { self.copies_of_a_run_in(world, stmt, value, span); },
@@ -632,7 +632,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn copies_of_a_run_in(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, expr: &Expr, span: &Span) {
+    pub(crate) fn copies_of_a_run_in(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, expr: &Expr, span: &Span) {
         match expr {
             Expr::Call { func, args, .. } => {
                 let func = nikaia_std::boxed::open(func);
@@ -671,7 +671,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub(crate) fn copies_of_a_run_named_once(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, copy: &Expr, site: &str, x: &str) -> bool {
+    pub(crate) fn copies_of_a_run_named_once(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, copy: &Expr, site: &str, x: &str) -> bool {
         let n = match stmt {
             Stmt::Let { names, value, .. } => {
                 for name in names.iter() {
@@ -703,7 +703,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub(crate) fn a_copy_of_a_run(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, site: &str, x: &str, span: &Span) {
+    pub(crate) fn a_copy_of_a_run(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, site: &str, x: &str, span: &Span) {
         let at = check_span_at(world, value, span);
         self.facts.run_views.insert(id_of(value) as i64, nikaia_std::block::Text::from(site.to_string()));
         if site == "clone" { return; }
@@ -717,7 +717,7 @@ impl CheckState {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_view_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, site: &str, x: &str) -> String {
+pub(crate) fn copy_run_view_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, site: &str, x: &str) -> String {
     match value {
         Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); return check_walked_written(receiver, world.words) },
         Expr::Call { args, .. } => {
@@ -733,7 +733,7 @@ pub(crate) fn copy_run_view_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_end_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, args: &[Expr], end: &str, x: &str) -> String {
+pub(crate) fn copy_run_end_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[Expr], end: &str, x: &str) -> String {
     if end == "len" { return format!("{}.len()", x); }
     if end.starts_with('n') { return nikaia_std::block::Text::from(nikaia_std::index::or(end.strip_prefix('n'), || "").to_string()); }
     let at = match text::parse_i64(nikaia_std::index::or(end.strip_prefix('a'), || "")) { Some(__nikaia_value) => __nikaia_value, None => return String::from("…") };

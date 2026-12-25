@@ -1,0 +1,79 @@
+// `NIKAIA_UNBUILT=1 nikaia build` (`scripts/ledgers.nika -- --refresh
+// --unbuilt`, a merge's ledger step): it writes the files a build leaves
+// beside the manifest, `nikaia.lock` with the crates Cargo resolved among
+// them, byte for byte as the build does, for new files and for ones a changed
+// source and a new crate made stale, and compiles no program. A `--locked`
+// build ignores the variable: it is a check, so it builds.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::command("sh", ["-c", script]).dir(dir).run()
+	return out.stdout.trim().clone()
+}
+
+// Whether a build left the program itself.
+fn program(dir: String) -> String throws {
+	return sh(dir, "find target -type f -name counted -perm -u+x | grep -q . && echo a program || echo no program")
+}
+
+// The project at `dir`, whose proofs, contracts and lock a build writes.
+fn source(tmp: ref fs::Root, name: String, step: i64, crates: String) throws {
+	fs::write(
+		f"{name}/nikaia.toml",
+		tmp,
+		f"[package]\nname = \"counted\"\nversion = \"0.1.0\"\n{crates}",
+	)
+	fs::write(
+		f"{name}/src/main.nika",
+		tmp,
+		f"pub fn part(xs: ref Vec[i64], i: i64) -> i64 {{\n\tif i >= 0 && i + {step} < xs.len() {{ return xs[i + {step}] }}\n\treturn 0\n}}\n\nfn main() throws {{\n\tprintln(part([1, 2, 3], 1))\n}}\n",
+	)
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let base = tmp.path().to_text()
+	// The same path for both, for what a file could say of where it lies.
+	sh(base, "mkdir -p p/src")
+	let p = f"{base}/p"
+	let built = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", f"{base}/cache-built")]
+	let unbuilt = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", f"{base}/cache-unbuilt"), ("NIKAIA_UNBUILT", "1")]
+
+	// The build, from nothing and over its own files once they are stale.
+	source(tmp, "p", 1, "")
+	let first = process::command(nikaia, ["build"]).dir(p).envs(built.clone()).run()
+	println(f"built: {first.code}, {program(p)}")
+	sh(p, "mkdir ../built-1; cp nikaia.* ../built-1")
+	source(tmp, "p", 2, "\n[dependencies]\nmemchr = { type = \"rust\", version = \"2\" }\n")
+	let second = process::command(nikaia, ["build"]).dir(p).envs(built).run()
+	println(f"built again: {second.code}")
+	sh(p, "mkdir ../built-2; cp nikaia.* ../built-2; rm -rf target nikaia.*")
+	println(f"the files: {sh(base, "ls built-2 | tr '\\n' ' '")}")
+	println(f"the second build changed them: {sh(base, "diff -rq built-1 built-2 | wc -l")}")
+
+	// The same two steps with no program built.
+	source(tmp, "p", 1, "")
+	let bare = process::command(nikaia, ["build"]).dir(p).envs(unbuilt.clone()).run()
+	println(f"unbuilt: {bare.code}, {program(p)}")
+	println(f"other files than the build's: {sh(p, "diff -r . ../built-1 -x src -x target | wc -l")}")
+	source(tmp, "p", 2, "\n[dependencies]\nmemchr = { type = \"rust\", version = \"2\" }\n")
+	let more = process::command(nikaia, ["build"]).dir(p).envs(unbuilt.clone()).run()
+	println(f"unbuilt again: {more.code}, {program(p)}")
+	println(f"other files than the build's: {sh(p, "diff -r . ../built-2 -x src -x target | wc -l")}")
+
+	// `--locked` is a check: it builds, the variable set or not.
+	let locked = process::command(nikaia, ["build", "--locked"]).dir(p).envs(unbuilt).run()
+	println(f"--locked: {locked.code}, {program(p)}")
+}

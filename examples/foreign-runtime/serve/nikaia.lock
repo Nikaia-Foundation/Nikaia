@@ -558,6 +558,8 @@ dependencies = [
  "shared-bytes",
  "single-lock",
  "sockets",
+ "stack-limit",
+ "stack-return",
  "stand-in",
  "task-block",
  "tether",
@@ -927,6 +929,20 @@ dependencies = [
 
 [[dependencies]]
 name = "sockets"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[dependencies]]
+name = "stack-limit"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[dependencies]]
+name = "stack-return"
 version = "0.1.0"
 dependencies = [
  "libc",

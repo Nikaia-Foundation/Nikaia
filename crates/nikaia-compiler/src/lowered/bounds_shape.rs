@@ -34,11 +34,13 @@ pub struct Around {
     pub changing_methods: collections::BTreeSet<String>,
     pub changing_params: collections::BTreeMap<String, Vec<bool>>,
     pub changing_receivers: collections::BTreeSet<String>,
+    pub lands: collections::BTreeMap<String, Vec<i64>>,
     pub frames: collections::BTreeMap<String, BoundsChanged>,
     pub rules: Vec<BoundsRule>,
     pub rules_unread: collections::BTreeSet<String>,
     pub rules_open: collections::BTreeSet<String>,
     pub rule_types: collections::BTreeMap<String, String>,
+    pub rule_fields: collections::BTreeMap<String, Vec<(String, String)>>,
     pub held: collections::BTreeMap<String, Vec<BoundsRule>>,
     pub held_reads: collections::BTreeMap<String, collections::BTreeSet<i64>>,
     pub checked: collections::BTreeMap<String, RulesChecked>,
@@ -365,7 +367,7 @@ pub(crate) fn lose(expr: &Expr, words: &winnow_grammar::InternerContext, seen: &
 pub(crate) fn lose_by_method(receiver: &Expr, method: &str, args: &[Expr], around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
     let writes = writes_a_value(method, args.len() as i64).is_some();
     if !writes && !only_removes(method) && !keeps_length(method) { lose(receiver, words, seen); }
-    if !writes && around.changing_methods.contains(nikaia_std::index::as_text(&method)) {
+    if around.changing_methods.contains(nikaia_std::index::as_text(&method)) {
         let mut at: i64 = 0;
         for arg in args.iter() {
             if changes_argument(around, method, at) { lose(arg, words, seen); }
@@ -428,9 +430,15 @@ pub(crate) fn look_statement_here(stmt: &Stmt, look: &Look, words: &winnow_gramm
                 seen.binding = "other";
                 bind_name(words.resolve(name), seen);
             },
-            Stmt::For { bindings, .. } => {
+            Stmt::For { bindings, handler, caught, .. } => {
+                let caught = *caught;
                 seen.binding = "loop counter";
                 bind_all(bindings, words, seen);
+                if handler.is_some() {
+                    seen.binding = "pattern binding";
+                    bind_name("error", seen);
+                    bind_all(&caught_names((caught).as_ref()), words, seen);
+                }
             },
             _ => { },
         }; },
@@ -514,9 +522,10 @@ pub(crate) fn look_block(block: &Block, look: &Look, deferred: bool, around: &Ar
 pub(crate) fn look_statement(stmt: &Stmt, look: &Look, deferred: bool, around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
     look_statement_here(stmt, &look, words, seen);
     match stmt {
-        Stmt::For { iter, body, .. } => {
+        Stmt::For { iter, body, handler, .. } => {
             look_expr(iter, &look, deferred, around, words, seen);
             look_block(body, &look, deferred, around, words, seen);
+            if handler.is_some() { look_block(match handler { Some(__nikaia_value) => __nikaia_value, None => return }, &look, deferred, around, words, seen); }
         },
         Stmt::While { cond, body } => {
             look_expr(cond, &look, deferred, around, words, seen);

@@ -166,7 +166,7 @@ pub(crate) fn check_core_call_on_owned(on: &Ty) -> Ty {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_fallback<'r>(state: &CheckState, world: &CheckWorld<'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r>, on: &Ty, entry: &str) -> Option<CheckResolved<'r>> {
+pub(crate) fn check_core_call_on_fallback<'r>(state: &CheckState, world: &CheckWorld<'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r>, on: &Ty, entry: &str) -> Option<CheckResolved<'r>> {
     match on {
         Ty::Seq { parallel, .. } => {
             let parallel = *parallel;
@@ -201,7 +201,7 @@ pub(crate) fn check_core_call_on_fallback<'r>(state: &CheckState, world: &CheckW
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_comparable(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, wants_order: bool) -> bool {
+pub(crate) fn check_core_call_on_comparable(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, wants_order: bool) -> bool {
     match on {
         Ty::Named { name, args, .. } => {
             if args.is_empty() && state.type_parameters.contains_key(nikaia_std::index::as_text(&name)) {
@@ -222,7 +222,7 @@ pub(crate) fn check_core_call_on_comparable(state: &CheckState, world: &CheckWor
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_cloned_parameter(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty) -> bool {
+pub(crate) fn check_core_call_on_cloned_parameter(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty) -> bool {
     if world.own.traits.contains_key("Clone") { return false; }
     match on {
         Ty::Named { name, args, .. } => {
@@ -240,20 +240,20 @@ pub(crate) fn check_core_call_on_cloned_parameter(state: &CheckState, world: &Ch
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_call_on_compares(beside: &collections::BTreeMap<String, Vec<Ty>>, structs: &collections::BTreeMap<String, Vec<FieldContract>>, enums: &collections::BTreeMap<String, collections::BTreeSet<String>>, payloads: &collections::BTreeMap<String, Vec<Ty>>, parameters: &collections::BTreeMap<String, Vec<String>>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, wants_order: bool) -> bool {
+pub(crate) fn check_core_call_on_compares(beside: &collections::BTreeMap<String, Vec<Ty>>, structs: &collections::BTreeMap<String, Vec<FieldContract>>, enums: &collections::BTreeMap<String, collections::BTreeSet<String>>, payloads: &collections::BTreeMap<String, Vec<Ty>>, parameters: &collections::BTreeMap<String, Vec<String>>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, wants_order: bool) -> bool {
     let asking = CheckComparable { beside, structs, enums, payloads, parameters, own: world.own, library: world.library };
     if wants_order { return asking.orders(on); }
     asking.totally(on)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_call_on_clones(beside: &collections::BTreeMap<String, Vec<Ty>>, structs: &collections::BTreeMap<String, Vec<FieldContract>>, enums: &collections::BTreeMap<String, collections::BTreeSet<String>>, payloads: &collections::BTreeMap<String, Vec<Ty>>, parameters: &collections::BTreeMap<String, Vec<String>>, bounds: &collections::BTreeMap<String, Vec<String>>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty) -> bool {
+pub(crate) fn check_core_call_on_clones(beside: &collections::BTreeMap<String, Vec<Ty>>, structs: &collections::BTreeMap<String, Vec<FieldContract>>, enums: &collections::BTreeMap<String, collections::BTreeSet<String>>, payloads: &collections::BTreeMap<String, Vec<Ty>>, parameters: &collections::BTreeMap<String, Vec<String>>, bounds: &collections::BTreeMap<String, Vec<String>>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty) -> bool {
     let asking = CheckComparable { beside, structs, enums, payloads, parameters, own: world.own, library: world.library };
     asking.clones(on, bounds)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_call_on_unhashed(beside: &collections::BTreeMap<String, Vec<Ty>>, structs: &collections::BTreeMap<String, Vec<FieldContract>>, enums: &collections::BTreeMap<String, collections::BTreeSet<String>>, payloads: &collections::BTreeMap<String, Vec<Ty>>, parameters: &collections::BTreeMap<String, Vec<String>>, bounds: &collections::BTreeMap<String, Vec<String>>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty) -> Option<Ty> {
+pub(crate) fn check_core_call_on_unhashed(beside: &collections::BTreeMap<String, Vec<Ty>>, structs: &collections::BTreeMap<String, Vec<FieldContract>>, enums: &collections::BTreeMap<String, collections::BTreeSet<String>>, payloads: &collections::BTreeMap<String, Vec<Ty>>, parameters: &collections::BTreeMap<String, Vec<String>>, bounds: &collections::BTreeMap<String, Vec<String>>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty) -> Option<Ty> {
     match on {
         Ty::Named { name, args, .. } => {
             if args.is_empty() && bounds.contains_key(nikaia_std::index::as_text(&name)) {
@@ -285,7 +285,7 @@ pub(crate) fn check_core_call_on_seen(on: &Ty) -> Option<Ty> {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_call_on_undescribed<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, on: &Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], entry: &str, type_name: &str, span: &Span) -> Ty {
+pub(crate) fn check_core_call_on_undescribed<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, on: &Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], entry: &str, type_name: &str, span: &Span) -> Ty {
     let bound: Option<Ty> = state.bound_that_answers(world, type_name, entry);
     if bound.is_some() {
         let answered: Ty = nikaia_std::index::or(bound, || Ty::Unknown);
@@ -311,7 +311,7 @@ pub(crate) fn check_core_call_on_undescribed<H: CheckHost>(state: &mut CheckStat
         let wants_order = entry == "compare";
         if check_core_call_on_comparable(&state, world, on, wants_order) {
             let given = check_core_expr(state, world, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
-            let code = check_core_call_on_view(on) + check_core_call_on_view(&given) * 2;
+            let code = unsafe { nikaia_std::proven::add::<i64>(check_core_call_on_view(on), nikaia_std::proven::mul::<i64>(check_core_call_on_view(&given), 2)) };
             state.facts.standard_compares.insert(id_of(receiver) as i64, code);
             if wants_order { check_core_call_on_reached(state, Some("Ord::compare")); } else { check_core_call_on_reached(state, Some("Eq::eq")); }
             check_core_call_on_quiet(state, receiver);
@@ -503,7 +503,7 @@ pub(crate) fn check_core_call_on_self_as__fill(ty: &Ty, parameter: &str, __nikai
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_takes(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract) -> bool {
+pub(crate) fn check_core_call_on_takes(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract) -> bool {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     for (_, ty) in signature.params.iter() {
         match ty {
@@ -518,7 +518,7 @@ pub(crate) fn check_core_call_on_takes(state: &CheckState, world: &CheckWorld<'_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_call_on_map_written(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, map_name: &str, key: &Expr, key_ty: &Ty, entry_key: bool, value: &Expr, value_ty: &Ty, give_value: bool, span: &Span) {
+pub(crate) fn check_core_call_on_map_written(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, map_name: &str, key: &Expr, key_ty: &Ty, entry_key: bool, value: &Expr, value_ty: &Ty, give_value: bool, span: &Span) {
     let local = match state.binding(map_name) { Some(__nikaia_value) => __nikaia_value, None => return };
     let id = local.id;
     let mut parts: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -555,7 +555,7 @@ pub(crate) fn check_core_call_on_map_held(given: &Ty) -> Ty {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_call_on_map_part(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, map_name: &str, id: i64, keys: bool, other: String, held: &Ty, given: &Expr, given_ty: &Ty, give: bool, entry_key: bool, span: &Span) -> Ty {
+pub(crate) fn check_core_call_on_map_part(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, map_name: &str, id: i64, keys: bool, other: String, held: &Ty, given: &Expr, given_ty: &Ty, give: bool, entry_key: bool, span: &Span) -> Ty {
     let mut open: i64 = -1;
     if keys { open = nikaia_std::index::or(*nikaia_std::index::get(&state.flow.open_keys, &id), || -1); } else { open = nikaia_std::index::or(*nikaia_std::index::get(&state.flow.open_elements, &id), || -1); }
     if open >= 0 {
@@ -588,7 +588,7 @@ pub(crate) fn check_core_call_on_map_part(state: &mut CheckState, world: &CheckW
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_now_expected(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, entry: &str, expected: Vec<Ty>) -> Vec<Ty> {
+pub(crate) fn check_core_call_on_now_expected(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, entry: &str, expected: Vec<Ty>) -> Vec<Ty> {
     if (entry == "send" || entry == "try_send") && expected.len() == 1 {
         let item: Ty = match check_core_call_on_sender_item(state, world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return expected };
         let unsaid = matches!(*unsafe { nikaia_std::proven::read(&expected, (0) as usize) }, Ty::Unknown | Ty::OpenInteger | Ty::Var { .. });
@@ -633,7 +633,7 @@ pub(crate) fn check_core_call_on_now_expected(state: &CheckState, world: &CheckW
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_sender_item(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> Option<Ty> {
+pub(crate) fn check_core_call_on_sender_item(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> Option<Ty> {
     let name: String = match receiver {
         Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(world.words.resolve(n).to_string()) },
         _ => return None,
@@ -648,7 +648,7 @@ pub(crate) fn check_core_call_on_sender_item(state: &CheckState, world: &CheckWo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_key_read(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, map: &Expr, key: &Expr, span: &Span) {
+pub(crate) fn check_core_call_on_key_read(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, map: &Expr, key: &Expr, span: &Span) {
     let name: String = match map {
         Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(world.words.resolve(n).to_string()) },
         _ => return,
@@ -687,7 +687,7 @@ pub(crate) fn check_core_call_on_retyped(state: &mut CheckState, bound_name: &st
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_entry_key(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> Option<Expr> {
+pub(crate) fn check_core_call_on_entry_key(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> Option<Expr> {
     match receiver {
         Expr::MethodCall { method, args, .. } => {
             let method = *method;
@@ -699,7 +699,7 @@ pub(crate) fn check_core_call_on_entry_key(world: &CheckWorld<'_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_entry_values(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> i64 {
+pub(crate) fn check_core_call_on_entry_values(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> i64 {
     match receiver {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -742,6 +742,17 @@ pub(crate) fn check_core_call_on_plain_array_of(on: &Ty, given: &Ty) -> bool {
     }
 }
 
+pub(crate) fn check_core_call_on_bytes_into(on: &Ty, given: &Ty) -> bool {
+    let takes_bytes = match on {
+        Ty::Named { args: held, .. } => held.len() == 1 && ((*unsafe { nikaia_std::proven::read(&held, (0) as usize) }).text() == "u8" || matches!(*unsafe { nikaia_std::proven::read(&held, (0) as usize) }, Ty::Unknown | Ty::OpenInteger)),
+        _ => false,
+    };
+    takes_bytes && match given {
+        Ty::Named { name, args, .. } => args.is_empty() && (name == "Bytes" || name == "Mapped" || name == "fs::Mapped"),
+        _ => false,
+    }
+}
+
 pub(crate) fn check_core_call_on_unfailing_fn(ty: &Ty) -> Ty {
     match ty {
         Ty::Fn { params, result, is_sync, spelled, .. } => { let result = nikaia_std::boxed::open(result); let is_sync = *is_sync; Ty::Fn { params: params.copy_owned(), result: nikaia_std::block::Boxed::new(match result {
@@ -764,7 +775,7 @@ pub(crate) fn check_core_call_on_failing_fn(ty: &Ty) -> Ty {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_over_a_stream(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
+pub(crate) fn check_core_call_on_over_a_stream(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
     let mut receiver = receiver;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -830,7 +841,7 @@ pub(crate) fn check_core_call_on_failed_through(state: &mut CheckState, args: &[
     true
 }
 
-pub(crate) fn check_core_call_on_places<H: CheckHost>(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, lambda: &Expr) -> bool {
+pub(crate) fn check_core_call_on_places<H: CheckHost>(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, lambda: &Expr) -> bool {
     let facts = PanicFacts { checked: true, arithmetic: state.facts.arithmetic.copy_owned(), negations: state.facts.negations.copy_owned(), shifts: state.facts.shifts.copy_owned(), map_keys: state.facts.map_keys.keys().map(|key| { key.0 }).collect(), proven_indices: collections::BTreeSet::new(), proven_arithmetic: collections::BTreeSet::new(), proven_negations: collections::BTreeSet::new(), placed: state.facts.placed_in_block.copy_owned() };
     places_of_task(lambda, world.here.items, world.words, &mut |literal| { host.literal_holes(literal) }, &facts, world.own, world.library)
 }
@@ -871,7 +882,7 @@ pub(crate) fn check_core_call_on_open(state: &CheckState, bound_name: &str) -> i
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_listed_texts(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, entry: &str, found: &[Ty]) {
+pub(crate) fn check_core_call_on_listed_texts(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, entry: &str, found: &[Ty]) {
     let mut given: Ty = Ty::Unknown;
     if entry == "push" && found.len() == 1 { given = (*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).clone(); } else if entry == "insert" && found.len() == 2 { given = (*unsafe { nikaia_std::proven::read(&found, (1) as usize) }).clone(); } else { return; }
     let name: String = match check_core_method_receiver_name(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -927,7 +938,7 @@ pub(crate) fn check_core_call_on_listed_texts(state: &mut CheckState, world: &Ch
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_sent(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, key: &str, args: &[Expr], found: &[Ty]) {
+pub(crate) fn check_core_call_on_sent(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, key: &str, args: &[Expr], found: &[Ty]) {
     if key != "channel::Sender::send" && key != "channel::Sender::try_send" || found.len() != 1 || args.len() != 1 { return; }
     let name: String = match check_core_method_receiver_name(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return };
     let local: CheckLocal = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -947,7 +958,7 @@ pub(crate) fn check_core_call_on_sent(state: &mut CheckState, world: &CheckWorld
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_pushed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, entry: &str, args: &[Expr], found: &[Ty], span: &Span) {
+pub(crate) fn check_core_call_on_pushed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, entry: &str, args: &[Expr], found: &[Ty], span: &Span) {
     if state.flow.pushed_into.is_none() || state.flow.pushed_receiver != id_of(receiver) as i64 { return; }
     let pushed_name: String = nikaia_std::index::or(match state.flow.pushed_into.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1024,7 +1035,7 @@ pub(crate) fn check_core_call_on_receiver_offset(contract: &FnContract) -> i64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_lends(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, at: i64, own: bool) -> bool {
+pub(crate) fn check_core_call_on_lends(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, at: i64, own: bool) -> bool {
     if own { return lends_in_own(contract, at, &vec![world.library]); }
     lends_in(contract, at, &vec![world.library])
 }
@@ -1032,7 +1043,7 @@ pub(crate) fn check_core_call_on_lends(world: &CheckWorld<'_, '_, '_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_call_on_given<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, key: &str, contract: &FnContract, args: &[Expr], found: &[Ty], expected: &[Ty], span: &Span) {
+pub(crate) fn check_core_call_on_given<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, key: &str, contract: &FnContract, args: &[Expr], found: &[Ty], expected: &[Ty], span: &Span) {
     let own = world.own.functions.contains_key(nikaia_std::index::as_text(&key));
     let offset = check_core_call_on_receiver_offset(contract);
     let mut i: i64 = 0;
@@ -1067,7 +1078,7 @@ pub(crate) fn check_core_call_on_given<H: CheckHost>(state: &mut CheckState, wor
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_extended(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &collections::BTreeMap<String, Ty>, args: &[Expr], found: &[Ty], span: &Span) {
+pub(crate) fn check_core_call_on_extended(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &collections::BTreeMap<String, Ty>, args: &[Expr], found: &[Ty], span: &Span) {
     if !(key == "Vec::extend" || key == "collections::HashSet::extend" || key == "collections::BTreeSet::extend") || args.len() != 1 || found.len() != 1 { return; }
     let held: Ty = unviewed_type(&nikaia_std::index::or(match bound.get("T") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1091,7 +1102,7 @@ pub(crate) fn check_core_call_on_extended(state: &mut CheckState, world: &CheckW
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_extended_by_a_view(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &collections::BTreeMap<String, Ty>, arg: &Expr, found: &Ty, span: &Span) -> bool {
+pub(crate) fn check_core_call_on_extended_by_a_view(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &collections::BTreeMap<String, Ty>, arg: &Expr, found: &Ty, span: &Span) -> bool {
     let a_cut = match arg {
         Expr::Index { index: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Range { .. }) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Range { .. } = __nikaia_box0 else { unreachable!("the guard matched it") }; true },
         _ => false,
@@ -1244,7 +1255,7 @@ pub(crate) fn check_core_call_on_tuple_fits(parts: &[Ty], want: &Ty) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_call_on_member_one(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &collections::BTreeMap<String, Ty>, args: &[Expr], found: &[Ty], at: i64, var: &str, span: &Span) {
+pub(crate) fn check_core_call_on_member_one(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &collections::BTreeMap<String, Ty>, args: &[Expr], found: &[Ty], at: i64, var: &str, span: &Span) {
     if at >= args.len() as i64 || at >= found.len() as i64 { return; }
     let want: Ty = check_core_call_on_written(&nikaia_std::index::or(match bound.get(nikaia_std::index::as_text(&var)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1278,7 +1289,7 @@ pub(crate) fn check_core_call_on_extend_literal(key: &str, bound: &collections::
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_member(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &collections::BTreeMap<String, Ty>, args: &[Expr], found: &[Ty], span: &Span) {
+pub(crate) fn check_core_call_on_member(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &collections::BTreeMap<String, Ty>, args: &[Expr], found: &[Ty], span: &Span) {
     let entry = check_core_call_on_base(key);
     let list = key.starts_with("Vec::");
     let set = key.starts_with("collections::HashSet::") || key.starts_with("collections::BTreeSet::");
@@ -1320,7 +1331,7 @@ pub(crate) fn check_core_call_on_joined(state: &mut CheckState, key: &str, set: 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_call_on_open_self_args(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, args: &[Expr], found: &[Ty], expected: &[Ty], span: &Span) {
+pub(crate) fn check_core_call_on_open_self_args(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, args: &[Expr], found: &[Ty], expected: &[Ty], span: &Span) {
     let own = match on {
         Ty::Named { name, args: inner, .. } => name == "i64" && inner.is_empty(),
         _ => false,
@@ -1347,7 +1358,7 @@ pub(crate) fn check_core_call_on_open_self_args(state: &mut CheckState, world: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, on: &Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], entry: &str, key: &str, contract: &FnContract, span: &Span) -> Ty {
+pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, on: &Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], entry: &str, key: &str, contract: &FnContract, span: &Span) -> Ty {
     let named_types: Vec<Ty> = state.flow.method_types.copy_owned();
     state.flow.method_types = vec![];
     let node = id_of(receiver) as i64;
@@ -1568,7 +1579,8 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
             }
         }
     }
-    if key == "Vec::retain" && args.len() == 1 && expected.len() == 1 && check_core_call_on_item_copies(on, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 1) { { let __nikaia_stored = check_core_call_on_unviewed_fn(unsafe { nikaia_std::proven::read(&expected, (0) as usize) }); unsafe { nikaia_std::proven::write(&mut expected, (0) as usize, __nikaia_stored) }; } }
+    let set_retain = key == "collections::HashSet::retain" || key == "collections::BTreeSet::retain";
+    if (key == "Vec::retain" || set_retain) && args.len() == 1 && expected.len() == 1 && check_core_call_on_item_copies(on, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 1) { { let __nikaia_stored = check_core_call_on_unviewed_fn(unsafe { nikaia_std::proven::read(&expected, (0) as usize) }); unsafe { nikaia_std::proven::write(&mut expected, (0) as usize, __nikaia_stored) }; } }
     let map_retain = key == "collections::HashMap::retain" || key == "collections::BTreeMap::retain";
     if map_retain && args.len() == 1 && expected.len() == 1 {
         let parts: Vec<Ty> = match on {
@@ -1582,7 +1594,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         let opens: Vec<i64> = check_core_call_on_open_map_parts(&state, world, receiver);
         if parts.len() == 2 && names.len() == 2 {
             let mut taken: Vec<bool> = vec![];
-            for index in 0..2 {
+            for index in 0i64..2i64 {
                 let part = unsafe { nikaia_std::proven::read(&parts, (index) as usize) };
                 let open = *(&opens[(index) as usize]) >= 0;
                 let copies = open || !part.is_unknown() && !part.is_a_view() && !moves(part);
@@ -1639,6 +1651,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         check_core_places_array_length(state, id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, unsafe { nikaia_std::proven::read(&found, (0) as usize) });
         state.facts.list_indices.insert(id_of(receiver) as i64);
     }
+    if found.len() == 1 && args.len() == 1 && check_core_call_on_bytes_into(on, &value_of_a_copy(&(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).unseen())) { if key == "Vec::extend" { state.facts.slice_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); } else if key == "collections::HashSet::extend" || key == "collections::BTreeSet::extend" { state.facts.byte_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); } }
     state.call_keepers.clear();
     let mut failed_through = false;
     if !through.is_empty() {
@@ -1744,6 +1757,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     state.flow.call_written = format!("{}.{}", check_walked_written(receiver, world.words), written);
     state.flow.call_expected = expected.copy_owned();
     let result = check_crossings_arguments(state, world, host, key, &written, contract, args, &found, &passed, span);
+    check_core_call_read_ahead(state, world, contract, Some(receiver), args, &found);
     state.flow.call_expected = vec![];
     state.flow.option_values = vec![];
     state.flow.option_literals = vec![];
@@ -1839,7 +1853,7 @@ pub(crate) fn check_core_call_on_race_ends(state: &CheckState, key: &str, receiv
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_race_first_ok(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
+pub(crate) fn check_core_call_on_race_first_ok(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
     match receiver {
         Expr::MethodCall { config, .. } => {
             let mut first_ok = false;
@@ -1877,7 +1891,7 @@ pub(crate) fn check_core_call_on_raced(state: &mut CheckState, key: &str, receiv
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_code(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, entry: &str, span: &Span) {
+pub(crate) fn check_core_call_on_code(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, entry: &str, span: &Span) {
     let typed = matches!(on, Ty::Fn { .. });
     let untyped = !typed && on.is_open() && check_core_call_on_a_lambda(&state, world, receiver);
     if !typed && !untyped { return; }
@@ -1900,7 +1914,7 @@ pub(crate) fn check_core_call_on_code(state: &mut CheckState, world: &CheckWorld
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_a_lambda(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
+pub(crate) fn check_core_call_on_a_lambda(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
     match check_peeled(receiver) {
         Expr::Closure { .. } => true,
         Expr::Variable(name, _) => {
@@ -1914,7 +1928,7 @@ pub(crate) fn check_core_call_on_a_lambda(state: &CheckState, world: &CheckWorld
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_named_types(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, contract: &FnContract, named: &[Ty], bound: &mut collections::BTreeMap<String, Ty>) {
+pub(crate) fn check_core_call_on_named_types(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, contract: &FnContract, named: &[Ty], bound: &mut collections::BTreeMap<String, Ty>) {
     if named.is_empty() { return; }
     let mut own: Vec<String> = check_core_call_on_declared_type_parameters(world, key);
     if own.is_empty() {
@@ -1936,7 +1950,7 @@ pub(crate) fn check_core_call_on_named_types(world: &CheckWorld<'_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_declared_type_parameters(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Vec<String> {
+pub(crate) fn check_core_call_on_declared_type_parameters(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Vec<String> {
     #[allow(unused_mut)] let mut found: Vec<String> = vec![];
     let mut parts: Vec<&str> = key.split("::").collect::<Vec<_>>(); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
     let method: &str = match parts.pop() { Some(__nikaia_value) => __nikaia_value, None => return found };
@@ -1967,7 +1981,7 @@ pub(crate) fn check_core_call_on_declared_type_parameters(world: &CheckWorld<'_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_converted_view(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, entry: &str) {
+pub(crate) fn check_core_call_on_converted_view(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, entry: &str) {
     if !entry.starts_with("bits_as_") && !entry.starts_with("truncating_") && !entry.starts_with("checked_") { return; }
     let named = matches!(receiver, Expr::Variable(_, _));
     if named && state.a_view_that_copies(world, on) { state.facts.copied_views.insert(id_of(receiver) as i64); }
@@ -1976,7 +1990,7 @@ pub(crate) fn check_core_call_on_converted_view(state: &mut CheckState, world: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, on: &Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], entry: &str, span: &Span) -> Ty {
+pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, on: &Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], entry: &str, span: &Span) -> Ty {
     if entry == "full" && args.is_empty() {
         let mut an_error = false;
         match on {
@@ -2055,7 +2069,7 @@ pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &C
     check_core_call_on_described(state, world, host, &on, receiver, method, args, entry, &resolved.key, resolved.contract, span)
 }
 
-pub(crate) fn check_core_call_on_library_struct(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, type_name: &str) -> bool {
+pub(crate) fn check_core_call_on_library_struct(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, type_name: &str) -> bool {
     let entry = match *nikaia_std::index::get(&world.library.types, type_name) { Some(__nikaia_value) => __nikaia_value, None => return false };
     !entry.fields.is_empty()
 }
@@ -2071,7 +2085,7 @@ pub(crate) fn check_core_safe_call_of_type(inner: &Ty, key: &str) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_safe_call_mut_entry(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, span: &Span) {
+pub(crate) fn check_core_safe_call_mut_entry(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, span: &Span) {
     match receiver {
         Expr::Index { base, .. } => {
             let base = nikaia_std::boxed::open(base);
@@ -2091,7 +2105,81 @@ pub(crate) fn check_core_safe_call_mut_entry(state: &mut CheckState, world: &Che
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_safe_call_type_keys(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, inner: &Ty, name: &str) -> bool {
+pub(crate) fn check_core_safe_call_hops(node: &Expr, hops: &mut Vec<i64>) -> bool {
+    let mut node = node;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
+    hops.push(id_of(node) as i64);
+    match node {
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Variable { .. } => true,
+        Expr::Field { .. } => true,
+        _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            node = __nikaia_next;
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_safe_call_an_element(node: &Expr) -> bool {
+    let mut node = node;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
+    match node {
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        _ => an_element_beneath(node),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            node = __nikaia_next;
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_safe_call_in_place(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, inner: &Ty, receiver: &Expr, name: &str, span: &Span) {
+    let mut hops: Vec<i64> = vec![];
+    if !check_core_safe_call_hops(receiver, &mut hops) { return; }
+    check_core_method_changes(state, world, &inner.owned(), receiver, name, span);
+    let element = check_core_safe_call_an_element(receiver);
+    for hop in hops.iter() {
+        let hop = *hop;
+        state.facts.changed_reaches.insert(hop);
+        if element { state.facts.changed_elements.insert(hop); }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_safe_call_views(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, inner: &Ty, receiver: &Expr, name: &str) {
+    let text = match inner {
+        Ty::Named { name: owner, args, .. } => args.is_empty() && (owner == "String" || owner == "str"),
+        _ => false,
+    };
+    if text && views_what_it_is_called_on(name) {
+        state.facts.receiver_views.insert(id_of(expr) as i64);
+        let a_field = matches!(receiver, Expr::Field { .. });
+        if a_field && inner.is_a_view() { state.facts.receiver_views.insert(id_of(receiver) as i64); }
+    }
+    let callee: String = nikaia_std::index::or(match state.facts.method_callees.get(&(id_of(receiver) as i64)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into());
+    if check_core_method_views_self(*nikaia_std::index::get(&world.own.functions, &callee)) { state.facts.receiver_views.insert(id_of(expr) as i64); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_safe_call_type_keys(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, inner: &Ty, name: &str) -> bool {
     for key in ledger_candidates(world.own, world.own_methods, name) { if check_core_safe_call_of_type(inner, &key) { return true; } }
     for key in ledger_candidates(world.library, world.library_methods, name) { if check_core_safe_call_of_type(inner, &key) { return true; } }
     false
@@ -2100,7 +2188,7 @@ pub(crate) fn check_core_safe_call_type_keys(world: &CheckWorld<'_, '_, '_, '_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, inner: &Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], witness: i64, span: &Span) -> Ty {
+pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, inner: &Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], witness: i64, span: &Span) -> Ty {
     let name: String = format!("{}", world.words.resolve(method));
     let join_within = witness >= 0 && check_core_call_on_task_handle(&inner) && name == "join";
     let form_within = witness >= 0 && !join_within && name != "set" && check_core_method_within_entry(world, &inner, &name);
@@ -2143,7 +2231,7 @@ pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world
     let is_seq = matches!(inner, Ty::Seq { .. });
     let lent = candidates > 0 && all_read && !is_index && !is_seq && !inner.is_a_view();
     if lent { state.facts.lent_reaches.insert(id_of(receiver) as i64); }
-    if is_index && own_type && !all_read { check_core_safe_call_mut_entry(state, world, receiver, span); }
+    if is_index && own_type && !all_read { check_core_safe_call_mut_entry(state, world, receiver, span); } else if !is_index && !is_seq && own_type && !all_read { check_core_safe_call_in_place(state, world, &inner, receiver, &name, span); }
     if inner.is_a_view() && name == "clone" && given.is_empty() {
         state.facts.owned_copies.insert(id_of(receiver) as i64);
         if inner.owned().text() == "String" { state.facts.text_copies.insert(id_of(receiver) as i64); }
@@ -2158,6 +2246,7 @@ pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world
             None => None,
         };
         check_core_method_text_searched(state, world, &inner, receiver, &given, (resolved).as_deref());
+        check_core_safe_call_views(state, world, expr, &inner, receiver, &name);
         let widened: Option<Ty> = state.wide_method(world, expr, &inner, &name, span);
         if widened.is_some() { reached = nikaia_std::index::or(widened, || Ty::Unknown); }
     }
@@ -2206,7 +2295,7 @@ pub(crate) fn check_core_call_on_copied_entry(want: &Ty, arg: &Expr) -> Option<T
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_one_param(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> Option<String> {
+pub(crate) fn check_core_call_on_one_param(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> Option<String> {
     match arg {
         Expr::Closure { params, .. } => { if params.len() == 1 { Some(nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&params, (0) as usize) }).to_string())) } else { None } },
         _ => None,
@@ -2237,7 +2326,7 @@ pub(crate) fn check_core_call_on_door_copies(on: &Ty, arg: &Expr, open_hull: boo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_a_viewed_key(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, lambda: &Ty, span: &Span) {
+pub(crate) fn check_core_call_on_a_viewed_key(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, lambda: &Ty, span: &Span) {
     let key: Ty = match lambda {
         Ty::Fn { result, .. } => { let result = nikaia_std::boxed::open(result); match match result {
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -2260,7 +2349,7 @@ pub(crate) fn check_core_call_on_a_viewed_key(state: &mut CheckState, world: &Ch
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_call_on_own_kept_as_a_view(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, written: &str, contract: &FnContract, args: &[Expr], found: &[Ty], expected: &[Ty], span: &Span) {
+pub(crate) fn check_core_call_on_own_kept_as_a_view(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, written: &str, contract: &FnContract, args: &[Expr], found: &[Ty], expected: &[Ty], span: &Span) {
     if check_core_call_on_undeclared_list(&state, world, receiver) { return; }
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
     let wanted = call_arguments(signature);
@@ -2281,7 +2370,7 @@ pub(crate) fn check_core_call_on_own_kept_as_a_view(state: &mut CheckState, worl
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_call_on_part_outlived(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, written: &str, given: &Expr, have: &Ty, want: &Ty, span: &Span) {
+pub(crate) fn check_core_call_on_part_outlived(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, written: &str, given: &Expr, have: &Ty, want: &Ty, span: &Span) {
     if have.is_unknown() || check_core_call_on_holds_a_view(have) { return; }
     let part = check_peeled(given);
     let is_a_part = matches!(part, Expr::Field { .. } | Expr::Index { .. });
@@ -2300,7 +2389,7 @@ pub(crate) fn check_core_call_on_part_outlived(state: &mut CheckState, world: &C
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_place_root(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> Option<String> {
+pub(crate) fn check_core_call_on_place_root(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> Option<String> {
     let mut place = place;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -2321,7 +2410,7 @@ pub(crate) fn check_core_call_on_place_root(world: &CheckWorld<'_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_undeclared_list(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
+pub(crate) fn check_core_call_on_undeclared_list(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
     let name: String = match check_core_method_receiver_name(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let local = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
     state.flow.listed_texts.contains_key(&local.id)
@@ -2329,7 +2418,7 @@ pub(crate) fn check_core_call_on_undeclared_list(state: &CheckState, world: &Che
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_a_view_given(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, given: &Expr) -> bool {
+pub(crate) fn check_core_call_on_a_view_given(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: &Expr) -> bool {
     match check_peeled(given) {
         Expr::Variable(_, _) => state.a_lent_parameter(world, given) || state.an_either_parameter(world, given),
         Expr::Field { .. } => true,
@@ -2400,7 +2489,7 @@ pub(crate) fn check_core_call_on_map_retain_fn(want: &Ty, taken: &[bool]) -> Ty 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_open_map_parts(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> Vec<i64> {
+pub(crate) fn check_core_call_on_open_map_parts(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> Vec<i64> {
     let mut out: Vec<i64> = vec![-1, -1];
     match receiver {
         Expr::Variable(name, _) => {
@@ -2423,7 +2512,7 @@ pub(crate) fn check_core_call_on_owned_text(ty: &Ty) -> bool {
     }
 }
 
-pub(crate) fn check_core_call_on_text_to_build(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, found: &Ty) -> bool {
+pub(crate) fn check_core_call_on_text_to_build(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, found: &Ty) -> bool {
     let made = match arg {
         Expr::LitStr { .. } => return true,
         Expr::MethodCall { method, .. } => {
@@ -2500,7 +2589,7 @@ pub(crate) fn check_core_call_on_keyless(entry: &str) -> bool { entry == "len" |
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_hashed_key(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, entry: &str, span: &Span) {
+pub(crate) fn check_core_call_on_hashed_key(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, entry: &str, span: &Span) {
     let (base, args) = match on.unseen() {
         Ty::Named { ref name, ref args, .. } => (type_last_segment(name), args.copy_owned()),
         _ => return,

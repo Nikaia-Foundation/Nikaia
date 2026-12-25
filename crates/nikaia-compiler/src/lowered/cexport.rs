@@ -74,6 +74,15 @@ pub(crate) fn cx_lent(contracts: &Ledger, key: &str, position: i64) -> bool {
     lends_in_own(contract, at, &copying)
 }
 
+pub(crate) fn cx_reads_the_run(contracts: &Ledger, key: &str, position: i64) -> bool {
+    if !cx_lent(contracts, key, position) { return false; }
+    let contract = match *nikaia_std::index::get(&contracts.functions, key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let at = if signature.takes_a_receiver() { unsafe { nikaia_std::proven::add::<i64>(position, 1) } } else { position };
+    if at < 0 || at >= signature.params.len() as i64 { return false; }
+    !nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0)
+}
+
 pub(crate) fn cx_code_at_once(contracts: &Ledger, key: &str, param: &str) -> bool {
     let contract = match *nikaia_std::index::get(&contracts.functions, key) { Some(__nikaia_value) => __nikaia_value, None => return false };
     nikaia_std::list::contains(&contract.at_once, &param)
@@ -738,7 +747,12 @@ pub(crate) fn cx_parameter(ctx: &CxCtx, contracts: &Ledger, key: &str, position:
         CxIn::Bytes => {
             params.rust_params.push(format!("{}: *const u8, {}_len: usize", local, local));
             params.c_params.push(format!("const uint8_t *{}, size_t {}_len", param, param));
-            params.checks.push_str(&format!("    // SAFETY: the C caller keeps `{}_len` bytes at `{}` for the call (ADR-284 D5).\n    let Some({}) = (unsafe {{ nikaia_std::c_boundary::run({}, {}_len) }}) else {{ return -1; }};\n    let {} = nikaia_std::bytes::Bytes::from({});\n", param, param, local, local, local, local, local));
+            params.checks.push_str(&format!("    // SAFETY: the C caller keeps `{}_len` bytes at `{}` for the call (ADR-284 D5).\n    let Some({}) = (unsafe {{ nikaia_std::c_boundary::run({}, {}_len) }}) else {{ return -1; }};\n", param, param, local, local, local));
+            if cx_reads_the_run(contracts, key, position) {
+                params.call_args.push(nikaia_std::block::Text::from(local.to_string()));
+                return;
+            }
+            params.checks.push_str(&format!("    let {} = nikaia_std::bytes::Bytes::from({});\n", local, local));
             if cx_lent(contracts, key, position) { params.call_args.push(format!("&{}", local)); } else { params.call_args.push(nikaia_std::block::Text::from(local.to_string())); }
         },
         CxIn::Choice(at) => {

@@ -1,0 +1,16 @@
+bounds in tests/a_loop_that_fills_many_lists_keeps_them_as_long.nika: 14 indexes, 13 proved; 0 operations, 0 proved
+    55  gone[k]            checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    58  self.pb.degree[k]  proved
+    59  self.pb.slack[k]   proved
+    60  self.pb.most[k]    proved
+    61  self.pb.sign[k]    proved
+    62  self.pb.size[k]    proved
+    63  self.pb.full[k]    proved
+    64  self.pb.glue[k]    proved
+    65  self.pb.next[k]    proved
+    66  self.pb.xa[k]      proved
+    67  self.pb.xb[k]      proved
+    68  self.pb.xc[k]      proved
+    69  self.pb.xd[k]      proved
+    88  self.pb.slack[i]   proved
+  derived  read: 0 <= i, i <= self.pb.slack.len(), proved at the calls on lines 113

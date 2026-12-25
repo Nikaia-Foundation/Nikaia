@@ -197,7 +197,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_tail_parts<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, node: &Expr, call: &TailCall, planned: &EmitTailLoop, lets: &mut EmitOut, parts: &mut Vec<EmitOut>, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
-        let mut args: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut args: Vec<Expr> = vec![];
         let mut config: Vec<ConfigArg> = vec![];
         let mut callee: String = String::from("");
         let mut method_callee: Option<String> = None;
@@ -270,6 +270,10 @@ impl EmitState {
                 continue;
             }
             let i = place - planned.recv;
+            if walk.owned_param != "" && emit_tail_name(param) == walk.owned_param {
+                if i >= args.len() as i64 || self.emit_owned_argument(&walk, &args) != node_key(unsafe { nikaia_std::proven::read(&args, (i) as usize) }) { return Ok(false); }
+                walk.owned_arguments.insert(node_key(unsafe { nikaia_std::proven::read(&args, (i) as usize) }));
+            }
             if *(&call.args[nikaia_std::index::at(i)]) == TAIL_SAME {
                 one.push(&emit_tail_name(param));
                 parts.push(one);

@@ -466,7 +466,7 @@ fn lg_bound_of(formula: ref LgFormula) -> LgLin? {
 /// An atom numbered, with how it is held.
 fn lg_walk_atom(mut w: LgWalked, lin: ref LgLin, held: ref LgHolding) -> Vec[LgItem] {
     w.held.push(LgHolding { step: held.step.clone(), lits: held.lits.clone() })
-    return w.indexed.atom(lin.clone())
+    return [w.indexed.atom(lin.clone())]
 }
 
 /// What `shown` adds to a branch, as `LgIndexed.items` numbers it, each atom
@@ -503,6 +503,9 @@ fn lg_walk(shown: ref LgShown, held: ref LgHolding, mut w: LgWalked, mut ex: LgE
 }
 
 fn lg_walk_or(shown: ref LgShown, parts: ref Vec[LgShown], held: ref LgHolding, mut w: LgWalked, mut ex: LgExporting) -> Vec[LgItem] {
+    if parts.len() == 1 {
+        return lg_walk(parts[0], held, w, ex)
+    }
     let at = w.indexed.ors.len()
     let empty: Vec[Vec[LgItem]] = []
     w.indexed.ors.push(empty)
@@ -513,9 +516,6 @@ fn lg_walk_or(shown: ref LgShown, parts: ref Vec[LgShown], held: ref LgHolding, 
     w.or_held.push(LgHolding { step: held.step.clone(), lits: held.lits.clone() })
     w.or_term.push(shown.term.clone())
     w.or_parts.push(part_terms)
-    if parts.len() == 1 {
-        return lg_walk(parts[0], held, w, ex)
-    }
     let mut alternatives: Vec[Vec[LgItem]] = []
     for part in parts {
         alternatives.push(lg_walk(part, LgHolding { step: "", lits: [lg_negation(part.term)] }, w, ex))

@@ -10,46 +10,32 @@
 //! so a program that prints the error prints exactly what it printed before;
 //! what changes is that the set it travels in has **two named members** instead
 //! of one name and one absence, and a program can tell *the file was not there*
-//! from *the file was not the shape the grammar says*.
+//! from *the file was not the shape the grammar says*. Beside the message it says
+//! where the parse stopped and what was expected there (D5).
 
-/// A parse that did not accept its input.
+// Written in Nikaia: `src/runtime/parse_error.nika`.
+pub use crate::runtime::{Expected, ParseError};
+
+/// **The engine's error as the type a program names**, with the message it was
+/// rendered to: its values handed through as they are, a platform primitive
+/// (ADR-platform-layer-v1). What they mean is `runtime/parse_error.nika`'s.
 ///
-/// **It carries the message and nothing else**, which is
-/// [ADR-grammar-actions-v1](../../../docs/specification/adr/adr-grammar-actions-v1.md) D5 and the smaller of
-/// the two answers that were on the table. The backend's own error has an
-/// offset, a list of expectations and the rule stack; what it renders out of
-/// them is a headline, the line with a caret under it, and what else was
-/// possible there — a whole diagnostic, and the thing a program already prints.
-/// Fields a program could *read* are a second question, and nobody has asked
-/// it: a handler today prints the message or falls back to a default.
-///
-/// The shape is `Overtaken`'s ([`crate::lock::Overtaken`]): a `std` error type
-/// keyed in the ledger with no module in front, because a program never writes
-/// a path to it — it arrives in a `catch`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ParseError {
-    said: String,
+/// The generated entries call it, so the message comes first: it is rendered
+/// from the error before the error is taken apart.
+pub fn failed(said: String, mut error: winnow_grammar::ParseError) -> ParseError {
+    use crate::block::Text;
+    let texts = |list: Vec<String>| list.into_iter().map(Text::from).collect();
+    let not_text = error.invalid_utf8.map(|_| error.headline().into());
+    crate::runtime::parse_failed(crate::runtime::EngineFailure {
+        said: said.into(),
+        offset: error.offset as i64,
+        expected: texts(std::mem::take(&mut error.expected)),
+        also: texts(std::mem::take(&mut error.also)),
+        found: error.found.take().map(Text::from),
+        message: error.message.take().map(Text::from),
+        not_text,
+    })
 }
-
-impl ParseError {
-    /// The error the grammar backend rendered, as the type a program names.
-    ///
-    /// Called by the lowering and by nothing a program writes, which is why it
-    /// takes the rendered text rather than the backend's error: the generated
-    /// file is where the two meet, and `nikaia-std` does not depend on the
-    /// grammar backend's error type for one constructor.
-    pub fn of(said: String) -> Self {
-        ParseError { said }
-    }
-}
-
-impl std::fmt::Display for ParseError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.said)
-    }
-}
-
-impl std::error::Error for ParseError {}
 
 /// **What a grammar's text copy is entered with**: text, or a mapping
 /// ([ADR-016](../../../docs/specification/adr/adr-016.md) D5).
@@ -132,7 +118,7 @@ fn not_text(bytes: &[u8], at: usize) -> ParseError {
     let byte = bytes.get(at).copied().unwrap_or(0);
     let error =
         <winnow_grammar::ParseError as winnow_grammar::Diagnostics>::invalid_utf8(&stream, byte);
-    ParseError::of(error.render(bytes))
+    failed(error.render(bytes), error)
 }
 
 /// **What the whitespace a parser last skipped held** (#557,
@@ -169,7 +155,7 @@ where
         input: winnow::stream::LocatingSlice::new(source),
     };
     rule.parse_next(&mut stream)
-        .map_err(|error| ParseError::of(error.render(source)))
+        .map_err(|error| failed(error.render(source), error))
 }
 
 /// [`parse`] interning into the caller's table
@@ -197,7 +183,7 @@ where
         input: winnow::stream::LocatingSlice::new(source),
     };
     rule.parse_next(&mut stream)
-        .map_err(|error| ParseError::of(error.render(source)))
+        .map_err(|error| failed(error.render(source), error))
 }
 
 /// [`parse`] for a `par_fold` rule: `run` is the generated
@@ -220,7 +206,7 @@ where
 {
     let source = source.text()?;
     in_pieces(options, parallel, |how| run(source, how))
-        .map_err(|error| ParseError::of(error.render(source)))
+        .map_err(|error| failed(error.render(source), error))
 }
 
 /// `run` with the cut the options and the setting ask for, on the workers
@@ -262,7 +248,7 @@ pub fn parse_bytes<'a, O>(
         input: winnow::stream::LocatingSlice::new(source),
     };
     rule.parse_next(&mut stream)
-        .map_err(|error| ParseError::of(error.render(source)))
+        .map_err(|error| failed(error.render(source), error))
 }
 
 /// [`parse_bytes`] interning into the caller's table, as [`parse_in`] does.
@@ -283,7 +269,7 @@ pub fn parse_bytes_in<'a, O>(
         input: winnow::stream::LocatingSlice::new(source),
     };
     rule.parse_next(&mut stream)
-        .map_err(|error| ParseError::of(error.render(source)))
+        .map_err(|error| failed(error.render(source), error))
 }
 
 /// [`parse_pieces`] over a `Bytes`.
@@ -295,7 +281,7 @@ pub fn parse_bytes_pieces<'a, O: Send>(
     + Send,
 ) -> Result<O, ParseError> {
     in_pieces(options, parallel, |how| run(source, how))
-        .map_err(|error| ParseError::of(error.render(source)))
+        .map_err(|error| failed(error.render(source), error))
 }
 
 /// **The bytes a grammar's `span(p)` covered** (Part II 10.8,

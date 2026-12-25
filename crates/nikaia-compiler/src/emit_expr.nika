@@ -103,14 +103,32 @@ impl EmitState {
 			out.push((walk.held.get(at) ?? "").clone())
 			return
 		}
+		// **A chain over a named list that is not built starts from the list's
+		// own chain** (ADR-chain-loop-v2 D1, #4770): the same call, on it.
+		if walk.unbuilt != at && self.facts.unbuilt_chains.contains_key(at) {
+			let around = walk.unbuilt
+			walk.unbuilt = at
+			match self.facts.unbuilt_chains.get(at) {
+				null => {},
+				whole => self.emit_expr(world, walk, out, host, whole, depth, flow, scope),
+			}
+			walk.unbuilt = around
+			return
+		}
 		// **A chain over a plain sequence joined by an `if`, a `match` or a
 		// list is its variant of their enum** (ADR-chain-loop-v2 D7, #2996).
 		let variant: String? = walk.plain_variants.remove(at)
 		if variant != null {
-			out.push(variant ?? "")
+			let named = variant ?? ""
+			out.push(named)
 			out.push("(")
 			self.emit_expr(world, walk, out, host, node, depth, flow, scope)
 			out.push(")")
+			// **A walk on every core is its place in nested `Either`s**
+			// (`emit_par_variants`, #2606): each `(` it opens closes here.
+			for _ in named.split("(").skip(1) {
+				out.push(")")
+			}
 			return
 		}
 		// **The tasks among its parts start before it** (ADR-async-v7 D6,
@@ -921,6 +939,19 @@ impl EmitState {
 					out.push("nikaia_std::index::shrunk(")
 					self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)
 					out.push(")")
+				} else if self.facts.boxes_opened_at.contains(at) {
+					// **A box the arm left shut is opened where it is handed
+					// on** (#4763): `ins(l, k)` on the branch that does not put
+					// `l` back.
+					out.push("nikaia_std::boxed::open(")
+					self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)
+					out.push(")")
+				} else if self.facts.boxes_peeked_at.contains(at) {
+					// **And read through where it is lent** (#4763): the
+					// place the box holds, `is_red(l)` before `ins(l, k)`.
+					out.push("(*nikaia_std::boxed::peek(&")
+					self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)
+					out.push("))")
 				} else {
 					self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)
 				}
@@ -1969,6 +2000,30 @@ impl EmitState {
 		name: winnow_grammar::Symbol,
 		node: ref Expr,
 	) -> String {
+		// **A value read where it landed** (ADR-views-v5 D37): the list's
+		// element at the place bound after the push, which stands while the
+		// list only grows, so it is read without a check.
+		let from = self.facts.landed_reads.get(node_key(node))
+		let place: Expr? = if from == null {
+			null
+		} else {
+			self.facts.landed_pushes.get(from ?? 0)?.clone()
+		}
+		match place {
+			null => {},
+			held => match held {
+				Expr::Variable(symbol, _) => {
+					let list = self.emit_expr_read_name(world, symbol, held)
+					let at = landed_position(from ?? 0)
+					return if self.bounds_tested {
+						f"{list}[{at}]"
+					} else {
+						f"(*unsafe {{ nikaia_std::proven::read(&{list}, {at}) }})"
+					}
+				},
+				else => {},
+			},
+		}
 		let text = emit_text(world, name)
 		if self.facts.shadowing_reads.contains(node_key(node)) {
 			return emit_local_name(self.facts.comptime_names, text)

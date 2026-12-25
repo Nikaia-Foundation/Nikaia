@@ -64,7 +64,8 @@ fn main() throws {
     sh(base, f"git clone -q -b develop origin.git red; cd red; {id}; echo briefs/ >> .git/info/exclude; echo target/ >> .git/info/exclude")
     let red = f"{base}/red"
     let old = sh(lane, "git rev-parse HEAD")
-    sh(lane, "echo work > b.md; git add -A; git commit -q -m 'the bugs lane work'; git fetch -q origin develop")
+    // Each lane's commit has its own hour: the list is by the longest waiting.
+    sh(lane, "echo work > b.md; git add -A; GIT_COMMITTER_DATE=\"$(( $(date +%s) - 10800 )) +0000\" git commit -q -m 'the bugs lane work'; git fetch -q origin develop")
     let work = sh(lane, "git rev-parse HEAD")
     // Due: its commit is queued and not on develop. Not due: one on develop
     // already, a QA report.
@@ -74,9 +75,9 @@ fn main() throws {
     println(named(lane, sh(lane, "cat briefs/bugs/queued.txt; git ls-remote origin | sed 's/^[0-9a-f]*\\t//' | sort; git ls-tree --name-only origin/develop >/dev/null; git fetch -q origin queue-reports/bugs; git ls-tree --name-only FETCH_HEAD")))
     // The solver lane changes a source and its lowered file, the map lane a
     // source develop changes too; then develop moves on.
-    sh(lane, f"mkdir -p briefs/solver briefs/map; git checkout -q -b s {old}; echo solver > crates/src/s.nika; echo solver > crates/nikaia-compiler/src/lowered/a.rs; git add -A; git commit -q -m 'the solver lane work'")
+    sh(lane, f"mkdir -p briefs/solver briefs/map; git checkout -q -b s {old}; echo solver > crates/src/s.nika; echo solver > crates/nikaia-compiler/src/lowered/a.rs; git add -A; GIT_COMMITTER_DATE=\"$(( $(date +%s) - 7200 )) +0000\" git commit -q -m 'the solver lane work'")
     println(named(lane, drive(nikaia, repo, lane, ["--queue-push", "briefs/solver"])))
-    sh(lane, f"git checkout -q -b m {old}; echo map > crates/src/a.nika; git add -A; git commit -q -m 'the map lane work'")
+    sh(lane, f"git checkout -q -b m {old}; echo map > crates/src/a.nika; git add -A; GIT_COMMITTER_DATE=\"$(( $(date +%s) - 3600 )) +0000\" git commit -q -m 'the map lane work'")
     println(named(lane, drive(nikaia, repo, lane, ["--queue-push", "briefs/map"])))
     sh(red, "echo red > crates/src/a.nika; echo red > crates/nikaia-compiler/src/lowered/a.rs; git add -A; git commit -q -m 'develop moves'; git push -q origin develop")
     println("== the integrator lists the queue")
@@ -85,6 +86,9 @@ fn main() throws {
     let said = drive(nikaia, repo, red, ["--queue-merge-using", "echo regenerated > crates/nikaia-compiler/src/lowered/a.rs", "true", "true", "briefs/red", "bugs", "solver", "map"])
     println(named(lane, named(red, said)))
     println(named(red, sh(red, "git log --first-parent --format=%s -4; git status --porcelain; cat crates/nikaia-compiler/src/lowered/a.rs crates/src/a.nika; ls crates/src; ls briefs/red; cat briefs/red/queue-bugs-issue-7.report.md | sed -n 3p")))
+    // The tree worktree's index holds what the regeneration wrote there, so
+    // its next move does not write those files again (drive_tree_stage).
+    println("lowered files the worktree's index lacks: " + sh(red, "git -C target/ledger-tree diff --name-only | wc -l"))
     println("== merged again")
     println(named(lane, named(red, drive(nikaia, repo, red, ["--queue-merge-using", "false", "false", "true", "briefs/red", "bugs"]))))
     println("== once it is on develop")
@@ -98,24 +102,25 @@ fn main() throws {
     let red2 = f"{base}/red2"
     let failed = drive(nikaia, repo, red2, ["--queue-merge-using", "true", "false", "true", "briefs/red", "solver"])
     println(named(lane, named(red2, failed)))
-    // A batch whose ledger refresh fails stays in HEAD, and red/next where it
-    // was; the same batch refreshed green is published.
+    // A batch whose ledger refresh failed says so, one refreshed green does not.
     for fails in [true, false] {
         println(if fails { "== a batch whose ledgers fail" } else { "== the same batch, its ledgers green" })
         let name = if fails { "red3" } else { "red4" }
-        sh(base, f"git clone -q -b develop origin.git {name}; cd {name}; {id}; echo target/ >> .git/info/exclude; git reset -q --hard HEAD~2; mkdir -p scripts; echo stub > scripts/ledgers.nika; git add -A; git commit -q -m 'a ledgers script'; git push -q --force origin HEAD:refs/heads/red/next")
+        sh(base, f"git clone -q -b develop origin.git {name}; cd {name}; {id}; echo target/ >> .git/info/exclude; git reset -q --hard HEAD~2; mkdir -p scripts; echo stub > scripts/ledgers.nika; git add -A; git commit -q -m 'a ledgers script'")
         let at = f"{base}/{name}"
         // The stub `cargo build`: a compiler whose every run ends as asked.
         let code = if fails { "1" } else { "0" }
         sh(base, f"mkdir -p {name}-bin; printf '#!/bin/sh\\nmkdir -p \"$CARGO_TARGET_DIR/fast\"\\nprintf \"#!/bin/sh\\\\nexit {code}\\\\n\" > \"$CARGO_TARGET_DIR/fast/nikaia\"\\nchmod +x \"$CARGO_TARGET_DIR/fast/nikaia\"\\n' > {name}-bin/cargo; chmod +x {name}-bin/cargo")
         let path = sh(base, "echo $PATH")
         let real = env::var("CARGO") ?? sh(base, "command -v cargo")
+        // Its own temp directory: after the ledgers the drive removes the
+        // sandboxes of dead runs from it and prints a line where one was.
+        sh(base, "mkdir -p drive-tmp")
         let run = process::command(
             nikaia,
             ["run", f"{repo}/scripts/drive.nika", "--", "--queue-merge-using", "true", "true", "true", "briefs/red", "solver"],
-        ).dir(at).env("NIKAIA_DRIVE_MERGE_WAIT", "0").env("PATH", f"{base}/{name}-bin:{path}").env("CARGO", real).run()
+        ).dir(at).env("NIKAIA_DRIVE_MERGE_WAIT", "0").env("PATH", f"{base}/{name}-bin:{path}").env("CARGO", real).env("TMPDIR", f"{base}/drive-tmp").run()
         let merged = run.stdout.trim().clone()
         println(named(lane, named(at, merged)))
-        println(named(at, sh(at, "git ls-remote origin refs/heads/red/next | cut -f1")))
     }
 }

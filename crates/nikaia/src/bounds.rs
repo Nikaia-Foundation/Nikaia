@@ -154,7 +154,7 @@ type Kept = (Vec<u64>, Proven);
 
 /// [`proven`] through loops, with the answer kept for the unit's lowering;
 /// a walk the user cache kept for the same question, where it may be read
-/// ([`walk_kept`]). `book_written`: whether this build writes the package's
+/// ([`kept_text`]). `book_written`: whether this build writes the package's
 /// `nikaia.proofs` after.
 pub fn proven_for_lowering(
     parsed: &Parsed,
@@ -168,7 +168,9 @@ pub fn proven_for_lowering(
     // pass for both (#3942).
     let asked = asked_of(facts, ledgers, Some(hashed));
     let key = walk_key_asked(parsed, &asked);
-    let out = match key.as_deref().and_then(|key| walk_kept(key, book_written)) {
+    let own = own_key(key.as_deref(), parsed, facts, hashed);
+    let kept = kept_text(own.as_deref(), key.as_deref(), book_written);
+    let out = match kept.and_then(|text| walk_of_text(&text)) {
         Some(kept) => {
             nikaia_compiler::bounds_proven::bounds_work_again(&kept.work);
             kept
@@ -178,6 +180,7 @@ pub fn proven_for_lowering(
             if let Some(key) = key.as_deref() {
                 let text = walk_text(&out, &walk_recorded());
                 crate::sysroot::kept_put(&walks_root(), key, &text);
+                own_put(own.as_deref(), parsed, facts, hashed, key, &text);
             }
             out
         }
@@ -191,17 +194,77 @@ pub fn proven_for_lowering(
 }
 
 /// **Whether this run walks every file afresh** (ADR-prover-loops-v1 D19):
-/// `lower-std` does ([`walk_afresh`]), as does a `--locked` or
-/// `--search-unproved` build, a run
+/// `lower-std` does ([`walk_afresh`]) but for the walks its own walker kept
+/// ([`walk_as`]), as does a `--locked` or `--search-unproved` build, a run
 /// where `CI` is set and one where `NIKAIA_FRESH_WALKS` is, or that counts
 /// the walks (`NIKAIA_WORK_LOG`, `NIKAIA_PROVER_COUNTS`); they still keep
 /// what they walk. A run that vouches for its cache (`NIKAIA_RUN_WALKS`)
 /// shares its own walks (`bounds_walks_read`).
 static AFRESH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Every file of this run walked afresh, none taken from the user cache.
+/// Every file of this run walked afresh, none taken from the user cache that
+/// another walker may have kept.
 pub fn walk_afresh() {
     AFRESH.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// **The walker this compiler holds** (`walker_digest.nika`,
+/// ADR-prover-loops-v1 D19, #4715), said by a `lower-std` that writes.
+static WALKER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// The walks of this run are kept, and taken, under `walker` too.
+pub fn walk_as(walker: String) {
+    let _ = WALKER.set(walker);
+}
+
+/// The key `lower-std` keeps a walk under for itself (`walker_own_key`,
+/// #4715), by what only the host holds: the run's settings, the package's
+/// trees and the count of the nodes numbered.
+fn own_key(
+    key: Option<&str>,
+    parsed: &Parsed,
+    facts: &crate::check::CheckFacts,
+    hashed: &Hashed,
+) -> Option<String> {
+    nikaia_compiler::walker_kept::walker_own_key(
+        WALKER.get().map(|walker| &**walker),
+        key,
+        crate::project::kani_asked(),
+        crate::proofs::locked(),
+        crate::proofs::searching_unproved(),
+        &mut || hashed.trees.get_or_init(|| trees(hashed.units)).clone(),
+        facts,
+        parsed.next_id.get(),
+    )
+}
+
+/// Keeps `text` under `own`, the key [`own_key`] gave before the walk, where
+/// `walker_keeps` says so.
+fn own_put(
+    own: Option<&str>,
+    parsed: &Parsed,
+    facts: &crate::check::CheckFacts,
+    hashed: &Hashed,
+    key: &str,
+    text: &str,
+) {
+    let after = own.and_then(|_| own_key(Some(key), parsed, facts, hashed));
+    if let Some(own) = own
+        && nikaia_compiler::walker_kept::walker_keeps(Some(own), after.as_deref())
+    {
+        crate::sysroot::kept_put(&walks_root(), own, text);
+    }
+}
+
+/// What each file of a package says to its walks (`Parsed::walk_read`), in
+/// order, each on a thread of its own.
+fn trees(units: &[&Parsed]) -> String {
+    let order: Vec<usize> = (0..units.len()).collect();
+    crate::sysroot::in_parallel(&order, None, |at| {
+        units[at].walk_read(units[at].interner.len() as u32)
+    })
+    .concat()
+    .into()
 }
 
 /// Whether a kept walk may be taken (`bounds_walks_read`).
@@ -263,13 +326,8 @@ fn walk_key_asked(parsed: &Parsed, asked: &Asked) -> Option<String> {
     Some(nikaia_std::hash::sha256_hex(text.as_bytes()).to_text())
 }
 
-/// **The walk the user cache kept under `key`** ([`kept_text`]).
-fn walk_kept(key: &str, book_written: bool) -> Option<Proven> {
-    walk_of_text(&kept_text(key, book_written)?)
-}
-
-/// **What the user cache kept under `key`**, before its line `recorded`,
-/// where this run may take a kept walk ([`walks_read`]). Where the build
+/// **What the user cache kept of a walk**, before its line `recorded`,
+/// where this run may take it (`walker_kept_text`). Where the build
 /// writes the book after (`book_written`), only if the book still holds
 /// every answer the walk asked and none of the questions it left open
 /// (`proofs::keep_recorded`, as `lower-std`'s cache, #2931), and this
@@ -279,10 +337,19 @@ fn walk_kept(key: &str, book_written: bool) -> Option<Proven> {
 /// is trusted by its version (D19), whatever the book holds now; `nikaia
 /// test` walks with the test functions' checker facts, so it asks what the
 /// build's book lacks.
-fn kept_text(key: &str, book_written: bool) -> Option<String> {
-    if !walks_read() {
-        return None;
-    }
+fn kept_text(own: Option<&str>, key: Option<&str>, book_written: bool) -> Option<String> {
+    nikaia_compiler::walker_kept::walker_kept_text(
+        own.map(String::from),
+        key.map(String::from),
+        walks_read(),
+        book_written,
+        &mut |key, strict| kept_agreed(key, strict),
+    )
+}
+
+/// What is kept under `key` where its record agrees with the open book, or
+/// need not ([`kept_text`]).
+fn kept_agreed(key: &str, book_written: bool) -> Option<String> {
     let text = crate::sysroot::kept_get(&walks_root(), key)?;
     let (facts, recorded) = text.split_once("\nrecorded\n")?;
     let ours = nikaia_compiler::bounds_proven::bounds_walk_record_ours(recorded);
@@ -571,23 +638,22 @@ pub fn found(
 ) -> Found {
     use nikaia_compiler::bounds_proven::{bounds_found_of_text, bounds_found_text};
     let key = walk_key(parsed, facts, ledgers, Some(hashed)).map(|key| format!("found-{key}"));
-    if let Some(kept) = key
-        .as_deref()
-        .and_then(|key| kept_text(key, book_written))
-        .and_then(|text| bounds_found_of_text(&text))
-    {
+    let own = own_key(key.as_deref(), parsed, facts, hashed);
+    let kept = kept_text(own.as_deref(), key.as_deref(), book_written);
+    if let Some(kept) = kept.and_then(|text| bounds_found_of_text(&text)) {
         return kept;
     }
     let out = found_walked(parsed, beside, facts, ledgers);
     if let Some(key) = key.as_deref() {
         let text = format!("{}recorded\n{}", bounds_found_text(&out), walk_recorded());
         crate::sysroot::kept_put(&walks_root(), key, &text);
+        own_put(own.as_deref(), parsed, facts, hashed, key, &text);
     }
     out
 }
 
 /// [`found`]'s walks.
-fn found_walked(
+pub(crate) fn found_walked(
     parsed: &Parsed,
     beside: &[&Parsed],
     facts: &crate::check::CheckFacts,
@@ -803,8 +869,14 @@ fn asked_of(
     ledgers: &[&crate::contracts::Ledger],
     hashed: Option<&Hashed>,
 ) -> Asked {
+    use nikaia_compiler::bounds_proven::bp_facts_text;
     Asked {
-        read: hashed_thrice(|out| write_read(out, facts, ledgers)),
+        // The facts the walks are handed, and no other (#4776).
+        read: hashed_thrice(|out| {
+            use std::fmt::Write as _;
+            let alike = text_twins_alike(ledgers);
+            let _ = out.write_str(&bp_facts_text(facts, alike));
+        }),
         // **The ledgers before the last read as one** (#4174): a unit's
         // published contracts before the package's ledger ask what the
         // package's ledger with them added asks, as the lowering hands it.
@@ -833,64 +905,6 @@ fn hashed_thrice(write: impl FnOnce(&mut Digest)) -> [u64; 3] {
     [out.0.finish(), salted(b"one"), salted(b"two")]
 }
 
-/// What [`question_of`] reads of the checker's facts, written to `out`.
-fn write_read(
-    out: &mut impl std::fmt::Write,
-    facts: &crate::check::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
-) {
-    // **A `String` receiver asks as a `str` one where every ledger reads the
-    // two alike** (#3114): the ledger's check types a `String` parameter
-    // before `keeps` is inferred, a view there and owned in the lowering's.
-    let alike = text_twins_alike(ledgers);
-    let comptimes = nikaia_compiler::bounds_proven::bp_comptimes_read(&facts.comptime_values);
-    let receivers: Vec<(&i64, &str)> = facts
-        .std_receivers
-        .iter()
-        .map(|(at, ty)| {
-            (
-                at,
-                if alike && ty == "String" {
-                    "str"
-                } else {
-                    ty.as_str()
-                },
-            )
-        })
-        .collect();
-    let _ = write!(
-        out,
-        "{:?}",
-        (
-            (
-                &facts.std_lengths,
-                &facts.sized_lengths,
-                &facts.char_codes,
-                &receivers,
-                &facts.simd_loads,
-                &facts.shifts,
-                &facts.divisions,
-                &facts.arithmetic,
-                &facts.negations,
-                &facts.whole_fields,
-            ),
-            (
-                &facts.whole_types,
-                &facts.whole_loops,
-                &facts.whole_parts,
-                &facts.whole_arms,
-                &facts.array_lengths,
-                &comptimes,
-                &facts.list_indices,
-                &facts.text_bytes,
-                &facts.text_scalars,
-                &facts.summaries,
-                &facts.wide_calls,
-            ),
-        )
-    );
-}
-
 /// Whether the walk reads a `String` method of `ledgers` as its `str` twin:
 /// the last ledger's twins agree (`bm_text_twins_agree`; `std`'s worked out
 /// once), and no ledger before it, which would answer first, names either.
@@ -917,13 +931,19 @@ fn text_twins_alike(ledgers: &[&crate::contracts::Ledger]) -> bool {
 /// every layer are those it reads of the first, and `[published, own]` asks
 /// what the lowering's one ledger of both asks. A layer `hashed` holds is
 /// not read again, only the functions a layer before it shadows (#4224);
-/// `std`'s, the same in every question, worked out once.
+/// `std`'s, the same in every question, worked out once, and the library a
+/// package is proved against once for the package (#727).
 fn ledger_hashes(layers: &[&crate::contracts::Ledger], hashed: Option<&Hashed>) -> [u64; 3] {
     static STD: std::sync::OnceLock<[u64; 3]> = std::sync::OnceLock::new();
     if let [ledger] = layers
         && std::ptr::eq(*ledger, crate::contracts::std_ledger())
     {
         return *STD.get_or_init(|| ledger_sums(ledger));
+    }
+    if let ([ledger], Some(known)) = (layers, hashed)
+        && std::ptr::eq(*ledger, known.library)
+    {
+        return *known.library_sums.get_or_init(|| ledger_sums(ledger));
     }
     let mut sums = [0; 3];
     for (at, layer) in layers.iter().enumerate() {
@@ -964,21 +984,38 @@ fn ledger_hashes(layers: &[&crate::contracts::Ledger], hashed: Option<&Hashed>) 
 pub struct Hashed<'a> {
     ledger: &'a crate::contracts::Ledger,
     sums: [u64; 3],
+    /// The library the package is proved against, `std`'s ledger with what
+    /// the build knows beside it, and its hashes: every unit's questions
+    /// read it too, and it is no smaller than `std` (#727).
+    library: &'a crate::contracts::Ledger,
+    library_sums: std::sync::OnceLock<[u64; 3]>,
     /// What the walk reads of the layers from `ledger` on, by their
     /// addresses: each key's part and the sum ([`ledger_reads`]).
     reads: std::sync::OnceLock<ReadsHeld>,
+    /// The package's files as its walks read them, and their [`trees`].
+    units: &'a [&'a Parsed],
+    trees: std::sync::OnceLock<String>,
 }
 
 /// The layers' addresses, each key's part of what is read, and the sum.
 type ReadsHeld = (Vec<usize>, HashMap<String, u64>, u64);
 
 impl<'a> Hashed<'a> {
-    /// The hashes of `ledger`.
-    pub fn of(ledger: &'a crate::contracts::Ledger) -> Self {
+    /// The hashes of `ledger`, the package's of `units`, proved against
+    /// `library`.
+    pub fn of(
+        ledger: &'a crate::contracts::Ledger,
+        library: &'a crate::contracts::Ledger,
+        units: &'a [&'a Parsed],
+    ) -> Self {
         Hashed {
             ledger,
             sums: ledger_sums(ledger),
+            library,
+            library_sums: std::sync::OnceLock::new(),
             reads: std::sync::OnceLock::new(),
+            units,
+            trees: std::sync::OnceLock::new(),
         }
     }
 }

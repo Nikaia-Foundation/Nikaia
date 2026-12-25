@@ -1,0 +1,146 @@
+// **A field written by its name alone takes what the written-out field takes**
+// (Part I 4.1, #4826): `{ right }` is `{ right: right }`, so the function keeps
+// a parameter, one moved into a local, one of an `if`'s arms and a part of one,
+// in a literal and in a `with`, and lends what the field only views.
+
+enum Tree {
+	Leaf,
+	Node { left: Tree, right: Tree },
+}
+
+struct Pair {
+	left: Tree,
+	right: Tree,
+}
+
+struct Seen {
+	right: ref Tree,
+}
+
+struct Named {
+	text: String,
+}
+
+struct Raw {
+	bytes: Bytes,
+}
+
+fn nodes(tree: ref Tree) -> i64 {
+	return match tree {
+		Tree::Leaf => 0,
+		Tree::Node { left, right } => 1 + nodes(left) + nodes(right),
+	}
+}
+
+fn one() -> Tree {
+	return Tree::Node { left: Tree::Leaf, right: Tree::Leaf }
+}
+
+fn pair() -> Pair {
+	return Pair { left: Tree::Leaf, right: one() }
+}
+
+fn param(right: Tree) -> Tree {
+	return Tree::Node { left: Tree::Leaf, right }
+}
+
+fn param_written(right: Tree) -> Tree {
+	return Tree::Node { left: Tree::Leaf, right: right }
+}
+
+fn moved(tree: Tree) -> Tree {
+	let right = tree
+	return Tree::Node { left: Tree::Leaf, right }
+}
+
+fn moved_written(tree: Tree) -> Tree {
+	let right = tree
+	return Tree::Node { left: Tree::Leaf, right: right }
+}
+
+fn chosen(tree: Tree) -> Tree {
+	let right = if nodes(tree) > 0 { tree } else { Tree::Leaf }
+	return Tree::Node { left: Tree::Leaf, right }
+}
+
+fn chosen_written(tree: Tree) -> Tree {
+	let right = if nodes(tree) > 0 { tree } else { Tree::Leaf }
+	return Tree::Node { left: Tree::Leaf, right: right }
+}
+
+fn part(pair: Pair) -> Tree {
+	let right = pair.right
+	return Tree::Node { left: Tree::Leaf, right }
+}
+
+fn part_written(pair: Pair) -> Tree {
+	let right = pair.right
+	return Tree::Node { left: Tree::Leaf, right: right }
+}
+
+fn changed(pair: Pair, tree: Tree) -> Pair {
+	let right = tree
+	return pair with { right }
+}
+
+fn changed_written(pair: Pair, tree: Tree) -> Pair {
+	let right = tree
+	return pair with { right: right }
+}
+
+fn viewed(right: Tree) -> i64 {
+	let seen = Seen { right }
+	return nodes(seen.right)
+}
+
+fn viewed_written(right: Tree) -> i64 {
+	let seen = Seen { right: right }
+	return nodes(seen.right)
+}
+
+fn trimmed(s: String) -> i64 {
+	let text = s.trim()
+	let named = Named { text }
+	return named.text.bytes.len()
+}
+
+fn trimmed_written(s: String) -> i64 {
+	let text = s.trim()
+	let named = Named { text: text }
+	return named.text.bytes.len()
+}
+
+fn raw(s: String) -> Raw {
+	let bytes = s.bytes
+	return Raw { bytes }
+}
+
+fn raw_written(s: String) -> Raw {
+	let bytes = s.bytes
+	return Raw { bytes: bytes }
+}
+
+fn raw_given(bytes: Bytes) -> Raw {
+	return Raw { bytes }
+}
+
+fn raw_given_written(bytes: Bytes) -> Raw {
+	return Raw { bytes: bytes }
+}
+
+fn main() throws {
+	println(f"{nodes(param(one()))} {nodes(param_written(one()))}")
+	println(f"{nodes(moved(moved(one())))} {nodes(moved_written(moved_written(one())))}")
+	println(f"{nodes(chosen(one()))} {nodes(chosen_written(one()))}")
+	println(f"{nodes(part(pair()))} {nodes(part_written(pair()))}")
+	println(f"{nodes(changed(pair(), one()).right)} {nodes(changed_written(pair(), one()).right)}")
+	// Lent: each value is used again.
+	let tree = one()
+	println(f"{viewed(tree)} {viewed_written(tree)}")
+	println(nodes(tree))
+	let s = f" ab{1} "
+	println(f"{trimmed(s)} {trimmed_written(s)}")
+	println(f"{raw(s).bytes.len()} {raw_written(s).bytes.len()}")
+	println(f"{raw_given(s.bytes).bytes.len()} {raw_given_written(s.bytes).bytes.len()}")
+	println(s)
+}

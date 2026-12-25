@@ -75,9 +75,9 @@ description: >-
           <dt>What works today</dt>
           <dd>The compiler builds real programs on Linux, such as a calculator, a JSON parser, a log analyser, a
         small HTTP server and the One Billion Row Challenge; the <a href="{{ "/examples/" | relative_url }}">examples</a> are the place to start. The formatter (<code>nikaia fmt</code>) is there. The language server, <code>nikaia lsp</code>,
-        shows the checker&rsquo;s messages in the editor and goes to a definition. A dependency is named by version and found through crates.io.</dd>
+        shows the checker&rsquo;s messages in the editor and goes to a definition. A Nikaia package is depended on by path or from a Git repository at a fixed revision; crates.io serves Rust crates only.</dd>
           <dt>What does not work yet</dt>
-          <dd>Completion in the editor is still to come (LSP server: completion, go-to-definition, diagnostics, <a href="https://github.com/Nikaia-Foundation/Nikaia/issues/103">#103</a>). No Nikaia package is published on crates.io yet, there is no database access yet, and macOS and Windows are untested. Larger programs still hit a missing piece.</dd>
+          <dd>Completion in the editor is still to come (LSP server: completion, go-to-definition, diagnostics, <a href="https://github.com/Nikaia-Foundation/Nikaia/issues/103">#103</a>). Nikaia&rsquo;s own package registry is in progress: decided in <a href="{{ "/docs/specification/adr/adr-registry-1.html" | relative_url }}">ADR-registry-1</a>, its index file (<a href="https://github.com/Nikaia-Foundation/Nikaia/issues/4609">#4609</a>) waits for the <code>toml</code> package being built now. There is no database access yet, and macOS and Windows are untested. Larger programs still hit a missing piece.</dd>
           <dt>What still changes</dt>
           <dd>The specification is ahead of the compiler: several chapters are decided and written but only partly built. Syntax and diagnostics still change between versions, with no migration.</dd>
           <dt>The limit</dt>

@@ -166,6 +166,10 @@ reads its file in a moment), and of each family the two with the smallest
 hash. The size bound leaves out 118 of the 400 files and 18 of the 100 families
 whole; the sample is the main track below that size, not the whole track.
 
+`tests/solver/milestones.txt` lists the files of this sample that must stay
+solved, each with its SHA-256 and a budget of conflicts; `nikaia run
+scripts/solver.nika -- milestones` checks them (`docs/measuring.md`).
+
 `nikaia run scripts/solver.nika -- fetch-sat [DIR]` downloads each from
 `https://benchmark-database.de/file/HASH` into `DIR/.xz/` (default DIR
 `target/satcomp`), checks it against the SHA-256 below and writes it

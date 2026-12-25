@@ -296,6 +296,9 @@ impl EmitState {
 				beside.helper.push(f"{pad}#[cfg(test)]\n")
 			}
 			beside.helper.push(f"{pad}#[inline(never)]\n{pad}#[allow(non_snake_case, unreachable_code, unused_variables)]\n")
+			if walk.owned_param != "" {
+				beside.helper.push(f"{pad}#[allow(unused_assignments, unused_mut)]\n")
+			}
 			if params.len() > 7 {
 				beside.helper.push(f"{pad}#[allow(clippy::too_many_arguments)]\n")
 			}
@@ -657,7 +660,8 @@ impl EmitState {
 	}
 
 	/// The place of the call in the value being built: empty, in its box where
-	/// it has one.
+	/// it has one, which in an owned version is the one the arm took apart
+	/// (ADR-views-v5 D36).
 	fn emit_tail_hole(
 		ref self,
 		mut walk: EmitWalk,
@@ -666,6 +670,17 @@ impl EmitState {
 		built: String,
 	) sync {
 		let within = walk.here_block && built != "new"
+		let reused = if boxed && walk.owned_tree {
+			self.facts.tree_slots.get(walk.tail.holes.hole) ?? -1
+		} else {
+			-1
+		}
+		if reused >= 0 {
+			out.push("{ let __nikaia_fresh = ")
+			out.append(walk.tail.holes.placed.clone())
+			out.push(f"; *__nikaia_part{reused} = __nikaia_fresh; __nikaia_part{reused} }}")
+			return
+		}
 		if boxed {
 			out.push(f"nikaia_std::block::Boxed::{built}{if within { "_in" } else { "" }}(")
 		}

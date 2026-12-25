@@ -1,0 +1,60 @@
+// A function a `comptime` runs may bind a name another function or a method of
+// the file has, where that one reads a constant not computed yet: the binding
+// was taken for a read of the function, and the constant was refused with "It
+// reads a `comptime` that can't be computed before it" (NK1127, #4749).
+comptime ROW: Array[u32, 6] = row(4)
+comptime SUMS: Array[u32, 2] = sums()
+
+struct Pair {
+	a: u32,
+}
+
+impl Pair {
+	fn extra(self) -> u32 {
+		return self.a + SUMS[0]
+	}
+}
+
+fn more(a: u32) -> u32 {
+	return a + SUMS[1]
+}
+
+fn at(a: u32) -> u32 {
+	return a * SUMS[1]
+}
+
+fn first(a: u32) -> u32 {
+	return a - SUMS[0]
+}
+
+fn given(a: u32) -> u32 {
+	return a / SUMS[1]
+}
+
+fn held(a: u32) -> u32 {
+	return a % SUMS[1]
+}
+
+fn row(given: u32) -> Vec[u32] {
+	let extra: u32 = 5
+	let (more, last) = (extra + 1, given)
+	let mut out: Vec[u32] = [extra, more, last]
+	for at in 0..<2 {
+		out.push(at as u32)
+	}
+	let first: u32? = 9
+	out.push(match first {
+		null => 0,
+		held => held + 1,
+	})
+	return out
+}
+
+fn sums() -> Vec[u32] {
+	return [1, 2]
+}
+
+fn main() throws {
+	println(f"{ROW[0]} {ROW[1]} {ROW[2]} {ROW[3]} {ROW[4]} {ROW[5]}")
+	println(f"{Pair { a: 1 }.extra()} {more(1)} {at(3)} {first(5)} {given(8)} {held(9)}")
+}

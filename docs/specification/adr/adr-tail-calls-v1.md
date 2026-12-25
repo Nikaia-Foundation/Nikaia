@@ -113,6 +113,11 @@ one in an enum with no variant without fields: the field has no empty value.
 Where a later pass fails, the error leaves the function and the part already
 built is freed; nobody has seen it.
 
+The owned version of a function that rebuilds its tree
+([ADR-views-v5](adr-views-v5.md) D36) is this loop too: a turn goes on with the
+part it takes out of its box, and that box holds the turn's new cell. A list
+rebuilt at its last use is walked without a call and without an allocation.
+
 ### D3: nothing may be left to do after the call
 
 In each form the call stays an ordinary call where

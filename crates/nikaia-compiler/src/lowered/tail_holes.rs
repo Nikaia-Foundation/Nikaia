@@ -264,7 +264,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_hole_lead(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, option: bool) -> i64 {
+    pub(crate) fn tail_hole_lead(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, option: bool) -> i64 {
         if body.stmts.is_empty() { return 0; }
         let first = match &unsafe { nikaia_std::proven::read(&body.stmts, (0) as usize) }.node {
             Stmt::Expr(expr) => expr,
@@ -299,7 +299,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_hole_test(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+    pub(crate) fn tail_hole_test(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
             Expr::Unary { op, expr: inner, .. } => {
                 let inner = nikaia_std::boxed::open(inner);
@@ -319,7 +319,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_hole_compared(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+    pub(crate) fn tail_hole_compared(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         let ty = match self.flow.tails.types.get(&node_key(expr)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let plain = copies_plainly(&ty) || ty.unseen().text() == "String";
         if !plain { return false; }

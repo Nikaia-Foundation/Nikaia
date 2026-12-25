@@ -137,6 +137,7 @@ impl EmitState {
             params.push(format!("__nikaia_hole: &mut {}", hole_type));
             if only_in_tests { beside.helper.push(&format!("{}#[cfg(test)]\n", pad)); }
             beside.helper.push(&format!("{}#[inline(never)]\n{}#[allow(non_snake_case, unreachable_code, unused_variables)]\n", pad, pad));
+            if walk.owned_param != "" { beside.helper.push(&format!("{}#[allow(unused_assignments, unused_mut)]\n", pad)); }
             if params.len() > 7 { beside.helper.push(&format!("{}#[allow(clippy::too_many_arguments)]\n", pad)); }
             beside.helper.push(&pad);
             let ends = if throws_ { format!(" -> {}<(), {}>", self.rust_result(), fails) } else { String::from("") }; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
@@ -378,6 +379,13 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_tail_hole(&self, walk: &mut EmitWalk, out: &mut EmitOut, boxed: bool, built: &str) {
         let within = walk.here_block && built != "new";
+        let reused = if boxed && walk.owned_tree { nikaia_std::index::or(self.facts.tree_slots.get(&walk.tail.holes.hole), || -1) } else { -1 };
+        if reused >= 0 {
+            out.push("{ let __nikaia_fresh = ");
+            out.append(&walk.tail.holes.placed.clone());
+            out.push(&format!("; *__nikaia_part{} = __nikaia_fresh; __nikaia_part{} }}", reused, reused));
+            return;
+        }
         if boxed { out.push(&format!("nikaia_std::block::Boxed::{}{}(", built, if within { "_in" } else { "" })); }
         out.append(&walk.tail.holes.placed.clone());
         if boxed { out.push(&if within { String::from(", __here)") } else { String::from(")") }); }

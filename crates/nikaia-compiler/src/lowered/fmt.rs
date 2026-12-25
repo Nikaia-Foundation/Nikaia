@@ -547,6 +547,7 @@ pub(crate) fn fmt_looseness(toks: &[FmtToken], k: i64) -> i64 {
     let before = unsafe { nikaia_std::proven::read(&toks, (nikaia_std::proven::sub::<i64>(k, 1)) as usize) };
     let operand = before.kind == FmtKind::Text || before.kind == FmtKind::Close || before.kind == FmtKind::Word;
     if !operand || fmt_leads(&before.text) { return 0; }
+    if t.text == "-" && k == fmt_last_code(toks) { return 0; }
     match &*t.text {
         "||" => 1,
         "&&" => 2,
@@ -757,7 +758,7 @@ impl FmtPrinter {
                     }
                     if at < 0 { return vec![FmtLine { toks: fmt_slice(&toks, 0, k), blank: line.blank }, FmtLine { toks: fmt_slice(&toks, unsafe { nikaia_std::proven::add::<i64>(k, 1) }, n), blank: false }]; }
                     let close = fmt_partner(&toks, at);
-                    if close < 0 { return vec![FmtLine { toks: fmt_slice(&toks, 0, at + 1), blank: line.blank }, FmtLine { toks: fmt_slice(&toks, at + 1, n), blank: false }]; }
+                    if close < 0 { return vec![FmtLine { toks: fmt_slice(&toks, 0, unsafe { nikaia_std::proven::add::<i64>(at, 1) }), blank: line.blank }, FmtLine { toks: fmt_slice(&toks, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, n), blank: false }]; }
                     return fmt_broken(line, at, close);
                 }
             }

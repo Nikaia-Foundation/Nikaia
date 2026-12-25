@@ -231,6 +231,60 @@ pub struct TierAsk {
 	/// `.name` (`tier_beside_views`, #585): a call of one in another file on
 	/// a lent receiver hands back a view of it, as one of this file's does.
 	pub beside_views: ref collections::BTreeSet[String],
+	/// **The structs a `members[S]` of the package's grammars fills**
+	/// (`tier_beside_members`): each field is given text of its own there
+	/// (ADR-text-representation-v2 D12, D13).
+	pub members: ref collections::BTreeSet[String],
+}
+
+/// **The structs the grammars of a package's files fill by `members[S]`**
+/// (ADR-grammar-typed-read-v2 D3, #4619), by name: the struct may stand in
+/// another file than the grammar, whose walk does not see it filled.
+pub fn tier_beside_members(files: ref Vec[ParsedView]) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for file in files {
+		for item in file.items {
+			match item.node {
+				Item::Grammar(def) => {
+					for rule in def.rules {
+						for alt in rule.alts {
+							tier_members_in(alt.pattern.node, file, out)
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return out
+}
+
+/// The structs the `members[S]` in a pattern fill.
+fn tier_members_in(
+	pattern: ref Pattern,
+	file: ref ParsedView,
+	mut out: collections::BTreeSet[String],
+) {
+	match pattern {
+		Pattern::Members { ty, .. } => {
+			out.insert(file.text(ty.name).clone())
+		},
+		Pattern::Seq(parts) => {
+			for part in parts {
+				tier_members_in(part.node, file, out)
+			}
+		},
+		Pattern::Choice(parts) => {
+			for part in parts {
+				tier_members_in(part.node, file, out)
+			}
+		},
+		Pattern::Bind { pat, .. } => tier_members_in(pat.node, file, out),
+		Pattern::Repeat { pat, .. } => tier_members_in(pat.node, file, out),
+		Pattern::Counted { pat, .. } => tier_members_in(pat.node, file, out),
+		Pattern::Group(inner) => tier_members_in(inner.node, file, out),
+		else => {},
+	}
 }
 
 /// **The functions of the package's files declared to hand back a list of
@@ -1288,6 +1342,10 @@ struct TierWalk {
 	/// What each part of a tuple literal holds, by the literal's node, so
 	/// that a part with no text adds nothing to the tuple's tier (#999).
 	tuple_items: collections::BTreeMap[i64, Vec[Kinds]],
+	/// The `let` of each part of a tuple literal that is a name bound to a
+	/// text literal, by the literal's node, and -1 for any other part: the
+	/// name can be out of scope where the tuple meets another (#4884).
+	tuple_literals: collections::BTreeMap[i64, Vec[i64]],
 	/// The next block walked is the body of a lambda handed where a function
 	/// type's result owns its text - `-> String` without `from` (ADR-views-v5
 	/// D14, #1263) - so its last value is kept there.
@@ -3313,6 +3371,25 @@ fn kept_unseen(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
 			kept_unseen(first, ask, walk)
 			kept_unseen(fallback, ask, walk)
 		}
+		// **Each way a choice ends** is kept as a value of its own (#4883,
+		// #4884): a tuple a call hands back beside one of built text is that
+		// function's result, and a written tuple is kept part by part.
+		Expr::Block(block, _) => kept_unseen_tail(block, ask, walk),
+		Expr::AsyncGroup(block, _, _, _, _) => kept_unseen_tail(block, ask, walk),
+		Expr::If { then_branch, else_branch, .. } => {
+			kept_unseen_tail(then_branch, ask, walk)
+			let otherwise = else_branch ?? return
+			kept_unseen_tail(otherwise, ask, walk)
+		}
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				kept_unseen(arm.body, ask, walk)
+			}
+		}
+		Expr::TryCatch { expr: guarded, handler, .. } => {
+			kept_unseen(guarded, ask, walk)
+			kept_unseen_tail(handler, ask, walk)
+		}
 		// An element read out of a declared container: the container.
 		Expr::Index { base, .. } => {
 			let whole = source_of(base, ask, walk)
@@ -3344,6 +3421,147 @@ fn kept_unseen(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
 				walk.flows.demoted.insert(read_from.clone())
 			}
 		}
+	}
+}
+
+/// **The ways a choice ends, one of them text of its own**: each is kept as
+/// `kept_unseen` keeps it, and a name bound to a literal that stands where
+/// another way has text of its own is declared `String`
+/// (ADR-text-representation-v2 D17, #4884).
+fn kept_beside_text(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: TierWalk) {
+	if beside_its_own(kinds) {
+		kept_unseen(value, ask, walk)
+	}
+	if !kinds.lasting || !kinds.owned {
+		return
+	}
+	let mut ends: Vec[ref Expr] = []
+	choice_ends(value, ends)
+	own_literal_parts(ends, false, ask, walk)
+}
+
+/// Each written tuple's part is looked at beside the same part of the others,
+/// so that a name beside literals only stays the view it is. `beside`: the
+/// tuples stand beside a value that brings text of its own in every part.
+fn own_literal_parts(
+	ends: ref Vec[ref Expr],
+	beside: bool,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) {
+	let mut whole = beside
+	let mut width = 0
+	for end in ends {
+		match end {
+			Expr::Tuple(items, _) => {
+				if items.len() > width {
+					width = items.len()
+				}
+			}
+			// A name bound to a written tuple says nothing of its parts here.
+			Expr::Variable(_, _) => {
+				if source_of(end, ask, walk) != null {
+					whole = true
+				}
+			}
+			else => whole = true,
+		}
+	}
+	for p in 0..<width {
+		let mut own = whole
+		let mut lets: Vec[i64] = []
+		let mut parts: Vec[ref Expr] = []
+		for end in ends {
+			match end {
+				Expr::Tuple(items, _) => {
+					if p >= items.len() {
+						continue
+					}
+					let kinds = walk.tuple_items[node_key(end)]?.clone() ?? continue
+					if p < kinds.len() && kinds[p].owned {
+						own = true
+					}
+					let named = walk.tuple_literals[node_key(end)]?.clone() ?? continue
+					if p < named.len() && named[p] >= 0 {
+						lets.push(named[p])
+					}
+					choice_ends(items[p], parts)
+				}
+				else => {},
+			}
+		}
+		if own {
+			for at in lets {
+				walk.flows.owned_lets.insert(at)
+			}
+		}
+		own_literal_parts(parts, whole, ask, walk)
+	}
+}
+
+/// The values a choice can come to; one that is no choice is its own.
+fn choice_ends(value: ref Expr, mut out: Vec[ref Expr]) {
+	match value {
+		Expr::If { then_branch, else_branch, .. } => {
+			choice_ends_of(then_branch, out)
+			let otherwise = else_branch ?? return
+			choice_ends_of(otherwise, out)
+		}
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				choice_ends(arm.body, out)
+			}
+		}
+		Expr::Block(block, _) => choice_ends_of(block, out),
+		Expr::AsyncGroup(block, _, _, _, _) => choice_ends_of(block, out),
+		Expr::Coalesce { value: first, fallback, .. } => {
+			choice_ends(first, out)
+			choice_ends(fallback, out)
+		}
+		Expr::TryCatch { expr: guarded, handler, .. } => {
+			choice_ends(guarded, out)
+			choice_ends_of(handler, out)
+		}
+		Expr::ListLit { items, .. } => {
+			for item in items {
+				choice_ends(item, out)
+			}
+		}
+		Expr::Throw(_, _) => {}
+		else => {
+			if !tier_a_jump(value) {
+				out.push(value)
+			}
+		}
+	}
+}
+
+/// The value a block ends with, as `choice_ends` reads it.
+fn choice_ends_of(block: ref Block, mut out: Vec[ref Expr]) {
+	if block.stmts.len() == 0 {
+		return
+	}
+	match block.stmts[block.stmts.len() - 1].node {
+		Stmt::Expr(last) => choice_ends(last, out),
+		else => {},
+	}
+}
+
+/// The `let` that bound the name `value` is to a text literal, or -1.
+fn literal_let_at(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> i64 {
+	let name = literal_let_named(value, ask) ?? return -1
+	let local = tier_local(name, walk) ?? return -1
+	return local.literal
+}
+
+/// The value a block ends with, kept as `kept_unseen` keeps it.
+fn kept_unseen_tail(block: ref Block, ask: ref TierAsk, mut walk: TierWalk) {
+	if block.stmts.len() == 0 {
+		return
+	}
+	match block.stmts[block.stmts.len() - 1].node {
+		Stmt::Expr(last) => kept_unseen(last, ask, walk),
+		else => {},
 	}
 }
 
@@ -4312,10 +4530,12 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 					return no_kinds()
 				}
 			// **And any other view it grows is copied** (#3135): text of its own.
+			// An untyped `""` that a later statement gives text made here is one
+			// too, so the keep takes it as it takes `let mut why: String = ""`.
 			if mutable
 				&& names.len() == 1
 				&& walk.grown_texts.contains(ask.names.resolve(names[0]))
-				&& !a_literal_text(value) {
+				&& (ty == null || !a_literal_text(value)) {
 					let name = ask.names.resolve(names[0]).clone()
 					let mut local = tier_local(name, walk) ?? return no_kinds()
 					if local.kinds.view
@@ -8342,9 +8562,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 				walk.tail_back = back
 				out = kinds_joined(out, tier_block(otherwise, ask, walk))
 			}
-			if beside_its_own(out) {
-				kept_unseen(expr, ask, walk)
-			}
+			kept_beside_text(expr, out, ask, walk)
 			if literals_beside_null(expr) {
 				return owned_kinds()
 			}
@@ -8424,8 +8642,8 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 				}
 				close_tier_scope(walk)
 			}
+			kept_beside_text(expr, out, ask, walk)
 			if beside_its_own(out) {
-				kept_unseen(expr, ask, walk)
 				for read_from in payloads {
 					flow_word(read_from, owned_kinds(), walk)
 					walk.flows.demoted.insert(read_from.clone())
@@ -8472,10 +8690,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 		Expr::Coalesce { value, fallback, .. } => {
 			let first = tier_expr(value, ask, walk)
 			let out = kinds_joined(first, tier_expr(fallback, ask, walk))
-			if beside_its_own(out) {
-				kept_unseen(value, ask, walk)
-				kept_unseen(fallback, ask, walk)
-			}
+			kept_beside_text(expr, out, ask, walk)
 			out
 		}
 		// **A handler's value stands beside the guarded one** (Part I 7.1),
@@ -8484,9 +8699,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 		Expr::TryCatch { expr: guarded, handler, .. } => {
 			let first = tier_expr(guarded, ask, walk)
 			let out = kinds_joined(first, tier_block(handler, ask, walk))
-			if beside_its_own(out) {
-				kept_unseen(expr, ask, walk)
-			}
+			kept_beside_text(expr, out, ask, walk)
 			out
 		}
 		Expr::Try(inner, _) => tier_expr(inner, ask, walk),
@@ -8534,6 +8747,11 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 				out = kinds_joined(out, part)
 			}
 			walk.tuple_items.insert(node_key(expr), parts)
+			let mut lets: Vec[i64] = []
+			for item in items {
+				lets.push(literal_let_at(item, ask, walk))
+			}
+			walk.tuple_literals.insert(node_key(expr), lets)
 			if out.still {
 				for item in items {
 					kept_unseen(item, ask, walk)
@@ -8543,11 +8761,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 		}
 		Expr::ListLit { items, .. } => {
 			let out = items_kinds(items, ask, walk)
-			if beside_its_own(out) {
-				for item in items {
-					kept_unseen(item, ask, walk)
-				}
-			}
+			kept_beside_text(expr, out, ask, walk)
 			out
 		}
 		Expr::ListRepeat { value, count, .. } => {
@@ -10241,8 +10455,13 @@ fn walk_unit(
 			fresh_tier_frame(walk)
 			kept_unseen(value, ask, walk)
 		},
-		Item::Struct { fields, .. } => {
+		Item::Struct { name, fields, .. } => {
 			fresh_tier_frame(walk)
+			// A `members[S]` gives each field text of its own (#4619).
+			let filled = ask.names.resolve(name)
+			if ask.members.contains(filled) {
+				own_text_of(filled, ask, walk)
+			}
 			for field in fields {
 				let given = field.default ?? continue
 				kept_unseen(given.value, ask, walk)
@@ -10546,7 +10765,11 @@ fn bind_rule_value(
 /// (`emit_stream_thread_refused`).
 fn own_stream_items(ret_type: ref Type?, ask: ref TierAsk, mut walk: TierWalk) {
 	let ty = ret_type ?? return
-	let item = ask.names.resolve(ty.name).clone()
+	own_text_of(ask.names.resolve(ty.name), ask, walk)
+}
+
+/// The text a value of the type `item` holds is text of its own.
+fn own_text_of(item: String, ask: ref TierAsk, mut walk: TierWalk) {
 	let mut owners: Vec[(TextOwner, Type)] = []
 	let prefix = f"{item}::"
 	for (key, field) in walk.declared.fields {
@@ -11764,6 +11987,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		function: "",
 		stmt: Span { start: 0, end: 0 },
 		tuple_items: collections::BTreeMap(),
+		tuple_literals: collections::BTreeMap(),
 		closure_owns: false,
 		lambda_back: no_kinds(),
 		lambda_lists: collections::BTreeMap(),
@@ -12651,8 +12875,7 @@ fn sf_slice_fields(
 	for item in program.items {
 		sf_item(item.node, words, filled, pieces)
 	}
-	sf_join(filled, package.filled)
-	sf_join(pieces, package.pieces)
+	let own = SliceFills { filled, pieces }
 	let owned_items = sf_owned_items(program, words)
 	for mut item in program.items {
 		match item.node {
@@ -12661,8 +12884,10 @@ fn sf_slice_fields(
 				if !is_extern && !owned_items.contains(of) {
 					for mut field in fields {
 						let key = f"{of}.{words.resolve(field.name)}"
-						let run = sf_a_run(field.ty, words) && (filled.get(key) ?? false)
-						if run || (sf_a_buffer(field.ty, words) && (pieces.get(key) ?? false)) {
+						let run = sf_a_run(field.ty, words)
+							&& (sf_every(own.filled, package.filled, key) ?? false)
+						if run || (sf_a_buffer(field.ty, words)
+							&& (sf_every(own.pieces, package.pieces, key) ?? false)) {
 							field.ty.is_view = true
 						}
 					}
@@ -12672,7 +12897,7 @@ fn sf_slice_fields(
 				let of = words.resolve(name).clone()
 				if !is_extern && !is_public && !owned_items.contains(of) {
 					for mut variant in variants {
-						sf_variant_views(of, variant, words, pieces)
+						sf_variant_views(of, variant, words, own, package)
 					}
 				}
 			},
@@ -12703,17 +12928,18 @@ fn sf_variant_views(
 	of: String,
 	mut variant: EnumVariant,
 	words: ref winnow_grammar::InternerContext,
-	pieces: ref collections::BTreeMap[String, bool],
+	own: ref SliceFills,
+	package: ref SliceFills,
 ) {
 	let short = words.resolve(variant.name).clone()
-	let handed_on = !(pieces.get(f"{short}#*") ?? true)
+	let handed_on = !(sf_every(own.pieces, package.pieces, f"{short}#*") ?? true)
 	match variant.fields {
 		VariantFields::Tuple(parts) => {
 			let mut at = 0
 			for mut part in parts {
 				if !handed_on
 					&& sf_a_buffer(part, words)
-					&& (pieces.get(f"{short}#{at}") ?? false) {
+					&& (sf_every(own.pieces, package.pieces, f"{short}#{at}") ?? false) {
 						part.is_view = true
 					}
 				at += 1
@@ -12722,8 +12948,8 @@ fn sf_variant_views(
 		VariantFields::Named(named) => {
 			for mut field in named {
 				let field_name = words.resolve(field.name)
-				let every = pieces.get(f"{of}::{short}.{field_name}")
-					?? pieces.get(f"{short}.{field_name}")
+				let every = sf_every(own.pieces, package.pieces, f"{of}::{short}.{field_name}")
+					?? sf_every(own.pieces, package.pieces, f"{short}.{field_name}")
 					?? false
 				if sf_a_buffer(field.ty, words) && every {
 					field.ty.is_view = true
@@ -12916,15 +13142,21 @@ pub fn tier_slice_fills(files: ref Vec[ParsedView]) -> SliceFills {
 	return SliceFills { filled, pieces }
 }
 
-/// `own` holds a field's answer only where `other` does not say otherwise.
-fn sf_join(
-	mut own: collections::BTreeMap[String, bool],
+/// What the literals of this file (`own`) and of the package (`other`) say
+/// together of the field `key`: `true` only where neither says otherwise,
+/// `null` where no literal fills it. Asked for one field at a time: a file
+/// decides the few it declares, and the package's map holds every field.
+fn sf_every(
+	own: ref collections::BTreeMap[String, bool],
 	other: ref collections::BTreeMap[String, bool],
-) {
-	for (key, every) in other {
-		let before = own.get(key) ?? true
-		own.insert(key.clone(), before && every)
+	key: ref String,
+) -> bool? {
+	let here = own.get(key)
+	let there = other.get(key)
+	if here == null && there == null {
+		return null
 	}
+	return (here ?? true) && (there ?? true)
 }
 
 /// What the struct literals in the bodies of `item` put into each field:

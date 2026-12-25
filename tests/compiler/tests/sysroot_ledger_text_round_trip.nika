@@ -1,10 +1,12 @@
 /// A package's ledger as `lower-std`'s cache keeps it (#3758, #3840, #4026)
 /// is written and read in Nikaia, `sysroot_ledger_text` and
 /// `sysroot_ledger_read` in `sysroot_cache.nika`: a ledger with a by-value
-/// parameter, each kind of lock, a throws list and two found rows is written
-/// and read back equal; a found name with a tab gives `null`, and so does a
-/// text with an unknown kind letter. The `test` block there asks it, run
-/// here through `nikaia test --std`.
+/// parameter, the parameters its body copies (#4861), each kind of lock, a
+/// throws list and two found rows is written and read back equal; a found
+/// name with a tab gives `null`, and so does a text with an unknown kind
+/// letter. A ledger that reads back otherwise gives `null` too, and stderr
+/// names the first function that differs (#4861). The `test` block there
+/// asks it, run here through `nikaia test --std`.
 use std::env
 use std::process
 

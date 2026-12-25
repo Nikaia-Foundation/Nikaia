@@ -228,21 +228,25 @@ pub fn check_against<'a>(
 /// the file checks of one run, so a caller that checks a package file by
 /// file makes it once and hands it to each ([`check_against_in`]); without
 /// it each check works them out where it needs them.
-pub struct PackageFacts {
+pub struct PackageFacts<'u> {
+    /// The package's files, in the order the facts were made in.
+    pub(crate) files: Vec<nikaia_compiler::parsed_view::ParsedView<'u, 'u, 'u, 'u, 'u, 'u, 'u>>,
     pub(crate) results: nikaia_compiler::views::ResultPackage,
     pub(crate) check: nikaia_compiler::check_state::CheckPackage,
     pub(crate) keep: nikaia_compiler::keep::KeepContext,
     pub(crate) own_methods: nikaia_compiler::ty::MethodIndex,
     pub(crate) library_methods: nikaia_compiler::ty::MethodIndex,
+    /// The fields of every type in the two ledgers, by the type's own name.
+    pub(crate) fields_by_base: std::collections::BTreeMap<String, Vec<nikaia_compiler::ty::Ty>>,
 }
 
-impl PackageFacts {
+impl<'u> PackageFacts<'u> {
     /// The facts of the package `units`, every file of it: each file checked
     /// against them must be one of `units`. `None` for a package of no file.
     /// A frame of its own, so that callgrind counts its one cost apart from
     /// the file checks (`docs/analysis-at-scale.md`).
     #[inline(never)]
-    pub fn of(units: &[&Parsed], own: &Ledger, library: &Ledger) -> Option<PackageFacts> {
+    pub fn of(units: &[&'u Parsed], own: &Ledger, library: &Ledger) -> Option<PackageFacts<'u>> {
         let first = units.first()?;
         let views: Vec<_> = units.iter().map(|unit| unit.view()).collect();
         Some(PackageFacts {
@@ -252,6 +256,8 @@ impl PackageFacts {
             keep: crate::ledger_columns::keep_beside(units),
             own_methods: nikaia_compiler::ty::method_index(own),
             library_methods: nikaia_compiler::ty::method_index(library),
+            fields_by_base: check_items::fields_by_base(own, library),
+            files: views,
         })
     }
 }
@@ -267,7 +273,7 @@ pub fn check_against_in<'a>(
     modules: &BTreeSet<String>,
     newly: &'a Newly,
     reads: &'a Reads,
-    package: Option<&PackageFacts>,
+    package: Option<&PackageFacts<'_>>,
 ) -> Checked {
     let mut checked = walked(
         parsed, beside, own, library, modules, newly, reads, false, true, package, None,
@@ -336,7 +342,7 @@ pub(crate) fn check_for_the_ledger<'a>(
     reads: &'a Reads,
     // **The package's facts made once for all its units** (#2685, #3110):
     // without them each unit's walk reads every file beside it again.
-    package: Option<&'a PackageFacts>,
+    package: Option<&'a PackageFacts<'a>>,
 ) -> Checked {
     walked(
         parsed,
@@ -402,7 +408,7 @@ fn walked<'a>(
     computes: bool,
     // **The package's facts made once for all its files** (#2685), or `None`
     // where the walk works them out itself.
-    package: Option<&'a PackageFacts>,
+    package: Option<&'a PackageFacts<'a>>,
     // **`own`'s method index, where the caller holds it** (#4396) and has no
     // package facts.
     own_methods: Option<&'a MethodIndex>,
@@ -416,8 +422,19 @@ fn walked<'a>(
     let (own_methods, library_methods) =
         method_indexes(package, own_methods, own, library, &mut built);
     let here = parsed.view();
-    // Each callee's declaration, indexed once for the file (#4452).
-    let callees = nikaia_compiler::check_calls::check_callees(&here, &views);
+    // Each callee's declaration, indexed once for the file (#4452): with the
+    // package's facts, those of the other files are the package's.
+    let none = Vec::new();
+    let (package_files, indexed) = match package {
+        Some(facts) => (&facts.files, &none),
+        None => (&none, &views),
+    };
+    let callees = nikaia_compiler::check_calls::check_callees(&here, indexed);
+    let mut fields = None;
+    let fields_by_base = match package {
+        Some(facts) => &facts.fields_by_base,
+        None => &*fields.insert(check_items::fields_by_base(own, library)),
+    };
     let world = CheckWorld {
         words: &parsed.interner,
         own,
@@ -429,7 +446,8 @@ fn walked<'a>(
         parts_beside: nikaia_compiler::check_copies::check_parts_beside(&views, here_at),
         beside: views,
         here_at,
-        fields_by_base: check_items::fields_by_base(own, library),
+        fields_by_base,
+        package_files,
         newly_throws: newly.throws.clone(),
         keepers: newly.keepers.clone(),
         newly_keeps: newly
@@ -471,7 +489,7 @@ fn walked<'a>(
 /// **The ledgers' method indexes** (#4388): the package's, which it made once
 /// for all its files, else built here into `built`, which the caller holds.
 fn method_indexes<'a>(
-    package: Option<&'a PackageFacts>,
+    package: Option<&'a PackageFacts<'a>>,
     // `own`'s index where the caller holds it (#4396).
     given_own: Option<&'a MethodIndex>,
     own: &Ledger,
@@ -574,7 +592,7 @@ pub fn propagation_against_in(
     own: &Ledger,
     described: &Ledger,
     reads: &Reads,
-    package: Option<&PackageFacts>,
+    package: Option<&PackageFacts<'_>>,
 ) -> CheckFacts {
     propagation(parsed, beside, own, described, reads, true, package, None)
 }
@@ -622,7 +640,7 @@ fn propagation(
     described: &Ledger,
     reads: &Reads,
     computes: bool,
-    package: Option<&PackageFacts>,
+    package: Option<&PackageFacts<'_>>,
     // `own`'s method index, where the caller holds it (#4396).
     own_methods: Option<&MethodIndex>,
 ) -> CheckFacts {
@@ -677,7 +695,7 @@ struct Checker<'a> {
     s: core::Baton,
     /// What it looks at and does not own: the names, and the two ledgers. A
     /// reference, so the moved code can be handed it while the checker is lent.
-    world: &'a CheckWorld<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a>,
+    world: &'a CheckWorld<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a>,
     parsed: &'a Parsed,
     /// **The program's other files**, for the one question that needs a body
     /// rather than a contract — a `comptime` calling across a file boundary.
@@ -692,7 +710,7 @@ struct Checker<'a> {
     /// Where this file stands among `beside`, where it does.
     here: Option<usize>,
     /// The package's facts made once for all its files (#2685), if given.
-    package: Option<&'a PackageFacts>,
+    package: Option<&'a PackageFacts<'a>>,
     /// The program's digests, worked out once for all the file's `comptime`s
     /// (#4211): the files do not change while the file is checked.
     keys: &'a crate::comptime_run::ProgramKeys,
@@ -862,7 +880,7 @@ fn finish(
     own: &Ledger,
     library: &Ledger,
     // The package's facts: its result sources and its method indexes (#4388).
-    package: Option<&PackageFacts>,
+    package: Option<&PackageFacts<'_>>,
     checked: &mut Checked,
 ) {
     let findings = std::mem::take(&mut checked.findings);
@@ -916,6 +934,7 @@ impl nikaia_compiler::project_check::ProjectCheckFinishing for Finishing<'_> {
             &self.indexes,
             self.methods,
             &mut |expr: &Expr| crate::emit::literal_expressions(self.parsed, expr),
+            &self.facts.lambda_lent_code,
         )
     }
 

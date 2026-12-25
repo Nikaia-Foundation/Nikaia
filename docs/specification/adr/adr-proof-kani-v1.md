@@ -489,34 +489,67 @@ the interleaving of the elements, not what the walk computes. The run names
 it once, as it names the allocator (D4 amendment 3): `par: sequential
 (ADR-proof-kani-v1 D6 amendment 3)`.
 
-### D7 — one run on `main`, once a day: the suite at `off`, then Kani
+### D7 — on `main`: the suite at `keep` once a day, Kani once a week
 
 *Changed by the owner (2026-12-11): once a day when `main` moved, not on each
 commit `main` is moved to; and the first leg builds the programs at `keep`
 (ADR-prover-checks-v2 D14) instead of with Rust's debug assertions, since a
 property of Nikaia does not hang on a flag of Rust.*
 
-A workflow (`.github/workflows/main-checks.yml`) runs once a day on `main`'s
-tip, when `main` moved since its last finished run, and on demand, beside and
-never in front of the CI that moves `main`. Neither a push nor `promote`
-starts it. It has two legs:
+*Changed by the owner (2026-12-24): Kani once a week, no longer every day
+after the first leg; the first leg stays daily. Kani over all programs took 34
+machine hours (2026-12-22), on the jobs the packages' CI also needs.*
 
-1. **Proofs checked**: the suite, with the programs of `tests/compiler`
+Two workflows run on `main`'s tip and on demand, beside and never in front of
+the CI that moves `main`. Neither a push nor `promote` starts them. Each runs
+only when `main` moved since the commit it last tested itself; for Kani that
+is the last run in which every shard ran to its end.
+
+1. **Proofs checked**, once a day (`.github/workflows/main-checks.yml`): the
+   suite, with the programs of `tests/compiler`
    built at `proven-bounds-checks:keep,proven-overflow-checks:keep`, where every
    check the walk proved runs and one that fails names the proof
    (ADR-prover-checks-v2 D14). ADR-002 D5 stands: no run turns debug
    assertions on.
-2. **Kani**: the tests' emitted crates in the Kani mode, checked with
+2. **Kani**, once a week, on Saturday (`.github/workflows/kani.yml`): all the
+   tests' emitted crates in the Kani mode, checked with
    `cargo kani -Z function-contracts -Z loop-contracts` on a pinned Kani
    release of at least 0.68.
 
 The CI on `develop` stays as it is. Kani's nightly toolchain checks and
 builds nothing that ships (ADR-001 D1, as Miri does).
 
+#### Amendment 1 (owner's direction, 2026-12-21): the compiler is the measure
+
+The owner measures the mode on the compiler, not on the tests: how many of
+the facts the prover proved in our own compiler Kani confirms. Three changes
+follow.
+
+1. **The compiler's lowering has the mode.** `lower-std` takes the same
+   switch as `nikaia test --kani` (D1). It writes the compiler's, `std`'s
+   and the driver's lowered crates, with D2's invariants, D3's contracts and
+   D6's harnesses, into a directory of its own, never into the tree's
+   `lowered/`. Without the switch the lowered files stay byte-identical (D1).
+   What the compiler uses that Kani cannot build (`par_iter`, rayon) takes
+   D6 amendment 3's sequential arm under `cfg(kani)`.
+2. **A third leg in the `main` run.** After the tests' leg, the run checks
+   the compiler's Kani crates, harness by harness. A harness ends in one of
+   five counts: *confirmed* (Kani verifies it), *refuted* (Kani shows a
+   counterexample; D8), *not built* (the crate or harness does not compile;
+   a defect of the mode), *aborted* (out of memory or out of time; a D8
+   cost finding), or the function has *no harness* (a proved fact the mode
+   writes no harness for). The run prints the five counts and the share
+   confirmed of all proved facts. That share is the figure the lane reports.
+3. **Each harness has a time cap**, as it has a memory cap (`tools/kani.nika`).
+   A harness past the cap is *aborted*, named, and the run goes on. One
+   harness that never ends must not take a shard's runner down with it (the
+   2026-12-21 run lost 11 of 16 shards to the job timeout this way). The cap
+   is set in `tools/kani.nika` and applies to both legs.
+
 ### D8 — what fails is a prover defect
 
 A failed invariant, contract or proved check (ADR-prover-checks-v2 D14) in
-this run is a defect of the
+these runs is a defect of the
 prover (a fact it should not have proved) or of the mode (a fact written
 wrong), filed as a bug with the program, the fact and Kani's or the
 assertion's message. A failure is never answered by taking the fact out of the

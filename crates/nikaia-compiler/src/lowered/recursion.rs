@@ -394,11 +394,11 @@ pub(crate) fn rec_inside(expr: &Expr, env: &collections::BTreeMap<String, Vec<(i
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || vec![].into()) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); rec_strictly(&rec_inside(base, env, words)) },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); rec_strictly(&rec_inside(base, env, words)) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); rec_strictly__owned(rec_inside(base, env, words)) },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); rec_strictly__owned(rec_inside(base, env, words)) },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); match index {
             Expr::Range { .. } => break '__nikaia_again base,
-            _ => rec_strictly(&rec_inside(base, env, words)),
+            _ => rec_strictly__owned(rec_inside(base, env, words)),
         } },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
@@ -446,12 +446,24 @@ pub(crate) fn rec_owner(key: &str) -> String {
     nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string())
 }
 
+#[allow(dead_code)]
 pub(crate) fn rec_strictly(on: &[(i64, bool)]) -> Vec<(i64, bool)> {
     let mut out: Vec<(i64, bool)> = vec![];
     out.reserve(on.iter().size_hint().0); for (k, _) in on.iter() {
         let k = *k;
         out.push((k, true));
     }
+    out
+}
+
+#[allow(non_snake_case)]
+#[allow(dead_code, unused_assignments, unused_mut, unused_variables)]
+pub(crate) fn rec_strictly__owned(on: Vec<(i64, bool)>) -> Vec<(i64, bool)> {
+    let mut out: Vec<(i64, bool)> = vec![];
+    out = { fn __nikaia_rebuilt<T, U>(from: nikaia_std::block::List<T>, make: impl FnMut(T) -> U) -> nikaia_std::block::List<U> { if from.is_outside() { ::std::vec::Vec::from(from).into_iter().map(make).collect::<::std::vec::Vec<U>>().into() } else { from.into_iter().map(make).collect() } } __nikaia_rebuilt(on, |__nikaia_owned| {
+        let (k, _) = &__nikaia_owned;let k = *k;
+        (k, true)
+    }) };
     out
 }
 
@@ -487,7 +499,7 @@ pub(crate) fn rec_block(walk: &mut RecWalk, block: &Block, env: &collections::BT
             Stmt::For { bindings, iter, body, handler, .. } => {
                 walk.loops.push(rec_for(iter, body, start, facts, library, words));
                 rec_expr(walk, iter, &here, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
-                let given = rec_strictly(&rec_inside(iter, &here, words));
+                let given = rec_strictly__owned(rec_inside(iter, &here, words));
                 let mut inside = here.copy_owned();
                 for name in bindings.iter() {
                     let name = *name;
@@ -785,7 +797,7 @@ pub(crate) fn rec_expr(walk: &mut RecWalk, expr: &Expr, env: &collections::BTree
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             rec_method(walk, expr, receiver, words.resolve(method), args, env, tail, words, facts, methods, stored, own, around);
-            if rec_hands_parts(words.resolve(method)) { parts = rec_strictly(&rec_inside(receiver, env, words)); }
+            if rec_hands_parts(words.resolve(method)) { parts = rec_strictly__owned(rec_inside(receiver, env, words)); }
         },
         Expr::SafeMethod { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;

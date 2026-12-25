@@ -1,0 +1,7 @@
+bounds in tests/two_types_that_hold_each_other_have_one_height.nika: 0 indexes, 0 proved; 2 operations, 2 proved
+    38  depth + 1  proved
+    48  depth + 1  proved
+  derived  count: v.height <= 10, proved at the calls on lines 65, 72, 82
+  derived  value: 0 <= depth, depth < 1152921504606846976, proved at the calls on lines 38, 48, 54
+  derived  value: result.height <= 10 - depth where depth <= 10, result.height <= 9 - depth
+  derived  doc: result.height <= 9

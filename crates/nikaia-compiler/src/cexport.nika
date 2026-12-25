@@ -125,6 +125,19 @@ fn cx_lent(contracts: ref Ledger, key: String, position: i64) -> bool {
 	return lends_in_own(contract, at, copying)
 }
 
+/// Whether the function the ledger knows by `key` only reads the `Bytes` at
+/// `position` during the call: lent, and nothing of it kept, neither its
+/// owner (ADR-373 D4) nor a view of it (ADR-tether-v1 D27). Its lowered
+/// declaration then takes the run, `&[u8]` (ADR-320 D11).
+fn cx_reads_the_run(contracts: ref Ledger, key: String, position: i64) -> bool {
+	if !cx_lent(contracts, key, position) { return false }
+	let contract = contracts.functions[key] ?? return false
+	let signature = contract.signature ?? return false
+	let at = if signature.takes_a_receiver() { position + 1 } else { position }
+	if at < 0 || at >= signature.params.len() { return false }
+	return !contract.keeps.contains(signature.params[at].0)
+}
+
 /// Whether the function the ledger knows by `key` runs its parameter of code
 /// `param` from tasks at once (ADR-views-v5 D17, the ledger's `at_once`).
 fn cx_code_at_once(contracts: ref Ledger, key: String, param: String) -> bool {
@@ -1084,9 +1097,16 @@ fn cx_parameter(
 		CxIn::Bytes => {
 			params.rust_params.push(f"{local}: *const u8, {local}_len: usize")
 			params.c_params.push(f"const uint8_t *{param}, size_t {param}_len")
-			params.checks.push_str(f"    // SAFETY: the C caller keeps `{param}_len` bytes at `{param}` for the call (ADR-284 D5).\n    let Some({local}) = (unsafe {{ nikaia_std::c_boundary::run({local}, {local}_len) }}) else {{ return -1; }};\n    let {local} = nikaia_std::bytes::Bytes::from({local});\n")
+			params.checks.push_str(f"    // SAFETY: the C caller keeps `{param}_len` bytes at `{param}` for the call (ADR-284 D5).\n    let Some({local}) = (unsafe {{ nikaia_std::c_boundary::run({local}, {local}_len) }}) else {{ return -1; }};\n")
 			// **Lent where the function only reads it**, as the ledger says and
-			// the declaration was lowered.
+			// the declaration was lowered: C's own bytes, not copied, since C
+			// keeps them for the call (ADR-284 D5), an `_async` one until
+			// `done` (D19). A `Bytes` of its own only where the function keeps it.
+			if cx_reads_the_run(contracts, key, position) {
+				params.call_args.push(local.clone())
+				return
+			}
+			params.checks.push_str(f"    let {local} = nikaia_std::bytes::Bytes::from({local});\n")
 			if cx_lent(contracts, key, position) {
 				params.call_args.push(f"&{local}")
 			} else {

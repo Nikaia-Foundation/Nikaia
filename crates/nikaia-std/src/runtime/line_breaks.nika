@@ -11,19 +11,26 @@
 // record is by position, so the answer is a fact about the input and an
 // alternative that backtracks over the same place reads the same answer.
 //
+// A grammar with a `span(p)` or a `text(p)` whose last part can match nothing
+// asks it a second question (D16): where the last part that matched ended, the
+// whitespace skipped before the absent one left out. Its `WS` calls `skipped`
+// with each run, and `cut` takes the runs off a range's end.
+//
 // The logic is `PrTrivia`'s `ran` / `began_a_line` (`tools/parser_leaves.nika`)
 // without the doc-comment bookkeeping the compiler's own parser needs.
 
 /// The end of the last whitespace run skipped and whether a line break was in
-/// it (or in the run that ended where it began).
+/// it (or in the run that ended where it began), and each run that held
+/// something (its start and end) for `cut`, by where they start.
 pub struct LineBreaks {
     pub end: i64,
     pub newline: bool,
+    pub runs: Vec[(i64, i64)],
 }
 
 /// The record before anything was skipped: no token began a line.
 pub fn line_breaks() -> LineBreaks {
-    return LineBreaks { end: 0, newline: false }
+    return LineBreaks { end: 0, newline: false, runs: [] }
 }
 
 impl LineBreaks {
@@ -38,5 +45,55 @@ impl LineBreaks {
     /// Whether the token at `at` came right after a run with a line break.
     pub fn began_a_line(ref self, at: i64) -> bool {
         return self.end == at && self.newline
+    }
+
+    /// Records a run of whitespace from `start` to `end` for `cut`. A run from
+    /// a place the parser went back to replaces what it had recorded from there
+    /// on. `origin` is where the input still to be read began: a stream never
+    /// goes back before it, so what ended there is let go.
+    pub fn skipped(ref mut self, start: i64, end: i64, origin: i64) {
+        while self.runs.len() > 0 {
+            let (from, to) = self.runs[self.runs.len() - 1]
+            if from < start && to > origin {
+                break
+            }
+            self.runs.pop()
+        }
+        if end > start {
+            self.runs.push((start, end))
+        }
+    }
+
+    /// Where a range from `start` to `end` ends without the whitespace skipped
+    /// last in it. The runs past `end`, which a look ahead left, are passed
+    /// over: they are ordered by where they start.
+    pub fn cut(ref self, start: i64, end: i64) -> i64 {
+        let mut low: i64 = 0
+        let mut high = self.runs.len() as i64
+        while low < high {
+            if low < 0 || high > self.runs.len() {
+                break
+            }
+            let middle = low + (high - low) / 2
+            if middle < 0 || middle >= self.runs.len() {
+                break
+            }
+            let (from, _) = self.runs[middle]
+            if from < end {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+        let mut at = end
+        while low > 0 && low <= self.runs.len() {
+            let (from, to) = self.runs[low - 1]
+            if to != at || from < start {
+                break
+            }
+            at = from
+            low -= 1
+        }
+        return at
     }
 }

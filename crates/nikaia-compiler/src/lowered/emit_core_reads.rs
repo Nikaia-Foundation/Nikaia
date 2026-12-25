@@ -614,7 +614,7 @@ impl EmitState {
                             self.emit_expr(world, walk, out, host, start, depth, flow.inferred(), scope)?;
                             out.push("..)");
                         } else {
-                            out.push("nikaia_std::index::at(");
+                            out.push("nikaia_std::index::part_from(");
                             self.emit_expr(world, walk, out, host, start, depth, flow, scope)?;
                             out.push("..))");
                         }
@@ -633,7 +633,7 @@ impl EmitState {
             self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?;
             out.push(") as usize");
         } else {
-            out.push("nikaia_std::index::at(");
+            out.push(emit_read_cut_open(index, counts_down));
             if counts_down { self.emit_core_index_expr(world, walk, out, host, index, depth, flow.widened(), scope)?; } else { self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?; }
             out.push(")");
         }
@@ -936,4 +936,11 @@ pub(crate) fn emit_read_ends_in_len(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_
 }
 
 pub(crate) fn emit_read_same(a: &Expr, b: &Expr) -> bool { a == b }
+
+pub(crate) fn emit_read_cut_open(index: &Expr, counts_down: bool) -> &'static str {
+    match index {
+        Expr::Range { inclusive, .. } => { let inclusive = *inclusive; if counts_down { "nikaia_std::index::at(" } else if inclusive { "nikaia_std::index::part_through(" } else { "nikaia_std::index::part(" } },
+        _ => "nikaia_std::index::at(",
+    }
+}
 

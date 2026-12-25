@@ -33,7 +33,7 @@ pub(crate) fn tail_add_side(own: &TailFunction<'_>, expr: &Expr) -> i64 {
     }
 }
 
-pub(crate) fn tail_add_alike(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, params: &[String], value: &Expr) -> String {
+pub(crate) fn tail_add_alike(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[String], value: &Expr) -> String {
     match value {
         Expr::LitInt { value: number, negative, .. } => { let negative = *negative; let number = *number; if negative { format!("-{}", number) } else { format!("{}", number) } },
         _ => {
@@ -122,7 +122,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_add_effects(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, own: &TailFunction<'_>, body: &Block, effects: &mut TailEffects) -> bool {
+    pub(crate) fn tail_add_effects(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, own: &TailFunction<'_>, body: &Block, effects: &mut TailEffects) -> bool {
         let blocks = check_visit_blocks_within(body);
         for block in blocks.iter() {
             let block = *block;
@@ -168,7 +168,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub(crate) fn tail_add_effect(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, own: &TailFunction<'_>, expr: &Expr, effects: &mut TailEffects) -> bool {
+    pub(crate) fn tail_add_effect(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, own: &TailFunction<'_>, expr: &Expr, effects: &mut TailEffects) -> bool {
         let types = &self.flow.tails.types;
         match expr {
             Expr::Call { func, .. } => {
@@ -297,7 +297,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_add_makes(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+    pub(crate) fn tail_add_makes(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
         if self.variant_parts.contains_key(nikaia_std::index::as_text(&name)) || is_hull(name) { return true; }
         let at = match nikaia_std::text::find_first(&name, &"::") { Some(__nikaia_value) => __nikaia_value, None => return false };
         self.is_variant(&nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&name, 0, __nikaia_at) } }.to_string()), &nikaia_std::block::Text::from({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&name, __nikaia_at) } }.to_string()))

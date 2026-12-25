@@ -1,0 +1,21 @@
+bounds in tests/what_a_call_ensures_holds_only_where_it_returned.nika: 13 indexes, 8 proved; 5 operations, 0 proved
+    21  ys[0]                proved
+    22  xs[i] + k            checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)
+    22  xs[i]                checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    27  ys[0]                proved
+    31  xs[i] + k            checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)
+    31  xs[i]                checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    36  ys[0]                proved
+    39  xs[i]                checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    44  ys[0]                proved
+    48  xs[i] + k            checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)
+    48  xs[i]                checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    53  ys[0]                proved
+    56  xs[i] + k            checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)
+    56  xs[i]                checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    61  ys[0]                proved
+    64  xs[k] + xs[clip(i)]  checked: a call's result, which the walk knows nothing of (#382)
+    64  xs[k]                proved
+    64  xs[clip(i)]          proved
+  derived  clip: 0 <= x, proved at the calls on lines 30, 38, 47, 55, 63, 64
+  derived  held: 0 <= x, proved at the calls on lines 20

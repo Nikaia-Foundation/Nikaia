@@ -1,0 +1,81 @@
+// .github/workflows/nikaia.yml, job `promote`: a green package on
+// `ci/integrator` lands on `develop` as exactly the tested commit and closes
+// the issues its commits finish; a `develop` that moved during the run gets
+// nothing (owner, 2026-12-24). The two steps' own shell runs here, copied out
+// of the workflow, on a scratch clone with a bare origin; `gh` is a stub that
+// notes what it was asked.
+use std::env
+use std::fs
+use std::process
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+	return out.stdout.trim().clone()
+}
+
+// The `run:` block of the step NAME, without its indentation.
+fn step(workflow: String, name: String) -> String {
+	let mut out = ""
+	let mut inside = false
+	let mut taking = false
+	for line in workflow.split("\n") {
+		if line.starts_with("      - ") {
+			inside = line == f"      - name: {name}"
+			taking = false
+		} else if inside && line == "        run: |" {
+			taking = true
+		} else if taking && line.starts_with("          ") {
+			out.push_str(line.strip_prefix("          ") ?? "")
+			out.push_str("\n")
+		} else if taking && line.trim() != "" {
+			taking = false
+		}
+	}
+	return out
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let work = tmp.path().to_text()
+	let workflow = sh(root(), "cat .github/workflows/nikaia.yml")
+	fs::write("land.sh", tmp, step(workflow, "Land the package on develop"))
+	fs::write("close.sh", tmp, step(workflow, "Close the issues the package finishes"))
+	fs::write("gh", tmp, "#!/bin/sh\ncase \"$*\" in *--json*) [ \"$3\" = 8 ] && echo CLOSED || echo OPEN ;; *) echo \"gh $1 $2 $3 $4 $5\" >> \"$ASKED\" ;; esac\n")
+	sh(
+		work,
+		"chmod +x gh; git init -q --bare -b develop origin.git; git init -q -b develop repo; cd repo; git config user.email t@t; git config user.name t; git config commit.gpgsign false; git remote add origin ../origin.git; git commit -q --allow-empty -m base; git push -q origin develop",
+	)
+	sh(root(), f"mkdir {work}/repo/scripts; cp scripts/fixed-issues.py {work}/repo/scripts/")
+	sh(
+		f"{work}/repo",
+		"git checkout -q -b package; git commit -q --allow-empty -m 'one' -m 'Fixes #7, #8'; git commit -q --allow-empty -m 'two' -m 'Part of #9'",
+	)
+	let path = sh(work, "echo $PATH")
+	for case in ["green", "again", "moved"] {
+		println(f"== {case}")
+		if case == "moved" {
+			sh(
+				f"{work}/repo",
+				"git checkout -q -b other origin/develop; git commit -q --allow-empty -m other; git push -q origin other:develop; git checkout -q package; git commit -q --allow-empty -m 'three' -m 'Fixes #10'",
+			)
+		}
+		sh(work, "rm -f asked output; touch asked output")
+		let sha = sh(f"{work}/repo", "git rev-parse HEAD")
+		let landed = process::command("bash", ["-e", f"{work}/land.sh"]).dir(f"{work}/repo").env("GITHUB_SHA", sha).env("GITHUB_OUTPUT", f"{work}/output").run()
+		println(f"landed: {landed.ok}")
+		let old = sh(work, "sed -n 's/^old=//p' output")
+		// The step's `if:` in the workflow.
+		if landed.ok && old != "" {
+			let closed = process::command("bash", ["-e", f"{work}/close.sh"]).dir(f"{work}/repo").env("PATH", f"{work}:{path}").env("ASKED", f"{work}/asked").env("GITHUB_SHA", sha).env("OLD", old).run()
+			println(f"closed: {closed.ok}")
+		}
+		let tip = sh(work, "git -C origin.git rev-parse develop")
+		println(f"develop is the tested commit: {tip == sha}")
+		println(sh(work, "cat asked"))
+	}
+}

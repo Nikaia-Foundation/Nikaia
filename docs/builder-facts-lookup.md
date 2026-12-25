@@ -108,7 +108,7 @@ Paths: `tests/compiler/tests/`, `.stdout`, `.stderr`, `--bless`, `nikaia test`, 
 * Test programs had only `.stdout`, `.stderr`, `.stops`, `.bounds` and `.loops.bounds` expectations until `.asserts` (#1350); a new report expectation goes through `project_tests_bounds_outcome` and the host's `explained(args)`. (issue-1350)
 * A change to the `check --asserts` header breaks `it` tests `assert::asserts_reports_every_claim` and `assume::asserts_lists_every_assume`, which match it exactly. (issue-1350)
 * After an interrupted build, `cargo test --test it` can fail at link time with "undefined hidden symbol"; delete only `target/fast/deps/it-*` and `target/fast/incremental/it-*`, then rebuild. The same error linking `nikaia` itself: `cargo clean --profile fast -p nikaia-std -p nikaia` cured it (a 7.3 GiB rebuild); deleting only `target/fast/incremental/nikaia-*` and `nikaia_std-*` first is cheaper and untried. (issue-1366, #1671)
-* `cargo test -p nikaia --lib prove::` and `--lib check::` run 0 tests; the prover is covered by the `it` tests `prove::`, `assert::`, `assume::` and by `tests/compiler` programs. (issue-1358)
+* The library of crate nikaia has no test harness (`test = false`, so CI compiles it once): its unit tests are `units::` of `it` (`crates/nikaia/tests/it/units/`, one file per module). The prover is covered by the `it` tests `prove::`, `assert::`, `assume::` and by `tests/compiler` programs. (issue-1358)
 * The LSP test programs in `tests/compiler/tests/` are already unformatted on HEAD; `fmt --check` on them proves nothing about your change. (issue-1361)
 * In cargo test output, grep `test result:` with the colon; `^test result` also matches `it` tests named `result_source::…`. (issue-1310)
 * `nikaia fmt` or `fmt --check` on a file outside a project formats with tabs, and the committed `tests/compiler` tests fail `--check` too; it proves nothing about a new test. (issue-1327)
@@ -239,7 +239,7 @@ Paths: `check_`, `checker`, `text_tiers`, `tiers.nika`, `view_changes`, `keeps.n
 * A refusal of a view handed back where `String` is wanted must exempt static text: ask `text_literal(world, a_string_type(), value, true)`, or `"x"` is refused too. (issue-1264)
 * A `let x: Array[T]` (no length) is made a view by `lv_let_views` in `text_tiers.nika`, like fields (`sf_slice_fields`) and results (`hb_fn`); extend those passes rather than the checker. (issue-1270)
 * Package-wide facts reach a file's tier pass only through `BesideFields` in `crates/nikaia/src/text_tiers.rs` (built in `beside_fields`, read by `refine_with`); add a field there rather than a new parameter at each caller. (issue-1272)
-* `cargo test -p nikaia --lib text_tiers::` runs 0 tests; the tier pass is covered by tests/compiler programs and by the `it` tests `text_tiers::` (`crates/nikaia/tests/it/text_tiers.rs`). A checker change to lending or moving (`hands_over`, `parts_lent`, `lent_args`) is a touched test of `cargo test --profile fast -p nikaia --test it -- text_tiers::` too: #1740's first fix broke `m[line]` of a view there, and no program caught it. (issue-1272, #1753)
+* The tier pass is covered by tests/compiler programs and by the `it` tests `text_tiers::` (`crates/nikaia/tests/it/text_tiers.rs`). A checker change to lending or moving (`hands_over`, `parts_lent`, `lent_args`) is a touched test of `cargo test --profile fast -p nikaia --test it -- text_tiers::` too: #1740's first fix broke `m[line]` of a view there, and no program caught it. (issue-1272, #1753)
 * NK2105 for loops is decided in `hands_over_path_of` and `CheckRepeats` (`check_takes.nika`, `check_state.nika`); `revived` there also drives narrowing (ADR-382), so a new exemption needs its own set. (issue-1366)
 * A value moved inside a loop is no NK2105 when the moved name gets a new value before the turn ends: `let mut y = p` before the loop, then `use(x); x = y; y = [2]` in the body brings a parameter to `x` only on the second turn without a clone (`rust_owner_rebound_to_a_copy_is_followed`). (issue-1713)
 * NK1111's doubled-brace and hole warnings are both in `unmarked_hole` (`tools/check_host.nika`), and the brace scanning helpers are in `tools/check_words.nika`. (issue-1361)
@@ -445,7 +445,7 @@ Paths: `grammar`, `parser`
   `Bytes(..)` as an entry argument. An option after `;` needs a default; a
   helper called from an action is `sync`. Remove a line when its issue closes.
 * A grammar entered with `Bytes` is lowered twice (`G` and `GOverBytes`), and `#[stream(each)]` is written in both. (issue-3465)
-* A catch arm `ParseError(error) =>` or `ParseError { .. } =>` on the struct `ParseError` is NK1343, and `ParseError =>` catches every error; in a test, use an armless `catch { … {error} }`. (issue-3465)
+* A catch arm `ParseError(error) =>` or `ParseError { .. } =>` on the struct `ParseError` is NK1343; write `ParseError =>`, which catches that error only, and call its methods on `error`. (issue-3465, #4785)
 * A `@stream` walk whose items view the input can't take a loop `catch` (NK1359); put the walk in a helper `fn … throws` and catch at the call. (issue-3465)
 * Which copy (text or bytes) an entry uses is chosen in `check_core_pilot.nika` `check_core_grammar_call` (`bytes_entries`, `bytes_grammars`, `stream_bytes`); the call is written in `emit_core_leaves.nika` (`emit_bytes_grammar`), the copies in `emit_grammar.nika` `emit_grammar_over` (commit 459834c0, 2026-12-07). (issue-3465)
 
@@ -700,7 +700,9 @@ area, each figure with its date and commit or run; a newer figure replaces the
 older one.
 
 * Files: `.github/workflows/nikaia.yml` (the entry, calls `suite.yml` once per architecture), `.github/workflows/suite.yml` (build once, test in shards, sweep; the shard list and its comments carry the measured figures). (#2082, #2403)
+* A package landed from `ci/integrator` has no run on `develop`: whoever asks for the CI state of `develop`'s head also accepts the push run of `ci/integrator` on the same commit. (owner, 2026-12-24)
 * The build cache is keyed per commit (`cargo-incr-<Cargo.lock hash>-<sha>`) and restored from the newest prefix; the sources unchanged since the cached commit are dated to 2000-01-01 first, or the checkout's fresh mtimes rebuild every workspace crate. (#2403)
+* The big caches are saved on `ci/integrator` and `stage` only; every other branch, `develop` included, restores and never saves (10 GB for the repository, the two sets fill it). (#795, owner, 2026-12-24)
 * A CI step's shell is tested by copying it out of the workflow with awk and running it in a scratch repo with a bare origin and a depth-1 clone; a repo with no origin skips a fetch by sha silently. (issue-2403)
 * A job's duration is read from the run with `mcp__github__actions_get` / `actions_list` (a builder has no GitHub tool: the supervisor quotes it, or the report asks for it); per-test times come from the job log. (#2474)
 * Figures (2026-11-20, run 44726537733): build x86 with a warm cache of a commit 207 files back 1:56 (23 of 196 targets, `std` once); arm64 with no cache 4:53; a warm cache before the mtime fix 3:08 with no crate changed (run 44711416045). (#2403)

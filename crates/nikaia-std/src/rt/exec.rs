@@ -616,7 +616,7 @@ pub fn settled<T>(future: impl Future<Output = T>) -> T {
 /// runtime's I/O - which is on a thread of its own and already running. So the
 /// wait is a park, and the I/O worker's reply is what ends it.
 pub fn block_on<T>(future: impl Future<Output = T>) -> T {
-    let mut main = Box::pin(future);
+    let mut main = std::pin::pin!(future);
     // **`main`'s value, held rather than returned** (ADR-055 D5).
     //
     // *"A task nobody joins still runs"* is what a program of one `spawn`

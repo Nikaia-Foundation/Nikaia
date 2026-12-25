@@ -31,7 +31,7 @@ pub(crate) fn note_a_division(op: &BinaryOp) -> bool { *op == BinaryOp::Div || *
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_sequence_that_cannot_do_this(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, method: winnow_grammar::Symbol, contract: &FnContract, found: &[Ty], span: &Span) {
+    pub(crate) fn a_sequence_that_cannot_do_this(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, method: winnow_grammar::Symbol, contract: &FnContract, found: &[Ty], span: &Span) {
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         let written = nikaia_std::block::Text::from(world.words.resolve(method).to_string());
         let receiver_lacks = !signature.params.is_empty() && unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.0 == "self" && self.a_sequence_lacks(&written, &unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1, on, span);
@@ -80,7 +80,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn a_cleanup_that_moved(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, param: &str, moved_now: bool, moved_ty: &str, want: &Ty, given: Option<&Expr>, span: &Span) {
+    pub(crate) fn a_cleanup_that_moved(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, param: &str, moved_now: bool, moved_ty: &str, want: &Ty, given: Option<&Expr>, span: &Span) {
         let expr = match given { Some(__nikaia_value) => __nikaia_value, None => return };
         let value = match expr {
             Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
@@ -104,7 +104,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn divisor_is_not_zero(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, op: &BinaryOp, rhs: &Expr, span: &Span) {
+    pub(crate) fn divisor_is_not_zero(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, op: &BinaryOp, rhs: &Expr, span: &Span) {
         if !note_a_division(&op) || self.flow.short_circuited > 0 { return; }
         let divisor = match self.constant_of(world, rhs) { Some(__nikaia_value) => __nikaia_value, None => return };
         if divisor.beyond || divisor.value.magnitude != 0u64 { return; }
@@ -116,14 +116,14 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn a_literal_beside_fits(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, op: &BinaryOp, lhs: &Expr, left: &Ty, rhs: &Expr, right: &Ty, span: &Span) {
+    pub(crate) fn a_literal_beside_fits(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, op: &BinaryOp, lhs: &Expr, left: &Ty, rhs: &Expr, right: &Ty, span: &Span) {
         if *op == BinaryOp::Shl || *op == BinaryOp::Shr || *op == BinaryOp::And || *op == BinaryOp::Or { return; }
         self.a_literal_fits_beside(world, lhs, rhs, right, span);
         self.a_literal_fits_beside(world, rhs, lhs, left, span);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_literal_fits_beside(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, other: &Expr, other_ty: &Ty, span: &Span) {
+    pub(crate) fn a_literal_fits_beside(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, other: &Expr, other_ty: &Ty, span: &Span) {
         if !written_in_literals(side) || written_in_literals(other) { return; }
         let folded = match checked_constant(&constant_of(side, &mut |name| { Folded::Nothing })) { Some(__nikaia_value) => __nikaia_value, None => return };
         let open = self.open_numbers_in(world, other);
@@ -146,7 +146,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn shift_count_fits(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, op: &BinaryOp, lhs: &Expr, left: &Ty, rhs: &Expr, span: &Span) {
+    pub(crate) fn shift_count_fits(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, op: &BinaryOp, lhs: &Expr, left: &Ty, rhs: &Expr, span: &Span) {
         if *op != BinaryOp::Shl && *op != BinaryOp::Shr { return; }
         let count = match self.constant_of(world, rhs) { Some(__nikaia_value) => __nikaia_value, None => return };
         let open = self.open_numbers_in(world, lhs);
@@ -168,7 +168,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn literal_shifts_in(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Vec<CheckConstant> {
+    pub(crate) fn literal_shifts_in(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Vec<CheckConstant> {
         let mut out: Vec<CheckConstant> = vec![];
         match value {
             Expr::Binary { op, lhs, rhs, .. } => {
@@ -201,12 +201,12 @@ impl CheckState {
         let mut written: String = format!("{}", count.value.magnitude);
         if count.value.negative { written = format!("-{}", count.value.magnitude); }
         let article = if an_or_a(ty) == "an" { "an" } else { "a" };
-        let last = width - 1u64;
+        let last = unsafe { nikaia_std::proven::sub::<u64>(width, 1u64) };
         self.findings.push(check_refusal("NK1116", span, format!("This shifts {} `{}` by {} places, and it has {} bits.", article, ty, written, width), vec![String::from("A shift by a negative count, or by as many places as the type has bits or more, would stop the program, and here it's certain to happen.")], Some(nikaia_std::block::Text::from(format!("Shift by 0 to {} places.", last).to_string()))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn lambda_parameter(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol, mutable: &[winnow_grammar::Symbol], ty: Ty, span: &Span) -> CheckLocal {
+    pub(crate) fn lambda_parameter(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol, mutable: &[winnow_grammar::Symbol], ty: Ty, span: &Span) -> CheckLocal {
         let mut written = false;
         for one in mutable.iter() {
             let one = *one;
@@ -233,7 +233,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn the_one_error(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<Ty> {
+    pub(crate) fn the_one_error(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<Ty> {
         let name = match expr {
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
                 Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
@@ -251,7 +251,7 @@ impl CheckState {
     }
 }
 
-pub(crate) fn note_joined(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, segments: &[winnow_grammar::Symbol]) -> String {
+pub(crate) fn note_joined(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, segments: &[winnow_grammar::Symbol]) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
         let segment = *segment;

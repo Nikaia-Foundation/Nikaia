@@ -1,0 +1,990 @@
+// crates/nikaia-compiler/src/rebuilds.nika
+//
+// **A function that rebuilds a lent list has an owned version beside the lent
+// one** (ADR-views-v5 D36, owner 2026-12-23, #4760). `bumped(xs)` whose body
+// walks `xs` once and hands back a list with one element for each of its own
+// is written twice: as today, lending `xs`, and as `bumped__owned`, which
+// takes the list by value and writes the result into its buffer. A call whose
+// argument nobody reads again takes the second. No program can tell.
+//
+// Three parts: what the body says (`rebuilds`, worked out beside the inferred
+// keeps), which calls take the owned version (`owned_args`, `owned_calls`),
+// and the two shapes the emitter writes differently.
+//
+// A function that rebuilds a tree (#577) has its own shape, its own question of
+// where the boxes live and its own arms (`rebuild_trees.nika`).
+//
+// **In doubt, a call lends**: an owned version is an optimisation, and a call
+// that takes one wrongly is a moved value read again.
+
+use std::collections
+
+/// How the owned version of a function is named beside it.
+comptime REBUILDS_OWNED: ref String = "__owned"
+
+// --- What the body says ---
+
+/// **The parameter each function's body rebuilds into its result** (D36):
+/// `rebuilds` of each free function of the unit.
+pub fn keeps_rebuilds(mut ledger: Ledger, units: ref Vec[ParsedView]) {
+	let mut found: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for view in units {
+		for item in view.items {
+			rebuilds_of(view, item.node, ledger, found)
+		}
+	}
+	for (key, parameter) in found {
+		let mut contract = ledger.functions[key] ?? continue
+		contract.rebuilds = [parameter.clone()]
+	}
+}
+
+fn rebuilds_of(
+	view: ref ParsedView,
+	item: ref Item,
+	ledger: ref Ledger,
+	mut found: collections::BTreeMap[String, String],
+) {
+	match item {
+		Item::Fn { name, receiver, generics, args, config, spread, ret_type, body, .. } => {
+			if receiver != null || !generics.is_empty() || !config.is_empty() || spread != null {
+				return
+			}
+			let key = view.text(name ?? return)
+			let contract = ledger.functions.get(key) ?? return
+			let tree = rebuild_tree_shape(view, args, ret_type, body)
+			let parameter = tree?.clone() ?? rebuilds_shape(view.words, body) ?? return
+			for a in args {
+				if view.text(a.name) == parameter && !a.mutable {
+					let mut read = contract.clone()
+					read.rebuilds = [parameter.clone()]
+					if rebuilds_types_fit(read, parameter)
+						&& rebuilds_a_tree(read) == (tree != null) {
+						found.insert(key, parameter)
+					}
+					return
+				}
+			}
+		},
+		else => {},
+	}
+}
+
+/// Whether the parameter and the result are lists of values that hold no
+/// view and no map, whose hasher the caller's package would choose, or one
+/// plain type, the tree's (#577).
+fn rebuilds_types_fit(contract: ref FnContract, parameter: String) -> bool sync {
+	let signature = contract.signature ?? return false
+	let result = signature.result ?? return false
+	let listed = rebuilds_a_list(result)
+	if signature.takes_a_receiver() || !(listed || rebuilds_a_bare_name(result)) {
+		return false
+	}
+	for (named, ty) in signature.params {
+		if named == parameter {
+			return if listed { rebuilds_a_list(ty) } else { ty == result }
+		}
+	}
+	return false
+}
+
+/// `Vec[T]`, owned, whose `T` holds no view that its type names.
+fn rebuilds_a_list(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, view } => name == "Vec"
+			&& !view
+			&& args.len() == 1
+			&& rebuilds_plain_type(args[0]),
+		else => false,
+	}
+}
+
+/// A type of the program's own by its name alone, as a tree's is.
+fn rebuilds_a_bare_name(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, .. } => name != "Vec"
+			&& args.is_empty()
+			&& rebuilds_plain_type(ty),
+		else => false,
+	}
+}
+
+fn rebuilds_plain_type(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, view } => !view
+			&& !name.ends_with("Map")
+			&& !name.ends_with("Set")
+			&& name != "Shared"
+			&& name != "SharedMut"
+			&& name != "Locked"
+			&& args.iter().all(fn(arg) { rebuilds_plain_type(arg) }),
+		Ty::Tuple(parts) => parts.iter().all(fn(part) { rebuilds_plain_type(part) }),
+		Ty::Nullable(inner) => rebuilds_plain_type(inner),
+		else => false,
+	}
+}
+
+/// **The parameter an owned version of this function takes**, "" where it has
+/// none: the body rebuilds it (`rebuilds`), the function does not pause, a
+/// list's does not fail, and its result points into nothing it was handed. Read off the
+/// contract alone, so the function's own file and each caller's agree.
+pub fn rebuilds_parameter(contract: ref FnContract) -> String sync {
+	if contract.rebuilds.len() != 1
+		|| !contract.sync_claim.is_sync()
+		|| !contract.borrows.is_empty() {
+		return ""
+	}
+	let parameter = contract.rebuilds[0].clone()
+	if contract.keeps.contains(parameter)
+		|| contract.by_value.contains(parameter)
+		|| contract.at_once.contains(parameter)
+		|| contract.mixed.contains(parameter)
+		|| contract.mixed.contains("<result>")
+		|| !rebuilds_types_fit(contract, parameter)
+		|| (!rebuilds_a_tree(contract)
+				&& (!contract.fails_with.is_empty() || !contract.throws_from.is_empty())) {
+					return ""
+				}
+	return parameter
+}
+
+/// The name of the list `body` rebuilds into its result, by one of D36's two
+/// shapes.
+fn rebuilds_shape(words: ref winnow_grammar::InternerContext, body: ref Block) -> String? sync {
+	let count = body.stmts.len() as i64
+	if count == 0 {
+		return null
+	}
+	let back = copy_run_handed_back(body.stmts[count - 1].node) ?? return null
+	let chained = rebuilds_chain(words, back)
+	if chained != "" {
+		if rebinds(body, chained, words)
+			|| !rebuilds_only_measured(words, body, count - 1, chained) {
+			return null
+		}
+		return chained
+	}
+	let out = copy_run_variable(words, back)
+	if out == "" {
+		return null
+	}
+	let mut made = -1
+	for at in 0..<count - 1 {
+		match body.stmts[at].node {
+			Stmt::For { .. } => {
+				let list = rebuilds_walk(words, body.stmts[at].node, out)
+				if list == "" {
+					continue
+				}
+				if made < 0
+					|| list == out
+					|| rebinds(body, list, words)
+					|| !rebuilds_only_measured(words, body, at, list) {
+					return null
+				}
+				// Nothing touches the result between its `let` and the walk,
+				// nothing names the list after it.
+				for beside in 0..<count {
+					if beside > made
+						&& beside < at
+						&& rebuilds_names(words, body.stmts[beside].node, out) {
+						return null
+					}
+					if beside > at && rebuilds_names(words, body.stmts[beside].node, list) {
+						return null
+					}
+				}
+				return list
+			},
+			else => {
+				if copy_run_empty_list(words, body.stmts[at].node) == out {
+					made = at
+				}
+			},
+		}
+	}
+	return null
+}
+
+/// `xs.iter().map(…).collect()`, one or more `map`s of a lambda that names
+/// `xs` nowhere: `xs`, else "".
+fn rebuilds_chain(words: ref winnow_grammar::InternerContext, value: ref Expr) -> String sync {
+	let mut on = match value {
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			if words.resolve(method) != "collect" || !args.is_empty() || !config.is_empty() {
+				return ""
+			}
+			receiver.clone()
+		},
+		else => return "",
+	}
+	let mut bodies: Vec[Block] = []
+	while true {
+		let next = match on {
+			Expr::MethodCall { receiver, method, args, config, .. } => {
+				if !config.is_empty() {
+					return ""
+				}
+				let named = words.resolve(method)
+				if named == "iter" && args.is_empty() {
+					let list = copy_run_variable(words, receiver)
+					if bodies.is_empty() || list == "" {
+						return ""
+					}
+					for body in bodies {
+						if !rebuilds_plain_block(words, body, list, "") {
+							return ""
+						}
+					}
+					return list
+				}
+				if named != "map" || args.len() != 1 {
+					return ""
+				}
+				match args[0] {
+					Expr::Closure { params, body, .. } => {
+						if params.len() != 1 {
+							return ""
+						}
+						bodies.push(body.clone())
+					},
+					else => return "",
+				}
+				receiver.clone()
+			},
+			else => return "",
+		}
+		on = next
+	}
+	return ""
+}
+
+/// `for x in xs { …; out.push(e) }`, whose body names neither list anywhere
+/// else and always comes to its `push`: `xs`, else "".
+fn rebuilds_walk(
+	words: ref winnow_grammar::InternerContext,
+	stmt: ref Stmt,
+	out: String,
+) -> String sync {
+	match stmt {
+		Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, .. } => {
+			let list = copy_run_variable(words, iter)
+			let count = body.stmts.len() as i64
+			if list == ""
+				|| count == 0
+				|| handler != null
+				|| mutable
+				|| !shape.is_empty()
+				|| mut_names.iter().any(fn(marked) { marked }) {
+				return ""
+			}
+			for name in bindings {
+				let bound = words.resolve(name)
+				if bound == list || bound == out {
+					return ""
+				}
+			}
+			if rebuilds_pushed(words, body.stmts[count - 1].node, out) == null
+				|| rebinds(body, out, words)
+				|| !rebuilds_plain_block(words, body, list, out) {
+				return ""
+			}
+			return list
+		},
+		else => return "",
+	}
+}
+
+/// What `out.push(e)` pushes.
+fn rebuilds_pushed(
+	words: ref winnow_grammar::InternerContext,
+	stmt: ref Stmt,
+	out: String,
+) -> Expr? sync {
+	return match stmt {
+		Stmt::Expr(value) => match value {
+			Expr::MethodCall { receiver, method, args, config, .. } => {
+				if words.resolve(method) != "push"
+					|| args.len() != 1
+					|| !config.is_empty()
+					|| copy_run_variable(words, receiver) != out {
+					return null
+				}
+				args[0].clone()
+			},
+			else => null,
+		},
+		else => null,
+	}
+}
+
+/// **Whether a body that runs once for each element runs as a lambda's**: it
+/// names `list` nowhere and `out` once at most (its `push`), leaves by its end
+/// alone, and holds nothing with a task or a channel of its own.
+fn rebuilds_plain_block(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	list: String,
+	out: String,
+) -> bool sync {
+	for block in check_visit_blocks_within(body) {
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Return(_) => return false,
+				Stmt::Break => return false,
+				Stmt::Continue => return false,
+				Stmt::Emit(_) => return false,
+				Stmt::Comptime { .. } => return false,
+				else => {},
+			}
+		}
+	}
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Return(_, _) => return false,
+			Expr::Break(_) => return false,
+			Expr::Continue(_) => return false,
+			Expr::Throw(_, _) => return false,
+			Expr::Try(_, _) => return false,
+			Expr::TryCatch { .. } => return false,
+			Expr::Unsafe(_, _) => return false,
+			else => {},
+		}
+	}
+	let pushes = if out == "" { 0 } else {
+		rebuilds_mentions_in(words, visited_in_block(body), out)
+	}
+	return pushes <= 1 && rebuilds_mentions_in(words, visited_in_block(body), list) == 0
+}
+
+/// Whether the statements of `body` before the one at `end` name `list` only
+/// in `list.len()` and `list.is_empty()`.
+fn rebuilds_only_measured(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	end: i64,
+	list: String,
+) -> bool sync {
+	for at in 0..<end {
+		if at >= body.stmts.len() {
+			break
+		}
+		let seen = visited_in_stmt(body.stmts[at].node)
+		let measured = seen.iter().filter(fn(expr) {
+			rebuilds_measures(words, expr, list)
+		}).count()
+		if rebuilds_mentions_in(words, seen, list) != measured {
+			return false
+		}
+	}
+	return true
+}
+
+/// Whether `expr` is `list.len()` or `list.is_empty()`.
+fn rebuilds_measures(
+	words: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+	list: String,
+) -> bool sync {
+	return match expr {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let named = words.resolve(method)
+			args.is_empty()
+				&& (named == "len" || named == "is_empty")
+				&& copy_run_variable(words, receiver) == list
+		},
+		else => false,
+	}
+}
+
+/// Whether a statement names `name` anywhere.
+fn rebuilds_names(
+	words: ref winnow_grammar::InternerContext,
+	stmt: ref Stmt,
+	name: String,
+) -> bool sync {
+	return rebuilds_mentions_in(words, visited_in_stmt(stmt), name) > 0
+}
+
+/// How often the expressions name `name`. What the walk of the tree does not
+/// see into (a `dsl`, a task, an `asm`) counts as many times.
+fn rebuilds_mentions_in(
+	words: ref winnow_grammar::InternerContext,
+	exprs: ref Vec[ref Expr],
+	name: String,
+) -> i64 sync {
+	let mut mentions: Vec[bool] = []
+	let mut hidden = false
+	for expr in exprs {
+		match expr {
+			Expr::Variable(word, _) => {
+				if words.resolve(word) == name {
+					mentions.push(true)
+				}
+			},
+			Expr::StructLit { fields, .. } => {
+				for field in fields {
+					if field.value == null && words.resolve(field.name) == name {
+						mentions.push(true)
+					}
+				}
+			},
+			Expr::With { fields, .. } => {
+				for field in fields {
+					if field.value == null && words.resolve(field.name) == name {
+						mentions.push(true)
+					}
+				}
+			},
+			Expr::Dsl { .. } => { hidden = true },
+			Expr::Asm { .. } => { hidden = true },
+			Expr::Spawn { .. } => { hidden = true },
+			Expr::Async(_, _, _, _, _) => { hidden = true },
+			Expr::AsyncGroup(_, _, _, _, _) => { hidden = true },
+			Expr::Select(_, _, _, _, _, _) => { hidden = true },
+			else => {},
+		}
+	}
+	return if hidden { 1000000 } else { mentions.len() }
+}
+
+// --- Which calls take the owned version ---
+
+/// Whether a list of type `found` is the parameter's own type as it stands: a
+/// number written with no type is the one the parameter asks for.
+fn rebuilds_handed_fits(found: ref Ty, want: ref Ty) -> bool sync {
+	return match found {
+		Ty::OpenInteger => match want {
+			Ty::Named { name, args, view } => !view && args.is_empty() && is_whole_number(name),
+			else => false,
+		},
+		Ty::Named { name, args, view } => match want {
+			Ty::Named { name: wanted, args: theirs, view: viewed } => name == wanted
+				&& view == viewed
+				&& args.len() == theirs.len()
+				&& args.iter().zip(theirs.iter()).all(fn(pair) {
+					rebuilds_handed_fits(pair.0, pair.1)
+				}),
+			else => false,
+		},
+		Ty::Tuple(parts) => match want {
+			Ty::Tuple(theirs) => parts.len() == theirs.len()
+				&& parts.iter().zip(theirs.iter()).all(fn(pair) {
+					rebuilds_handed_fits(pair.0, pair.1)
+				}),
+			else => false,
+		},
+		else => found == want,
+	}
+}
+
+/// **A call that may hand its list to the owned version** (D36), asked where
+/// the body ends: the argument's name and binding, the callee, and the names
+/// in scope at the call that can view nothing.
+pub struct CheckRebuildCall {
+	pub one: CheckClone,
+	pub key: String,
+	pub plain: collections::BTreeSet[String],
+	/// Whether a loop the name is declared outside of runs the call again.
+	pub again: bool,
+	/// Whether the callee rebuilds a tree, whose boxes' place is asked too.
+	pub tree: bool,
+}
+
+impl CheckState {
+	/// **A call of a function that rebuilds its argument** (D36): a value made
+	/// for the call is handed over at once, a `let` where nothing reads it
+	/// after the call, which only the body's end knows.
+	fn a_rebuilding_call_seen(
+		ref mut self,
+		world: ref CheckWorld,
+		key: String,
+		contract: ref FnContract,
+		given: ref Vec[Expr],
+		found: ref Vec[Ty],
+		span: ref Span,
+	) sync {
+		if self.reading_only || contract.rebuilds.is_empty() {
+			return
+		}
+		let parameter = rebuilds_parameter(contract)
+		let signature = contract.signature ?? return
+		if parameter == "" || given.len() != found.len() || given.len() != signature.params.len() {
+			return
+		}
+		let at = copy_run_param_at(signature, parameter)
+		if at < 0 || at >= found.len() || at >= signature.params.len()
+			|| !rebuilds_handed_fits(found[at], signature.params[at].1) {
+			return
+		}
+		// **A cleanup the program wrote runs where the caller's block ends**
+		// (D36), so its list is not handed over; nor is one whose elements
+		// hold views, which end where what they view does.
+		let list = signature.params[at].1.clone()
+		if self.copy_holds_a_view(list) || self.cleanup_of(world, list) != null {
+			return
+		}
+		let node = id_of(given[at]) as i64
+		let tree = rebuilds_a_tree(contract)
+		match given[at] {
+			Expr::Variable(symbol, _) => {
+				self.a_rebuilt_name_seen(world, world.words.resolve(symbol), key, node, tree, span)
+			},
+			Expr::Call { func, .. } => {
+				self.a_rebuilding_call_takes(
+					key,
+					node,
+					f"what {copy_run_function_key(world.words, func)} made",
+					tree,
+					span,
+				)
+			},
+			// **A list written or collected for the call.** Bytes collected
+			// from a text are lent as the text's own (#2385), with no list.
+			Expr::ListLit { items, .. } => {
+				if !items.is_empty() {
+					self.a_rebuilding_call_takes(key, node, "the list made for it", tree, span)
+				}
+			},
+			Expr::MethodCall { method, .. } => {
+				let bytes = match list {
+					Ty::Named { args, .. } => !args.is_empty() && args[0]
+						== Ty::Named { name: "u8", args: [], view: false },
+					else => true,
+				}
+				if world.words.resolve(method) == "collect" && !bytes {
+					self.a_rebuilding_call_takes(key, node, "the list made for it", tree, span)
+				}
+			},
+			else => {},
+		}
+	}
+
+	fn a_rebuilding_call_takes(
+		ref mut self,
+		key: String,
+		node: i64,
+		whose: String,
+		tree: bool,
+		span: ref Span,
+	) sync {
+		// Where the boxes live is known once every body is walked.
+		if tree {
+			if !self.facts.tree_calls.iter().any(fn(call) { call.node == node }) {
+				self.facts.tree_calls.push(CheckTreeCall {
+					key: key.clone(),
+					node: node,
+					whose: whose.clone(),
+					at: span.start as i64,
+				})
+			}
+			return
+		}
+		self.facts.owned_calls.insert(key.clone())
+		if self.facts.owned_args.insert(node) {
+			let said = self.facts.narrated.insert((
+				span.start as i64,
+				f"{key} works in the buffer of {whose}",
+			))
+		}
+	}
+
+	fn a_rebuilt_name_seen(
+		ref mut self,
+		world: ref CheckWorld,
+		name: String,
+		key: String,
+		node: i64,
+		tree: bool,
+		span: ref Span,
+	) sync {
+		if !self.a_let_handed_to_itself(name) {
+			return
+		}
+		let local = self.binding(name) ?? return
+		let bound = self.frame_of(name)
+		let mut plain: collections::BTreeSet[String] = collections::BTreeSet()
+		for frame in self.scope {
+			for one in frame {
+				if !one.lent && one.view_of == "" && self.rebuilds_views_nothing(one.ty) {
+					plain.insert(one.name.clone())
+				} else {
+					plain.remove(one.name)
+				}
+			}
+		}
+		self.flow.rebuild_calls.push(CheckRebuildCall {
+			one: CheckClone {
+				name: name.clone(),
+				binding: local.id,
+				seq: self.read_seq,
+				choices: self.branch.clone(),
+				node: node,
+				span: span.clone(),
+				edit: null,
+			},
+			key: key.clone(),
+			plain: plain,
+			again: self.repeats.iter().any(fn(around) { around.frame > bound }),
+			tree: tree,
+		})
+	}
+
+	/// Whether a value of this type, held by a name, can view nothing.
+	fn rebuilds_views_nothing(ref self, ty: ref Ty) -> bool sync {
+		return match ty {
+			Ty::Named { name, args, view } => !view
+				&& (copies_scalar_bytes(name) > 0
+						|| name == "String"
+						|| name == "Vec"
+						|| self.structs.contains_key(name)
+						|| self.enum_payloads.contains_key(name))
+				&& args.iter().all(fn(arg) { self.rebuilds_views_nothing(arg) })
+				&& !self.copy_holds_a_view(ty),
+			Ty::Tuple(parts) => parts.iter().all(fn(part) { self.rebuilds_views_nothing(part) }),
+			Ty::Nullable(inner) => self.rebuilds_views_nothing(inner),
+			else => false,
+		}
+	}
+
+	/// **The calls whose list nothing reads again** take the owned version,
+	/// asked where the body ends. By the walk's reads and by the words
+	/// written (`rebuilds_last_use`), as D34's `for` asks: each errs toward
+	/// a read.
+	fn rebuilding_calls_said(
+		ref mut self,
+		words: ref winnow_grammar::InternerContext,
+		body: ref Block,
+	) sync {
+		let calls = self.flow.rebuild_calls.clone()
+		self.flow.rebuild_calls = []
+		if self.flow.starts_async {
+			return
+		}
+		for call in calls {
+			let one = call.one.clone()
+			let mut used = RebuildUse { itself: false, at: -1 }
+			if self.facts.landed_reads.contains_key(one.node)
+				|| !rebuilds_last_use(words, body, one.node, one.name, used) {
+				continue
+			}
+			// A value that landed in a list, read beside the call, is a view of
+			// the list the call would take (ADR-views-v5 D37).
+			if self.flow.landed_reads.iter().any(fn(read) {
+				(self.reads_on_paths.get(read) ?? return false).at == used.at
+			}) {
+				continue
+			}
+			if self.facts.view_list_drops.values().any(fn(names) { names.contains(one.name) }) {
+				continue
+			}
+			// **`xs = f(xs)`** gives the name its next list, so a later read
+			// is of that one, and a loop around hands over a new one a turn.
+			if !used.itself && (call.again || self.a_clone_read_after(one)) {
+				continue
+			}
+			let mut lent = false
+			for loan in self.flow.clone_loans {
+				if loan.1 == one.binding && self.a_view_read_after(loan.0, one) {
+					lent = true
+				}
+			}
+			for viewer in a_list_viewed_after(words, body, used.at, one.name) {
+				if viewer != one.name && !call.plain.contains(viewer) {
+					lent = true
+				}
+			}
+			if !lent {
+				self.a_rebuilding_call_takes(call.key, one.node, one.name, call.tree, one.span)
+			}
+		}
+	}
+}
+
+/// What `rebuilds_last_use` found: whether the call is `xs = f(xs)`, and
+/// where the innermost statement around it starts.
+struct RebuildUse {
+	itself: bool,
+	at: i64,
+}
+
+/// **Whether the argument `node`, the name `name`, is its last use by the words
+/// written**: the innermost statement around it names it once, no statement
+/// after one around it names it, and no `match` or `for` around it is over a
+/// part of it, which its arms may still view.
+fn rebuilds_last_use(
+	words: ref winnow_grammar::InternerContext,
+	block: ref Block,
+	node: i64,
+	name: String,
+	mut used: RebuildUse,
+) -> bool sync {
+	let count = block.stmts.len() as i64
+	for at in 0..<count {
+		let stmt = block.stmts[at].node
+		let seen = visited_in_stmt(stmt)
+		if !seen.iter().any(fn(expr) { id_of(expr) as i64 == node }) {
+			continue
+		}
+		let mut within = false
+		for inner in check_visit_stmt_blocks(stmt) {
+			if visited_in_block(inner).iter().any(fn(expr) { id_of(expr) as i64 == node }) {
+				within = true
+				if !rebuilds_last_use(words, inner, node, name, used) {
+					return false
+				}
+			}
+		}
+		if within {
+			if rebuilds_around_views(words, stmt, seen, name) {
+				return false
+			}
+		} else {
+			used.at = block.stmts[at].span.start as i64
+			used.itself = match stmt {
+				Stmt::Assign { target, op, value } => op == null
+					&& copy_run_variable(words, target) == name
+					&& match value {
+					Expr::Call { args, .. } => args.iter().any(fn(arg) {
+						id_of(arg) as i64 == node
+					}),
+					else => false,
+				},
+				else => false,
+			}
+			let wanted = if used.itself { 2 } else { 1 }
+			if rebuilds_mentions_in(words, seen, name) != wanted {
+				return false
+			}
+		}
+		if used.itself {
+			return true
+		}
+		for later in at + 1..<count {
+			if rebuilds_names(words, block.stmts[later].node, name) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+/// Whether a statement around the call is over a part of `name`: the head of
+/// a `for`, or what a `match` in it asks.
+fn rebuilds_around_views(
+	words: ref winnow_grammar::InternerContext,
+	stmt: ref Stmt,
+	seen: ref Vec[ref Expr],
+	name: String,
+) -> bool sync {
+	match stmt {
+		Stmt::For { iter, .. } => {
+			if rebuilds_mentions_in(words, visited_in_expr(iter), name) > 0 {
+				return true
+			}
+		},
+		else => {},
+	}
+	for expr in seen {
+		match expr {
+			Expr::Match { value, .. } => {
+				if rebuilds_mentions_in(words, visited_in_expr(value), name) > 0 {
+					return true
+				}
+			},
+			Expr::Closure { .. } => {
+				if rebuilds_mentions_in(words, visited_in_expr(expr), name) > 0 {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+// --- What the emitter writes ---
+
+impl EmitState {
+	/// **The parameter the owned version of `item` takes by value** (D36), ""
+	/// where none is written. A function another file of the package can call
+	/// has its own always written, since that file is lowered apart from this
+	/// one; any other only where a call here takes it, and so a tree's (#577),
+	/// which only the calls of its own file take.
+	fn emit_owned_version(ref self, world: ref EmitWorld, item: ref Item) -> String {
+		match item {
+			Item::Fn { name, receiver, generics, is_public, .. } => {
+				let own = emit_text(world, name ?? return "")
+				if receiver != null || !generics.is_empty() {
+					return ""
+				}
+				let contract = self.own_contracts.functions.get(own) ?? return ""
+				let shared = self.files_beside
+					&& (is_public || self.every_item_public)
+					&& !rebuilds_a_tree(contract)
+				if !shared && !self.facts.owned_calls.contains(own) {
+					return ""
+				}
+				if self.seeded_calls.contains_key(own) || self.facts.settle_fns.contains_key(own) {
+					return ""
+				}
+				return rebuilds_parameter(contract)
+			},
+			else => return "",
+		}
+	}
+
+	/// **The argument a call hands to the owned version**, by its node; `-1`
+	/// where the call takes the lent one.
+	fn emit_owned_argument(ref self, walk: ref EmitWalk, args: ref Vec[Expr]) -> i64 {
+		for arg in args {
+			if self.facts.owned_args.contains(node_key(arg))
+				|| (walk.owned_tree && self.facts.tree_takes.contains_key(node_key(arg))) {
+				return node_key(arg)
+			}
+		}
+		return -1
+	}
+
+	/// **The rebuilding `for` of an owned version** (D36): `out` is what the
+	/// list becomes, `true` where it is written. Any other `for` is written
+	/// as the lent version writes it.
+	fn emit_owned_for[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		bindings: ref Vec[winnow_grammar::Symbol],
+		iter: ref Expr,
+		body: ref Block,
+		key: i64,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		if walk.owned_param == "" || body.stmts.is_empty() {
+			return false
+		}
+		let list = match iter {
+			Expr::Variable(name, _) => emit_text(world, name),
+			else => return false,
+		}
+		if list != walk.owned_param {
+			return false
+		}
+		let last = body.stmts.len() - 1
+		let result: Expr = match body.stmts[last].node {
+			Stmt::Expr(value) => match value {
+				Expr::MethodCall { receiver, .. } => receiver.clone(),
+				else => return false,
+			},
+			else => return false,
+		}
+		let named = match result {
+			Expr::Variable(name, _) => emit_text(world, name),
+			else => return false,
+		}
+		if rebuilds_pushed(world.words, body.stmts[last].node, named) == null {
+			return false
+		}
+		let mut each: Vec[String] = []
+		for one in bindings {
+			each.push(self.emit_stmt_local(emit_text(world, one)))
+		}
+		let copied = self.emit_stmt_loop_copies(world, walk, scope.function, iter, bindings, key)
+		out.push(f"{self.emit_stmt_local(named)} = {emit_owned_open()}__nikaia_rebuilt({self.emit_stmt_local(list)}, |__nikaia_owned| ")
+		let outer = walk.owned_push
+		walk.owned_push = node_key(result)
+		self.emit_stmt_block_opening_with(
+			world,
+			walk,
+			out,
+			host,
+			body,
+			depth,
+			flow,
+			scope,
+			EmitTail::Value,
+			emit_counted_turn(
+				host.counts_steps(),
+				f"let {emit_stmt_tuple_pattern(each, [])} = &__nikaia_owned;{copied}",
+			),
+		)
+		walk.owned_push = outer
+		out.push(") };")
+		return true
+	}
+
+	/// **The rebuilding chain of an owned version** (D36),
+	/// `xs.iter().map(…).collect()`: each element goes through the steps the
+	/// lent version's loop runs, `true` where it is written.
+	fn emit_owned_chain[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		root: ref Expr,
+		steps: ref Vec[Expr],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		if walk.owned_param == "" || steps.is_empty() {
+			return false
+		}
+		let list = match root {
+			Expr::MethodCall { receiver, method, args, .. } => {
+				if emit_text(world, method) != "iter" || !args.is_empty() {
+					return false
+				}
+				match receiver {
+					Expr::Variable(name, _) => emit_text(world, name),
+					else => return false,
+				}
+			},
+			else => return false,
+		}
+		if list != walk.owned_param
+			|| steps.iter().any(fn(step) { emit_list_step_name(world, step) != "map" }) {
+			return false
+		}
+		// The loop's head is not written: only what each element goes through.
+		let mut head = EmitOut::empty()
+		let mut heads = EmitOut::empty()
+		let mut body = EmitOut::empty()
+		let stride = self.emit_list_loop_open(
+			world,
+			walk,
+			head,
+			host,
+			root,
+			steps,
+			steps.len(),
+			false,
+			heads,
+			body,
+			depth,
+			flow,
+			scope,
+		)
+		if stride || heads.buf != "" {
+			return false
+		}
+		out.push(f"{emit_owned_open()}fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R {{ f(item) }} __nikaia_rebuilt({self.emit_stmt_local(list)}, |__nikaia_owned| {{ let __nikaia_item = &__nikaia_owned; ")
+		out.append(body)
+		out.push("__nikaia_item }) }")
+		return true
+	}
+}
+
+/// **A list made into another in its own buffer** (D36): the block that opens
+/// with the function that does it. The language below's `collect` writes into
+/// the buffer of the `Vec` it walks where the new elements fit it, and a list
+/// outside the task's block is that `Vec` with no copy (ADR-327 D8); one in
+/// the block is made anew, as the lent version makes it.
+fn emit_owned_open() -> String {
+	return "{ fn __nikaia_rebuilt<T, U>(from: nikaia_std::block::List<T>, make: impl FnMut(T) -> U) -> nikaia_std::block::List<U> { if from.is_outside() { ::std::vec::Vec::from(from).into_iter().map(make).collect::<::std::vec::Vec<U>>().into() } else { from.into_iter().map(make).collect() } } "
+}

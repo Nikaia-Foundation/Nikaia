@@ -41,8 +41,31 @@ pub(crate) fn emit_stmt_indexes_by(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>
     false
 }
 
+pub(crate) fn emit_stmt_indexes_from(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, binding: &winnow_grammar::Symbol, body: &Block, proven: &collections::BTreeSet<i64>) -> bool {
+    let counter = emit_text(world, *binding);
+    for each in visited_in_block(body) {
+        match each {
+            Expr::Index { base, index, .. } => {
+                let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+                if proven.contains(&node_key(base)) { continue; }
+                for part in visited_in_expr(index) {
+                    match part {
+                        Expr::Variable(v, _) => {
+                            let v = *v;
+                            if emit_text(world, v) == counter { return true; }
+                        },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
 pub(crate) fn emit_stmt_first(buf: &str, what: &str, from: i64) -> i64 {
-    let tail = match nikaia_std::bytes::text_of_a_cut(&*buf, nikaia_std::index::get(&buf.as_bytes(), nikaia_std::index::at(from..))) {
+    let tail = match nikaia_std::bytes::text_of_a_cut(&*buf, nikaia_std::index::get(&buf.as_bytes(), nikaia_std::index::part_from(from..))) {
         Ok(value) => value,
         Err(_error) => { return 9223372036854775807i64; },
     };
@@ -94,9 +117,10 @@ pub(crate) struct EmitStmtKept {
     pub(crate) holding: Option<i64>,
     pub(crate) placed: bool,
     pub(crate) replaced: bool,
+    pub(crate) optional: bool,
 }
 
-pub(crate) fn emit_stmt_kept_none() -> EmitStmtKept { EmitStmtKept { put: None, packed: false, holding: None, placed: false, replaced: false } }
+pub(crate) fn emit_stmt_kept_none() -> EmitStmtKept { EmitStmtKept { put: None, packed: false, holding: None, placed: false, replaced: false, optional: false } }
 
 pub(crate) fn emit_stmt_turn_mark(value: &Expr) -> String { format!("__nikaia_mark·{}", node_key(value)) }
 
@@ -172,6 +196,16 @@ impl EmitState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || vec![].into()) { if changing { out.push(&format!(" #[allow(unused_mut, clippy::redundant_locals)] let mut {} = {};", name, name)); } else { out.push(&format!(" #[allow(clippy::redundant_locals)] let {} = {};", name, name)); } }
+    }
+    #[inline(always)]
+    pub(crate) fn emit_unwalked_after(&self, out: &mut EmitOut, start: i64) {
+        for name in nikaia_std::index::or(match self.facts.unwalked_after.get(&start) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into()) {
+            let local = self.emit_stmt_local(&name);
+            out.push(&format!(" #[allow(unused_variables)] let {} = &*::core::mem::ManuallyDrop::new({});", local, local));
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -296,6 +330,7 @@ impl EmitState {
             out.push(&self.emit_stmt_late_puts(walk, &scope.function, unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.start as i64));
             self.emit_view_list_drops(out, unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.start as i64);
             self.emit_view_list_rebinds(out, unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.start as i64);
+            self.emit_unwalked_after(out, unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.start as i64);
             for (ends, mark) in given_back.iter() {
                 let ends = *ends;
                 if ends == i { out.push(&format!(" nikaia_std::block::turn_reset({});", mark)); }
@@ -368,6 +403,21 @@ impl EmitState {
             }
         }
     }
+    pub(crate) fn emit_stmt_landed(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, out: &mut EmitOut, span: &Span) {
+        let from = span.start as i64;
+        let place: Expr = match match self.facts.landed_pushes.get(&from) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return };
+        match place {
+            Expr::Variable(symbol, _) => {
+                if !out.buf.trim_end().ends_with(';') { out.push(";"); }
+                let list = self.emit_expr_read_name(world, symbol, &place);
+                out.push(&format!(" let {} = {}.len().wrapping_sub(1);", landed_position(from), list));
+            },
+            _ => { },
+        }
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -385,6 +435,7 @@ impl EmitState {
             return Ok(());
         }
         self.emit_stmt_written(world, walk, out, host, node, span, depth, &tail, flow, scope)?;
+        self.emit_stmt_landed(world, out, span);
         let after = emit_rule_checks_after(&self.facts, span.start as i64);
         if after.is_some() && !tail.is_value() {
             if !out.buf.trim_end().ends_with(';') && !out.buf.trim_end().ends_with('}') { out.push(";"); }
@@ -515,7 +566,7 @@ impl EmitState {
         match node {
             Stmt::Let { names, shape, mutable, mut_names, ty, value, .. } => {
                 let mutable = *mutable;
-                if self.facts.walked_stream_lets.contains(&(span.start as i64)) { walk.deferred_streams.insert(span.start as i64, value.clone()); } else { self.emit_stmt_let(world, walk, out, host, names, shape, mutable, mut_names, (ty).as_ref(), value, span, depth, here, scope)?; }
+                if self.facts.walked_stream_lets.contains(&(span.start as i64)) { walk.deferred_streams.insert(span.start as i64, value.clone()); } else if !self.facts.unbuilt_lets.contains_key(&(span.start as i64)) { self.emit_stmt_let(world, walk, out, host, names, shape, mutable, mut_names, (ty).as_ref(), value, span, depth, here, scope)?; }
             },
             Stmt::Comptime { name, .. } => {
                 let name = *name;
@@ -646,7 +697,8 @@ impl EmitState {
         let packed = nikaia_std::index::or(plan.tethered.get(nikaia_std::index::as_text(&bound)), || -1) == at;
         let mut holding: Option<i64> = None;
         if plan.element_keepers.contains(nikaia_std::index::as_text(&bound)) { holding = Some(nikaia_std::index::or(plan.widths.get(nikaia_std::index::as_text(&bound)), || 1)); }
-        EmitStmtKept { put, packed, holding, placed, replaced: emit_stmt_replaced(plan, at) }
+        let optional = put.is_some() && plan.optional_puts.contains(&at);
+        EmitStmtKept { put, packed, holding, placed, replaced: emit_stmt_replaced(plan, at), optional }
     }
     pub(crate) fn emit_stmt_held_place(&self, walk: &EmitWalk, function: &str, at: i64, bound: &str) -> Option<(i64, bool)> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -895,7 +947,7 @@ impl EmitState {
                 let viewed = nikaia_std::index::or(kept.put.as_deref(), || "").contains(".put_viewed") && either_keep.is_none();
                 let view = if viewed { format!("&**{}", local) } else { nikaia_std::block::Text::from(local.to_string()) };
                 out.push(&format!(" let {}{} = Some({});", mut_word, local, view));
-            }
+            } else if kept.optional && either_keep.is_none() { out.push(&format!(" let {}{} = {}.as_deref();", mut_word, local, local)); }
             return Ok(());
         }
         let held_keeps = self.emit_stmt_held_keeps(&walk, &scope.function, at, &bound);
@@ -916,7 +968,7 @@ impl EmitState {
             out.push(";");
             return Ok(());
         }
-        if self.facts.unwalked_in_turn.contains(&node_key(value)) {
+        if self.facts.unwalked_in_turn.contains(&node_key(value)) || self.facts.unwalked_in_block.contains(&node_key(value)) {
             if self.facts.given_back_early.contains_key(&node_key(value)) { out.push(&format!("let {} = nikaia_std::block::turn_mark(); ", emit_stmt_turn_mark(value))); }
             out.push(&format!("let {} = &*::core::mem::ManuallyDrop::new(", local));
             let region: Option<i64> = if walk.turn_lives {
@@ -1560,7 +1612,7 @@ impl EmitState {
     pub(crate) fn kani_loop(&self, walk: &mut EmitWalk, out: &mut EmitOut, key: i64, mark: i64, span: &Span, contracted: bool, lets: &collections::BTreeMap<String, bool>) {
         let proven = match self.kani.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         let place = format!("<nikaia-at {}>", span.start);
-        let written: &str = match nikaia_std::bytes::text_of_a_cut(&*out.buf, nikaia_std::index::get(&out.buf.as_bytes(), nikaia_std::index::at(mark..))) {
+        let written: &str = match nikaia_std::bytes::text_of_a_cut(&*out.buf, nikaia_std::index::get(&out.buf.as_bytes(), nikaia_std::index::part_from(mark..))) {
             Ok(value) => value,
             Err(_error) => { return; },
         };
@@ -1587,7 +1639,7 @@ impl EmitState {
         }
         let mut facts = found.facts.copy_owned();
         if !self.kani_weaken.is_empty() && self.kani_weaken == walk.kani_function && facts.len() > 1 { facts.pop(); }
-        let before: &str = match nikaia_std::bytes::text_of_a_cut(&*out.buf, nikaia_std::index::get(&out.buf.as_bytes(), nikaia_std::index::at(0..mark))) {
+        let before: &str = match nikaia_std::bytes::text_of_a_cut(&*out.buf, nikaia_std::index::get(&out.buf.as_bytes(), nikaia_std::index::part(0..mark))) {
             Ok(value) => value,
             Err(_error) => { return; },
         };
@@ -1666,11 +1718,19 @@ impl EmitState {
                 return Ok(());
             }
         }
+        if self.emit_owned_for(world, walk, out, host, bindings, iter, body, id_of(iter) as i64, depth, flow, scope)? { return Ok(()); }
         let deferred_at = nikaia_std::index::or(self.facts.stream_let_loops.get(&at), || -1);
         match walk.deferred_streams.remove(&deferred_at) {
             None => { },
             Some(ref call) => {
                 self.emit_stmt_for_walked(world, walk, out, host, bindings, shape, mutable, mut_names, call, body, handler, caught, at, id_of(iter) as i64, depth, flow, scope)?;
+                return Ok(());
+            },
+        }
+        match self.facts.unbuilt_loops.get(&at) {
+            None => { },
+            Some(given) => {
+                self.emit_stmt_for_walked(world, walk, out, host, bindings, shape, mutable, mut_names, given, body, handler, caught, at, id_of(given) as i64, depth, flow, scope)?;
                 return Ok(());
             },
         }
@@ -1944,7 +2004,7 @@ impl EmitState {
         }
         if timed { out.push("nikaia_std::par::listed("); }
         let lends = is_a_place(iter) && !self.facts.owned_loops.contains(&at) && !timed;
-        let indexed = self.emit_stmt_for_iter_indexed(world, bindings, body);
+        let indexed = if is_a_range(iter) { self.emit_stmt_for_range_indexed(world, bindings, body, at) } else { self.emit_stmt_for_iter_indexed(world, bindings, body) };
         self.emit_stmt_for_iter(world, walk, out, host, iter, lends, indexed, depth, flow, scope)?;
         if timed { out.push(")?"); }
         if self.facts.replayed_loops.contains(&at) { out.push(".clone()"); }
@@ -2162,13 +2222,17 @@ impl EmitState {
     }
     pub(crate) fn emit_stmt_proved_index(&self, node: i64) -> bool { self.proven_indices.contains(&node) || self.tested_indices.contains(&node) }
     pub(crate) fn emit_stmt_for_iter_indexed(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, bindings: &[winnow_grammar::Symbol], body: &Block) -> bool { emit_stmt_indexes_by(world, bindings, body) }
+    pub(crate) fn emit_stmt_for_range_indexed(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, bindings: &[winnow_grammar::Symbol], body: &Block, at: i64) -> bool { bindings.len() == 1 && nikaia_std::index::or(self.facts.number_lets.get(&at), || "") == "i64" && emit_stmt_indexes_from(world, unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }, body, &self.proven_indices) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_stmt_for_iter<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, iter: &Expr, lends: bool, indexed: bool, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         match iter {
-            Expr::Range { .. } => {
-                self.emit_core_bare_range(world, walk, out, host, iter, depth, flow, scope)?;
+            Expr::Range { start, end, .. } => {
+                let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
+                let typed = indexed && only_literals(start) && only_literals(end);
+                let each = if typed { flow.widened() } else { flow };
+                self.emit_core_bare_range(world, walk, out, host, iter, depth, each, scope)?;
                 return Ok(());
             },
             Expr::ListLit { items, .. } => {

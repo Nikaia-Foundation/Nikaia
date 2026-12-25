@@ -207,7 +207,12 @@ impl TermArena {
         self.read_all();
         let known = self.var_ids.get(nikaia_std::index::as_text(&name));
         if known.is_some() { return *(&self.var_nodes[nikaia_std::index::at(nikaia_std::index::or(known, || 0))]); }
-        self.push(SolverTerm::Var(nikaia_std::block::Text::from(name.to_string())))
+        let at = self.nodes.len() as i64;
+        self.var_ids.insert(nikaia_std::block::Text::from(name.to_string()), self.var_nodes.len() as i64);
+        self.var_nodes.push(at);
+        self.nodes.push(SolverTerm::Var(nikaia_std::block::Text::from(name.to_string())));
+        self.reads.push(lock::Once::new());
+        at
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

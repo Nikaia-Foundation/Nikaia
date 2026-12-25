@@ -1510,3 +1510,52 @@ impl<I: ParallelIterator> IntoIterator for Par<I> {
         all.into_iter()
     }
 }
+
+/// **Walks of one item joined by a list, an `if` or a `match` are an
+/// `Either` of them** (ADR-chain-loop-v2 D7, #2606): two lambdas are two
+/// Rust types, so the emitter writes each of `n` walks as its place in
+/// `Either<A, Either<B, ..>>` (`left`, `right`), which rayon walks on every
+/// core and the language below's `Iterator` walks at `user-code: no`, where
+/// a `par_iter` is the list's `iter()`.
+pub trait OneOf: Sized {
+    /// The walk as the left of a pair.
+    type Left<R>;
+    /// The walk as the right of a pair.
+    type Right<L>;
+    /// The walk as the left of a pair.
+    fn one_of_left<R>(self) -> Self::Left<R>;
+    /// The walk as the right of a pair.
+    fn one_of_right<L>(self) -> Self::Right<L>;
+}
+
+impl<I> OneOf for Par<I> {
+    type Left<R> = Par<rayon::iter::Either<I, R>>;
+    type Right<L> = Par<rayon::iter::Either<L, I>>;
+    fn one_of_left<R>(self) -> Self::Left<R> {
+        Par(rayon::iter::Either::Left(self.0), self.1)
+    }
+    fn one_of_right<L>(self) -> Self::Right<L> {
+        Par(rayon::iter::Either::Right(self.0), self.1)
+    }
+}
+
+impl<I: Iterator> OneOf for I {
+    type Left<R> = rayon::iter::Either<I, R>;
+    type Right<L> = rayon::iter::Either<L, I>;
+    fn one_of_left<R>(self) -> Self::Left<R> {
+        rayon::iter::Either::Left(self)
+    }
+    fn one_of_right<L>(self) -> Self::Right<L> {
+        rayon::iter::Either::Right(self)
+    }
+}
+
+/// A walk as the left of a pair of walks (`OneOf`, #2606).
+pub fn left<W: OneOf, R>(walk: W) -> W::Left<R> {
+    walk.one_of_left()
+}
+
+/// A walk as the right of a pair of walks (`OneOf`, #2606).
+pub fn right<W: OneOf, L>(walk: W) -> W::Right<L> {
+    walk.one_of_right()
+}

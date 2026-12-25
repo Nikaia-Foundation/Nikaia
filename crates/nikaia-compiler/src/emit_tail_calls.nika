@@ -509,6 +509,15 @@ impl EmitState {
 				continue
 			}
 			let i = place - planned.recv
+			// **An owned version goes on with what it takes out of its tree**
+			// (ADR-views-v5 D36); a call that hands it anything else takes the
+			// lent version, and stays a call.
+			if walk.owned_param != "" && emit_tail_name(param) == walk.owned_param {
+				if i >= args.len() || self.emit_owned_argument(walk, args) != node_key(args[i]) {
+					return false
+				}
+				walk.owned_arguments.insert(node_key(args[i]))
+			}
 			if call.args[i] == TAIL_SAME {
 				one.push(emit_tail_name(param))
 				parts.push(one)

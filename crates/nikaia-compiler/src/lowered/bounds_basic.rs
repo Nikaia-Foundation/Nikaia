@@ -30,8 +30,9 @@ pub(crate) fn copied(over: &[CountedLoop]) -> Vec<CountedLoop> {
 #[inline(always)]
 pub(crate) fn counted_statement(stmt: &Stmt, over: &mut Vec<CountedLoop>, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<i64>) {
     match stmt {
-        Stmt::For { bindings, iter, body, .. } => {
+        Stmt::For { bindings, iter, body, handler, .. } => {
             counted_expr(iter, &over, words, out);
+            if handler.is_some() { counted_block(match handler { Some(__nikaia_value) => __nikaia_value, None => return }, &mut copied(&over), words, out); }
             let mut inner = copied(&over);
             for b in bindings.iter() {
                 let b = *b;
@@ -412,7 +413,7 @@ pub(crate) fn statement_says(stmt: &Stmt, seek: &Seek, words: &winnow_grammar::I
         Seek::Rebound(wanted) => match stmt {
             Stmt::Let { names, .. } => any_symbol(names, wanted, words),
             Stmt::Comptime { name, .. } => { let name = *name; words.resolve(name) == wanted },
-            Stmt::For { bindings, .. } => any_symbol(bindings, wanted, words),
+            Stmt::For { bindings, caught, .. } => { let caught = *caught; any_symbol(bindings, wanted, words) || any_symbol(&caught_names((caught).as_ref()), wanted, words) },
             Stmt::Assign { target, .. } => is_variable(target, wanted, words),
             _ => false,
         },
@@ -495,6 +496,13 @@ pub(crate) fn unseen_return(value: Option<&Expr>, seen: &collections::BTreeSet<i
     !seen.contains(&node_key(returned))
 }
 
+pub(crate) fn caught_names(caught: Option<&winnow_grammar::Symbol>) -> Vec<winnow_grammar::Symbol> {
+    match caught {
+        None => vec![],
+        Some(name) => vec![name.copy_owned()],
+    }
+}
+
 pub(crate) fn seek_block(block: &Block, seek: &Seek, words: &winnow_grammar::InternerContext) -> bool {
     for stmt in block.stmts.iter() { if seek_statement(&stmt.node, seek, words) { return true; } }
     false
@@ -503,7 +511,7 @@ pub(crate) fn seek_block(block: &Block, seek: &Seek, words: &winnow_grammar::Int
 pub(crate) fn seek_statement(stmt: &Stmt, seek: &Seek, words: &winnow_grammar::InternerContext) -> bool {
     if statement_says(stmt, seek, words) { return true; }
     match stmt {
-        Stmt::For { iter, body, .. } => seek_expr(iter, seek, words) || seek_block(body, seek, words),
+        Stmt::For { iter, body, handler, .. } => seek_expr(iter, seek, words) || seek_block(body, seek, words) || seek_maybe_block((handler).as_ref(), seek, words),
         Stmt::While { cond, body } => seek_expr(cond, seek, words) || seek_block(body, seek, words),
         Stmt::Let { value, .. } => seek_expr(value, seek, words),
         Stmt::Comptime { value, .. } => seek_expr(value, seek, words),

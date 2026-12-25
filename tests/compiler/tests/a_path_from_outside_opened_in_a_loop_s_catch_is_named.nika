@@ -1,0 +1,21 @@
+// **A path from outside the program is named in the `catch` at a loop's end
+// too** (ADR-raw-sinks-1 D2, ADR-loop-failure-v2 D8): `NK1308`, here a
+// warning. It was silent there, and so it was past the loop for a name only
+// the handler filled.
+use std::cli
+use std::fs
+use std::io
+
+fn main() throws {
+	let given = cli::args().nth(1) ?? "none"
+	let mut later = "fixed".to_uppercase()
+	for line in io::lines() {
+		println(line)
+	} catch {
+		else => {
+			later = cli::args().nth(2) ?? "none"
+			println(fs::exists(given, fs::Root::Anywhere))
+		}
+	}
+	println(fs::exists(later, fs::Root::Anywhere))
+}

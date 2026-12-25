@@ -714,6 +714,10 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	if library && header == null {
 		throw ProjectDriveRefusal::Failed(cx_nothing_exported())
 	}
+	// **A build that only writes its files compiles no program**
+	// ([`UNBUILT`]): the ledgers and `nikaia.lock` are written above, but for
+	// the crates Cargo resolves, which are recorded below as after a build.
+	let unbuilt = subcommand == "build" && !locked && env::var(UNBUILT) != null
 	// **A `run` shows the program's output and nothing of Cargo's.** Its
 	// progress lines ("Compiling", "Finished") are not about the program,
 	// and on a terminal they mix into what the program prints. `--quiet`
@@ -732,7 +736,7 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// every file it read are what they were. Not for `check` or a build that
 	// asked for no cache.
 	let record = manifest.parent()?.join("cargo-fresh") ?? host.gen_dir().join("cargo-fresh")
-	let recorded = verb == "build" && !no_cache
+	let recorded = verb == "build" && !no_cache && !unbuilt
 	let handed = project_drive_handed(
 		host,
 		verb,
@@ -776,7 +780,11 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 		false => null,
 	}
 	let (built_code, messages) = match fresh {
-		null => project_drive_cargo_messages(host, cargo, verb, build_args),
+		null => if unbuilt {
+			(project_drive_cargo_resolved(host, cargo), "")
+		} else {
+			project_drive_cargo_messages(host, cargo, verb, build_args)
+		},
 		said => (0, said.clone()),
 	}
 	// Cargo ran: the record now names this build, or none at all (a
@@ -803,7 +811,7 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// **`nikaia test --kani` verifies each test program's crate** (#3671,
 	// ADR-proof-kani-v1 D7): the build just lowered it for Kani, so the
 	// build runs `cargo kani`, on the Rust it lowered (#4208).
-	if code == 0 && subcommand == "build" && project_drive_kani_verify_asked(cargo) {
+	if code == 0 && subcommand == "build" && !unbuilt && project_drive_kani_verify_asked(cargo) {
 		code = project_drive_cargo_kani(host, cargo, manifest, members, rust)
 	}
 	// **A batch keeps what rustc said** (#1582), untranslated: the
@@ -821,7 +829,7 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	}
 	// **The library and its header, together where a C build looks**
 	// (ADR-284 D4, D12): `target/nikaia/c-library/`.
-	if code == 0 && subcommand != "check" {
+	if code == 0 && subcommand != "check" && !unbuilt {
 		match header {
 			null => {},
 			text => project_drive_c_library(host, text, python, node, java, js, dts, messages),
@@ -1548,6 +1556,36 @@ fn project_drive_cargo_messages[H: ProjectDriveHost](
 	return (project_drive_exit_code(ran.code), ran.stdout.clone())
 }
 
+/// **The variable that has a `nikaia build` stop before Cargo compiles the
+/// program**: `scripts/ledgers.nika -- --refresh --unbuilt` sets it, whose
+/// builds are made for the files they leave beside the manifest and not for
+/// their programs. Everything before that is done as in any build (the
+/// lowering, the proofs, the programs that run at build time), and Cargo
+/// resolves the crates, so `nikaia.lock` records them (ADR-021 §5). What
+/// only `rustc` refuses is not found: a `--locked` build ignores the variable
+/// and finds it.
+pub comptime UNBUILT: ref String = "NIKAIA_UNBUILT"
+
+/// Has Cargo resolve the workspace and write its `Cargo.lock`, as the build
+/// itself would, and compile nothing; its exit code. What it cannot resolve
+/// is said on stderr, as by [`project_drive_cargo_messages`]. `cargo metadata`
+/// takes no `--target-dir`, and what it prints is of no use here.
+fn project_drive_cargo_resolved[H: ProjectDriveHost](
+	host: ref H,
+	cargo: ref ProjectDriveCargo,
+) -> i32 throws {
+	let mut args: Vec[String] = ["metadata", "--format-version", "1", f"--manifest-path={cargo.manifest.to_text()}"]
+	for config in cargo.config { args.push(f"--config={config}") }
+	let more: Vec[(String, String)] = []
+	let ran = process::command(project_drive_cargo_program(), args).dir(host.where_tools_start().display()).envs(project_drive_cargo_vars(
+		cargo,
+		more,
+	)).env_removes(cargo.unset.clone()).stderr(process::Stream::Inherited).run() catch {
+		throw ProjectDriveRefusal::Failed(project_drive_cargo_failed("cargo metadata", error))
+	}
+	return project_drive_exit_code(ran.code)
+}
+
 /// **How many elements of a heap object CBMC tracks one by one**
 /// (ADR-proof-kani-v1 D4 amendment 4): Kani makes each allocation one object
 /// of its size in bytes, and CBMC's default of 64 left the fields of larger
@@ -1605,10 +1643,8 @@ fn project_drive_cargo_kani[H: ProjectDriveHost](
 	host.write_if_changed(build.join("kani-crate").join("cbmc-args"), said)
 	let mut args: Vec[String] = [
 		"kani",
-		"--manifest-path",
-		crate_manifest.to_text(),
-		"--target-dir",
-		target.to_text(),
+		f"--manifest-path={crate_manifest.to_text()}",
+		f"--target-dir={target.to_text()}",
 		"--output-format",
 		"terse",
 		"-Z",

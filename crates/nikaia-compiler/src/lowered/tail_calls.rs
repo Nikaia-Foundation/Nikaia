@@ -256,7 +256,7 @@ pub(crate) fn tail_sites<S: TailSites>(own: &TailFunction<'_>, body: &Block, par
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tail_asked(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, method: bool, params: &[String], body: &Block) -> TailWalk {
+pub(crate) fn tail_asked(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, method: bool, params: &[String], body: &Block) -> TailWalk {
     let own = TailFunction { key: nikaia_std::block::Text::from(key.to_string()), name: nikaia_std::block::Text::from(name.to_string()), method, words: world.words };
     let mut asked = TailWalk::nothing();
     let mut listed = TailListed { calls: vec![] };
@@ -293,7 +293,7 @@ pub(crate) fn tail_a_plain_std_type(name: &str) -> bool { ::core::convert::ident
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tail_harmless(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, within: bool, seen: &mut collections::BTreeSet<String>) -> bool {
+pub(crate) fn tail_harmless(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, within: bool, seen: &mut collections::BTreeSet<String>) -> bool {
     if ty.is_a_view() || copies_plainly(ty) { return true; }
     match ty.unseen() {
         Ty::Named { ref name, ref args, .. } => {
@@ -323,7 +323,7 @@ pub(crate) fn tail_harmless(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tail_harmless_type(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
+pub(crate) fn tail_harmless_type(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     tail_harmless(world, ty, false, &mut seen)
 }
@@ -333,7 +333,7 @@ pub(crate) fn tail_makes_nothing(expr: &Expr) -> bool { matches!(expr, Expr::Lit
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_ends_unseen(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+    pub(crate) fn tail_ends_unseen(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         for node in check_visit_preorder(expr) {
             if tail_makes_nothing(node) { continue; }
             let ty = match self.flow.tails.types.get(&node_key(node)) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -363,7 +363,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_from_outside(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, expr: &Expr, names: &[TailName<'_>], below: i64, lent: &[bool]) -> bool {
+    pub(crate) fn tail_from_outside(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, expr: &Expr, names: &[TailName<'_>], below: i64, lent: &[bool]) -> bool {
         match expr {
             Expr::LitStr { .. } => true,
             Expr::LitInt { .. } => true,
@@ -406,7 +406,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_by_reference(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
+    pub(crate) fn tail_by_reference(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
         let plain = match ty.unseen() {
             Ty::Pointed { slice, .. } => return slice,
             Ty::Named { ref name, ref args, .. } if name == ARRAY && args.len() == 1 => return true,
@@ -419,7 +419,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn tail_walked_from(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, from: &Expr, ty: &Ty, names: &[TailName<'_>], below: i64, lent: &[bool]) -> bool {
+    pub(crate) fn tail_walked_from(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, from: &Expr, ty: &Ty, names: &[TailName<'_>], below: i64, lent: &[bool]) -> bool {
         match from {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -433,7 +433,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_lends_nothing(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, expr: &Expr, names: &[TailName<'_>], below: i64, lent: &[bool]) -> bool {
+    pub(crate) fn tail_lends_nothing(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, expr: &Expr, names: &[TailName<'_>], below: i64, lent: &[bool]) -> bool {
         if self.tail_from_outside(world, words, expr, names, below, lent) { return true; }
         let ty = match self.flow.tails.types.get(&node_key(expr)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         !ty.is_a_view() && copies_plainly(&ty)
@@ -451,7 +451,7 @@ impl CheckState {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tail_judged(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], params: &[String], body: &Block, outer: TailWalk) {
+pub(crate) fn tail_judged(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], params: &[String], body: &Block, outer: TailWalk) {
     if state.flow.tails.on {
         let (calls, holes, adds) = state.tail_answers(world, key, name, receiver, args, config, params, body);
         match holes {
@@ -470,7 +470,7 @@ pub(crate) fn tail_judged(state: &mut CheckState, world: &CheckWorld<'_, '_, '_,
 #[derive(Debug, Clone)]
 pub(crate) struct TailJudge<'a, 'a1, 'a2, 'a3> {
     pub(crate) state: &'a CheckState,
-    pub(crate) world: &'a1 CheckWorld<'a1, 'a1, 'a1, 'a1, 'a1, 'a1, 'a1, 'a1>,
+    pub(crate) world: &'a1 CheckWorld<'a1, 'a1, 'a1, 'a1, 'a1, 'a1, 'a1, 'a1, 'a1, 'a1>,
     pub(crate) key: String,
     pub(crate) args: i64,
     pub(crate) config: &'a2 [ConfigParam],
@@ -531,7 +531,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn tail_answers(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], params: &[String], body: &Block) -> (Vec<TailCall>, Option<TailHoles>, Option<TailAdds>) {
+    pub(crate) fn tail_answers(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], params: &[String], body: &Block) -> (Vec<TailCall>, Option<TailHoles>, Option<TailAdds>) {
         let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return (vec![], None, None) };
         let mut lent: Vec<bool> = vec![];
         lent.reserve(params.iter().size_hint().0); for param in params.iter() { lent.push(!nikaia_std::list::contains(&contract.keeps, &param) && !nikaia_std::list::contains(&contract.by_value, &param)); }
@@ -673,7 +673,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_answer(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, expr: &Expr, names: &[TailName<'_>], param: i64, lent: &[bool]) -> i64 {
+    pub(crate) fn tail_answer(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, expr: &Expr, names: &[TailName<'_>], param: i64, lent: &[bool]) -> i64 {
         if self.tail_same(words, expr, names, param) { return TAIL_SAME; }
         if self.tail_from_outside(world, words, expr, names, names.len() as i64, lent) { return TAIL_OUTSIDE; }
         TAIL_MADE

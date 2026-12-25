@@ -379,9 +379,13 @@ pub(crate) fn tr_in_stmt_into<'a>(stmt: &'a Stmt, targets: bool, out: &mut Vec<&
             tr_in_expr_into(target, targets, out);
             tr_in_expr_into(value, targets, out);
         },
-        Stmt::For { iter, body, .. } => {
+        Stmt::For { iter, body, handler, .. } => {
             tr_in_expr_into(iter, targets, out);
             tr_in_block_into(body, targets, out);
+            match handler {
+                None => { },
+                Some(inner) => { tr_in_block_into(inner, targets, out); },
+            }
         },
         Stmt::While { cond, body } => {
             tr_in_expr_into(cond, targets, out);
@@ -888,7 +892,13 @@ pub(crate) fn tr_value_reads(words: &winnow_grammar::InternerContext, body: &Blo
                     let mutable = *mutable;
                     if !mutable { tr_value_read(words, value, &mut out); }
                 },
-                Stmt::For { body: inner, .. } => { blocks.push(inner); },
+                Stmt::For { body: inner, handler, .. } => {
+                    blocks.push(inner);
+                    match handler {
+                        None => { },
+                        Some(caught) => { blocks.push(caught); },
+                    }
+                },
                 Stmt::While { body: inner, .. } => { blocks.push(inner); },
                 _ => { },
             }
@@ -1698,7 +1708,7 @@ pub(crate) fn tr_changing_call(words: &winnow_grammar::InternerContext, own: &co
 #[inline(always)]
 pub(crate) fn tr_given_in_stmt(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, shapes: &TrShapes, paths: &collections::BTreeMap<String, Vec<Expr>>, own: &collections::BTreeMap<String, TrMethods>, seen: &TrElements, at: &Span, stmt: &mut Stmt) {
     match stmt {
-        Stmt::For { bindings, mutable, mut_names, iter, body, .. } => {
+        Stmt::For { bindings, mutable, mut_names, iter, body, handler, .. } => {
             let mutable = *mutable;
             tr_given_in_value(words, &mut &mut *intern, &mut &mut *renew, ruled, changed, shapes, paths, own, seen, &mut *iter);
             let mut inner = TrElements { lists: seen.lists.copy_owned(), holders: seen.holders.copy_owned(), values: seen.values.copy_owned(), patterns: seen.patterns };
@@ -1714,6 +1724,10 @@ pub(crate) fn tr_given_in_stmt(words: &winnow_grammar::InternerContext, intern: 
             if element != "" && (bindings.len() as i64) == unsafe { nikaia_std::proven::add::<i64>(last, 1) } && !mutable && mut_names.is_empty() {
                 let given = tr_facts_of(words, &mut &mut *intern, &mut &mut *renew, ruled, changed, shapes, paths, *unsafe { nikaia_std::proven::read(&bindings, (last) as usize) }, &element, &Span { start: at.start, end: at.start });
                 tr_prepend(given, &mut *body);
+            }
+            match handler {
+                None => { },
+                Some(caught) => { let mut caught = caught; tr_given_elements(words, &mut &mut *intern, &mut &mut *renew, ruled, changed, shapes, paths, own, seen, &mut caught); },
             }
         },
         Stmt::While { cond, body } => {
@@ -1738,7 +1752,7 @@ pub(crate) fn tr_given_in_value(words: &winnow_grammar::InternerContext, intern:
             let mut inner = TrElements { lists: read.lists.copy_owned(), holders: read.holders.copy_owned(), values: read.values.copy_owned(), patterns: read.patterns };
             let mut given: Vec<Spanned<Stmt>> = vec![];
             let at = match then_branch.stmts.first() {
-                None => Span { start: 0, end: 0 },
+                None => Span { start: 0u32, end: 0u32 },
                 Some(ref first) => Span { start: first.span.start, end: first.span.start },
             };
             for name in present.iter() {
@@ -1906,7 +1920,13 @@ pub(crate) fn tr_calls_here(words: &winnow_grammar::InternerContext, stmt: &Stmt
 // this was written - see `contracts::sync`.
 pub(crate) fn tr_calls_nested(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, stmt: &mut Stmt) {
     match stmt {
-        Stmt::For { body, .. } => { tr_before_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *body); },
+        Stmt::For { body, handler, .. } => {
+            tr_before_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *body);
+            match handler {
+                None => { },
+                Some(inner) => { let mut inner = inner; tr_before_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut inner); },
+            }
+        },
         Stmt::While { body, .. } => { tr_before_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *body); },
         Stmt::Let { value, .. } => { tr_calls_nested_in(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *value); },
         Stmt::Expr(value) => { tr_calls_nested_in(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *value); },
@@ -1949,7 +1969,13 @@ pub(crate) fn tr_before_returns(words: &winnow_grammar::InternerContext, intern:
 pub(crate) fn tr_returns_in(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, given: bool, stmt: &mut Stmt) -> bool {
     match stmt {
         Stmt::Return(_) => { return true; },
-        Stmt::For { body, .. } => { tr_before_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, &mut *body); },
+        Stmt::For { body, handler, .. } => {
+            tr_before_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, &mut *body);
+            match handler {
+                None => { },
+                Some(inner) => { let mut inner = inner; tr_before_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, &mut inner); },
+            }
+        },
         Stmt::While { body, .. } => { tr_before_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, &mut *body); },
         Stmt::Let { value, .. } => { tr_nested_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, &mut *value); },
         Stmt::Expr(value) => { tr_nested_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, &mut *value); },
@@ -2045,7 +2071,13 @@ pub(crate) fn tr_given_after_calls(words: &winnow_grammar::InternerContext, inte
 
 pub(crate) fn tr_calls_in(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, changing: &collections::BTreeSet<String>, stmt: &mut Stmt) -> bool {
     match stmt {
-        Stmt::For { body, .. } => { tr_given_after_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, &mut *body); },
+        Stmt::For { body, handler, .. } => {
+            tr_given_after_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, &mut *body);
+            match handler {
+                None => { },
+                Some(inner) => { let mut inner = inner; tr_given_after_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, &mut inner); },
+            }
+        },
         Stmt::While { body, .. } => { tr_given_after_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, &mut *body); },
         Stmt::Let { value, .. } => {
             tr_nested_given(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, &mut *value);
@@ -2114,7 +2146,7 @@ pub(crate) fn tr_drop_given_in(words: &winnow_grammar::InternerContext, intern: 
     let ruled: collections::BTreeMap<String, TrRuled> = collections::BTreeMap::new();
     let spans: collections::BTreeMap<u32, Span> = collections::BTreeMap::new();
     let job = TrJob::Dropping { changed: changed.copy_owned() };
-    tr_walk_block(body, words, &mut *intern, &mut *renew, &ruled, &spans, &Span { start: 0, end: 0 }, &job);
+    tr_walk_block(body, words, &mut *intern, &mut *renew, &ruled, &spans, &Span { start: 0u32, end: 0u32 }, &job);
 }
 
 pub(crate) fn tr_given_of(arg: &ConfigArg, words: &winnow_grammar::InternerContext, changed: &collections::BTreeSet<String>) -> bool {
@@ -2171,10 +2203,18 @@ pub(crate) fn tr_walk_stmt(stmt: &mut Stmt, words: &winnow_grammar::InternerCont
             tr_walk_expr(&mut *target, words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span, job);
             tr_walk_expr(&mut *value, words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span, job);
         },
-        Stmt::For { iter, body, .. } => {
+        Stmt::For { iter, body, handler, .. } => {
             tr_walk_expr(&mut *iter, words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span, job);
             tr_walk_block(&mut *body, words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span, job);
             tr_drop_from(&mut *body, words, job);
+            match handler {
+                None => { },
+                Some(inner) => {
+                    let mut inner = inner;
+                    tr_walk_block(&mut inner, words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span, job);
+                    tr_drop_from(&mut inner, words, job);
+                },
+            }
         },
         Stmt::While { cond, body } => {
             tr_walk_expr(&mut *cond, words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span, job);
@@ -2649,7 +2689,13 @@ pub(crate) fn tr_sized_lets(words: &winnow_grammar::InternerContext, block: &Blo
                     if known && names.len() == 1 { elements.insert(text); } else { unsure.insert(text); }
                 }
             },
-            Stmt::For { body, .. } => { tr_sized_lets(words, body, plain, elements, unsure); },
+            Stmt::For { body, handler, .. } => {
+                tr_sized_lets(words, body, plain, elements, unsure);
+                match handler {
+                    None => { },
+                    Some(inner) => { tr_sized_lets(words, inner, plain, elements, unsure); },
+                }
+            },
             Stmt::While { body, .. } => { tr_sized_lets(words, body, plain, elements, unsure); },
             Stmt::Expr(value) => { match value {
                 Expr::If { then_branch, else_branch, .. } => {
@@ -2753,7 +2799,13 @@ pub(crate) fn tr_sized_returns(words: &winnow_grammar::InternerContext, intern: 
 pub(crate) fn tr_sized_return_in(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, exit: &TrSizedExit, stmt: &mut Stmt) -> bool {
     match stmt {
         Stmt::Return(_) => { return true; },
-        Stmt::For { body, .. } => { tr_sized_returns(words, &mut &mut *intern, &mut &mut *renew, exit, &mut *body); },
+        Stmt::For { body, handler, .. } => {
+            tr_sized_returns(words, &mut &mut *intern, &mut &mut *renew, exit, &mut *body);
+            match handler {
+                None => { },
+                Some(inner) => { let mut inner = inner; tr_sized_returns(words, &mut &mut *intern, &mut &mut *renew, exit, &mut inner); },
+            }
+        },
         Stmt::While { body, .. } => { tr_sized_returns(words, &mut &mut *intern, &mut &mut *renew, exit, &mut *body); },
         Stmt::Let { value, .. } => { tr_sized_nested(words, &mut &mut *intern, &mut &mut *renew, exit, &mut *value); },
         Stmt::Expr(value) => { tr_sized_nested(words, &mut &mut *intern, &mut &mut *renew, exit, &mut *value); },

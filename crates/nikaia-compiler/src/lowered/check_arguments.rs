@@ -79,7 +79,7 @@ pub(crate) fn string_ty() -> Ty { Ty::Named { name: String::from("String"), args
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_arguments_a_bound_wants_string(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, var: &str) -> bool {
+pub(crate) fn check_arguments_a_bound_wants_string(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, var: &str) -> bool {
     let wanted = match state.bounds_wanted(world, key) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let traits = match wanted.get(nikaia_std::index::as_text(&var)) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let mut own_trait = false;
@@ -145,7 +145,7 @@ pub(crate) fn check_arguments_text(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_arguments_received_printed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) {
+pub(crate) fn check_arguments_received_printed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) {
     let name: String = match check_core_method_receiver_name(world, value) { Some(__nikaia_value) => __nikaia_value, None => return };
     let local: CheckLocal = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
     let pair: i64 = match match state.flow.received_items.get(&local.id) {
@@ -236,7 +236,7 @@ pub(crate) fn check_arguments_holds_text_inside(ty: &Ty, depth: i64) -> bool {
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn check_arguments_a_comptime(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, given: Option<&Expr>) -> bool {
+    pub(crate) fn check_arguments_a_comptime(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: Option<&Expr>) -> bool {
         let value = match given { Some(__nikaia_value) => __nikaia_value, None => return false };
         match value {
             Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); match op {
@@ -289,7 +289,7 @@ pub(crate) fn check_arguments_a_byte_set(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_arguments_named(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: Option<&Expr>) -> Option<String> {
+pub(crate) fn check_arguments_named(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: Option<&Expr>) -> Option<String> {
     let given = match value { Some(__nikaia_value) => __nikaia_value, None => return None };
     match given {
         Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(name).to_string())) },
@@ -300,7 +300,7 @@ pub(crate) fn check_arguments_named(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_arguments_named_for_positional(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, signature: &Signature, keeps: &[String], wanted: &[(String, Ty)], given: &[Expr], passed: &[(String, Ty)], help: String, span: &Span) -> CheckFinding {
+pub(crate) fn check_arguments_named_for_positional(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, signature: &Signature, keeps: &[String], wanted: &[(String, Ty)], given: &[Expr], passed: &[(String, Ty)], help: String, span: &Span) -> CheckFinding {
     #[allow(unused_mut)] let mut names: Vec<String> = vec![];
     names.reserve(wanted.iter().size_hint().0); for (n, _) in wanted.iter() { names.push(nikaia_std::block::Text::from(n.to_string())); }
     let mut takes: String = String::from("no arguments"); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
@@ -331,7 +331,7 @@ pub(crate) fn check_arguments_named_for_positional(state: &CheckState, world: &C
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, key: &str, written: &str, contract: &FnContract, given: &[Expr], found: &[Ty], passed: &[(String, Ty)], keeps: &[(String, bool, String)], span: &Span) -> Ty {
+pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, key: &str, written: &str, contract: &FnContract, given: &[Expr], found: &[Ty], passed: &[(String, Ty)], keeps: &[(String, bool, String)], span: &Span) -> Ty {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
     let wanted = call_arguments(signature);
     if (wanted.len() as i64) != found.len() as i64 {
@@ -447,6 +447,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         }
     }
     let own = world.own.functions.contains_key(nikaia_std::index::as_text(&key));
+    if own { state.a_rebuilding_call_seen(world, key, contract, given, found, span); }
     let offset: i64 = if signature.takes_a_receiver() { 1 } else { 0 };
     let mut viewed_vars: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let wanted = wanted;
     let mut nullable_vars: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let wanted = wanted;
@@ -532,10 +533,15 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         lent = lent || text_method != "" && check_core_method_pattern_at(world, &text_method) == at;
         let kept = !lent;
         if own && lent && check_arguments_plain_option(&want) { want = nikaia_std::index::or(a_view_of_type(&want), || want.into()); }
+        if (lent || want.is_a_view()) && given_here.is_some() {
+            let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
+            state.a_box_lent(world, value);
+        }
         let read_field = match given_here {
             None => false,
             Some(given) => match given {
                 Expr::Field { .. } => !found_here.is_a_view(),
+                Expr::Index { .. } => !found_here.is_a_view(),
                 _ => false,
             },
         };
@@ -745,6 +751,11 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             notes.push(format!("Parameter {} differs in `mut`: `fn(S)` and `fn(mut S)` are different types, and the code a `fn(mut S)` stands for changes that argument in place.", differs));
             help = format!("Declare parameter {} the way `{}` says, with or without `mut`.", differs, want.shown());
         }
+        let kept_code: i64 = check_arguments_keep_differs(&found_here, &want);
+        if kept_code > 0 {
+            notes.push(format!("Parameter {} differs in `keep`: the function keeps the code it is handed there, and a function type's plain parameter is lent (ADR-views-v5 D2).", kept_code));
+            help = format!("Write `keep` before parameter {} of the declaration's type, or hand a function that does not keep it.", kept_code);
+        }
         let mut at_span = span.clone();
         if given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -780,6 +791,27 @@ pub(crate) fn check_arguments_plain_option(ty: &Ty) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
+pub(crate) fn check_arguments_keep_differs(found: &Ty, want: &Ty) -> i64 {
+    let (had, had_keeps) = match found {
+        Ty::Fn { params, spelled, .. } => (params.copy_owned(), spelled.keeps.copy_owned()),
+        _ => return 0,
+    };
+    let (wanted, wanted_keeps) = match want {
+        Ty::Fn { params, spelled, .. } => (params.copy_owned(), spelled.keeps.copy_owned()),
+        _ => return 0,
+    };
+    if (had.len() as i64) != wanted.len() as i64 || (had_keeps.len() as i64) != had.len() as i64 || (wanted_keeps.len() as i64) != wanted.len() as i64 { return 0; }
+    let mut at: i64 = 0;
+    for one in wanted.iter() {
+        if *unsafe { nikaia_std::proven::read(&had_keeps, (at) as usize) } && !*unsafe { nikaia_std::proven::read(&wanted_keeps, (at) as usize) } && a_code_part(one) { return unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+    0
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_arguments_mut_differs(found: &Ty, want: &Ty) -> i64 {
     let had: Vec<Ty> = match found {
         Ty::Fn { params, .. } => params.copy_owned(),
@@ -804,7 +836,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub(crate) fn lends_where_a_function_type_reads(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, given: Option<&Expr>, found: &Ty, want: &Ty) -> bool {
+    pub(crate) fn lends_where_a_function_type_reads(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: Option<&Expr>, found: &Ty, want: &Ty) -> bool {
         let value = match given { Some(__nikaia_value) => __nikaia_value, None => return false };
         let name = match value {
             Expr::Variable(ident, _) => { let ident = *ident; nikaia_std::block::Text::from(world.words.resolve(ident).to_string()) },
