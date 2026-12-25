@@ -231,6 +231,7 @@ trace 3NWS:APmxg78M:r.n=[h`m}4}kmQ/Z7[:1^XIROJ
 3iES{SE`#~3pB%ziH4OALc%hP:?5}q`Lg+PI3EW_ proved R(h1)
 3pHB]Ds6ghN[EQ{l=xG)7*VG]!oBd3tVUZ#VD=l4 refuted b16.2029
 3z8_by}NgtIZuD!Y?EUi9epjj9ThQ*pAQH2^qho? refuted d0,0,0,0,16,0,0,0,0,0,0,0
+3}nn-8Z4oX7/!y0XMI5[5t[CVKo=d*Ir!.Q+U?Wv unknown fourier-motzkin-3+sv-1
 4/JoBm~@r_lnk/)5%Dfo4X:*9}uLqF}=Wb?q8rw9 refuted d64,0,5
 40vMWQ-Uh#h1kZVMYl)@Di71[=z%d8DzmB3_{j1F proved R(h4,h7,c1:1:0:1)
 trace 49gzxoq0KH)(Y%_p#bh+p6q)[Y)JHxo~U{tr8ZLj
@@ -867,12 +868,14 @@ Y1p8p)Vx)CdnbEOw[WEwI+-[[4`Llw)DzNf]^zFw proved S1[R(h0,h2,h5,h13,c0:1:1:1,c4:1:
 Y95`zyPeYeNXcw[[bbWpo2q4h{YU-92_yP9sH9Wa refuted d3,0
 YCTW2}Qks{hH`t/M)$Xt9l$_nl}6RJ70P1xra^f8 proved R(h1,h22,h72,c1:1:0:1,c3:1:2:1)
 YQQEjMBP/O1#~91%9a$:-BQJ@[=oIWr]-PSP2FAm refuted d4,0
+trace Yb0YgJofIsT3VS9.d8PoYY/nA(A8aDRnjI.!PRX$
 YbK(:G7Ab)[QvK4_$~c]8%*MCy@]^6^C1iY.1hwP refuted d0,0,-1,0,0
 Yk:ne/ocjnm}tp`pjk.Ut+Ozk~~.](StV_INRd}i unknown fourier-motzkin-3+sv-1
 YuDc~~G$jOrZF(~KarY:E?a]xr/if%?I80#vP]Wu unknown fourier-motzkin-2+sv-1
 YwBgb@B(P5pSG]FxHFoNBMU-v:Of*9=k~]`BdTrZ proved R(h16,h27,c0:1:1:1)
 Yy.lCS=:Uqclz63}#ueX]AO]IZzl(k`rECMgO+u@ proved R(h1,h11,h15,c1:1:0:1,c3:1:2:1)
 Y{_4!JzB`X4.UROK7c}*Tt4Z9KRN*{~wAQG?K.AC unknown fourier-motzkin-2+sv-1
+Z%zBh2:+]U`K[q)*V)sCoE]eVB(WY*JD$4D:KhFN unknown fourier-motzkin-3+sv-1
 Z*6DhG.*r}S@g5UX_u?V_9nh2iEO:TU*~6~)pt[8 proved R(h0,h3,c0:1:1:1)
 Z.60@/7HqWMh)QHqEa!wUV[PsX0Zi#-#3f3PEq.C proved R(h1,h15,c1:1:0:1)
 Z/uwmRi(w7wCg+7)D)BYbP+3bIk5:qa/W%#L330V unknown fourier-motzkin-3+sv-1
@@ -1112,7 +1115,6 @@ hnVgcK0@[SkA-2S[z227azcUjvokes9bK`xE}LGP proved S0[R(h10,h30,t1,c2:1:0:1)|R(h15,
 hz}Q+2OVtIFO`79(BVgImXC-_~0bmiG9BoTtd!]I refuted b7.44
 h~Ru0)5rsfGHaSny{UH=?4gR3X5w]r%j`@~5g%gO proved R(h1,h6,c1:1:0:1)
 i)D.zhZHUi9a-j!Xb9[l{iOWCw$ga.1.*1%k941t proved R(h0,h12,c0:1:1:1)
-trace i)f/VjYpPP-0QJWyZ~A(xyiD%4xJ4kX_Ku)@P6_)
 i*4uKzWDPGWUCWN2IbrCtJ[bjZRW!spHt_?}1_-( proved S0[R(h5,h6,c1:1:0:1)|R(h4,h7,c0:1:1:1)]
 i-!?)(@AgEdoWI4wi$iSP63LhV*-W4Y=y)rq65FZ proved R(h0,h25,c0:1:1:1)
 i12TTCa4S[@XXEcxtEvVv3WhV9Y%cX!:jJQs!]5^ proved R(h0,h11,c0:1:1:1)
