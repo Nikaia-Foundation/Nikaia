@@ -134,7 +134,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_function_grouped<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, body: &Block, depth: i64, throws_: bool, returns_value: bool, awaited: &[winnow_grammar::Symbol], key: &str, channel: &str, ret: &str, returned: &str, pausing: &str) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_function_grouped<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, body: &Block, depth: i64, throws_: bool, returns_value: bool, key: &str, channel: &str, ret: &str, returned: &str, pausing: &str) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let group = self.emit_async_body_group(body);
         let outer_pausing = walk.async_pausing;
         walk.async_pausing = pausing != "";
@@ -145,7 +145,7 @@ impl EmitState {
             let narrowing = self.group_narrowing(world, key, &widened, channel);
             let held_ret = format!(" -> {}<{}, {}>", self.rust_result(), returned, held_channel);
             let mut inner = EmitOut::empty();
-            self.emit_function_body(world, walk, &mut inner, host, body, depth, throws_, returns_value, awaited, key, &held_channel, host.counts_steps(), host.skip_free_at_exit())?;
+            self.emit_function_body(world, walk, &mut inner, host, body, depth, throws_, returns_value, key, &held_channel, host.counts_steps(), host.skip_free_at_exit())?;
             if pausing != "" {
                 out.push(&format!("{{ {}({}", narrowing.0, self.emit_async_head(&held_ret)));
                 out.append(&inner);
@@ -157,7 +157,7 @@ impl EmitState {
             }
             walk.async_pausing = outer_pausing;
         } else if group == 0 {
-            self.emit_function_body(world, walk, out, host, body, depth, throws_, returns_value, awaited, key, channel, host.counts_steps(), host.skip_free_at_exit())?;
+            self.emit_function_body(world, walk, out, host, body, depth, throws_, returns_value, key, channel, host.counts_steps(), host.skip_free_at_exit())?;
             walk.async_pausing = outer_pausing;
         } else {
             let mut inner = EmitOut::empty();
@@ -177,7 +177,7 @@ impl EmitState {
             }
             let group_throws = throws_ || narrowing.0 != "";
             if pausing != "" { walk.async_body_ret = Some(nikaia_std::block::Text::from(group_ret.to_string())); }
-            self.emit_function_body(world, walk, &mut inner, host, body, depth, group_throws, returns_value, awaited, key, &group_channel, host.counts_steps(), host.skip_free_at_exit())?;
+            self.emit_function_body(world, walk, &mut inner, host, body, depth, group_throws, returns_value, key, &group_channel, host.counts_steps(), host.skip_free_at_exit())?;
             walk.async_body_ret = None;
             walk.async_gates = outer_gates;
             walk.async_groups = outer_groups;
@@ -1098,19 +1098,12 @@ impl EmitState {
                     out.push(&value_lets);
                     pending = Some("}");
                 }
-                let mut awaited: Vec<winnow_grammar::Symbol> = vec![];
-                for each in args.iter() {
-                    match &*each.ty.code {
-                        Some(code) => { if !code.is_sync { awaited.push(each.name); } },
-                        None => { },
-                    }
-                }
                 let returns_value = ret_type.is_some();
                 let settle = self.facts.settle_fns.get(nikaia_std::index::as_text(&key));
                 match (settle).copied() {
                     Some(failing) => {
                         let mut inner = EmitOut::empty();
-                        self.emit_function_grouped(world, walk, &mut inner, host, body, depth, throws_, returns_value, &awaited, &key, &channel, &ret, &returned, pausing)?;
+                        self.emit_function_grouped(world, walk, &mut inner, host, body, depth, throws_, returns_value, &key, &channel, &ret, &returned, pausing)?;
                         let mut settle_fn: String = String::from("nikaia_std::cleanup::settle_with");
                         let mut rest: &'static str = "_, _";
                         if failing {
@@ -1130,7 +1123,7 @@ impl EmitState {
                             out.push(&format!(", &{}){} }}", rust_string(origin), awaits));
                         } else { out.push(&format!("){} }}", awaits)); }
                     },
-                    None => { self.emit_function_grouped(world, walk, out, host, body, depth, throws_, returns_value, &awaited, &key, &channel, &ret, &returned, pausing)?; },
+                    None => { self.emit_function_grouped(world, walk, out, host, body, depth, throws_, returns_value, &key, &channel, &ret, &returned, pausing)?; },
                 }
                 walk.unpinned = outer_unpinned;
                 walk.returned_names = outer_returned;

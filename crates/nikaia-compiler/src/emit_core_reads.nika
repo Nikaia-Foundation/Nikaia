@@ -351,6 +351,20 @@ impl EmitState {
 					at: span.start as i64,
 				}
 			}
+			// What the receiver itself is a view into is held before it:
+			// `names().last()?.name?.trim()` holds `names()` (#5290).
+			self.emit_core_hold_chain_base(
+				world,
+				walk,
+				out,
+				host,
+				receiver,
+				-1,
+				false,
+				depth,
+				flow,
+				scope,
+			)
 			let name = f"__nikaia_held_{walk.held.len()}"
 			out.push(f"let {name} = ")
 			self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
@@ -713,6 +727,33 @@ impl EmitState {
 				// `gather().first()` is Rust's `Option<&String>` into the list.
 				// **So is a cut in two** (#3937): `shown(1).split_once("\n")`
 				// is two views of the `String` `shown(1)` made.
+				let views = viewed
+					|| views_what_it_is_called_on(name)
+					|| cuts_in_two(name)
+					|| name == "first"
+					|| name == "last"
+					|| name == "get"
+				self.emit_core_hold_chain_base(
+					world,
+					walk,
+					out,
+					host,
+					receiver,
+					whole,
+					views,
+					depth,
+					flow,
+					scope,
+				)
+			},
+			// **A `?.` call views what a method call of its name views**: under
+			// `names().last()?.name?.trim()` stands the list `names()` made.
+			// A receiver bound for itself (`held_reaches`) has its own held.
+			Expr::SafeMethod { receiver, method, .. } => {
+				if self.facts.held_reaches.contains(node_key(receiver)) {
+					return
+				}
+				let name = emit_text(world, method)
 				let views = viewed
 					|| views_what_it_is_called_on(name)
 					|| cuts_in_two(name)

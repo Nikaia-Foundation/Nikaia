@@ -909,6 +909,35 @@ pub struct CheckCodeArg {
 	pub span: Span,
 }
 
+/// **A name a `let` gives code run in place** (#5290): it, the name it was given
+/// and that one's binding, the code's own name, whether the code is a parameter
+/// of `caller` or a lambda a `let` bound, and the node of the `let`'s value.
+pub struct CheckCodeAlias {
+	pub called: String,
+	pub name: String,
+	pub id: i64,
+	pub origin: String,
+	pub parameter: bool,
+	pub caller: String,
+	pub value: i64,
+}
+
+/// One name a read of a second name can be written as, and the binding of it
+/// where it is a second name itself (`-1` for the code's own).
+pub struct CheckCodeName {
+	pub name: String,
+	pub id: i64,
+}
+
+/// A second name bound again in front of the `let` that hides its code: the
+/// name it reads there, and how it is lent (`code_alias_lets`).
+pub struct CheckCodeRebound {
+	pub name: String,
+	pub id: i64,
+	pub from: String,
+	pub kind: i64,
+}
+
 /// Code stored in a function field, as a node of its own (ADR-230 D1).
 pub struct CheckStoredCode {
 	pub resolved: collections::BTreeSet[String],

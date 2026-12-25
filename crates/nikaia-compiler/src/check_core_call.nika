@@ -477,7 +477,7 @@ fn check_core_call_code_args(
 				if state.run_code.contains(named) {
 					state.a_code_parameter_named(named)
 					if check_core_call_a_parameter(state, named) {
-						handed = named.clone()
+						handed = state.code_origin(named)
 					} else {
 						bound_code = true
 					}
@@ -568,7 +568,7 @@ fn check_core_call_std_code_args(
 			lambda: false,
 			changes: "",
 			runs: [],
-			handed: named,
+			handed: state.code_origin(named),
 			bound: false,
 			item: false,
 			at_once: false,
@@ -578,9 +578,14 @@ fn check_core_call_std_code_args(
 }
 
 // **A parameter of the function walked, not a `let` that hides one**: code
-// a `let` binds is handed as other code is, never as a parameter lent on.
+// a `let` binds is handed as other code is, never as a parameter lent on. A
+// second name of a parameter (`let g = f`, #5290) is that parameter.
 fn check_core_call_a_parameter(state: ref CheckState, name: String) -> bool sync {
 	let local: CheckLocal = state.binding(name) ?? return false
+	let alias = state.facts.code_aliases.get(local.id)
+	if alias != null {
+		return alias?.parameter ?? false
+	}
 	let written: CheckImmutable = local.without_mut ?? return false
 	return match written.kind {
 		CheckKind::Parameter => true,
@@ -992,15 +997,15 @@ fn check_core_call_unresolved[H: CheckHost](
 				// a door block is `sync` (ADR-281 D14).
 				state.a_call_that_may_pause(name, !is_sync, false, span)
 				// **So does a lambda an untyped `let` bound, run as an
-				// `async` closure** (#3762): its call is awaited.
+				// `async` closure** (#3762): its call is awaited, as the
+				// call of a parameter that may pause is (ADR-277 D11).
 				let id = state.binding(name)?.id ?? -1
-				match state.facts.let_lambdas.get(id) {
-					closure => {
-						if state.facts.run_lambdas.contains(node_key(closure)) {
-							state.facts.run_lambda_calls.insert(id_of(func) as i64)
-						}
-					},
-					null => {},
+				let paused = match state.facts.let_lambdas.get(id) {
+					closure => state.facts.run_lambdas.contains(node_key(closure)),
+					null => !is_sync,
+				}
+				if paused {
+					state.facts.run_lambda_calls.insert(id_of(func) as i64)
 				}
 				// **A parameter of code fails with what its callers hand
 				// it** (ADR-351 D1, D4).
@@ -2427,6 +2432,9 @@ fn check_core_free_call[H: CheckHost](
 		},
 	}
 	state.declared_callee(world, func, name)
+	if check_core_call_is_variable(func) {
+		state.a_code_alias_read(name, id_of(func) as i64)
+	}
 	// **A kept function value called by name.**
 	if check_core_call_is_variable(func) && !state.run_code.contains(name) {
 		let mut looked: Ty = state.lookup(name) ?? Ty::Unknown

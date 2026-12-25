@@ -2156,11 +2156,22 @@ impl EmitState {
 				else => {},
 			},
 		}
-		let text = emit_text(world, name)
+		let text = self.emit_code_name(world, name, node)
 		if self.facts.shadowing_reads.contains(node_key(node)) {
 			return emit_local_name(self.facts.comptime_names, text)
 		}
 		return escaped_name(text)
+	}
+
+	/// The name a read is written with: the code's own where the name read is
+	/// a second name of it (`let g = f`, #5290).
+	fn emit_code_name(
+		ref self,
+		world: ref EmitWorld,
+		name: winnow_grammar::Symbol,
+		node: ref Expr,
+	) -> String {
+		return self.facts.code_alias_reads.get(node_key(node))?.clone() ?? emit_text(world, name)
 	}
 
 	/// **A named function, or a method named by its path, where a function

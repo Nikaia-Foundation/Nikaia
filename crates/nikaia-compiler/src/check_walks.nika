@@ -2257,10 +2257,213 @@ fn check_walks_reads[H: CheckHost](
 }
 
 impl CheckState {
+	/// **A plain `let` whose value names code run in place gives it a second
+	/// name** (Part I 5.3, #5290): a parameter of code this function only
+	/// runs, or a lambda an untyped `let` bound, by any name it already has. A
+	/// `let` that writes a type keeps a lambda as the value of that type.
+	fn a_code_alias(
+		ref self,
+		world: ref CheckWorld,
+		called: winnow_grammar::Symbol,
+		value: ref Expr,
+		typed: bool,
+	) -> CheckCodeAlias? sync {
+		let named: String = match value {
+			Expr::Variable(name, _) => world.words.resolve(name).clone(),
+			else => return null,
+		}
+		let local = self.binding(named) ?? return null
+		if local.written_mut || local.changing {
+			return null
+		}
+		let given = self.facts.code_aliases.get(local.id)
+		let lambda = self.facts.let_lambdas.contains_key(local.id)
+		let parameter = !lambda
+			&& self.run_code.contains(named)
+			&& check_core_call_a_parameter(self, named)
+		if !parameter && (!lambda || typed) {
+			return null
+		}
+		return CheckCodeAlias {
+			called: world.words.resolve(called).clone(),
+			name: named.clone(),
+			id: local.id,
+			origin: given?.origin?.clone() ?? named,
+			parameter: parameter,
+			caller: self.current?.clone() ?? "",
+			value: node_key(value),
+		}
+	}
+
+	/// The code's own name where `name` is a second name of it (`let g = f`),
+	/// else `name`.
+	fn code_origin(ref self, name: String) -> String sync {
+		let id = self.binding_id(name) ?? return name.clone()
+		return self.facts.code_aliases.get(id)?.origin?.clone() ?? name.clone()
+	}
+
+	/// The names a read of the second name `name` can be written as here,
+	/// itself first and the code's own last; one another binding hides is
+	/// left out. Empty where `name` is no second name.
+	fn code_names(ref self, name: String) -> Vec[CheckCodeName] sync {
+		let mut names: Vec[CheckCodeName] = []
+		let mut id = self.binding_id(name) ?? return names
+		let mut called = name.clone()
+		while true {
+			let alias = self.facts.code_aliases.get(id)
+			if alias == null && names.is_empty() {
+				return names
+			}
+			if (self.binding_id(called) ?? -1) == id {
+				names.push(CheckCodeName {
+					name: called.clone(),
+					id: if alias == null { -1 } else { id },
+				})
+			}
+			let next = alias ?? return names
+			id = next.id
+			called = next.name.clone()
+		}
+		return names
+	}
+
+	/// The name a read of `name` is written with here.
+	fn code_read_name(ref self, name: String) -> String sync {
+		let names = self.code_names(name)
+		return names.last()?.name?.clone() ?? name.clone()
+	}
+
+	/// **A second name of code run in place is read** at `node`. Where a `let`
+	/// hides the code's name here, the second name is bound again in front of
+	/// that `let`, which ends no use of the code by its own name.
+	fn a_code_alias_read(ref mut self, name: String, node: i64) sync {
+		if self.facts.code_aliases.is_empty() {
+			return
+		}
+		let mut names = self.code_names(name)
+		let deepest = names.last()?.clone() ?? return
+		if deepest.id >= 0 {
+			let under = self.facts.code_aliases.get(deepest.id)?.clone() ?? return
+			let hiding = self.binding_id(under.name) ?? -1
+			let hidden = self.facts.code_hidden_by.get((hiding, under.id))?.clone()
+			if hidden != null {
+				let (at, from) = hidden ?? return
+				let mut again: Vec[CheckCodeRebound] = self.facts.code_alias_rebound
+					.get(at)
+					?.clone()
+					?? []
+				if !again.iter().any(fn(each) { each.id == deepest.id }) {
+					again.push(CheckCodeRebound {
+						name: deepest.name.clone(),
+						id: deepest.id,
+						from: from,
+						kind: 0,
+					})
+					self.facts.code_alias_rebound.insert(at, again)
+				}
+				names = [CheckCodeName { name: deepest.name.clone(), id: -1 }]
+			}
+		}
+		self.facts.code_alias_chains.insert(node, names)
+	}
+
+	/// **A `let` binds `name` anew as `id`**, its value at `value`: what the
+	/// name was is hidden from here on, and with it whatever that one hid.
+	fn a_code_hidden(ref mut self, name: String, id: i64, value: i64) sync {
+		if self.facts.code_aliases.is_empty() {
+			return
+		}
+		let before = self.binding_id(name) ?? return
+		let mut under: Vec[i64] = []
+		for (_, alias) in self.facts.code_aliases {
+			if alias.id == before && !under.contains(before) {
+				under.push(before)
+			}
+		}
+		if !under.is_empty() {
+			self.a_code_alias_read(name, value)
+			let from = self.code_read_name(name)
+			self.facts.code_hidden_by.insert((id, before), (value, from))
+		}
+		let mut deeper: Vec[(i64, (i64, String))] = []
+		for (pair, hidden) in self.facts.code_hidden_by {
+			if pair.0 == before {
+				deeper.push((pair.1, hidden.clone()))
+			}
+		}
+		for (origin, hidden) in deeper {
+			self.facts.code_hidden_by.insert((id, origin), hidden)
+		}
+	}
+
+	/// How a second name of code is lent the code (`code_alias_lets`).
+	fn code_alias_kind(
+		ref self,
+		at_once: ref collections::BTreeSet[String],
+		id: i64,
+	) -> i64 sync {
+		let alias = self.facts.code_aliases.get(id) ?? return 0
+		if alias.parameter {
+			return if at_once.contains(f"{alias.caller}::{alias.origin}") { 3 } else { 2 }
+		}
+		let closure = self.facts.let_lambdas.get(id) ?? return 5
+		return if self.facts.let_kept_lambdas.contains(node_key(closure)) { 6 } else { 5 }
+	}
+
+	/// **How every second name of code run in place is written** (#5290), once
+	/// the file is walked: which `let` lends the code, and the name each read
+	/// says. A second name one read needs of its own is read by it everywhere,
+	/// so no two names of the code are lent at once.
+	fn code_aliases_written(
+		ref mut self,
+		at_once: ref collections::BTreeSet[String],
+	) sync {
+		let mut own: collections::BTreeSet[i64] = collections::BTreeSet()
+		for (_, names) in self.facts.code_alias_chains {
+			let deepest = names.last() ?? continue
+			if deepest.id >= 0 {
+				own.insert(deepest.id)
+			}
+		}
+		let mut reads: Vec[(i64, String)] = []
+		for (node, names) in self.facts.code_alias_chains {
+			for each in names {
+				if each.id < 0 || own.contains(each.id) {
+					reads.push((node, each.name.clone()))
+					break
+				}
+			}
+		}
+		for (node, name) in reads {
+			self.facts.code_alias_reads.insert(node, name)
+		}
+		let mut lets: Vec[(i64, i64)] = []
+		for (id, alias) in self.facts.code_aliases {
+			let kind = if own.contains(id) { self.code_alias_kind(at_once, id) } else { 0 }
+			lets.push((alias.value, kind))
+		}
+		for (value, kind) in lets {
+			self.facts.code_alias_lets.insert(value, kind)
+		}
+		let mut again: Vec[(i64, Vec[CheckCodeRebound])] = []
+		for (at, names) in self.facts.code_alias_rebound {
+			let mut lent: Vec[CheckCodeRebound] = []
+			for each in names {
+				lent.push(each.clone() with { kind: self.code_alias_kind(at_once, each.id) })
+			}
+			again.push((at, lent))
+		}
+		for (at, lent) in again {
+			self.facts.code_alias_rebound.insert(at, lent)
+		}
+	}
+
 	/// **A parameter of code named in this body** (ADR-views-v5 D17): a lambda
 	/// that names it runs it, and a `par_iter()` lambda or an `async` task that
 	/// does runs it from tasks at once.
-	fn a_code_parameter_named(ref mut self, name: String) sync {
+	/// A second name of one (`let g = f`, #5290) is that parameter.
+	fn a_code_parameter_named(ref mut self, called: String) sync {
+		let name = self.code_origin(called)
 		self.run_calls.push(name.clone())
 		if self.in_parallel != null || self.flow.async_depth > 0 {
 			let current: String = self.current?.clone() ?? return
@@ -2343,6 +2546,7 @@ impl CheckState {
 			}
 			self.facts.changing_code_args.insert(arg.node, kind)
 		}
+		self.code_aliases_written(at_once)
 		self.facts.code_at_once = at_once
 		self.facts.code_hands = hands
 	}

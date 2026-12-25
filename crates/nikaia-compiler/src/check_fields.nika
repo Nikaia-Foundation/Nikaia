@@ -93,6 +93,22 @@ impl CheckState {
 		return self.a_safe_reach(world, base, declared.ty, inner.is_a_view())
 	}
 
+	/// **`get`, `first` and `last` of `std` lend what they find out of a value
+	/// just made too** (#5290): `names().last()?.name` is a view into the list
+	/// `names()` made, never a move out of it. A program's own method by such a
+	/// name hands back what its signature says.
+	fn a_std_read_that_lends(ref self, world: ref CheckWorld, base: ref Expr) -> bool sync {
+		return match base {
+			Expr::MethodCall { receiver, method, .. } => {
+				let callee: String = self.facts.method_callees.get(fact_key(receiver))?.clone()
+					?? ""
+				["get", "first", "last"].contains(world.words.resolve(method))
+					&& world.library.functions.contains_key(callee)
+			},
+			else => false,
+		}
+	}
+
 	/// What `?.` reaches, of type `held`, on `base`: flattened where the
 	/// member is itself a `T?`, lent where it copies or comes out as a view.
 	/// A read that lends what it finds (`m.get(k)`, `v.first()`) off a
@@ -108,7 +124,10 @@ impl CheckState {
 		held_ty: ref Ty,
 		viewed: bool,
 	) -> Ty sync {
-		let place = viewed || roots_in_a_binding(base) || shapes_lends_from_a_binding(world, base)
+		let place = viewed
+			|| roots_in_a_binding(base)
+			|| shapes_lends_from_a_binding(world, base)
+			|| self.a_std_read_that_lends(world, base)
 		let key = fact_key(base)
 		match held_ty {
 			Ty::Nullable(held) => {

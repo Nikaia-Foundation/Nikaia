@@ -646,6 +646,10 @@ impl EmitState {
             i += 1;
             let written = escaped_name(&emit_text(world, field.name));
             let plain = emit_text(world, field.name);
+            let named = match self.facts.code_alias_reads.get(&field_key(node, fields, field)) {
+                None => nikaia_std::block::Text::from(written.to_string()),
+                Some(first) => escaped_name(first),
+            };
             walk.trusting = trusting || self.fast_slots.contains(nikaia_std::index::as_text(&(format!("f:{}.{}", owner, plain))));
             out.push(&written);
             let wrapped = self.facts.nullable_fields.contains_key(&(node_key(node), nikaia_std::block::Text::from(plain.to_string())));
@@ -699,16 +703,16 @@ impl EmitState {
                 if self.ledger_either_result(world, value) && self.owned_text_field(world, &owner, &plain) { out.push(".into()"); }
                 if self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
                 out.push(&after);
-            } else if wrapped || boxed || self.facts.lent_fields.contains(&field_key(node, fields, field)) || self.facts.kept_byte_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) || self.facts.kept_fn_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) || self.facts.stored_handle_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) {
-                let mut put = nikaia_std::block::Text::from(written.to_string());
+            } else if wrapped || boxed || named != written || self.facts.lent_fields.contains(&field_key(node, fields, field)) || self.facts.kept_byte_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) || self.facts.kept_fn_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) || self.facts.stored_handle_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) {
+                let mut put = nikaia_std::block::Text::from(named.to_string());
                 let key = field_key(node, fields, field);
                 let opened: String = nikaia_std::index::or(match self.facts.opened_fields.get(&key) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || "".into());
-                if opened != "" { put = format!("({}){}", written, opened); } else if self.facts.lent_fields.contains(&key) { put = format!("&{}", written); }
-                if self.facts.kept_byte_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) { put = format!("nikaia_std::bytes::Bytes::from({})", written); }
-                if self.facts.kept_fn_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) || self.facts.stored_handle_fields.contains(&(node_key(node), plain)) { put = format!("{}.clone()", written); }
+                if opened != "" { put = format!("({}){}", named, opened); } else if self.facts.lent_fields.contains(&key) { put = format!("&{}", named); }
+                if self.facts.kept_byte_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) { put = format!("nikaia_std::bytes::Bytes::from({})", named); }
+                if self.facts.kept_fn_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) || self.facts.stored_handle_fields.contains(&(node_key(node), plain)) { put = format!("{}.clone()", named); }
                 out.push(&format!(": {}{}{}", before, put, after));
             }
         }

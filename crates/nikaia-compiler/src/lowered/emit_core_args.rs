@@ -255,13 +255,13 @@ impl EmitState {
     pub(crate) fn emit_arg_handed_on_changed(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, callee: &str, i: i64, arg: &Expr) -> bool { self.copied_in_place(world, function, arg) && self.changes_at(callee, i) }
     pub(crate) fn emit_arg_code_handed_on(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, callee: &str, i: i64, arg: &Expr) -> bool {
         match arg {
-            Expr::Variable(name, _) => { let name = *name; self.a_code_parameter_taken_whole(world, function, &emit_text(world, name)) && self.runs_code_at(callee, i) },
+            Expr::Variable(name, _) => { let name = *name; self.a_code_parameter_taken_whole(world, function, &self.emit_code_name(world, name, arg)) && self.runs_code_at(callee, i) },
             _ => false,
         }
     }
     pub(crate) fn emit_arg_dyn_code_handed_on(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, arg: &Expr) -> bool {
         let name = match arg {
-            Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
+            Expr::Variable(name, _) => { let name = *name; self.emit_code_name(world, name, arg) },
             _ => return false,
         };
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -843,12 +843,7 @@ impl EmitState {
                 let mut changed: Vec<winnow_grammar::Symbol> = scope.changed.copy_owned();
                 changed.extend(mutable.iter().cloned());
                 for name in changes.iter() { if owns { changed.push(world.words.intern_string(name)); } }
-                let mut awaited: Vec<winnow_grammar::Symbol> = vec![];
-                for name in scope.awaited.iter() {
-                    let name = *name;
-                    if !params.contains(&name) { awaited.push(name); }
-                }
-                let inner = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), changed: changed, awaited: awaited, ..EmitScope::plain() };
+                let inner = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), changed: changed, ..EmitScope::plain() };
                 let valueless = self.facts.valueless_lambdas.contains(&node_key(arg));
                 let leaves = emit_a_body_that_leaves(world, &self.facts, body);
                 if !reached.is_empty() {

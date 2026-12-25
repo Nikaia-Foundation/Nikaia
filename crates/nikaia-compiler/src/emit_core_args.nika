@@ -440,7 +440,7 @@ impl EmitState {
 			Expr::Variable(name, _) => self.a_code_parameter_taken_whole(
 				world,
 				function,
-				emit_text(world, name),
+				self.emit_code_name(world, name, arg),
 			)
 				&& self.runs_code_at(callee, i),
 			else => false,
@@ -457,7 +457,7 @@ impl EmitState {
 		arg: ref Expr,
 	) -> bool {
 		let name = match arg {
-			Expr::Variable(name, _) => emit_text(world, name),
+			Expr::Variable(name, _) => self.emit_code_name(world, name, arg),
 			else => return false,
 		}
 		let contract = self.own_contracts.functions.get(function) ?? return false
@@ -1739,19 +1739,9 @@ impl EmitState {
 						changed.push(world.words.intern_string(name))
 					}
 				}
-				// **A parameter of code that may pause is awaited in the
-				// lambda too** (#1553): `g(v)` in `fn(v) { g(v) }` is
-				// `g(v).await`, unless a parameter of the lambda hides it.
-				let mut awaited: Vec[winnow_grammar::Symbol] = []
-				for name in scope.awaited {
-					if !params.contains(name) {
-						awaited.push(name)
-					}
-				}
 				let inner = EmitScope::plain() with {
 					origin: scope.origin.clone(),
 					changed: changed,
-					awaited: awaited,
 				}
 				// **Code whose type says `throws` hands back a `Result`**
 				// (#1360), as a kept lambda does: a failing call in the body

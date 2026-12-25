@@ -2031,11 +2031,17 @@ fn check_core_stmt_let[H: CheckHost](
 		}
 		state.flow.lambda_expected = want
 	}
+	// **A plain `let` of code run in place is a second name of it** (Part I
+	// 5.3, #5290).
+	let alias: CheckCodeAlias? = if mutable || names.len() != 1 || shape.len() > 0 {
+		null
+	} else { state.a_code_alias(world, names[0], value, ty != null) }
+	let runs = alias != null && check_core_args_a_run_parameter(state, world, value)
 	// Such a lambda is code run in place, as a parameter that is (#997);
 	// another `let` of the name is not.
 	if names.len() == 1 {
 		let bound: String = world.words.resolve(names[0]).clone()
-		if typed_by_use {
+		if typed_by_use || runs {
 			state.run_code.insert(bound)
 		} else {
 			let removed = state.run_code.remove(bound)
@@ -2968,6 +2974,11 @@ fn check_core_stmt_let[H: CheckHost](
 			else => {},
 		}
 	}
+	// **A second name of code run in place is of that code's type**, whatever
+	// wider one its `let` writes: the code is run as it is lowered (#5290).
+	if alias != null && ty != null {
+		bound = state.lookup(alias?.name ?? "") ?? bound.clone()
+	}
 	// **Only an immutable `let` carries its value forward** (Part III, C.4);
 	// a `let mut`'s is followed through straight-line code.
 	let mut constant: Integer? = null
@@ -2991,6 +3002,16 @@ fn check_core_stmt_let[H: CheckHost](
 	let id = state.a_new_binding()
 	if state.facts.cut_gives.contains(node_key(value)) {
 		state.facts.given_names.insert(id)
+	}
+	state.a_code_hidden(name, id, node_key(value))
+	if alias != null {
+		let named: CheckCodeAlias = alias?.clone() ?? return check_core_stmt_unit()
+		// A second name of a `let`'s lambda is that lambda.
+		let closure: Expr? = state.facts.let_lambdas.get(named.id)?.clone()
+		if closure != null {
+			state.facts.let_lambdas.insert(id, closure ?? return check_core_stmt_unit())
+		}
+		state.facts.code_aliases.insert(id, named)
 	}
 	if ty == null
 		&& names.len() == 1
@@ -6541,6 +6562,19 @@ fn check_core_stmt_lambda_by_use[H: CheckHost](
 		},
 		else => return null,
 	}
+	return check_core_stmt_lambda_by_name(state, world, host, name, block, at)
+}
+
+/// The `fn` type the rest of the block after `at` first hands the lambda
+/// `name` to, by that name or by a second one a `let` gives it.
+fn check_core_stmt_lambda_by_name[H: CheckHost](
+	state: ref CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	name: String,
+	block: ref Block,
+	at: i64,
+) -> Ty? sync {
 	let mut i = at + 1
 	while i < block.stmts.len() as i64 {
 		let around = CheckAhead { block: block, from: at, until: i }
@@ -6555,9 +6589,45 @@ fn check_core_stmt_lambda_by_use[H: CheckHost](
 		if found != null {
 			return found
 		}
+		// **A second name of the lambda is typed by its uses too** (#5290).
+		let second = check_core_stmt_second_name(world, name, block.stmts[i].node)
+		if second {
+			let typed: Ty? = check_core_stmt_lambda_by_name(
+				state,
+				world,
+				host,
+				check_core_stmt_let_name(world, block.stmts[i].node),
+				block,
+				i,
+			)
+			if typed != null {
+				return typed
+			}
+		}
 		i += 1
 	}
 	return null
+}
+
+/// Whether a statement is `let g = name`, a second name of the lambda `name`.
+fn check_core_stmt_second_name(world: ref CheckWorld, name: String, stmt: ref Stmt) -> bool sync {
+	return match stmt {
+		Stmt::Let { names, mutable, value, .. } => names.len() == 1
+			&& !mutable
+			&& match value {
+			Expr::Variable(given, _) => world.words.resolve(given) == name,
+			else => false,
+		},
+		else => false,
+	}
+}
+
+/// The one name a `let` binds, or none.
+fn check_core_stmt_let_name(world: ref CheckWorld, stmt: ref Stmt) -> String sync {
+	return match stmt {
+		Stmt::Let { names, .. } => world.words.resolve(names[0]).clone(),
+		else => "",
+	}
 }
 
 /// **A lambda bound by `let` that no use types is refused where it stands**
@@ -6597,12 +6667,8 @@ fn check_core_stmt_lambda_untyped[H: CheckHost](
 		},
 		else => return,
 	}
-	let mut i = at + 1
-	while i < block.stmts.len() as i64 {
-		if check_core_stmt_uses_as_value(world, host, name, block.stmts[i].node) {
-			return
-		}
-		i += 1
+	if check_core_stmt_goes_on(world, host, name, block, at) {
+		return
 	}
 	state.flow.unknown_said += 1
 	state.findings.push(check_refusal(
@@ -6615,6 +6681,30 @@ fn check_core_stmt_lambda_untyped[H: CheckHost](
 		],
 		f"Hand `{name}` to a parameter or a field that declares its type, such as `fn(i64) -> i64`.",
 	))
+}
+
+/// Whether the rest of the block after `at` hands `name` on, by that name or
+/// by a second one a `let` gives it (`let g = name`), which says as little as
+/// `name` does where it is only called too (#5290).
+fn check_core_stmt_goes_on[H: CheckHost](
+	world: ref CheckWorld,
+	host: ref H,
+	name: String,
+	block: ref Block,
+	at: i64,
+) -> bool sync {
+	let mut i = at + 1
+	while i < block.stmts.len() as i64 {
+		let stmt = block.stmts[i].node
+		let goes_on = if check_core_stmt_second_name(world, name, stmt) {
+			check_core_stmt_goes_on(world, host, check_core_stmt_let_name(world, stmt), block, i)
+		} else { check_core_stmt_uses_as_value(world, host, name, stmt) }
+		if goes_on {
+			return true
+		}
+		i += 1
+	}
+	return false
 }
 
 /// Whether a statement, or a block it holds, uses `name` other than as the

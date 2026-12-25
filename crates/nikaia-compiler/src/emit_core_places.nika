@@ -1340,6 +1340,12 @@ impl EmitState {
 			i += 1
 			let written = escaped_name(emit_text(world, field.name))
 			let plain = emit_text(world, field.name)
+			// **A second name of a function value is its first** (#5290): the
+			// shorthand `H { g }` after `let g = h` is `H { g: h }`.
+			let named = match self.facts.code_alias_reads.get(field_key(node, fields, field)) {
+				null => written.clone(),
+				first => escaped_name(first),
+			}
 			// **The map a fast map field is given is made fast** (#1607).
 			walk.trusting = trusting || self.fast_slots.contains(f"f:{owner}.{plain}")
 			out.push(written)
@@ -1428,7 +1434,7 @@ impl EmitState {
 					out.push(".clone()")
 				}
 				out.push(after)
-			} else if wrapped || boxed || self.facts.lent_fields.contains(field_key(
+			} else if wrapped || boxed || named != written || self.facts.lent_fields.contains(field_key(
 				node,
 				fields,
 				field,
@@ -1442,18 +1448,18 @@ impl EmitState {
 						// and a wrapper has to be written around the name - which means
 						// writing the pair out. A name bound to `s.bytes` is copied into
 						// a `Bytes` of its own (ADR-320 D11).
-						let mut put = written.clone()
+						let mut put = named.clone()
 						// **A name lent into a `ref` field** (D37), opened where it
 						// is a `T?` of its own (#4290), as the written pair is.
 						let key = field_key(node, fields, field)
 						let opened: String = self.facts.opened_fields.get(key)?.clone() ?? ""
 						if opened != "" {
-							put = f"({written}){opened}"
+							put = f"({named}){opened}"
 						} else if self.facts.lent_fields.contains(key) {
-							put = f"&{written}"
+							put = f"&{named}"
 						}
 						if self.facts.kept_byte_fields.contains((node_key(node), plain.clone())) {
-							put = f"nikaia_std::bytes::Bytes::from({written})"
+							put = f"nikaia_std::bytes::Bytes::from({named})"
 						}
 						// **`P { f }` over a kept function value copies it** (#1031).
 						if self.facts.kept_fn_fields.contains((node_key(node), plain.clone()))
@@ -1461,7 +1467,7 @@ impl EmitState {
 								node_key(node),
 								plain,
 							)) {
-								put = f"{written}.clone()"
+								put = f"{named}.clone()"
 							}
 						// What is around it is what is around a written value: a `T?`
 						// it is wrapped in, a type it is widened to, its box.

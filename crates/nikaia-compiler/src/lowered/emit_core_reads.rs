@@ -172,6 +172,7 @@ impl EmitState {
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             if !self.facts.held_reaches.contains(&node_key(receiver)) { continue; }
             if !safe || !holdable { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("This `?.` returns a view of a value that's gone at the end of this line. Put the value in a `let` on the line before, and use `?.` on that name."), at: Some(span.start as i64) }, &"emit_core_hold_found")); }
+            self.emit_core_hold_chain_base(world, walk, out, host, receiver, -1, false, depth, flow, scope)?;
             let name = format!("__nikaia_held_{}", walk.held.len() as i64);
             out.push(&format!("let {} = ", name));
             self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)?;
@@ -339,6 +340,13 @@ impl EmitState {
                     self.emit_core_hold_base(world, walk, out, host, at, depth, flow, scope)?;
                     return Ok(());
                 }
+                let views = viewed || views_what_it_is_called_on(&name) || cuts_in_two(&name) || name == "first" || name == "last" || name == "get";
+                self.emit_core_hold_chain_base(world, walk, out, host, receiver, whole, views, depth, flow, scope)?;
+            },
+            Expr::SafeMethod { receiver, method, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                if self.facts.held_reaches.contains(&node_key(receiver)) { return Ok(()); }
+                let name = emit_text(world, method);
                 let views = viewed || views_what_it_is_called_on(&name) || cuts_in_two(&name) || name == "first" || name == "last" || name == "get";
                 self.emit_core_hold_chain_base(world, walk, out, host, receiver, whole, views, depth, flow, scope)?;
             },

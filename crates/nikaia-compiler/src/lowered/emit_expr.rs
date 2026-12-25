@@ -813,9 +813,15 @@ impl EmitState {
                 _ => { },
             }; },
         }
-        let text = emit_text(world, name);
+        let text = self.emit_code_name(world, name, node);
         if self.facts.shadowing_reads.contains(&node_key(node)) { return emit_local_name(&self.facts.comptime_names, &text); }
         escaped_name(&text)
+    }
+    pub(crate) fn emit_code_name(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol, node: &Expr) -> String {
+        nikaia_std::index::or(match self.facts.code_alias_reads.get(&node_key(node)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || emit_text(world, name).into())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

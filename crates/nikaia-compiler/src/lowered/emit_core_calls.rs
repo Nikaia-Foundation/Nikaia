@@ -1125,7 +1125,11 @@ impl EmitState {
             let callee = nikaia_std::index::or(pausing, || "".into());
             return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This lambda calls `{}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{}` outside the lambda and pass in the value.", callee, callee), at: flow.refused_at() }, &"emit_core_call_unwrapped"));
         }
-        let awaits_a_parameter = self.emit_call_awaits_a_parameter(func, scope);
+        let awaits_a_parameter = self.emit_call_awaits_a_parameter(func);
+        if awaits_a_parameter && flow.in_lambda {
+            let callee = self.called_name(world.words, func);
+            return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This lambda calls `{}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{}` outside the lambda and pass in the value.", callee, callee), at: flow.refused_at() }, &"emit_core_call_unwrapped"));
+        }
         let decided = pausing.is_none() && self.decided_by_its_lambda(world, func);
         let settled = decided && (flow.in_lambda || !self.lowered_pausing(&scope.function));
         let rust_result = self.emit_call_rust_owner_result(world, func);
@@ -1216,12 +1220,7 @@ impl EmitState {
         let callee = match self.caught_callee(world, node) { Some(__nikaia_value) => __nikaia_value, None => return false };
         self.fails_in_the_box(world, &callee)
     }
-    pub(crate) fn emit_call_awaits_a_parameter(&self, func: &Expr, scope: &EmitScope) -> bool {
-        match func {
-            Expr::Variable(name, _) => { let name = *name; scope.awaited.contains(&name) || self.facts.run_lambda_calls.contains(&node_key(func)) },
-            _ => false,
-        }
-    }
+    pub(crate) fn emit_call_awaits_a_parameter(&self, func: &Expr) -> bool { self.facts.run_lambda_calls.contains(&node_key(func)) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -1234,12 +1233,17 @@ impl EmitState {
                 let kept = match self.facts.kept_calls.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
                 let pauses = kept.0;
                 let fails = kept.1;
+                if pauses && flow.in_lambda {
+                    let named = emit_text(world, name);
+                    return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This lambda calls `{}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{}` outside the lambda and pass in the value.", named, named), at: flow.refused_at() }, &"emit_call_kept"));
+                }
                 let opened = out.mark();
+                let called = self.emit_expr_read_name(world, name, func);
                 let how = nikaia_std::index::or(self.facts.narrowed_reads.get(&key), || -1);
                 if how >= 0 {
-                    self.emit_expr_narrowed(out, &EmitOut { buf: escaped_name(&emit_text(world, name)), entries: vec![], unsafe_depth: 0, checks: vec![] }, how, false);
+                    self.emit_expr_narrowed(out, &EmitOut { buf: called, entries: vec![], unsafe_depth: 0, checks: vec![] }, how, false);
                     out.push("(");
-                } else { out.push(&format!("{}(", escaped_name(&emit_text(world, name)))); }
+                } else { out.push(&format!("{}(", called)); }
                 self.emit_code_args(world, walk, out, host, args, depth, flow, scope)?;
                 out.push(")");
                 if pauses { out.push(&emit_async_pause(&walk)); }
@@ -4132,8 +4136,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple309900| {
-        let (i, word) = __nikaia_tuple309900;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple310679| {
+        let (i, word) = __nikaia_tuple310679;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

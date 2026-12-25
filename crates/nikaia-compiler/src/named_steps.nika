@@ -12,11 +12,20 @@
 // `filter`, `fold`'s second, ... `named_steps_step`), named by a function of
 // this file (`f`) or a method of one of its types (`T::m`, called on the
 // lambda's first parameter where it takes a `self`), whose parameters are as
-// many as the step hands and none of them `mut`. A name a `let`, a parameter,
-// a loop's head or an arm binds in the function is passed over from there on:
-// it may not be the function.
+// many as the step hands and none of them `mut`.
 //
-// Not rewritten: `fold`'s step named by a function that hands back nothing.
+// **A name that is bound to a function value is rewritten too** (#5289,
+// #5291): a parameter or an option of a function type, and a `let` that writes
+// one or is given a function of this file, a lambda that writes its
+// parameters' types, another such name, a choice of these, or what a function
+// of this file that hands back a function type gives. What the value does is
+// then read where the lambda calls it, from its binding, as at every other
+// call. Any other name a `let`, a loop's head or an arm binds is passed over
+// from there on: it may not be a function. So is a lambda whose parameters'
+// types its first use says (#997): that use is the step itself.
+//
+// Not rewritten: `fold`'s step named by a function that hands back nothing, or
+// by a value that is not seen to hand something back.
 // A lambda that hands back nothing is the in-place step, which changes the
 // accumulator it is lent; a declared function must say so with a `mut` first
 // parameter, and the checker refuses one that does not (ADR-372 D9, NK1102).
@@ -34,6 +43,57 @@ struct NamedStepsKnown {
 	/// The functions and methods (`T::m`) that hand back nothing: never made
 	/// `fold`'s step (ADR-372 D9).
 	in_place: collections::BTreeSet[String],
+	/// The functions and methods that hand back a function value, and what
+	/// that value is.
+	returns: collections::BTreeMap[String, NamedStepsShape],
+}
+
+/// What a step asks of a function value: how many parameters it takes (-1:
+/// the name is none) and whether it surely hands something back.
+struct NamedStepsShape {
+	arity: i64,
+	hands_back: bool,
+}
+
+/// The names bound so far in the function walked, and among them the ones
+/// bound to a function value, innermost last: a name bound again to something
+/// else stands there as none.
+struct NamedStepsBound {
+	names: collections::BTreeSet[String],
+	values: Vec[(String, NamedStepsShape)],
+}
+
+impl NamedStepsBound {
+	fn empty() -> NamedStepsBound sync {
+		return NamedStepsBound { names: collections::BTreeSet(), values: [] }
+	}
+
+	/// `name` is bound to a function value, or to something else (`null`).
+	fn bind(ref mut self, name: String, value: NamedStepsShape?) sync {
+		self.names.insert(name.clone())
+		match value {
+			null => {
+				if self.values.len() > 0 {
+					self.values.push((name, NamedStepsShape { arity: -1, hands_back: false }))
+				}
+			},
+			shape => self.values.push((name, shape)),
+		}
+	}
+
+	/// What the innermost binding of `name` holds, where it is a function
+	/// value.
+	fn shape_of(ref self, name: String) -> NamedStepsShape? sync {
+		let mut at = self.values.len()
+		while at > 0 {
+			at = at - 1
+			if self.values[at].0 == name {
+				let shape = self.values[at].1.clone()
+				return if shape.arity < 0 { null } else { shape }
+			}
+		}
+		return null
+	}
 }
 
 /// **Every step handed a function by its name, in every function of the file,
@@ -45,9 +105,6 @@ pub fn named_steps_expand(
 	spans: ref collections::BTreeMap[u32, Span],
 ) sync {
 	let known = named_steps_known(words, intern, items)
-	if known.functions.len() == 0 && known.methods.len() == 0 {
-		return
-	}
 	for mut item in items {
 		let span = item.span.clone()
 		match item.node {
@@ -73,11 +130,16 @@ fn named_steps_known(
 		methods: collections::BTreeMap(),
 		names: [intern("__nikaia_arg0"), intern("__nikaia_arg1")],
 		in_place: collections::BTreeSet(),
+		returns: collections::BTreeMap(),
 	}
 	for item in items {
 		match item.node {
 			Item::Fn { name, receiver, args, ret_type, .. } => {
 				let named = name ?? continue
+				let given = named_steps_written(ret_type)
+				if receiver == null && given != null {
+					known.returns.insert(words.resolve(named).clone(), given ?? continue)
+				}
 				if receiver == null && !named_steps_changes_one(args) {
 					known.functions.insert(words.resolve(named).clone(), args.len() as i64)
 					if ret_type == null {
@@ -91,6 +153,13 @@ fn named_steps_known(
 					match method.node {
 						Item::Fn { name, receiver, args, ret_type, .. } => {
 							let named = name ?? continue
+							let given = named_steps_written(ret_type)
+							if receiver == null && given != null {
+								known.returns.insert(
+									f"{owner}::{words.resolve(named)}",
+									given ?? continue,
+								)
+							}
 							if named_steps_changes_one(args) || (receiver?.is_mut ?? false) {
 								continue
 							}
@@ -160,11 +229,15 @@ fn named_steps_item(
 	mut item: Item,
 	span: ref Span,
 ) sync {
-	let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut bound = NamedStepsBound::empty()
 	match item {
-		Item::Fn { args, body, .. } => {
+		Item::Fn { args, config, body, .. } => {
 			for arg in args {
-				bound.insert(words.resolve(arg.name).clone())
+				let shape = if arg.mutable { null } else { named_steps_typed(arg.ty) }
+				bound.bind(words.resolve(arg.name).clone(), shape)
+			}
+			for option in config {
+				bound.bind(words.resolve(option.name).clone(), named_steps_typed(option.ty))
 			}
 			named_steps_block(words, known, spans, bound, body, span)
 		},
@@ -178,34 +251,42 @@ fn named_steps_block(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
-	mut bound: collections::BTreeSet[String],
+	mut bound: NamedStepsBound,
 	mut block: Block,
 	span: ref Span,
 ) sync {
+	let outside = bound.values.len()
 	for mut stmt in block.stmts {
 		let here = stmt.span.clone()
 		named_steps_stmt(words, known, spans, bound, stmt.node, here)
 	}
+	bound.values.truncate(outside)
 }
 
 fn named_steps_stmt(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
-	mut bound: collections::BTreeSet[String],
+	mut bound: NamedStepsBound,
 	mut stmt: Stmt,
 	span: ref Span,
 ) sync {
 	match stmt {
-		Stmt::Let { names, value, .. } => {
+		Stmt::Let { names, shape, ty, value, .. } => {
 			named_steps_expr(words, known, spans, bound, value, span)
+			let mut held: NamedStepsShape? = null
+			if names.len() == 1 && shape.len() == 0 {
+				held = if ty == null { named_steps_value(words, known, bound, value) } else {
+					named_steps_written(ty)
+				}
+			}
 			for name in names {
-				bound.insert(words.resolve(name).clone())
+				bound.bind(words.resolve(name).clone(), held?.clone())
 			}
 		},
 		Stmt::Comptime { name, value, .. } => {
 			named_steps_expr(words, known, spans, bound, value, span)
-			bound.insert(words.resolve(name).clone())
+			bound.bind(words.resolve(name).clone(), null)
 		},
 		Stmt::Assign { target, value, .. } => {
 			named_steps_expr(words, known, spans, bound, target, span)
@@ -213,10 +294,12 @@ fn named_steps_stmt(
 		},
 		Stmt::For { bindings, iter, body, .. } => {
 			named_steps_expr(words, known, spans, bound, iter, span)
+			let outside = bound.values.len()
 			for name in bindings {
-				bound.insert(words.resolve(name).clone())
+				bound.bind(words.resolve(name).clone(), null)
 			}
 			named_steps_block(words, known, spans, bound, body, span)
+			bound.values.truncate(outside)
 		},
 		Stmt::While { cond, body } => {
 			named_steps_expr(words, known, spans, bound, cond, span)
@@ -233,7 +316,7 @@ fn named_steps_maybe(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
-	mut bound: collections::BTreeSet[String],
+	mut bound: NamedStepsBound,
 	mut expr: Expr?,
 	span: ref Span,
 ) sync {
@@ -246,7 +329,7 @@ fn named_steps_else(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
-	mut bound: collections::BTreeSet[String],
+	mut bound: NamedStepsBound,
 	mut block: Block?,
 	span: ref Span,
 ) sync {
@@ -259,7 +342,7 @@ fn named_steps_all(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
-	mut bound: collections::BTreeSet[String],
+	mut bound: NamedStepsBound,
 	mut all: Vec[Expr],
 	span: ref Span,
 ) sync {
@@ -272,7 +355,7 @@ fn named_steps_config(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
-	mut bound: collections::BTreeSet[String],
+	mut bound: NamedStepsBound,
 	mut config: Vec[ConfigArg],
 	span: ref Span,
 ) sync {
@@ -285,7 +368,7 @@ fn named_steps_fields(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
-	mut bound: collections::BTreeSet[String],
+	mut bound: NamedStepsBound,
 	mut fields: Vec[FieldInit],
 	span: ref Span,
 ) sync {
@@ -297,16 +380,16 @@ fn named_steps_fields(
 /// The names an arm's pattern may bind: every name of one word in it.
 fn named_steps_pattern(
 	words: ref winnow_grammar::InternerContext,
-	mut bound: collections::BTreeSet[String],
+	mut bound: NamedStepsBound,
 	pattern: ref MatchPattern,
 ) sync {
 	match pattern {
 		MatchPattern::RestNamed(name) => {
-			bound.insert(words.resolve(name).clone())
+			bound.bind(words.resolve(name).clone(), null)
 		},
 		MatchPattern::Path(path) => {
 			if path.len() == 1 {
-				bound.insert(words.resolve(path[0]).clone())
+				bound.bind(words.resolve(path[0]).clone(), null)
 			}
 		},
 		MatchPattern::List(parts) => {
@@ -326,7 +409,7 @@ fn named_steps_pattern(
 		},
 		MatchPattern::Named { fields, .. } => {
 			for field in fields {
-				bound.insert(words.resolve(field.name).clone())
+				bound.bind(words.resolve(field.name).clone(), null)
 				named_steps_pattern(words, bound, field.pat)
 			}
 		},
@@ -338,7 +421,7 @@ fn named_steps_expr(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
-	mut bound: collections::BTreeSet[String],
+	mut bound: NamedStepsBound,
 	mut expr: Expr,
 	span: ref Span,
 ) sync {
@@ -399,8 +482,10 @@ fn named_steps_expr(
 		},
 		Expr::TryCatch { expr: inner, handler, .. } => {
 			named_steps_expr(words, known, spans, bound, inner, span)
-			bound.insert("error")
+			let outside = bound.values.len()
+			bound.bind("error", null)
 			named_steps_block(words, known, spans, bound, handler, span)
+			bound.values.truncate(outside)
 		},
 		Expr::If { cond, then_branch, else_branch, .. } => {
 			named_steps_expr(words, known, spans, bound, cond, span)
@@ -410,9 +495,11 @@ fn named_steps_expr(
 		Expr::Match { value, arms, .. } => {
 			named_steps_expr(words, known, spans, bound, value, span)
 			for mut arm in arms {
+				let outside = bound.values.len()
 				named_steps_pattern(words, bound, arm.pattern)
 				named_steps_maybe(words, known, spans, bound, arm.guard, span)
 				named_steps_expr(words, known, spans, bound, arm.body, span)
+				bound.values.truncate(outside)
 			}
 		},
 		Expr::StructLit { fields, .. } => named_steps_fields(
@@ -437,11 +524,16 @@ fn named_steps_expr(
 			span,
 		),
 		Expr::Unsafe(block, _) => named_steps_block(words, known, spans, bound, block, span),
-		Expr::Closure { params, body, .. } => {
+		Expr::Closure { params, types, body, .. } => {
+			let outside = bound.values.len()
+			let mut at = 0
 			for name in params {
-				bound.insert(words.resolve(name).clone())
+				let shape = if at < types.len() { named_steps_written(types[at]) } else { null }
+				bound.bind(words.resolve(name).clone(), shape)
+				at += 1
 			}
 			named_steps_block(words, known, spans, bound, body, span)
+			bound.values.truncate(outside)
 		},
 		Expr::Spawn { body, .. } => named_steps_expr(words, known, spans, bound, body, span),
 		// **A hole of an `f"…"` is an expression of the tree** (ADR-309 D1,
@@ -459,7 +551,7 @@ fn named_steps_part(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
-	mut bound: collections::BTreeSet[String],
+	mut bound: NamedStepsBound,
 	mut part: FPart,
 	span: ref Span,
 ) sync {
@@ -475,7 +567,7 @@ fn named_steps_handed(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
-	bound: ref collections::BTreeSet[String],
+	bound: ref NamedStepsBound,
 	method: winnow_grammar::Symbol,
 	mut args: Vec[Expr],
 	span: ref Span,
@@ -485,7 +577,7 @@ fn named_steps_handed(
 	if at >= args.len() as i64 {
 		return
 	}
-	if step == "fold" && named_steps_in_place(words, known, args[at]) {
+	if step == "fold" && named_steps_in_place(words, known, bound, args[at]) {
 		return
 	}
 	let built: Expr = named_steps_lambda(words, known, spans, bound, args[at], arity, span)
@@ -494,23 +586,173 @@ fn named_steps_handed(
 }
 
 /// Whether the argument names a function or method of the file that hands
-/// back nothing (ADR-372 D9: `fold`'s step keeps its name then).
+/// back nothing (ADR-372 D9: `fold`'s step keeps its name then), or a value
+/// that may.
 fn named_steps_in_place(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
+	bound: ref NamedStepsBound,
 	value: ref Expr,
 ) -> bool sync {
-	match value {
-		Expr::Variable(name, _) => return known.in_place.contains(words.resolve(name)),
-		Expr::Path(segments, _) => {
-			let mut parts: Vec[String] = []
-			for segment in segments {
-				parts.push(words.resolve(segment).clone())
-			}
-			return known.in_place.contains(parts.join("::"))
-		},
-		else => return false,
+	let shape = named_steps_value(words, known, bound, value) ?? return false
+	return !shape.hands_back
+}
+
+/// The function value a written type says, where there is one and it is a
+/// function type.
+fn named_steps_written(ty: ref Type?) -> NamedStepsShape? sync {
+	let written: ref Type = ty ?? return null
+	return named_steps_typed(written)
+}
+
+/// The function value a type says: none for another type, an optional one, or
+/// one that changes what it is lent, as `named_steps_changes_one`.
+fn named_steps_typed(ty: ref Type) -> NamedStepsShape? sync {
+	let code: ref Code = ty.code ?? return null
+	if ty.is_nullable || ty.generics.iter().any(fn(part) { part.is_mut }) {
+		return null
 	}
+	return NamedStepsShape {
+		arity: ty.generics.len() as i64,
+		hands_back: code.result != null,
+	}
+}
+
+/// The function value an expression gives, where the file says so.
+fn named_steps_value(
+	words: ref winnow_grammar::InternerContext,
+	known: ref NamedStepsKnown,
+	bound: ref NamedStepsBound,
+	value: ref Expr,
+) -> NamedStepsShape? sync {
+	match value {
+		Expr::Variable(name, _) => {
+			let named = words.resolve(name)
+			if bound.names.contains(named) {
+				return bound.shape_of(named)
+			}
+			let arity = known.functions.get(named) ?? return null
+			return NamedStepsShape { arity: arity, hands_back: !known.in_place.contains(named) }
+		},
+		Expr::Path(segments, _) => {
+			let named = named_steps_joined(words, segments)
+			let (arity, _) = known.methods.get(named) ?? return null
+			return NamedStepsShape { arity: arity, hands_back: !known.in_place.contains(named) }
+		},
+		Expr::Closure { params, types, mutable, body, .. } => {
+			if types.len() != params.len()
+				|| types.iter().any(fn(t) { t == null })
+				|| mutable.len() > 0 {
+				return null
+			}
+			return NamedStepsShape {
+				arity: params.len() as i64,
+				hands_back: named_steps_gives(words, known, bound, body),
+			}
+		},
+		Expr::Call { func, .. } => match func {
+			Expr::Variable(name, _) => {
+				let named = words.resolve(name)
+				if bound.names.contains(named) {
+					return null
+				}
+				return known.returns.get(named)?.clone()
+			},
+			Expr::Path(segments, _) => {
+				return known.returns.get(named_steps_joined(words, segments))?.clone()
+			},
+			else => return null,
+		},
+		Expr::If { then_branch, else_branch, .. } => {
+			let otherwise: ref Block = else_branch ?? return null
+			return named_steps_either(
+				named_steps_only(words, known, bound, then_branch),
+				named_steps_only(words, known, bound, otherwise),
+			)
+		},
+		Expr::Block(block, _) => return named_steps_only(words, known, bound, block),
+		Expr::Match { arms, .. } => {
+			let mut all: NamedStepsShape? = null
+			let mut first = true
+			for arm in arms {
+				let mut inner = NamedStepsBound {
+					names: bound.names.clone(),
+					values: bound.values.clone(),
+				}
+				named_steps_pattern(words, inner, arm.pattern)
+				let one = named_steps_value(words, known, inner, arm.body)
+				all = if first { one } else { named_steps_either(all, one) }
+				first = false
+			}
+			return all
+		},
+		else => return null,
+	}
+}
+
+/// The function value of a block that is one expression: a longer one may
+/// bind the name it ends in.
+fn named_steps_only(
+	words: ref winnow_grammar::InternerContext,
+	known: ref NamedStepsKnown,
+	bound: ref NamedStepsBound,
+	block: ref Block,
+) -> NamedStepsShape? sync {
+	if block.stmts.len() != 1 {
+		return null
+	}
+	return match block.stmts[0].node {
+		Stmt::Expr(value) => named_steps_value(words, known, bound, value),
+		else => null,
+	}
+}
+
+/// What a choice of two function values is: one that takes as many as both.
+fn named_steps_either(a: NamedStepsShape?, b: NamedStepsShape?) -> NamedStepsShape? sync {
+	let one = a ?? return null
+	let other = b ?? return null
+	if one.arity != other.arity {
+		return null
+	}
+	return NamedStepsShape {
+		arity: one.arity,
+		hands_back: one.hands_back && other.hands_back,
+	}
+}
+
+/// Whether a lambda's body surely hands something back: it ends in a value,
+/// or in a call of a function that does.
+fn named_steps_gives(
+	words: ref winnow_grammar::InternerContext,
+	known: ref NamedStepsKnown,
+	bound: ref NamedStepsBound,
+	body: ref Block,
+) -> bool sync {
+	if body.stmts.len() == 0 {
+		return false
+	}
+	return match body.stmts[body.stmts.len() - 1].node {
+		Stmt::Return(value) => value != null,
+		Stmt::Expr(value) => match value {
+			Expr::Binary { .. } | Expr::Variable(_, _) | Expr::Field { .. } => true,
+			Expr::Call { func, .. } => {
+				named_steps_value(words, known, bound, func)?.hands_back ?? false
+			},
+			else => false,
+		},
+		else => false,
+	}
+}
+
+fn named_steps_joined(
+	words: ref winnow_grammar::InternerContext,
+	segments: ref Vec[winnow_grammar::Symbol],
+) -> String sync {
+	let mut parts: Vec[String] = []
+	for segment in segments {
+		parts.push(words.resolve(segment).clone())
+	}
+	return parts.join("::")
 }
 
 /// `fn(__nikaia_arg0) { f(__nikaia_arg0) }` for `f`, and for `T::m` the call
@@ -522,7 +764,7 @@ fn named_steps_lambda(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
-	bound: ref collections::BTreeSet[String],
+	bound: ref NamedStepsBound,
 	value: ref Expr,
 	arity: i64,
 	span: ref Span,
@@ -537,8 +779,8 @@ fn named_steps_lambda(
 	}
 	let (call, id) = match value {
 		Expr::Variable(name, id) => {
-			let named = words.resolve(name)
-			if bound.contains(named) || (known.functions.get(named) ?? -1) != arity {
+			let shape = named_steps_value(words, known, bound, value) ?? return null
+			if shape.arity != arity {
 				return null
 			}
 			let call = Expr::Call {
@@ -550,11 +792,8 @@ fn named_steps_lambda(
 			(call, id)
 		},
 		Expr::Path(segments, id) => {
-			let mut parts: Vec[String] = []
-			for segment in segments {
-				parts.push(words.resolve(segment).clone())
-			}
-			let (count, takes_self) = known.methods.get(parts.join("::")) ?? return null
+			let (count, takes_self) = known.methods.get(named_steps_joined(words, segments))
+				?? return null
 			if count != arity {
 				return null
 			}

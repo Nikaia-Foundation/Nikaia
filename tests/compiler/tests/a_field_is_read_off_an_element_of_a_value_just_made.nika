@@ -1,0 +1,44 @@
+// `get`, `first` and `last` lend an element out of the value a call just made:
+// a field behind `?.` is a view into it, held for the `let` that keeps it, and
+// `clone` takes it out. A method of the program's own by such a name hands
+// back a value of its own.
+struct Named { name: String, id: i64, title: String? }
+
+struct Shelf { size: i64 }
+
+impl Shelf {
+	fn get(ref self, at: i64) -> Named? sync {
+		return Named { name: f"own {at}", id: at, title: "shelf" }
+	}
+}
+
+fn names(text: String) -> Vec[Named] sync {
+	return [Named { name: f" {text} ", id: 1, title: text.clone() }]
+}
+
+fn last_name(text: String) -> String sync {
+	return names(text).last()?.name?.clone() ?? text.clone()
+}
+
+fn main() throws {
+	println(last_name("a"))
+	println(names("b").first()?.name ?? "none")
+	println(names("c").get(0)?.name?.clone() ?? "none")
+	println(names("d").get(3)?.name ?? "none")
+	println(names("e").last()?.title ?? "none")
+	println(names("f").last()?.title?.clone() ?? "none")
+	println(names("g").last()?.id ?? 0)
+	let kept = names("h").last()?.name
+	println(kept ?? "none")
+	let filled = names("i").last()?.name ?? "none"
+	println(filled)
+	let owned = names("j").first()?.name?.clone() ?? "none"
+	println(owned)
+	let trimmed = names("k").last()?.name?.trim()
+	println(trimmed ?? "none")
+	let starts = names("l").last()?.name?.starts_with(" l")
+	println(starts ?? false)
+	println(Shelf { size: 1 }.get(4)?.name ?? "none")
+	let own = Shelf { size: 1 }.get(5)?.name
+	println(own ?? "none")
+}

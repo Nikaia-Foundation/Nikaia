@@ -1639,6 +1639,41 @@ impl EmitState {
 		return f": {emit_seeds_seeded(self.seeds, walk, self.trusted_input, written)}"
 	}
 
+	/// **A second name of code run in place** (`let g = f`, #5290) is no
+	/// value of its own: each read names the code. Where another binding hides
+	/// the code's name, the second name is lent it: at its own `let`, or in
+	/// front of the `let` that hides it. True where `let` is written.
+	fn emit_stmt_code_names(
+		ref self,
+		world: ref EmitWorld,
+		mut out: EmitOut,
+		names: ref Vec[winnow_grammar::Symbol],
+		value: ref Expr,
+	) -> bool {
+		for each in self.facts.code_alias_rebound.get(node_key(value))?.clone() ?? [] {
+			out.push(emit_stmt_code_lent(
+				self.emit_stmt_local(each.name),
+				self.emit_stmt_local(each.from),
+				each.kind,
+			))
+			out.push(" ")
+		}
+		let kind = self.facts.code_alias_lets.get(node_key(value)) ?? return false
+		match value {
+			Expr::Variable(given, _) => {
+				if kind != 0 {
+					out.push(emit_stmt_code_lent(
+						self.emit_stmt_local(emit_text(world, names[0])),
+						self.emit_expr_read_name(world, given, value),
+						kind,
+					))
+				}
+			},
+			else => return false,
+		}
+		return true
+	}
+
 	/// `let`: one name with its keep, a task's packing and its nullable hull,
 	/// or a tuple of names, Rust's own pattern (ADR-291).
 	fn emit_stmt_let[H: EmitHost](
@@ -1659,6 +1694,9 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let at = span.start as i64
+		if self.emit_stmt_code_names(world, out, names, value) {
+			return
+		}
 		self.note_owned_let_arms(world, walk, value)
 		// **A mutable view of an entry is the `&mut` itself** (#816): the
 		// binding is never reassigned, so it takes no `mut`.
@@ -5080,4 +5118,17 @@ fn is_a_range(expr: ref Expr) -> bool {
 		Expr::Range { .. } => true,
 		else => false,
 	}
+}
+
+/// The `let` that lends code run in place to a second name of it, by how the
+/// code is handed on (`CheckFacts::code_alias_lets`).
+fn emit_stmt_code_lent(name: String, from: String, kind: i64) -> String {
+	let lent = match kind {
+		2 => f"&mut *{from}",
+		5 => f"&mut {from}",
+		6 => f"{from}.clone()",
+		else => from.clone(),
+	}
+	let word = if kind == 5 { "mut " } else { "" }
+	return f"#[allow(unused_variables, unused_mut)] let {word}{name} = {lent};"
 }

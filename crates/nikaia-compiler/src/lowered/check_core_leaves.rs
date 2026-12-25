@@ -600,6 +600,7 @@ pub(crate) fn check_core_code_kept<H: CheckHost>(state: &mut CheckState, world: 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_a_kept_let_lambda<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, want: &Ty, params: &[Ty], named: &str, span: &Span) -> bool {
     let local = match state.binding(named) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let closure: Expr = match state.facts.let_lambdas.get(&local.id) { Some(__nikaia_value) => __nikaia_value, None => return false }.clone();
@@ -608,7 +609,14 @@ pub(crate) fn check_core_a_kept_let_lambda<H: CheckHost>(state: &mut CheckState,
         state.facts.let_kept_lambdas.insert(node_key(&closure));
         if !state.facts.lambda_params_by_use.contains_key(&node_key(&closure)) { state.facts.lambda_params_by_use.insert(node_key(&closure), params.copy_owned()); }
     }
-    state.run_code.remove(nikaia_std::index::as_text(&named))
+    let was_run = state.run_code.remove(nikaia_std::index::as_text(&named));
+    let mut names: Vec<String> = nikaia_std::block::List::from_array_in([state.code_origin(named)], nikaia_std::block::place::Block);
+    for (id, alias) in state.facts.code_aliases.iter() {
+        let id = *id;
+        if node_key(match state.facts.let_lambdas.get(&id) { Some(__nikaia_value) => __nikaia_value, None => continue }) == node_key(&closure) { names.push_in(nikaia_std::block::Text::from(alias.called.to_string()), nikaia_std::block::place::Block); }
+    }
+    for name in names.iter() { let removed = state.run_code.remove(nikaia_std::index::as_text(&name)); }
+    was_run
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

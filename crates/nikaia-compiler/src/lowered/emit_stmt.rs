@@ -839,11 +839,30 @@ impl EmitState {
         }
         format!(": {}", emit_seeds_seeded(&self.seeds, walk, self.trusted_input, written))
     }
+    pub(crate) fn emit_stmt_code_names(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut EmitOut, names: &[winnow_grammar::Symbol], value: &Expr) -> bool {
+        for each in nikaia_std::index::or(match self.facts.code_alias_rebound.get(&node_key(value)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into()) {
+            out.push(&emit_stmt_code_lent(&self.emit_stmt_local(&each.name), &self.emit_stmt_local(&each.from), each.kind));
+            out.push(" ");
+        }
+        let kind = match self.facts.code_alias_lets.get(&node_key(value)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return false };
+        match value {
+            Expr::Variable(given, _) => {
+                let given = *given;
+                if kind != 0 { out.push(&emit_stmt_code_lent(&self.emit_stmt_local(&emit_text(world, *(&names[0]))), &self.emit_expr_read_name(world, given, value), kind)); }
+            },
+            _ => { return false; },
+        }
+        true
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_stmt_let<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, names: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], ty: Option<&Type>, value: &Expr, span: &Span, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = span.start as i64;
+        if self.emit_stmt_code_names(world, out, names, value) { return Ok(()); }
         self.note_owned_let_arms(world, walk, value);
         let unmuted = host.given_up_unmuted(at) || self.facts.mut_view_reads.contains_key(&node_key(value));
         let mut mut_word = if mutable && !unmuted { "mut " } else { "" };
@@ -2479,4 +2498,15 @@ pub(crate) fn emit_stmt_named(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
 }
 
 pub(crate) fn is_a_range(expr: &Expr) -> bool { matches!(expr, Expr::Range { .. }) }
+
+pub(crate) fn emit_stmt_code_lent(name: &str, from: &str, kind: i64) -> String {
+    let lent = match kind {
+        2 => format!("&mut *{}", from),
+        5 => format!("&mut {}", from),
+        6 => format!("{}.clone()", from),
+        _ => nikaia_std::block::Text::from(from.to_string()),
+    };
+    let word = if kind == 5 { "mut " } else { "" };
+    format!("#[allow(unused_variables, unused_mut)] let {}{} = {};", word, name, lent)
+}
 

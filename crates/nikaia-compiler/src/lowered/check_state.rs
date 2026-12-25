@@ -461,6 +461,31 @@ pub struct CheckCodeArg {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CheckCodeAlias {
+    pub called: String,
+    pub name: String,
+    pub id: i64,
+    pub origin: String,
+    pub parameter: bool,
+    pub caller: String,
+    pub value: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CheckCodeName {
+    pub name: String,
+    pub id: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CheckCodeRebound {
+    pub name: String,
+    pub id: i64,
+    pub from: String,
+    pub kind: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CheckStoredCode {
     pub resolved: collections::BTreeSet<String>,
     pub unresolved: bool,

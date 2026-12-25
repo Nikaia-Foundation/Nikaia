@@ -101,13 +101,20 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_captured_name(&self, own: &collections::BTreeSet<String>, name: &str) -> String {
+        let read = self.code_read_name(name);
+        if own.contains(nikaia_std::index::as_text(&read)) { nikaia_std::block::Text::from(name.to_string()) } else { read }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn hulls_of_a_lambda(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, params: &[winnow_grammar::Symbol], body: &Block) {
         let named = lambda_names(world, body);
         let own = lambda_own(world, params);
         let mut hulls: Vec<String> = vec![];
         for name in named.iter() {
             if own.contains(nikaia_std::index::as_text(&name)) { continue; }
-            if self.a_name_of_a_hull(name) { hulls.push(nikaia_std::block::Text::from(name.to_string())); }
+            let captured = self.a_captured_name(&own, name);
+            if self.a_name_of_a_hull(name) && !nikaia_std::list::contains(&hulls, &captured) { hulls.push(captured); }
         }
         if !hulls.is_empty() { self.facts.kept_hulls.insert(id_of(value) as i64, hulls); }
     }
@@ -117,9 +124,10 @@ impl CheckState {
         let named = lambda_names(world, body);
         let own = lambda_own(world, params);
         let mut captured: Vec<String> = vec![];
-        captured.reserve(named.iter().size_hint().0); for name in named.iter() {
+        for name in named.iter() {
             if own.contains(nikaia_std::index::as_text(&name)) || self.run_code.contains(nikaia_std::index::as_text(&name)) || self.binding(name).is_none() { continue; }
-            captured.push(nikaia_std::block::Text::from(name.to_string()));
+            let read = self.a_captured_name(&own, name);
+            if !nikaia_std::list::contains(&captured, &read) { captured.push(read); }
         }
         if !captured.is_empty() { self.facts.run_lambda_captures.insert(id, captured); }
     }
@@ -133,11 +141,22 @@ impl CheckState {
             if own.contains(nikaia_std::index::as_text(&name)) { continue; }
             let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if local.written_mut || local.changing { return None; }
-            if is_text_type(&local.ty) && !local.ty.is_a_view() && !local.lent && local.view_of == "" { texts.push(nikaia_std::block::Text::from(name.to_string())); } else if !copies_plainly(&local.ty) { return None; }
+            if is_text_type(&local.ty) && !local.ty.is_a_view() && !local.lent && local.view_of == "" { texts.push(nikaia_std::block::Text::from(name.to_string())); } else if self.a_kept_value_read(&name, &local) {
+                let read = self.a_captured_name(&own, &name);
+                if !nikaia_std::list::contains(&texts, &read) { texts.push(read); }
+            } else if !copies_plainly(&local.ty) { return None; }
             reads = true;
         }
         if !reads { return None; }
         Some(texts)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_kept_value_read(&self, name: &str, local: &CheckLocal) -> bool {
+        match &local.ty {
+            Ty::Fn { .. } => !self.run_code.contains(nikaia_std::index::as_text(&name)) && !self.facts.let_lambdas.contains_key(&local.id),
+            _ => false,
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

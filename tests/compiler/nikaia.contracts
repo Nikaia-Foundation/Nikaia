@@ -162,18 +162,18 @@ pub = true
 sync = "inferred"
 at_once = ["f"]
 par_iter = ["pieces"]
+locks = "?"
 panics = true
-reaches = ["tasks"]
-touches = []
+reaches = ["readiness", "tasks", "timers"]
 signature = "(xs: Vec[i64], f: fn(i64) sync)"
 
 [fn."code_beside_hands_on"]
 pub = true
 sync = "inferred"
 at_once = ["g"]
+locks = "?"
 panics = true
-reaches = ["tasks"]
-touches = []
+reaches = ["readiness", "tasks", "timers"]
 signature = "(xs: Vec[i64], g: fn(i64) sync)"
 
 [fn."code_beside_sum"]

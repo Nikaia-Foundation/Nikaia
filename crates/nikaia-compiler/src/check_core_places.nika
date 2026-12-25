@@ -795,6 +795,9 @@ fn check_core_places_a_declared_field[H: CheckHost](
 	// it is stored (#3248), as `P { f: g }` does.
 	if value == null {
 		check_core_a_kept_shorthand(state, world, host, want, field, span)
+		// **Under a second name of a function value it reads the first**
+		// (#5290).
+		state.a_code_alias_read(field, key)
 	}
 	// **A field holds what it is given** (ADR-collections-v4 D39), unless it is declared
 	// a view.

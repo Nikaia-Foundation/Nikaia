@@ -1273,7 +1273,162 @@ pub(crate) fn check_walks_reads<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_,
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_code_parameter_named(&mut self, name: &str) {
+    pub(crate) fn a_code_alias(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, called: winnow_grammar::Symbol, value: &Expr, typed: bool) -> Option<CheckCodeAlias> {
+        let named: String = match value {
+            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+            _ => return None,
+        };
+        let local = match self.binding(&named) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if local.written_mut || local.changing { return None; }
+        let given = self.facts.code_aliases.get(&local.id);
+        let lambda = self.facts.let_lambdas.contains_key(&local.id);
+        let parameter = !lambda && self.run_code.contains(nikaia_std::index::as_text(&named)) && check_core_call_a_parameter(self, &named);
+        if !parameter && (!lambda || typed) { return None; }
+        Some(CheckCodeAlias { called: nikaia_std::block::Text::from(world.words.resolve(called).to_string()), name: nikaia_std::block::Text::from(named.to_string()), id: local.id, origin: nikaia_std::index::or(match given.as_ref().map(|__nikaia_it| __nikaia_it.origin.as_str()) {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        }, || named.into()), parameter, caller: nikaia_std::index::or(match self.current.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into()), value: node_key(value) })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn code_origin(&self, name: &str) -> String {
+        let id = match self.binding_id(name) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(name.to_string()) };
+        nikaia_std::index::or(match self.facts.code_aliases.get(&id).map(|__nikaia_it| __nikaia_it.origin.as_str()) {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        }, || nikaia_std::block::Text::from(name.to_string()).into())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn code_names(&self, name: &str) -> Vec<CheckCodeName> {
+        let mut names: Vec<CheckCodeName> = vec![];
+        let mut id = match self.binding_id(name) { Some(__nikaia_value) => __nikaia_value, None => return names };
+        let mut called = nikaia_std::block::Text::from(name.to_string());
+        loop {
+            let alias = self.facts.code_aliases.get(&id);
+            if alias.is_none() && names.is_empty() { return names; }
+            if nikaia_std::index::or(self.binding_id(&called), || -1) == id { names.push(CheckCodeName { name: nikaia_std::block::Text::from(called.to_string()), id: if alias.is_none() { -1 } else { id } }); }
+            let next = match alias { Some(__nikaia_value) => __nikaia_value, None => return names };
+            id = next.id;
+            called = nikaia_std::block::Text::from(next.name.to_string());
+        }
+        names
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn code_read_name(&self, name: &str) -> String {
+        let names = self.code_names(name);
+        nikaia_std::index::or(match names.last().map(|__nikaia_it| __nikaia_it.name.as_str()) {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        }, || nikaia_std::block::Text::from(name.to_string()).into())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_code_alias_read(&mut self, name: &str, node: i64) {
+        if self.facts.code_aliases.is_empty() { return; }
+        let mut names = self.code_names(name);
+        let deepest = match match names.last() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return };
+        if deepest.id >= 0 {
+            let under = match match self.facts.code_aliases.get(&deepest.id) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => return };
+            let hiding = nikaia_std::index::or(self.binding_id(&under.name), || -1);
+            let hidden = match self.facts.code_hidden_by.get(&(hiding, under.id)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+            if hidden.is_some() {
+                let (at, from) = match hidden { Some(__nikaia_value) => __nikaia_value, None => return };
+                let mut again: Vec<CheckCodeRebound> = nikaia_std::index::or(match self.facts.code_alias_rebound.get(&at) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || vec![].into());
+                if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match again.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { each.id == deepest.id }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+                    again.push(CheckCodeRebound { name: nikaia_std::block::Text::from(deepest.name.to_string()), id: deepest.id, from, kind: 0 });
+                    self.facts.code_alias_rebound.insert(at, again);
+                }
+                names = vec![CheckCodeName { name: nikaia_std::block::Text::from(deepest.name.to_string()), id: -1 }];
+            }
+        }
+        self.facts.code_alias_chains.insert(node, names);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_code_hidden(&mut self, name: &str, id: i64, value: i64) {
+        if self.facts.code_aliases.is_empty() { return; }
+        let before = match self.binding_id(name) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let mut under: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        for (_, alias) in self.facts.code_aliases.iter() { if alias.id == before && !under.contains(&before) { under.push_in(before, nikaia_std::block::place::Block); } }
+        if !under.is_empty() {
+            self.a_code_alias_read(name, value);
+            let from = self.code_read_name(name);
+            self.facts.code_hidden_by.insert((id, before), (value, from));
+        }
+        let mut deeper: Vec<(i64, (i64, String))> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        for (pair, hidden) in self.facts.code_hidden_by.iter() {
+            let pair = *pair;
+            if pair.0 == before { deeper.push_in((pair.1, hidden.clone()), nikaia_std::block::place::Block); }
+        }
+        for (origin, hidden) in deeper { self.facts.code_hidden_by.insert((id, origin), hidden); }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn code_alias_kind(&self, at_once: &collections::BTreeSet<String>, id: i64) -> i64 {
+        let alias = match self.facts.code_aliases.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return 0 };
+        if alias.parameter { return if at_once.contains(nikaia_std::index::as_text(&(format!("{}::{}", alias.caller, alias.origin)))) { 3 } else { 2 }; }
+        let closure = match self.facts.let_lambdas.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return 5 };
+        if self.facts.let_kept_lambdas.contains(&node_key(&closure)) { 6 } else { 5 }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn code_aliases_written(&mut self, at_once: &collections::BTreeSet<String>) {
+        let mut own: collections::BTreeSet<i64> = collections::BTreeSet::new();
+        for (_, names) in self.facts.code_alias_chains.iter() {
+            let deepest = match names.last() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if deepest.id >= 0 { own.insert(deepest.id); }
+        }
+        let mut reads: Vec<(i64, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        for (node, names) in self.facts.code_alias_chains.iter() {
+            let node = *node;
+            for each in names.iter() {
+                if each.id < 0 || own.contains(&each.id) {
+                    reads.push_in((node, nikaia_std::block::Text::from(each.name.to_string())), nikaia_std::block::place::Block);
+                    break;
+                }
+            }
+        }
+        for (node, name) in reads { self.facts.code_alias_reads.insert(node, name); }
+        let mut lets: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        lets.reserve_in(self.facts.code_aliases.iter().size_hint().0, nikaia_std::block::place::Block); for (id, alias) in self.facts.code_aliases.iter() {
+            let id = *id;
+            let kind = if own.contains(&id) { self.code_alias_kind(at_once, id) } else { 0 };
+            lets.push_in((alias.value, kind), nikaia_std::block::place::Block);
+        }
+        for (value, kind) in lets.iter() {
+            let value = *value;let kind = *kind;
+            self.facts.code_alias_lets.insert(value, kind);
+        }
+        let mut again: Vec<(i64, Vec<CheckCodeRebound>)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        again.reserve_in(self.facts.code_alias_rebound.iter().size_hint().0, nikaia_std::block::place::Block); for (at, names) in self.facts.code_alias_rebound.iter() {
+            let at = *at;
+            let mut lent: Vec<CheckCodeRebound> = vec![];
+            lent.reserve(names.iter().size_hint().0); for each in names.iter() { lent.push(CheckCodeRebound { kind: self.code_alias_kind(at_once, each.id), ..each.clone() }); }
+            again.push_in((at, lent), nikaia_std::block::place::Block);
+        }
+        for (at, lent) in again { self.facts.code_alias_rebound.insert(at, lent); }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_code_parameter_named(&mut self, called: &str) {
+        let name = self.code_origin(called);
         self.run_calls.push(nikaia_std::block::Text::from(name.to_string()));
         if self.in_parallel.is_some() || self.flow.async_depth > 0 {
             let current: String = match match self.current.as_ref() {
@@ -1321,6 +1476,7 @@ impl CheckState {
             let kind: i64 = if arg.lambda { 1 } else if arg.handed != "" && !at_once.contains(nikaia_std::index::as_text(&from)) { 2 } else if arg.handed != "" { 3 } else if arg.bound { 5 } else if arg.item { 6 } else { 4 };
             self.facts.changing_code_args.insert(arg.node, kind);
         }
+        self.code_aliases_written(&at_once);
         self.facts.code_at_once = at_once;
         self.facts.code_hands = hands;
     }

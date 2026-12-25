@@ -54,8 +54,23 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_std_read_that_lends(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, base: &Expr) -> bool {
+        match base {
+            Expr::MethodCall { receiver, method, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                let callee: String = nikaia_std::index::or(match self.facts.method_callees.get(&fact_key(receiver)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into());
+                nikaia_std::list::contains(&vec!["get", "first", "last"], &world.words.resolve(method)) && world.library.functions.contains_key(nikaia_std::index::as_text(&callee))
+            },
+            _ => false,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_safe_reach(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, base: &Expr, held_ty: &Ty, viewed: bool) -> Ty {
-        let place = viewed || roots_in_a_binding(base) || shapes_lends_from_a_binding(world, base);
+        let place = viewed || roots_in_a_binding(base) || shapes_lends_from_a_binding(world, base) || self.a_std_read_that_lends(world, base);
         let key = fact_key(base);
         match held_ty {
             Ty::Nullable(held) => {

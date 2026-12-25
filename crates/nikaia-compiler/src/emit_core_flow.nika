@@ -798,7 +798,7 @@ impl EmitState {
 	) -> bool {
 		for each in visited_in_expr(node) {
 			let awaits = match each {
-				Expr::Call { func, .. } => self.emit_call_awaits_a_parameter(func, scope),
+				Expr::Call { func, .. } => self.emit_call_awaits_a_parameter(func),
 				else => false,
 			}
 			if awaits

@@ -1053,8 +1053,19 @@ fn check_core_a_kept_let_lambda[H: CheckHost](
 			state.facts.lambda_params_by_use.insert(node_key(closure), params.clone())
 		}
 	}
-	// A kept value now, not code run in place (#997).
-	return state.run_code.remove(named)
+	// A kept value now, not code run in place (#997), under each of its names
+	// (#5290).
+	let was_run = state.run_code.remove(named)
+	let mut names: Vec[String] = [state.code_origin(named)]
+	for (id, alias) in state.facts.code_aliases {
+		if node_key(state.facts.let_lambdas.get(id) ?? continue) == node_key(closure) {
+			names.push(alias.called.clone())
+		}
+	}
+	for name in names {
+		let removed = state.run_code.remove(name)
+	}
+	return was_run
 }
 
 /// **A field's shorthand that names a lambda an untyped `let` bound**, in

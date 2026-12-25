@@ -2141,7 +2141,14 @@ impl EmitState {
 		// hands back a boxed future, so it is awaited - and it is never *boxed*
 		// here: a parameter is not a name the recursion graph knows, and what it
 		// holds is already behind a pointer.
-		let awaits_a_parameter = self.emit_call_awaits_a_parameter(func, scope)
+		let awaits_a_parameter = self.emit_call_awaits_a_parameter(func)
+		if awaits_a_parameter && flow.in_lambda {
+			let callee = self.called_name(world.words, func)
+			throw EmitRefused {
+				message: f"This lambda calls `{callee}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{callee}` outside the lambda and pass in the value.",
+				at: flow.refused_at(),
+			}
+		}
 		// **A call of a `sync(f)` function** (ADR-288 D31): awaited where the
 		// caller can pause, and driven once where it cannot - the checker has
 		// then proved the lambda handed to it does not pause, so neither does the
@@ -2405,12 +2412,9 @@ impl EmitState {
 		return self.fails_in_the_box(world, callee)
 	}
 
-	fn emit_call_awaits_a_parameter(ref self, func: ref Expr, scope: ref EmitScope) -> bool {
-		return match func {
-			Expr::Variable(name, _) => scope.awaited.contains(name)
-				|| self.facts.run_lambda_calls.contains(node_key(func)),
-			else => false,
-		}
+	/// Whether a call runs code in place that may pause (`run_lambda_calls`).
+	fn emit_call_awaits_a_parameter(ref self, func: ref Expr) -> bool {
+		return self.facts.run_lambda_calls.contains(node_key(func))
 	}
 
 	/// A kept function value called by name. `true` where it has been written.
@@ -2435,7 +2439,17 @@ impl EmitState {
 				let kept = self.facts.kept_calls.get(key) ?? return false
 				let pauses = kept.0
 				let fails = kept.1
+				// **Inside a lambda, as a pausing function is** (#5289): the
+				// closure around it is synchronous.
+				if pauses && flow.in_lambda {
+					let named = emit_text(world, name)
+					throw EmitRefused {
+						message: f"This lambda calls `{named}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{named}` outside the lambda and pass in the value.",
+						at: flow.refused_at(),
+					}
+				}
 				let opened = out.mark()
+				let called = self.emit_expr_read_name(world, name, func)
 				// **Optional code proved not `null` is unwrapped where it is
 				// called** (#1117, ADR-382).
 				let how = self.facts.narrowed_reads.get(key) ?? -1
@@ -2443,7 +2457,7 @@ impl EmitState {
 					self.emit_expr_narrowed(
 						out,
 						EmitOut {
-							buf: escaped_name(emit_text(world, name)),
+							buf: called,
 							entries: [],
 							unsafe_depth: 0,
 							checks: [],
@@ -2453,7 +2467,7 @@ impl EmitState {
 					)
 					out.push("(")
 				} else {
-					out.push(f"{escaped_name(emit_text(world, name))}(")
+					out.push(f"{called}(")
 				}
 				self.emit_code_args(world, walk, out, host, args, depth, flow, scope)
 				out.push(")")

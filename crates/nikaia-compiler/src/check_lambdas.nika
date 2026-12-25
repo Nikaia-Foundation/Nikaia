@@ -128,6 +128,18 @@ impl CheckState {
 		}
 	}
 
+	/// The name a lambda that binds `own` captures `name` by: the code's own
+	/// where `name` is a second name of it (#5290), as each read in the body
+	/// is written.
+	fn a_captured_name(
+		ref self,
+		own: ref collections::BTreeSet[String],
+		name: String,
+	) -> String sync {
+		let read = self.code_read_name(name)
+		return if own.contains(read) { name.clone() } else { read }
+	}
+
 	fn hulls_of_a_lambda(
 		ref mut self,
 		world: ref CheckWorld,
@@ -142,8 +154,9 @@ impl CheckState {
 			if own.contains(name) {
 				continue
 			}
-			if self.a_name_of_a_hull(name) {
-				hulls.push(name.clone())
+			let captured = self.a_captured_name(own, name)
+			if self.a_name_of_a_hull(name) && !hulls.contains(captured) {
+				hulls.push(captured)
 			}
 		}
 		if hulls.len() > 0 {
@@ -168,7 +181,10 @@ impl CheckState {
 			if own.contains(name) || self.run_code.contains(name) || self.binding(name) == null {
 				continue
 			}
-			captured.push(name.clone())
+			let read = self.a_captured_name(own, name)
+			if !captured.contains(read) {
+				captured.push(read)
+			}
 		}
 		if captured.len() > 0 {
 			self.facts.run_lambda_captures.insert(id, captured)
@@ -177,9 +193,10 @@ impl CheckState {
 
 	/// **What a lambda a lazy step keeps takes with it** (#2933, #3999): it
 	/// reads locals, none of them `let mut`, each a copy (a number, a `bool`,
-	/// a `char`, a view) or an owned text, so a `move` closure means the same.
-	/// The owned texts it reads, in order; `null` where it reads none of
-	/// these or something else.
+	/// a `char`, a view), an owned text or a kept function value, whose handle
+	/// is shared (#1034), so a `move` closure means the same. The owned texts
+	/// and function values it reads, in order; `null` where it reads none of
+	/// these or something else, such as code run in place, which is lent.
 	fn a_lambda_a_step_moves(
 		ref self,
 		world: ref CheckWorld,
@@ -201,6 +218,11 @@ impl CheckState {
 			}
 			if is_text_type(local.ty) && !local.ty.is_a_view() && !local.lent && local.view_of == "" {
 				texts.push(name.clone())
+			} else if self.a_kept_value_read(name, local) {
+				let read = self.a_captured_name(own, name)
+				if !texts.contains(read) {
+					texts.push(read)
+				}
 			} else if !copies_plainly(local.ty) {
 				return null
 			}
@@ -210,6 +232,16 @@ impl CheckState {
 			return null
 		}
 		return texts
+	}
+
+	/// Whether a local holds a kept function value: a `Kept` handle, never
+	/// code run in place nor a lambda an untyped `let` bound.
+	fn a_kept_value_read(ref self, name: String, local: ref CheckLocal) -> bool sync {
+		return match local.ty {
+			Ty::Fn { .. } => !self.run_code.contains(name)
+				&& !self.facts.let_lambdas.contains_key(local.id),
+			else => false,
+		}
 	}
 
 	/// **A chain ended where it is written keeps none of its steps**

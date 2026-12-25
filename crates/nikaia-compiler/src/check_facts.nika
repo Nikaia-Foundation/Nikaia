@@ -1151,10 +1151,36 @@ pub struct CheckFacts {
 	/// no result.
 	pub valueless_lambdas: collections::BTreeSet[i64],
 	pub run_code_fails: collections::BTreeSet[i64],
-	/// **A call by name of a lambda an untyped `let` bound, run as an
-	/// `async` closure** (`run_lambdas`, #3762): awaited, as a call of a
-	/// parameter of code that may pause is (ADR-277 D11).
+	/// **A call by name of code run in place that may pause**, by its callee's
+	/// node: a parameter of code whose type does not say `sync` (ADR-277 D11),
+	/// a lambda an untyped `let` bound, run as an `async` closure
+	/// (`run_lambdas`, #3762), or a name a `let` gave one of them (#5290).
+	/// Awaited wherever it stands, in a step's lambda too.
 	pub run_lambda_calls: collections::BTreeSet[i64],
+	/// **A name a `let` gives code run in place** (`let g = f`, #5290), by its
+	/// binding: a second name of what it was given, never a copy of it.
+	pub code_aliases: collections::BTreeMap[i64, CheckCodeAlias],
+	/// **What a read of such a name can be written as**, by the read's node:
+	/// the names from the one written to the code's own, as far as each still
+	/// means its binding there; settled into `code_alias_reads`.
+	pub code_alias_chains: collections::BTreeMap[i64, Vec[CheckCodeName]],
+	/// **The name a read of a second name is written with**: the code's own,
+	/// unless another binding hides that where the read stands.
+	pub code_alias_reads: collections::BTreeMap[i64, String],
+	/// **How the `let` of a second name is written**, by its value's node:
+	/// `0` not at all, since every read names the code itself; else as the
+	/// code is handed on (`changing_code_args`): `2` lent on `&mut *`, `3` a
+	/// shared borrow, `5` a `let` lambda lent `&mut`, `6` a kept one, whose
+	/// handle is cloned.
+	pub code_alias_lets: collections::BTreeMap[i64, i64],
+	/// **The second names a `let` binds again before it hides their code**
+	/// (`let g = f`, then `let f = 3`), by the value's node of the hiding
+	/// `let`.
+	pub code_alias_rebound: collections::BTreeMap[i64, Vec[CheckCodeRebound]],
+	/// **The `let` that hides a binding under another of its name**, the
+	/// hiding binding and the hidden one: its value's node, and the name the
+	/// hidden one is read by in front of it.
+	pub code_hidden_by: collections::BTreeMap[(i64, i64), (i64, String)],
 	/// **A run lambda that changes a binding bound outside it** (ADR-views-v5
 	/// D17): the first such binding, by the lambda's node.
 	pub changing_lambdas: collections::BTreeMap[i64, String],
@@ -2102,6 +2128,12 @@ impl CheckFacts {
 			valueless_lambdas: collections::BTreeSet(),
 			run_code_fails: collections::BTreeSet(),
 			run_lambda_calls: collections::BTreeSet(),
+			code_aliases: collections::BTreeMap(),
+			code_alias_chains: collections::BTreeMap(),
+			code_alias_reads: collections::BTreeMap(),
+			code_alias_lets: collections::BTreeMap(),
+			code_alias_rebound: collections::BTreeMap(),
+			code_hidden_by: collections::BTreeMap(),
 			changing_lambdas: collections::BTreeMap(),
 			changed_captures: collections::BTreeMap(),
 			lambda_runs: collections::BTreeMap(),

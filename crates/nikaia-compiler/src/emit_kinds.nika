@@ -380,7 +380,6 @@ pub struct EmitScope {
 	pub caught_boxed: Vec[String],
 	pub bound: String,
 	pub changed: Vec[winnow_grammar::Symbol],
-	pub awaited: Vec[winnow_grammar::Symbol],
 	/// **The channel a group's tasks fail in** (ADR-346 D7), and the
 	/// function whose channel it is (`""` where it is the box): set where the
 	/// group opens, and carried into its lambdas.
@@ -404,7 +403,6 @@ impl EmitScope {
 			caught_boxed: [],
 			bound: "",
 			changed: [],
-			awaited: [],
 			tasks_channel: "",
 			tasks_function: "",
 			fails_with: [],

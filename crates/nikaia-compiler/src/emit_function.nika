@@ -231,7 +231,6 @@ impl EmitState {
 		depth: i64,
 		throws_: bool,
 		returns_value: bool,
-		awaited: ref Vec[winnow_grammar::Symbol],
 		key: String,
 		channel: String,
 		ret: String,
@@ -268,7 +267,6 @@ impl EmitState {
 				depth,
 				throws_,
 				returns_value,
-				awaited,
 				key,
 				held_channel,
 				host.counts_steps(),
@@ -294,7 +292,6 @@ impl EmitState {
 				depth,
 				throws_,
 				returns_value,
-				awaited,
 				key,
 				channel,
 				host.counts_steps(),
@@ -348,7 +345,6 @@ impl EmitState {
 				depth,
 				group_throws,
 				returns_value,
-				awaited,
 				key,
 				group_channel,
 				host.counts_steps(),
@@ -2392,19 +2388,6 @@ impl EmitState {
 					out.push(value_lets)
 					pending = "}"
 				}
-				// **The parameters a call has to await** (ADR-277 D11): those
-				// whose type is code and does not say `sync`.
-				let mut awaited: Vec[winnow_grammar::Symbol] = []
-				for each in args {
-					match each.ty.code {
-						code => {
-							if !code.is_sync {
-								awaited.push(each.name)
-							}
-						},
-						null => {},
-					}
-				}
 				let returns_value = ret_type != null
 				let settle = self.facts.settle_fns.get(key)
 				match settle {
@@ -2426,7 +2409,6 @@ impl EmitState {
 							depth,
 							throws_,
 							returns_value,
-							awaited,
 							key,
 							channel,
 							ret,
@@ -2469,7 +2451,6 @@ impl EmitState {
 							depth,
 							throws_,
 							returns_value,
-							awaited,
 							key,
 							channel,
 							ret,
