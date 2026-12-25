@@ -1696,6 +1696,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     check_core_call_on_given(state, world, host, key, contract, args, &found, &expected, span);
     check_core_call_on_extended(state, world, key, &bound, args, &found, span);
     check_core_call_on_member(state, world, key, &bound, args, &found, span);
+    if (key == "Vec::contains" || key == "Array::contains") && args.len() == 1 && found.len() == 1 { check_core_ops_contained_parts(state, world, on, receiver, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&found, (0) as usize) }); }
     state.a_pattern_of_owned_text(key, contract, args, &found, span);
     for (name, ty) in argument_bindings(contract, &found) { bound.entry(String::from(name)).or_insert(ty); }
     state.a_bound_the_argument_does_not_meet(world, key, &bound, span);

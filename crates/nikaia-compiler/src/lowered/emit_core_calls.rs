@@ -1783,6 +1783,22 @@ impl EmitState {
             }
         }
         if name == "contains" && args.len() == 1 {
+            let parts = self.facts.contained_parts.get(&on_node);
+            if parts.is_some() {
+                let how = match parts { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+                out.push("(match (&(");
+                match receiver {
+                    None => { out.push("__nikaia_it"); },
+                    Some(list) => { self.emit_expr(world, walk, out, host, list, depth, flow, scope)?; },
+                }
+                out.push("), &(");
+                self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
+                let equal = emit_flow_part_equal(how, "__left", "__right", 0);
+                out.push(&format!(")) {{ (__list, __right) => __list.iter().any(|__left| {}) }})", equal));
+                return Ok(());
+            }
+        }
+        if name == "contains" && args.len() == 1 {
             if self.facts.text_in_lists.contains(&on_node) {
                 out.push("nikaia_std::list::contains(&");
                 match receiver {
@@ -4055,8 +4071,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple302947| {
-        let (i, word) = __nikaia_tuple302947;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple303813| {
+        let (i, word) = __nikaia_tuple303813;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

@@ -627,6 +627,55 @@ fn check_core_ops_compared_parts(
 	}
 }
 
+/// **A list asked for a value held another way than its elements** (#5105):
+/// `[v].contains(made())` with `v` out of `all.get(0) ?? return` is a list of
+/// references asked for a value, and Rust's `contains` takes only what the
+/// list holds. Text in an element is read as `str` whichever way it is held;
+/// a list of text itself is `text_in_lists`'.
+fn check_core_ops_contained_parts(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	on: ref Ty,
+	receiver: ref Expr,
+	value: ref Expr,
+	found: ref Ty,
+) sync {
+	let held = check_core_ops_read_type(state, receiver, on)
+	let item = check_overflow_list_item(held) ?? return
+	if is_text_type(item) || item.is_open() {
+		return
+	}
+	let put = check_core_stmt_put_in(state, world, value, found)
+	let asked = check_core_ops_read_type(state, value, put)
+	let read = held != on || asked != put
+	let whole = match item.unseen() {
+		Ty::Nullable(inner) => match asked.unseen() {
+			Ty::Nullable(_) => null,
+			else => if asked.is_open() { null } else { inner.clone() },
+		},
+		else => null,
+	}
+	let parts = if whole != null {
+		FactCompared::Present(check_core_ops_parts(whole ?? return, asked, true, read))
+	} else {
+		check_core_ops_parts(item, asked, true, read)
+	}
+	let apart = match parts {
+		// A view asked for among views is lent once more.
+		FactCompared::Same => item.is_a_view() && !copies_as_a_view(item),
+		// A name of a view is handed on as the reference it is.
+		FactCompared::Right => match value {
+			Expr::Variable(_, _) => false,
+			else => true,
+		},
+		else => true,
+	}
+	if apart {
+		let how = if check_core_ops_alike(parts) { FactCompared::Left } else { parts }
+		state.facts.contained_parts.insert(id_of(receiver) as i64, how)
+	}
+}
+
 /// Whether `side` is a part of a tuple, `pair.0`, whose type `ty` is a view
 /// of text: a map's `iter()` hands its pairs so (#2944).
 fn check_core_ops_viewed_text_part(world: ref CheckWorld, side: ref Expr, ty: ref Ty) -> bool sync {

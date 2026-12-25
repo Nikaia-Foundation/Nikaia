@@ -132,7 +132,14 @@ fn emit_flow_part_equal(how: ref FactCompared, left: String, right: String, dept
 		// where the read below copied a number or a word out.
 		FactCompared::Left => f"({{ let [__q, __p] = [{right}, {left}]; __p == __q }})",
 		FactCompared::Right => f"({{ let [__p, __q] = [{left}, {right}]; __p == __q }})",
+		FactCompared::Present(held) => {
+			let inner = emit_flow_part_equal(held, x, right, below)
+			f"(match {left} {{ Some({x}) => {inner}, None => false }})"
+		}
 		FactCompared::List(item) => {
+			if check_core_ops_alike(item) {
+				return f"{left}[..] == {right}[..]"
+			}
 			let inner = emit_flow_part_equal(item, x, y, below)
 			f"{left}.len() == {right}.len() && {left}.iter().zip({right}.iter()).all(|({x}, {y})| {inner})"
 		}

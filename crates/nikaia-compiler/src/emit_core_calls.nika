@@ -3509,6 +3509,26 @@ impl EmitState {
 				return
 			}
 		}
+		// **A list asked for a value held another way than its elements**
+		// (#5105, `contained_parts`): element by element, part by part, as
+		// `==` between two such lists is, the value made once. Asked before
+		// `text_in_lists`, which a literal is in whatever the list holds.
+		if name == "contains" && args.len() == 1 {
+			let parts = self.facts.contained_parts.get(on_node)
+			if parts != null {
+				let how = parts ?? return
+				out.push("(match (&(")
+				match receiver {
+					null => out.push("__nikaia_it"),
+					list => self.emit_expr(world, walk, out, host, list, depth, flow, scope),
+				}
+				out.push("), &(")
+				self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
+				let equal = emit_flow_part_equal(how, "__left", "__right", 0)
+				out.push(f")) {{ (__list, __right) => __list.iter().any(|__left| {equal}) }})")
+				return
+			}
+		}
 		// **A list of text asked for a view of text** (`text_in_lists`): compared
 		// element by element, which a `String` and a `str` can be. The value lent
 		// with `&` whichever text it is (#375).

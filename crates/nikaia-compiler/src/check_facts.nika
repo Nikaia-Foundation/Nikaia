@@ -48,6 +48,9 @@ pub enum FactCompared {
 	List(FactCompared),
 	/// What an option holds.
 	Held(FactCompared),
+	/// The left part is an option and the right one a plain value, which only
+	/// what the option holds can equal (#5105).
+	Present(FactCompared),
 	/// Each place of a tuple.
 	Tuple(Vec[FactCompared]),
 }
@@ -1347,6 +1350,10 @@ pub struct CheckFacts {
 	/// values on the other** (#4990), by the operator's span: compared part
 	/// by part.
 	pub compared_parts: collections::BTreeMap[i64, FactCompared],
+	/// **Lists asked by `contains` for a value held another way than their
+	/// elements** (#5105), by the list's node: an element is the left part,
+	/// the value the right one.
+	pub contained_parts: collections::BTreeMap[i64, FactCompared],
 	/// The calls whose result, a view of a parameter of a type bound to a
 	/// copied word, is read at the call (ADR-views-v5 D12, #1239).
 	pub copied_results: collections::BTreeSet[i64],
@@ -2099,6 +2106,7 @@ impl CheckFacts {
 			wrapped: collections::BTreeMap(),
 			compared_views: collections::BTreeSet(),
 			compared_parts: collections::BTreeMap(),
+			contained_parts: collections::BTreeMap(),
 			copied_results: collections::BTreeSet(),
 			lent_text_views: collections::BTreeSet(),
 			viewed_text_calls: collections::BTreeSet(),

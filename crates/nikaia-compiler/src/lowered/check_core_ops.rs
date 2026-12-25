@@ -361,6 +361,34 @@ pub(crate) fn check_core_ops_compared_parts(state: &mut CheckState, world: &Chec
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_contained_parts(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, value: &Expr, found: &Ty) {
+    let held = check_core_ops_read_type(&state, receiver, on);
+    let item = match check_overflow_list_item(&held) { Some(__nikaia_value) => __nikaia_value, None => return };
+    if is_text_type(&item) || item.is_open() { return; }
+    let put = check_core_stmt_put_in(&state, world, value, found);
+    let asked = check_core_ops_read_type(&state, value, &put);
+    let read = held != *on || asked != put;
+    let whole = match item.unseen() {
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); match asked.unseen() {
+            Ty::Nullable(_) => None,
+            _ => if asked.is_open() { None } else { Some(inner.clone()) },
+        } },
+        _ => None,
+    };
+    let parts = if whole.is_some() { FactCompared::Present(nikaia_std::block::Boxed::new(check_core_ops_parts(&match whole { Some(__nikaia_value) => __nikaia_value, None => return }, &asked, true, read))) } else { check_core_ops_parts(&item, &asked, true, read) };
+    let apart = match parts {
+        FactCompared::Same => item.is_a_view() && !copies_as_a_view(&item),
+        FactCompared::Right => !matches!(value, Expr::Variable(_, _)),
+        _ => true,
+    };
+    if apart {
+        let how = if check_core_ops_alike(&parts) { FactCompared::Left } else { parts };
+        state.facts.contained_parts.insert(id_of(receiver) as i64, how);
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_viewed_text_part(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, ty: &Ty) -> bool {
     let part = match side {
         Expr::Field { name, .. } => { let name = *name; world.words.resolve(name).chars().all(|c| { c.is_ascii_digit() }) },
