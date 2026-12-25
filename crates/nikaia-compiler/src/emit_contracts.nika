@@ -468,6 +468,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		lent_fields: state.facts.lent_fields,
 		lent_args: lent_args,
 		read_ahead: state.facts.read_ahead,
+		handed_as: state.facts.handed_as,
 	}
 	// The give-ups read the state, so they are worked out before it moves.
 	return EmitContractsMade {

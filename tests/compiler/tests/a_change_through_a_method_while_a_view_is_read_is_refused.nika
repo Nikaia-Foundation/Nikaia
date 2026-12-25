@@ -1,0 +1,111 @@
+// Known defect: A value changed through a function value while a view of it is still read (#5153)
+//
+// An argument a method or a function of a type takes `mut`, and a part handed
+// to a function, are lent as a whole variable handed to a function is
+// (ADR-views-v5 D9, D11, NK2305).
+
+struct Adder {
+	n: i64,
+}
+
+impl Adder {
+	fn add(ref self, mut t: Vec[i64], n: i64) {
+		t.push(n + self.n)
+	}
+
+	fn join(ref self, mut t: Vec[String], s: String) {
+		if self.n > 0 {
+			t.push(s + "x")
+		}
+	}
+
+	fn put(mut t: Vec[i64], n: i64) {
+		t.push(n)
+	}
+}
+
+struct Pair {
+	a: Vec[i64],
+	b: Vec[i64],
+}
+
+struct Log {
+	n: i64,
+	lines: Vec[String],
+}
+
+impl Log {
+	fn write(ref self, mut t: Vec[String]) {
+		t.push(f"{self.n}")
+	}
+
+	fn count(ref mut self, mut t: Vec[String]) {
+		self.n += 1
+		t.push(f"{self.n}")
+	}
+}
+
+fn add(mut t: Vec[i64]) {
+	t.push(1)
+}
+
+fn in_its_loop(s: Adder) throws {
+	let mut xs = [1, 2]
+	for x in xs {
+		s.add(xs, 1)
+		println(x)
+	}
+}
+
+fn read_by_a_later_argument(s: Adder) throws {
+	let mut xs = [1, 2]
+	s.add(xs, xs[0])
+	println(xs[2])
+}
+
+fn a_view_beside_it(s: Adder) throws {
+	let mut ts = [f"a{1}"]
+	let first = ts[0]
+	s.join(ts, first)
+	println(ts.len())
+}
+
+fn by_a_path() throws {
+	let mut xs = [1, 2]
+	let ys = xs[0..<1]
+	Adder::put(xs, 4)
+	println(ys.len())
+	Adder::put(xs, xs[0])
+}
+
+fn a_part() throws {
+	let mut p = Pair { a: [1], b: [2] }
+	let other = p.b[0..<1]
+	add(p.a)
+	println(other.len())
+	let same = p.a[0..<1]
+	add(p.a)
+	println(same.len())
+}
+
+fn a_part_of_what_it_is_called_on() throws {
+	let mut log = Log { n: 0, lines: [] }
+	log.write(log.lines)
+	log.count(log.lines)
+	let mut logs = [Log { n: 0, lines: [] }]
+	let first = logs[0]
+	let mut other: Vec[String] = []
+	first.write(other)
+	first.write(logs[0].lines)
+	println(logs.len())
+}
+
+fn main() throws {
+	let s = Adder { n: 1 }
+	in_its_loop(s)
+	read_by_a_later_argument(s)
+	a_view_beside_it(s)
+	by_a_path()
+	a_part()
+	a_part_of_what_it_is_called_on()
+}
