@@ -32,10 +32,14 @@ CHECK <a repair> repaired by hand: HEAD moved
 CHECK <a repair by hand> started: merged with develop, the short checks, docs/briefs/lane/check.log
 exit 0, result: green <a repair by hand>
 marked: checked-at/lane <checked lane <a repair by hand> <base>> checked/lane <a repair by hand>
+== backed up with the green result
+exit 0: files: check-result.txt
 == green: nothing left to do
 CHECK <a repair by hand> green: checked/lane
 exit 0, result: none
 marked: checked-at/lane <checked lane <a repair by hand> <base>> checked/lane <a repair by hand>
+== the driver starts again: green stays handled
+exit 0: files:
 == owed again
 CHECK <a repair by hand> started: merged with develop, the short checks, docs/briefs/lane/check.log
 exit 0, result: incomplete <merge of a repair by hand> no verdict of the short checks (exit 0)
@@ -45,12 +49,16 @@ CHECK <merge of a repair by hand> incomplete, no mark: no verdict of the short c
 CHECK <a repair by hand> started: merged with develop, the short checks, docs/briefs/lane/check.log
 exit 0, result: incomplete <merge of a repair by hand> no verdict of the short checks (exit 0)
 marked: checked-at/lane <checked lane <a repair by hand> <base>> checked/lane <a repair by hand>
+== backed up with the second incomplete result
+exit 0: files: check-incomplete.txt check-result.txt
 == incomplete twice
 CHECK <merge of a repair by hand> incomplete, no mark: no verdict of the short checks (exit 0)
 ESCALATE drive: the check for the mark did not finish twice in a row: no verdict of the short checks (exit 0)
 ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: the check for the mark did not finish twice in a row: no verdict of the short checks (exit 0)
 exit 2, result: none
 marked: checked-at/lane <checked lane <a repair by hand> <base>> checked/lane <a repair by hand>
+== the driver starts again: the escalation stays handled
+exit 0: files: check-again.txt
 == after the escalation
 CHECK <a repair by hand> started: merged with develop, the short checks, docs/briefs/lane/check.log
 exit 0, result: green <merge of a repair by hand>

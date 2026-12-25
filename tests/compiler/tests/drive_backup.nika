@@ -4,7 +4,9 @@
 // and its git-ignored lane directory to `drive-backup/x`, once per tree; the
 // next backup is a fast-forward of the branch (no force). A fresh clone of
 // develop, as a new VM has, takes the commits and the missing lane files
-// back (ESCALATE stays gone); one whose develop moved on merges them; a
+// back (ESCALATE stays gone), a check result nobody handled among them; in
+// `work` itself, whose own backup it is, files removed since stay gone
+// (#5320); one whose develop moved on merges them; a
 // second resume finds nothing to do.
 use std::env
 use std::fs
@@ -52,11 +54,16 @@ fn main() throws {
     println(drive(nikaia, repo, work, ours, ["--backup", lane.clone()]))
     println("== backup, nothing changed")
     println(drive(nikaia, repo, work, ours, ["--backup", lane.clone()]))
-    sh(work, f"echo more > d.txt; git add -A; git commit -q -m more; echo issue-2.md >> {lane}/unpushed.txt")
+    sh(work, f"echo more > d.txt; git add -A; git commit -q -m more; echo issue-2.md >> {lane}/unpushed.txt; echo 'red 1 tests' > {lane}/check-result.txt; echo 1 > {lane}/check-rounds.txt; echo repaired > {lane}/check-again.txt")
     ours = sh(work, "git rev-parse HEAD")
     println("== backup after a commit")
     println(drive(nikaia, repo, work, ours, ["--backup", lane.clone()]))
     println(sh(work, "git log --format=%s origin/develop -1 2>/dev/null || git ls-remote -q origin develop | wc -l; git ls-remote -q origin drive-backup/x | wc -l; git log --format='%p' -1 refs/backup/drive-backup/x | wc -w; git status --porcelain"))
+
+    println("== resume where the backup was made, files handled since")
+    sh(work, f"rm {lane}/check-result.txt {lane}/check-rounds.txt {lane}/check-again.txt {lane}/unpushed.txt")
+    println(drive(nikaia, repo, work, ours, ["--resume", lane.clone(), "true", "true", "true"]))
+    println(sh(work, f"ls {lane}"))
 
     println("== resume on a fresh clone")
     sh(base, "git clone -q -b develop origin.git vm2")
