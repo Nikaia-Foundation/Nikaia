@@ -3303,7 +3303,8 @@ fn drive_pin_log(dir: String, line: String) throws {
 fn drive_repin(dir: String) -> bool throws {
 	let old = drive_short(drive_pin_commit(dir))
 	let package = drive_pin_package(dir)
-	let bin = drive_pin_binary(dir)
+	// Both come from pin.txt and start arguments below.
+	let bin = drive_operand(drive_pin_binary(dir))
 	drive_merge_lock("repinning")
 	drive_pull("merging origin/develop for a new pin", drive_merge_lower(), drive_merge_build(), "python3 scripts/badges.py")
 	let head = drive_operand(process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone())
@@ -3314,7 +3315,7 @@ fn drive_repin(dir: String) -> bool throws {
 		drive_pin_log(dir, f"PIN repin red: the compiler of {drive_short(head)} did not build, kept {old}")
 		return false
 	}
-	let parent = drive_parent(bin)
+	let parent = drive_operand(drive_parent(bin))
 	let fresh_dir = parent + "/new"
 	let fresh = fresh_dir.clone() + "/nikaia"
 	process::command("mkdir", ["-p", fresh_dir.clone()]).run()
@@ -5198,7 +5199,11 @@ fn drive_check_at(sha: String) -> String throws {
 	if top != drive_abs(wt) { return f"{wt} is not a worktree of its own" }
 	let moved = process::command("git", ["-C", wt.clone(), "checkout", "-q", "--detach", "--force", sha]).run()
 	if !moved.ok { return f"checkout: {moved.stderr.trim()}" }
-	process::command("git", ["-C", wt, "clean", "-fdq"]).run()
+	process::command("git", ["-C", wt.clone(), "clean", "-fdq"]).run()
+	// A check's merge once built the ledger tree into `target/`: Cargo then
+	// takes `std` of that tree for this one's, fresh for ever. Such a target
+	// is built again.
+	process::command("sh", ["-c", "grep -rqsa --include='dep-*' 'ledger-tree/crates/' \"$1/target/fast/build\" && rm -rf \"$1/target/fast\"", "sh", wt]).run()
 	return ""
 }
 
@@ -5318,8 +5323,13 @@ fn drive_check_suite(sha: String, log: String) -> (String, String, String) throw
 		let own = drive_abs(drive_check_claim()) + "/nikaia"
 		let copied = process::command("cp", [env::current_exe()?.display() ?? drive_exe(), own.clone()]).run()
 		if !copied.ok { return ("incomplete", sha, f"copying the compiler: {copied.stderr.trim()}") }
-		let merge = f"'{own}' run '{script}' -- --merge-fetched \"'{abs}/target/fast/nikaia' lower-std\" \"CARGO_TARGET_DIR='{abs}/target' {build}\" 'python3 scripts/badges.py'"
-		let code = drive_check_run(f"{build} && {merge}", log)
+		// The merge builds in the worktree's ledger tree, so into the ledger
+		// target (drive_merge_build), never `target/`: two trees there share
+		// their units. The branch's binary seeds it, for the first `lower-std`.
+		let target = f"{abs}/{drive_tree_target()}"
+		let seed = f"mkdir -p '{target}/fast' && rm -f '{target}/fast/nikaia.crates' && cp --remove-destination '{abs}/target/fast/nikaia' '{target}/fast/nikaia'"
+		let merge = f"'{own}' run '{script}' -- --merge-fetched \"'{target}/fast/nikaia' lower-std\" \"CARGO_TARGET_DIR='{target}' {build}\" 'python3 scripts/badges.py'"
+		let code = drive_check_run(f"{build} && {seed} && {merge}", log)
 		if code != "0" {
 			if code.starts_with("stopped: ") { return ("incomplete", sha, code) }
 			return ("red", sha, "merge-develop")

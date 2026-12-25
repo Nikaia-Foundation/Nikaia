@@ -91,12 +91,12 @@ fn main() throws {
 	fs::write(
 		"work/bin/cargo",
 		tmp,
-		f"#!/bin/sh\nt=${{CARGO_TARGET_DIR:-target}}/fast\nmkdir -p $t && cp {work}/bin/nikaia $t/nikaia\n[ ! -f {work}/bin/slow ] || sleep 300\n",
+		f"#!/bin/sh\nt=${{CARGO_TARGET_DIR:-target}}/fast\nmkdir -p $t && cp {work}/bin/nikaia $t/nikaia\necho \"$(pwd -P) -> $(cd $t && pwd -P)\" >> {work}/bin/builds\n[ ! -f {work}/bin/slow ] || sleep 300\n",
 	)
 	fs::write("work/bin/gh", tmp, "#!/bin/sh\nexit 0\n")
 	let drive = if root().starts_with("/") { root() } else { sh(".", f"realpath {root()}") }
 	sh(work, f"ln -s '{drive}/scripts/drive.nika' scripts/drive.nika")
-	sh(work, "chmod +x bin/*; cp bin/nikaia target/ledger-target/fast/nikaia; git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\ndocs/\\nscripts/drive.nika\\n' > .git/info/exclude; echo base > crates/a.rs; echo base > notes; mkdir lib; printf 'version = 1\\ntoolchain = \"rustc 1\"\\nsource = \"a\"\\n' > lib/nikaia.lock; echo pass > scripts/badges.py; git add -A; git commit -q -m base;")
+	sh(work, "chmod +x bin/*; cp bin/nikaia target/ledger-target/fast/nikaia; git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\ndocs/\\nscripts/drive.nika\\n' > .git/info/exclude; echo base > crates/a.rs; echo base > notes; mkdir -p assets/badges lib; echo base > assets/badges/a.svg; printf 'version = 1\\ntoolchain = \"rustc 1\"\\nsource = \"a\"\\n' > lib/nikaia.lock; echo pass > scripts/badges.py; git add -A; git commit -q -m base;")
 	sh(work, "git remote add origin \"$(cd .. && pwd -P)/origin.git\"; git push -q origin develop")
 	sh(work, "git rev-parse HEAD:crates > target/ledger-target/fast/nikaia.crates")
 	let bench = Bench {
@@ -141,7 +141,18 @@ fn main() throws {
 	sh(base, "chmod +x origin.git/hooks/pre-receive")
 	check(bench, "green, the mark's push refused", green, "5")
 	sh(base, "rm origin.git/hooks/pre-receive")
+	// Both sides changed a source, so the merge builds the ledger tree: never
+	// into the check's own `target/`, whose units Cargo would then take for
+	// this tree's. A target that already holds such a unit is built again.
+	sh(work, "cd ../other; echo theirs > crates/theirs.rs; git add -A; git commit -q -m 'their source'; git push -q origin develop")
+	sh(work, f"{issue}; echo ours > crates/ours.rs; issue 3")
+	let own = "target/check-tree/target"
+	sh(work, f"rm -f bin/builds; mkdir -p {own}/fast/build/std; echo ledger-tree/crates/std.rs > {own}/fast/build/std/dep-lib-std; touch {own}/fast/poisoned")
+	check(bench, "both sides changed a source", green, "5")
+	println(f"the ledger tree was built: {sh(work, "grep -c 'ledger-tree ->' bin/builds | sed 's/^[1-9].*/yes/'")}")
+	println(f"into the check's own target: {sh(work, "grep -c 'ledger-tree -> .*/check-tree/target/fast$' bin/builds || true")}")
+	println(f"the poisoned target: {sh(work, f"[ -e {own}/fast/poisoned ] && echo kept || echo gone")}")
 	sh(work, "cd ../other; echo theirs > notes; git commit -q -am 'their notes'; git push -q origin develop")
-	sh(work, f"{issue}; echo ours > notes; issue 3")
+	sh(work, f"{issue}; echo ours > notes; issue 4")
 	check(bench, "a conflict with develop", green, "5")
 }

@@ -488,7 +488,7 @@ packages/logic/tests/pseudo_boolean_rows_are_encoded_as_cover_clauses.nika NK135
 packages/yaml/tests/bounds.nika NK1350 1
 packages/yaml/tests/facade.nika NK1350 1
 scripts/agent.nika NK1308 3
-scripts/drive.nika NK1308 13
+scripts/drive.nika NK1308 10
 scripts/drive.nika NK1350 5
 scripts/gate.nika NK1308 1
 scripts/gate.nika NK1350 16

@@ -56,7 +56,14 @@ the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 2> 
 CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
 exit 0, result: unmarked <merge of issue 2> refused: checked-at/lane (pre-receive hook declined), checked/lane (pre-receive hook declined)
 the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 2> <beside 3>> checked/lane <merge of issue 2>
-== a conflict with develop
+== both sides changed a source
 CHECK <issue 3> started: merged with develop, the short checks, docs/briefs/lane/check.log
-exit 0, result: conflict <issue 3> merging develop conflicts in notes
-the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 2> <beside 3>> checked/lane <merge of issue 2>
+exit 0, result: green <merge of issue 3>
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 3> <their source>> checked/lane <merge of issue 3>
+the ledger tree was built: yes
+into the check's own target: 0
+the poisoned target: gone
+== a conflict with develop
+CHECK <issue 4> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: conflict <issue 4> merging develop conflicts in notes
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 3> <their source>> checked/lane <merge of issue 3>
