@@ -482,7 +482,7 @@ impl BoundsStd {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn bounds_functions_hash(ledger: &compiler::Ledger) -> BoundsHash {
-    let mut sum = BoundsHash { plain: 0, one: 0, two: 0 };
+    let mut sum = BoundsHash { plain: 0u64, one: 0u64, two: 0u64 };
     for (key, contract) in ledger.functions.iter() { sum = sum.plus(&bounds_function_hash(key, contract)); }
     sum
 }
@@ -530,7 +530,7 @@ pub(crate) fn bounds_layers_hash(ledgers: &[&compiler::Ledger], count: i64, hash
     let mut sum = nikaia_std::index::or(match hashed.as_ref().map(|__nikaia_it| &__nikaia_it.sum) {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
-    }, || BoundsHash { plain: 0, one: 0, two: 0 });
+    }, || BoundsHash { plain: 0u64, one: 0u64, two: 0u64 });
     let before = if hashed.is_some() { unsafe { nikaia_std::proven::sub::<i64>(count, 1) } } else { count };
     for at in 0..before {
         for (key, contract) in (&ledgers[(at) as usize]).functions.iter() {
@@ -549,7 +549,7 @@ pub(crate) fn bounds_layers_hash(ledgers: &[&compiler::Ledger], count: i64, hash
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bounds_shadowed(key: &str, ledgers: &[&compiler::Ledger], at: i64) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match nikaia_std::index::get(&ledgers, nikaia_std::index::at(0..at)).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |before| { before.functions.contains_key(nikaia_std::index::as_text(&key)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+pub(crate) fn bounds_shadowed(key: &str, ledgers: &[&compiler::Ledger], at: i64) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match nikaia_std::index::get(&ledgers, nikaia_std::index::part(0..at)).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |before| { before.functions.contains_key(nikaia_std::index::as_text(&key)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

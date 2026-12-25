@@ -69,7 +69,7 @@ pub fn ov_expand(words: &winnow_grammar::InternerContext, intern: &mut impl ::co
     for item in items.iter_mut() { ov_item(&mut (*item).node, words, &mut *intern, aliases, &enums, &mut found); }
     let first = match found.first() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let span = match spans.get(&first.id) {
-        None => Span { start: 0, end: 0 },
+        None => Span { start: 0u32, end: 0u32 },
         Some(at) => Span { start: at.start, end: at.end },
     };
     Some(OvRefusal { span, head: nikaia_std::block::Text::from(first.head.to_string()), help: nikaia_std::block::Text::from(first.help.to_string()) })

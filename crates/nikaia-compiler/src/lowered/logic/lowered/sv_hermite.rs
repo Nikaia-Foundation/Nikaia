@@ -187,7 +187,7 @@ pub(crate) fn sv_hermite_test_run(atoms: &[SvAtom], family: String, cases: i64, 
         clauses.push(vec![sv_lit(a, false)]);
         a += 1;
     }
-    let query = SvQuery { atoms: atoms.copy_owned(), clauses: clauses.copy_owned(), columns: 2, reals: vec![], xors: vec![], apps: vec![] };
+    let query = SvQuery { atoms: atoms.copy_owned(), clauses: clauses.copy_owned(), columns: 2u32, reals: vec![], xors: vec![], apps: vec![] };
     let mut book = match sv_book(&query) { Some(__nikaia_value) => __nikaia_value, None => return String::from("no book") };
     let mut limit = lg_budget();
     limit.cases = cases;
@@ -196,7 +196,7 @@ pub(crate) fn sv_hermite_test_run(atoms: &[SvAtom], family: String, cases: i64, 
     if family != "gomory" { theory.cut_kind = String::from("none"); }
     theory.cut_family = family;
     theory.push_level();
-    a = 0;
+    a = 0u32;
     while (a as i64) < atoms.len() as i64 {
         theory.assert(sv_lit(a, false), &mut book);
         a += 1;

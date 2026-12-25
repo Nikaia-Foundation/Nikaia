@@ -20,7 +20,7 @@ pub fn parse_findings_too_long(length: i64, longest: i64) -> Option<String> {
 
 pub fn parse_findings_char_of(source: &str, byte: i64) -> i64 {
     let end = byte.min(source.as_bytes().len() as i64);
-    nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::at(0..end)).iter().copied().filter(|&b| { b & 192 != 128 }).count() as i64
+    nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::part(0..end)).iter().copied().filter(|&b| { b & 192 != 128 }).count() as i64
 }
 
 pub(crate) fn parse_findings_byte_of(source: &str, at: i64) -> i64 {
@@ -70,7 +70,7 @@ pub fn parse_findings_refusal(finding: Finding, source: &str) -> ParseFindingsRe
     let end = (finding.span.start as i64).min(source.as_bytes().len() as i64);
     let mut from = end;
     while from > 0 && *unsafe { nikaia_std::proven::read(&source.as_bytes(), (nikaia_std::proven::sub::<i64>(from, 1)) as usize) } != 10 { from = unsafe { nikaia_std::proven::sub::<i64>(from, 1) }; }
-    let line = nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::at(0..from)).iter().copied().filter(|&b| { b == 10 }).count() as i64 + 1;
+    let line = nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::part(0..from)).iter().copied().filter(|&b| { b == 10 }).count() as i64 + 1;
     let column = parse_findings_char_of(source, end) - parse_findings_char_of(source, from) + 1;
     let said_message = said(&finding.message);
     ParseFindingsRefusal { finding, line: format!("{} (line {}, column {})", said_message, line, column) }

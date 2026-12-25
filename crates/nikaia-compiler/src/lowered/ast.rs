@@ -14,7 +14,7 @@ impl nikaia_std::block::DeepSize for Span {
 }
 
 impl Span {
-    pub fn nowhere() -> Span { Span { start: 0, end: 0 } }
+    pub fn nowhere() -> Span { Span { start: 0u32, end: 0u32 } }
 }
 
 #[derive(Debug, Clone, PartialEq)]

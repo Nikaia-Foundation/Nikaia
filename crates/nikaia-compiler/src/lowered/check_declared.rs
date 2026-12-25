@@ -148,9 +148,9 @@ pub(crate) fn site_typed(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], packa
 }
 
 pub(crate) fn site_function(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], package: &str, name: &str) -> Option<(i64, Span)> {
-    let mut at = -1;
+    let mut at: i64 = -1;
     for unit in units.iter() {
-        at += 1;
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         if site_package_of(unit) != package { continue; }
         for item in unit.items.iter() {
             match &item.node {
@@ -167,9 +167,9 @@ pub(crate) fn site_function(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], pa
 }
 
 pub(crate) fn site_member(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], package: &str, ty: &str, member: &str, what: i64) -> Option<(i64, Span)> {
-    let mut at = -1;
+    let mut at: i64 = -1;
     for unit in units.iter() {
-        at += 1;
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         if site_package_of(unit) != package { continue; }
         for item in unit.items.iter() {
             match &item.node {

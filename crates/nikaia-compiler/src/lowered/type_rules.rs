@@ -1738,7 +1738,7 @@ pub(crate) fn tr_given_in_value(words: &winnow_grammar::InternerContext, intern:
             let mut inner = TrElements { lists: read.lists.copy_owned(), holders: read.holders.copy_owned(), values: read.values.copy_owned(), patterns: read.patterns };
             let mut given: Vec<Spanned<Stmt>> = vec![];
             let at = match then_branch.stmts.first() {
-                None => Span { start: 0, end: 0 },
+                None => Span { start: 0u32, end: 0u32 },
                 Some(ref first) => Span { start: first.span.start, end: first.span.start },
             };
             for name in present.iter() {
@@ -2132,7 +2132,7 @@ pub(crate) fn tr_drop_given_in(words: &winnow_grammar::InternerContext, intern: 
     let ruled: collections::BTreeMap<String, TrRuled> = collections::BTreeMap::new();
     let spans: collections::BTreeMap<u32, Span> = collections::BTreeMap::new();
     let job = TrJob::Dropping { changed: changed.copy_owned() };
-    tr_walk_block(body, words, &mut *intern, &mut *renew, &ruled, &spans, &Span { start: 0, end: 0 }, &job);
+    tr_walk_block(body, words, &mut *intern, &mut *renew, &ruled, &spans, &Span { start: 0u32, end: 0u32 }, &job);
 }
 
 pub(crate) fn tr_given_of(arg: &ConfigArg, words: &winnow_grammar::InternerContext, changed: &collections::BTreeSet<String>) -> bool {

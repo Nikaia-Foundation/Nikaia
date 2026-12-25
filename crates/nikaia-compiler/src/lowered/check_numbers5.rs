@@ -142,6 +142,18 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn constant_fits(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, want: Option<&Ty>, span: &Span) {
         if self.tuple_parts_fit(world, value, want, span) { return; }
+        if want.is_some() {
+            let beside = match want { Some(__nikaia_value) => __nikaia_value, None => return };
+            match beside {
+                Ty::Nullable(inner) => {
+                    let inner = nikaia_std::boxed::open(inner);
+                    let one: Option<Ty> = Some(inner.clone());
+                    self.constant_fits(world, value, (one).as_ref(), span);
+                    return;
+                },
+                _ => { },
+            }
+        }
         self.number_asked_beside(world, value, want, span);
         let open = self.open_numbers_in(world, value);
         if want.is_none() && !open.is_empty() { return; }

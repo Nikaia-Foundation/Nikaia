@@ -1037,14 +1037,14 @@ pub(crate) fn tm_walk_expr(expr: &Expr, words: &winnow_grammar::InternerContext,
                 let named = words.resolve(method);
                 let keys = if named == "insert" && args.len() == 2 { 1 } else { args.len() as i64 };
                 let mut all = tm_nothing();
-                for a in nikaia_std::index::get(&args, nikaia_std::index::at(0..keys)).iter() { all = tm_join(&all, &tm_deps_of(a, words, library, env, &walk)); }
+                for a in nikaia_std::index::get(&args, nikaia_std::index::part(0..keys)).iter() { all = tm_join(&all, &tm_deps_of(a, words, library, env, &walk)); }
                 walk.kept.push(MapKept { id, deps: all });
             } else if field.is_some() && words.resolve(method) != "clone" {
                 let named = match field { Some(__nikaia_value) => __nikaia_value, None => return };
                 let method_named = words.resolve(method);
                 let keys = if method_named == "insert" && args.len() == 2 { 1 } else { args.len() as i64 };
                 let mut all = tm_nothing();
-                for a in nikaia_std::index::get(&args, nikaia_std::index::at(0..keys)).iter() { all = tm_join(&all, &tm_deps_of(a, words, library, env, &walk)); }
+                for a in nikaia_std::index::get(&args, nikaia_std::index::part(0..keys)).iter() { all = tm_join(&all, &tm_deps_of(a, words, library, env, &walk)); }
                 walk.field_kept.push((tm_field_node(named, words), all));
                 match receiver {
                     Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); tm_walk_expr(base, words, library, env, classes, walk); },

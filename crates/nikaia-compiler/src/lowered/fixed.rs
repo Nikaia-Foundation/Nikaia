@@ -28,7 +28,7 @@ pub fn build(keys: &[String]) -> Option<Table> {
             written.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&keys, (at) as usize) }).to_string()));
             order.push(at);
         }
-        return Some(Table { seed: 0, disps: vec![], keys: written, order });
+        return Some(Table { seed: 0u64, disps: vec![], keys: written, order });
     }
     let mut buckets = (unsafe { nikaia_std::proven::add::<i64>(n, 4) }) / 5;
     if buckets < 1 { buckets = 1; }

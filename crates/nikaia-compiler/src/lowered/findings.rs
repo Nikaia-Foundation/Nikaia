@@ -27,7 +27,7 @@ pub fn findings_report(findings: &[CheckFinding], source: &str, path: &str) -> S
         let mut end = finding.span.start as i64;
         if end > source.as_bytes().len() as i64 { end = source.as_bytes().len() as i64; }
         let mut line = 1;
-        for c in nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::at(0..end)).iter() {
+        for c in nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::part(0..end)).iter() {
             let c = *c;
             if c == b'\x0a' { line = line + 1; }
         }
