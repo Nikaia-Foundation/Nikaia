@@ -148,6 +148,7 @@ fn main() throws {
 	sh(work, "git checkout -q -b package")
 
 	package(bench, "no package's name", ["24.12.other"])
+	package(bench, "no hour of the day", ["24.12-25h"])
 	sh(work, "echo x > left")
 	package(bench, "a file HEAD does not hold", ["24.12"])
 	sh(work, "rm left")
@@ -155,6 +156,7 @@ fn main() throws {
 	for step in ["check-adr-refs", "fmt --all", "digests", "--filter 'kept'", "--test it", "test --std", "page-examples", "unproved", "logic-sound", "perfgate.nika -- --running", "--workspace", "clippy -q", "wasm32", "ledgers.nika -- --check", "workgate", "pre-push", "toolchain install 999.0.1"] {
 		println(f"  {step}: {sh(work, f"grep -c -F -e \"{step.replace("'", "")}\" bin/ran || true")}")
 	}
+	package(bench, "a name with the hour", ["--no-push", "24.12-11h", "one"])
 	package(bench, "again, with the push", ["24.12", "one"])
 	println(f"the mark: {named(work, sh(work, "git log -1 --format=%s origin/checked-at/24.12"))}")
 

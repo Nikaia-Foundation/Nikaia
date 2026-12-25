@@ -211,8 +211,10 @@ reports under *Briefs and reports*.
     repair or a moved `develop` the whole one. Exit 4: `ci/integrator` stands
     on another package's commit; the integrator decides.
   * **Names by date**: `queue/<day.month>` of the day the building starts,
-    `queue/24.12`, then `queue/24.12-2`. A package holds at most 15 issues,
-    stands on `develop` alone, and has its mark when it is handed over.
+    `queue/24.12`, then `queue/24.12-2`; or with the hour, 0 to 23,
+    `queue/<day.month>-<hour>h` (`queue/24.12-11h`). A package holds at most
+    15 issues, stands on `develop` alone, and has its mark when it is handed
+    over.
   * **Marked states only** go into one, those that contain the newest
     `develop` first.
   * **The full suite runs only on `ci/integrator`**, once per package, not in

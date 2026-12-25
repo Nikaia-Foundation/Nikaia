@@ -5451,7 +5451,7 @@ fn drive_check_mark(sha: String, name: String, kind: String) -> String throws {
 // (drive_check_claim), so a second one in this checkout is refused.
 fn drive_package(integrate: bool, push: bool, name: String, lanes: Vec[String], commands: Vec[String]) throws {
 	if !drive_package_name(name) {
-		println(f"PACKAGE-REFUSED {name}: a package is named <day>.<month>[-<n>] or <day>.<month>.priority.<word>")
+		println(f"PACKAGE-REFUSED {name}: a package is named <day>.<month>[-<n>], <day>.<month>-<hour>h (0 to 23) or <day>.<month>.priority.<word>")
 		process::exit(2)
 	}
 	drive_check_gone()
@@ -5476,13 +5476,13 @@ fn drive_package(integrate: bool, push: bool, name: String, lanes: Vec[String], 
 // (`checked`), the trees freshly generated (`fresh`), the reports of a release.
 fn drive_package_dir() -> String { return "target/package" }
 
-// Whether NAME is a package's: `<day>.<month>`, `<day>.<month>-<n>` or
-// `<day>.<month>.priority.<word>`.
+// Whether NAME is a package's: `<day>.<month>`, `<day>.<month>-<n>`,
+// `<day>.<month>-<hour>h` or `<day>.<month>.priority.<word>`.
 fn drive_package_name(name: String) -> bool throws {
 	let parts: Vec[String] = name.split(".").collect()
 	if parts.len() == 2 {
 		let last: Vec[String] = parts[1].split("-").collect()
-		if last.len() > 2 || (last.len() == 2 && !drive_package_digits(last[1], 3)) { return false }
+		if last.len() > 2 || (last.len() == 2 && !drive_package_digits(last[1], 3) && !drive_package_hour(last[1])) { return false }
 		return drive_package_digits(parts[0], 2) && drive_package_digits(last[0], 2)
 	}
 	if !drive_queue_priority(name) || !drive_package_digits(parts[0], 2) || !drive_package_digits(parts[1], 2) { return false }
@@ -5490,6 +5490,12 @@ fn drive_package_name(name: String) -> bool throws {
 		if !c.is_ascii_digit() && !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') && c != '-' && c != '_' { return false }
 	}
 	return true
+}
+
+// Whether TEXT is an hour of the day, `0h` to `23h`.
+fn drive_package_hour(text: String) -> bool {
+	let hour = text.strip_suffix("h") ?? ""
+	return drive_package_digits(hour, 2) && (text::parse_i64(hour) ?? 24) < 24
 }
 
 // Whether TEXT is a number of at most MOST digits.
@@ -10744,7 +10750,7 @@ fn main() throws {
 		if !push { rest.remove(0) }
 		let integrate = args[1].starts_with("--integrate")
 		if rest.len() == 0 || (integrate && rest.len() > 1) {
-			println("usage: --package [--no-push] NAME [LANE[@checked]...] | --integrate-package [--no-push] NAME")
+			println("usage: --package [--no-push] NAME [LANE[@checked]...] | --integrate-package [--no-push] NAME; NAME is <day>.<month>[-<n>], <day>.<month>-<hour>h or <day>.<month>.priority.<word>")
 			process::exit(2)
 		}
 		let name = rest.remove(0)

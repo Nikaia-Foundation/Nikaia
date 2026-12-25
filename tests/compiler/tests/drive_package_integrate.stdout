@@ -1,3 +1,9 @@
+== no hour of the day
+PACKAGE-REFUSED 24.12-25h: a package is named <day>.<month>[-<n>], <day>.<month>-<hour>h (0 to 23) or <day>.<month>.priority.<word>
+exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+== a name with the hour, no mark
+PACKAGE-REFUSED 24.12-11h: no mark: checked/24.12-11h not fetched: fatal: couldn't find remote ref refs/heads/checked/24.12-11h
+exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
 == no mark
 PACKAGE-REFUSED 24.12: no mark: checked/24.12 not fetched: fatal: couldn't find remote ref refs/heads/checked/24.12
 exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
