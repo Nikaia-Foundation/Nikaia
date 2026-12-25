@@ -598,52 +598,6 @@ pub(crate) struct LgDeferred {
     pub(crate) indexed: LgIndexed,
     pub(crate) pairs: Vec<LgReadPair>,
     pub(crate) rows: collections::BTreeMap<i64, LgLin>,
-    pub(crate) first_or: i64,
-    pub(crate) first_atom: i64,
-}
-
-impl LgDeferred {
-    pub(crate) fn width(&self, n: i64) -> i64 {
-        if n >= self.first_or { return 3; }
-        (*(&self.indexed.ors[nikaia_std::index::at(n)])).len() as i64
-    }
-    pub(crate) fn alternatives(&mut self, n: i64) -> Option<Vec<Vec<LgItem>>> {
-        if n >= self.first_or && (n >= self.indexed.ors.len() as i64 || (*(&self.indexed.ors[nikaia_std::index::at(n)])).is_empty()) { match self.build(n) { Some(__nikaia_value) => __nikaia_value, None => return None }; }
-        Some((*(&self.indexed.ors[nikaia_std::index::at(n)])).copy_owned())
-    }
-    pub(crate) fn build(&mut self, n: i64) -> Option<bool> {
-        let mut why = lg_why();
-        let pair = n - self.first_or;
-        let made = match lg_congruent((&self.pairs[nikaia_std::index::at(pair)]), &self.rows, &mut why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let mut alone = LgIndexed { atoms: vec![], ors: vec![], top: vec![] };
-        alone.top = alone.items(made);
-        let base = self.first_atom + 4 * pair;
-        while (self.indexed.atoms.len() as i64) < base + 4 { self.indexed.atoms.push(lg_constant(0)); }
-        while (self.indexed.ors.len() as i64) <= n {
-            let empty: Vec<Vec<LgItem>> = vec![];
-            self.indexed.ors.push(empty);
-        }
-        let mut at = base;
-        for atom in alone.atoms.into_iter() {
-            { let __nikaia_stored = atom; (self.indexed.atoms)[nikaia_std::index::at(at)] = __nikaia_stored; }
-            at += 1;
-        }
-        for alternative in (*(&alone.ors[0])).iter() {
-            let mut placed: Vec<LgItem> = Vec::with_capacity(nikaia_std::count::of(alternative.len() as i64));
-            placed.reserve(alternative.iter().size_hint().0); for item in alternative.iter() {
-                let item = *item;
-                placed.push(LgItem { atom: item.atom, n: base + item.n });
-            }
-            self.indexed.ors[nikaia_std::index::at(n)].push(placed);
-        }
-        Some(true)
-    }
-}
-
-pub(crate) fn lg_undeferred(indexed: LgIndexed) -> LgDeferred {
-    let first_or = indexed.ors.len() as i64;
-    let first_atom = indexed.atoms.len() as i64;
-    LgDeferred { indexed, pairs: vec![], rows: collections::BTreeMap::new(), first_or, first_atom }
 }
 
 pub(crate) fn lg_deferred(arena: &TermArena, facts: &[i64], goal: i64) -> Option<LgDeferred> {
@@ -669,10 +623,7 @@ pub(crate) fn lg_deferred(arena: &TermArena, facts: &[i64], goal: i64) -> Option
     if why.quotients.len() > ((q) as usize) || !lg_small_rows(&rows) { return None; }
     let mut indexed = LgIndexed { atoms: vec![], ors: vec![], top: vec![] };
     indexed.top = indexed.items(LgFormula::And(all));
-    let mut query = lg_undeferred(indexed);
-    query.pairs = pairs;
-    query.rows = rows;
-    Some(query)
+    Some(LgDeferred { indexed, pairs, rows })
 }
 
 pub(crate) fn lg_small_rows(rows: &collections::BTreeMap<i64, LgLin>) -> bool {

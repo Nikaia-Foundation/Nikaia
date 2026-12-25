@@ -33,15 +33,10 @@ impl LgBranch {
     }
 }
 
-/// Whether `values` break each disjunction `state` holds open. A congruence is
-/// judged by the values of its indexes and reads, each worked out once for all
-/// its pairs: broken where the two indexes are one and the two reads are not,
-/// and where an index has no value in `i64`.
-fn lg_open_broken(
-    query: ref LgDeferred,
-    state: ref LgBranch,
-    values: ref collections::BTreeMap[String, i64],
-) -> Vec[bool] {
+/// How many of the congruences `query` defers `values` break: the two
+/// indexes are one, and the two reads are not. One whose index has no value
+/// in `i64` counts as broken.
+fn lg_pairs_broken(query: ref LgDeferred, values: ref collections::BTreeMap[String, i64]) -> i64 {
     let mut index: collections::BTreeMap[i64, i64] = collections::BTreeMap()
     let mut read: collections::BTreeMap[i64, i64] = collections::BTreeMap()
     for (id, row) in query.rows.iter() {
@@ -51,18 +46,11 @@ fn lg_open_broken(
         }
         read.insert(id, values.get(lg_read_name(id)) ?? 0)
     }
-    let mut broken: Vec[bool] = Vec(capacity: state.open_ors.len())
-    for one in state.open_ors {
-        if one < query.first_or {
-            broken.push(!lg_or_kept(query.indexed, one, values))
-            continue
-        }
-        let pair = query.pairs[one - query.first_or]
+    return query.pairs.iter().filter(fn(pair) {
         let x = index.get(pair.a)
         let y = index.get(pair.b)
-        broken.push(x == null || y == null || (x == y && read.get(pair.a) != read.get(pair.b)))
-    }
-    return broken
+        x == null || y == null || (x == y && read.get(pair.a) != read.get(pair.b))
+    }).count()
 }
 
 /// How many branches the search has looked at.
@@ -139,14 +127,14 @@ fn lg_branch_refuted(state: ref LgBranch, refutation: ref LgRefutation) -> LgSea
 /// The place in `state.open_ors` of the disjunction to split next: of those
 /// `open` allows (all where it is empty), the one with the fewest
 /// alternatives, the lowest on a tie.
-fn lg_next_split(query: ref LgDeferred, state: ref LgBranch, open: ref Vec[bool]) -> i64 {
+fn lg_next_split(indexed: ref LgIndexed, state: ref LgBranch, open: ref Vec[bool]) -> i64 {
     let mut at = 0
     let mut index = 1
     while index < state.open_ors.len() {
         let here = state.open_ors[index]
         let best = state.open_ors[at]
-        let fewer = query.width(here) < query.width(best)
-        let same = query.width(here) == query.width(best)
+        let fewer = indexed.ors[here].len() < indexed.ors[best].len()
+        let same = indexed.ors[here].len() == indexed.ors[best].len()
         let may = open.is_empty() || open[index]
         let kept = open.is_empty() || open[at]
         if may && (!kept || fewer || (same && here < best)) {
@@ -165,7 +153,7 @@ fn lg_next_split(query: ref LgDeferred, state: ref LgBranch, open: ref Vec[bool]
 /// certificate is the tree that is left, and the choices it relies on come with
 /// it.
 fn lg_search(
-    mut query: LgDeferred,
+    indexed: ref LgIndexed,
     state: ref LgBranch,
     budget: ref LgBudget,
     mut work: LgWork,
@@ -174,7 +162,19 @@ fn lg_search(
     if work.n > budget.cases {
         return LgSearched::Unknown(LgUnknown::TooManyCases)
     }
-    let closed = lg_contradictory_at(query.indexed.atoms, state.held_atoms, budget)
+    let closed = lg_contradictory_at(indexed.atoms, state.held_atoms, budget)
+    return lg_search_closed(indexed, state, closed, budget, work)
+}
+
+/// The rest of `lg_search` of the branch `state`, `closed` what its bounds
+/// say.
+fn lg_search_closed(
+    indexed: ref LgIndexed,
+    state: ref LgBranch,
+    closed: ref LgClosed,
+    budget: ref LgBudget,
+    mut work: LgWork,
+) -> LgSearched {
     // Whether each open disjunction may be split; empty where all may.
     let mut open: Vec[bool] = []
     match closed {
@@ -188,8 +188,14 @@ fn lg_search(
             // **Only a disjunction the values break is worth a split**: where
             // they keep every open one, they are the branch's model.
             if found {
-                open = lg_open_broken(query, state, values)
-                let broken = open.iter().filter(fn(one) { one }).count()
+                let mut broken = 0
+                for one in state.open_ors {
+                    let holds = lg_or_kept(indexed, one, values)
+                    open.push(!holds)
+                    if !holds {
+                        broken += 1
+                    }
+                }
                 if broken == 0 {
                     return LgSearched::Consistent { found: found, values: values.clone() }
                 }
@@ -205,7 +211,7 @@ fn lg_search(
             return LgSearched::Unknown(why)
         },
     }
-    let at = lg_next_split(query, state, open)
+    let at = lg_next_split(indexed, state, open)
     let mut rest = LgBranch {
         held_atoms: state.held_atoms.clone(),
         held_why: state.held_why.clone(),
@@ -229,9 +235,7 @@ fn lg_search(
     why.insert(disjunction)
     let mut cases: Vec[LgCertificate] = []
     let mut reliance = brought
-    let alternatives = query.alternatives(disjunction)
-        ?? return LgSearched::Unknown(LgUnknown::Overflow)
-    for alternative in alternatives {
+    for alternative in indexed.ors[disjunction] {
         let mut branch = LgBranch {
             held_atoms: rest.held_atoms.clone(),
             held_why: rest.held_why.clone(),
@@ -239,7 +243,7 @@ fn lg_search(
             open_why: rest.open_why.clone(),
         }
         branch.absorb(alternative, why)
-        let found = lg_search(query, branch, budget, work)
+        let found = lg_search(indexed, branch, budget, work)
         match found {
             LgSearched::Done { certificate, relies } => {
                 if !relies.contains(disjunction) {
@@ -292,17 +296,44 @@ fn lg_refuted(arena: ref TermArena, facts: ref Vec[i64], goal: i64, values: ref 
     return null
 }
 
-/// The branch a search starts from: what `query` holds without a choice, its
-/// congruences last.
-fn lg_first_branch(query: ref LgDeferred) -> LgBranch {
+/// The branch a search starts from: what `indexed` holds without a choice.
+fn lg_first_branch(indexed: ref LgIndexed) -> LgBranch {
     let mut state = LgBranch { held_atoms: [], held_why: [], open_ors: [], open_why: [] }
     let none: collections::BTreeSet[i64] = collections::BTreeSet()
-    state.absorb(query.indexed.top, none)
-    for at in 0..<query.pairs.len() {
-        state.open_ors.push(query.first_or + at)
-        state.open_why.push(none.clone())
-    }
+    state.absorb(indexed.top, none)
     return state
+}
+
+/// `lg_search` of the whole query `query`. Its first case is closed without
+/// the congruences, which add no bound to it: a refutation, values that keep
+/// every disjunction and values that break more than the budget has cases
+/// end there. Of the bounds walk's undecided questions the last kind took
+/// half the time, for some 2 000 congruences built and not looked at again.
+fn lg_search_deferred(mut query: LgDeferred, budget: ref LgBudget, mut work: LgWork) -> LgSearched {
+    let first = lg_first_branch(query.indexed)
+    let closed = lg_contradictory_at(query.indexed.atoms, first.held_atoms, budget)
+    match closed {
+        LgClosed::Consistent { found: true, values } => {
+            let split = first.open_ors.iter().filter(fn(one) { !lg_or_kept(query.indexed, one, values) }).count()
+            let broken = split + lg_pairs_broken(query, values)
+            if broken == 0 {
+                return LgSearched::Consistent { found: true, values: values.clone() }
+            }
+            if broken > budget.cases {
+                return LgSearched::Unknown(LgUnknown::TooManyCases)
+            }
+        },
+        LgClosed::Consistent { .. } => {},
+        else => return lg_search_closed(query.indexed, first, closed, budget, work),
+    }
+    let mut why = lg_why()
+    for pair in query.pairs {
+        let made = lg_congruent(pair, query.rows, why)
+            ?? return LgSearched::Unknown(why.unknown.clone())
+        query.indexed.top.extend(query.indexed.items(made))
+    }
+    work.n += 1
+    return lg_search_closed(query.indexed, lg_first_branch(query.indexed), closed, budget, work)
 }
 
 /// Fourier-Motzkin elimination with integer tightening (ADR-270 D1): the
@@ -314,10 +345,16 @@ pub fn lg_check(
     budget: ref LgBudget,
 ) -> LgAnswer sync {
     let mut work = LgWork { n: 0 }
-    let mut why = lg_why()
-    let mut query = lg_deferred(arena, facts, goal)
-        ?? lg_undeferred(lg_indexed(arena, facts, goal, why) ?? return LgAnswer::Unknown { why: why.unknown })
-    let found = lg_search(query, lg_first_branch(query), budget, work)
+    let deferred = lg_deferred(arena, facts, goal)
+    let found = match deferred {
+        null => {
+            let mut why = lg_why()
+            let indexed = lg_indexed(arena, facts, goal, why)
+                ?? return LgAnswer::Unknown { why: why.unknown }
+            lg_search(indexed, lg_first_branch(indexed), budget, work)
+        },
+        query => lg_search_deferred(query, budget, work),
+    }
     return match found {
         LgSearched::Done { certificate, .. } => LgAnswer::Proved {
             certificate: certificate.clone()

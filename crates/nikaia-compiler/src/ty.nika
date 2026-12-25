@@ -2171,6 +2171,12 @@ pub struct FnContract {
 	/// another package hands it its table as `words:`. Written only where it
 	/// holds.
 	pub interns: bool,
+	/// **The most its result is high** (ADR-recursion-depth-v1 D3, #4793):
+	/// `512` for a number, `t` for a value no higher than that of the
+	/// parameter `t`, each true of every value it hands back. Found, never
+	/// written; of a `pub` function only, for the callers in another
+	/// package. Empty where nothing is found.
+	pub height: Vec[String],
 	/// **The sequence it hands back is a stream** (ADR-stream-buffers-v1
 	/// D1, `iterates = "stream"`): its items view a stream buffer from a
 	/// fixed pool, so a view of one lives one turn of the loop that reads it,
@@ -2274,6 +2280,7 @@ impl FnContract {
 			ends_by_length: false,
 			pieces: false,
 			interns: false,
+			height: [],
 			streams: false,
 			step_throws: [],
 			throws_sum: [],
@@ -3569,6 +3576,18 @@ fn renamed_each(
 
 fn renamed_result(result: ref Ty?, renames: ref collections::BTreeMap[String, String]) -> Ty? {
 	return result?.renamed_by(renames)
+}
+
+/// **What stands after the last `::` of a name**, the whole name without
+/// one. A search for the one `:` reads the name from its end; a search for
+/// the pair prepares itself for a longer text than a name is, at several
+/// times the cost, and this is asked for every key of every ledger.
+pub fn after_last_path(name: String) -> String {
+	let (before, last) = name.rsplit_once(":") ?? return name
+	if before.ends_with(":") {
+		return last
+	}
+	return name.rsplit("::").next() ?? ""
 }
 
 /// **A ledger's functions by a method's name** (#727): the key's last `::`

@@ -660,7 +660,7 @@ struct BoundsWalk {
 	/// **The names that hold a value with a height**, each with its type
 	/// (`bounds_height.nika`), and the names of the body that have none
 	/// (`tall_lost`).
-	tall: collections::BTreeMap[String, Type],
+	tall: collections::BTreeMap[String, Ty],
 	tall_lost: collections::BTreeSet[String],
 	return_lost: bool,
 	/// **The interval every value handed back lies in** (ADR-prover-walk-v1 D8), where
@@ -11092,7 +11092,8 @@ fn bounding_stmt(
 	walk.defining.clear()
 	match stmt {
 		Stmt::Let { names, ty, value, mutable, .. } => {
-			let tall = bounding_height_kept(walk, ty, value, facts, context, program, words)
+			let said = tall_said(context.tall, ty, words)
+			let tall = bounding_height_kept(walk, said, value, facts, context, program, words)
 			bounding_let(walk, names, ty, value, facts, context, program, words, ask)
 			bounding_height_let(walk, facts, names, tall, context, words)
 			rules_pair_built(walk, facts, names, value, words)
@@ -20591,7 +20592,11 @@ fn bounds_returns(
 							deep.insert(k)
 						} else if !args[k].mutable
 							&& !args[k].ty.is_nullable
-							&& tall_type_named(context.tall, args[k].ty, words) != null {
+							&& tall_type_named(
+								context.tall,
+								tall_written(context.tall, args[k].ty, words),
+							)
+							!= null {
 								tops.insert(k)
 							}
 					}

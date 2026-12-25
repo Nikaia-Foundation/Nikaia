@@ -444,7 +444,7 @@ pub(crate) fn lg_closed(w: &LgWalked, held: &collections::BTreeSet<i64>, open: &
                 lg_refuse(ex, "a split with another number of cases");
                 return None;
             }
-            #[allow(unused_mut)] let mut pivots: Vec<String> = vec![];
+            let mut pivots: Vec<String> = vec![];
             pivots.reserve((*(&w.or_parts[nikaia_std::index::at(which)])).iter().size_hint().0); for part in (*(&w.or_parts[nikaia_std::index::at(which)])).iter() { pivots.push(lg_negation(part)); }
             let mut found: Vec<LgProved> = nikaia_std::block::list(nikaia_std::block::place::Block);
             let mut at: i64 = 0;
@@ -462,10 +462,10 @@ pub(crate) fn lg_closed(w: &LgWalked, held: &collections::BTreeSet<i64>, open: &
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             let own = (&w.or_held[nikaia_std::index::at(which)]);
-            #[allow(unused_mut)] let mut premises: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut pivots = pivots;
+            #[allow(unused_mut)] let mut premises: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             if own.step != "" { premises.push_in(nikaia_std::block::Text::from(own.step.to_string()), nikaia_std::block::place::Block); }
             premises.push_in(ex.proof.step(&format!("(cl (not {}){}) :rule or_pos", *(&w.or_term[nikaia_std::index::at(which)]), lg_spaced(unsafe { nikaia_std::proven::read(&w.or_parts, (which) as usize) }))), nikaia_std::block::place::Block);
-            let mut lits = own.lits.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut pivots = pivots; #[allow(unused_mut, clippy::redundant_locals)] let mut premises = premises;
+            let mut lits = own.lits.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut premises = premises;
             premises.reserve_in(found.iter().size_hint().0, nikaia_std::block::place::Block); for case in found.iter() {
                 premises.push_in(nikaia_std::block::Text::from(case.step.to_string()), nikaia_std::block::place::Block);
                 for lit in case.lits.iter() { if !lg_has(&pivots, lit) && !lg_has(&lits, lit) { lits.push(nikaia_std::block::Text::from(lit.to_string())); } }
