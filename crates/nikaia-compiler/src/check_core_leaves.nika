@@ -194,10 +194,15 @@ fn check_core_leaves_an_element_read_given_away(
 	read: String,
 	copy: String,
 	part: bool,
+	unbounded: String?,
 	span: ref Span,
 ) sync {
 	let notes: Vec[String] = [f"`{read}` reads an element `{list}` keeps, and what `{list}` keeps is lent, whether `{list}` is owned here or borrowed. Giving it away by value would take it out of `{list}`, and Nikaia never copies behind your back."]
-	let help: String = f"Write `{copy}.clone()` for a copy."
+	// A type parameter has `clone` only where it is bounded `Clone`
+	// (`NK1126` otherwise), so the help names the bound it lacks.
+	let help: String = if unbounded == null { f"Write `{copy}.clone()` for a copy." } else {
+		f"Declare `{unbounded ?? return}: Clone` and write `{copy}.clone()` for a copy."
+	}
 	let whose: String = if part { f"part of an element of `{list}`" } else {
 		f"an element of `{list}`"
 	}
@@ -263,9 +268,8 @@ fn check_core_leaves_an_owned_element_handed_back[H: CheckHost](
 }
 
 /// The `NK1131` of an element a list keeps, or of a part of one: `read` is
-/// the element, `what` the value given away. A type parameter has `clone`
-/// only where it is bounded `Clone` (`NK1126` otherwise), so the help names
-/// the bound it lacks, and an `optional` one is copied by `?.clone()`.
+/// the element, `what` the value given away, and an `optional` one is copied
+/// by `?.clone()`.
 fn check_core_leaves_an_element_refused(
 	mut state: CheckState,
 	held: ref Ty,
@@ -290,12 +294,16 @@ fn check_core_leaves_an_element_refused(
 		},
 		else => null,
 	}
-	check_core_leaves_an_element_read_given_away(state, what, list, read, copy, part, span)
-	if unbounded == null {
-		return
-	}
-	let last = state.findings.len() - 1
-	state.findings[last].help = f"Declare `{unbounded ?? return}: Clone` and write `{copy}.clone()` for a copy."
+	check_core_leaves_an_element_read_given_away(
+		state,
+		what,
+		list,
+		read,
+		copy,
+		part,
+		unbounded,
+		span,
+	)
 }
 
 /// **An element a list keeps, or a part of one, handed back by value**
@@ -500,6 +508,7 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 					list,
 					f"{list}?",
 					false,
+					null,
 					span,
 				)
 				return
@@ -538,6 +547,7 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 									read,
 									path,
 									true,
+									null,
 									span,
 								)
 							}
@@ -607,6 +617,7 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 				read,
 				f"{read}?",
 				false,
+				null,
 				span,
 			)
 			return

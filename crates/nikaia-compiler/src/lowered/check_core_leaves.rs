@@ -96,9 +96,10 @@ pub(crate) fn check_core_leaves_list_of_a_read(read: &str) -> Option<String> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_leaves_an_element_read_given_away(state: &mut CheckState, what: &str, list: &str, read: &str, copy: &str, part: bool, span: &Span) {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_leaves_an_element_read_given_away(state: &mut CheckState, what: &str, list: &str, read: &str, copy: &str, part: bool, unbounded: Option<&str>, span: &Span) {
     let notes: Vec<String> = vec![format!("`{}` reads an element `{}` keeps, and what `{}` keeps is lent, whether `{}` is owned here or borrowed. Giving it away by value would take it out of `{}`, and Nikaia never copies behind your back.", read, list, list, list, list)];
-    let help: String = format!("Write `{}.clone()` for a copy.", copy); #[allow(clippy::redundant_locals)] let notes = notes;
+    let help: String = if unbounded.is_none() { format!("Write `{}.clone()` for a copy.", copy) } else { format!("Declare `{}: Clone` and write `{}.clone()` for a copy.", match unbounded { Some(__nikaia_value) => __nikaia_value, None => return }, copy) }; #[allow(clippy::redundant_locals)] let notes = notes;
     let whose: String = if part { format!("part of an element of `{}`", list) } else { format!("an element of `{}`", list) }; #[allow(clippy::redundant_locals)] let notes = notes;
     state.findings.push(check_refusal("NK1131", span, format!("You can't give away `{}` here: it is {}, which keeps it.", what, whose), notes, Some(help)));
 }
@@ -131,10 +132,7 @@ pub(crate) fn check_core_leaves_an_element_refused(state: &mut CheckState, held:
         },
         _ => None,
     };
-    check_core_leaves_an_element_read_given_away(state, what, list, read, &copy, part, span);
-    if unbounded.is_none() { return; }
-    let last = unsafe { nikaia_std::proven::sub::<i64>(state.findings.len() as i64, 1) };
-    state.findings[nikaia_std::index::at(last)].help = Some(format!("Declare `{}: Clone` and write `{}.clone()` for a copy.", match unbounded { Some(__nikaia_value) => __nikaia_value, None => return }, copy));
+    check_core_leaves_an_element_read_given_away(state, what, list, read, &copy, part, (unbounded).as_deref(), span);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -239,7 +237,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
             let list = &local.view_of;
             let of = check_core_leaves_list_of_a_read(list);
             if of.is_some() {
-                check_core_leaves_an_element_read_given_away(state, &written, nikaia_std::index::or(of.as_deref(), || ""), list, &format!("{}?", list), false, span);
+                check_core_leaves_an_element_read_given_away(state, &written, nikaia_std::index::or(of.as_deref(), || ""), list, &format!("{}?", list), false, None, span);
                 return;
             }
             let notes: Vec<String> = vec![format!("`{}` is the element of `{}` itself, and `{}` belongs to whoever lent it. Giving the element away would take a piece out of something this function doesn't own.", written, list, list)];
@@ -261,7 +259,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
                         let of = check_core_leaves_list_of_a_read(&read);
                         if of.is_some() {
                             let ty = check_core_expr(state, world, host, value, span);
-                            if state.does_not_copy(world, &ty) { check_core_leaves_an_element_read_given_away(state, &path, nikaia_std::index::or(of.as_deref(), || ""), &read, &path, true, span); }
+                            if state.does_not_copy(world, &ty) { check_core_leaves_an_element_read_given_away(state, &path, nikaia_std::index::or(of.as_deref(), || ""), &read, &path, true, None, span); }
                             return;
                         }
                     }
@@ -305,7 +303,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
             };
             if !state.does_not_copy(world, &held_ty) { return; }
             let read = format!("{}.{}({})", held, name, shown);
-            check_core_leaves_an_element_read_given_away(state, &read, &held, &read, &format!("{}?", read), false, span);
+            check_core_leaves_an_element_read_given_away(state, &read, &held, &read, &format!("{}?", read), false, None, span);
             return;
         },
         Expr::Index { base, index, .. } => {
