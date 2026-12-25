@@ -761,17 +761,12 @@ impl EmitState {
         for field in fields.iter() {
             let written = escaped_name(&emit_text(world, field.name));
             out.push(&written);
-            if self.is_boxed_field(&owner, &emit_text(world, field.name)) {
-                out.push(": nikaia_std::block::Boxed::new(");
-                if field.value.is_some() {
-                    let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-                    self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
-                } else { out.push(&written); }
-                out.push("), ");
-                continue;
-            }
             let either = self.either_field(world, &owner, field.name) && !emit_place_null((field.value).as_ref()) && !emit_place_mixed(&self.facts.mixed_choices, (field.value).as_ref());
-            let (before, after) = self.emit_place_around(node, &emit_text(world, field.name))?;
+            #[allow(unused_mut)] let (mut before, mut after) = self.emit_place_around(node, &emit_text(world, field.name))?;
+            if self.is_boxed_field(&owner, &emit_text(world, field.name)) {
+                before = format!("nikaia_std::block::Boxed::new({}", before);
+                after = format!("{})", after);
+            }
             if field.value.is_some() {
                 let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                 out.push(": ");
