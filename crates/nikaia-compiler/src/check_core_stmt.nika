@@ -3810,7 +3810,14 @@ fn check_core_stmt_assign[H: CheckHost](
 				state.a_literal_beside_fits(world, o.clone(), target, asked, value, found, span)
 			}
 		}
-		state.number_asked(world, value, asked, span, true)
+		if op == null {
+			// **What is assigned is a use as a `let`'s annotation is** (D24,
+			// #4749): its numbers are of the place's type, and one that does
+			// not fit is `NK1116`.
+			state.constant_fits(world, value, asked, span)
+		} else {
+			state.number_asked(world, value, asked, span, true)
+		}
 	}
 	// **`x <<= k` shifts `x` as `x << k` does** (Part I 2.2).
 	if check_core_stmt_a_shift(op) {

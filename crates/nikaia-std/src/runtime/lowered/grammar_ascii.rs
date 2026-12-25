@@ -141,7 +141,7 @@ pub(crate) fn is_boundary(s: &str, n: i64) -> bool { nikaia_std::text::forward_b
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     for (name, class) in ascii_classes() {
         let member = first_byte(&class, true);
-        for offset in 0..20 {
+        for offset in 0i64..20i64 {
             for byte in 0..256 {
                 let mut buf: Vec<u8> = vec![member; 20];
                 { let __nikaia_stored = u8::try_from(byte).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")); (buf)[(offset) as usize] = __nikaia_stored; }
@@ -201,7 +201,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     for (name, class) in ascii_classes() {
         let other = first_byte(&class, false);
-        for offset in 0..20 {
+        for offset in 0i64..20i64 {
             for byte in 0..256 {
                 let mut buf: Vec<u8> = vec![other; 20];
                 { let __nikaia_stored = u8::try_from(byte).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")); (buf)[(offset) as usize] = __nikaia_stored; }

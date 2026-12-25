@@ -2745,9 +2745,12 @@ fn check_core_call_on_described[H: CheckHost](
 		check_core_places_array_length(state, id_of(args[0]) as i64, found[0])
 		state.facts.list_indices.insert(id_of(receiver) as i64)
 	}
-	// **A whole `Bytes` for `extend` is its bytes** (#4743), as its cut
-	// `b[0..<b.len()]` is: one run into a list, byte by byte into a set.
-	if found.len() == 1 && args.len() == 1 && check_core_call_on_bytes_into(on, found[0]) {
+	// **A whole `Bytes` for `extend` is its bytes** (#4743, #4749), a name's,
+	// a call's or a field's, as its cut `b[0..<b.len()]` is: one run into a
+	// list, byte by byte into a set. rustc walks no `Bytes` by value.
+	if found.len() == 1
+		&& args.len() == 1
+		&& check_core_call_on_bytes_into(on, value_of_a_copy(found[0].unseen())) {
 		if key == "Vec::extend" {
 			state.facts.slice_extends.insert(id_of(args[0]) as i64)
 		} else if key == "collections::HashSet::extend" || key == "collections::BTreeSet::extend" {

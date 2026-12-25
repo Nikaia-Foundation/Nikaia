@@ -118,7 +118,7 @@ pub fn bounds_report_unproved(program: &Program, words: &winnow_grammar::Interne
 }
 
 pub(crate) fn bounds_report_sites(program: &Program, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<BoundsReportSite> {
-    let mut walk = BoundsReportWalk { seen: collections::BTreeSet::new(), sites: vec![], gate: bounds_report_no_function(), at: Span { start: 0, end: 0 }, index: site_index_empty(), starts: emit_needs_line_starts(source) };
+    let mut walk = BoundsReportWalk { seen: collections::BTreeSet::new(), sites: vec![], gate: bounds_report_no_function(), at: Span { start: 0u32, end: 0u32 }, index: site_index_empty(), starts: emit_needs_line_starts(source) };
     let none: Vec<FnArg> = vec![];
     for item in program.items.iter() {
         match &item.node {

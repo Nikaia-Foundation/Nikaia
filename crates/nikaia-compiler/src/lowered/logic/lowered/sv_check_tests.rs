@@ -50,12 +50,12 @@ pub(crate) fn sv_check_test_report(name: &str, query: &SvQuery, log: &SvLog) -> 
 // this was written - see `contracts::sync`.
 pub fn sv_check_test_clauses() -> SvQuery {
     let clauses: Vec<Vec<u32>> = vec![vec![sv_check_test_pos(0u32), sv_check_test_pos(1u32)], vec![sv_check_test_pos(0u32), sv_check_test_neg(1u32)], vec![sv_check_test_neg(0u32), sv_check_test_pos(1u32)], vec![sv_check_test_neg(0u32), sv_check_test_neg(1u32)]];
-    SvQuery { atoms: vec![sv_check_test_le(&vec![1], 0), sv_check_test_le(&vec![0, 1], 0)], clauses, columns: 2, reals: vec![], xors: vec![], apps: vec![] }
+    SvQuery { atoms: vec![sv_check_test_le(&vec![1], 0), sv_check_test_le(&vec![0, 1], 0)], clauses, columns: 2u32, reals: vec![], xors: vec![], apps: vec![] }
 }
 
 pub(crate) fn sv_check_test_clause_log(drop_hint: bool) -> SvLog {
     let query = sv_check_test_clauses();
-    let mut log = nikaia_std::index::or(sv_log(&query), || SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() });
+    let mut log = nikaia_std::index::or(sv_log(&query), || SvLog { steps: sv_steps(), entries: 0u32, atoms: 0u32, columns: 0u32, limit: 0, walk: sv_assumes() });
     let c0 = log.input(0u32);
     let c1 = log.input(1u32);
     let c2 = log.input(2u32);
@@ -72,7 +72,7 @@ pub(crate) fn sv_check_test_clause_log(drop_hint: bool) -> SvLog {
 pub fn sv_check_test_bounds() -> SvQuery { sv_check_test_units(vec![sv_check_test_le(&vec![1], -2), sv_check_test_le(&vec![-1], 3)], 1u32) }
 
 pub(crate) fn sv_check_test_farkas_log(m: i64, den: i64, lits: Vec<u32>) -> SvLog {
-    let mut log = nikaia_std::index::or(sv_log(&sv_check_test_bounds()), || SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() });
+    let mut log = nikaia_std::index::or(sv_log(&sv_check_test_bounds()), || SvLog { steps: sv_steps(), entries: 0u32, atoms: 0u32, columns: 0u32, limit: 0, walk: sv_assumes() });
     let a = log.input(0u32);
     let b = log.input(1u32);
     let f = log.farkas(lits, vec![SvSrc::Lit(sv_check_test_pos(0u32)), SvSrc::Lit(sv_check_test_pos(1u32))], vec![m, m], den);
@@ -87,7 +87,7 @@ pub fn sv_check_test_strict() -> SvQuery { sv_check_test_units(vec![sv_check_tes
 pub(crate) fn sv_check_test_equal() -> SvQuery { sv_check_test_units(vec![sv_check_test_eq(&vec![-1, 1], 0), sv_check_test_le(&vec![-1, 1], 1)], 2u32) }
 
 pub(crate) fn sv_check_test_lemma_log(query: &SvQuery, m: Vec<i64>, den: i64) -> SvLog {
-    let mut log = nikaia_std::index::or(sv_log(query), || SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() });
+    let mut log = nikaia_std::index::or(sv_log(query), || SvLog { steps: sv_steps(), entries: 0u32, atoms: 0u32, columns: 0u32, limit: 0, walk: sv_assumes() });
     let a = log.input(0u32);
     let b = log.input(1u32);
     let f = log.farkas(vec![sv_check_test_neg(0u32), sv_check_test_neg(1u32)], vec![SvSrc::Lit(sv_check_test_pos(0u32)), SvSrc::Lit(sv_check_test_pos(1u32))], m, den);
@@ -102,7 +102,7 @@ pub fn sv_check_test_parity() -> SvQuery { sv_check_test_units(vec![sv_check_tes
 pub(crate) fn sv_check_test_parity_log(divisor: i64, m: i64, q: u32) -> SvLog { sv_check_test_parity_lits(divisor, m, q, vec![sv_check_test_neg(0u32), sv_check_test_neg(1u32)]) }
 
 pub(crate) fn sv_check_test_parity_lits(divisor: i64, m: i64, q: u32, lits: Vec<u32>) -> SvLog {
-    let mut log = nikaia_std::index::or(sv_log(&sv_check_test_parity()), || SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() });
+    let mut log = nikaia_std::index::or(sv_log(&sv_check_test_parity()), || SvLog { steps: sv_steps(), entries: 0u32, atoms: 0u32, columns: 0u32, limit: 0, walk: sv_assumes() });
     let a = log.input(0u32);
     let b = log.input(1u32);
     let ext = log.extend(sv_check_test_row(&vec![1], 0), m);
@@ -127,7 +127,7 @@ pub(crate) fn sv_check_test_fits() -> SvQuery { sv_check_test_units(vec![sv_chec
 pub fn sv_check_test_half() -> SvQuery { sv_check_test_units(vec![sv_check_test_le(&vec![2], -1), sv_check_test_le(&vec![-2], 1)], 1u32) }
 
 pub(crate) fn sv_check_test_split_log(ge_constant: i64) -> SvLog {
-    let mut log = nikaia_std::index::or(sv_log(&sv_check_test_half()), || SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() });
+    let mut log = nikaia_std::index::or(sv_log(&sv_check_test_half()), || SvLog { steps: sv_steps(), entries: 0u32, atoms: 0u32, columns: 0u32, limit: 0, walk: sv_assumes() });
     let a = log.input(0u32);
     let b = log.input(1u32);
     let s = log.split(sv_check_test_row(&vec![1], 0), sv_check_test_row(&vec![-1], ge_constant));
@@ -138,7 +138,7 @@ pub(crate) fn sv_check_test_split_log(ge_constant: i64) -> SvLog {
 }
 
 pub(crate) fn sv_check_test_single(query: &SvQuery, steps: &[SvStep]) -> SvLog {
-    let mut log = nikaia_std::index::or(sv_log(query), || SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() });
+    let mut log = nikaia_std::index::or(sv_log(query), || SvLog { steps: sv_steps(), entries: 0u32, atoms: 0u32, columns: 0u32, limit: 0, walk: sv_assumes() });
     log.steps = sv_steps_of(&steps);
     log
 }
@@ -174,13 +174,13 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("farkas without a contradiction", &sv_check_test_fits(), &sv_check_test_lemma_log(&sv_check_test_fits(), vec![1, 1], 1)))); __nikaia_value };
     out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("farkas leaving a variable", &sv_check_test_equal(), &sv_check_test_lemma_log(&sv_check_test_equal(), vec![1, 1], 1)))); __nikaia_value };
     out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("farkas on a negated equality", &sv_check_test_equal(), &sv_check_test_single(&sv_check_test_equal(), &vec![SvStep::Farkas(vec![], vec![SvSrc::Lit(sv_check_test_neg(0u32))], vec![1], 1)])))); __nikaia_value };
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("input the query does not hold", &sv_check_test_bounds(), &sv_check_test_single(&sv_check_test_bounds(), &vec![SvStep::Input(2)])))); __nikaia_value };
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("learn without hints", &sv_check_test_bounds(), &sv_check_test_single(&sv_check_test_bounds(), &vec![SvStep::Input(0), SvStep::Learn(vec![], vec![])])))); __nikaia_value };
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("hint that is a bound", &sv_check_test_parity(), &sv_check_test_single(&sv_check_test_parity(), &vec![SvStep::Combine(vec![SvSrc::Lit(sv_check_test_pos(0u32))], vec![1]), SvStep::Learn(vec![], vec![0])])))); __nikaia_value };
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("deleting twice", &sv_check_test_bounds(), &sv_check_test_single(&sv_check_test_bounds(), &vec![SvStep::Input(0), SvStep::Delete(0), SvStep::Delete(0)])))); __nikaia_value };
+    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("input the query does not hold", &sv_check_test_bounds(), &sv_check_test_single(&sv_check_test_bounds(), &vec![SvStep::Input(2u32)])))); __nikaia_value };
+    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("learn without hints", &sv_check_test_bounds(), &sv_check_test_single(&sv_check_test_bounds(), &vec![SvStep::Input(0u32), SvStep::Learn(vec![], vec![])])))); __nikaia_value };
+    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("hint that is a bound", &sv_check_test_parity(), &sv_check_test_single(&sv_check_test_parity(), &vec![SvStep::Combine(vec![SvSrc::Lit(sv_check_test_pos(0u32))], vec![1]), SvStep::Learn(vec![], vec![0u32])])))); __nikaia_value };
+    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("deleting twice", &sv_check_test_bounds(), &sv_check_test_single(&sv_check_test_bounds(), &vec![SvStep::Input(0u32), SvStep::Delete(0u32), SvStep::Delete(0u32)])))); __nikaia_value };
     let big: i64 = 4611686018427387904i64;
     out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("a combination leaving i64", &sv_check_test_bounds(), &sv_check_test_single(&sv_check_test_bounds(), &vec![SvStep::Combine(vec![SvSrc::Lit(sv_check_test_pos(0u32)), SvSrc::Lit(sv_check_test_pos(0u32))], vec![big, big])])))); __nikaia_value };
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("a log without the empty clause", &sv_check_test_bounds(), &sv_check_test_single(&sv_check_test_bounds(), &vec![SvStep::Input(0), SvStep::Input(1)])))); __nikaia_value };
+    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("a log without the empty clause", &sv_check_test_bounds(), &sv_check_test_single(&sv_check_test_bounds(), &vec![SvStep::Input(0u32), SvStep::Input(1u32)])))); __nikaia_value };
     let expected = vec!["== rejected", "negative multiplier on an inequality: rejected at step 2: farkas: multiplier -1 of source 0 is negative on an inequality", "missing hint: rejected at step 6: learn: the hints end without a conflict", "split leaving out an alternative: rejected at step 2: split: the split leaves out an alternative: its sides add up to 2, not 1", "split with overlapping sides: rejected at step 2: split: the split's sides overlap; it is not L <= k or L >= k + 1", "rounding by zero: rejected at step 7: round: a rounding by zero", "rounding by an indivisible divisor: rejected at step 7: round: the coefficient -2 of x1 is not divisible by 3", "extension by zero: rejected at step 2: extend: divisor 0 is not positive", "extension on a column in use: rejected at step 2: extend: x1 is not the next fresh column x2", "farkas over a denominator of zero: rejected at step 2: farkas: denominator 0 is not positive", "farkas leaving a literal out of its clause: rejected at step 2: farkas: the clause leaves out the negation of literal 2", "farkas leaving out a literal its rounded entry assumed: rejected at step 8: farkas: the clause leaves out the negation of literal 0", "farkas without a contradiction: rejected at step 2: farkas: the combination ends in -1 <= 0, no contradiction", "farkas leaving a variable: rejected at step 2: farkas: x0 is left in the combination", "farkas on a negated equality: rejected at step 0: farkas: literal 1 negates an equality, which is no bound", "input the query does not hold: rejected at step 0: input: the query has no clause 2", "learn without hints: rejected at step 1: learn: the hints end without a conflict", "hint that is a bound: rejected at step 1: learn: hint 0 is no clause", "deleting twice: rejected at step 2: delete: entry 0 is already deleted", "a combination leaving i64: rejected at step 0: combine: overflow", "a log without the empty clause: rejected at step 2: the log ends without the empty clause"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
@@ -193,7 +193,7 @@ pub(crate) fn sv_check_test_chain() -> SvQuery {
 
 pub(crate) fn sv_check_test_big_log(shift: i64, negated: bool) -> SvLog {
     let query = sv_check_test_chain();
-    let mut log = nikaia_std::index::or(sv_log(&query), || SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() });
+    let mut log = nikaia_std::index::or(sv_log(&query), || SvLog { steps: sv_steps(), entries: 0u32, atoms: 0u32, columns: 0u32, limit: 0, walk: sv_assumes() });
     let mut inputs: Vec<u32> = vec![];
     let mut lits: Vec<u32> = vec![];
     let mut srcs: Vec<SvSrc> = vec![];

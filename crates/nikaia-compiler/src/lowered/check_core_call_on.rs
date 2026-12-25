@@ -1497,7 +1497,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         let opens: Vec<i64> = check_core_call_on_open_map_parts(&state, world, receiver);
         if parts.len() == 2 && names.len() == 2 {
             let mut taken: Vec<bool> = vec![];
-            for index in 0..2 {
+            for index in 0i64..2i64 {
                 let part = unsafe { nikaia_std::proven::read(&parts, (index) as usize) };
                 let open = *(&opens[(index) as usize]) >= 0;
                 let copies = open || !part.is_unknown() && !part.is_a_view() && !moves(part);
@@ -1554,7 +1554,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         check_core_places_array_length(state, id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, unsafe { nikaia_std::proven::read(&found, (0) as usize) });
         state.facts.list_indices.insert(id_of(receiver) as i64);
     }
-    if found.len() == 1 && args.len() == 1 && check_core_call_on_bytes_into(on, unsafe { nikaia_std::proven::read(&found, (0) as usize) }) { if key == "Vec::extend" { state.facts.slice_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); } else if key == "collections::HashSet::extend" || key == "collections::BTreeSet::extend" { state.facts.byte_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); } }
+    if found.len() == 1 && args.len() == 1 && check_core_call_on_bytes_into(on, &value_of_a_copy(&(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).unseen())) { if key == "Vec::extend" { state.facts.slice_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); } else if key == "collections::HashSet::extend" || key == "collections::BTreeSet::extend" { state.facts.byte_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); } }
     state.call_keepers.clear();
     let mut failed_through = false;
     if !through.is_empty() {

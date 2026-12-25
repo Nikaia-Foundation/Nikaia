@@ -2152,7 +2152,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
                 state.a_literal_beside_fits(world, &o.clone(), target, &asked, value, &found, span);
             }
         }
-        state.number_asked(world, value, &asked, span, true);
+        if op.is_none() { state.constant_fits(world, value, Some(&asked), span); } else { state.number_asked(world, value, &asked, span, true); }
     }
     if check_core_stmt_a_shift(op) {
         let o: &BinaryOp = match op { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
@@ -2663,7 +2663,7 @@ pub(crate) fn check_core_stmt_spelled_below(ty: &Ty) -> Option<String> {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_an_empty_list_walked(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, iter: &Expr) -> (i64, (String, Span)) {
-    let none = (-1, (String::new(), Span { start: 0, end: 0 }));
+    let none = (-1, (String::new(), Span { start: 0u32, end: 0u32 }));
     let list: &Expr = match iter {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;

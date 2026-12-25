@@ -1,0 +1,257 @@
+// `use gzip` takes the official package in without a `[dependencies]` entry
+// (ADR-338 D3, #4749), and the same decoder inflates a bgzip file natively, from
+// standard input, and as a WebAssembly library, from a page's chunks: the text
+// `gzip -dc` gives, and an error where a block's CRC-32 is damaged. Where node
+// or the target is missing, that half says so in one line.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn missing() -> String throws {
+	if process::command("sh", ["-c", "command -v node"]).run().code != 0 {
+		return "node is not installed"
+	}
+	let target = process::command(
+		"sh",
+		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
+	).run()
+	if target.code != 0 {
+		return "the target wasm32-unknown-unknown is not installed"
+	}
+	return ""
+}
+
+/// The native program: standard input's text, in pieces, and how it ended.
+fn program() -> String {
+	let lines: Vec[String] = [
+		"use gzip",
+		"use std::io",
+		"",
+		"fn main() throws {",
+		"\tlet mut decoder = gzip::Decoder()",
+		"\tlet mut lines = 0",
+		"\tlet mut size = 0",
+		"\tfor chunk in io::bytes() {",
+		"\t\tdecoder.feed(chunk)",
+		"\t\twhile true {",
+		"\t\t\tlet piece = decoder.piece() catch {",
+		"\t\t\t\tprintln(f\"{lines} lines, {size} bytes, then {error}\")",
+		"\t\t\t\treturn",
+		"\t\t\t}",
+		"\t\t\tlet text = piece ?? break",
+		"\t\t\tsize += text.len()",
+		"\t\t\tfor byte in text {",
+		"\t\t\t\tif byte == '\\n' { lines += 1 }",
+		"\t\t\t}",
+		"\t\t}",
+		"\t}",
+		"\tdecoder.end() catch {",
+		"\t\tprintln(f\"{lines} lines, {size} bytes, then {error}\")",
+		"\t\treturn",
+		"\t}",
+		"\tprintln(f\"{lines} lines, {size} bytes\")",
+		"}",
+		"",
+	]
+	return lines.join("\n")
+}
+
+/// The library: a handle the page feeds and takes the text from.
+fn handle() -> String {
+	let lines: Vec[String] = [
+		"use gzip",
+		"",
+		"/// The library's own error: only an enum of its own has a code (ADR-284 D7).",
+		"pub enum Broken {",
+		"\tGzip(gzip::Error),",
+		"}",
+		"",
+		"impl Error for Broken {",
+		"\tfn message(ref self) -> String {",
+		"\t\treturn match self {",
+		"\t\t\tBroken::Gzip(why) => why.message(),",
+		"\t\t}",
+		"\t}",
+		"}",
+		"",
+		"pub struct Gunzip {",
+		"\tdecoder: gzip::Decoder,",
+		"\theld: Bytes,",
+		"}",
+		"",
+		"impl Gunzip {",
+		"\tpub extern fn new() -> Gunzip sync {",
+		"\t\treturn Gunzip { decoder: gzip::Decoder(), held: Bytes([]) }",
+		"\t}",
+		"",
+		"\tpub extern fn feed(ref mut self, chunk: Bytes) sync {",
+		"\t\tself.decoder.feed(chunk.clone())",
+		"\t}",
+		"",
+		"\t/// Whether the chunks fed so far give another piece, which `text` hands out.",
+		"\tpub extern fn next(ref mut self) -> bool sync throws {",
+		"\t\tlet piece = self.decoder.piece() catch {",
+		"\t\t\tthrow Broken::Gzip(error)",
+		"\t\t}",
+		"\t\tself.held = piece ?? return false",
+		"\t\treturn true",
+		"\t}",
+		"",
+		"\t/// The piece: it changes nothing, so a host may ask its size first",
+		"\t/// (ADR-284 D6).",
+		"\tpub extern fn text(ref self) -> Bytes sync {",
+		"\t\treturn self.held.clone()",
+		"\t}",
+		"",
+		"\tpub extern fn end(ref mut self) sync throws {",
+		"\t\tself.decoder.end() catch {",
+		"\t\t\tthrow Broken::Gzip(error)",
+		"\t\t}",
+		"\t}",
+		"}",
+		"",
+	]
+	return lines.join("\n")
+}
+
+/// The page's side, in Node: a file fed in chunks of a size.
+fn host() -> String {
+	let lines: Vec[String] = [
+		"import { readFile } from 'node:fs/promises';",
+		"import * as unzip from './target/nikaia/c-library/unzip.js';",
+		"await unzip.load(readFile('target/nikaia/c-library/unzip.wasm'));",
+		"function fed(data, size) {",
+		"  const gunzip = new unzip.Gunzip();",
+		"  const text = [];",
+		"  try {",
+		"    for (let at = 0; at < data.length; at += size) {",
+		"      gunzip.feed(data.subarray(at, at + size));",
+		"      while (gunzip.next()) text.push(Buffer.from(gunzip.text()));",
+		"    }",
+		"    gunzip.end();",
+		"  } catch (error) {",
+		"    return `${Buffer.concat(text).length} bytes, then ${error.message.split('\\n')[0]}`;",
+		"  } finally {",
+		"    gunzip.close();",
+		"  }",
+		"  const all = Buffer.concat(text);",
+		"  return `${all.length} bytes, ${all.equals(want) ? 'the same' : 'another'} text`;",
+		"}",
+		"const want = await readFile('data.vcf');",
+		"const good = new Uint8Array(await readFile('data.vcf.gz'));",
+		"const damaged = new Uint8Array(await readFile('damaged.vcf.gz'));",
+		"for (const size of [good.length, 4096, 7]) console.log(`wasm, chunks of ${size}: ${fed(good, size)}`);",
+		"console.log('wasm, damaged: ' + fed(damaged, 4096));",
+		"unzip.shutdown();",
+	]
+	return lines.join("\n")
+}
+
+/// Records of a VCF, some 200 KB of them.
+fn data() -> String {
+	let mut out = "##fileformat=VCFv4.3\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n"
+	for i in 0..<5000 {
+		out.push_str(f"chr{i % 22 + 1}\t{i * 7919 % 1000003}\trs{i * 31}\tA\tG\t{i % 97}\tPASS\tDP={i * i % 5003}\n")
+	}
+	return out
+}
+
+/// `text` as bgzip writes it (SAM specification 4.1): blocks of at most 65280
+/// bytes of text, each a gzip member whose header has the extra field `BC`, two
+/// bytes that say the block's length less one, and an empty block at the end.
+/// `gzip` deflates each block; its ten bytes of header give way to the longer one.
+fn bgzip(tmp: ref fs::Root, text: String) -> Vec[u8] throws {
+	let mut out: Vec[u8] = []
+	let mut at = 0
+	while true {
+		let end = (at + 65280).min(text.bytes.len())
+		fs::write("block", tmp, text.bytes[at..<end])
+		process::command(
+			"sh",
+			["-c", "gzip -n -c < block > block.gz"],
+		).dir(tmp.path().to_text()).run()
+		let member = fs::read("block.gz", tmp)
+		let length = member.len() + 7
+		out.extend([0x1f, 0x8b, 8, 4, 0, 0, 0, 0, 0, 0xff, 6, 0, 0x42, 0x43, 2, 0])
+		out.push((length & 0xff).truncating_u8())
+		out.push((length >> 8).truncating_u8())
+		if member.len() > 10 {
+			out.extend(member[10..])
+		}
+		if at == end {
+			break
+		}
+		at = end
+	}
+	return out
+}
+
+fn made(name: String, build: String, source: String) -> fs::Root throws {
+	let tmp = fs::scratch()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
+	fs::write("nikaia.toml", tmp, f"[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n{build}")
+	fs::write("src/main.nika", tmp, source)
+	return tmp
+}
+
+fn built(tmp: ref fs::Root, what: String) -> bool throws {
+	let ran = process::command(toolchain(), ["build"]).dir(tmp.path().to_text()).env(
+		"RUST_BACKTRACE",
+		"0",
+	).run()
+	println(f"{what} build: exit {ran.code}")
+	if ran.code != 0 {
+		println(ran.stderr)
+	}
+	return ran.code == 0
+}
+
+fn main() throws {
+	let text = data()
+	let native = made("gunzip", "", program())
+	let dir = native.path().to_text()
+	let good = bgzip(native, text)
+	let mut damaged = good.clone()
+	// The last block but the empty one, of 28 bytes, ends in its CRC-32 and size.
+	let at = damaged.len() - 28 - 8
+	if at >= 0 {
+		damaged[at] = damaged[at] ^ 1
+	}
+	fs::write("data.vcf.gz", native, Bytes(good.clone()))
+	fs::write("damaged.vcf.gz", native, Bytes(damaged.clone()))
+	fs::write("data.vcf", native, text.clone())
+	if built(native, "native") {
+		let script = "gzip -dc data.vcf.gz | cmp - data.vcf && echo 'gzip -dc: the same text'
+echo \"native: $(target/nikaia/bin/gunzip < data.vcf.gz)\"
+echo \"native, damaged: $(target/nikaia/bin/gunzip < damaged.vcf.gz)\""
+		let ran = process::command("sh", ["-c", script]).dir(dir).run()
+		print(ran.stdout)
+		print(ran.stderr)
+	}
+
+	let absent = missing()
+	if !absent.is_empty() {
+		println(f"skipped: {absent}")
+		return
+	}
+	let web = made(
+		"unzip",
+		"\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n",
+		handle(),
+	)
+	fs::write("host.mjs", web, host())
+	fs::write("data.vcf.gz", web, Bytes(good))
+	fs::write("damaged.vcf.gz", web, Bytes(damaged))
+	fs::write("data.vcf", web, text)
+	if built(web, "wasm") {
+		let ran = process::command("node", ["host.mjs"]).dir(web.path().to_text()).run()
+		print(ran.stdout)
+		print(ran.stderr)
+	}
+}

@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part III: Tooling, Ecosystem & Interoperability**
-**Version:** 0.0.1813 (Draft)
-**Date:** 2026-12-24
+**Version:** 0.0.1814 (Draft)
+**Date:** 2026-12-25
 
 ---
 
@@ -860,7 +860,7 @@ In an `extern` declaration a `raw::Pointer[T]` is C's `const T *` and a `raw::Po
 **Providing a library to C, and to everything that speaks it.**
 A `pub extern fn greet(name: ref String) -> String { … }` with a body is an **entry point**. A build
 with `artifact = "c-library"` in `[build]` makes a shared and a static library of the package and
-generates `<package>.h` from the ledger. The caller owns the memory, and a call never surprises.
+generates `<package>.h` from the ledger. One call runs the function once, and what it hands over is the caller's.
 
 * every entry point returns a status (`0` is `<PACKAGE>_OK`, seven negative codes are the
   boundary's own, `1` to `99 999` are `std`'s errors, and the library's own error variants are
@@ -883,9 +883,12 @@ generates `<package>.h` from the ledger. The caller owns the memory, and a call 
   | `Overtaken` | `1400` |
 
   `<package>_last_error` renders the failure with its site and its `secondary` list, per thread;
-* a text or byte result is written into the **caller's buffer** (`out, cap, written`; `NULL` asks
-  the size; too small is a status with the size that would do), and the caller may supply the
-  **allocator** for everything the library holds across calls:
+* a text or byte result is **handed over** (`uint8_t** out, size_t* len`), and the caller frees it
+  with `<package>_bytes_free(at, len)`; a `Vec` of an `extern` struct or `extern enum` `T` with
+  `<package>_<T>_list_free(at, len)`. An empty result is not `NULL`, an absent `T?` is, and with any
+  status but `OK` there is nothing to free. A generated binding copies and frees by itself
+  ([ADR-284](adr/adr-284.md) D37, D38). The caller may supply the
+  **allocator** for everything the library holds across calls or hands over:
   `<package>_set_allocator(alloc, free, ctx)`, where `alloc(size, align, ctx)` hands out a block
   and `free(at, size, align, ctx)` takes it back. It holds where it is called before `init` and
   before any other call; after them, or with a `NULL` function, it is `E_ARGUMENT`;
@@ -901,7 +904,7 @@ generates `<package>.h` from the ledger. The caller owns the memory, and a call 
   refuses an ABI change nobody committed;
 * a **`pub extern struct`** has C's layout and crosses **by value** — numbers, `bool`, `scalar`,
   payload-free enums, other such structs and an `Array[T, N]` of any of them as fields, every field `pub`, anything else `NK1145`
-  with the handle named as the shape; a `Vec` of them is an array in and the caller's buffer out;
+  with the handle named as the shape; a `Vec` of them is an array in and handed over out;
 * a **`pub extern enum`** is a **tagged union** by value, as `#[repr(C)]` lays it out: a `tag` and
   a union with a struct per variant that has fields, each a C value (`NK1145` otherwise), a field
   without a name `_0`, `_1`, …; it crosses as an `extern` struct does, and a `tag` naming no
@@ -1165,19 +1168,16 @@ with no line splitting, in place of the console. A module that never prints
 does not import `env.nikaia_write`. Standard input stays refused (`NK1404`):
 a library takes its input as arguments.
 
-A pausing entry point that hands back a `String`, bytes or a list of structs
-cannot be asked again with more room, since the call has run. Its `_async`
-form takes no `out, cap, written`, but two slots `int32_t *at, int32_t *len`
-the `.js` allocates before the call and keeps until `done`. When the call
-returns, the module allocates the result with the allocator behind
+An entry point that hands back a `String`, bytes or a list of structs takes
+two slots `int32_t *at, int32_t *len`, which the `.js` allocates before the
+call and, for a pausing one, keeps until `done`. When the function returns, the module allocates the result with the allocator behind
 `<prefix>_alloc`, writes its offset into `at` and its length (bytes, or
-structs for a list, D16) into `len`, and then calls `done`. In `done` the
-`.js` copies the result out (`string`, `Uint8Array` or an array of the
+structs for a list, D16) into `len`. The
+`.js` then, in `done` for a pausing one, copies the result out (`string`, `Uint8Array` or an array of the
 struct's objects) and frees it with `<prefix>_free`. A failed or cancelled
-call writes nothing, so nothing is freed. The Promise of such a function
-resolves to `string`, `Uint8Array` or `Rec[]`. A `sync` entry point, and every
-native form, keeps the caller's buffer (D6) ([ADR-284](adr/adr-284.md) D16,
-D23, D24, #4337).
+call writes nothing, so nothing is freed. The call gives, or its Promise
+resolves to, `string`, `Uint8Array` or `Rec[]`
+([ADR-284](adr/adr-284.md) D16, D23, D24, D37, #4337).
 
 A panic in an entry point traps the module, since this target's `std` aborts
 and cannot unwind; the `.js` turns the trap into an `Error` with the code
@@ -2307,7 +2307,7 @@ fn query_data() throws {
 
 ### 17.3. Official Packages
 
-`json`, `toml`, `csv`, `html`, `http1` and `db` are **official packages**: maintained with the toolchain and shipped with it, each with a version of its own, and published as every package is (`nikaia_json`, 13.3). `std` lists them with the version this toolchain ships. A `use` of one that neither `[dependencies]` nor a directory of the project names takes it in at that version and records it in `nikaia.lock`; a `[dependencies]` entry names another version. `json`, `toml` and `csv` each read a text into values and write values into a text. A program carries only what it calls, whether it is in `std` or in a package.
+`json`, `toml`, `csv`, `html`, `http1`, `gzip` and `db` are **official packages**: maintained with the toolchain and shipped with it, each with a version of its own, and published as every package is (`nikaia_json`, 13.3). `std` lists them with the version this toolchain ships. A `use` of one that neither `[dependencies]` nor a directory of the project names takes it in at that version and records it in `nikaia.lock`; a `[dependencies]` entry names another version. `json`, `toml` and `csv` each read a text into values and write values into a text. A program carries only what it calls, whether it is in `std` or in a package.
 
 An official package's source is `packages/<name>/` in the toolchain's repository, with a version of its own.
 
@@ -2322,6 +2322,25 @@ let c = json::read[Contact](text; schema: SCHEMA)
 ```
 
 A `schema:` is a JSON Schema read while the program is built; `T` is checked against it by the same rules and a mismatch is `NK1251`.
+
+**`gzip`.** `gzip::decompress(bytes)` takes a whole gzip stream (RFC 1952) and gives its text; a `gzip::Decoder()` takes it in chunks and gives it in pieces of at most 64 KiB. A stream is one member or several, so a bgzip file (`.vcf.gz`) is read whole; zero bytes may stand after the last member. `feed(chunk)` takes the next chunk, which may end anywhere; `piece()` gives the next piece, or `null` where the decoder needs another chunk; `end()` throws where the stream is cut off. The CRC-32 and the size of each member are checked, and a damaged stream throws `gzip::Error`: what is wrong (`fault`) and at which byte of the input (`offset`), after the text before it has been given. Every function is `sync` and touches no file, so the package builds for `wasm32-unknown`. It does not compress.
+
+```nika
+use gzip
+use std::io
+
+fn main() throws {
+    let mut decoder = gzip::Decoder()
+    for chunk in io::bytes() {
+        decoder.feed(chunk)
+        while true {
+            let piece = decoder.piece() ?? break
+            print(piece)
+        }
+    }
+    decoder.end()
+}
+```
 
 ---
 

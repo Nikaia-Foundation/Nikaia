@@ -368,7 +368,7 @@ pub(crate) fn sv_lattice_test_run(atoms: &[SvAtom], n: i64, cases: i64, lattice:
         theory.fact(f, &mut book);
     }
     theory.push_level();
-    a = 0;
+    a = 0u32;
     while (a as i64) < atoms.len() as i64 {
         theory.assert(sv_lit(a, false), &mut book);
         a += 1;
@@ -461,7 +461,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
         clauses.push(vec![sv_lit(a, false)]);
         a += 1;
     }
-    let query = SvQuery { atoms, clauses, columns: 3, reals: vec![], xors: vec![], apps: vec![] };
+    let query = SvQuery { atoms, clauses, columns: 3u32, reals: vec![], xors: vec![], apps: vec![] };
     let rows = sv_lattice_equalities(&query);
     if !(rows.len() == 2) { nikaia_std::abort::assertion_failed("assert(rows.len() == 2)", None, &[("rows.len()", (&&nikaia_std::abort::Operand(&(rows.len() as i64))).shown()), ]) };
     Ok(())
