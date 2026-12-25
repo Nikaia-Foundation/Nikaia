@@ -1,0 +1,133 @@
+// Known defect: a view read out of one struct parameter and stored into a `mut` struct parameter is refused by rustc (#5070)
+
+struct Walk {
+	names: ref Vec[String],
+	first: i64,
+}
+
+struct Holder {
+	names: ref Vec[String],
+}
+
+struct Tagged[T] {
+	names: ref Vec[String],
+	tag: T,
+}
+
+struct Outer {
+	walk: Walk,
+	tag: i64,
+}
+
+// The issue's own shape: a field of the one is stored into a field of the other.
+fn take(mut h: Holder, walk: Walk) {
+	h.names = walk.names
+}
+
+fn take_ref(mut h: Holder, walk: ref Walk) {
+	h.names = walk.names
+}
+
+fn through_a_let(mut h: Holder, walk: Walk) {
+	let names = walk.names
+	h.names = names
+}
+
+fn whole(mut h: Holder, walk: Walk) {
+	h = Holder { names: walk.names }
+}
+
+fn same_type(mut h: Holder, other: Holder) {
+	h.names = other.names
+}
+
+fn nested(mut h: Holder, outer: Outer) {
+	h.names = outer.walk.names
+}
+
+fn generic(mut h: Holder, tagged: Tagged[i64]) {
+	h.names = tagged.names
+}
+
+fn one_of_two(mut h: Holder, left: Walk, right: Walk) {
+	if left.first > right.first {
+		h.names = left.names
+	} else {
+		h.names = right.names
+	}
+}
+
+fn into_a_list(mut all: Vec[Holder], walk: Walk) {
+	all.push(Holder { names: walk.names })
+	all[0].names = walk.names
+}
+
+fn stored_and_returned(mut h: Holder, walk: Walk) -> ref Vec[String] {
+	h.names = walk.names
+	return walk.names
+}
+
+// A callee that stores it, called with this function's own parameters.
+fn further(mut h: Holder, walk: Walk) {
+	take(h, walk)
+}
+
+fn built(first: Holder, walk: Walk) -> Holder {
+	let mut h = Holder { names: first.names }
+	take(h, walk)
+	return h
+}
+
+fn walk_of(names: ref Vec[String]) -> Walk {
+	return Walk { names: names, first: 0 }
+}
+
+impl Holder {
+	fn set(ref mut self, walk: ref Walk) {
+		self.names = walk.names
+	}
+}
+
+fn by_a_method(mut h: Holder, walk: Walk) {
+	h.set(walk)
+}
+
+fn main() throws {
+	let a = ["a"]
+	let b = ["b", "c"]
+	let mut h = Holder { names: a }
+	take(h, Walk { names: b, first: 0 })
+	println(f"take {h.names.len()}")
+	take_ref(h, Walk { names: a, first: 0 })
+	println(f"take_ref {h.names.len()}")
+	through_a_let(h, Walk { names: b, first: 0 })
+	println(f"through_a_let {h.names.len()}")
+	whole(h, Walk { names: a, first: 0 })
+	println(f"whole {h.names.len()}")
+	same_type(h, Holder { names: b })
+	println(f"same_type {h.names.len()}")
+	nested(h, Outer { walk: Walk { names: a, first: 0 }, tag: 1 })
+	println(f"nested {h.names.len()}")
+	generic(h, Tagged { names: b, tag: 3 })
+	println(f"generic {h.names.len()}")
+	one_of_two(h, Walk { names: a, first: 0 }, Walk { names: b, first: 1 })
+	println(f"one_of_two {h.names.len()}")
+	let mut all = [Holder { names: a }]
+	into_a_list(all, Walk { names: b, first: 0 })
+	println(f"into_a_list {all[0].names.len()} {all[1].names.len()}")
+	let got = stored_and_returned(h, Walk { names: a, first: 0 })
+	println(f"stored_and_returned {h.names.len()} {got.len()}")
+	further(h, walk_of(b))
+	println(f"further {h.names.len()}")
+	by_a_method(h, Walk { names: a, first: 0 })
+	println(f"by_a_method {h.names.len()}")
+	let kept = built(Holder { names: a }, Walk { names: b, first: 0 })
+	println(f"built {kept.names.len()}")
+
+	// The struct itself need not outlive what was stored: only the list does.
+	if a.len() == 1 {
+		let w = Walk { names: b, first: 0 }
+		take(h, w)
+	}
+	println(f"block {h.names.len()}")
+}
