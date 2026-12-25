@@ -460,8 +460,11 @@ fn keep_marks_against_trait(
 				r => r.is_keep,
 			}
 			if receiver != null && consumes != marks[0] {
-				let written = if marks[0] { "`keep self`" } else { "`self` without `keep`" }
-				let help = f"Write {written}, as the trait does."
+				let help = if marks[0] {
+					"Write `keep self`, as the trait does."
+				} else {
+					"Write `self` without `keep`, as the trait does."
+				}
 				out.push(check_refusal(
 					"NK2302",
 					method.span,

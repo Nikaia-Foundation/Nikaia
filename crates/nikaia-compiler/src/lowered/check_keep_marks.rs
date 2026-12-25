@@ -185,8 +185,7 @@ pub(crate) fn keep_marks_against_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_,
                 Some(r) => r.is_keep,
             };
             if receiver.is_some() && consumes != *unsafe { nikaia_std::proven::read(&marks, (0) as usize) } {
-                let written = if *unsafe { nikaia_std::proven::read(&marks, (0) as usize) } { "`keep self`" } else { "`self` without `keep`" };
-                let help = format!("Write {}, as the trait does.", written);
+                let help: String = if *unsafe { nikaia_std::proven::read(&marks, (0) as usize) } { String::from("Write `keep self`, as the trait does.") } else { String::from("Write `self` without `keep`, as the trait does.") };
                 out.push(check_refusal("NK2302", &method.span, format!("`{}` marks `self` otherwise than `{}` does.", own, at_trait), vec![String::from("A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2).")], Some(help)));
             }
             let mut at: i64 = 0;

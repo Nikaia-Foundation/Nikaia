@@ -249,7 +249,7 @@ fn a_failing_call_inside_the_value_that_is_assigned_back_is_between() {
 
 fn rebuilt(x: E) -> E throws {
     risky()
-    return x.clone()
+    return E::Wrap(x)
 }
 ",
         &["can fail"],

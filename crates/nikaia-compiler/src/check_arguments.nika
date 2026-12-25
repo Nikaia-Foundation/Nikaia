@@ -1206,9 +1206,12 @@ fn check_arguments[H: CheckHost](
 		// #2821): the option takes text of its own, as a `String` does, so a
 		// name bound to a literal is refused below as it is there, not
 		// wrapped as the view it is into a `Some` rustc refuses.
-		let view_into_option = kept
+		let text_into_option = kept
 			&& check_arguments_a_plain_string_option(want)
 			&& a_plain_str_view(found_here)
+		// So is a view of any other type that does not copy (#4807).
+		let view_into_option = text_into_option
+			|| (kept && check_core_places_a_view_into_an_option(state, world, found_here, want))
 		let mut how: FactWrap? = null
 		if !view_into_option {
 			how = check_widened_slot(state, world, host, found_here, want, given_here, span)
@@ -1313,7 +1316,7 @@ fn check_arguments[H: CheckHost](
 		let keeper = f"`{key}` keeps its `{name}` after the call returns"
 		let mut notes: Vec[String] = [f"It's declared as `{key}{signature.shown(keep_marks_as_written(world, key, contract.keeps))}`."]
 		let mut help: String = way_out_of_a_mismatch(found_here, want)
-		let kept_into: Ty = if view_into_option { string } else { want.clone() }
+		let kept_into: Ty = if text_into_option { string } else { want.clone() }
 		let why = state.a_view_kept(found_here, kept_into, named, keeper)
 		let mut said_kept = false
 		if why != null {
@@ -1326,7 +1329,8 @@ fn check_arguments[H: CheckHost](
 		} else if found_here.is_a_view() && unviewed_type(found_here).fits(want) {
 			// **A view where the callee keeps the value** (#872): one it only
 			// read would have been lent the view as it is.
-			notes.push(f"This is a view: it points into a `{want.shown()}` that something else owns.")
+			let viewed = if view_into_option { unviewed_type(found_here) } else { want.clone() }
+			notes.push(f"This is a view: it points into a `{viewed.shown()}` that something else owns.")
 			notes.push(f"{capitalised(keeper)}, so it needs one of its own.")
 			help = f"Write `.clone()` to hand `{key}` a copy of its own."
 			said_kept = true
