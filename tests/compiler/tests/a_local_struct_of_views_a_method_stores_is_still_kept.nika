@@ -1,0 +1,53 @@
+// A local struct that holds views is handed to a method that keeps it, or
+// that puts its view into `self` or another `mut` parameter: the view may
+// outlive the call, so the parameter it points into is still kept (NK2302),
+// unlike where the method only reads or changes the struct (#5051).
+struct Walk {
+	names: ref Vec[String],
+	seen: Vec[i64],
+}
+
+struct Three {
+	n: i64,
+}
+
+struct Holder {
+	names: ref Vec[String],
+}
+
+impl Three {
+	fn put(ref self, mut out: Vec[Walk], keep walk: Walk) {
+		out.push(walk)
+	}
+}
+
+impl Holder {
+	fn take(ref mut self, walk: Walk) {
+		self.names = walk.names
+	}
+}
+
+fn into_a_list(names: ref Vec[String], mut out: Vec[Walk]) {
+	let walk = Walk { names: names, seen: [] }
+	let t = Three { n: 3 }
+	t.put(out, walk)
+}
+
+fn into_a_holder(names: ref Vec[String], mut holder: Holder) {
+	let walk = Walk { names: names, seen: [] }
+	holder.take(walk)
+}
+
+fn a_literal(names: ref Vec[String], mut holder: Holder) {
+	holder.take(Walk { names: names, seen: [] })
+}
+
+fn main() throws {
+	let names = ["a", "b"]
+	let mut holder = Holder { names: names }
+	into_a_holder(names, holder)
+	a_literal(names, holder)
+	let mut out: Vec[Walk] = []
+	into_a_list(names, out)
+	println(out.len())
+}

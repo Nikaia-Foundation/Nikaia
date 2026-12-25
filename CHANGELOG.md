@@ -8,6 +8,17 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1825] — 2026-12-25
+
+**A function value may change what it is lent `mut`, and a change through one is watched by the views of it**
+- Changing a value through a function value, or as a `mut` argument of a method, while a view of it is still read is NK2305 and no longer an internal compiler error; `s.add(xs, xs.len())` through a function value builds. (#5153)
+- An element of a list, or a field of one, may be handed to a function value that takes it `mut`: `s.bump(xs[0])` changes the list. (#4963)
+- A name bound to a text literal may be handed to a struct's function field that takes it `mut` or `keep`. (#4963)
+- A lambda kept as a value may assign the `mut` parameter its function type lends it, and a lambda's `mut` parameter may be written with its type, `fn(mut t: String)`. (#4964)
+- A lambda passed for a `fn(mut T)` parameter may hand its `mut` parameter on to a function, a method or other code that takes it `mut`. (#4964)
+- A local struct that holds views can be lent to a method: a method that only reads or changes it no longer counts as keeping what its views point into (was NK2302). (#5051)
+- The compiler can write a program's syntax tree as JSON, one entry per node with its parent, role and place (ADR-check-tree-v1); the switch `nikaia check --tree` follows. (#5034)
+
 ## [0.0.1824] — 2026-12-25
 
 **Grammars with `@stream` entries walk, fail and collect as any sequence, and `let _ = expr` ignores a value everywhere**
