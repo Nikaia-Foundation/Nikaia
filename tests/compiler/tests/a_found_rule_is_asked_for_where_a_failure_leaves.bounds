@@ -1,0 +1,6 @@
+bounds in tests/a_found_rule_is_asked_for_where_a_failure_leaves.nika: 5 indexes, 2 proved; 0 operations, 0 proved
+    39  self.size[k]  checked: a parameter no precondition bounds, of a name defined more than once in the file: an `assert` at the top of the function makes it one (ADR-269 D5)
+    60  self.size[k]  checked: a parameter no precondition bounds, of a name defined more than once in the file: an `assert` at the top of the function makes it one (ADR-269 D5)
+    92  self.size[k]  checked: a parameter no precondition bounds, of a name defined more than once in the file: an `assert` at the top of the function makes it one (ADR-269 D5)
+   112  self.size[k]  proved
+   134  self.size[k]  proved

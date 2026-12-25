@@ -8,6 +8,14 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1816] — 2026-12-25
+
+**A found rule holds on every way out of a body, and over a list assigned as a whole (#4802)**
+- **A found rule is asked for where a failure nobody catches leaves the body** (ADR-369 D4, amended). Between `self.start.push(v)` and `self.size.push(n)` a call that throws left the method with lists of two lengths, and the prover still took the rule `self.size.len() == self.start.len()` as kept: the check of `size[k]` was left out and the program read past the list. The rule is now asked for there as at a `throw`.
+- **A found rule over a list's elements survives a list assigned as a whole.** (#4802)
+- **The height of a value reaches through lists, maps, options and types that hold each other.** (Part of #4793)
+- **A `??` fallback that holds a `continue`, `break` or `return` on the way to its value compiles.** It was written as a closure, which rustc refuses, and showed as an internal compiler error.
+
 ## [0.0.1815] — 2026-12-25
 
 **A `ParseError` answers what was expected, a span ends where its last part matched, and the solver's proofs are checked from outside (#4785, #4783, #4896, #4032, #4470, #4487, #4633, #4993, #4560, #4764, #4453, #4920)**
