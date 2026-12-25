@@ -193,22 +193,28 @@ fn code_as_read(names: ref winnow_grammar::InternerContext, ty: ref Type) -> Typ
 
 /// **The names a written function type gives its parameters**, and the
 /// ones its `from` names, for messages (#2007, ADR-views-v5 D14): none where
-/// a parameter goes unnamed.
+/// a parameter goes unnamed. Which parameters it writes `keep` it always
+/// says, one per parameter (ADR-views-v5 D2, #2428).
 fn code_spelled(names: ref winnow_grammar::InternerContext, ty: ref Type) -> CodeNames {
 	let code = ty.code ?? return CodeNames::none()
-	if code.param_names.len() != ty.generics.len() {
-		return CodeNames::none()
-	}
-	let mut params: Vec[String] = []
-	for one in code.param_names {
-		let name = one ?? return CodeNames::none()
-		params.push(names.resolve(name).clone())
-	}
+	let keeps: Vec[bool] = (0..<ty.generics.len()).map(fn(at) {
+		code.param_keeps.get(at) ?? false
+	}).collect()
 	let mut from: Vec[String] = []
 	for source in code.result_from {
 		from.push(names.resolve(source).clone())
 	}
-	return CodeNames { params: params, from: from }
+	let mut params: Vec[String] = []
+	if code.param_names.len() == ty.generics.len() {
+		for one in code.param_names {
+			let name = one ?? continue
+			params.push(names.resolve(name).clone())
+		}
+	}
+	if params.len() != ty.generics.len() {
+		return CodeNames { params: [], from: [], keeps: keeps }
+	}
+	return CodeNames { params: params, from: from, keeps: keeps }
 }
 
 /// **Whether a function type lends its parameter at `at` as a view**

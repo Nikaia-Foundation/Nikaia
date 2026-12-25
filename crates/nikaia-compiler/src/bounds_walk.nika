@@ -7399,7 +7399,8 @@ fn bounding_lin(
 		Expr::Coalesce { value: held, fallback, .. } => match held {
 			Expr::Variable(name, _) => {
 				let text = words.resolve(name)
-				if facts.ints.contains(text) && bounding_present(walk, facts, text) {
+				if facts.ints.contains(text)
+					&& (bounding_leaves(fallback) || bounding_present(walk, facts, text)) {
 					return walk.arena.var(text)
 				}
 			},

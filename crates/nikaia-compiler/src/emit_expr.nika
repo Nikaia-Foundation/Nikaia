@@ -114,10 +114,16 @@ impl EmitState {
 		// list is its variant of their enum** (ADR-chain-loop-v2 D7, #2996).
 		let variant: String? = walk.plain_variants.remove(at)
 		if variant != null {
-			out.push(variant ?? "")
+			let named = variant ?? ""
+			out.push(named)
 			out.push("(")
 			self.emit_expr(world, walk, out, host, node, depth, flow, scope)
 			out.push(")")
+			// **A walk on every core is its place in nested `Either`s**
+			// (`emit_par_variants`, #2606): each `(` it opens closes here.
+			for _ in named.split("(").skip(1) {
+				out.push(")")
+			}
 			return
 		}
 		// **The tasks among its parts start before it** (ADR-async-v7 D6,
