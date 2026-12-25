@@ -1,0 +1,77 @@
+// A walk that reads nothing the call changes stays as it is written beside
+// the refusal of one that does (#4924): of another list or another field, of
+// a copy, one collected or consumed before the change, one that takes its list,
+// and one its name was given anew.
+struct Pair {
+	a: Vec[i64],
+	b: Vec[i64],
+}
+
+impl Pair {
+	fn join(ref mut self) {
+		self.a.extend(self.b.iter())
+	}
+}
+
+fn shown(xs: Vec[i64]) -> String {
+	return xs.iter().join(",")
+}
+
+fn main() throws {
+	let mut w: Vec[Vec[i64]] = [[1], [7]]
+	let mut i = 0
+	w[0].insert(0, w[1].remove(0))
+	w[1].push(4)
+	w[i].extend(w[1].clone())
+	w[i].extend(w[1].iter().collect())
+	i = 1
+	w[0][0] += w[0][1]
+	println(f"{shown(w[0])} {i}")
+	let mut v: Vec[i64] = [3]
+	v.extend(w[1].iter())
+	w[0].extend(v.iter().map(fn(x) { x + 1 }))
+	w[0].extend((0..<w[1].len()).map(fn(k) { k + 1 }))
+	w[0].push(w[1].iter().sum())
+	println(f"{shown(w[0])} {shown(v)}")
+	let copy = w[1].clone()
+	let it = copy.iter()
+	w[1].push(5)
+	w[0].extend(it)
+	println(f"{shown(w[0])}")
+	let walked = v.iter()
+	let n = walked.count()
+	v.push(n)
+	let taken = v.drain()
+	v = [n]
+	println(f"{taken.count()} {shown(v)}")
+	let mut again = v.iter()
+	println(f"{again.count()}")
+	again = w[1].iter()
+	v.push(6)
+	println(f"{again.count()}")
+	let mut line = String()
+	line.push_str(" a b")
+	let mut word = line.trim()
+	println(word)
+	word = "k"
+	line.push_str("c")
+	println(f"{word}{line}")
+	for x in w[1].iter() {
+		v.push(x)
+	}
+	for x in v[1..].iter().collect() {
+		v.push(x)
+	}
+	println(shown(v))
+	for part in line.split(" ").map(fn(x) { x.clone() }).collect() {
+		line.push_str(part)
+	}
+	println(line)
+	let mut names: Vec[String] = []
+	names.push(f"{n}")
+	names.extend(names.iter().cloned().collect())
+	println(f"{names.len()}")
+	let mut p = Pair { a: [1], b: [2] }
+	p.join()
+	println(f"{shown(p.a)}")
+}

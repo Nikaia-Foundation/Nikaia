@@ -4838,6 +4838,12 @@ fn check_core_stmt_for[H: CheckHost](
 	// first use that types them clears it.
 	let walked_empty = check_core_stmt_an_empty_list_walked(state, world, iter)
 	let written = check_core_expr(state, world, host, iter, span)
+	// **The element a `for` walks is lent to its body** (Part I 3.3, #4924),
+	// as a variable or a field is.
+	match iter {
+		Expr::Index { .. } => state.a_walk_is_lent(iter, written),
+		else => {},
+	}
 	// A chain walked by the `for` is one loop: its steps are not kept (#3999).
 	state.a_chain_ended_in_place(iter)
 	if walked_empty.0 >= 0 {

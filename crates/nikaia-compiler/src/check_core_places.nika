@@ -372,6 +372,14 @@ fn check_core_field_walked[H: CheckHost](
 		Expr::Coalesce { .. } => true,
 		else => false,
 	}
+	// **`s.scalars` walks the text where it lies** (#4924): a change of `s`
+	// while the walk is used is `NK2305`.
+	if !safe
+		&& check_core_method_text_receiver(unviewed_type(on))
+		&& (field == "scalars" || field == "graphemes") {
+		state.facts.walks.insert(id_of(expr) as i64)
+		state.a_walk_is_lent(base, on)
+	}
 	if coalesced
 		&& !safe
 		&& check_core_method_text_receiver(unviewed_type(on))
@@ -2871,6 +2879,10 @@ fn check_core_index_of(
 		}
 	}
 	let written_range = check_core_places_a_range(index)
+	// **A cut is lent what it cuts** (#4924): a walk of it reads that.
+	if written_range {
+		state.a_walk_is_lent(base, first)
+	}
 	check_core_places_array_length(state, id_of(base) as i64, on)
 	// **A name that views a fixed array is read as it is** (#4097): a part
 	// of a lent `self` a `match` bound is `&[T; N]` below.
@@ -2945,6 +2957,7 @@ fn check_core_index_of(
 	}
 	let a_range = written_range || replays
 	if a_range && !written_range {
+		state.a_walk_is_lent(base, first)
 		state.facts.slice_indices.insert(id_of(index) as i64)
 	}
 	let b = check_core_places_base(name)

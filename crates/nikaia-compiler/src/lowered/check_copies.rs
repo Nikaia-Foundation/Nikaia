@@ -263,6 +263,16 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_walk_is_lent(&mut self, given: &Expr, ty: &Ty) {
+        match given {
+            Expr::Variable(_, _) => { },
+            Expr::Field { .. } | Expr::Index { .. } => { if ty.is_a_view() { self.facts.receiver_views.insert(id_of(given) as i64); } },
+            _ => { return; },
+        }
+        self.facts.walks.insert(id_of(given) as i64);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn copy_layout_of_parts(&self, parts: &[Ty], depth: i64) -> Option<(i64, i64)> {
         let mut at: i64 = 0;
         let mut align: i64 = 1;

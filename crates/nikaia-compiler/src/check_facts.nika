@@ -355,6 +355,11 @@ pub struct CheckFacts {
 	/// type holds views itself** (#4921), by its own node: the result may point
 	/// into what those view.
 	pub view_holders: collections::BTreeSet[i64],
+	/// **A walk that reads what it is made of while it is used** (#4924), by
+	/// its node: `xs.iter()`, `xs.iter().map(f)`, `s.scalars`, and beside them
+	/// each place such a call, a cut or a `for` is lent (`xs`). One that takes
+	/// its list (`drain`) is none.
+	pub walks: collections::BTreeSet[i64],
 	/// **A `Bytes` cut by a set** (ADR-375 D3), by the receiver: written
 	/// `nikaia_std::bytes::split(&b, set)`, since a slice's own `split` takes
 	/// a closure and is the one the language below would pick.
@@ -1793,6 +1798,7 @@ impl CheckFacts {
 			hasher_adds: collections::BTreeSet(),
 			receiver_views: collections::BTreeSet(),
 			view_holders: collections::BTreeSet(),
+			walks: collections::BTreeSet(),
 			bytes_splits: collections::BTreeSet(),
 			char_patterns: collections::BTreeMap(),
 			standard_compares: collections::BTreeMap(),

@@ -423,6 +423,22 @@ impl CheckState {
 		}
 	}
 
+	/// **A place a walk reads while it is used** (#4924), by its node. A field
+	/// or an element that is a view itself is read through: the walk points
+	/// into what it views (`receiver_views`, #3529).
+	fn a_walk_is_lent(ref mut self, given: ref Expr, ty: ref Ty) sync {
+		match given {
+			Expr::Variable(_, _) => {},
+			Expr::Field { .. } | Expr::Index { .. } => {
+				if ty.is_a_view() {
+					self.facts.receiver_views.insert(id_of(given) as i64)
+				}
+			},
+			else => return,
+		}
+		self.facts.walks.insert(id_of(given) as i64)
+	}
+
 	/// [`copy_layout`] of a struct or a tuple made of `parts`.
 	fn copy_layout_of_parts(ref self, parts: ref Vec[Ty], depth: i64) -> (i64, i64)? sync {
 		let mut at: i64 = 0

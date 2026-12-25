@@ -572,6 +572,7 @@ pub fn keep_buffer_plans_indexed(
 		mut_viewed: none,
 		receiver_views: none,
 		view_holders: none,
+		walks: none,
 		cut_gives: none,
 		positions: no_positions,
 		lent_fields: none,

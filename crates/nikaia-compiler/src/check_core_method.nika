@@ -929,6 +929,48 @@ fn check_core_method_named_types(
 	return named
 }
 
+/// **A walk `std` hands back reads what it was lent while it is used**
+/// (#4924): the call, where it is one, and each place it was lent. One that
+/// takes its list (`drain`) reads nothing anybody else holds.
+fn check_core_method_walks(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	on: ref Ty,
+	receiver: ref Expr,
+	args: ref Vec[Expr],
+	value: ref Ty,
+	resolved: ref String?,
+) sync {
+	match value {
+		Ty::Seq { .. } => {},
+		else => return,
+	}
+	let key = resolved ?? return
+	let contract = world.library.functions.get(key) ?? return
+	let signature = contract.signature ?? return
+	if signature.params.len() == 0 {
+		return
+	}
+	let goes_on = match signature.params[0].1 {
+		Ty::Seq { .. } => true,
+		else => false,
+	}
+	let lent = signature.params[0].1.is_a_view()
+	if !goes_on && !lent {
+		return
+	}
+	state.facts.walks.insert(id_of(expr) as i64)
+	if lent {
+		state.a_walk_is_lent(receiver, on)
+	}
+	for (at, arg) in args.iter().enumerate() {
+		if at + 1 < signature.params.len() && signature.params[at + 1].1.is_a_view() {
+			state.a_walk_is_lent(arg, Ty::Unknown)
+		}
+	}
+}
+
 /// Whether a contract's result is a view of its `self` (ADR-views-v5 D12).
 fn check_core_method_views_self(contract: ref FnContract?) -> bool sync {
 	let found = contract ?? return false
@@ -1438,6 +1480,7 @@ fn check_core_method_called[H: CheckHost](
 	state.flow.last_resolved = state.facts.method_callees.get(id_of(receiver) as i64)?.clone()
 	let resolved: String? = state.flow.last_resolved?.clone()
 	check_core_method_resolved(state, world, on, receiver, args)
+	check_core_method_walks(state, world, expr, on, receiver, args, value, resolved)
 	state.flow.receiver_name = outer_named
 	state.flow.at_a_write_door = outer_door
 	state.inside_a_door = outer_inside
@@ -2733,6 +2776,13 @@ fn check_core_method_walked[H: CheckHost](
 			|| name == "either_keys"
 			|| name == "either_values"
 			|| name == "either_pairs" {
+				// It goes on from the walk it is written after (#4924).
+				match on {
+					Ty::Seq { .. } => {
+						state.facts.walks.insert(id_of(expr) as i64)
+					},
+					else => {},
+				}
 				return check_core_method_either_items(name, on)
 			}
 	}

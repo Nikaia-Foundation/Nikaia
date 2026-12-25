@@ -587,6 +587,29 @@ pub(crate) fn check_core_method_named_types(state: &mut CheckState, world: &Chec
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_method_walks(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, on: &Ty, receiver: &Expr, args: &[Expr], value: &Ty, resolved: Option<&str>) {
+    match value {
+        Ty::Seq { .. } => { },
+        _ => { return; },
+    }
+    let key = match resolved { Some(__nikaia_value) => __nikaia_value, None => return };
+    let contract = match world.library.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+    if signature.params.is_empty() { return; }
+    let goes_on = matches!(unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1, Ty::Seq { .. });
+    let lent = unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1.is_a_view();
+    if !goes_on && !lent { return; }
+    state.facts.walks.insert(id_of(expr) as i64);
+    if lent { state.a_walk_is_lent(receiver, on); }
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
+        if at + 1 < signature.params.len() as i64 && (&signature.params[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })]).1.is_a_view() { state.a_walk_is_lent(arg, &Ty::Unknown); }
+    } } } }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_method_views_self(contract: Option<&FnContract>) -> bool {
     let found = match contract { Some(__nikaia_value) => __nikaia_value, None => return false };
     nikaia_std::list::contains(&found.borrows, &"self")
@@ -878,6 +901,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         None => None,
     };
     check_core_method_resolved(state, world, &on, receiver, args);
+    check_core_method_walks(state, world, expr, &on, receiver, args, &value, (resolved).as_deref());
     state.flow.receiver_name = outer_named;
     state.flow.at_a_write_door = outer_door;
     state.inside_a_door = outer_inside;
@@ -1556,7 +1580,13 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
             if nullable { return owned; }
             return Ty::Nullable(nikaia_std::block::Boxed::new(owned));
         }
-        if name == "either_items" || name == "either_keys" || name == "either_values" || name == "either_pairs" { return check_core_method_either_items(&name, on); }
+        if name == "either_items" || name == "either_keys" || name == "either_values" || name == "either_pairs" {
+            match on {
+                Ty::Seq { .. } => { state.facts.walks.insert(id_of(expr) as i64); },
+                _ => { },
+            }
+            return check_core_method_either_items(&name, on);
+        }
     }
     let type_name = match on {
         Ty::Named { ref name, .. } => nikaia_std::block::Text::from(name.to_string()),

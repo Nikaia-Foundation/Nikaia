@@ -460,6 +460,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		mut_viewed: mut_viewed,
 		receiver_views: state.facts.receiver_views,
 		view_holders: state.facts.view_holders,
+		walks: state.facts.walks,
 		cut_gives: state.facts.cut_gives,
 		positions: state.facts.pos_views,
 		lent_fields: state.facts.lent_fields,

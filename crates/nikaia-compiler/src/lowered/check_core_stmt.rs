@@ -2729,6 +2729,10 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     if collected { state.stored_frames.push(CheckStoredCode::empty()); }
     let walked_empty = check_core_stmt_an_empty_list_walked(&state, world, iter);
     let written = check_core_expr(state, world, host, iter, span);
+    match iter {
+        Expr::Index { .. } => { state.a_walk_is_lent(iter, &written); },
+        _ => { },
+    }
     state.a_chain_ended_in_place(iter);
     if walked_empty.0 >= 0 { state.flow.empty_lists.insert(walked_empty.0, walked_empty.1.clone()); }
     let declared = check_core_stmt_declared_walk(world, &written, &state.arguments_of(&written));

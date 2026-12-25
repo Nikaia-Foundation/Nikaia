@@ -187,6 +187,10 @@ pub(crate) fn check_core_field_walked<H: CheckHost>(state: &mut CheckState, worl
     let on = read.unseen();
     let field: String = format!("{}", world.words.resolve(name));
     let coalesced = matches!(base, Expr::Coalesce { .. });
+    if !safe && check_core_method_text_receiver(&unviewed_type(&on)) && (field == "scalars" || field == "graphemes") {
+        state.facts.walks.insert(id_of(expr) as i64);
+        state.a_walk_is_lent(base, &on);
+    }
     if coalesced && !safe && check_core_method_text_receiver(&unviewed_type(&on)) && (field == "bytes" || field == "scalars" || field == "graphemes") { state.a_pending_coalesce_is_lent(base); }
     let owned_result = match on {
         Ty::Named { view, .. } => !view,
@@ -1725,6 +1729,7 @@ pub(crate) fn check_core_index_of(state: &mut CheckState, world: &CheckWorld<'_,
         if held.unseen() != first.unseen() { on = held; }
     }
     let written_range = check_core_places_a_range(index);
+    if written_range { state.a_walk_is_lent(base, &first); }
     check_core_places_array_length(state, id_of(base) as i64, &on);
     let a_name = matches!(base, Expr::Variable(_, _));
     match on {
@@ -1776,7 +1781,10 @@ pub(crate) fn check_core_index_of(state: &mut CheckState, world: &CheckWorld<'_,
         _ => false,
     };
     let a_range = written_range || replays;
-    if a_range && !written_range { state.facts.slice_indices.insert(id_of(index) as i64); }
+    if a_range && !written_range {
+        state.a_walk_is_lent(base, &first);
+        state.facts.slice_indices.insert(id_of(index) as i64);
+    }
     let b = check_core_places_base(&name);
     if !a_range && check_core_places_a_list(&b) { state.number_asked(world, index, &check_core_places_named("i64"), span, false); }
     if a_range {
