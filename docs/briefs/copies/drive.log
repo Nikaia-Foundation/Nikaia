@@ -1,0 +1,20 @@
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 8c5b96a1e)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 8c5b96a1e)
+would run: a batch's suite that has finished (target/suite.lock/exit-<sha>): handle it (drive_settle) first; one still running: go on, CI runs it
+would run: git fetch origin develop; a lane: origin/develop while green or pending merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART; a conflict in a source: told once, the lane goes on with its state); the integrator: origin/develop alone; develop red: MERGE skipped before the next issue: develop <state>
+would run: a lane's check for its mark (target/check-run): one that has finished is handled, red repaired before the issue (one QA round); owed where checked/<lane> does not hold develop's head: the short checks started on HEAD merged with develop, in target/check-tree, while the lane goes on (#4838)
+would run: df -m --output=avail /: under 6 GB free, the cleanup below; still under 3 GB after it, ESCALATE
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/4956/comments -F body=@<Brief queued: issue-4956, the brief, the footer>; write /home/user/Nikaia/docs/briefs/copies/issue-4956.md.posted
+would run: gh api -X POST repos/Nikaia-Foundation/Nikaia/issues/4956/labels -f labels[]=wip
+would run: write /home/user/Nikaia/docs/briefs/copies/issue-4956.md.running (the run's start, removed when its follow-up is done)
+would run: target/bins/<HEAD sha12>/nikaia missing: copy target/fast/nikaia there (cargo build --profile fast -p nikaia first where it is older than HEAD's last commit under crates/), through a temp name and mv; agent.nika gives claude its path as NIKAIA_OLD
+would run: target/fast/nikaia run scripts/agent.nika -- /home/user/Nikaia/docs/briefs/copies/issue-4956.md --dir docs/briefs/copies
+would run: append <date> issue-4956 <seconds from /home/user/Nikaia/docs/briefs/copies/issue-4956.md.posted to its run.json, else duration_ms> to docs/briefs/copies/runs.txt
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/<issue of issue-4956>/comments -F body=@<Run: the result, tokens, cost, time, turns, report, debrief, the footer>
+would run: by the report's Result and Fixes: keep wip, or remove it (blocked: ready -> blocked) on #4956
+would run: append /home/user/Nikaia/docs/briefs/copies/issue-4956.md to docs/briefs/copies/unpushed.txt (no suite until the block or the batch ends)
+would run: builder run 1 of a block of 2 (drive_lane_block); at 2: the suite on HEAD in the background (BLOCK <n> builder runs: the suite starts), the next builders go on
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 28176
+STOP-HOOK start 2026-12-25T11:21:26Z: already empty in /root
+STOP-HOOK watch 2026-12-25T11:21:26Z: emptied in /root, written 12788 s ago, container up 12791 s
