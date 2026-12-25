@@ -4911,6 +4911,19 @@ fn drive_tree_target() -> String { return "target/ledger-target" }
 fn drive_work_log() -> String { return "target/drive-work.log" }
 fn drive_ledgers_failed() -> String { return "target/drive-ledgers.failed" }
 
+// What a failed refresh left to read: the end of STDERR (a timing line for
+// every directory), then what STDOUT says besides the files refreshed, which
+// is each `failed DIR` and its output. Those come last, so that whoever reads
+// only the end of a log still has them.
+fn drive_ledgers_said(stdout: String, stderr: String) -> String throws {
+	let mut failed: Vec[String] = []
+	for line in stdout.trim_end().split("\n") {
+		if failed.len() < 80 && !line.starts_with("refreshed ") { failed.push(line.clone()) }
+	}
+	let said = drive_tail(stderr, 30) + "\n" + failed.join("\n")
+	return said.trim_end().clone()
+}
+
 // Runs `scripts/ledgers.nika -- --refresh` on the git tree NAME (a commit or
 // tree of this checkout) with the compiler of that tree, in its worktree (drive_tree_exe), and copies the ledger
 // files it rewrote into this checkout; their paths. A failed directory is
@@ -4959,9 +4972,15 @@ fn drive_ledgers_refresh_on(name: String, built: String, merging: bool) -> Vec[S
 	// A tree from before the mode has a script that does not know it.
 	let knows = merging && process::command("grep", ["-q", "--", "--unbuilt", f"{wt}/scripts/ledgers.nika"]).run().ok
 	let mode = if knows { "--refresh --unbuilt" } else { "--refresh" }
+	// The worktree's sysroot, where the tree carries `std` with its manifest:
+	// an inherited NIKAIA_SYSROOT naming the checkout makes a project that
+	// uses a crate of `crates/` see it twice, and Cargo refuses the lock file
+	// (`examples/crate-ledger`, 2026-12-25).
+	let mut sysroot: String = ""
+	if fs::exists(f"{drive_tree_dir()}/crates/nikaia-std/Cargo.toml", drive_here()) { sysroot = f"NIKAIA_SYSROOT='{wt}/crates' " }
 	let out = process::command(
 		"sh",
-		["-c", f"cd '{wt}' && '{exe}' run scripts/ledgers.nika -- {mode} --tree {tree}"],
+		["-c", f"cd '{wt}' && {sysroot}'{exe}' run scripts/ledgers.nika -- {mode} --tree {tree}"],
 	).run()
 	let mut paths: Vec[String] = []
 	for line in out.stdout.split("\n") {
@@ -4972,7 +4991,7 @@ fn drive_ledgers_refresh_on(name: String, built: String, merging: bool) -> Vec[S
 		}
 	}
 	if !out.ok {
-		let tail = drive_tail(out.stdout + out.stderr, 30)
+		let tail = drive_ledgers_said(out.stdout, out.stderr)
 		drive_log("LEDGERS failed\n" + tail)
 		fs::write(drive_ledgers_failed(), drive_here(), tail + "\n")
 	} else {

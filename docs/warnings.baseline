@@ -599,7 +599,6 @@ tests/compiler/tests/drive_cleanup.nika NK1308 3
 tests/compiler/tests/drive_docs.nika NK1350 12
 tests/compiler/tests/drive_improve_plan.nika NK1350 42
 tests/compiler/tests/drive_issue_check.nika NK1350 15
-tests/compiler/tests/drive_ledgers_tree.nika NK1350 6
 tests/compiler/tests/drive_merge_one_side.nika NK1350 8
 tests/compiler/tests/drive_merge_shared_checkout.nika NK1350 12
 tests/compiler/tests/drive_named_filters.nika NK1350 10
