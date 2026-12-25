@@ -19,7 +19,7 @@ Nikaia grammars are **scannerless**: there is no separate tokenizer stage. A gra
 **Key features:**
 *   **Commit points (`=>`)** control backtracking. Once the parser passes a commit point, it stays in that branch. A later failure is an error, not a reason to try the next alternative.
 *   **Lexical and syntactic rules.** A rule whose name starts with an uppercase letter is **lexical**: no whitespace is skipped between its parts. A rule whose name starts with a lowercase letter is **syntactic**: whitespace is skipped.
-*   **Typed actions (`-> { … }` after the pattern).** Each rule builds the program's own types directly.
+*   **Typed actions (`-> { … }` after the pattern).** Each rule builds the program's own types directly. An action is a block whose value is the rule's; `return e` ends it early with the value `e`, as in a function: the rule has matched, and the parse goes on.
 
 ```nika
 grammar Json {
@@ -912,6 +912,20 @@ types, is never alike another. The check reads the order and nothing else; an
 alternative that no input reaches for a reason it does not see (two rules
 that match the same text under two names) is not refused. The help says what
 to write: the longer alternative first, or the one that always matches last.
+
+**Left recursion.** An alternative may begin with its own rule, which is how an
+operator that groups to the left is written:
+`rule expr -> i64 = a:expr "-" b:NUM -> { a - b } | n:NUM -> { n }` reads
+`10-3-2` as `(10-3)-2`, 5. The alternatives that do not begin with the rule
+are tried first, in the order written, and one of them starts the value; then
+those that do are tried on the rest of the input, again and again, each taking
+the value so far as its first element, until none matches. So the rule needs
+at least one alternative that does not begin with it. A rule that comes back to
+itself at its start through another rule (`a` begins with `b`, and `b` with
+`a`) is refused with `NK1414`, as is one without such an alternative: write the operators of one precedence as
+alternatives of one rule, and let that rule name the next precedence. Left
+recursion through a rule that takes values is not decided
+([ADR-grammar-syntax-v1](adr/adr-grammar-syntax-v1.md)).
 
 **Frames.** `@frame(boundary: "\n")` before a rule says a record can be
 found from any offset by scanning to the boundary, which lets the input be cut

@@ -1,0 +1,25 @@
+error[NK1355]: `..list` spreads a `Vec[i64]`, but only a tuple can be spread before the `;`.
+   --> tests/call_spread_of_a_non_tuple.nika:14:10
+    |
+ 14 |     show(..list)
+    |          ^^^^^^
+    |
+    = note: A spread passes the values of a tuple, in order, as that many arguments (Part I 5.1).
+    = help: Pass it as it is, `list`, or its parts one by one.
+error[NK1355]: `..pair` spreads a `Pair`, but only a tuple can be spread before the `;`.
+   --> tests/call_spread_of_a_non_tuple.nika:16:10
+    |
+ 16 |     show(..pair)
+    |          ^^^^^^
+    |
+    = note: A spread passes the values of a tuple, in order, as that many arguments (Part I 5.1).
+    = help: Pass it as it is, `pair`, or its parts one by one.
+error[NK1355]: `..2` spreads an `i64`, but only a tuple can be spread before the `;`.
+   --> tests/call_spread_of_a_non_tuple.nika:17:13
+    |
+ 17 |     show(1, ..2)
+    |             ^^^
+    |
+    = note: A spread passes the values of a tuple, in order, as that many arguments (Part I 5.1).
+    = help: Pass it as it is, `2`, or its parts one by one.
+3 type errors
