@@ -1644,7 +1644,7 @@ fn bounding_pass(
 	}
 	// **What every caller proved** (ADR-prover-found-facts-v1 D11): a derived precondition
 	// holds at the entry like an `assert` written at the top.
-	bounding_heights_given(walk, args, context, words)
+	bounding_heights_given(walk, facts, args, context, words)
 	bounding_derived_entry(walk, facts, args, body, context)
 	for name in walk.return_assumed.clone() {
 		bounding_at_least_zero(walk, facts, name)

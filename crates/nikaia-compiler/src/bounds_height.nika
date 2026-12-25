@@ -303,26 +303,44 @@ fn tall_limits(
 	return out.iter().collect()
 }
 
-/// **The height of a path, as a number of the walk**: never negative, or
-/// `-1` where it may be `null`, and lower than `whole`, the value it is a
-/// part of.
-fn bounding_height_var(mut walk: BoundsWalk, path: String, maybe: bool, whole: i64?) -> i64 {
+/// **The height of a path, as a number of the walk**, lower than `whole`, the
+/// value it is a part of.
+///
+/// **An axiom holds on every path** the walk takes, so this one says only what
+/// is true of any value a path of this name may hold: `-1` is the height of
+/// `null`, and a part is lower than its whole, however low that is. What holds where the value was bound
+/// is a fact there (`bounding_height_stands`).
+fn bounding_height_var(mut walk: BoundsWalk, path: String, whole: i64?) -> i64 {
 	let name = height_of(path)
 	let n = walk.arena.var(name)
-	let least = walk.arena.int(if maybe { -1 } else { 0 })
-	let mut held = [walk.arena.ge(n, least)]
-	if whole != null {
-		let one = walk.arena.int(1)
-		let above = walk.arena.add(n, one)
-		held.push(walk.arena.le(above, whole ?? 0))
+	let held = if whole == null {
+		let least = walk.arena.int(-1)
+		walk.arena.ge(n, least)
+	} else {
+		bounding_height_below(walk, n, whole ?? 0)
 	}
-	walk.axioms.insert(name, held)
+	walk.axioms.insert(name, [held])
 	return n
+}
+
+/// `n` is lower than `whole`.
+fn bounding_height_below(mut walk: BoundsWalk, n: i64, whole: i64) -> i64 {
+	let one = walk.arena.int(1)
+	let above = walk.arena.add(n, one)
+	return walk.arena.le(above, whole)
+}
+
+/// A value stands at the path `n` is the height of, or one or `null`.
+fn bounding_height_stands(mut walk: BoundsWalk, mut facts: BoundsFacts, n: i64, maybe: bool) {
+	let least = walk.arena.int(if maybe { -1 } else { 0 })
+	let fact = walk.arena.ge(n, least)
+	bounding_push(walk, facts, fact)
 }
 
 /// The names `args` hands in with a height, at a body's start.
 fn bounding_heights_given(
 	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
 	args: ref Vec[FnArg],
 	context: ref BoundsContext,
 	words: ref winnow_grammar::InternerContext,
@@ -338,7 +356,8 @@ fn bounding_heights_given(
 		let ty = tall_type_named(context.tall, arg.ty, words) ?? continue
 		let name = words.resolve(arg.name).clone()
 		walk.tall.insert(name.clone(), (ty, arg.ty.is_nullable))
-		bounding_height_var(walk, name, arg.ty.is_nullable, null)
+		let n = bounding_height_var(walk, name, null)
+		bounding_height_stands(walk, facts, n, arg.ty.is_nullable)
 	}
 }
 
@@ -530,7 +549,7 @@ fn bounding_height_named(
 	context: ref BoundsContext,
 	words: ref winnow_grammar::InternerContext,
 ) -> i64? {
-	let (path, _, maybe) = bounding_height_path(walk, value, context, words) ?? return null
+	let (path, _, _) = bounding_height_path(walk, value, context, words) ?? return null
 	let mut whole: i64? = null
 	match value {
 		Expr::Field { base, .. } => {
@@ -538,7 +557,7 @@ fn bounding_height_named(
 		},
 		else => {},
 	}
-	return bounding_height_var(walk, path, maybe, whole)
+	return bounding_height_var(walk, path, whole)
 }
 
 /// The height of what a constructor is given for `part`; nothing where the
@@ -620,6 +639,8 @@ fn bounding_height_called(
 		fresh
 	}
 	let n = walk.arena.var(name)
+	let least = walk.arena.int(-1)
+	walk.axioms.insert(name, [walk.arena.ge(n, least)])
 	let zero = walk.arena.int(0)
 	let mut held = told.facts.clone()
 	held.push(walk.arena.ge(n, zero))
@@ -633,7 +654,13 @@ fn bounding_height_called(
 			}
 		}
 	}
-	walk.axioms.insert(name, held)
+	// **What the callee is found to hand back speaks of its arguments too**
+	// (`height + depth <= 3` says `depth <= 3`), so it holds where the call has
+	// returned and nowhere else (#4790).
+	let found = f"found#{walk.codes}"
+	walk.codes = walk.codes.saturating_add(1)
+	walk.called.insert(found.clone(), bounding_called_key(node, context))
+	walk.axioms.insert(found, held)
 	return n
 }
 
@@ -681,7 +708,8 @@ fn bounding_height_let(
 	}
 	let name = words.resolve(names[0]).clone()
 	walk.tall.insert(name.clone(), (ty, maybe))
-	let n = bounding_height_var(walk, name, maybe, null)
+	let n = bounding_height_var(walk, name, null)
+	bounding_height_stands(walk, facts, n, maybe)
 	let same = walk.arena.equal(n, term)
 	bounding_push(walk, facts, same)
 }
@@ -728,7 +756,8 @@ fn bounding_height_pattern(
 					return
 				}
 				walk.tall.insert(name.clone(), (ty.clone(), maybe))
-				let n = bounding_height_var(walk, name, maybe, null)
+				let n = bounding_height_var(walk, name, null)
+				bounding_height_stands(walk, facts, n, maybe)
 				let same = walk.arena.equal(n, whole)
 				bounding_push(walk, facts, same)
 				return
@@ -818,10 +847,9 @@ fn bounding_height_bound(
 					return
 				}
 				walk.tall.insert(name.clone(), (ty.clone(), maybe))
-				let n = bounding_height_var(walk, name, maybe, null)
-				let one = walk.arena.int(1)
-				let above = walk.arena.add(n, one)
-				let below = walk.arena.le(above, whole)
+				let n = bounding_height_var(walk, name, null)
+				bounding_height_stands(walk, facts, n, maybe)
+				let below = bounding_height_below(walk, n, whole)
 				bounding_push(walk, facts, below)
 				return
 			}
@@ -829,7 +857,10 @@ fn bounding_height_bound(
 		else => {},
 	}
 	walk.codes = walk.codes.saturating_add(1)
-	let n = bounding_height_var(walk, path, maybe, whole)
+	let n = bounding_height_var(walk, path, null)
+	bounding_height_stands(walk, facts, n, maybe)
+	let below = bounding_height_below(walk, n, whole)
+	bounding_push(walk, facts, below)
 	bounding_height_pattern(walk, facts, n, ty, maybe, bound, context, words)
 }
 
@@ -912,13 +943,16 @@ fn bounding_height_returned(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
 	let given = bounding_height_unwrapped(built)
-	let term = bounding_height(walk, given, facts, context, program, words) ?? {
+	// Where the value is handed back, the calls in it have returned.
+	let mut known = facts.clone()
+	bounding_calls_returned(given, known.ran)
+	let term = bounding_height(walk, given, known, context, program, words) ?? {
 		walk.return_lost = true
 		walk.return_unranged = true
 		return
 	}
 	if !walk.return_unranged {
-		let range = bounding_term(walk, term, facts, ask)
+		let range = bounding_term(walk, term, known, ask)
 		if range.is_bounded() {
 			walk.return_range = match walk.return_range {
 				null => range,
@@ -928,7 +962,7 @@ fn bounding_height_returned(
 			walk.return_unranged = true
 		}
 	}
-	bounding_return_relations_with(walk, facts, term, built, context, program, words, ask)
+	bounding_return_relations_with(walk, known, term, built, context, program, words, ask)
 }
 
 /// **What the heights handed back are found to hold**, one row each for

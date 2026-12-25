@@ -418,7 +418,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut q = sv_sat_test_query(3u32, vec![vec![sv_sat_test_pos(0u32), sv_sat_test_pos(1u32)], vec![sv_sat_test_neg(0u32), sv_sat_test_neg(1u32)], vec![sv_sat_test_pos(1u32), sv_sat_test_pos(2u32)]]);
-    q.xors.push(SvXor { vars: vec![0, 1, 2], odd: false });
+    q.xors.push(SvXor { vars: vec![0u32, 1u32, 2u32], odd: false });
     let mut s = match sv_sat_xor_with(&q, 300, 5) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
     s.inprocess();
     if !(s.inproc.eliminated == 0) { nikaia_std::abort::assertion_failed("assert(s.inproc.eliminated == 0)", None, &[("s.inproc.eliminated", (&&nikaia_std::abort::Operand(&(s.inproc.eliminated))).shown()), ]) };
@@ -443,7 +443,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
                 if (count % 2 == 1) != odd { q.clauses.push(vec![sv_lit(a, signs % 2 == 1), sv_lit(a + 1u32, signs / 2 % 2 == 1), sv_lit(a + 2u32, signs / 4 == 1)]); }
             }
         }
-        if seed % 4 == 0 { q.xors.push(SvXor { vars: vec![3, 11, 30, 59], odd: true }); }
+        if seed % 4 == 0 { q.xors.push(SvXor { vars: vec![3u32, 11u32, 30u32, 59u32], odd: true }); }
         let mut s = match sv_sat_xor_with(&q, if seed % 2 == 0 { 300 } else { 0 }, 5) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         s.inproc.first = 1;
         s.inproc.step = 1;

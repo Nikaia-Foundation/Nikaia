@@ -1,0 +1,69 @@
+// **What a call is found to say of the height of its result holds where it has
+// returned** (ADR-recursion-depth-v1 D3, #4790): `read` of 3 or less says `d <= 3`,
+// and that says nothing where `read` was not called. `xs[d]` was proved by it,
+// and read past the list. Nor does what an arm's pattern says of a height hold
+// in another arm: a tree whose part is a node is no leaf.
+struct Deep {
+	at: i64,
+}
+
+impl Error for Deep {
+	fn message(self) -> String {
+		return f"too deep at {self.at}"
+	}
+}
+
+enum Tree {
+	Leaf,
+	Node(Tree, i64, Tree),
+}
+
+fn kind(t: ref Tree, xs: ref Vec[i64], at: i64) -> i64 {
+	return match t {
+		Tree::Node(Tree::Node(_, n, _), _, _) => n,
+		Tree::Leaf => xs[at],
+		else => 0,
+	}
+}
+
+enum Chain {
+	End,
+	Link(Chain, i64),
+}
+
+fn read(depth: i64) -> Chain throws {
+	if depth > 3 {
+		throw Deep { at: depth }
+	}
+	if depth == 2 {
+		return Chain::End
+	}
+	return Chain::Link(read(depth + 1), depth)
+}
+
+fn first(xs: ref Vec[i64], d: i64, reads: bool) -> i64 throws {
+	if d < 0 || xs.len() != 4 {
+		return -1
+	}
+	if reads {
+		let chain = read(d)
+		return match chain {
+			Chain::End => 0,
+			Chain::Link(_, n) => n,
+		}
+	}
+	return xs[d]
+}
+
+fn main() throws {
+	let xs = [1, 2, 3, 4]
+	println(first(xs, 1, true))
+	println(first(xs, 3, false))
+	let mut far = 3
+	for x in xs {
+		far += x
+	}
+	println(kind(Tree::Leaf, xs, far - 10))
+	println(kind(Tree::Node(Tree::Leaf, 1, Tree::Leaf), xs, far))
+	println(first(xs, far, false))
+}
