@@ -30,12 +30,59 @@ pub fn bounds_free_functions(program: &Program, words: &winnow_grammar::Interner
     out
 }
 
-pub fn bounds_package_plan(offered: &[Vec<DerivedFunction>], besides: &[&BoundsBeside], free: &[Vec<String>], worth: &[i64], sizes: &[i64]) -> BoundsPlan {
+pub fn bounds_publishes_height(program: &Program, words: &winnow_grammar::InternerContext) -> bool {
+    let given = tall_types(program, &vec![], words).gives;
+    if given.is_empty() { return false; }
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Fn { name, receiver, is_public, .. } => {
+                let is_public = *is_public; let name = *name;
+                let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if is_public && receiver.is_none() && given.contains_key(nikaia_std::index::as_text(&(words.resolve(named)))) { return true; }
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
+pub fn bounds_package_heights(ledger: &mut Ledger, founds: &[Option<BoundsFound>]) {
+    for one in founds.iter() {
+        let found = match one { Some(__nikaia_value) => __nikaia_value, None => continue };
+        for (key, of) in found.returns.iter() {
+            if of.projected != "height()" || of.pending { continue; }
+            let name = match key.split('#').next() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let contract = match nikaia_std::index::get_mut(&mut ledger.functions, name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let signature = match match contract.signature.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if !contract.public || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple3310| {
+                let (param, _) = __nikaia_tuple3310;
+                ::core::convert::AsRef::<str>::as_ref(&(param)) == ::core::convert::AsRef::<str>::as_ref(&("self"))
+            }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+            let mut held: Vec<String> = vec![];
+            let most = of.range.as_ref().and_then(|__nikaia_it| __nikaia_it.hi);
+            if most.is_some() { held.push(format!("{}", nikaia_std::index::or(most, || 0))); }
+            held.reserve(of.at_most.iter().size_hint().0); for k in of.at_most.iter() {
+                let k = *k;
+                let (param, _) = &match signature.params.get(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                held.push(nikaia_std::block::Text::from(param.to_string()));
+            }
+            contract.height = held;
+        }
+    }
+}
+
+pub fn bounds_package_plan(offered: &[Vec<DerivedFunction>], besides: &[&BoundsBeside], free: &[Vec<String>], worth: &[i64], sizes: &[i64], tall: &[bool]) -> BoundsPlan {
     let n = besides.len() as i64;
     let mut proving: Vec<bool> = vec![];
     for at in 0..n { proving.push(worth.contains(&at) || derived_asks(offered, *unsafe { nikaia_std::proven::read(&besides, (at) as usize) }, at)); }
     let mut finding: Vec<i64> = vec![];
-    if n > 1 { for at in 0..n { if *unsafe { nikaia_std::proven::read(&proving, (at) as usize) } || bounds_package_said(free, besides, at) { finding.push(at); } } }
+    for at in 0..n {
+        let read = n > 1 && (*unsafe { nikaia_std::proven::read(&proving, (at) as usize) } || bounds_package_said(free, besides, at));
+        if read || nikaia_std::index::or(tall.get(nikaia_std::count::of(at)).copied(), || false) { finding.push(at); }
+    }
     finding.sort_by_key(|&at| { (0 as i64).wrapping_sub(*(&sizes[nikaia_std::index::at(at)])) });
     let mut proved: Vec<i64> = vec![];
     for at in 0..n { if *unsafe { nikaia_std::proven::read(&proving, (at) as usize) } { proved.push(at); } }

@@ -221,10 +221,10 @@ pub fn tether_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
 pub(crate) fn keep_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger) {
     let package = keep_beside(units);
     let library_methods = compiler::method_index(library);
-    let grounds = keep_grounds(units, &package, &ledger, library);
+    let own_methods = compiler::method_index(&ledger);
+    let grounds = keep_grounds(units, &package, &ledger, library, &own_methods, &library_methods);
     for _ in 0..32 {
         let mut changed = false;
-        let own_methods = compiler::method_index(&ledger);
         for (parsed, ground) in units.iter().zip(grounds.iter()) {
             let found = keep_plans_on(parsed, nikaia_std::index::or(ground.context.as_ref(), || &package), &ground.given_up, &ledger, library, &own_methods, &library_methods);
             for plan in found.iter() {
@@ -258,7 +258,7 @@ pub(crate) struct KeepGround {
     pub(crate) given_up: collections::BTreeMap<i64, String>,
 }
 
-pub(crate) fn keep_grounds(units: &[&Parsed], package: &compiler::KeepContext, ledger: &compiler::Ledger, library: &compiler::Ledger) -> Vec<KeepGround> {
+pub(crate) fn keep_grounds(units: &[&Parsed], package: &compiler::KeepContext, ledger: &compiler::Ledger, library: &compiler::Ledger, own_methods: &compiler::MethodIndex, library_methods: &compiler::MethodIndex) -> Vec<KeepGround> {
     let own = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |unit| { compiler::KeepContext::of(&unit.interner, &unit.program.items) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut twice: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -266,7 +266,7 @@ pub(crate) fn keep_grounds(units: &[&Parsed], package: &compiler::KeepContext, l
     let mut grounds: Vec<KeepGround> = vec![];
     for (parsed, theirs) in units.iter().zip(own.iter()) {
         let alone = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match theirs.structs.keys() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { twice.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match theirs.borrowing.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { !package.borrowing.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
-        grounds.push(KeepGround { context: if alone { Some(keep_context(parsed, Some(package))) } else { None }, given_up: keep_given_up(parsed, ledger, library) });
+        grounds.push(KeepGround { context: if alone { Some(keep_context(parsed, Some(package))) } else { None }, given_up: keep_given_up(parsed, ledger, library, own_methods, library_methods) });
     }
     grounds
 }
@@ -303,7 +303,7 @@ pub fn keep_buffer_plans(parsed: &Parsed, beside: Option<&compiler::KeepContext>
 
 pub fn keep_buffer_plans_indexed(parsed: &Parsed, beside: Option<&compiler::KeepContext>, ledger: &compiler::Ledger, library: &compiler::Ledger, own_methods: &compiler::MethodIndex, library_methods: &compiler::MethodIndex) -> Vec<compiler::BufferPlan> {
     let context = keep_context(parsed, beside);
-    let given_up = keep_given_up(parsed, ledger, library);
+    let given_up = keep_given_up(parsed, ledger, library, own_methods, library_methods);
     keep_plans_on(parsed, &context, &given_up, ledger, library, own_methods, library_methods)
 }
 
@@ -318,11 +318,11 @@ pub(crate) fn keep_context(parsed: &Parsed, beside: Option<&compiler::KeepContex
     context
 }
 
-pub(crate) fn keep_given_up(parsed: &Parsed, ledger: &compiler::Ledger, library: &compiler::Ledger) -> collections::BTreeMap<i64, String> {
+pub(crate) fn keep_given_up(parsed: &Parsed, ledger: &compiler::Ledger, library: &compiler::Ledger, own_methods: &compiler::MethodIndex, library_methods: &compiler::MethodIndex) -> collections::BTreeMap<i64, String> {
     let none: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let no_positions: collections::BTreeMap<i64, Vec<(String, compiler::Expr)>> = collections::BTreeMap::new();
     let not_handed: collections::BTreeMap<i64, compiler::HandedAs> = collections::BTreeMap::new();
-    let asked = compiler::VcAsk { names: &parsed.interner, items: &parsed.program.items, own: ledger, library, lent: &none, coalesced: &none, refused: &parsed.refused_moves, viewed: &parsed.viewed_arms, mut_viewed: &none, receiver_views: &none, cut_gives: &none, positions: &no_positions, lent_fields: &none, lent_args: &none, read_ahead: &none, handed_as: &not_handed };
+    let asked = compiler::VcAsk { names: &parsed.interner, items: &parsed.program.items, own: ledger, library, own_methods, library_methods, lent: &none, coalesced: &none, refused: &parsed.refused_moves, viewed: &parsed.viewed_arms, mut_viewed: &none, receiver_views: &none, cut_gives: &none, positions: &no_positions, lent_fields: &none, lent_args: &none, read_ahead: &none, handed_as: &not_handed };
     compiler::vc_analyse(&asked, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }).give_ups.kept
 }
 
@@ -391,6 +391,7 @@ pub fn maps_read_seeds(units: &[&Parsed], described: &[String]) -> (compiler::Em
     let mut shapes: collections::BTreeMap<String, compiler::MpShape> = collections::BTreeMap::new();
     for each in found.iter() { shapes.insert(nikaia_std::block::Text::from(each.key.to_string()), each.shape.clone()); }
     compiler::emit_seeds_fill_calls(&mut tables, &views, &analysed);
+    tables.joins = compiler::mp_joins(&found);
     (tables, shapes)
 }
 
