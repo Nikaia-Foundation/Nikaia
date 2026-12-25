@@ -1234,6 +1234,40 @@ impl EmitState {
 				else => {},
 			}
 		}
+		// **Two fields of one element, one changed, one lent** (#4926): the
+		// element is bound once, before the call.
+		let mut shares: Vec[ref Expr] = []
+		if !self.facts.shared_elements.is_empty() {
+			for arg in args {
+				if self.facts.mut_args.contains(node_key(arg)) {
+					shares.push(arg)
+				}
+			}
+		}
+		if shares.len() > 0 {
+			let mut element = EmitOut::empty()
+			let bound = self.emit_core_share_element(
+				world,
+				walk,
+				element,
+				host,
+				shares,
+				args,
+				depth,
+				flow,
+				scope,
+			)
+			if bound.len() > 0 {
+				out.push("({ ")
+				out.append(element)
+				self.emit_core_call(world, walk, out, host, func, args, config, depth, flow, scope)
+				out.push(" })")
+				for key in bound {
+					walk.held.remove(key)
+				}
+				return
+			}
+		}
 		// **A call into C is marked blocking** (ADR-blocking-calls-v1 D1,
 		// #4402): while it blocks, a stand-in may run the thread's other
 		// tasks. Its arguments are bound before the mark, so no code of the
@@ -2788,7 +2822,20 @@ impl EmitState {
 		match receiver {
 			on => {
 				let lent = self.emit_place_lent(world, on)
-				if lent != "" {
+				if !self.facts.shared_elements.is_empty() {
+					bound = self.emit_core_share_element(
+						world,
+						walk,
+						lets,
+						host,
+						[on],
+						args,
+						depth,
+						flow,
+						scope,
+					)
+				}
+				if lent != "" && bound.len() == 0 {
 					let hoisted = self.emit_method_hoisted(world, host, receiver, args)
 					self.emit_core_bind_indices(
 						world,
@@ -2832,6 +2879,81 @@ impl EmitState {
 		for key in bound {
 			walk.held.remove(key)
 		}
+	}
+
+	/// **An element borrowed once, its fields apart** (#4926): for
+	/// `ps[i].a.take(ps[i].b)`, `let e = &mut ps[i];` into `lets`, and each
+	/// `ps[i]` of the call held as `(*e)`; what the call reads of `ps`
+	/// otherwise is a value (`shared_ahead`), bound before that. `changed` are
+	/// the places the call changes. Answers the nodes held, none where the
+	/// call borrows no element so.
+	fn emit_core_share_element[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut lets: EmitOut,
+		host: ref H,
+		changed: ref Vec[ref Expr],
+		args: ref Vec[Expr],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> Vec[i64] sync throws {
+		let mut bound: Vec[i64] = []
+		let mut elements: Vec[ref Expr] = []
+		let mut indices: Vec[ref Expr] = []
+		for place in changed {
+			for step in vc_steps(place) {
+				let key = node_key(step)
+				if walk.held.contains_key(key) {
+					continue
+				}
+				if (self.facts.shared_elements.get(key) ?? 0) == key {
+					elements.push(step)
+				}
+				let index = vc_step_index(step) ?? continue
+				if self.facts.shared_ahead.contains(node_key(index)) {
+					indices.push(index)
+				}
+			}
+		}
+		if elements.len() == 0 {
+			return bound
+		}
+		for index in indices {
+			let name = f"__nikaia_held_{walk.held.len()}"
+			lets.push(f"let {name} = ")
+			self.emit_core_index_expr(world, walk, lets, host, index, depth, flow, scope)
+			lets.push("; ")
+			walk.held.insert(node_key(index), name)
+			bound.push(node_key(index))
+		}
+		for arg in args {
+			let key = node_key(arg)
+			if !self.facts.shared_ahead.contains(key) && !self.facts.view_reads.contains(key) {
+				continue
+			}
+			let name = f"__nikaia_held_{walk.held.len()}"
+			lets.push(f"let {name} = ")
+			self.emit_expr(world, walk, lets, host, arg, depth, flow, scope)
+			lets.push("; ")
+			walk.held.insert(key, name)
+			bound.push(key)
+		}
+		for element in elements {
+			let key = node_key(element)
+			let name = f"__nikaia_element_{walk.held.len()}"
+			lets.push(f"let {name} = &mut ")
+			self.emit_expr(world, walk, lets, host, element, depth, flow.place(), scope)
+			lets.push("; ")
+			for (written, of) in self.facts.shared_elements {
+				if of == key {
+					walk.held.insert(written, f"(*{name})")
+					bound.push(written)
+				}
+			}
+		}
+		return bound
 	}
 
 	/// The indices of the place `at`, the innermost base first, each bound to
@@ -4046,7 +4168,7 @@ impl EmitState {
 		let copies_itself = name == "extend"
 			&& args.len() == 1
 			&& match receiver {
-			on => self.emit_reads_place(world, host, args[0], vc_path_in(on, world.words)),
+			on => self.emit_reads_place(world, host, args[0], vc_lent_path(on, world.words)),
 			null => false,
 		}
 		if name == "extend"

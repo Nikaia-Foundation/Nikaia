@@ -46,6 +46,8 @@ fn worked(n: i64) -> W {
 	return W { x: M { n: n }, s: f"{n}", z: M { n: 0 } }
 }
 
+struct O { a: Vec[i64]?, b: Vec[i64] }
+
 struct Q { ls: Vec[L] }
 
 impl Q {
@@ -189,7 +191,16 @@ fn a_lambda_and_a_branch_read_the_other_field() throws {
 	println(ps[0].a.s)
 }
 
+fn through_a_field_that_may_be_missing() throws {
+	let mut ps: Vec[O] = [O { a: [1], b: [2] }, O { a: null, b: [3] }]
+	for i in 0..<2 {
+		ps[i].a?.extend(ps[i].b[0..])
+	}
+	println(f"{ps[0].a?.len() ?? 0} {ps[1].a?.len() ?? 0}")
+}
+
 fn main() throws {
+	through_a_field_that_may_be_missing()
 	a_method_changes_two_fields_and_is_lent_a_third()
 	a_lambda_and_a_branch_read_the_other_field()
 	a_method_changes_one_field_and_is_lent_the_other()

@@ -3337,7 +3337,9 @@ refused with `NK1138`. A `mut` parameter handed to another `mut` parameter is
 passed straight on. While it is lent, no other argument of the call is a view
 into it (`NK2305`): `rename(c.name, c)` hands a copy, `c.name.clone()`, where
 `count(c.total, c)` needs none, since a value that copies by itself is read
-before the call. A `mut` parameter given away whole is `NK1131`: it stays
+before the call. Two fields are apart, those of one element too where both
+sides reach it by the same literal or name: `add(ps[i].a, ps[i].b)` stands,
+`add(ps[i].a, ps[j].b)` is refused. A `mut` parameter given away whole is `NK1131`: it stays
 the caller's, so the way out is `.clone()` or taking it `keep`. A callee that
 wants a changeable copy writes `let mut v = x` inside. **A `mut` parameter may
 receive views of another lent parameter**, `out.push(Event { value: n })`, as a

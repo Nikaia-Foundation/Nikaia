@@ -1308,6 +1308,15 @@ pub struct CheckFacts {
 	/// before the place is lent. The lowering's own, from the walk that
 	/// works out the give-ups (`vc_view_reads`).
 	pub view_reads: collections::BTreeSet[i64],
+	/// **The element a call borrows once** (#4926): in `ps[i].a.take(ps[i].b)`
+	/// each `ps[i]` written, by node, with the node of the one the changed
+	/// place is reached through. The lowering binds that one, `let e = &mut
+	/// ps[i]`, and writes `e` for each: `e.a` and `e.b` are apart. From the
+	/// walk that works out the give-ups, as `view_reads` is.
+	pub shared_elements: collections::BTreeMap[i64, i64],
+	/// The arguments and the indices of such a call that are read before the
+	/// element is bound, by node: `ps.len()`, `ps[j].n`.
+	pub shared_ahead: collections::BTreeSet[i64],
 	/// **A rule's value it is lent** (ADR-grammar-actions-v1 D7), by
 	/// `Grammar::rule::value`: written plain or `ref`, not `mut` or `keep`,
 	/// and not a word. The rule takes it as a reference and a call hands it
@@ -2107,6 +2116,8 @@ impl CheckFacts {
 			lent_args: collections::BTreeSet(),
 			read_ahead: collections::BTreeSet(),
 			view_reads: collections::BTreeSet(),
+			shared_elements: collections::BTreeMap(),
+			shared_ahead: collections::BTreeSet(),
 			lent_rule_values: collections::BTreeSet(),
 			changed_rule_bindings: collections::BTreeSet(),
 			emitting_entries: collections::BTreeSet(),

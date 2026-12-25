@@ -244,6 +244,45 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
+		// **Two fields of one element, one changed through `?.`** (#4926): the
+		// element is bound once, before the call.
+		if !self.facts.shared_elements.is_empty() {
+			let mut element = EmitOut::empty()
+			let bound = self.emit_core_share_element(
+				world,
+				walk,
+				element,
+				host,
+				[receiver],
+				args,
+				depth,
+				flow,
+				scope,
+			)
+			if bound.len() > 0 {
+				out.push("({ ")
+				out.append(element)
+				self.emit_core_safe_method(
+					world,
+					walk,
+					out,
+					host,
+					node,
+					receiver,
+					method,
+					args,
+					config,
+					depth,
+					flow,
+					scope,
+				)
+				out.push(" })")
+				for key in bound {
+					walk.held.remove(key)
+				}
+				return
+			}
+		}
 		let flattens = self.facts.flattened_reaches.contains(node_key(receiver))
 		// **The scrutinee is lent where the call changes nothing** (ADR-278
 		// D18): what comes out is the **call's** result, so nothing about the
@@ -717,6 +756,7 @@ impl EmitState {
 		match base {
 			Expr::Index { base: inner, index: at, .. } => {
 				if !flow.in_a_place
+					&& !walk.held.contains_key(node_key(base))
 					&& !self.slices(at)
 					&& self.map_key(at, false) == null
 					&& !self.reads_through_handle(world, walk, scope.function, inner) {

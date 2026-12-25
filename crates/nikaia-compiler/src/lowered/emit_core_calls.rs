@@ -681,6 +681,23 @@ impl EmitState {
                 _ => { },
             }
         }
+        let mut shares: Vec<&Expr> = vec![];
+        if !self.facts.shared_elements.is_empty() { for arg in args.iter() { if self.facts.mut_args.contains(&node_key(arg)) { shares.push(arg); } } }
+        if !shares.is_empty() {
+            let mut element = EmitOut::empty();
+            let bound = self.emit_core_share_element(world, walk, &mut element, host, &shares, args, depth, flow, scope)?;
+            if !bound.is_empty() {
+                out.push("({ ");
+                out.append(&element);
+                self.emit_core_call(world, walk, out, host, func, args, config, depth, flow, scope)?;
+                out.push(" })");
+                for key in bound.iter() {
+                    let key = *key;
+                    walk.held.remove(&key);
+                }
+                return Ok(());
+            }
+        }
         let blocking = self.emit_call_blocking(world, func, args);
         if blocking.is_some() {
             let bound: Vec<i64> = nikaia_std::index::or(blocking, || vec![].into());
@@ -1438,7 +1455,8 @@ impl EmitState {
         match receiver {
             Some(on) => {
                 let lent = self.emit_place_lent(world, on);
-                if lent != "" {
+                if !self.facts.shared_elements.is_empty() { bound = self.emit_core_share_element(world, walk, &mut lets, host, &vec![on], args, depth, flow, scope)?; }
+                if lent != "" && bound.is_empty() {
                     let hoisted = self.emit_method_hoisted(world, host, receiver, args);
                     self.emit_core_bind_indices(world, walk, &mut lets, host, on, &lent, args, !hoisted.is_empty(), &mut bound, depth, flow, scope)?;
                 }
@@ -1456,6 +1474,60 @@ impl EmitState {
             walk.held.remove(&key);
         }
         Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_core_share_element<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, lets: &mut EmitOut, host: &H, changed: &[&Expr], args: &[Expr], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<Vec<i64>, nikaia_std::error::Thrown<EmitRefused>> {
+        let mut bound: Vec<i64> = vec![];
+        #[allow(unused_mut)] let mut elements: Vec<&Expr> = vec![];
+        let mut indices: Vec<&Expr> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut elements = elements;
+        for place in changed.iter() {
+            let place = *place;
+            for step in vc_steps(place) {
+                let key = node_key(step);
+                if walk.held.contains_key(&key) { continue; }
+                if nikaia_std::index::or(self.facts.shared_elements.get(&key), || 0) == key { elements.push(step); }
+                let index = match vc_step_index(step) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if self.facts.shared_ahead.contains(&node_key(index)) { indices.push(index); }
+            }
+        }
+        if elements.is_empty() { return Ok(bound); }
+        bound.reserve(indices.iter().size_hint().0); for index in indices.iter() {
+            let index = *index;
+            let name = format!("__nikaia_held_{}", walk.held.len() as i64);
+            lets.push(&format!("let {} = ", name));
+            self.emit_core_index_expr(world, walk, lets, host, index, depth, flow, scope)?;
+            lets.push("; ");
+            walk.held.insert(node_key(index), name);
+            bound.push(node_key(index));
+        }
+        bound.reserve(args.iter().size_hint().0); for arg in args.iter() {
+            let key = node_key(arg);
+            if !self.facts.shared_ahead.contains(&key) && !self.facts.view_reads.contains(&key) { continue; }
+            let name = format!("__nikaia_held_{}", walk.held.len() as i64);
+            lets.push(&format!("let {} = ", name));
+            self.emit_expr(world, walk, lets, host, arg, depth, flow, scope)?;
+            lets.push("; ");
+            walk.held.insert(key, name);
+            bound.push(key);
+        }
+        for element in elements.iter() {
+            let element = *element;
+            let key = node_key(element);
+            let name = format!("__nikaia_element_{}", walk.held.len() as i64);
+            lets.push(&format!("let {} = &mut ", name));
+            self.emit_expr(world, walk, lets, host, element, depth, flow.place(), scope)?;
+            lets.push("; ");
+            for (written, of) in self.facts.shared_elements.iter() {
+                let written = *written;let of = *of;
+                if of == key {
+                    walk.held.insert(written, format!("(*{})", name));
+                    bound.push(written);
+                }
+            }
+        }
+        Ok(bound)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -2032,7 +2104,7 @@ impl EmitState {
             }
         }
         let copies_itself = name == "extend" && args.len() == 1 && match receiver {
-            Some(on) => self.emit_reads_place(world, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &vc_path_in(on, world.words)),
+            Some(on) => self.emit_reads_place(world, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &vc_lent_path(on, world.words)),
             None => false,
         };
         if name == "extend" && args.len() == 1 && receiver.is_some() && !copies_itself && walk.hoisted_args.is_none() {
@@ -4195,8 +4267,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple313200| {
-        let (i, word) = __nikaia_tuple313200;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple316488| {
+        let (i, word) = __nikaia_tuple316488;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

@@ -1633,11 +1633,11 @@ pub(crate) fn check_core_call_read_ahead(state: &mut CheckState, world: &CheckWo
     match receiver {
         None => {
             if signature.mutable.is_empty() { return; }
-            for i in 0..args.len() as i64 { if ((i) as usize) < signature.params.len() && nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0) && vc_is_a_place(unsafe { nikaia_std::proven::read(&args, (i) as usize) }) { changed.push_in((i, vc_path_in(unsafe { nikaia_std::proven::read(&args, (i) as usize) }, world.words)), nikaia_std::block::place::Block); } }
+            for i in 0..args.len() as i64 { if ((i) as usize) < signature.params.len() && nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0) && vc_is_a_place(unsafe { nikaia_std::proven::read(&args, (i) as usize) }) { changed.push_in((i, vc_lent_path(unsafe { nikaia_std::proven::read(&args, (i) as usize) }, world.words)), nikaia_std::block::place::Block); } }
         },
         Some(on) => {
             if !contract.mutates { return; }
-            changed.push_in((args.len() as i64, vc_path_in(on, world.words)), nikaia_std::block::place::Block);
+            changed.push_in((args.len() as i64, vc_lent_path(on, world.words)), nikaia_std::block::place::Block);
         },
     }
     for j in 0..args.len() as i64 {
@@ -1658,7 +1658,7 @@ pub(crate) fn check_core_call_read_ahead(state: &mut CheckState, world: &CheckWo
             _ => false,
         };
         if a_map_read { continue; }
-        let path = vc_path_in(unsafe { nikaia_std::proven::read(&args, (j) as usize) }, world.words);
+        let path = vc_lent_path(unsafe { nikaia_std::proven::read(&args, (j) as usize) }, world.words);
         let before = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match changed.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |c| { j < c.0 && c.1 != "" && vc_paths_meet(&path, &c.1) }) { __nikaia_found = true; break; } } __nikaia_found } } });
         if before { state.facts.read_ahead.insert(node); }
     }

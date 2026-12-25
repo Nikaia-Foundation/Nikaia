@@ -2907,7 +2907,7 @@ fn check_core_call_read_ahead(
 				if i < signature.params.len()
 					&& signature.mutable.contains(signature.params[i].0)
 					&& vc_is_a_place(args[i]) {
-					changed.push((i, vc_path_in(args[i], world.words)))
+					changed.push((i, vc_lent_path(args[i], world.words)))
 				}
 			}
 		},
@@ -2915,7 +2915,7 @@ fn check_core_call_read_ahead(
 			if !contract.mutates {
 				return
 			}
-			changed.push((args.len(), vc_path_in(on, world.words)))
+			changed.push((args.len(), vc_lent_path(on, world.words)))
 		},
 	}
 	for j in 0..<args.len() {
@@ -2947,7 +2947,7 @@ fn check_core_call_read_ahead(
 		if a_map_read {
 			continue
 		}
-		let path = vc_path_in(args[j], world.words)
+		let path = vc_lent_path(args[j], world.words)
 		let before = changed.iter().any(fn(c) { j < c.0 && c.1 != "" && vc_paths_meet(path, c.1) })
 		if before {
 			state.facts.read_ahead.insert(node)

@@ -472,6 +472,8 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	// The walk reads the state, so it is done before the state moves.
 	let answer = vc_analyse(ask, fn(e) { emit_holes_literal(parsed, words, e) })
 	state.facts.view_reads = answer.view_reads
+	state.facts.shared_elements = answer.shared_elements
+	state.facts.shared_ahead = answer.shared_ahead
 	return EmitContractsMade {
 		give_ups: answer.give_ups,
 		state: state,

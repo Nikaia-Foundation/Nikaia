@@ -3,7 +3,7 @@
 # `--refresh` writes it lower when it falls (#4102, ADR-prover-refusals-v1 D5).
 # Then each NK1316 site, and each file as `file PATH index overflow division pub-field`.
 index 972
-overflow 968
+overflow 963
 division 3
 pub-field 0
 file bounds_body.nika 0 13 0 0
@@ -96,7 +96,7 @@ file emit_core_below.nika 3 3 0 0
 file emit_core_calls.nika 12 1 0 0
 file emit_core_flow.nika 1 5 0 0
 file emit_core_leaves.nika 0 4 0 0
-file emit_core_match.nika 6 35 0 0
+file emit_core_match.nika 6 30 0 0
 file emit_core_places.nika 0 4 0 0
 file emit_core_reads.nika 2 14 0 0
 file emit_expr.nika 0 1 0 0
