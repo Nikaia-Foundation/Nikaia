@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1818 (Draft)
+**Version:** 0.0.1819 (Draft)
 **Date:** 2026-12-25
 
 ---
@@ -2143,7 +2143,8 @@ in number literals are one number without a type, decided as a `let`'s is
 not fit an `i32`. An item a walk of the list hands a lambda is that number too, and a use of it inside the lambda is a use of the list's number: `xs.iter().filter(fn(v) { byte(v) })` makes `xs` a `Vec[u8]`. `[]` is the empty
 list and **takes its element type from the first use that says one**:
 `let xs: Vec[i64] = []`, or a `push`. Where nothing ever says the type, `[]` is
-refused with `NK1153`, asking for the type. A `[` at the **start of a line**
+refused with `NK1153`, asking for the type, and so are `Vec()` and
+`Shared([])`. A `[` at the **start of a line**
 begins a literal and never an index of the line above it, so an index is always
 written where its subject is. The list *type* is written `Vec[T]`; there is no
 second spelling `[User]`.
