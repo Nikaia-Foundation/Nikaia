@@ -313,6 +313,14 @@ pub fn sv_steps_of(list: ref Vec[SvStep]) -> SvSteps sync {
 }
 
 impl SvSteps {
+	/// Drops every step; the lists keep their room for the next ones.
+	fn clear(ref mut self) {
+		self.kinds.clear()
+		self.starts.clear()
+		self.words.clear()
+		self.rich.clear()
+	}
+
 	/// How many steps there are.
 	pub fn len(ref self) -> i64 sync {
 		return self.kinds.len()
@@ -488,6 +496,10 @@ pub struct SvLog {
 	/// Per entry, the step that made it, which a Farkas lemma walks for
 	/// what it assumes.
 	walk: SvAssumes,
+	/// Where the steps go once enough are gathered (#4453); `null` keeps the
+	/// log whole, which every caller needs that reads the steps afterwards or
+	/// writes a lemma over bounds.
+	stream: SvStream?,
 }
 
 /// An empty log over `query`.
@@ -500,6 +512,7 @@ fn sv_log(query: ref SvQuery) -> SvLog? {
 		columns: query.columns,
 		limit: 0,
 		walk: sv_assumes(),
+		stream: null,
 	}
 }
 
@@ -814,15 +827,56 @@ impl SvLog {
 
 	/// Whether the log holds more steps than its `limit` allows.
 	fn over(ref self) -> bool {
-		return self.limit > 0 && self.steps.len() > self.limit
+		return self.limit > 0 && self.count() > self.limit
+	}
+
+	/// How many steps were logged, those handed over included.
+	fn count(ref self) -> i64 {
+		return self.steps.len() + (self.stream?.checker?.at ?? 0)
+	}
+
+	/// From here on the steps, those already logged included, are checked
+	/// and dropped each time they fill `keep` numbers (#4453).
+	fn stream_to(ref mut self, query: SvQuery, keep: i64) {
+		self.stream = sv_stream(query, keep)
+		self.walk = sv_assumes()
+		self.hand_over_full()
+	}
+
+	/// Hands the steps over if they fill the stream's `keep`.
+	fn hand_over_full(ref mut self) {
+		let keep = self.stream?.keep ?? return
+		if self.steps.words.len() >= keep {
+			self.hand_over()
+		}
+	}
+
+	fn hand_over(ref mut self) {
+		self.stream?.take(self.steps)
+		self.steps.clear()
+	}
+
+	/// The verdict on a streamed log that ends here; `null` where the log
+	/// was kept whole.
+	fn stream_done(ref mut self) -> SvVerdict? {
+		if self.stream == null {
+			return null
+		}
+		self.hand_over()
+		return self.stream?.checker?.done()
 	}
 
 	/// Appends `step`, which makes `made` entries; the id of the first.
 	fn add(ref mut self, step: SvStep, made: u32) -> u32 {
 		let id = self.entries
-		let at = self.steps.len().checked_u32() ?? 0
-		self.walk.made(at, made)
-		self.steps.push(step)
+		if self.stream == null {
+			let at = self.steps.len().checked_u32() ?? 0
+			self.walk.made(at, made)
+			self.steps.push(step)
+		} else {
+			self.steps.push(step)
+			self.hand_over_full()
+		}
 		self.entries += made
 		return id
 	}
@@ -869,6 +923,7 @@ impl SvLog {
 
 	pub fn delete(ref mut self, id: u32) sync {
 		self.steps.push(SvStep::Delete(id))
+		self.hand_over_full()
 	}
 
 	fn farkas(

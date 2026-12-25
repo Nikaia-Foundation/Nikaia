@@ -726,6 +726,7 @@ impl EmitState {
         if pointer == 0 {
             if changing_code == 3 { } else if changing_code == 2 && walk.dyn_code && self.emit_arg_dyn_code_handed_on(world, &walk.keep_function, arg) { out.push("&mut &mut *"); } else if changing_code == 2 || change && self.facts.reborrowed_args.contains(&node) { out.push("&mut *"); } else if change { out.push("&mut "); } else {
                 let keep = if lend && made_in_the_call(arg) { nikaia_std::index::or(self.argument_keep(&walk, &scope.function, flow.statement, callee, i), || "".into()) } else { String::from("") };
+                let either_keep = if !lend && self.a_mixed_choice_of_text(arg) { nikaia_std::index::or(self.argument_keep(&walk, &scope.function, flow.statement, callee, i), || "".into()) } else { String::from("") };
                 let slot = if keep != "" { nikaia_std::index::or(self.argument_slot(&walk, &scope.function, flow.statement, callee, i, node), || "".into()) } else { String::from("") };
                 if slot != "" {
                     out.push(&format!("{{ {} = ", slot));
@@ -733,6 +734,9 @@ impl EmitState {
                 } else if lend && keep != "" {
                     if self.facts.lent_text_views.contains(&node) { out.push("&"); }
                     out.push(&format!("({}).put(", keep));
+                    kept_here = true;
+                } else if either_keep != "" {
+                    out.push(&format!("nikaia_std::either_text::put_either({}, ", either_keep));
                     kept_here = true;
                 } else if self.facts.lent_arms.contains(&node) { out.push("&*"); } else if lend && !self.facts.views_handed_on.contains(&node) && !self.emit_stmt_a_kept_name(world, &walk, arg) {
                     if self.facts.unwalked_in_turn.contains(&node) && how == "" && !count {

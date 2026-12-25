@@ -684,7 +684,7 @@ pub(crate) fn check_core_call_described<H: CheckHost>(state: &mut CheckState, wo
     state.a_bound_with_other_arguments(key, &bound, &unmet, span);
     check_crossings_a_standard_bound_not_met(state, world, key, &bound, span);
     check_core_call_on_weighed_through(state, key, &bound);
-    let typed: Ty = nikaia_std::index::or(constructed, || substitute(&result, &bound).into());
+    let typed: Ty = substitute(nikaia_std::index::or(constructed.as_ref(), || &result), &bound);
     state.stamped_through(contract, found, false, typed)
 }
 

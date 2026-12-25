@@ -585,6 +585,67 @@ The table solves seven files more than the best single pipeline and three
 more than the hand pick, at a higher PAR-2: a solved file may cost more
 than an unsolved one, so the rank puts the unsolved count first.
 
+**Ours, judged on held-out families** (2026-12-24, on 3b7b9d7f5e, for
+"Solver changes are held to milestone sets of files, and tuned values are
+judged on families they never saw" (#4997); `nikaia run scripts/solver.nika --
+search`, 32 rounds, seed 4021, case budget 1024, proof-log budget 300000
+steps).
+The first table was judged on a random half of the files, so files of one
+family stood on both sides. Now a family is on one side only
+(`scripts/solver.nika split`). A Monte Carlo tree search per query class
+(`sv_features_class`) over pipelines (`SvPipeline`) keeps a row where it
+solves more training files than the hand pick or saves a twentieth of its
+PAR-2. `target/smtlib/qflia`, 581 files, has 371 training files, all of
+20220307-SMPT, and 210 held out, from 11 other families:
+
+| class | training files | solved, hand pick → row | PAR-2, hand pick → row | row |
+| :--- | ---: | ---: | ---: | :--- |
+| c-lin-small-sparse | 175 | 170 → 173 | 97.3 → 24.9 | `search[theory=fm]>walk@100>hermite>search[theory=simplex]` |
+| d-lin-small-sparse | 190 | 186 → 188 | 87.6 → 26.9 | `search[theory=fm]>walk@250>search` |
+
+The other six training files are of two pseudo-Boolean classes, left to the
+hand pick.
+
+With `--swap` the two sides change places, and the 210 files train:
+
+| class | training files | solved, hand pick → row | PAR-2, hand pick → row | row |
+| :--- | ---: | ---: | ---: | :--- |
+| c-lin-small-dense | 12 | 11 → 12 | 483.1 → 104.4 | `search[cut_kind=cg]` |
+| c-lin-small-sparse | 88 | 88 → 88 | 53.4 → 33.5 | `search[theory=fm]>turns>encode>search[cut_kind=cg]` |
+| d-lin-small-sparse | 21 | 6 → 8 | 1489.0 → 1326.4 | `encode>walk@100>search[theory=fm]>search[theory=fm]` |
+
+There the big classes and d-lin-small-dense (19 files, none solved) found
+nothing better than the hand pick.
+
+On the families the search did not see (PAR-2 in work units, twice the budget
+for an unsolved file):
+
+| strategy | 210 held out: solved | PAR-2 | swapped, 371 held out: solved | PAR-2 |
+| :--- | ---: | ---: | ---: | ---: |
+| hand pick (`new`) | 141 | 766.9 | 362 | 91.5 |
+| best single pipeline of the training files | 133 | 829.9 | 362 | 91.5 |
+| table | 142 | 761.7 | 367 | 39.4 |
+
+The best single pipeline is
+`search[theory=fm]>walk@100>hermite>search[theory=simplex]` in the first run
+and the hand pick itself in the swapped one. A table carries over to families
+it has not seen, but by little: one file of 210, and five of 371. Both runs
+put a Fourier-Motzkin search into every row for small sparse queries.
+
+The set is lopsided: one family holds 371 of its 581 files and another 164,
+so each run learns from few families and the numbers say little about a new
+one.
+
+The solver keeps the first table; the new one is not taken. On 57 of the
+SMT-COMP 2026 files (all 14 of 20231117-c_inference, 43 of 20220307-SMPT;
+300000 steps, at most 10 s a file) both solve the same number, 0 of 14 and 39
+of 43, and the new one takes 43.6 s on the second family against 36.0 s. On
+the regression set (`tests/compiler/tests/solver_regress.nika`) both solve 8
+of 10: the new one gains `RwMutex-PT-r0100w0010-RF-00` and loses
+`20231117-c_inference-30_30_86_7_sat.smt2`. A table acts only under a step
+budget, so neither changes a run held to a time limit, as the competition's
+are.
+
 ## 4. Quantum
 
 The survey checked the claims against Kissat, CaDiCaL and z3, not against
@@ -899,6 +960,27 @@ At 30,000 conflicts ours' learned clauses average 236, 313 and 88 literals,
 kissat's 27, 24 and 28 (the `size` column of `kissat -v`, its moving
 average): `SvSat::analyze` learns the first-UIP clause with no minimization.
 
+**With the log checked while the search runs (#4453).** Measured
+2026-12-24, the same three files and conflicts, `VmHWM` of the whole run.
+Each time the log holds 1,048,576 numbers (4 MiB) the checker takes its steps
+and the log is emptied; `keep=0` keeps the log whole, as before. The search
+is the same with both (equal decisions, propagations and conflicts). The
+whole-log peaks are above those of the table before because the search has
+changed since.
+
+| file | conflicts | log whole | log checked on the way | the log's 4 MiB of that |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector | 450,000 | 2843 MiB | 109 MiB | 3.7 % |
+| hardware-verification | 880,000 | 1025 MiB | 249 MiB | 1.6 % |
+| termination-analysis | 650,000 | 325 MiB | 86 MiB | 4.7 % |
+
+What still grows with the run is the checker's own state: it keeps a slot for
+every entry ever made, also for a deleted clause. The check costs the same
+steps as at the end, only earlier, so a run that ends without a refutation
+now pays for it: termination-analysis to 60,000 conflicts takes 12.54 G
+instructions against 10.85 G with no check (+15.7 %). Emptying the log eight
+times as often (131,072 numbers) adds 0.5 %.
+
 **Instructions.** Both under `valgrind --tool=callgrind --branch-sim=yes`
 to 30,000 conflicts (ours `--stats xor:budget=30000` with
 `io-method = "blocking"`, kissat `-n --conflicts=30000`), a number kissat
@@ -1054,6 +1136,46 @@ gained files end near the limit (erdos-discrepancy 58 s, the second
 multiplier-verification 59 s) and may go either way on another run; the
 other ten are solved in 1 to 43 s. The lost crafted-cec file took 37 s with
 one mode, far from the limit: likely a real loss of the new search.
+
+**The length of the later modes (#4470).** Measured 2026-12-21 on
+eacf3a6f9's search, the same 128 files, 60 s, three at once, one run per
+variant, one variant after the other; only `switch_mode` (and for kissat's
+growth `mode_due`) differs. `T` is the search ticks of the first focused
+mode, `n` the round, `(switches + 1) / 2`. kissat's growth is 4.0.5's
+`update_mode_limit` (`src/mode.c`): a stable mode gets the ticks the focused
+mode before it took, the focused mode of round `n` gets
+`modeint * n * log10(n + 9)^4` conflicts (the variant took our
+`mode_init`, 1000, for `modeint`). No wrong answer in any run.
+
+| growth of the next mode | solved | wrong | PAR-2 | peak MiB (median) |
+| :--- | ---: | ---: | ---: | ---: |
+| constant, `T` | 19 | 0 | 104.4 s | 2102 (442) |
+| linear, `T * n` | 15 | 0 | 107.5 s | 2042 (450) |
+| kissat 4.0.5 | 22 | 0 | 102.3 s | 2115 (475) |
+| square, `T * n^2` (kept) | **24** | 0 | 100.7 s | 1938 (479) |
+
+The square, the builder's choice under #4434, stays: it solves the most,
+with the lowest PAR-2. The same code solved 25 at eacf3a6f9 in the row
+above and 23 (PAR-2 101.3 s, 0 wrong) on a second run at 589436b81: one or
+two files end near the limit and go either way between runs, so a gap of
+one or two solved files between variants is within the noise.
+
+**Learned clauses shrunk per decision level (#4487).** Measured 2026-12-21 at
+f373d46895, the same 128 files, 60 s, three at once, one run each. No wrong
+answer in either run.
+
+| learned clause | solved | wrong | PAR-2 |
+| :--- | ---: | ---: | ---: |
+| minimised | 24 | 0 | 100.8 s |
+| minimised, then shrunk | 24 | 0 | 101.2 s |
+
+So shrinking gains nothing on this sample; the difference is within the
+noise. The average length at 30,000 conflicts explains it: 95.7, 42.9 and
+30.9 literals on three files, against 97.5, 59.7 and 36.3 before it and 27,
+24 and 28 in kissat. Shrinking dropped 4.5 %, 8.4 % and 2.6 % of the minimised
+literals. What keeps the first file's clauses three times as long as kissat's
+is not found yet; the search without inprocessing (#4435) is the suspect.
+
 ### 7.6 Bounded variable addition proved by Define steps (#4447)
 
 Measured 2026-12-21 on ef9d07d5 plus the change of #4447, uncommitted at the
@@ -1109,3 +1231,114 @@ Times are beyond the compile of the program (9 to 11 s), measured by
 and 653,936 log steps, in 3 min 27 s. Not measured: a Booth multiplier and
 the QF_BV multiplier files, since the bit-blaster (#4249) is not on this
 lane, and the engine is not yet routed from the strategy layer.
+
+## 8. What the AI-written solvers of 2026 do better, and what we take from it
+
+Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
+(400 main-track files, 5000 s; the page `results.html` there still shows an
+older year). Read as well: the submitted archives and the papers
+arXiv 2609.14836 (LymphoSAT), 2509.07367 (SATLUTION), 2610.24369 (Tactix),
+2609.16706 (primo) and 2612.34628 (SMAT). What a paper reports is its authors'
+measurement, not ours.
+
+| solver | written by | solved | PAR-2 |
+| :--- | :--- | ---: | ---: |
+| satsuma-iter-kissat (winner) | people | 276 | 3647 |
+| satsuma-iter-ae-kissat-mab | people, one part AI-tuned | 269 | 3697 |
+| kissat-mab-hypre | people | 255 | 3996 |
+| kissat-mab-hypre-evolve (best AI entry) | AI changes to the row above | 255 | 4010 |
+| kissat-mab-hypre-satlution | AI changes to kissat-mab-hypre | 253 | 4067 |
+| LymphoSAT | AI: 126 special solvers before kissat | 251 | 4177 |
+| mergesat-l | AI changes to mergesat (4528, 238) | 245 | 4386 |
+| kissat (baseline) | people | 238 | 4612 |
+
+**No AI entry won the main track.** The entries people wrote solve 324 files
+together, the AI entries 321, both 344. LymphoSAT was first on the satisfiable
+files (146).
+
+* **Tuning heuristics by AI gained little.** The two changed versions of
+  kissat-mab-hypre are behind their base (4010 and 4067 against 3996), and
+  the tuned kissats (`kissat-evolve*`, `kissat-mab-eae*`: 4710 to 4891) are
+  behind plain kissat. SATLUTION's paper reports the opposite on the files of
+  2024 it evolved on and of 2025; it did not carry over to 2026.
+* **Special solvers gained a lot where they fit.** LymphoSAT measures 95
+  features of a file, tries a matching special solver, and falls back to
+  kissat. It solves 16 files no entry of people solves, 12 of them linear
+  equation systems in 0.04 s each, and 38 files under one second (kissat: 13).
+  Its paper builds one solver for each of 189 families, about 1.5 hours and 37
+  dollars each: faster than the best of four winners on 121 of them on files
+  held out, by 5 times on average with the proof's check counted. Its authors
+  had the most success with VeriPB proofs.
+* **The largest single lever is symmetry**, and people built it. Satsuma in
+  front of kissat gains 51 files and loses 13: graph colouring 22 of 25 against
+  10, exam scheduling 12 against 1, `chnl` and `count` 6 against 0 each.
+
+### 8.1 Tactix: the one to beat in 2027
+
+Published in October 2026, after the competition, written with AI agents and
+under the MIT licence. On the files of 2024 to 2026 (1166, 5000 s), by its
+authors' measurement:
+
+| solver | solved | PAR-2 |
+| :--- | ---: | ---: |
+| Tactix | 1006 | 1810 |
+| Satsuma + kissat (winner of 2026) | 965 | 2260 |
+| LymphoSAT | 947 | 3003 |
+| kissat 4.0.4 | 881 | 2892 |
+
+It is not a new search but **everything known in one solver**, and its history
+says what each part was worth:
+
+| version | day | solved | what came in |
+| ---: | ---: | ---: | :--- |
+| 1 | 5 | 625 | clause learning, restarts, clause reduction |
+| 2 | 11 | 735 | variable elimination, vivification, subsumption, congruence |
+| 3 | 34 | 818 | local search, sweeping, blocked and covered clauses |
+| 4 | 71 | 977 | better elimination and congruence, **symmetry**, substitution proofs |
+| 5 | 80 | 979 | special reasoning after LymphoSAT |
+| now | 93 | 1006 | **GF(2) algebra**, more special reasoning |
+
+Three habits of its development are worth as much as the techniques: a
+milestone is a set of files that must all be solved in a time, and is kept as
+a regression test; the sets are chosen from files exactly one rival solves;
+and random orders of the inprocessing steps are fuzzed, which failed far more
+often than the default order.
+
+### 8.2 SMT
+
+* **primo** (QF_LRA, 35 000 lines, written from the literature without reading
+  other solvers' code) passes OpenSMT, the winner of 2026, by 13 % of PAR-2 at
+  1200 s. Before its parameters were tuned it was behind. Its named gains: a
+  pivot rule for sparse rows, slack variables shared between bounds of one
+  term, small rationals in machine words, the phase of a bound taken from the
+  simplex's current values, one-sided variables eliminated.
+* **SMAT** (up to 147 agents, three hours, about 4600 dollars) reports more
+  than the track winners' scores in all five tracks at **10 s a file**, not the
+  competition's 1200 s; the code was announced, not published.
+
+### 8.3 Licences
+
+kissat and the entries built on it, Satsuma and Tactix are MIT (Satsuma's
+optional part `cliquer` is GPL, so the winner's package is GPLv3).
+LymphoSAT's archive holds no licence of its own: its ideas may be described,
+its code not taken. We take ideas, and no code, from any of them.
+
+### 8.4 What we take
+
+1. **The basics first**: variable elimination (#4435), subsumption (#4437),
+   vivification (#4438), probing (#4439), and congruence of gates ("The SAT solver merges gates with
+   equal inputs (congruence closure)", #4730). They took Tactix from 625 to 818 files.
+2. **Symmetry breaking where the file has symmetries.** Ours exists (§7.3) and
+   its steps are now accepted by VeriPB. The competition's `run.sh` switches it
+   on: at 5000 s its search costs little, at the 60 s of §7.3 it cost a file.
+3. **Our own algebra, chosen by the file's structure** ("The SAT solver chooses
+   symmetry breaking and its algebraic engines from the file's structure",
+   #4731). GF(2) is the part
+   Tactix added last and LymphoSAT has in part; ours is checked and refutes a
+   Tseitin file of 120 nodes in 0.01 s (`solver-competitions.md` §2).
+   Multipliers (§7.7) and counting (#4445) are not reached from a plain CNF
+   yet, and linear systems modulo 3 in one-hot form are missing.
+4. **Gates by milestones and fuzzed orders**, from the first inprocessing step
+   on ("The SAT search is fuzzed with random orders of its inprocessing steps",
+   #4732). A tuned value is judged on families it never saw (§3.8 holds out files,
+   not families).
