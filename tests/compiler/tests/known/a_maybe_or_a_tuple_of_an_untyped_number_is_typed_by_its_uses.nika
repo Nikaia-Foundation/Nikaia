@@ -1,0 +1,101 @@
+// Known defect: A method of an untyped number that hands back the number's type inside a `T?` or a tuple does not ask the number for it (#4986)
+// ADR-285 D24: an annotated `let`, a typed operand, a parameter and a `return`
+// ask a number for its type, also through the `T?` or the tuple a method of
+// the number hands back.
+
+fn take(o: i64?) -> i64 { o ?? 0 }
+
+fn back() -> i64? {
+	let s = 3
+	return s.checked_add(4)
+}
+
+fn past_a_jump(n: i64) -> i64? {
+	let s = 3
+	let v = s.checked_add(n) ?? return null
+	return v
+}
+
+fn maybes() throws {
+	let s = 3
+	let r: i64? = s.checked_add(4)
+	println(r ?? 0)
+
+	let t = 3
+	let y: i64 = 4000000000
+	println(t.checked_add(4) ?? y)
+
+	// A type narrower than an `i64`, through a name and an open argument.
+	let small = 250
+	let more = 4
+	let c = small.checked_add(more)
+	let byte: u8? = c
+	println(byte ?? 0)
+	println(small.checked_add(10) == null)
+
+	// Proved set, and taken apart by a `match`.
+	let a = 5
+	let d = a.checked_mul(2)
+	if d != null {
+		let whole: i64 = d
+		println(whole)
+	}
+	let b = 6
+	let e: i64 = match b.checked_sub(1) { null => 0, v => v + 1 }
+	println(e)
+
+	println(take(s.checked_neg()))
+	println(f"{back() ?? 0} {past_a_jump(5) ?? 0}")
+
+	// Nobody asks: the first type that holds what it is given.
+	let big = 2000000000
+	println(big.checked_add(2000000000) ?? -1)
+	let wide = 3
+	println(wide.checked_add(4000000000) ?? 0)
+}
+
+fn tuples() throws {
+	let s = 3
+	let (v, o) = s.overflowing_add(4)
+	let y: i64 = v
+	println(f"{y} {o}")
+
+	let t = 250
+	let pair = t.overflowing_add(10)
+	let byte: u8 = pair.0
+	println(f"{byte} {pair.1}")
+
+	let q = 0
+	let (n, rest) = q.narrowing_div_rem(17, 5) ?? (0, 0)
+	let whole: i64 = n
+	println(f"{whole} {rest}")
+}
+
+// The low half is the unsigned type of the number's width.
+fn halves() throws {
+	let s = 3
+	let (v, o) = s.widening_mul(4)
+	let y: i64 = o
+	println(f"{y} {v}")
+
+	let t = -3
+	let (low, high) = t.widening_mul(4)
+	let half: u32 = low
+	println(f"{half} {high}")
+
+	let u = 3
+	let all: (u64, i64) = u.widening_mul(5)
+	println(all.0)
+
+	let w = 3
+	let (first, _) = w.widening_mul(4)
+	let (again, _) = first.widening_mul(2)
+	let whole: u64 = again
+	println(whole)
+}
+
+fn main() throws {
+	maybes()
+	tuples()
+	halves()
+}
