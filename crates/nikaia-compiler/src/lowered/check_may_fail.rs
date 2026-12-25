@@ -78,7 +78,8 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn may_fail_here<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, key: &str, contract: &FnContract, span: &Span) {
-        if !contract.fails_with.is_empty() {
+        let makes_a_walk = a_stream_entry(contract);
+        if !contract.fails_with.is_empty() && !makes_a_walk {
             let word = type_last_segment(key);
             self.a_way_out("fails", &word, span);
             self.a_failure_leaves();
@@ -98,6 +99,7 @@ impl CheckState {
                 let list = match world.newly_throws.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return };
                 self.newly_reaches_a_handler(key, &list, span);
             }
+            if makes_a_walk { return; }
             if self.handed_over.is_some() {
                 let held = match match self.handed_over.as_ref() {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),

@@ -344,28 +344,19 @@ impl CheckHost for Host<'_> {
 
     fn instantiations_beside(
         &self,
+        at: i64,
         modules: &BTreeSet<String>,
-        mine: &BTreeSet<String>,
     ) -> Vec<((String, String), Vec<FieldContract>)> {
-        let mut found = Vec::new();
-        for (at, other) in self.beside.iter().enumerate() {
-            if Some(at) == self.here {
-                continue;
-            }
-            found.extend(
-                instantiations_in(
-                    other,
-                    self.beside,
-                    self.own,
-                    self.library,
-                    modules,
-                    self.reads,
-                )
-                .into_iter()
-                .filter(|((name, _), _)| mine.contains(name)),
-            );
-        }
-        found
+        instantiations_in(
+            self.beside[at as usize],
+            self.beside,
+            self.own,
+            self.library,
+            modules,
+            self.reads,
+        )
+        .into_iter()
+        .collect()
     }
 
     fn an_escape_nothing_names(&self, text: &str) -> Option<nikaia_compiler::escapes::NotAnEscape> {
@@ -495,6 +486,7 @@ impl CheckWalkedPasses for Host<'_> {
         lent_fields: &BTreeSet<i64>,
         lent_args: &BTreeSet<i64>,
         read_ahead: &BTreeSet<i64>,
+        handed_as: &crate::view_changes::Handed,
     ) -> Vec<Finding> {
         crate::view_changes::analyse(
             self.parsed,
@@ -511,6 +503,7 @@ impl CheckWalkedPasses for Host<'_> {
             lent_fields,
             lent_args,
             read_ahead,
+            handed_as,
         )
         .0
     }

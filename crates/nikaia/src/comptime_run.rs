@@ -184,8 +184,12 @@ impl tree::ComptimeLowerHost for LowerHost<'_> {
         let unit = &without_foreign(self.units[at as usize], contracts);
         // A library's copied function reaches what the library does there
         // (ADR-specialization-1 D9), as the package itself is lowered for it.
+        // And a dependency's module writes its private items `pub`: a private
+        // `@stream` grammar's item type is named by the public trait its
+        // parser implements, which rustc refuses inside a module (E0446).
         let mut build = self.build;
-        build.every_item_public |= self.units.iter().any(|unit| unit.copied_from.is_some());
+        build.every_item_public |=
+            unit.package.is_some() || self.units.iter().any(|unit| unit.copied_from.is_some());
         let body = crate::emit::emit_module_body_at(
             unit,
             &self.those(beside),

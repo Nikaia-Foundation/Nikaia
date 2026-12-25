@@ -1,0 +1,31 @@
+error[NK2108]: A step of this `for` can fail, and `c.names` is out of `c` at that point.
+   --> tests/a_failing_step_while_a_part_is_out_is_refused.nika:31:2
+    |
+ 30 | 	let mut n = keep(c.names).len()
+    |                   ------- taken out of `c` here
+ 31 | 	for size in Lines::sizes(text) {
+    |  ^^^ can fail while the part is out
+    |
+    = note: Between taking `c.names` out of `c` and giving it back, no loop that can fail may stand: the caller would be left a `c` with a part missing.
+    = help: Assign `c` (or the part) before the function is left and move the loop out from between, or build the value by value with `fn f(c: T) -> T`.
+error[NK2108]: A step of this `for` can fail, and `c.names` is out of `c` at that point.
+   --> tests/a_failing_step_while_a_part_is_out_is_refused.nika:40:2
+    |
+ 39 | 	let mut n = keep(c.names).len()
+    |                   ------- taken out of `c` here
+ 40 | 	for line in io::lines() {
+    |  ^^^ can fail while the part is out
+    |
+    = note: Between taking `c.names` out of `c` and giving it back, no loop that can fail may stand: the caller would be left a `c` with a part missing.
+    = help: Assign `c` (or the part) before the function is left and move the loop out from between, or build the value by value with `fn f(c: T) -> T`.
+error[NK2108]: `collect` can fail, and `c.names` is out of `c` at that point.
+   --> tests/a_failing_step_while_a_part_is_out_is_refused.nika:49:33
+    |
+ 48 | 	let kept = keep(c.names)
+    |                  ------- taken out of `c` here
+ 49 | 	let sizes = Lines::sizes(text).collect()
+    |                                 ^^^^^^^ can fail while the part is out
+    |
+    = note: Between taking `c.names` out of `c` and giving it back, no call that can fail may stand: the caller would be left a `c` with a part missing.
+    = help: Assign `c` (or the part) before the function is left and move the call out from between, or build the value by value with `fn f(c: T) -> T`.
+

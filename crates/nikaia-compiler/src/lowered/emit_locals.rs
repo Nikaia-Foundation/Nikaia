@@ -32,27 +32,62 @@ pub fn nonnegative_locals(body: &Block, handed: Option<&collections::BTreeSet<i6
 }
 
 pub fn nonnegative_rebound(body: &Block) -> collections::BTreeSet<winnow_grammar::Symbol> {
-    let mut state = NnState { declared: collections::BTreeMap::new(), candidates: collections::BTreeMap::new(), symbols: vec![], spoiled: collections::BTreeSet::new(), seen: collections::BTreeSet::new() };
-    let visited = visited_in_block(body);
-    nn_every(body, &visited, &mut state);
+    let state = nn_bound(body);
     let mut out: collections::BTreeSet<winnow_grammar::Symbol> = state.spoiled.copy_owned();
     for (name, _) in state.declared.iter() {
         let name = *name;
         out.insert(name);
     }
+    out
+}
+
+pub fn bound_twice(body: &Block, params: &[(winnow_grammar::Symbol, Type)], words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+    let mut state = nn_bound(body);
+    for (name, _) in params.iter() {
+        let name = *name;
+        nn_declare(name, &mut state);
+    }
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut once: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for (name, count) in state.declared.iter() {
+        let count = *count;let name = *name;
+        let word = nikaia_std::block::Text::from(words.resolve(name).to_string());
+        if count > 1 { out.insert(word); } else { once.insert(word); }
+    }
+    for expr in visited_in_block(body) {
+        let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
+        match expr {
+            Expr::Match { arms, .. } => { for arm in arms.iter() { prover_pattern_names(&arm.pattern, words, &mut bound); } },
+            Expr::Select(arms, _, _, _, _, _) => {
+                for arm in arms.iter() {
+                    let name = match arm.binding { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                }
+            },
+            _ => { },
+        }
+        for word in bound.iter() { if !once.insert(nikaia_std::block::Text::from(word.to_string())) { out.insert(nikaia_std::block::Text::from(word.to_string())); } }
+    }
+    out
+}
+
+pub(crate) fn nn_bound(body: &Block) -> NnState {
+    let mut state = NnState { declared: collections::BTreeMap::new(), candidates: collections::BTreeMap::new(), symbols: vec![], spoiled: collections::BTreeSet::new(), seen: collections::BTreeSet::new() };
+    let visited = visited_in_block(body);
+    nn_every(body, &visited, &mut state);
     for expr in visited.iter() {
         let expr = *expr;
         match expr {
             Expr::Closure { params, .. } => {
                 for p in params.iter() {
                     let p = *p;
-                    out.insert(p);
+                    nn_declare(p, &mut state);
                 }
             },
             _ => { },
         }
     }
-    out
+    state
 }
 
 pub(crate) fn nn_every_declaration(state: &NnState, name: winnow_grammar::Symbol) -> bool {

@@ -7,7 +7,8 @@
 //                    the function builds grows with the input
 //
 // The loops come with the tree. How much a function builds is read by hand.
-import { fractal } from "./terrain.js";
+import { fractal, NOISE } from "./terrain.js";
+import { hewn, ROCKFACE } from "./landmarks.js";
 
 const WATER = {
   show: 1.7, // the indents and the printed pieces
@@ -112,18 +113,34 @@ export function weights(THREE, map, field, shared, LIT) {
   const pond = new THREE.Mesh(water, new THREE.ShaderMaterial({
     uniforms: shared, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
     vertexShader: `attribute float depth; varying vec3 vW; varying float vD; void main(){vW=position;vD=depth;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec3 vW; varying float vD; uniform float time; uniform vec3 zenith; ${LIT}
-      void main(){vec3 V=normalize(cameraPosition-vW);
-      vec2 p=vW.xz; float t=time*.7;
-      vec3 N=normalize(vec3(sin(p.x*2.1+t)+.6*sin(p.y*3.7-t*1.3+p.x),15.,cos(p.y*2.4-t*.8)+.6*sin(p.x*3.1+t+p.y*1.7)));
-      float f=pow(1.-max(dot(N,V),0.),3.);
-      vec3 deep=mix(vec3(.10,.30,.31),vec3(.02,.09,.14),smoothstep(.1,1.,vD))*(sunColour*.35+skyLight*.6)+zenith*.12;
-      vec3 c=mix(deep,mix(hazeHigh,hazeLow,.35),.12+.8*f);
-      c+=sunColour*pow(max(dot(reflect(-V,N),toSun),0.),90.)*.7;
-      // Thin ice along the shore.
-      float ice=smoothstep(.2,.06,vD+.05*sin(p.x*3.+sin(p.y*2.))*sin(p.y*3.4));
-      c=mix(c,snow*(sunColour*.45+skyLight*.55),ice*.8);
-      gl_FragColor=vec4(withHaze(c,vW,cameraPosition),smoothstep(-.02,.05,vD)*mix(.93,.85,ice));
+    fragmentShader: `varying vec3 vW; varying float vD; uniform float time; uniform vec3 meadow,rock,rockDark; ${NOISE}${LIT}
+      vec2 swell(vec2 p){float t=time*.55;vec2 g=vec2(0.);float a=1.,f=1.;for(int i=0;i<5;i++){float w=float(i)*2.4+.6;vec2 d=vec2(cos(w),sin(w));
+        g+=d*a*cos(dot(p,d)*f*1.9+t*sqrt(f)*1.8+1.7*vnoise(p*f*.6+float(i)));a*=.62;f*=1.75;}return g;}
+      // What a look over the water meets: the mountains, read from the picture of the land.
+      vec3 mirror(vec3 from,vec3 R){R.y=max(R.y,.015);float far=.6,was=0.;
+        for(int i=0;i<26;i++){vec3 p=from+R*far;float gap=p.y-landAt(p.xz).r;
+          if(gap<0.){p=from+R*mix(was,far,.6);float e=landWide/380.,h=landAt(p.xz).r;vec3 N=normalize(vec3(landAt(p.xz-vec2(e,0.)).r-landAt(p.xz+vec2(e,0.)).r,2.*e,landAt(p.xz-vec2(0.,e)).r-landAt(p.xz+vec2(0.,e)).r));
+            float steep=1.-N.y;vec3 c=mix(meadow*.75,mix(rockDark,rock,.6),smoothstep(.14,.24,steep));c=mix(c,snow,smoothstep(-.1,.5,(h-10.5)*.17-max(0.,steep-.2)*2.9+.2));
+            return withHaze(c*(sunColour*hillAt(p.xz)*max(dot(N,toSun),0.)+skyLight*landAt(p.xz).g*(.5+.5*N.y)),p,from);}
+          was=far;far=far*1.17+clamp(gap*.3,0.,3.);if(far>120.)break;}
+        return air(R);}
+      void main(){vec3 V=normalize(cameraPosition-vW); float far=length(cameraPosition-vW);
+      float gust=vnoise(vW.xz*.22+time*.06), rough=mix(.012,.05,gust*gust)*smoothstep(90.,10.,far);
+      vec2 g=swell(vW.xz)*rough; vec3 N=normalize(vec3(-g.x,1.,-g.y));
+      float cosine=max(dot(N,V),0.), f=.02+.98*pow(1.-cosine,5.);
+      float sun=sunOn(vW), way=vD/max(V.y,.22);
+      // Light loses its red first, then its green.
+      vec3 through=exp(-way*vec3(2.1,.62,.50));
+      float web=pow(1.-abs(vnoise(vW.xz*3.1+g*30.+time*.35)-vnoise(vW.xz*2.7-time*.28+9.)),9.)*smoothstep(1.2,.1,vD);
+      vec3 bed=mix(rockDark,rock,vnoise(vW.xz*5.+g*12.))*vec3(.72,.70,.58);
+      vec3 inside=bed*(sunColour*sun*(.45+.8*web)+skyLight*.7)*through+vec3(.010,.085,.095)*(sunColour*sun*.55+skyLight)*(1.-through.g);
+      vec3 c=mix(inside,mirror(vW,reflect(-V,N)),f);
+      vec2 g2=swell(vW.xz*3.3+4.)*rough*1.6+g; vec3 H=normalize(V+toSun);
+      c+=sunColour*sun*pow(max(dot(normalize(vec3(-g2.x,1.,-g2.y)),H),0.),900.)*5.;
+      // Thin ice along the shore, clear at its rim.
+      float crack=vnoise(vW.xz*4.3)*.09+vnoise(vW.xz*11.)*.04, ice=smoothstep(.17,.145,vD+crack), rim=ice*smoothstep(.10,.145,vD+crack);
+      c=mix(c,snow*(sunColour*sun*max(toSun.y,0.)+skyLight*.9),ice*(.38+.35*vnoise(vW.xz*7.))+rim*.15);
+      gl_FragColor=vec4(withHaze(c,vW,cameraPosition),smoothstep(-.02,.05,vD));
       #include <colorspace_fragment>
       }`,
   }));
@@ -155,32 +172,40 @@ export function weights(THREE, map, field, shared, LIT) {
   const loop = new THREE.Mesh(way, new THREE.ShaderMaterial({
     uniforms: shared, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6,
     vertexShader: `attribute float side; varying vec3 vW; varying float vS; void main(){vW=position;vS=side;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec3 vW; varying float vS; uniform vec3 trail; ${LIT}
-      void main(){float r=sin(vW.x*9.)*sin(vW.z*11.)*.12; vec3 c=trail*(sunColour*.5+skyLight*.6);
-      gl_FragColor=vec4(withHaze(c,vW,cameraPosition),smoothstep(1.,.5,abs(vS)+r)*.9);
+    fragmentShader: `varying vec3 vW; varying float vS; uniform vec3 trail; ${NOISE} ${LIT}
+      // A path trodden into the snow: bluish, uneven, with a little earth in it.
+      void main(){float r=(vnoise(vW.xz*3.)-.5)*.5+(vnoise(vW.xz*11.)-.5)*.3, s=abs(vS)+r, k=vnoise(vW.xz*6.)*.6+vnoise(vW.xz*19.)*.4;
+      vec3 c=mix(snow*vec3(.66,.71,.80),trail*.8,smoothstep(.50,.72,k)*smoothstep(.75,.2,s)*.7);
+      c*=sunColour*.42*(.7+.6*k)*groundSun(vW)+skyLight*.55;
+      gl_FragColor=vec4(withHaze(c,vW,cameraPosition),smoothstep(1.,.45,s)*.85);
       #include <colorspace_fragment>
       }`,
   }));
-  // A stone is a rough upright block with a cap of snow; one of a ring glows.
-  const block = [], skin = [[0.17, 0], [0.19, 0.22], [0.13, 0.5], [0, 0.6]];
-  for (let l = 1; l < skin.length; l++) for (let i = 0; i < 6; i++) {
-    const p = (q, j) => { const a = (j % 6) * 1.0472, w = 1 + 0.22 * Math.sin((j % 6) * 2.3 + q * 1.7); return [Math.sin(a) * skin[q][0] * w, skin[q][1], Math.cos(a) * skin[q][0] * w]; };
-    block.push(...p(l - 1, i), ...p(l - 1, i + 1), ...p(l, i + 1), ...p(l - 1, i), ...p(l, i + 1), ...p(l, i));
+  // A stone is an upright piece of weathered granite; one of a ring glows.
+  const SIDES = 18, ROWS = 12, { corner, normal } = hewn(0.18, 0.4, 0.16, [[0, 0.1, 1, 0.15], [1, 0.12, 0.35, 0.17], [-1, 0.15, 0.2, 0.18], [0.3, 0.1, -1, 0.15], [0.8, 0.2, -0.7, 0.17], [-0.7, 0.05, -0.8, 0.17], [0.25, 1, 0.1, 0.36], [-0.7, 0.9, 0.3, 0.34], [0, -1, 0, 0.4]], SIDES, ROWS);
+  const block = [], facing = [];
+  for (let i = 0; i < ROWS; i++) for (let k = 0; k < SIDES; k++) {
+    const [a, b, c, d] = [[i, k], [i + 1, k], [i + 1, k + 1], [i, k + 1]].map((at) => corner(...at));
+    for (const p of [...(i < ROWS - 1 ? [a, b, c] : []), ...(i > 0 ? [a, c, d] : [])]) { block.push(p[0], p[1] + 0.24, p[2]); facing.push(...normal(p)); }
   }
   const body = new THREE.BufferGeometry();
   body.setAttribute("position", new THREE.BufferAttribute(new Float32Array(block), 3));
-  body.computeVertexNormals();
+  body.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(facing), 3));
   body.setAttribute("turn", new THREE.InstancedBufferAttribute(new Float32Array(stones.map((s) => s.k)), 1));
   const row = new THREE.InstancedMesh(body, new THREE.ShaderMaterial({
-    uniforms: shared, side: THREE.DoubleSide,
-    vertexShader: `attribute float turn; varying vec3 vW,vN; varying float vY,vT; void main(){vec4 w=instanceMatrix*vec4(position,1.);vW=w.xyz;vY=position.y;vT=turn;
+    uniforms: shared,
+    vertexShader: `attribute float turn; varying vec3 vW,vN,vQ; varying float vT; void main(){vec4 w=instanceMatrix*vec4(position,1.);vW=w.xyz;vQ=position;vT=turn;
       vN=normalize(mat3(instanceMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*w;}`,
-    fragmentShader: `varying vec3 vW,vN; varying float vY,vT; uniform vec3 rock,lamp; uniform float time; ${LIT}
-      void main(){vec3 N=normalize(vN);
-      vec3 c=mix(rock*.9,snow,smoothstep(.3,.6,N.y+(vY-.4)));
-      c*=sunColour*max(dot(N,toSun)*.8+.2,0.)+skyLight*(.45+.35*N.y);
+    fragmentShader: `varying vec3 vW,vN,vQ; varying float vT; uniform vec3 lamp; uniform float time; ${NOISE} ${LIT} ${ROCKFACE}
+      void main(){vec3 N=normalize(vN);float far=length(vW-cameraPosition),up=N.y;
+      vec3 c=vec3(.60,.575,.54);float H=granite(vQ+vT*3.7,up,smoothstep(9.,4.,far),smoothstep(26.,10.,far),c);
+      vec3 dx=dFdx(vW),dy=dFdy(vW),r1=cross(dy,N),r2=cross(N,dx);float det=dot(dx,r1);
+      vec3 g=sign(det)*(dFdx(H)*r1+dFdy(H)*r2);N=normalize(abs(det)*N-clamp(g,-abs(det)*.9,abs(det)*.9));
+      float high=vW.y-landAt(vW.xz).r,cold=smoothstep(8.5,12.,vW.y),sun=sunOn(vW+N*.04+toSun*.05);
+      c=mix(c,snow*.95,cold*smoothstep(.35,.75,up+(vnoise(vW.xz*9.)-.5)*.5));
+      c*=sunColour*max(dot(N,toSun),0.)*sun+(skyLight*(.55+.38*N.y)+sunColour*mix(vec3(.045,.05,.022),snow*.24,cold)*(.62-.38*N.y)*mix(.45,1.,sun))*mix(.42,1.,smoothstep(-.02,.4,high));
       float d=mod(time*1.4-vT,${STONES}.); float on=smoothstep(0.,.25,d)*smoothstep(2.6,.6,d);
-      c=mix(c,lamp*1.15,on*smoothstep(.12,.4,vY)*.35);
+      c=mix(c,lamp*1.15,on*smoothstep(.12,.4,vQ.y)*.35);
       gl_FragColor=vec4(withHaze(c,vW,cameraPosition),1.);
       #include <colorspace_fragment>
       }`,

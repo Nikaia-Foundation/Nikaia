@@ -1,0 +1,151 @@
+// A call whose text is a view of its argument on one path and its own on the other, bound by a let and kept (#5128)
+use std::collections
+
+fn name_of(b: String) -> String {
+	if b.starts_with("a") {
+		return b.trim()
+	}
+	return f"<{b}>"
+}
+
+struct Empty { at: i64 }
+
+impl Error for Empty {
+	fn message(ref self) -> String {
+		return f"empty at {self.at}"
+	}
+}
+
+fn failing(b: String) -> String throws {
+	if b.is_empty() {
+		throw Empty { at: 0 }
+	}
+	return name_of(b)
+}
+
+struct Tag { mark: i64 }
+
+impl Tag {
+	fn name(ref self, b: String) -> String {
+		if b.starts_with("a") {
+			return b.trim()
+		}
+		return f"<{b}>{self.mark}"
+	}
+}
+
+struct Named { name: String }
+
+fn whole(b: String, mut n: Vec[String]) {
+	let name = name_of(b)
+	n.push(name)
+}
+
+fn typed(b: String, mut n: Vec[String]) {
+	let name: String = name_of(b)
+	n.push(name)
+	n.push(name)
+}
+
+fn view(b: String, mut n: Vec[String]) {
+	let name = name_of(b)
+	n.push(name.trim())
+}
+
+fn parts(b: String, mut n: Vec[String]) {
+	let name = name_of(b)
+	for w in name.split(" ") {
+		n.push(w)
+	}
+}
+
+// The argument is this frame's text: it is kept as well.
+fn made(b: String, mut n: Vec[String]) {
+	let twice = f"{b}{b}"
+	let name = name_of(twice)
+	n.push(name)
+	n.push(name_of(twice))
+	let direct = name_of(f"{b}!")
+	n.push(direct)
+}
+
+fn chosen(b: String, long: bool, mut n: Vec[String]) {
+	let name = if long { name_of(b) } else { f"{b}?" }
+	n.push(name)
+}
+
+fn by_method(t: ref Tag, b: String, mut n: Vec[String]) {
+	let name = t.name(b)
+	n.push(name)
+}
+
+fn in_a_struct(b: String, mut n: Vec[Named]) {
+	let twice = f"{b}{b}"
+	let name = name_of(twice)
+	n.push(Named { name: name })
+}
+
+fn as_a_key(b: String, mut n: collections::BTreeMap[String, i64]) {
+	let name = name_of(b)
+	n.insert(name, 1)
+}
+
+fn or_fails(b: String, mut n: Vec[String]) throws {
+	let name = failing(b)
+	n.push(name)
+}
+
+fn handed_back(b: String) -> String {
+	let name = name_of(b)
+	return name
+}
+
+fn made_and_handed_back(b: String) -> String {
+	let twice = f"{b}{b}"
+	let name = name_of(twice)
+	return name
+}
+
+fn view_handed_back(b: String) -> String {
+	let name = name_of(b)
+	return name.trim()
+}
+
+fn main() throws {
+	for b in ["ab ", "b c"] {
+		let mut n: Vec[String] = []
+		whole(b, n)
+		typed(b, n)
+		view(b, n)
+		parts(b, n)
+		println(n.join(","))
+		let mut m: Vec[String] = []
+		made(b, m)
+		chosen(b, true, m)
+		chosen(b, false, m)
+		by_method(Tag { mark: 7 }, b, m)
+		or_fails(b, m)
+		println(m.join(","))
+		println(f"{handed_back(b)},{made_and_handed_back(b)},{view_handed_back(b)}")
+	}
+	let mut named: Vec[Named] = []
+	in_a_struct("ab ", named)
+	in_a_struct("b", named)
+	for one in named {
+		println(one.name)
+	}
+	let mut keys: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	as_a_key("ab ", keys)
+	as_a_key("b", keys)
+	for (key, n) in keys {
+		println(f"{key} {n}")
+	}
+	// The frame keeps the argument's text and the call's own.
+	let mut kept: Vec[String] = []
+	for i in 0..<2 {
+		let w = if i == 0 { f"ab{i} " } else { f"b{i}" }
+		let name = name_of(w)
+		kept.push(name)
+	}
+	println(kept.join(","))
+}

@@ -1,0 +1,17 @@
+error[NK1431]: `_word` of `main` starts with `_`, and the help shows it by that name.
+  --> tests/a_parameter_of_main_that_starts_with_an_underscore_is_refused.nika:9:1
+   |
+ 9 | fn main(_word: String?; _stats: bool = false) throws {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: The names of `main`'s parameters are what the program's user sees, and a leading `_` has no meaning in Nikaia (Part I 5.5).
+   = help: Name it without the `_`. A parameter that is accepted and not used is ignored with `let _ = name` in `main`'s body.
+error[NK1431]: `_stats` of `main` starts with `_`, and its name on the command line would be `---stats`.
+  --> tests/a_parameter_of_main_that_starts_with_an_underscore_is_refused.nika:9:1
+   |
+ 9 | fn main(_word: String?; _stats: bool = false) throws {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: The names of `main`'s parameters are what the program's user sees, and a leading `_` has no meaning in Nikaia (Part I 5.5).
+   = help: Name it without the `_`. A parameter that is accepted and not used is ignored with `let _ = name` in `main`'s body.
+2 type errors

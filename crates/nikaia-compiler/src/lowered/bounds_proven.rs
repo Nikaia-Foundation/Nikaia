@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use logic::{SvTh as _};
 
-pub const WALK_VERSION: &str = "57.3";
+pub const WALK_VERSION: &str = "57.4";
 
 pub fn bounds_walk_recorded(recorded: &str) -> String { format!("v {}\n{}", WALK_VERSION, recorded) }
 
@@ -814,7 +814,7 @@ pub fn bounds_work_again(line: &str) { nikaia_std::cleanup::settle_with_sync::<n
             };
             return;
         },
-    };
+    }; let _ = &out;
     match out.write(format!("{}\n", line)) {
         Ok(_) => {},
         Err(error) => {

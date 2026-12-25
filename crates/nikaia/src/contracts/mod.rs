@@ -1041,7 +1041,6 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
             None => nikaia_compiler::views::ResultPackage {
                 owned_results: Default::default(),
                 read_by_free: Default::default(),
-                lent_by_name: Default::default(),
             },
         })
     }

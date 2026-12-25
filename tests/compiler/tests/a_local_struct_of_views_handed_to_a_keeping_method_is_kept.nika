@@ -75,4 +75,12 @@ fn stored_in_another(book: ref State, hidden: ref World) -> i64 {
 	return book.note(judge)
 }
 
+// Inside the lambda `state` is the `Book` it is handed, not the local outside.
+fn stored_through_a_lambda(mut book: Book, inner: ref World) -> i64 {
+	let judge = Judge { world: inner, seen: [] }
+	let state = State { k: 1 }
+	let noted = fn(mut state: Book) { state.note(judge) }
+	return noted(book) + state.k
+}
+
 fn main() {}
