@@ -1,0 +1,78 @@
+// Known defect: A value of the wrong type lists the `members` rule's own guards as expected (#5379)
+struct Point { x: i64, y: i64 = 0, label: String?, }
+struct Line { from: Point, to: Point, }
+grammar J {
+	rule WS = "" -> { }
+	entry rule read[T] -> T = v:Value[T] eof -> { v }
+	entry rule all[T] -> Vec[T] = v:Item[T]* eof -> { v }
+	entry rule strict[S: Struct] -> S = "{" m:members[S](Key, Value[_], ",") "}" eof -> { m }
+	rule Item[T] -> T = v:Value[T] ";" -> { v }
+	rule Ch -> i64 = x:any if(x != '"') -> { 1 }
+	rule Key -> String = "\"" s:text(Ch*) "\"" ":" -> { s }
+	rule Null = "null" -> { }
+	rule Skip = "\"" Ch* "\"" -> { }
+	rule Value[T] -> T = match T::kind {
+		I64 => d:dec[i64](digit+) -> { d }
+		Text => "\"" s:text(Ch*) "\"" -> { s }
+		Maybe(A) => v:Value[A] -> { v }
+		Struct(_) => v:Object[T] -> { v }
+	}
+	rule Object[S: Struct] -> S =
+		"{" m:members[S](Key, Value[_], ","; null: Null, unknown: Skip) "}" -> { m }
+}
+fn point(input: String) throws {
+	let p: Point = J::read[Point](input) catch {
+		println(f"{input}: {first_line(f"{error}")}")
+		return
+	}
+	let label = p.label ?? "-"
+	println(f"{input}: {p.x} {p.y} {label}")
+}
+fn line(input: String) throws {
+	let l: Line = J::read[Line](input) catch {
+		println(f"{input}: {first_line(f"{error}")}")
+		return
+	}
+	println(f"{input}: {l.from.x} {l.to.x}")
+}
+fn points(input: String) throws {
+	let all: Vec[Point] = J::all[Point](input) catch {
+		println(f"{input} {first_line(f"{error}")}")
+		return
+	}
+	println(f"{input} {all.len()}")
+}
+fn strict(input: String) throws {
+	let p: Point = J::strict[Point](input) catch {
+		println(f"strict {input}: {first_line(f"{error}")}")
+		return
+	}
+	println(f"strict {input}: {p.x} {p.y}")
+}
+// The parse error's headline: what failed and where.
+fn first_line(said: String) -> String {
+	for line in said.split("\n") {
+		return line
+	}
+	return said
+}
+fn main() throws {
+	// The first, a middle and the last field, and a member no field has.
+	point("{\"x\":\"a\"}")
+	point("{\"x\":1,\"y\":\"a\"}")
+	point("{\"x\":1,\"label\":4}")
+	point("{\"x\":1,\"u\":4}")
+	point("{\"x\":")
+	point("{\"x\":1,\"y\":null,\"label\":\"b\",\"u\":\"4\"}")
+	// Without `null:` and `unknown:`.
+	strict("{\"x\":\"a\"}")
+	strict("{\"x\":1,\"label\":4}")
+	strict("{\"x\":1,\"u\":4}")
+	strict("{\"x\":1,\"y\":2}")
+	// In a nested struct, and in an item of a repetition.
+	line("{\"to\":{\"x\":3,\"y\":z},\"from\":{\"x\":1}}")
+	line("{\"to\":{\"x\":3},\"from\":4}")
+	line("{\"to\":{\"x\":3},\"from\":{\"x\":1}}")
+	points("{\"x\":1};{\"x\":\"a\"};")
+	points("{\"x\":1};{\"x\":2};")
+}
