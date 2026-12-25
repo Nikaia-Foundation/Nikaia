@@ -1,0 +1,44 @@
+// A number above an `i32` written into a field, a variant's part, an assignment
+// or a `T?` takes the type the place says (ADR-285 D24), as after a `let` that
+// says it: it was written as an `i64`, and rustc refused the program (`NK1343`,
+// #4749).
+use std::collections
+
+struct Sums {
+	low: u32,
+	high: u64,
+	maybe: u32?,
+}
+
+enum Part {
+	One(u32),
+	Named { value: u32 },
+}
+
+fn shown(part: Part) -> String {
+	return match part {
+		Part::One(value) => f"one {value}",
+		Part::Named { value } => f"named {value}",
+	}
+}
+
+fn main() throws {
+	let mut sums = Sums { low: 0xFFFFFFFF, high: 0xFFFFFFFFFF, maybe: 0xFFFFFFFE }
+	println(f"{sums.low} {sums.high} {sums.maybe ?? 0}")
+	sums.low = 0xEDB88320
+	sums.high = 0xEDB8832000
+	sums.maybe = 4000000000
+	println(f"{sums.low} {sums.high} {sums.maybe ?? 0}")
+	let other = sums with { low: 0xFFFFFFF0 }
+	println(f"{other.low}")
+	println(f"{shown(Part::One(0xFFFFFFFF))} {shown(Part::Named { value: 0xFFFFFFFF })}")
+	let mut name: u32 = 0
+	println(f"{name}")
+	name = 0xFFFFFFFF
+	let mut list: Vec[u32] = [1]
+	list[0] = 0xFFFFFFFF
+	let mut map: collections::HashMap[String, u32] = collections::HashMap()
+	map["a"] = 0xFFFFFFFF
+	let given: u32? = 0xFFFFFFFF
+	println(f"{name} {list[0]} {map["a"] ?? 0} {given ?? 0}")
+}
