@@ -1,0 +1,63 @@
+// Met with #5161 (Part I 9.2, ADR-403 D1, D2): a method another package keeps
+// private, its type's own or a private trait's, is refused (`NK1110`) where a
+// program calls it on a value, as by its path; the package's own test calls
+// it. A `pub` trait's method, on a type of either package, is called by both,
+// and so is a `pub` generic whose copy calls a private trait's method. The
+// calls on a value drew no refusal but a rustc error (`NK1343`), in the
+// package's own test too, since the trait was not in Rust's scope.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn said(tmp: ref fs::Root, package: String, command: Vec[String]) throws {
+	let shown = command.join(" ")
+	let out = process::command(toolchain(), command).dir(f"{tmp.path().to_text()}/{package}").run()
+	println(f"{package} {shown}: exit {out.code}")
+	for line in f"{out.stdout}{out.stderr}".split("\n") {
+		if line.starts_with("error") || line.contains("= help") { println(line) }
+	}
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/lib/src", f"{at}/lib/tests", f"{at}/app/src"]).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"lib/src/lib.nika",
+		tmp,
+		"pub struct Num { pub a: i64 }\n\ntrait Show { fn show(ref self) -> i64 sync }\n\nimpl Show for Num { fn show(ref self) -> i64 sync { return self.a } }\n\npub trait Open { fn open(ref self) -> i64 sync }\n\nimpl Open for Num { fn open(ref self) -> i64 sync { return self.a + 1 } }\n\nimpl Num { fn plain(ref self) -> i64 sync { return self.a + 2 } }\n\ntrait Made { fn made(n: i64) -> Self sync }\n\nimpl Made for Num { fn made(n: i64) -> Num sync { return Num { a: n } } }\n\npub grammar Typed { entry rule read[T: Made] -> T = d:dec[i64](digit+) -> { T::made(d) } }\n",
+	)
+	fs::write("lib/tests/own.stdout", tmp, "2\n3\n4\n")
+	fs::write(
+		"lib/tests/own.nika",
+		tmp,
+		"use lib\n\nfn main() throws {\n\tlet n = lib::Num { a: 2 }\n\tprintln(f\"{n.show()}\")\n\tprintln(f\"{n.open()}\")\n\tprintln(f\"{n.plain()}\")\n}\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use lib\n\nstruct Mine { b: i64 }\n\nimpl lib::Open for Mine { fn open(ref self) -> i64 sync { return self.b } }\n\nfn main() throws {\n\tlet n = lib::Typed::read[lib::Num](\"2\")\n\tlet m = Mine { b: 5 }\n\tprintln(f\"{n.open()} {m.open()}\")\n}\n",
+	)
+	said(tmp, "lib", ["test", "--filter", "own"])
+	said(tmp, "app", ["build"])
+	for method in ["show", "plain"] {
+		fs::write(
+			"app/src/main.nika",
+			tmp,
+			f"use lib\n\nfn main() throws {{\n\tlet n = lib::Num {{ a: 2 }}\n\tprintln(f\"{{n.{method}()}}\")\n}}\n",
+		)
+		said(tmp, "app", ["check", "src/main.nika"])
+	}
+}

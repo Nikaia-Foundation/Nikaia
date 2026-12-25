@@ -440,7 +440,7 @@ impl EmitState {
                 let joined = nikaia_std::block::Text::from(segments.join("::"));
                 if alias.is_some() { out.push(&format!("// use {} as {}\n", joined, emit_item_text_of(world, std::convert::identity(alias)))); } else { out.push(&format!("// use {}\n", joined)); }
                 if segments.len() == 1 && *unsafe { nikaia_std::proven::read(&segments, (0) as usize) } != "std" {
-                    let traits = emit_item_package_traits(world, &self.own_contracts, unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
+                    let traits = emit_item_package_traits(world, &self.own_contracts, unsafe { nikaia_std::proven::read(&segments, (0) as usize) }, true);
                     if !traits.is_empty() { out.push(&format!("#[allow(unused_imports)]\nuse {}::{{{}}};\n", *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }, nikaia_std::block::Text::from(traits.join(", ")))); }
                 }
             },
@@ -1055,14 +1055,14 @@ impl EmitState {
     }
 }
 
-pub(crate) fn emit_item_package_traits(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, own: &Ledger, package: &str) -> Vec<String> {
+pub(crate) fn emit_item_package_traits(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, own: &Ledger, package: &str, offered: bool) -> Vec<String> {
     let prefix = format!("{}::", package);
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for ledger in [own, world.library] {
         for (key, methods) in ledger.traits.iter() {
             let name = nikaia_std::index::or(key.strip_prefix(&*prefix), || "");
             let public = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match methods.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |m| { nikaia_std::index::or(ledger.functions.get(nikaia_std::index::as_text(&(format!("{}::{}", key, m)))).map(|__nikaia_it| __nikaia_it.public), || false) }) { __nikaia_found = true; break; } } __nikaia_found } } });
-            if !name.contains("::") && !name.is_empty() && public { names.insert(format!("{} as _", name)); }
+            if !name.contains("::") && !name.is_empty() && public == offered { names.insert(format!("{} as _", name)); }
         }
     }
     names.iter().cloned().collect::<Vec<_>>()

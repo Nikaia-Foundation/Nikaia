@@ -800,7 +800,12 @@ impl EmitState {
 				// a method of `db::Statement` called on a `db::Raw` is Rust's
 				// trait method, found only where the trait is in scope.
 				if segments.len() == 1 && segments[0] != "std" {
-					let traits = emit_item_package_traits(world, self.own_contracts, segments[0])
+					let traits = emit_item_package_traits(
+						world,
+						self.own_contracts,
+						segments[0],
+						true,
+					)
 					if traits.len() > 0 {
 						out.push(f"#[allow(unused_imports)]\nuse {segments[0]}::{{{traits.join(", ")}}};\n")
 					}
@@ -1939,11 +1944,13 @@ impl EmitState {
 /// the package keeps to itself is left out: Rust refuses to import it into
 /// another crate (`trait SvDist is private`, #2020), and its methods are
 /// the package's own to call (Part I 4.7); a trait is public when its
-/// methods are (`ledger_items`, `declared_trait_method`).
+/// methods are (`ledger_items`, `declared_trait_method`). Those it keeps to
+/// itself are the answer where `offered` is false (`emit_program_private_traits`).
 fn emit_item_package_traits(
 	world: ref EmitWorld,
 	own: ref Ledger,
 	package: String,
+	offered: bool,
 ) -> Vec[String] {
 	let prefix = f"{package}::"
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1953,7 +1960,7 @@ fn emit_item_package_traits(
 			let public = methods.iter().any(fn(m) {
 				ledger.functions.get(f"{key}::{m}")?.public ?? false
 			})
-			if !name.contains("::") && !name.is_empty() && public {
+			if !name.contains("::") && !name.is_empty() && public == offered {
 				names.insert(f"{name} as _")
 			}
 		}

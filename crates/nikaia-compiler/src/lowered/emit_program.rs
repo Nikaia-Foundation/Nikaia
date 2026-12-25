@@ -14,6 +14,7 @@ impl EmitState {
         if whole { self.emit_program_preamble(world, out); }
         self.emit_program_shadow_types(world, out);
         self.write_error_sums(world, out);
+        self.emit_program_private_traits(world, out);
         for item in world.items.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             let shape = nikaia_std::index::or(self.walks_a_shape(world, &item.node), || "".into());
@@ -203,6 +204,14 @@ impl EmitState {
             let listed = nikaia_std::block::Text::from(generics.join(", "));
             let body = nikaia_std::block::Text::from(fields.join("\n"));
             out.push(&format!("// ADR-grammar-build-time-v1 D12: the parameters of a `dsl … {{ … }} eod` statement, as a type.\n#[derive(Debug, Clone, Copy, PartialEq)]\n#[allow(non_camel_case_types, dead_code)]\npub struct {}<{}> {{\n{}\n}}\n\n", name, listed, body));
+        }
+    }
+    pub(crate) fn emit_program_private_traits(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, out: &mut EmitOut) {
+        let mut packages: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for (_, package) in self.facts.privates_reached.iter() { packages.insert(nikaia_std::block::Text::from(package.to_string())); }
+        for package in packages.iter() {
+            let traits = emit_item_package_traits(world, &self.own_contracts, package, false);
+            if !traits.is_empty() { out.push(&format!("#[allow(unused_imports)]\nuse {}::{{{}}};\n", package, nikaia_std::block::Text::from(traits.join(", ")))); }
         }
     }
     pub(crate) fn emit_program_tether_wrappers(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, out: &mut EmitOut) {

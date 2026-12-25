@@ -36,9 +36,9 @@ impl CheckState {
         let module = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&name, 0, __nikaia_at) } }.to_string());
         let item = nikaia_std::block::Text::from({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&name, __nikaia_at) } }.to_string());
         let helper = of_std && self.std_modules.contains(nikaia_std::index::as_text(&module)) && !self.modules.contains(nikaia_std::index::as_text(&module));
-        if module == self.flow.copied_from { return; }
-        if !(self.modules.contains(nikaia_std::index::as_text(&module)) || helper) || contract.public { return; }
+        if contract.public || check_access_by_a_public_trait(world, name) { return; }
         if helper { self.facts.std_helpers_reached.insert(span.start as i64); } else { self.facts.privates_reached.insert(span.start as i64, nikaia_std::block::Text::from(module.to_string())); }
+        if module == self.flow.copied_from || !(self.modules.contains(nikaia_std::index::as_text(&module)) || helper) { return; }
         let help: String = if self.modules.contains(nikaia_std::index::as_text(&module)) { format!("Write {} in `{}`, or use something it makes public.", check_access_made_public(world, &module, &item), module) } else { format!("`{}` is a helper inside `std`; use something `{}` makes public.", item, module) };
         self.findings.push(check_refusal("NK1110", span, format!("You can't use `{}` from here: it's private to `{}`.", item, module), vec![String::from("Everything is private to its package unless it's declared `pub`.")], Some(help)));
     }
@@ -172,7 +172,40 @@ pub(crate) fn check_access_made_public(world: &CheckWorld<'_, '_, '_, '_, '_, '_
     let at = match nikaia_std::text::find_first(&item, &"::") { Some(__nikaia_value) => __nikaia_value, None => return format!("`pub fn {}`", item) };
     let owner = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&item, 0, __nikaia_at) } }.to_string());
     for view in world.beside.iter() { if check_core_dsl_grammar_in(view, module, &owner).is_some() { return format!("`pub grammar {}`", owner); } }
-    format!("`pub fn {}` in the `impl` of `{}`", { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&item, __nikaia_at) } }, owner)
+    let method = { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&item, __nikaia_at) } };
+    for (named, types) in world.own.implementations.iter() {
+        let theirs = match named.strip_prefix(&*format!("{}::", module)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if types.contains(nikaia_std::index::as_text(&(format!("{}::{}", module, owner)))) && nikaia_std::index::or(match world.own.traits.get(nikaia_std::index::as_text(&named)) {
+            Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&method))),
+            None => None,
+        }, || false) { return format!("`pub trait {}`", theirs); }
+    }
+    format!("`pub fn {}` in the `impl` of `{}`", method, owner)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_access_by_a_public_trait(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+    let (ty, method) = match name.rsplit_once("::") { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let (package, _) = match ty.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => return false };
+    for (named, types) in world.own.implementations.iter() {
+        let by_path = format!("{}::{}", package, named);
+        if !types.contains(nikaia_std::index::as_text(&ty)) || world.own.implementations.contains_key(nikaia_std::index::as_text(&by_path)) { continue; }
+        let key = format!("{}::{}", named, method);
+        if world.own.traits.contains_key(nikaia_std::index::as_text(&named)) || world.library.traits.contains_key(nikaia_std::index::as_text(&named)) {
+            let own: Option<FnContract> = match world.own.functions.get(nikaia_std::index::as_text(&key)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+            let declared = match own { Some(__nikaia_value) => __nikaia_value, None => match match world.library.functions.get(nikaia_std::index::as_text(&key)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => continue } };
+            if !declared.public && world.own.functions.contains_key(nikaia_std::index::as_text(&key)) { continue; }
+        }
+        return true;
+    }
+    false
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
