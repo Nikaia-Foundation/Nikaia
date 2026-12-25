@@ -3395,7 +3395,7 @@ pub(crate) fn prover_raw_sink(walk: &mut ProverWalk, callee: &str, args: &[Expr]
             if anywhere && (walk.findings.len() as i64) > before {
                 let call = node_key(written);
                 let mut kept = nikaia_std::index::or(walk.raw_paths.remove(&call), || RawPathCheck { root: i, helps: vec![] });
-                for one in nikaia_std::index::get(&walk.findings, nikaia_std::index::at(before..)).iter() { if one.code == "NK1308" { kept.helps.push(nikaia_std::block::Text::from(nikaia_std::index::or(one.help.as_deref(), || "").to_string())); } }
+                for one in nikaia_std::index::get(&walk.findings, nikaia_std::index::part_from(before..)).iter() { if one.code == "NK1308" { kept.helps.push(nikaia_std::block::Text::from(nikaia_std::index::or(one.help.as_deref(), || "").to_string())); } }
                 walk.raw_paths.insert(call, kept);
             }
         } } } }
@@ -6349,7 +6349,6 @@ pub(crate) fn prover_std_properties(library: &Ledger) -> collections::BTreeSet<S
 }
 
 pub(crate) fn prover_std_ensured(library: &Ledger, properties: &collections::BTreeSet<String>) -> collections::BTreeMap<String, (Vec<String>, Vec<String>)> {
-    let __keep_frame = nikaia_std::tether::Keep::new();
     let mut found: collections::BTreeMap<String, (Vec<String>, Vec<String>)> = collections::BTreeMap::new();
     for (key, contract) in library.functions.iter() {
         if contract.ensures.is_empty() { continue; }
@@ -6358,7 +6357,7 @@ pub(crate) fn prover_std_ensured(library: &Ledger, properties: &collections::BTr
         let owner = nikaia_std::block::Text::from({ let __nikaia_at = (nikaia_std::index::or(nikaia_std::text::rfind(&key, &"::").as_ref().map(|__nikaia_it| __nikaia_it.start), || key.start().into())).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string());
         #[allow(unused_mut)] let mut rests: Vec<String> = vec![];
         rests.reserve(contract.ensures.iter().size_hint().0); for text in contract.ensures.iter() {
-            let named = __keep_frame.put(match prover_std_property_named(text, &owner, properties) { Some(__nikaia_value) => __nikaia_value, None => continue });
+            let named = match prover_std_property_named(text, &owner, properties) { Some(__nikaia_value) => __nikaia_value, None => continue };
             rests.push(nikaia_std::block::Text::from(match named.strip_prefix("self.") { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string()));
         }
         if rests.is_empty() { continue; }
