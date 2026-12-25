@@ -21,6 +21,7 @@ has no heading here; `CLAUDE.md` draws the line.
 - A function, method or constructor with options, used as a value, takes the defaults of the options.
 - A copy that a call hands back as a view is the value where the value is wanted: `comptime D: time::Duration = same(3.seconds())` compiles.
 - `comptime Y = XS[7]` past the end of an array is NK1244 in the words the program would stop with; NK1165 is retired. `comptime(steps: -5)` and `comptime(ram: 0)` are refused with NK1102.
+- `dsl` blocks of two files of a program, each over a grammar run at build time, no longer refuse each other at random (NK1178, or `isn't a language the compiler knows`).
 - Website: the home page follows Nik through the compiler, from the source to the program.
 
 ## [0.0.1828] — 2026-12-25
