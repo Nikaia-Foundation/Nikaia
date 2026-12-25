@@ -1,0 +1,20 @@
+// Known defect: A text built in the field of a returned value is an internal compiler error (NK1343) (#5198)
+
+struct One { s: ref String }
+
+fn named(n: i64) -> String {
+	return f"c{n}"
+}
+
+fn built(n: i64) -> One {
+	return One { s: f"b{n}" }
+}
+
+fn called(n: i64) -> One {
+	return One { s: named(n) }
+}
+
+fn main() throws {
+	println(built(2).s)
+	println(called(3).s)
+}

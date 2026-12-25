@@ -1,0 +1,14 @@
+// Known defect: A view looked up in a map and given to a `ref String?` field is an internal compiler error (NK1343) (#5200)
+
+use std::collections
+
+struct Lent { s: ref String? }
+
+fn main() throws {
+	let mut names: collections::BTreeMap[String, ref String] = collections::BTreeMap()
+	names.insert("k", "v")
+	let found = Lent { s: names.get("k") }
+	println(found.s ?? "-")
+	let missing = Lent { s: names.get("x") }
+	println(missing.s ?? "-")
+}
