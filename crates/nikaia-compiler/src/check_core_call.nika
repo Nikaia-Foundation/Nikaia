@@ -399,7 +399,7 @@ fn check_core_call_kept[H: CheckHost](
 		world,
 		host,
 		args,
-		unlent_each(params),
+		params,
 		name,
 		span,
 	)
@@ -2085,10 +2085,14 @@ fn check_core_call_named_call[H: CheckHost](
 	}
 	let have = callee != null
 	// **A parameter of code, run in place, takes what its type says** (#125).
+	let mut code_params: Vec[Ty] = []
 	if !have && is_variable && state.run_code.contains(name) {
 		let looked: Ty = state.lookup(name) ?? Ty::Unknown
 		match looked {
-			Ty::Fn { params, .. } => { expected = unlent_each(params) },
+			Ty::Fn { params, .. } => {
+				expected = unlent_each(params)
+				code_params = params.clone()
+			},
 			else => {},
 		}
 	}
@@ -2129,7 +2133,7 @@ fn check_core_call_named_call[H: CheckHost](
 	// its own function parameters.
 	let mut found: Vec[Ty] = []
 	if !have && is_variable && state.run_code.contains(name) {
-		found = check_core_arguments_to_code(state, world, host, args, expected, name, span)
+		found = check_core_arguments_to_code(state, world, host, args, code_params, name, span)
 	} else {
 		found = check_core_arguments_given(
 			state,

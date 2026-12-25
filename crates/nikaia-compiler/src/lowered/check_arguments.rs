@@ -688,7 +688,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             }
         }
         let named = check_arguments_named(world, given_here);
-        let keeper = format!("`{}` keeps its `{}` after the call returns", key, name);
+        let keeper = if nikaia_std::list::contains(&signature.mutable, &name) { format!("`{}` changes its `{}` in place", key, name) } else { format!("`{}` keeps its `{}` after the call returns", key, name) };
         #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("It's declared as `{}{}`.", key, signature.shown(&keep_marks_as_written(world, key, &contract.keeps)))];
         let mut help: String = way_out_of_a_mismatch(&found_here, &want); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
         let kept_into: Ty = if text_into_option { string } else { want.clone() };

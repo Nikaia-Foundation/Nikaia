@@ -398,15 +398,17 @@ pub(crate) fn check_core_arguments_given<H: CheckHost>(state: &mut CheckState, w
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_arguments_to_code<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, args: &[Expr], expected: &[Ty], name: &str, span: &Span) -> Vec<Ty> {
+pub(crate) fn check_core_arguments_to_code<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, args: &[Expr], params: &[Ty], name: &str, span: &Span) -> Vec<Ty> {
+    let expected = unlent_each(params);
     let mut out: Vec<Ty> = vec![];
     let mut at: i64 = 0;
     for arg in args.iter() {
-        if check_core_args_is_lambda(arg, expected, at) { out.push(check_core_args_lambda(state, world, host, arg, (&expected[(at) as usize]), false, None, at, true, span)); } else {
-            let mut found = check_core_args_other(state, world, host, arg, expected, false, None, at, true, span);
+        if check_core_args_is_lambda(arg, &expected, at) { out.push(check_core_args_lambda(state, world, host, arg, (&expected[(at) as usize]), false, None, at, true, span)); } else {
+            let mut found = check_core_args_other(state, world, host, arg, &expected, false, None, at, true, span);
             if ((at) as usize) < expected.len() {
                 found = check_core_argument_written_out(state, world, arg, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, span);
-                check_core_argument_to_code_fits(state, world, host, arg, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, name, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, span);
+                let lacks_mut = lent_mut(unsafe { nikaia_std::proven::read(&params, (at) as usize) }).is_some() && state.a_lent_text_parameter(world, arg, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }).is_some();
+                if !lacks_mut { check_core_argument_to_code_fits(state, world, host, arg, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, name, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, span); }
             }
             out.push(found);
         }
@@ -961,7 +963,7 @@ pub(crate) fn check_core_a_called_field<H: CheckHost>(state: &mut CheckState, wo
             let result = nikaia_std::boxed::open(result);
             let pauses: bool = !is_sync;
             let fails: bool = can_throw;
-            let found = check_core_arguments_to_code(state, world, host, args, &unlent_each(params), world.words.resolve(method), span);
+            let found = check_core_arguments_to_code(state, world, host, args, params, world.words.resolve(method), span);
             check_core_call_lent(state, world, args, params, &found, world.words.resolve(method), span);
             match on {
                 Ty::Named { name, .. } => {

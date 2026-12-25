@@ -765,10 +765,11 @@ fn check_core_arguments_to_code[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	args: ref Vec[Expr],
-	expected: ref Vec[Ty],
+	params: ref Vec[Ty],
 	name: String,
 	span: ref Span,
 ) -> Vec[Ty] sync {
+	let expected = unlent_each(params)
 	let mut out: Vec[Ty] = []
 	let mut at = 0
 	for arg in args {
@@ -807,17 +808,23 @@ fn check_core_arguments_to_code[H: CheckHost](
 					expected[at],
 					span,
 				)
-				check_core_argument_to_code_fits(
-					state,
-					world,
-					host,
-					arg,
-					found,
-					expected[at],
-					name,
-					at + 1,
-					span,
-				)
+				// **A text parameter the code changes lacks its `mut`**
+				// (#5155): `check_core_call_lent` says so.
+				let lacks_mut = lent_mut(params[at]) != null
+					&& state.a_lent_text_parameter(world, arg, found, expected[at]) != null
+				if !lacks_mut {
+					check_core_argument_to_code_fits(
+						state,
+						world,
+						host,
+						arg,
+						found,
+						expected[at],
+						name,
+						at + 1,
+						span,
+					)
+				}
 			}
 			out.push(found)
 		}
@@ -1802,7 +1809,7 @@ fn check_core_a_called_field[H: CheckHost](
 				world,
 				host,
 				args,
-				unlent_each(params),
+				params,
 				world.words.resolve(method),
 				span,
 			)

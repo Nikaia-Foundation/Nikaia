@@ -150,7 +150,7 @@ impl CheckState {
             return true;
         }
         let viewed = self.a_mut_view_name(world, given_expr);
-        if !(found.fits(want) || self.fits_through_deref(world, found, want) || viewed && unviewed_type(found).fits(want) || hands_a_run(found, want)) { return false; }
+        if !(found.fits(want) || self.fits_through_deref(world, found, want) || viewed && unviewed_type(found).fits(want) || hands_a_run(found, want)) { return self.a_text_parameter_lacks_mut(world, given_expr, found, want, span); }
         if !viewed && self.a_name_that_changes(world, given_expr) {
             check_narrow_written_through(&mut *self, given_expr);
             self.facts.relent_args.insert(id_of(given_expr) as i64);
@@ -170,6 +170,24 @@ impl CheckState {
             _ => -1,
         };
         if bound >= 0 { self.facts.mut_arg_bindings.insert(id_of(given_expr) as i64, bound); }
+        true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_lent_text_parameter(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: &Expr, found: &Ty, want: &Ty) -> Option<String> {
+        let name = match given {
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+            _ => return None,
+        };
+        let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if !check_references_viewed_text(found, want) || !a_parameter_binding(&local) { return None; }
+        Some(name)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_text_parameter_lacks_mut(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: &Expr, found: &Ty, want: &Ty, span: &Span) -> bool {
+        let name = match self.a_lent_text_parameter(world, given, found, want) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        self.a_changed_binding_says_mut(&name, "handed to a `mut` parameter here", check_span_at(world, given, span));
         true
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -477,6 +495,15 @@ pub(crate) fn check_references_is_self(world: &CheckWorld<'_, '_, '_, '_, '_, '_
     match expr {
         Expr::Variable(symbol, _) => { let symbol = *symbol; world.words.resolve(symbol) == "self" },
         _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_references_viewed_text(found: &Ty, want: &Ty) -> bool {
+    match (found, want) {
+        (Ty::Nullable(held), Ty::Nullable(asked)) => { let held = nikaia_std::boxed::open(held); let asked = nikaia_std::boxed::open(asked); a_plain_str_view(held) && a_plain_string(asked) },
+        _ => a_plain_str_view(found) && a_plain_string(want),
     }
 }
 

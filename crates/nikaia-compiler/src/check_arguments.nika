@@ -1312,7 +1312,12 @@ fn check_arguments[H: CheckHost](
 			}
 		}
 		let named = check_arguments_named(world, given_here)
-		let keeper = f"`{key}` keeps its `{name}` after the call returns"
+		// A `mut` parameter is changed, not kept (ADR-views-v5 D3).
+		let keeper = if signature.mutable.contains(name) {
+			f"`{key}` changes its `{name}` in place"
+		} else {
+			f"`{key}` keeps its `{name}` after the call returns"
+		}
 		let mut notes: Vec[String] = [f"It's declared as `{key}{signature.shown(keep_marks_as_written(world, key, contract.keeps))}`."]
 		let mut help: String = way_out_of_a_mismatch(found_here, want)
 		let kept_into: Ty = if text_into_option { string } else { want.clone() }

@@ -237,7 +237,7 @@ impl CheckState {
 			found,
 			want,
 		) || (viewed && unviewed_type(found).fits(want)) || hands_a_run(found, want)) {
-			return false
+			return self.a_text_parameter_lacks_mut(world, given_expr, found, want, span)
 		}
 		// **A reference that is already there is not written twice**; a
 		// proved read of it is still lent `mut` out of its option
@@ -273,6 +273,47 @@ impl CheckState {
 		if bound >= 0 {
 			self.facts.mut_arg_bindings.insert(id_of(given_expr) as i64, bound)
 		}
+		return true
+	}
+
+	/// The parameter without `mut` that `given` names, where it is text the
+	/// compiler lends and `want` is the text itself.
+	fn a_lent_text_parameter(
+		ref self,
+		world: ref CheckWorld,
+		given: ref Expr,
+		found: ref Ty,
+		want: ref Ty,
+	) -> String? sync {
+		let name = match given {
+			Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+			else => return null,
+		}
+		let local = self.binding(name) ?? return null
+		if !check_references_viewed_text(found, want) || !a_parameter_binding(local) {
+			return null
+		}
+		return name
+	}
+
+	/// **A text parameter handed on to be changed lacks its `mut`** (ADR-views-v5
+	/// D3, #5155): `n: String` is a view because the compiler lends it, not
+	/// because its author declared one, so the change is `NK1138`, as for a
+	/// parameter of any other type. Whether it was refused.
+	fn a_text_parameter_lacks_mut(
+		ref mut self,
+		world: ref CheckWorld,
+		given: ref Expr,
+		found: ref Ty,
+		want: ref Ty,
+		span: ref Span,
+	) -> bool sync {
+		let name = self.a_lent_text_parameter(world, given, found, want) ?? return false
+		self.a_changed_binding_says_mut(
+			name,
+			"handed to a `mut` parameter here",
+			check_span_at(world, given, span),
+		)
 		return true
 	}
 
@@ -861,6 +902,16 @@ fn check_references_is_self(world: ref CheckWorld, expr: ref Expr) -> bool sync 
 	return match expr {
 		Expr::Variable(symbol, _) => world.words.resolve(symbol) == "self",
 		else => false,
+	}
+}
+
+/// Whether a type is a view of text, or an option of one, where the text
+/// itself is wanted.
+fn check_references_viewed_text(found: ref Ty, want: ref Ty) -> bool sync {
+	return match (found, want) {
+		(Ty::Nullable(held), Ty::Nullable(asked)) => a_plain_str_view(held)
+			&& a_plain_string(asked),
+		else => a_plain_str_view(found) && a_plain_string(want),
 	}
 }
 
