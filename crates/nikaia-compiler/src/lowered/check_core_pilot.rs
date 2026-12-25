@@ -206,7 +206,7 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
         }
         if !over_bytes && !over_text && !over_stream && !given.is_unknown() { state.findings.push(check_core_grammar_input_refused(key, &given, grammar_a_stream_entry_named(world, key), span)); }
         let cut = nikaia_std::index::or(nikaia_std::text::find_first(&key, &"::").as_ref().map(|__nikaia_it| __nikaia_it.start), || key.start().into());
-        let stream_bytes = over_stream && !text_format && cut > key.start() && grammar_position_of(world, { let __nikaia_at = (cut).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }) == "";
+        let stream_bytes = over_stream && !text_format && cut > key.start();
         check_core_grammar_entered(state, world, key, arg, &given, over_bytes || stream_bytes, over_text, span);
     }
     let contract = match match *nikaia_std::index::get(&world.own.functions, key) {
