@@ -39,6 +39,7 @@ pub fn analyse(
     lent_fields: &BTreeSet<i64>,
     lent_args: &BTreeSet<i64>,
     read_ahead: &BTreeSet<i64>,
+    copied_views: &BTreeSet<i64>,
 ) -> (Vec<Finding>, GiveUps) {
     use nikaia_compiler::view_changes::{VcAsk, vc_analyse};
     let ask = VcAsk {
@@ -57,6 +58,7 @@ pub fn analyse(
         lent_fields,
         lent_args,
         read_ahead,
+        copied_views,
         refused: &parsed.refused_moves,
         viewed: &parsed.viewed_arms,
     };

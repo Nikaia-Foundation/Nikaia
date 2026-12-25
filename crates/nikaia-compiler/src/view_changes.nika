@@ -107,6 +107,10 @@ pub struct VcAsk {
 	/// Those copied before the call lends the place they read `mut`
 	/// (`read_ahead`, ADR-294 D9.1, #4745): they read nothing under it.
 	pub read_ahead: ref collections::BTreeSet[i64],
+	/// The names bound to a view of a value that copies and copied out where
+	/// the value is wanted (`copied_views`, ADR-387 D1), by their nodes: the
+	/// name is read there, not handed over.
+	pub copied_views: ref collections::BTreeSet[i64],
 }
 
 struct VcView {
@@ -693,7 +697,7 @@ fn vc_call_at(
 					roots.push(root_of(ask.names, arg))
 					// A view put into a list of views is not handed over (#4982).
 					let lent = ask.lent_fields.contains(node_key(arg))
-					names.push(if lent { null } else { vc_variable(arg, ask) })
+					names.push(if lent { null } else { vc_handed_name(arg, ask) })
 					paths.push(vc_place_written(arg, ask))
 				}
 				// An argument made in the call is read before the receiver is
@@ -740,7 +744,7 @@ fn vc_call_at(
 			let mut names: Vec[String?] = []
 			for arg in args {
 				roots.push(root_of(ask.names, arg))
-				names.push(vc_variable(arg, ask))
+				names.push(vc_handed_name(arg, ask))
 			}
 			let callee = vc_variable(func, ask)
 			let mut lent_and_read: Vec[String] = []
@@ -1172,6 +1176,15 @@ fn vc_block_reads_path(
 		}
 	}
 	return false
+}
+
+/// The variable an argument hands over whole. A view of a value that copies
+/// is copied out there (ADR-387 D1), so its name is not handed over.
+fn vc_handed_name(arg: ref Expr, ask: ref VcAsk) -> String? {
+	if ask.copied_views.contains(id_of(arg) as i64) {
+		return null
+	}
+	return vc_variable(arg, ask)
 }
 
 /// Whether a callee the ledgers know declares its parameter `index` `mut`:

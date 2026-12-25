@@ -1917,6 +1917,9 @@ fn check_core_stmt_let[H: CheckHost](
 					let t: ref Type = ty ?? return check_core_stmt_unit()
 					state.facts.run_let_types.insert(id_of(value) as i64, t.clone())
 				}
+				if (result?.is_a_view() ?? false) && !check_arguments_names_a_var(want) {
+					state.facts.lending_let_lambdas.insert(id_of(value) as i64, want.clone())
+				}
 				// A use that may pause runs it as the language below's
 				// `async` closure, as the same lambda written into the
 				// call is (#1046).
@@ -2247,7 +2250,7 @@ fn check_core_stmt_let[H: CheckHost](
 	// **And a `let` gives the name a value again**, as an assignment does.
 	for n in bound_names {
 		if n != "_" {
-			state.written_at.push((n.clone(), span.start as i64))
+			state.written_at.push((n.clone(), span.start as i64, -1))
 		}
 	}
 	// **A `let` that may hold a view of names keeps their clone needed** (`NK1350`).
@@ -3912,19 +3915,23 @@ fn check_core_stmt_assign[H: CheckHost](
 	if path != null {
 		let written: String = (path ?? "").clone()
 		let choices = state.branch.clone()
+		let binding = state.binding_id(a_root_segment(written))
 		state.gives.push(CheckGive {
 			path: written.clone(),
+			binding: binding,
 			at: span.start as i64,
 			choices: choices,
 		})
-		state.written_at.push((written, span.start as i64))
+		state.written_at.push((written, span.start as i64, binding ?? -1))
 	}
 	// **An element assigned gives back one taken out** (ADR-views-v5 D18,
 	// #1208): `w[i] = []` after `keep(w[i])`.
 	let element = state.an_element_path(world, target, false)
 	if path == null && element != null {
+		let written: String = (element ?? "").clone()
 		state.gives.push(CheckGive {
-			path: (element ?? "").clone(),
+			path: written.clone(),
+			binding: state.binding_id(a_root_segment(written)),
 			at: span.start as i64,
 			choices: state.branch.clone(),
 		})
@@ -6890,12 +6897,9 @@ fn check_core_stmt_names(world: ref CheckWorld, arg: ref Expr, name: String) -> 
 fn check_core_stmt_callee(world: ref CheckWorld, func: ref Expr) -> String? sync {
 	return match func {
 		Expr::Variable(n, _) => world.words.resolve(n).clone(),
-		Expr::Path(parts, _) => {
-			let spelled: Vec[String] = parts.iter().map(fn(part) {
-				world.words.resolve(part).clone()
-			}).collect()
-			spelled.join("::")
-		},
+		// A package's function (`shapes::each(f)`) types it as the file's own
+		// does (#4704).
+		Expr::Path(segments, _) => world.here.unaliased(check_core_call_joined(world, segments)),
 		else => null,
 	}
 }
@@ -7983,7 +7987,8 @@ fn check_core_a_part_is_out(state: ref CheckState, name: String, at: i64) -> boo
 			&& one.binding == bound
 			&& one.at <= at
 			&& !state.gives.iter().any(fn(give) {
-				give.at >= one.from
+				give.binding == bound
+					&& give.at >= one.from
 					&& give.at < at
 					&& give.choices == one.choices
 					&& (give.path == one.path || one.path.starts_with(f"{give.path}."))

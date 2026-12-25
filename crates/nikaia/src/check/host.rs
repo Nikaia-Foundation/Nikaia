@@ -495,6 +495,7 @@ impl CheckWalkedPasses for Host<'_> {
         lent_fields: &BTreeSet<i64>,
         lent_args: &BTreeSet<i64>,
         read_ahead: &BTreeSet<i64>,
+        copied_views: &BTreeSet<i64>,
     ) -> Vec<Finding> {
         crate::view_changes::analyse(
             self.parsed,
@@ -511,6 +512,7 @@ impl CheckWalkedPasses for Host<'_> {
             lent_fields,
             lent_args,
             read_ahead,
+            copied_views,
         )
         .0
     }

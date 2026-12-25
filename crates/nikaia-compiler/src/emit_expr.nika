@@ -1411,6 +1411,10 @@ impl EmitState {
 				// is not Rust in a closure that does not pause.
 				let gates = walk.async_gates.clone()
 				walk.async_gates = []
+				let lending = self.emit_flow_lending(world, walk, host, node)
+				if lending != "" {
+					out.push(f"{{ fn __nikaia_lending<F: {lending}>(f: F) -> F {{ f }} __nikaia_lending(")
+				}
 				self.emit_core_closure(
 					world,
 					walk,
@@ -1424,6 +1428,9 @@ impl EmitState {
 					flow,
 					scope,
 				)
+				if lending != "" {
+					out.push(") }")
+				}
 				walk.async_gates = gates
 			},
 			Expr::Unary { op, expr, .. } => self.emit_expr_unary(
@@ -2007,7 +2014,7 @@ impl EmitState {
 			out.push((self.facts.comptime_uses.get(at) ?? "").clone())
 			return
 		}
-		if !flow.in_a_place && self.copied_in_place(scope.function, text) {
+		if !flow.in_a_place && self.copied_in_place(world, scope.function, node) {
 			out.push(f"*{self.emit_expr_read_name(world, name, node)}")
 			return
 		}

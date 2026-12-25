@@ -1112,13 +1112,7 @@ impl EmitState {
 		// through `proven::slot`. A `mut` parameter is already a `&mut`, so it
 		// is lent on rather than borrowed a second time (ADR-views-v5 D3).
 		if self.proven_indices.contains(node_key(base)) && self.map_key(index, true) == null {
-			let mut lent_on = false
-			match base {
-				Expr::Variable(name, _) => {
-					lent_on = self.changes_in_place(scope.function, emit_text(world, name))
-				},
-				else => {},
-			}
+			let lent_on = self.changes_in_place(world, scope.function, base)
 			out.push("(*")
 			out.open_unsafe(walk.in_program_unsafe)
 			if lent_on {
