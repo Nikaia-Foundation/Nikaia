@@ -285,7 +285,13 @@ fn emit_call_span_function(callee: String) -> String sync {
 fn emit_call_reached_value(callee: String) -> String sync {
 	let (named, _) = callee.split_once("::") ?? return "__nikaia_it"
 	let ty = if callee.starts_with("time::Duration::") { "::core::time::Duration" } else { named }
-	if ty == named && ty != "f64" && ty != "i32" && ty != "i64" && ty != "u8" && ty != "u32" && ty != "u64" {
+	if ty == named
+		&& ty != "f64"
+		&& ty != "i32"
+		&& ty != "i64"
+		&& ty != "u8"
+		&& ty != "u32"
+		&& ty != "u64" {
 		return "__nikaia_it"
 	}
 	return f"*::core::borrow::Borrow::<{ty}>::borrow(&__nikaia_it)"

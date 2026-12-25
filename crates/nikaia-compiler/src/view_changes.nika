@@ -1688,10 +1688,10 @@ fn vc_view_beside_mut(
 			if emit_arg_is_closure(call.lent_args[j]) {
 				let runs = vc_takes_by_reference(callee, call.method, call.taken, j, ask)
 					|| if call.method {
-						vc_method_runs(callee, j, ask)
-					} else {
-						vc_fn_runs(callee, j, ask)
-					}
+					vc_method_runs(callee, j, ask)
+				} else {
+					vc_fn_runs(callee, j, ask)
+				}
 				if (runs || j > i)
 					&& vc_reads_path(call.lent_args[j], path, ask.names, holes_of) {
 					vc_lambda_reads(callee, root, null, at, walk)
@@ -2999,6 +2999,7 @@ fn vc_lent_part(given: ref Expr, ask: ref VcAsk, mut out: Vec[Expr]) sync {
 	if ask.lent_fields.contains(node_key(given)) {
 		out.push(given.clone())
 	} else {
+		vc_lent_ways(given, ask, out)
 		vc_lent_parts(given, ask, out)
 	}
 }
@@ -3047,6 +3048,35 @@ fn vc_lent_parts(value: ref Expr, ask: ref VcAsk, mut out: Vec[Expr]) sync {
 		}
 		else => {}
 	}
+}
+
+/// The places a field's choice is lent from, one for each way it comes out
+/// (`lent_choice_viewed`, #5055): `E { v: if c { a } else { b } }`.
+fn vc_lent_ways(given: ref Expr, ask: ref VcAsk, mut out: Vec[Expr]) sync {
+	match given {
+		Expr::If { then_branch, else_branch, .. } => {
+			vc_lent_tail(then_branch, ask, out)
+			let otherwise = else_branch ?? return
+			vc_lent_tail(otherwise, ask, out)
+		}
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				vc_lent_ways(arm.body, ask, out)
+			}
+		}
+		Expr::Block(block, _) => vc_lent_tail(block, ask, out),
+		else => {
+			if ask.lent_fields.contains(node_key(given)) {
+				out.push(given.clone())
+			}
+		},
+	}
+}
+
+/// `vc_lent_ways` of a block's value.
+fn vc_lent_tail(block: ref Block, ask: ref VcAsk, mut out: Vec[Expr]) sync {
+	let tail = tail_value_of(block) ?? return
+	vc_lent_ways(tail, ask, out)
 }
 
 fn vc_block_from(
