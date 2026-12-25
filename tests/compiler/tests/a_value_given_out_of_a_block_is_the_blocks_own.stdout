@@ -1,0 +1,8 @@
+tuple 4 3
+list 7 3 3
+if 7 1
+match 11 8
+struct 8 3
+loop 1 12 1
+immutable 12 2
+part 3 2 2

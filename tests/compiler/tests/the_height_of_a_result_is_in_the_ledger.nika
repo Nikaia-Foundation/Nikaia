@@ -1,0 +1,67 @@
+// **How high the value a `pub` function hands back is, is in its package's
+// ledger** (ADR-recursion-depth-v1 D3, #4793): a number, or the parameter it is
+// no higher than. Only what holds whoever calls: `open` is called with 3 in
+// its own package and with 600 here. A caller in another package bounds its
+// recursion by it (`derived`).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let tmp = fs::scratch()
+	fs::create_dir("tree", tmp)
+	fs::create_dir("tree/src", tmp)
+	fs::create_dir("app", tmp)
+	fs::create_dir("app/src", tmp)
+	fs::write(
+		"tree/nikaia.toml",
+		tmp,
+		"[package]\nname = \"tree\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\ntree = { path = \"../tree\" }\n",
+	)
+	fs::write(
+		"tree/src/main.nika",
+		tmp,
+		"pub enum Tree {\n\tLeaf(i64),\n\tNode(Vec[Tree]),\n}\n\npub struct Forest {\n\tpub first: Tree,\n}\n\n// 4 high whoever calls: `levels` steps down from there.\npub fn full() -> Tree {\n\treturn levels(0)\n}\n\nfn levels(depth: i64) -> Tree {\n\tif depth >= 4 {\n\t\treturn Tree::Leaf(depth)\n\t}\n\treturn Tree::Node([levels(depth + 1)])\n}\n\n// Called with 3 in here and with anything from outside: no bound.\npub fn open(n: i64) -> Tree {\n\tif n <= 0 {\n\t\treturn Tree::Leaf(0)\n\t}\n\treturn Tree::Node([open(n - 1)])\n}\n\n// Built by `open`: no bound either.\npub fn three() -> Tree {\n\treturn open(3)\n}\n\n// No higher than what it is given.\npub fn first(n: i64, t: Tree) -> Tree {\n\tif n > 3 {\n\t\treturn t.clone()\n\t}\n\tmatch t {\n\t\tTree::Node(items) => {\n\t\t\tlet one = items.get(0) ?? return Tree::Leaf(3)\n\t\t\treturn one.clone()\n\t\t},\n\t\telse => return Tree::Leaf(2),\n\t}\n}\n\n// One higher than what it is given: no relation.\npub fn wrapped(t: Tree) -> Tree {\n\treturn Tree::Node([t.clone()])\n}\n\n// Of two parameters, one behind a field: no relation.\npub fn either(f: Forest, n: i64, t: Tree) -> Tree {\n\tif n > 3 {\n\t\treturn f.first.clone()\n\t}\n\treturn t.clone()\n}\n\nimpl Forest {\n\t// A method's result is not published.\n\tpub fn best(self, other: Tree) -> Tree {\n\t\treturn other.clone()\n\t}\n}\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use tree\n\nfn bounded(t: tree::Tree) -> i64 {\n\treturn match t {\n\t\ttree::Tree::Node(items) => {\n\t\t\tlet mut most = 0\n\t\t\tfor item in items {\n\t\t\t\tmost = most.max(bounded(item))\n\t\t\t}\n\t\t\tmost.saturating_add(1)\n\t\t},\n\t\telse => 0,\n\t}\n}\n\nfn handed(t: tree::Tree) -> i64 {\n\treturn match t {\n\t\ttree::Tree::Node(items) => {\n\t\t\tlet mut most = 0\n\t\t\tfor item in items {\n\t\t\t\tmost = most.max(handed(item))\n\t\t\t}\n\t\t\tmost.saturating_add(1)\n\t\t},\n\t\telse => 0,\n\t}\n}\n\nfn opened(t: tree::Tree) -> i64 {\n\treturn match t {\n\t\ttree::Tree::Node(items) => {\n\t\t\tlet mut most = 0\n\t\t\tfor item in items {\n\t\t\t\tmost = most.max(opened(item))\n\t\t\t}\n\t\t\tmost.saturating_add(1)\n\t\t},\n\t\telse => 0,\n\t}\n}\n\nfn higher(t: tree::Tree) -> i64 {\n\treturn match t {\n\t\ttree::Tree::Node(items) => {\n\t\t\tlet mut most = 0\n\t\t\tfor item in items {\n\t\t\t\tmost = most.max(higher(item))\n\t\t\t}\n\t\t\tmost.saturating_add(1)\n\t\t},\n\t\telse => 0,\n\t}\n}\n\nfn chosen(t: tree::Tree) -> i64 {\n\treturn match t {\n\t\ttree::Tree::Node(items) => {\n\t\t\tlet mut most = 0\n\t\t\tfor item in items {\n\t\t\t\tmost = most.max(chosen(item))\n\t\t\t}\n\t\t\tmost.saturating_add(1)\n\t\t},\n\t\telse => 0,\n\t}\n}\n\nfn main() throws {\n\tprintln(bounded(tree::full()))\n\tprintln(handed(tree::first(1, tree::full())))\n\tprintln(opened(tree::open(600)))\n\tprintln(higher(tree::wrapped(tree::full())))\n\tprintln(chosen(tree::either(tree::Forest { first: tree::open(700) }, 4, tree::full())))\n}\n",
+	)
+	let root = tmp.path().to_text()
+	process::command(nikaia, ["build"]).dir(f"{root}/tree").run()
+	let mut entry: String = ""
+	for line in fs::read_to_string("tree/nikaia.contracts", tmp).lines() {
+		if line.starts_with("[fn.") {
+			entry = line.clone()
+		}
+		if line.starts_with("height") {
+			println(f"{entry} {line}")
+		}
+	}
+	let ran = process::command(nikaia, ["run"]).dir(f"{root}/app").run()
+	print(ran.stdout)
+	let checked = process::command(
+		nikaia,
+		["check", "--bounds", "src/main.nika"],
+	).dir(f"{root}/app").run()
+	for line in checked.stdout.lines() {
+		if line.contains("derived") && line.contains("t.height") {
+			println(line.trim())
+		}
+	}
+}
