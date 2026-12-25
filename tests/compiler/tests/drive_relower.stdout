@@ -211,9 +211,39 @@ first of ours
 3
 last of theirs
 4
+S { a, b, c }
 5
 6
-pub const LOWERED_DIGEST: &str = "0a8e40f2a4b16ceee3de6b39ccaf89f815cbc722bc3cfa82c153f6342c0da7d4";
+pub const LOWERED_DIGEST: &str = "005950b38547789b192ef954bf9cd4f8869ad713dec33748c7e7864d431bac4d";
+a.nika b.nika c.nika 
+local
+== index, a line both changed
+error[E0560]: a field is missing
+MERGE re-lowering from theirs failed (the build of the re-lowered files), trying ours
+MERGE timing build Ns, old lower-std Ns, round 1 build Ns, ours, build Ns, round 1 build Ns, lower-std Ns, round 2 build Ns, lower-std Ns, badges Ns, ledgers Ns, total Ns
+MERGE SHA re-lowered from ours crates/nikaia-compiler/src/lowered.rs
+exit ok: true
+Merge branch 'develop' of ../origin into develop
+2
+no merge open
+ M notes.txt
+assets/badges/self-hosted.svg
+crates/nikaia-compiler/src/lowered.rs
+crates/nikaia-compiler/src/lowered/a.rs
+crates/nikaia-compiler/src/lowered/new.rs
+base
+theirs-side
+ours-side
+first of ours
+1
+2 of ours
+3
+last of theirs
+4
+S { t, a, b, o, c }
+5
+6
+pub const LOWERED_DIGEST: &str = "5cf9760ff538f38bce0d2147d8d6ff7c0671cdde5a5448a2acb3cb6bca889b09";
 a.nika b.nika c.nika 
 local
 == runtime index only
