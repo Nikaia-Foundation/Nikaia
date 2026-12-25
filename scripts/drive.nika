@@ -5715,7 +5715,8 @@ fn drive_package_fresh(name: String, names: Vec[String], tips: Vec[String], comm
 	}
 	drive_check_toolchains(".")
 	if drive_package_dirty() != "" {
-		process::command("git", ["add", "-A", "--", "tests/specification", "assets/badges", "packages"]).run()
+		// Only what HEAD holds: a new file is a build's, and named below.
+		process::command("git", ["add", "-u", "--", "tests/specification", "assets/badges", "packages"]).run()
 		process::command("git", ["commit", "-q", "-m", f"package {name}: regenerate the expected output, the logic ledgers and the badges"]).run()
 	}
 	let left = drive_package_dirty()

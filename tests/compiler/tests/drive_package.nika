@@ -108,7 +108,7 @@ fn main() throws {
 	let real = if toolchain().starts_with("/") { toolchain() } else {
 		sh(".", f"realpath {toolchain()}")
 	}
-	let stub = "#!/bin/sh\necho \"$(basename \"$0\") $*\" >> WORK/bin/ran\n[ -z \"$NIKAIA_WORK_LOG\" ] || echo work > \"$NIKAIA_WORK_LOG\"\ncase \"$*\" in *--std*) . WORK/bin/during ;; esac\nfor w in $(cat WORK/bin/killed); do case \"$*\" in *$w*) kill -KILL $$ ;; esac; done\nfor w in $(cat WORK/bin/red); do case \"$*\" in *$w*) echo \"$w is red\"; exit 1 ;; esac; done\n"
+	let stub = "#!/bin/sh\necho \"$(basename \"$0\") $*\" >> WORK/bin/ran\n[ -z \"$NIKAIA_WORK_LOG\" ] || echo work > \"$NIKAIA_WORK_LOG\"\ncase \"$*\" in *--std*) . WORK/bin/during ;; esac\n[ \"$*\" != build ] || . WORK/bin/built\nfor w in $(cat WORK/bin/killed); do case \"$*\" in *$w*) kill -KILL $$ ;; esac; done\nfor w in $(cat WORK/bin/red); do case \"$*\" in *$w*) echo \"$w is red\"; exit 1 ;; esac; done\n"
 	fs::write("work/bin/nikaia", tmp, stub.replace("WORK/", f"{work}/"))
 	fs::write(
 		"work/bin/cargo",
@@ -125,7 +125,7 @@ fn main() throws {
 	let drive = if root().starts_with("/") { root() } else { sh(".", f"realpath {root()}") }
 	sh(
 		work,
-		f"touch bin/red bin/killed bin/during; chmod +x bin/*; cp bin/nikaia target/fast/nikaia; cp bin/nikaia target/ledger-target/fast/nikaia; ln -s '{drive}/scripts/drive.nika' scripts/drive.nika",
+		f"touch bin/red bin/killed bin/during bin/built; chmod +x bin/*; cp bin/nikaia target/fast/nikaia; cp bin/nikaia target/ledger-target/fast/nikaia; ln -s '{drive}/scripts/drive.nika' scripts/drive.nika",
 	)
 	sh(
 		work,
@@ -195,6 +195,10 @@ fn main() throws {
 		work,
 		"git merge -q origin/queue/two > /dev/null 2>&1 || true; echo both > docs/notes; git commit -q -am 'two by hand'",
 	)
+	fs::write("work/bin/built", tmp, "touch made\n")
+	package(bench, "a build leaves a new file", ["24.12", "two", "three"])
+	fs::write("work/bin/built", tmp, "")
+	sh(work, "git clean -q -f packages")
 	package(bench, "merged by hand, the rest goes on", ["24.12", "two", "three"])
 	println(f"built: {sh(work, "grep -c '^nikaia build$' bin/ran || true")} packages, the expected output: {sh(work, "cat tests/specification/EXPECTED.txt")}")
 	sh(work, "git checkout -q -B package origin/develop")

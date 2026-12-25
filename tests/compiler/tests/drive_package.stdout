@@ -85,9 +85,15 @@ exit 0, steps run: 0, on origin: checked-at/24.12 <checked package <Merge develo
 QUEUE-SKIPPED two <lane two>: conflicts in docs/notes
 PACKAGE-REFUSED 24.12: stopped at two (the line above); merge it by hand, commit, and call this again
 exit 2, steps run: 0, on origin: checked-at/24.12 <checked package <Merge develop into the package> <beside 1>> checked/24.12 <Merge develop into the package> queue/24.12 <Merge develop into the package>
-== merged by hand, the rest goes on
+== a build leaves a new file
 QUEUE-MERGED two <lane two> (already in HEAD): 0 reports
 QUEUE-MERGED three <lane three>: 0 reports
+QUEUE regenerated: nothing changed
+PACKAGE-RED 24.12 <Merge queue/three into develop>: the regeneration left changes outside its files: ?? packages/logic-sound/made ?? packages/logic/competition/made ?? packages/logic/made ?? packages/logic/rod/made
+exit 1, steps run: 6, on origin: checked-at/24.12 <checked package <Merge develop into the package> <beside 1>> checked/24.12 <Merge develop into the package> queue/24.12 <Merge develop into the package>
+== merged by hand, the rest goes on
+QUEUE-MERGED two <lane two> (already in HEAD): 0 reports
+QUEUE-MERGED three <lane three> (already in HEAD): 0 reports
 QUEUE regenerated: nothing changed
 PACKAGE 24.12 <Merge queue/three into develop>: the whole check
 PACKAGE <Merge queue/three into develop> green, the whole check
