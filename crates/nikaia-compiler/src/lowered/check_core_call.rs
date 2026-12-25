@@ -1359,6 +1359,16 @@ pub(crate) fn check_core_call_a_typed_constructor(state: &CheckState, world: &Ch
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_private_filled(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, contract: &FnContract, span: &Span) -> bool {
+    let before = state.findings.len() as i64;
+    state.reachable(world, name, false, contract, span);
+    if (state.findings.len() as i64) == before { return false; }
+    state.facts.privates_reached.remove(&(span.start as i64));
+    true
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_filled<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, base: &Expr, index: &Expr, args: &[Expr], config: &[ConfigArg], span: &Span) -> Option<Ty> {
     let pathed = matches!(base, Expr::Path(_, _));
@@ -1368,7 +1378,12 @@ pub(crate) fn check_core_call_filled<H: CheckHost>(state: &mut CheckState, world
         _ => return None,
     };
     if !pathed && state.lookup(&name).is_some() { return None; }
-    let resolved: CheckResolved<'_> = match resolve_call(world, &name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let looked: Option<CheckResolved<'_>> = resolve_call(world, &name);
+    if looked.is_none() && pathed && check_access_in_a_private_grammar(world, &name) && check_core_call_private_filled(state, world, &name, &FnContract::empty(), span) {
+        for arg in args.iter() { check_core_expr(state, world, host, arg, span); }
+        return Some(Ty::Unknown);
+    }
+    let resolved: CheckResolved<'_> = match looked { Some(__nikaia_value) => __nikaia_value, None => return None };
     if pathed && resolved.key != name { return None; }
     let signature: Signature = match match resolved.contract.signature.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1377,7 +1392,13 @@ pub(crate) fn check_core_call_filled<H: CheckHost>(state: &mut CheckState, world
     let mut parameters: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if pathed {
         parameters = signature_type_variables(&signature);
-        if parameters.len() != 1 { return None; }
+        if parameters.len() != 1 {
+            if world.own.functions.contains_key(nikaia_std::index::as_text(&name)) && check_core_call_private_filled(state, world, &name, resolved.contract, span) {
+                for arg in args.iter() { check_core_expr(state, world, host, arg, span); }
+                return Some(Ty::Unknown);
+            }
+            return None;
+        }
     } else { parameters = check_core_call_type_parameters(world, &name); }
     if parameters.is_empty() { return None; }
     let mut written: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::place::Block);

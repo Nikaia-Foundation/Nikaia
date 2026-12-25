@@ -175,6 +175,18 @@ pub(crate) fn check_access_made_public(world: &CheckWorld<'_, '_, '_, '_, '_, '_
     format!("`pub fn {}` in the `impl` of `{}`", { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&item, __nikaia_at) } }, owner)
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_access_in_a_private_grammar(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+    let parts: Vec<&str> = name.split("::").collect::<Vec<_>>();
+    if parts.len() != 3 { return false; }
+    for view in world.beside.iter() {
+        let def = match check_core_dsl_grammar_in(view, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        return !def.public;
+    }
+    false
+}
+
 pub fn check_access_inside_std(findings: &[CheckFinding], reached: &collections::BTreeSet<i64>) -> Vec<CheckFinding> {
     let mut kept: Vec<CheckFinding> = vec![];
     kept.reserve(findings.iter().size_hint().0); for f in findings.iter() {

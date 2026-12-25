@@ -476,6 +476,20 @@ fn check_access_made_public(world: ref CheckWorld, module: String, item: String)
 	return f"`pub fn {item.after(at.end)}` in the `impl` of `{owner}`"
 }
 
+/// Whether `name`, `lib::Priv::read`, is in a grammar another package keeps
+/// private.
+fn check_access_in_a_private_grammar(world: ref CheckWorld, name: String) -> bool sync {
+	let parts: Vec[ref String] = name.split("::").collect()
+	if parts.len() != 3 {
+		return false
+	}
+	for view in world.beside {
+		let def = check_core_dsl_grammar_in(view, parts[0], parts[1]) ?? continue
+		return !def.public
+	}
+	return false
+}
+
 /// **`std` reaches its own helpers** (#1606): drops the `NK1110` of each call
 /// in `std_helpers_reached`, and the `NK1186` of each `use` of a module whose
 /// every entry is `std`'s own (`rt`, #2320). Only the caller that checks a file of `std`'s

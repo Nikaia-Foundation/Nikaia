@@ -2422,6 +2422,26 @@ fn check_core_call_a_typed_constructor(
 	return state.declares_a_type(world, name) || check_core_call_on_built_in(name)
 }
 
+/// Whether `name`, written with types in brackets, is another package's own,
+/// refused here (`NK1110`). A package's own tests are refused too: no copy for
+/// the types is made for them yet, so the name is not let through by
+/// `check_access_in_own_tests`.
+fn check_core_call_private_filled(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	name: String,
+	contract: ref FnContract,
+	span: ref Span,
+) -> bool sync {
+	let before = state.findings.len()
+	state.reachable(world, name, false, contract, span)
+	if state.findings.len() == before {
+		return false
+	}
+	state.facts.privates_reached.remove(span.start as i64)
+	return true
+}
+
 fn check_core_call_filled[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -2447,7 +2467,19 @@ fn check_core_call_filled[H: CheckHost](
 	if !pathed && state.lookup(name) != null {
 		return null
 	}
-	let resolved: CheckResolved = resolve_call(world, name) ?? return null
+	let looked: CheckResolved? = resolve_call(world, name)
+	// **An entry that takes types is in no ledger**: it is written once per
+	// type, so a private grammar's is asked of the grammar itself.
+	if looked == null
+		&& pathed
+		&& check_access_in_a_private_grammar(world, name)
+		&& check_core_call_private_filled(state, world, name, FnContract::empty(), span) {
+		for arg in args {
+			check_core_expr(state, world, host, arg, span)
+		}
+		return Ty::Unknown
+	}
+	let resolved: CheckResolved = looked ?? return null
 	// A type's constructor written with brackets is not a function's.
 	if pathed && resolved.key != name {
 		return null
@@ -2459,6 +2491,16 @@ fn check_core_call_filled[H: CheckHost](
 		// the order written: one that the signature names is the order.
 		parameters = signature_type_variables(signature)
 		if parameters.len() != 1 {
+			// **What the package keeps private is refused as such**: read as
+			// an index, the brackets' type was said to be undeclared
+			// (`lib::first[i64, i64](a, b)`, `NK1117`).
+			if world.own.functions.contains_key(name)
+				&& check_core_call_private_filled(state, world, name, resolved.contract, span) {
+				for arg in args {
+					check_core_expr(state, world, host, arg, span)
+				}
+				return Ty::Unknown
+			}
 			return null
 		}
 	} else {

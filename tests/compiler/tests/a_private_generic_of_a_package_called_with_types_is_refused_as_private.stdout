@@ -1,0 +1,10 @@
+println(f"{lib::Priv::read[i64]("2")}"): exit 1
+error[NK1110]: You can't use `Priv::read` from here: it's private to `lib`.
+   = help: Write `pub grammar Priv` in `lib`, or use something it makes public.
+println(f"{l::Priv::read[i64]("2")}"): exit 1
+error[NK1110]: You can't use `Priv::read` from here: it's private to `lib`.
+   = help: Write `pub grammar Priv` in `lib`, or use something it makes public.
+println(f"{lib::first[i64, i64](2, 3)}"): exit 1
+error[NK1110]: You can't use `first` from here: it's private to `lib`.
+   = help: Write `pub fn first` in `lib`, or use something it makes public.
+println(f"{lib::Open::read[i64]("2")}"): exit 0
