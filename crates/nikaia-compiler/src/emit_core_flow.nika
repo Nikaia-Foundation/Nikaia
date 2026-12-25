@@ -3122,26 +3122,20 @@ impl EmitState {
 		node: ref Expr,
 	) -> String {
 		let ty: ref Ty = self.facts.lending_let_lambdas.get(node_key(node)) ?? return ""
-		if self.facts.kept_lambdas.contains_key(node_key(node)) {
+		if self.facts.kept_lambdas.contains_key(node_key(node)) || ty.holds_unknown() {
 			return ""
 		}
-		let mut code = emit_type_read(world.words, Ty::Tuple([])) ?? return ""
+		let mut code = emit_type_read(world.words, ty) ?? return ""
 		match ty {
 			Ty::Fn { params, result, is_sync, can_throw, .. } => {
 				let back: ref Ty = result ?? return ""
-				let mut keeps: Vec[bool] = []
-				for param in params {
-					code.generics.push(emit_type_read(world.words, param) ?? return "")
-					keeps.push(!param.is_a_view())
-				}
-				code.is_tuple = false
 				code.code = Code {
 					result: emit_type_read(world.words, back) ?? return "",
 					is_sync: is_sync,
 					can_throw: can_throw,
 					param_names: [],
 					result_from: [],
-					param_keeps: keeps,
+					param_keeps: params.iter().map(fn(param) { !param.is_a_view() }).collect(),
 				}
 			},
 			else => return "",

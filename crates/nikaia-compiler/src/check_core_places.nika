@@ -929,7 +929,7 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		found = want.clone()
 	}
 	let keeper = f"`{name}` keeps its `{field}` after this line"
-	// **A field keeps a `T?` of its own** (ADR-collections-v4 D26, #4586): a
+	// **A field keeps a `T?` of its own** (ADR-collections-v4 D26, #4586, #4807): a
 	// map's or a list's read is copied out where `T` copies, else refused.
 	if value != null {
 		let read: ref Expr = value ?? return true

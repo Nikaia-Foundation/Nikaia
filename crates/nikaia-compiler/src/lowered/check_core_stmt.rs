@@ -1260,12 +1260,12 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
             Ty::Fn { ref params, ref result, is_sync, can_throw, .. } => {
                 let result = nikaia_std::boxed::open(result);
                 state.facts.lambda_params_by_use.insert(id_of(value) as i64, params.copy_owned());
-                if can_throw { state.facts.failing_lambdas.insert(id_of(value) as i64); }
                 if nikaia_std::index::or(match result.as_ref() {
                     Some(__nikaia_it) => Some(__nikaia_it.is_a_view()),
                     None => None,
                 }, || false) && !check_arguments_names_a_var(&want) { state.facts.lending_let_lambdas.insert(id_of(value) as i64, want.clone()); }
                 if !is_sync { state.facts.run_lambdas.insert(id_of(value) as i64); }
+                if can_throw { state.facts.failing_lambdas.insert(id_of(value) as i64); }
             },
             _ => { },
         }
@@ -3768,7 +3768,7 @@ pub(crate) fn check_core_stmt_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 pub(crate) fn check_core_stmt_callee(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> Option<String> {
     match func {
         Expr::Variable(n, _) => { let n = *n; Some(nikaia_std::block::Text::from(world.words.resolve(n).to_string())) },
-        Expr::Path(parts, _) => Some(world.here.unaliased(&check_core_call_joined(world, parts))),
+        Expr::Path(segments, _) => Some(world.here.unaliased(&check_core_call_joined(world, segments))),
         _ => None,
     }
 }

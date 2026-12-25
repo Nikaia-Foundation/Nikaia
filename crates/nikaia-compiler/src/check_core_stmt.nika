@@ -1920,11 +1920,6 @@ fn check_core_stmt_let[H: CheckHost](
 		match want {
 			Ty::Fn { params, result, is_sync, can_throw, .. } => {
 				state.facts.lambda_params_by_use.insert(id_of(value) as i64, params.clone())
-				// Code whose type says `throws` hands back a `Result`, as the
-				// same lambda written into the call does (#1360).
-				if can_throw {
-					state.facts.failing_lambdas.insert(id_of(value) as i64)
-				}
 				if (result?.is_a_view() ?? false) && !check_arguments_names_a_var(want) {
 					state.facts.lending_let_lambdas.insert(id_of(value) as i64, want.clone())
 				}
@@ -1933,6 +1928,11 @@ fn check_core_stmt_let[H: CheckHost](
 				// call is (#1046).
 				if !is_sync {
 					state.facts.run_lambdas.insert(id_of(value) as i64)
+				}
+				// And one whose type says `throws` hands back a `Result`, as
+				// that lambda does (#1360, #5119).
+				if can_throw {
+					state.facts.failing_lambdas.insert(id_of(value) as i64)
 				}
 			},
 			else => {},
@@ -6768,8 +6768,8 @@ fn check_core_stmt_callee(world: ref CheckWorld, func: ref Expr) -> String? sync
 	return match func {
 		Expr::Variable(n, _) => world.words.resolve(n).clone(),
 		// A package's function (`shapes::each(f)`) types it as the file's own
-		// does (#4704), by the name its `use` gives the package.
-		Expr::Path(parts, _) => world.here.unaliased(check_core_call_joined(world, parts)),
+		// does (#4704).
+		Expr::Path(segments, _) => world.here.unaliased(check_core_call_joined(world, segments)),
 		else => null,
 	}
 }
