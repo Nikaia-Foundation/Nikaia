@@ -9090,7 +9090,7 @@ fn call_kinds(func: ref Expr, args: ref Vec[Expr], ask: ref TierAsk, mut walk: T
 		let mut at = 0
 		for arg in args {
 			if !lent_at.contains(at) {
-				taken_beyond(arg, given[at], ask, walk)
+				taken_beyond(arg, at < given.len() && given[at].still, ask, walk)
 			}
 			at += 1
 		}
@@ -9102,8 +9102,8 @@ fn call_kinds(func: ref Expr, args: ref Vec[Expr], ask: ref TierAsk, mut walk: T
 
 /// **An argument kept or changed by code this walk does not see**: a function
 /// of another file, or a function value that takes it `mut` or `keep`.
-fn taken_beyond(arg: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: TierWalk) {
-	if kinds.still {
+fn taken_beyond(arg: ref Expr, still: bool, ask: ref TierAsk, mut walk: TierWalk) {
+	if still {
 		kept_unseen(arg, ask, walk)
 	}
 	// **A name bound to a literal is kept there too** (ADR-text-representation-v2 D17,
@@ -9139,13 +9139,18 @@ fn taken_by_a_field(
 		return
 	}
 	for at in 0..<args.len() {
-		let taken = fields.iter().any(fn(field) {
-			(of == null || last_segment(of ?? "") == field.0) && at < field.1.len() && field.1[at]
-		})
-		if taken {
-			taken_beyond(args[at], given[at], ask, walk)
+		if at < given.len() && a_field_takes(fields, of, at) {
+			taken_beyond(args[at], given[at].still, ask, walk)
 		}
 	}
+}
+
+/// **Whether a function field by that name, of the receiver's struct where it
+/// is known, takes its argument `at`** `mut` or `keep`.
+fn a_field_takes(fields: ref Vec[(String, Vec[bool])], of: String?, at: i64) -> bool {
+	return fields.iter().any(fn(field) {
+		(of == null || last_segment(of ?? "") == field.0) && (field.1.get(at) ?? false)
+	})
 }
 
 fn a_lambda(value: ref Expr) -> bool {

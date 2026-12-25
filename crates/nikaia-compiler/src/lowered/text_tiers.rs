@@ -5714,15 +5714,15 @@ pub(crate) fn call_kinds(func: &Expr, args: &[Expr], ask: &TierAsk<'_, '_, '_, '
         let lent_at = from_named_positions(func, ask, &walk);
         let mut at: i64 = 0;
         for arg in args.iter() {
-            if !lent_at.contains(&at) { taken_beyond(arg, unsafe { nikaia_std::proven::read(&given, (at) as usize) }, ask, walk); }
+            if !lent_at.contains(&at) { taken_beyond(arg, ((at) as usize) < given.len() && unsafe { nikaia_std::proven::read(&given, (at) as usize) }.still, ask, walk); }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
     } else { std_container_args(&callee, args, ask, walk); }
     std_result(&callee, ask)
 }
 
-pub(crate) fn taken_beyond(arg: &Expr, kinds: &Kinds, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
-    if kinds.still { kept_unseen(arg, ask, walk); }
+pub(crate) fn taken_beyond(arg: &Expr, still: bool, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
+    if still { kept_unseen(arg, ask, walk); }
     owned_literal_lets(arg, ask, walk);
     let handed = handed_parameter(Some(arg), ask, &walk);
     if handed.is_some() { walk.flows.handed_beyond.insert(nikaia_std::index::or(handed, || "".into())); }
@@ -5732,11 +5732,10 @@ pub(crate) fn taken_by_a_field(receiver: &Expr, method: &str, args: &[Expr], giv
     let fields = match *nikaia_std::index::get(&ask.code_fields, method) { Some(__nikaia_value) => __nikaia_value, None => return };
     let of = nikaia_std::index::or_maybe(tier_struct_of(receiver, ask, walk), || std_result_type(receiver, ask, &walk)); #[allow(clippy::redundant_locals)] let fields = fields;
     if of.is_some() && walk.declared.fns.contains_key(nikaia_std::index::as_text(&(format!("{}::{}", nikaia_std::index::or(of.as_deref(), || ""), method)))) { return; }
-    for at in 0..args.len() as i64 {
-        let taken = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { (of.is_none() || last_segment(nikaia_std::index::or(of.as_deref(), || "")) == field.0) && at < field.1.len() as i64 && *(&field.1[nikaia_std::index::at(at)]) }) { __nikaia_found = true; break; } } __nikaia_found } } });
-        if taken { taken_beyond(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, (&given[(at) as usize]), ask, walk); }
-    }
+    for at in 0..args.len() as i64 { if ((at) as usize) < given.len() && a_field_takes(fields, (of).as_deref(), at) { taken_beyond(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, unsafe { nikaia_std::proven::read(&given, (at) as usize) }.still, ask, walk); } }
 }
+
+pub(crate) fn a_field_takes(fields: &[(String, Vec<bool>)], of: Option<&str>, at: i64) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { (of.is_none() || last_segment(nikaia_std::index::or(of, || "")) == field.0) && nikaia_std::index::or(field.1.get(nikaia_std::count::of(at)).copied(), || false) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 pub(crate) fn a_lambda(value: &Expr) -> bool { matches!(value, Expr::Closure { .. }) }
 
@@ -9117,7 +9116,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_482757 = nikaia_std::tether::Keep::new();
+    let __keep_483033 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,
