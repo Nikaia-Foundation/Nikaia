@@ -119,6 +119,18 @@ pub struct CheckAsyncWait {
 	pub group: i64,
 }
 
+/// **How a call takes an argument** (ADR-views-v5 D1, D3, D11): lent by
+/// reference, lent `mut`, given to it, or read before it (a copy). A
+/// `Relent` argument is lent `mut` as well, and a `&mut` already, lent on
+/// where the call is made: a later argument that copies is read before it.
+pub enum HandedAs {
+	Lent,
+	Changed,
+	Relent,
+	Kept,
+	Copied,
+}
+
 pub struct CheckFacts {
 	/// **An `NK1102` for a view handed to a parameter the callee keeps**, by
 	/// the start of the finding's span: the callee's key and the parameter.
@@ -1003,6 +1015,10 @@ pub struct CheckFacts {
 	/// **Such a lambda, made kept by a use**, by the lambda (#1043): the
 	/// `let` names no type, so its closure is cast to the `dyn Fn` below.
 	pub let_kept_lambdas: collections::BTreeSet[i64],
+	/// **The parameters a kept lambda is lent `mut`** (Part I 5.4 C), by the
+	/// lambda: `true` at each one its function type writes `mut`, which is an
+	/// address below and no value of the lambda's own. None where none is.
+	pub lent_lambda_params: collections::BTreeMap[i64, Vec[bool]],
 	/// **Which text a position or a match a `let` holds belongs to**
 	/// (ADR-text-positions-v3 D5), by the binding.
 	pub pos_texts: collections::BTreeMap[i64, CheckPosText],
@@ -1321,6 +1337,12 @@ pub struct CheckFacts {
 	/// (ADR-294 D9.1, #4745): in `use_rule(c.rules[0], c)` the element copies
 	/// by itself, so the lowering hands a copy of it, `&{ c.rules[0] }`.
 	pub read_ahead: collections::BTreeSet[i64],
+	/// **How each argument of a call is taken**, by the argument's node, where
+	/// it may change one (#5153): at a call through a function value, by its
+	/// type, and at a call that takes an argument `mut`, by the callee's
+	/// contract. A method's receiver is `Lent` there where the method borrows
+	/// it, by the receiver's node.
+	pub handed_as: collections::BTreeMap[i64, HandedAs],
 	/// **A rule's value it is lent** (ADR-grammar-actions-v1 D7), by
 	/// `Grammar::rule::value`: written plain or `ref`, not `mut` or `keep`,
 	/// and not a word. The rule takes it as a reference and a call hands it
@@ -2028,6 +2050,7 @@ impl CheckFacts {
 			lending_let_lambdas: collections::BTreeMap(),
 			let_lambdas: collections::BTreeMap(),
 			let_kept_lambdas: collections::BTreeSet(),
+			lent_lambda_params: collections::BTreeMap(),
 			pos_texts: collections::BTreeMap(),
 			pos_moves: collections::BTreeMap(),
 			pos_cursor_moves: collections::BTreeSet(),
@@ -2129,6 +2152,7 @@ impl CheckFacts {
 			method_options: collections::BTreeMap(),
 			lent_args: collections::BTreeSet(),
 			read_ahead: collections::BTreeSet(),
+			handed_as: collections::BTreeMap(),
 			lent_rule_values: collections::BTreeSet(),
 			changed_rule_bindings: collections::BTreeSet(),
 			emitting_entries: collections::BTreeSet(),

@@ -142,7 +142,7 @@ pub fn emit_contracts_state<H: EmitContractsHost, P: EmitHolesHost>(host: &H, pa
     let coalesced = vc_coalesced(&state.facts);
     let mut_viewed = vc_mut_viewed(&state.facts);
     let lent_args = vc_lent_args(&state.facts);
-    let ask = VcAsk { names: words, items, own: &state.own_contracts.clone(), library, own_methods, library_methods, lent: &state.facts.lent_lets, coalesced: &coalesced, refused, viewed: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.viewed_arms, mut_viewed: &mut_viewed, receiver_views: &state.facts.receiver_views, view_holders: &state.facts.view_holders, cut_gives: &state.facts.cut_gives, positions: &state.facts.pos_views, lent_fields: &state.facts.lent_fields, lent_args: &lent_args, read_ahead: &state.facts.read_ahead };
+    let ask = VcAsk { names: words, items, own: &state.own_contracts.clone(), library, own_methods, library_methods, lent: &state.facts.lent_lets, coalesced: &coalesced, refused, viewed: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.viewed_arms, mut_viewed: &mut_viewed, receiver_views: &state.facts.receiver_views, view_holders: &state.facts.view_holders, cut_gives: &state.facts.cut_gives, positions: &state.facts.pos_views, lent_fields: &state.facts.lent_fields, lent_args: &lent_args, read_ahead: &state.facts.read_ahead, handed_as: &state.facts.handed_as };
     Some(EmitContractsMade { give_ups: vc_analyse(&ask, &mut |e| { emit_holes_literal(parsed, words, e) }).give_ups, state, order_proofs })
 }
 

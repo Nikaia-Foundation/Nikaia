@@ -957,6 +957,85 @@ impl EmitState {
 		}
 	}
 
+	/// **The arguments of a call through a function value**, by a name or a
+	/// field: one bound ahead of the call goes into the `let` before it
+	/// (`hoisted_args`), as at a named call.
+	fn emit_code_args[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		args: ref Vec[Expr],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let hoisted: Vec[i64] = (walk.hoisted_args?.clone() ?? [])
+		walk.hoisted_args = null
+		let mut lets = EmitOut::empty()
+		for i in 0..<args.len() {
+			if i > 0 {
+				out.push(", ")
+			}
+			if hoisted.contains(i) {
+				let mut one = EmitOut::empty()
+				self.emit_code_arg(world, walk, one, host, args[i], depth, flow, scope)
+				lets.push(f"let __nikaia_arg{i} = ")
+				lets.append(one)
+				lets.push("; ")
+				out.push(f"__nikaia_arg{i}")
+			} else {
+				self.emit_code_arg(world, walk, out, host, args[i], depth, flow, scope)
+			}
+		}
+		if hoisted.len() > 0 {
+			walk.hoisted_lets = lets
+		}
+	}
+
+	/// One argument of a call through a function value.
+	fn emit_code_arg[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		arg: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let node = node_key(arg)
+		// **What it takes as a view or `mut` is lent to it** (ADR-views-v5
+		// D2, D20, #1134), as to a named function's parameter.
+		let change = self.facts.mut_args.contains(node)
+		if change && self.facts.reborrowed_args.contains(node) {
+			out.push("&mut *")
+		} else if change {
+			out.push("&mut ")
+		} else if self.facts.lent_args.contains(node) && !self.facts.views_handed_on.contains(node) {
+			out.push("&")
+		}
+		// Part I 2.3: a plain value where its type asks for a `T?` (#1996),
+		// as at a named call.
+		let (before, after) = emit_leaf_wrapped(self.facts.nullable_args, node)
+		out.push(before)
+		// An element of a list is lent as a place (#814), as at a named call.
+		let lent = if change && emit_arg_through_index(arg) { flow.place() } else { flow }
+		// A copy of what the call changes, taken before it is lent
+		// (`read_ahead`, #4745).
+		let ahead = self.facts.read_ahead.contains(node) && vc_is_a_place(arg)
+		if ahead {
+			out.push("{ ")
+		}
+		self.emit_expr(world, walk, out, host, arg, depth, lent, scope)
+		if ahead {
+			out.push(" }")
+		}
+		out.push(after)
+	}
+
 	/// **A call of a field that holds a function**, written through the field:
 	/// `(button.on_click)(4)`, awaited where it may pause - `false`, and nothing
 	/// written, where the checker recorded no such call. `reached` is the safe
@@ -993,44 +1072,45 @@ impl EmitState {
 				at: flow.refused_at(),
 			}
 		}
-		out.push("(")
+		let mut inner = EmitOut::empty()
+		walk.hoisted_args = null
+		inner.push("(")
 		if reached {
-			out.push("__nikaia_it")
+			inner.push("__nikaia_it")
 		} else {
-			self.emit_core_postfix_base(world, walk, out, host, receiver, depth, flow, scope)
+			self.emit_core_postfix_base(world, walk, inner, host, receiver, depth, flow, scope)
 		}
-		out.push(f".{escaped_name(emit_text(world, method))})(")
-		let mut n = 0
-		for arg in args {
-			if n > 0 {
-				out.push(", ")
-			}
-			n += 1
-			// **What it takes as a view or `mut` is lent to it** (ADR-views-v5
-			// D2), as through a function value called by name.
-			let change = self.facts.mut_args.contains(node_key(arg))
-			if change && self.facts.reborrowed_args.contains(node_key(arg)) {
-				out.push("&mut *")
-			} else if change {
-				out.push("&mut ")
-			} else if self.facts.lent_args.contains(node_key(arg)) && !self.facts.views_handed_on.contains(node_key(arg)) {
-				out.push("&")
-			}
-			// Part I 2.3: a plain value where its type asks for a `T?`
-			// (#1996), as at a named call.
-			let (before, after) = emit_leaf_wrapped(self.facts.nullable_args, node_key(arg))
-			out.push(before)
-			self.emit_expr(world, walk, out, host, arg, depth, flow, scope)
-			out.push(after)
+		inner.push(f".{escaped_name(emit_text(world, method))})(")
+		// An argument that reads what an earlier one lends `mut` is bound
+		// before the call, as at a method call.
+		let hoisted = if reached {
+			self.emit_method_hoisted(world, host, null, args)
+		} else {
+			self.emit_method_hoisted(world, host, receiver, args)
 		}
-		out.push(")")
+		if hoisted.len() > 0 {
+			walk.hoisted_args = hoisted
+		}
+		walk.hoisted_lets = null
+		self.emit_code_args(world, walk, inner, host, args, depth, flow, scope)
+		inner.push(")")
 		if pauses {
-			out.push(emit_async_pause(walk))
+			inner.push(emit_async_pause(walk))
 		}
 		if flow.can_throw && !flow.caught && self.method_can_fail(node_key(receiver)) {
-			out.push(emit_async_settle(walk))
-			out.push("?")
+			inner.push(emit_async_settle(walk))
+			inner.push("?")
 		}
+		let lets: EmitOut = (walk.hoisted_lets?.clone() ?? EmitOut::empty())
+		walk.hoisted_lets = null
+		if lets.buf == "" {
+			out.append(inner)
+			return true
+		}
+		out.push("({ ")
+		out.append(lets)
+		out.append(inner)
+		out.push(" })")
 		return true
 	}
 

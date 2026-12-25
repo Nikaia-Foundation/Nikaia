@@ -2346,30 +2346,7 @@ impl EmitState {
 				} else {
 					out.push(f"{escaped_name(emit_text(world, name))}(")
 				}
-				let mut at = 0
-				for arg in args {
-					if at > 0 {
-						out.push(", ")
-					}
-					at += 1
-					// **What it takes `mut` is lent `&mut`** (#1134), as to a
-					// named function's `mut` parameter.
-					let change = self.facts.mut_args.contains(node_key(arg))
-					if change && self.facts.reborrowed_args.contains(node_key(arg)) {
-						out.push("&mut *")
-					} else if change {
-						out.push("&mut ")
-					} else if self.facts.lent_args.contains(node_key(arg)) && !self.facts.views_handed_on.contains(node_key(arg)) {
-						// **What it takes as a view is lent to it** (D20).
-						out.push("&")
-					}
-					// Part I 2.3: a plain value where its type asks for a
-					// `T?` (#1996), as at a named call.
-					let (before, after) = emit_leaf_wrapped(self.facts.nullable_args, node_key(arg))
-					out.push(before)
-					self.emit_expr(world, walk, out, host, arg, depth, flow, scope)
-					out.push(after)
-				}
+				self.emit_code_args(world, walk, out, host, args, depth, flow, scope)
 				out.push(")")
 				if pauses {
 					out.push(emit_async_pause(walk))
@@ -3132,24 +3109,30 @@ impl EmitState {
 		receiver: ref Expr?,
 		args: ref Vec[Expr],
 	) -> Vec[i64] sync {
-		let on = receiver ?? return []
-		let lent = self.emit_place_lent(world, on)
-		if !emit_pure_place(on) && lent == "" {
-			return []
+		let lent = match receiver {
+			on => self.emit_place_lent(world, on),
+			null => "",
 		}
 		let mut last = -1
-		let root = root_of(world.words, on)
-		if root != null {
-			let name = root ?? ""
-			let mut j = 0
-			for later in args {
-				if made_in_the_call(later)
-					&& !emit_arg_is_closure(later)
-					&& self.emit_lends_mut(world, later, name) {
-					last = j
+		match receiver {
+			on => {
+				if !emit_pure_place(on) && lent == "" {
+					return []
 				}
-				j += 1
-			}
+				let name = root_of(world.words, on) ?? ""
+				let mut j = 0
+				for later in args {
+					if name != ""
+						&& made_in_the_call(later)
+						&& !emit_arg_is_closure(later)
+						&& self.emit_lends_mut(world, later, name) {
+						last = j
+					}
+					j += 1
+				}
+			},
+			// The safe form's receiver is bound before its arguments.
+			null => {},
 		}
 		let mut i = 0
 		for arg in args {
