@@ -24,22 +24,40 @@ struct ConstructsWalk {
 impl ConstructsWalk {
 	/// The 1-based line the byte `at` stands on.
 	fn line(ref self, at: i64) -> i64 {
-		let mut low = 0
-		let mut high = self.starts.len()
-		while high - low > 1 {
-			let middle = low + (high - low) / 2
-			if self.starts[middle] <= at {
-				low = middle
-			} else {
-				high = middle
-			}
-		}
-		return low + 1
+		return constructs_line_at(self.starts, at)
 	}
 
 	fn found(ref mut self, kind: String, line: i64) {
 		self.uses.push((line, kind))
 	}
+}
+
+/// Where each line of `source` starts, in bytes.
+fn constructs_line_starts(source: String) -> Vec[i64] {
+	let mut starts: Vec[i64] = [0]
+	let mut at = 0
+	for b in source.bytes() {
+		at += 1
+		if b == 10 {
+			starts.push(at)
+		}
+	}
+	return starts
+}
+
+/// The 1-based line the byte `at` stands on, `starts` each line's first byte.
+fn constructs_line_at(starts: ref Vec[i64], at: i64) -> i64 {
+	let mut low = 0
+	let mut high = starts.len()
+	while high - low > 1 {
+		let middle = low + (high - low) / 2
+		if starts[middle] <= at {
+			low = middle
+		} else {
+			high = middle
+		}
+	}
+	return low + 1
 }
 
 /// **The report**: each `Item`, `Stmt`, `Expr` and `MatchPattern` variant
@@ -49,15 +67,7 @@ pub fn constructs_report(
 	spans: ref collections::BTreeMap[u32, Span],
 	source: String,
 ) -> String {
-	let mut starts: Vec[i64] = [0]
-	let mut at = 0
-	for b in source.bytes() {
-		at += 1
-		if b == 10 {
-			starts.push(at)
-		}
-	}
-	let mut walk = ConstructsWalk { starts: starts, uses: [] }
+	let mut walk = ConstructsWalk { starts: constructs_line_starts(source), uses: [] }
 	for item in program.items {
 		constructs_item(walk, spans, item)
 	}
@@ -307,6 +317,56 @@ fn constructs_exprs(
 	}
 }
 
+/// **The variant an expression is**, by its name in `ast.nika`: what the
+/// report writes after `Expr::`, and `check --walk` as a step's `kind`.
+fn constructs_kind(expr: ref Expr) -> String sync {
+	return match expr {
+		Expr::LitInt { .. } => "LitInt",
+		Expr::Match { .. } => "Match",
+		Expr::Range { .. } => "Range",
+		Expr::Tuple(_, _) => "Tuple",
+		Expr::ListLit { .. } => "ListLit",
+		Expr::ListRepeat { .. } => "ListRepeat",
+		Expr::LitStr { .. } => "LitStr",
+		Expr::LitInterpolated { .. } => "LitInterpolated",
+		Expr::LitChar(_, _) => "LitChar",
+		Expr::LitBool(_, _) => "LitBool",
+		Expr::LitNull(_) => "LitNull",
+		Expr::Variable(_, _) => "Variable",
+		Expr::Block(_, _) => "Block",
+		Expr::Select(_, _, _, _, _, _) => "Select",
+		Expr::If { .. } => "If",
+		Expr::Call { .. } => "Call",
+		Expr::Spawn { .. } => "Spawn",
+		Expr::Async(_, _, _, _, _) => "Async",
+		Expr::AsyncGroup(_, _, _, _, _) => "AsyncGroup",
+		Expr::Dsl { .. } => "Dsl",
+		Expr::Path(_, _) => "Path",
+		Expr::MethodCall { .. } => "MethodCall",
+		Expr::Field { .. } => "Field",
+		Expr::StructLit { .. } => "StructLit",
+		Expr::With { .. } => "With",
+		Expr::Closure { .. } => "Closure",
+		Expr::Unary { .. } => "Unary",
+		Expr::Binary { .. } => "Binary",
+		Expr::SafeField { .. } => "SafeField",
+		Expr::SafeMethod { .. } => "SafeMethod",
+		Expr::Try(_, _) => "Try",
+		Expr::Throw(_, _) => "Throw",
+		Expr::Return(_, _) => "Return",
+		Expr::Break(_) => "Break",
+		Expr::Continue(_) => "Continue",
+		Expr::LitFloat(_, _) => "LitFloat",
+		Expr::Index { .. } => "Index",
+		Expr::TypeArgument(_, _) => "TypeArgument",
+		Expr::Cast { .. } => "Cast",
+		Expr::Coalesce { .. } => "Coalesce",
+		Expr::Asm { .. } => "Asm",
+		Expr::Unsafe(_, _) => "Unsafe",
+		Expr::TryCatch { .. } => "TryCatch",
+	}
+}
+
 fn constructs_expr(
 	mut walk: ConstructsWalk,
 	spans: ref collections::BTreeMap[u32, Span],
@@ -314,10 +374,9 @@ fn constructs_expr(
 	held: i64,
 ) {
 	let line = constructs_line_of(walk, spans, expr, held)
+	walk.found(f"Expr::{constructs_kind(expr)}", line)
 	match expr {
-		Expr::LitInt { .. } => walk.found("Expr::LitInt", line),
 		Expr::Match { value, arms, .. } => {
-			walk.found("Expr::Match", line)
 			constructs_expr(walk, spans, value, line)
 			for arm in arms {
 				let guard_line = if arm.guard != null {
@@ -331,26 +390,20 @@ fn constructs_expr(
 			}
 		},
 		Expr::Range { start, end, .. } => {
-			walk.found("Expr::Range", line)
 			constructs_expr(walk, spans, start, line)
 			constructs_expr(walk, spans, end, line)
 		},
 		Expr::Tuple(parts, _) => {
-			walk.found("Expr::Tuple", line)
 			constructs_exprs(walk, spans, parts, line)
 		},
 		Expr::ListLit { items, .. } => {
-			walk.found("Expr::ListLit", line)
 			constructs_exprs(walk, spans, items, line)
 		},
 		Expr::ListRepeat { value, count, .. } => {
-			walk.found("Expr::ListRepeat", line)
 			constructs_expr(walk, spans, value, line)
 			constructs_expr(walk, spans, count, line)
 		},
-		Expr::LitStr { .. } => walk.found("Expr::LitStr", line),
 		Expr::LitInterpolated { parts, .. } => {
-			walk.found("Expr::LitInterpolated", line)
 			for part in parts {
 				match part {
 					FPart::Hole { expr, .. } => constructs_expr(walk, spans, expr, line),
@@ -358,16 +411,10 @@ fn constructs_expr(
 				}
 			}
 		},
-		Expr::LitChar(_, _) => walk.found("Expr::LitChar", line),
-		Expr::LitBool(_, _) => walk.found("Expr::LitBool", line),
-		Expr::LitNull(_) => walk.found("Expr::LitNull", line),
-		Expr::Variable(_, _) => walk.found("Expr::Variable", line),
 		Expr::Block(block, _) => {
-			walk.found("Expr::Block", line)
 			constructs_block(walk, spans, block, line)
 		},
 		Expr::Select(arms, _, a, b, c, _) => {
-			walk.found("Expr::Select", line)
 			for arm in arms {
 				let at = if arm.end > 0 { walk.line(arm.at as i64) } else { line }
 				constructs_expr(walk, spans, arm.value, at)
@@ -378,7 +425,6 @@ fn constructs_expr(
 			constructs_opt(walk, spans, c, line)
 		},
 		Expr::If { cond, then_branch, else_branch, .. } => {
-			walk.found("Expr::If", line)
 			constructs_expr(walk, spans, cond, line)
 			constructs_block(walk, spans, then_branch, line)
 			if else_branch != null {
@@ -386,115 +432,88 @@ fn constructs_expr(
 			}
 		},
 		Expr::Call { func, args, config, .. } => {
-			walk.found("Expr::Call", line)
 			constructs_expr(walk, spans, func, line)
 			constructs_exprs(walk, spans, args, line)
 			constructs_config(walk, spans, config, line)
 		},
 		Expr::Spawn { body, within, admission, .. } => {
-			walk.found("Expr::Spawn", line)
 			constructs_expr(walk, spans, body, line)
 			constructs_opt(walk, spans, within, line)
 			constructs_opt(walk, spans, admission, line)
 		},
 		Expr::Async(inner, _, a, b, c) => {
-			walk.found("Expr::Async", line)
 			constructs_expr(walk, spans, inner, line)
 			constructs_opt(walk, spans, a, line)
 			constructs_opt(walk, spans, b, line)
 			constructs_opt(walk, spans, c, line)
 		},
 		Expr::AsyncGroup(block, _, a, b, c) => {
-			walk.found("Expr::AsyncGroup", line)
 			constructs_block(walk, spans, block, line)
 			constructs_opt(walk, spans, a, line)
 			constructs_opt(walk, spans, b, line)
 			constructs_opt(walk, spans, c, line)
 		},
-		Expr::Dsl { .. } => walk.found("Expr::Dsl", line),
-		Expr::Path(_, _) => walk.found("Expr::Path", line),
 		Expr::MethodCall { receiver, args, config, .. } => {
-			walk.found("Expr::MethodCall", line)
 			constructs_expr(walk, spans, receiver, line)
 			constructs_exprs(walk, spans, args, line)
 			constructs_config(walk, spans, config, line)
 		},
 		Expr::Field { base, .. } => {
-			walk.found("Expr::Field", line)
 			constructs_expr(walk, spans, base, line)
 		},
 		Expr::StructLit { fields, .. } => {
-			walk.found("Expr::StructLit", line)
 			constructs_fields(walk, spans, fields, line)
 		},
 		Expr::With { base, fields, .. } => {
-			walk.found("Expr::With", line)
 			constructs_expr(walk, spans, base, line)
 			constructs_fields(walk, spans, fields, line)
 		},
 		Expr::Closure { body, .. } => {
-			walk.found("Expr::Closure", line)
 			constructs_block(walk, spans, body, line)
 		},
 		Expr::Unary { expr, .. } => {
-			walk.found("Expr::Unary", line)
 			constructs_expr(walk, spans, expr, line)
 		},
 		Expr::Binary { lhs, rhs, .. } => {
-			walk.found("Expr::Binary", line)
 			constructs_expr(walk, spans, lhs, line)
 			constructs_expr(walk, spans, rhs, line)
 		},
 		Expr::SafeField { base, .. } => {
-			walk.found("Expr::SafeField", line)
 			constructs_expr(walk, spans, base, line)
 		},
 		Expr::SafeMethod { receiver, args, config, .. } => {
-			walk.found("Expr::SafeMethod", line)
 			constructs_expr(walk, spans, receiver, line)
 			constructs_exprs(walk, spans, args, line)
 			constructs_config(walk, spans, config, line)
 		},
 		Expr::Try(inner, _) => {
-			walk.found("Expr::Try", line)
 			constructs_expr(walk, spans, inner, line)
 		},
 		Expr::Throw(inner, _) => {
-			walk.found("Expr::Throw", line)
 			constructs_expr(walk, spans, inner, line)
 		},
 		Expr::Return(value, _) => {
-			walk.found("Expr::Return", line)
 			constructs_opt(walk, spans, value, line)
 		},
-		Expr::Break(_) => walk.found("Expr::Break", line),
-		Expr::Continue(_) => walk.found("Expr::Continue", line),
-		Expr::LitFloat(_, _) => walk.found("Expr::LitFloat", line),
 		Expr::Index { base, index, .. } => {
-			walk.found("Expr::Index", line)
 			constructs_expr(walk, spans, base, line)
 			constructs_expr(walk, spans, index, line)
 		},
-		Expr::TypeArgument(_, _) => walk.found("Expr::TypeArgument", line),
 		Expr::Cast { expr, .. } => {
-			walk.found("Expr::Cast", line)
 			constructs_expr(walk, spans, expr, line)
 		},
 		Expr::Coalesce { value, fallback, .. } => {
-			walk.found("Expr::Coalesce", line)
 			constructs_expr(walk, spans, value, line)
 			constructs_expr(walk, spans, fallback, line)
 		},
-		Expr::Asm { .. } => walk.found("Expr::Asm", line),
 		Expr::Unsafe(block, _) => {
-			walk.found("Expr::Unsafe", line)
 			constructs_block(walk, spans, block, line)
 		},
 		Expr::TryCatch { expr, handler, .. } => {
-			walk.found("Expr::TryCatch", line)
 			constructs_expr(walk, spans, expr, line)
 			constructs_block(walk, spans, handler, line)
 		},
+		else => {},
 	}
 }
 

@@ -396,6 +396,24 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_proved_base_given_back(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &Ty) {
+        if !self.takes_away(world, &ty.unseen()) || ty.is_a_view() { return; }
+        for leaf in self.value_leaves(world, value) { self.a_proved_base_given_up(leaf); }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_proved_base_given_up(&mut self, value: &Expr) {
+        match value {
+            Expr::Field { base, .. } => {
+                let base = nikaia_std::boxed::open(base);
+                self.a_narrowed_read_given_up(base);
+                self.a_proved_base_given_up(base);
+            },
+            _ => { },
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn narrowed_reads_given_back_in(&mut self, block: &Block) {
         if block.stmts.is_empty() { return; }
         match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1)) as usize) }.node {

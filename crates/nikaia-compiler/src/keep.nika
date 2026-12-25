@@ -32,6 +32,9 @@ pub struct DeclaredStruct {
 	/// The fields that hold text of their own (`owns_text`), read where the
 	/// struct is declared: a type name is read with its own file's interner.
 	pub owned: collections::BTreeSet[String],
+	/// **The names of the file that declares it**: a field's type is written
+	/// in them, and a struct may stand beside the file that asks.
+	pub names: winnow_grammar::InternerContext,
 }
 
 impl KeepContext {
@@ -60,7 +63,12 @@ impl KeepContext {
 					}
 					structs.insert(
 						names.resolve(name).clone(),
-						DeclaredStruct { generic: generics.len() > 0, fields: written, owned: owned },
+						DeclaredStruct {
+							generic: generics.len() > 0,
+							fields: written,
+							owned: owned,
+							names: names.clone(),
+						},
 					)
 				}
 				else => {}
@@ -95,7 +103,7 @@ impl KeepContext {
 			return "a tuple of views"
 		}
 		if self.structs.contains_key(name) && self.borrowing.contains(name) {
-			return self.struct_not_held(names, name, seen)
+			return self.struct_not_held(name, seen)
 		}
 		if !self.carries(names, ty) {
 			return null
@@ -124,7 +132,6 @@ impl KeepContext {
 	/// `not_held` for a struct, by its name.
 	fn struct_not_held(
 		ref self,
-		names: ref winnow_grammar::InternerContext,
 		name: String,
 		mut seen: Vec[String],
 	) -> String? {
@@ -139,7 +146,7 @@ impl KeepContext {
 		}
 		seen.push(name.clone())
 		for (field, ty) in declared.fields {
-			let why = self.not_held(names, ty, seen)
+			let why = self.not_held(declared.names, ty, seen)
 			if why != null {
 				let held = why ?? ""
 				return f"`{name}.{field}`, which holds {held}"

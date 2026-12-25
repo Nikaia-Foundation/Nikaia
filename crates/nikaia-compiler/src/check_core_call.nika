@@ -217,7 +217,7 @@ fn check_core_call_lent(
 			let taken = check_core_call_taken_mut(state, given)
 			state.facts.handed_as.insert(id_of(given) as i64, taken)
 			if vc_is_a_place(given) {
-				changed.push((i, vc_path_in(given, world.words)))
+				changed.push((i, vc_path_of(given, world.words)))
 			}
 			continue
 		}
@@ -1276,12 +1276,18 @@ fn check_core_call_described[H: CheckHost](
 	check_core_call_options_handed_over(state, world, contract, name, config, typed_options, span)
 	check_core_call_read_ahead(state, world, contract, key, null, Ty::Unknown, args, found)
 	check_core_call_copied_whole(state, world, key, args, found, name, span)
+	if contract.borrows.len() > 0 {
+		check_core_call_held_views(state, args, found)
+	}
 	// **What the arguments tell the signature** (ADR-295 D2), and a bound
 	// (D16). A parameter named only in a bound's arguments is then read off
 	// the bound's `impl` (ADR-generic-traits-v1 D5).
 	let mut bound = argument_bindings(contract, found)
 	check_arguments_owned_literals_bind(state, contract, args, bound)
 	let unmet = bindings_read_off_impls(world, key, bound)
+	if state.facts.walk.on {
+		check_steps_bound(state, bound)
+	}
 	check_crossings_a_call_that_hands_its_number_back(state, world, contract, bound, args)
 	state.a_bound_the_argument_does_not_meet(world, key, bound, span)
 	state.a_bound_with_other_arguments(key, bound, unmet, span)
@@ -1291,6 +1297,33 @@ fn check_core_call_described[H: CheckHost](
 	// call's result does: `Pair(a, 1)` is a `Pair[A]`.
 	let typed: Ty = substitute(constructed ?? result, bound)
 	return state.stamped_through(contract, found, false, typed)
+}
+
+/// **A held view handed to a call whose result views it** (#4921): in
+/// `cut(self.rest)`, `cut(parts[0])` the result points into what the field or
+/// the element views, not into `self` or `parts` (ADR-views-v5 D5), as a text
+/// method's does. Marked by the argument's node.
+fn check_core_call_held_views(
+	mut state: CheckState,
+	args: ref Vec[Expr],
+	found: ref Vec[Ty],
+) sync {
+	for (given, ty) in args.iter().zip(found.iter()) {
+		state.holds_views_itself(given, ty)
+		let a_view = match ty {
+			Ty::Named { view, .. } => view,
+			else => false,
+		}
+		if !a_view {
+			continue
+		}
+		match given {
+			Expr::Field { .. } | Expr::Index { .. } => {
+				state.facts.receiver_views.insert(id_of(given) as i64)
+			},
+			else => {},
+		}
+	}
 }
 
 /// **`NK1394`: a value made for the call, lent to a parameter the callee
@@ -2937,7 +2970,7 @@ fn check_core_call_read_ahead(
 				&& signature.mutable.contains(signature.params[at].0) {
 				lends_mut = true
 				if vc_is_a_place(args[i]) {
-					changed.push((i, vc_path_in(args[i], world.words)))
+					changed.push((i, vc_path_of(args[i], world.words)))
 				}
 			}
 		}
@@ -2966,7 +2999,7 @@ fn check_core_call_read_ahead(
 		null => {},
 		on => {
 			if contract.mutates {
-				changed.push((args.len(), vc_path_in(on, world.words)))
+				changed.push((args.len(), vc_path_of(on, world.words)))
 			}
 		},
 	}
@@ -3039,7 +3072,7 @@ fn check_core_call_copies_ahead(
 		if a_map_read {
 			continue
 		}
-		let path = vc_path_in(args[j], world.words)
+		let path = vc_path_of(args[j], world.words)
 		let before = changed.iter().any(fn(c) { j < c.0 && c.1 != "" && vc_paths_meet(path, c.1) })
 		if before {
 			state.facts.read_ahead.insert(node)

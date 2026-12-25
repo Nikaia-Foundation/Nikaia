@@ -1,0 +1,44 @@
+//! **`extend` changes the element it is called on** (#1206, ADR-collections-v4
+//! D4): a written-out list, a copy and a cut go into `w[0]` itself, and one
+//! made from the same list is made first.
+
+use std::collections
+
+struct Held {
+	l: Vec[i64],
+}
+
+fn shown(l: Vec[i64]) -> String {
+	return l.iter().map(fn(x) { f"{x}" }).collect().join(",")
+}
+
+fn main() throws {
+	let xs = [4, 5]
+	let mut w: Vec[Vec[i64]] = [[3], [7, 8]]
+	w[0].extend([1, 2])
+	w[0].extend(xs.clone())
+	w[0].extend(xs[0..<1])
+	println(f"{w[0].len()} {xs.len()}")
+
+	w[0].extend(w[1].clone())
+	w[0].extend([w[1][0], w[0][0]])
+	println(f"{shown(w[0])}")
+
+	let mut held: Vec[Held] = [Held { l: [] }]
+	held[0].l.extend([1])
+	held[0].l.extend(xs.clone())
+	println(f"{shown(held[0].l)}")
+
+	let mut maps: Vec[collections::BTreeMap[i64, i64]] = [
+		collections::BTreeMap(),
+		collections::BTreeMap(),
+	]
+	maps[1].insert(1, 9)
+	maps[0].extend(maps[1].clone())
+	println(f"{maps[0].len()}")
+
+	// The list itself, copied whole before it grows.
+	let mut twice = [1, 2]
+	twice.extend(twice.clone())
+	println(f"{shown(twice)}")
+}

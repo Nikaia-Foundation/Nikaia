@@ -418,6 +418,23 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_core_dotted_receiver<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, receiver: Option<&Expr>, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let proved = match receiver {
+            None => false,
+            Some(on) => self.facts.narrowed_reads.contains_key(&node_key(on)),
+        };
+        if !proved {
+            self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)?;
+            return Ok(());
+        }
+        let mut base = EmitOut::empty();
+        self.emit_core_receiver(world, walk, &mut base, host, receiver, depth, flow, scope, false)?;
+        out.append(&base);
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_receiver_as_argument<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, receiver: Option<&Expr>, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         if receiver.is_none() {
             out.push("__nikaia_it");
@@ -488,7 +505,7 @@ impl EmitState {
         inner.push("(");
         if reached { inner.push("__nikaia_it"); } else { self.emit_core_postfix_base(world, walk, &mut inner, host, receiver, depth, flow, scope)?; }
         inner.push(&format!(".{})(", escaped_name(&emit_text(world, method))));
-        let hoisted = if reached { self.emit_method_hoisted(world, None, args) } else { self.emit_method_hoisted(world, Some(receiver), args) };
+        let hoisted = if reached { self.emit_method_hoisted(world, host, None, args) } else { self.emit_method_hoisted(world, host, Some(receiver), args) };
         if !hoisted.is_empty() { walk.hoisted_args = Some(hoisted); }
         walk.hoisted_lets = None;
         self.emit_code_args(world, walk, &mut inner, host, args, depth, flow, scope)?;

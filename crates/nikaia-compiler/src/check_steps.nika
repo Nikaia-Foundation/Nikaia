@@ -1,0 +1,491 @@
+// crates/nikaia-compiler/src/check_steps.nika
+//
+// **`nikaia check --walk FILE`** (ADR-check-walk-v1): the way the checker went
+// through a program, each entry into an expression one step, in order, and the
+// JSON document that shows it. The recorder is `CheckFacts::walk`, off unless
+// asked for (D5); `check_core_expr` enters and leaves a step, and so does the
+// one place that types an expression without it (a run lambda's `async`).
+// `CheckWalks` holds every walk of one command, whichever worker made it.
+// `nikaia lower-std --walk` prints the same document for the compiler's own
+// package (D8), its files written by `CheckWalks::written`.
+
+use std::collections
+use std::fs
+
+/// **One thing worked out at a step** (D3), each type as a message prints it.
+pub enum CheckCalc {
+	/// Two types compared: what was there, what was asked for, the answer.
+	Compare(String, String, bool),
+	/// A type variable, and the type it was filled with.
+	Bind(String, String),
+	/// The left side, the operator, the right side, and the result, null
+	/// where the two do not go together.
+	Operator(String, String, String, String?),
+	/// The branches or arms, and their common type, null where they have none.
+	Join(Vec[String], String?),
+	/// The type a field was read from, its name, its type.
+	Field(String, String, String),
+	/// The types of the values put into a text.
+	Text(Vec[String]),
+}
+
+/// One entry into an expression (D2); its number is its place in the walk.
+pub struct CheckStep {
+	/// The step it was entered from, -1 for none.
+	pub up: i64,
+	/// Which visit to this node it is in the walk, from 1.
+	pub pass: i64,
+	/// The node's number, as the parser gave it or the compiler built it.
+	pub node: i64,
+	/// Where it was written, in bytes.
+	pub span: Span,
+	/// The tree's variant, as `check --constructs` names it.
+	pub kind: String,
+	/// Its function, an index into `CheckSteps::functions`, -1 outside one.
+	pub function: i64,
+	/// The type that came out, as a message prints it.
+	pub ty: String,
+	/// What was worked out here (D3), each with the number of steps entered
+	/// when it happened.
+	pub calc: Vec[(i64, CheckCalc)],
+}
+
+/// **One walk's steps**, and what is held while they are recorded.
+pub struct CheckSteps {
+	/// Whether steps are recorded at all.
+	pub on: bool,
+	pub steps: Vec[CheckStep],
+	/// Each function a step stands in, by its key, with the grammar rule
+	/// whose action it is, in the order they were first entered.
+	pub functions: Vec[(String, String?)],
+	/// How often each node was entered.
+	pub visits: collections::BTreeMap[i64, i64],
+	/// The step the walk stands in, -1 for none.
+	pub at: i64,
+	/// The last step left that was entered from none, -1 before the first.
+	pub last: i64,
+}
+
+impl CheckSteps {
+	/// A walk with no step, which records none until it is switched on.
+	pub fn off() -> CheckSteps {
+		return CheckSteps {
+			on: false,
+			steps: [],
+			functions: [],
+			visits: collections::BTreeMap(),
+			at: -1,
+			last: -1,
+		}
+	}
+}
+
+/// **An expression is entered**: its step, whose number `check_steps_leave`
+/// takes. Its place is the expression's own, as the parser read it; `span`,
+/// what the walk points a message at, stands in for a node the compiler built.
+fn check_steps_enter(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	span: ref Span,
+) -> i64 sync {
+	let id = id_of(expr)
+	let node = id as i64
+	let place = world.here.spans.get(id)?.clone() ?? span.clone()
+	let function = check_steps_function(state)
+	let pass = (state.facts.walk.visits.get(node)?.clone() ?? 0).saturating_add(1)
+	state.facts.walk.visits.insert(node, pass)
+	let step = state.facts.walk.steps.len() as i64
+	let up = state.facts.walk.at
+	state.facts.walk.steps.push(CheckStep {
+		up: up,
+		pass: pass,
+		node: node,
+		span: place,
+		kind: constructs_kind(expr),
+		function: function,
+		ty: "",
+		calc: [],
+	})
+	state.facts.walk.at = step
+	return step
+}
+
+/// **The expression of `step` is left** with the type `ty`: the walk stands
+/// where it was entered from again.
+fn check_steps_leave(mut state: CheckState, step: i64, ty: ref Ty) sync {
+	return if step < 0 || step >= state.facts.walk.steps.len() as i64
+	state.facts.walk.steps[step].ty = ty.shown()
+	let up = state.facts.walk.steps[step].up
+	state.facts.walk.at = up
+	if up < 0 {
+		state.facts.walk.last = step
+	}
+}
+
+/// **Something was worked out** (D3): it belongs to the step the walk stands
+/// in. Between two statements it stands in none; what is worked out there is
+/// about the value just left (a `return`'s, a `let`'s with a written type), so
+/// it belongs to that value's step, unless that one is of another function.
+fn check_steps_worked_out(mut state: CheckState, calc: CheckCalc) sync {
+	let mut step = state.facts.walk.at
+	if step < 0 {
+		step = state.facts.walk.last
+		return if step < 0 || step >= state.facts.walk.steps.len() as i64
+		return if state.facts.walk.steps[step].function != check_steps_function(state)
+	}
+	let entered = state.facts.walk.steps.len() as i64
+	return if step >= entered
+	state.facts.walk.steps[step].calc.push((entered, calc))
+}
+
+/// **Whether `found` fits `expected`, asked where the answer decides about
+/// the program**: `Ty::fits`, and an entry of the step where steps are
+/// recorded, whichever way it went.
+fn check_steps_fits(mut state: CheckState, found: ref Ty, expected: ref Ty) -> bool sync {
+	let fits = found.fits(expected)
+	if state.facts.walk.on {
+		check_steps_compared(state, found, expected, fits)
+	}
+	return fits
+}
+
+/// The entry of a comparison and its answer. Two types that differ only in
+/// what is a view print alike, so they are said in words where they do not
+/// fit, as a message says them (ADR-views-v5 D4).
+fn check_steps_compared(
+	mut state: CheckState,
+	found: ref Ty,
+	expected: ref Ty,
+	fits: bool,
+) sync {
+	let mut had = found.shown()
+	let mut wanted = expected.shown()
+	if !fits && had == wanted {
+		had = spoken(found, expected)
+		wanted = spoken(expected, found)
+	}
+	check_steps_worked_out(state, CheckCalc::Compare(had, wanted, fits))
+}
+
+/// The entries of a call's type variables: each one filled whose filling the
+/// step does not hold yet, so a call may tell of them as often as it fills
+/// some.
+fn check_steps_bound(mut state: CheckState, bound: ref collections::BTreeMap[String, Ty]) sync {
+	for (name, ty) in bound {
+		if ty.is_unknown() {
+			continue
+		}
+		let shown = ty.shown()
+		if !check_steps_holds_bind(state, name, shown) {
+			check_steps_worked_out(state, CheckCalc::Bind(name.clone(), shown))
+		}
+	}
+}
+
+/// Whether the step the walk stands in has `variable` filled with `ty`.
+fn check_steps_holds_bind(state: ref CheckState, variable: String, ty: String) -> bool sync {
+	let at = state.facts.walk.at
+	if at < 0 || at >= state.facts.walk.steps.len() as i64 {
+		return false
+	}
+	for (_, calc) in state.facts.walk.steps[at].calc {
+		let held = match calc {
+			CheckCalc::Bind(name, filled) => name == variable && filled == ty,
+			else => false,
+		}
+		if held {
+			return true
+		}
+	}
+	return false
+}
+
+/// The entry of an operator between two types.
+fn check_steps_operator(
+	mut state: CheckState,
+	op: BinaryOp,
+	left: ref Ty,
+	right: ref Ty,
+	result: ref Ty,
+) sync {
+	check_steps_worked_out(
+		state,
+		CheckCalc::Operator(
+			left.shown(),
+			binary_op_text(op),
+			right.shown(),
+			check_steps_result(result),
+		),
+	)
+}
+
+/// The entry of an `if`'s branches or a `match`'s arms, met at `result`.
+fn check_steps_joined(mut state: CheckState, types: Vec[String], result: ref Ty) sync {
+	check_steps_worked_out(state, CheckCalc::Join(types, check_steps_result(result)))
+}
+
+/// The type an operator or a choice came to, null where it came to none.
+fn check_steps_result(ty: ref Ty) -> String? sync {
+	return if ty.is_unknown() { null } else { ty.shown() }
+}
+
+/// The index of the function being walked, added where it is new; -1 outside
+/// one.
+fn check_steps_function(mut state: CheckState) -> i64 sync {
+	let name = state.current?.clone() ?? return -1
+	let rule: String? = state.inside_an_action?.clone()
+	let mut at = state.facts.walk.functions.len() as i64 - 1
+	// The last one first: the walk mostly stays where it is.
+	while at >= 0 {
+		let (known, of) = state.facts.walk.functions[at].clone()
+		if known == name && of == rule {
+			return at
+		}
+		at -= 1
+	}
+	state.facts.walk.functions.push((name, rule))
+	return state.facts.walk.functions.len() as i64 - 1
+}
+
+/// **One pass of the checker over a file** (D2, D7), as it is kept once it
+/// ended.
+pub struct CheckWalk {
+	/// The file it went over, by the number its caller names the file with
+	/// (`unit_number` of the lowering's host).
+	pub unit: i64,
+	/// What it was made for: `ledger`, `instantiations`, `propagation` or
+	/// `check`.
+	pub made_for: String,
+	/// Who made it, from 0: the thread the command runs on, then its workers.
+	pub worker: i64,
+	/// Where it began and ended in the command's one count.
+	pub began: i64,
+	pub ended: i64,
+	/// The steps it made, those of a walk that ended early too.
+	pub made: CheckSteps,
+}
+
+/// **Every walk of one command**, and the count its walks begin and end by:
+/// an order, no time (D7).
+pub struct CheckWalks {
+	pub count: i64,
+	/// In the order they ended.
+	pub walks: Vec[CheckWalk],
+	/// Whether `written` printed a file already.
+	pub printed: bool,
+}
+
+/// **A file of the compiler's package**, as `lower-std --walk` shows it (D8).
+pub struct CheckWalked {
+	pub path: String,
+	pub source: String,
+	/// The numbers its walks name it by: its parse, and the one with its
+	/// tests as functions, which is numbered as the first.
+	pub units: Vec[i64],
+}
+
+impl CheckWalks {
+	/// A command that has made no walk yet.
+	pub fn none() -> CheckWalks {
+		return CheckWalks { count: 0, walks: [], printed: false }
+	}
+
+	/// **A walk begins, or ends**: its number in the count.
+	pub fn counted(mut self) -> i64 {
+		let now = self.count
+		self.count = now.saturating_add(1)
+		return now
+	}
+
+	/// **A walk ends** and is kept.
+	pub fn ended(
+		mut self,
+		unit: i64,
+		made_for: String,
+		worker: i64,
+		began: i64,
+		made: CheckSteps,
+	) {
+		let ended = self.counted()
+		self.walks.push(CheckWalk {
+			unit: unit,
+			made_for: made_for,
+			worker: worker,
+			began: began,
+			ended: ended,
+			made: made,
+		})
+	}
+
+	/// **The entries of `files`, printed in their order** (D8), without
+	/// `code`; a file's steps are let go once its entry is out.
+	pub fn written(mut self, files: ref Vec[CheckWalked]) throws {
+		for file in files {
+			let entry = check_steps_file(file.path, file.source, file.units, self, false)
+			let units = file.units
+			self.walks.retain(fn(walk) { !units.contains(walk.unit) })
+			let entry = entry ?? continue
+			if self.printed {
+				print(",\n")
+			}
+			self.printed = true
+			print(entry)
+		}
+	}
+}
+
+/// What stands before the files' entries, and after them (D1).
+pub fn check_steps_opening() -> String sync {
+	return "{\"files\": [\n"
+}
+
+pub fn check_steps_closing() -> String sync {
+	return "\n]}\n"
+}
+
+/// **`path` from the directory `from`** (D8), with a `..` for each directory
+/// it lies outside of; as it is written where the two share no root.
+pub fn check_steps_path(path: ref fs::Path, from: ref fs::Path) -> String sync {
+	let there = path.parts()
+	let here = from.parts()
+	let mut shared = 0
+	while shared < there.len() && shared < here.len() && there[shared] == here[shared] {
+		shared += 1
+	}
+	if shared == 0 {
+		return path.display()
+	}
+	let mut out: Vec[String] = []
+	for _ in shared..<here.len() {
+		out.push("..")
+	}
+	for part in there[shared..] {
+		out.push(part.display())
+	}
+	return out.join("/")
+}
+
+/// **The document's entry for one file** (D1, D2): its path, its functions
+/// and every walk made over it, in the order they began, one step per line;
+/// `null` where none was. `units` are the numbers the walks name the file by,
+/// and `code` says whether a step holds its source.
+fn check_steps_file(
+	path: String,
+	source: String,
+	units: ref Vec[i64],
+	all: ref CheckWalks,
+	code: bool,
+) -> String? {
+	let mut order: Vec[(i64, i64)] = []
+	for (at, walk) in all.walks.iter().enumerate() {
+		if units.contains(walk.unit) {
+			order.push((walk.began, at as i64))
+		}
+	}
+	if order.is_empty() {
+		return null
+	}
+	order.sort()
+	// The walks share the file's list of functions, so a step names its own
+	// by the place it has there.
+	let mut known: collections::BTreeMap[(String, String?), i64] = collections::BTreeMap()
+	let mut functions = ""
+	let mut walks = ""
+	let starts = constructs_line_starts(source)
+	for (_, at) in order {
+		let walk = all.walks.get(at) ?? continue
+		let mut places: Vec[i64] = []
+		for (name, rule) in walk.made.functions {
+			let key = (name.clone(), rule?.clone())
+			let next = known.len() as i64
+			let place = known.get(key)?.clone() ?? next
+			if place == next {
+				known.insert(key, place)
+				let separator = if functions.is_empty() { "" } else { ", " }
+				let action = match rule {
+					null => "",
+					of => f", \"rule\": {project_check_json(of)}",
+				}
+				functions.push_str(f"{separator}{{\"name\": {project_check_json(name)}{action}}}")
+			}
+			places.push(place)
+		}
+		let separator = if walks.is_empty() { "" } else { ",\n" }
+		walks.push_str(f"{separator}{{\"for\": {project_check_json(walk.made_for)}, \"worker\": {walk.worker}, \"began\": {walk.began}, \"ended\": {walk.ended}, \"steps\": [\n")
+		check_steps_lines(walks, source, starts, places, walk.made, code)
+		walks.push_str("\n]}")
+	}
+	return f"{{\"file\": {project_check_json(path)}, \"functions\": [{functions}], \"walks\": [{walks}]}}"
+}
+
+/// The steps of one walk, one per line, added to `out`; `places` holds where
+/// each function of the walk stands in the file's list.
+fn check_steps_lines(
+	mut out: String,
+	source: String,
+	starts: ref Vec[i64],
+	places: ref Vec[i64],
+	walk: ref CheckSteps,
+	code: bool,
+) {
+	for (at, step) in walk.steps.iter().enumerate() {
+		let separator = if at == 0 { "" } else { ",\n" }
+		let start = step.span.start as i64
+		let end = step.span.end as i64
+		let up = check_steps_number(step.up)
+		// A number from `node_id::FIRST_BUILT` on is a node the compiler built.
+		let node = if step.node < 2147483648 { f"{step.node}" } else { "null" }
+		let line = constructs_line_at(starts, start)
+		let code = if code {
+			f"\"code\": {project_check_json(fix_cut(source, start, end) ?? "")}, "
+		} else {
+			""
+		}
+		let function = if step.function < 0 {
+			"null"
+		} else {
+			check_steps_number(places.get(step.function)?.clone() ?? -1)
+		}
+		out.push_str(f"{separator}{{\"step\": {at}, \"up\": {up}, \"pass\": {step.pass}, \"node\": {node}, \"start\": {start}, \"end\": {end}, \"line\": {line}, {code}\"kind\": {project_check_json(step.kind)}, \"fn\": {function}, \"type\": {project_check_json(step.ty)}, \"calc\": [{check_steps_calc(step.calc)}]}}")
+	}
+}
+
+/// **The entries of one step** (D3), as the document writes them.
+fn check_steps_calc(calc: ref Vec[(i64, CheckCalc)]) -> String {
+	let mut out = ""
+	for (after, one) in calc {
+		let separator = if out.is_empty() { "" } else { ", " }
+		let fields = match one {
+			CheckCalc::Compare(found, expected, fits) => f"\"is\": \"compare\", \"after\": {after}, \"found\": {project_check_json(found)}, \"expected\": {project_check_json(expected)}, \"fits\": {fits}",
+			CheckCalc::Bind(variable, ty) => f"\"is\": \"bind\", \"after\": {after}, \"variable\": {project_check_json(variable)}, \"type\": {project_check_json(ty)}",
+			CheckCalc::Operator(left, operator, right, result) => f"\"is\": \"operator\", \"after\": {after}, \"left\": {project_check_json(left)}, \"operator\": {project_check_json(operator)}, \"right\": {project_check_json(right)}, \"result\": {check_steps_or_null(result)}",
+			CheckCalc::Join(types, result) => f"\"is\": \"join\", \"after\": {after}, \"types\": [{check_steps_types(types)}], \"result\": {check_steps_or_null(result)}",
+			CheckCalc::Field(of, name, ty) => f"\"is\": \"field\", \"after\": {after}, \"of\": {project_check_json(of)}, \"name\": {project_check_json(name)}, \"type\": {project_check_json(ty)}",
+			CheckCalc::Text(parts) => f"\"is\": \"text\", \"after\": {after}, \"parts\": [{check_steps_types(parts)}]",
+		}
+		out.push_str(f"{separator}{{{fields}}}")
+	}
+	return out
+}
+
+/// `types` as the items of a JSON list.
+fn check_steps_types(types: ref Vec[String]) -> String {
+	return types.iter().map(fn(ty) { project_check_json(ty) }).collect().join(", ")
+}
+
+/// `ty` as JSON text, or `null`.
+fn check_steps_or_null(ty: String?) -> String {
+	let known = ty ?? return "null"
+	return project_check_json(known)
+}
+
+/// `n`, or `null` where it is -1.
+fn check_steps_number(n: i64) -> String {
+	return if n < 0 { "null" } else { f"{n}" }
+}
+
+/// **The document** (D1) of the program's files, each `check_steps_file`'s.
+fn check_steps_document(files: ref Vec[String]) -> String {
+	return f"{check_steps_opening()}{files.join(",\n")}{check_steps_closing()}"
+}

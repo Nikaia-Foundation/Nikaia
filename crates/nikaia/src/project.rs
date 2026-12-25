@@ -1090,7 +1090,9 @@ pub fn lower_explaining(
         &open,
         false,
         want,
-        |host, in_project| match project_lower::project_lower_reading(host, in_project) {
+        |host, in_project| match crate::proofs::with_walks(want.walk, || {
+            project_lower::project_lower_reading(host, in_project)
+        }) {
             Ok(out) => {
                 host.bound(&out.rust)?;
                 Ok((
@@ -1954,8 +1956,11 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         // The book the check reads, open while the report asks the prover:
         // its answers are the ones the lowering then takes.
         let book = self.book.borrow_mut().take().unwrap_or_default();
-        let (said, book) = crate::proofs::with_book(book, || {
-            explain_keeping(&self.program(), self.settings, self.want, self.reads)
+        // Its walks are the report's own, not the check's (ADR-check-walk-v1 D2).
+        let (said, book) = crate::proofs::without_walks(|| {
+            crate::proofs::with_book(book, || {
+                explain_keeping(&self.program(), self.settings, self.want, self.reads)
+            })
         });
         *self.book.borrow_mut() = Some(book);
         *self.explained.borrow_mut() = self.held(said)?;
@@ -2520,6 +2525,18 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         ))
     }
 
+    fn walk_asked(&self) -> bool {
+        self.want.walk
+    }
+
+    fn walks(&self) -> nikaia_compiler::check_steps::CheckWalks {
+        crate::proofs::walks_taken()
+    }
+
+    fn unit_number(&self, at: i64) -> i64 {
+        crate::proofs::walk_unit(&self.program().units[at as usize].parsed)
+    }
+
     fn check_close(&self, refused: &[String]) -> HostResult<()> {
         *self.checking.borrow_mut() = None;
         if !refused.is_empty() {
@@ -2879,7 +2896,8 @@ pub fn check(
         foreign,
         tested,
         package_facts,
-        before: std::cell::RefCell::new(before),
+        // A check made without its steps is made again (ADR-check-walk-v1 D1).
+        before: std::cell::RefCell::new(before.filter(|_| !crate::proofs::walks_asked())),
         facts: std::cell::RefCell::new(None),
         violations: std::cell::RefCell::new(Vec::new()),
     };
@@ -2896,7 +2914,8 @@ pub fn check(
         building_a_library,
         memory_only.as_deref(),
     );
-    if let (Some(out), Some(facts)) = (facts_out, host.facts.into_inner()) {
+    let facts = host.facts.into_inner();
+    if let (Some(out), Some(facts)) = (facts_out, facts) {
         *out = Some(facts);
     }
     match said.refused {
@@ -3206,6 +3225,9 @@ pub struct Explain {
     pub races: bool,
     /// #3666's report: each syntax construct a file uses, with its line.
     pub constructs: bool,
+    /// ADR-check-walk-v1's `check --walk`: the steps of the check itself, so
+    /// it is no report made before it ([`Explain::asked`]).
+    pub walk: bool,
 }
 
 /// What `--races` keeps, as `project_check_races` reads it: set once by the
