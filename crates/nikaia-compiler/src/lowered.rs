@@ -4007,7 +4007,7 @@ pub mod package_plan {
 }
 pub mod panics {
     #[allow(unused_imports)]
-    pub use super::{PanicFacts, PanicReach, PanicsGraph, unit_panics, panics_callees_first, panics_settle, panics_worth, panics_of_task, places_of_task};
+    pub use super::{PanicFacts, PanicReach, PanicsGraph, unit_panics, panics_callees_first, panics_settle, panics_worth, panics_of_task, places_of_task, only_requires_changed, outside_alike_where_named};
 }
 pub mod parse_errors {
     #[allow(unused_imports)]
@@ -4362,4 +4362,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "19d3cbaf16e37da4653858dffa08f81bd37fdd463e4f5dbbb7e5108e84170522";
+pub const LOWERED_DIGEST: &str = "f44c1dc293324d9e6ffc45316db29f13d06490b06c882d64ecc4bcf582e101cd";

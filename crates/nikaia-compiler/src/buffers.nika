@@ -87,6 +87,10 @@ pub struct BufferPlan {
 	/// handed back - put into their keep whole, where no view is found by
 	/// address (ADR-tether-v1 D15: one that leaves it is copied).
 	pub opaque_puts: collections::BTreeSet[i64],
+	/// The buffer `let`s whose value is an optional buffer, a `String?` a call
+	/// handed back (#3598): put whole, `null` keeping nothing, and viewed in
+	/// its option (`.as_deref()`).
+	pub optional_puts: collections::BTreeSet[i64],
 	/// The buffer `let`s the body changes after they bind (#1276): `xs.push(..)`,
 	/// `text += ".."`. Put into their keep only after the last change, where
 	/// they are written to no more.
@@ -914,6 +918,7 @@ fn joined_plan(found: BufferPlan, mut plan: BufferPlan) {
 	plan.refusals.extend(found.refusals)
 	plan.reputs.extend(found.reputs)
 	plan.opaque_puts.extend(found.opaque_puts)
+	plan.optional_puts.extend(found.optional_puts)
 	plan.late_puts.extend(found.late_puts)
 	plan.places.extend(found.places)
 	plan.placed.extend(found.placed)
@@ -4203,6 +4208,13 @@ fn made_here(
 	if a_named_buffer(found) {
 		return found
 	}
+	// **The value of an optional buffer a call hands back is the buffer**
+	// (#3598): `let t = made(w) ?? "?"` and `made(w) ?? return null` bind the
+	// text the call made (a literal beside it is a copy of its own).
+	let opened = optional_buffer_opened(value, ask, unaliased)
+	if opened != null {
+		return Buffer::Named(opened ?? "")
+	}
 	// **A literal bound without a type, whose views are used after it is
 	// changed, is text of this frame's own** (ADR-text-representation-v2 D31): the checker
 	// declares it `String`, and it lives in the frame's keep like one written so.
@@ -4228,6 +4240,31 @@ fn made_here(
 	return found
 }
 
+// The buffer type a `??` opens out of an optional buffer a call makes, where
+// its fallback is a text literal or leaves; else null.
+fn optional_buffer_opened(
+	value: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+) -> String? {
+	let (inner, fallback) = match value {
+		Expr::Coalesce { value: inner, fallback, .. } => (inner, fallback),
+		else => return null,
+	}
+	if !a_text_literal(fallback) && !leaves(fallback) {
+		return null
+	}
+	let made = makes_a_buffer(
+		inner,
+		Asked { names: ask.names, own: ask.own, library: ask.library },
+		unaliased,
+	)
+	return match made {
+		Buffer::Named(buffer) => buffer.strip_suffix("?")?.clone(),
+		else => null,
+	}
+}
+
 // The buffer type every tail of an `if` (with an `else`), a `match` or a
 // block makes, where each is made here or is a buffer moved whole and at
 // least one is made here; else null.
@@ -4243,18 +4280,19 @@ fn tails_made_here(
 	match value {
 		Expr::If { then_branch, else_branch, .. } => {
 			let other = else_branch ?? return null
-			tails.push(ending_of(then_branch) ?? return null)
-			tails.push(ending_of(other) ?? return null)
+			tails.push(ending_value(then_branch, ask) ?? return null)
+			tails.push(ending_value(other, ask) ?? return null)
 		}
 		Expr::Match { arms, .. } => {
 			for arm in arms {
 				tails.push(arm.body.clone())
 			}
 		}
-		Expr::Block(block, _) => tails.push(ending_of(block) ?? return null),
+		Expr::Block(block, _) => tails.push(ending_value(block, ask) ?? return null),
 		else => return null,
 	}
 	let mut made: String? = null
+	let mut cloned = false
 	for tail in tails {
 		if is_the_buffer(tail, ask, walk) {
 			continue
@@ -4265,6 +4303,12 @@ fn tails_made_here(
 		// { "" }` binds this frame's buffer, and a view of it that outlives
 		// the loop lives in the keep.
 		if a_text_literal(tail) {
+			continue
+		}
+		// **And so is a `.clone()` beside text made here**: the tails have one
+		// type, so what it copies is text, and the copy points into nothing.
+		if a_clone(tail, ask) {
+			cloned = true
 			continue
 		}
 		// **A lent parameter beside text made here** (#3633): the choice is
@@ -4290,7 +4334,18 @@ fn tails_made_here(
 		}
 		made = ty
 	}
+	if cloned && (made ?? "") != "String" {
+		return null
+	}
 	return made
+}
+
+// Whether an expression is a `.clone()`.
+fn a_clone(expr: ref Expr, ask: ref BufferAsk) -> bool {
+	return match expr {
+		Expr::MethodCall { method, .. } => ask.names.resolve(method) == "clone",
+		else => false,
+	}
 }
 
 // Whether an expression names text the function is lent: a text parameter,
@@ -4331,6 +4386,35 @@ fn ending_of(block: ref Block) -> Expr? {
 		Stmt::Expr(value) => value.clone(),
 		else => null,
 	}
+}
+
+// The value a block ends with: its last expression, and for a name the block
+// binds itself the value of that `let`. The name is out of scope where the
+// block's own value is asked, and `{ let put = made(x); …; put }` moves the
+// text out as `made(x)` alone does. A tail taken as a view stays the name.
+fn ending_value(block: ref Block, ask: ref BufferAsk) -> Expr? {
+	let tail = ending_of(block) ?? return null
+	let name = match tail {
+		Expr::Variable(symbol, _) => ask.names.resolve(symbol).clone(),
+		else => return tail,
+	}
+	if ask.viewed.contains(node_key(tail)) {
+		return tail
+	}
+	let mut bound: Expr? = null
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, value, .. } => {
+				for at in 0..<names.len() {
+					if ask.names.resolve(names[at]) == name {
+						bound = if names.len() == 1 { value.clone() } else { null }
+					}
+				}
+			}
+			else => {}
+		}
+	}
+	return bound ?? tail
 }
 
 // **Text a method hands back as its own** (#933), as a function's
@@ -4635,12 +4719,14 @@ fn text_of_a_field(ty: ref Ty) -> String? {
 
 // Text or bytes a keep can find a view in by address (`tether::Viewed`).
 fn a_viewed_buffer(ty: String) -> bool {
-	let base = last_segment(ty)
+	// An optional buffer is put as the buffer is (#3598).
+	let held = ty.strip_suffix("?") ?? ty
+	let base = last_segment(held)
 	return base == "String"
 		|| base == "Bytes"
 		|| base == "Mapped"
-		|| ty.starts_with("Vec[u8")
-		|| ty.starts_with("List[u8")
+		|| held.starts_with("Vec[u8")
+		|| held.starts_with("List[u8")
 }
 
 /// Whether a value is `+` with text on one side: a literal, a name of text, a
@@ -4924,6 +5010,24 @@ fn is_the_buffer(expr: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bo
 			arms.len() > 0
 		}
 		Expr::Block(block, _) => ends_in_the_buffer(block, ask, walk),
+		// **The value of an optional buffer is the buffer** (#3598): `x ?? ""`
+		// and `x ?? return null` move it out whole, as `x` alone does; a
+		// literal beside it is a copy of its own.
+		Expr::Coalesce { value, fallback, .. } => is_the_buffer(value, ask, walk)
+			&& (a_text_literal(
+				fallback,
+			) || leaves(fallback) || is_the_buffer(fallback, ask, walk)),
+		else => false,
+	}
+}
+
+// Whether an expression leaves instead of giving a value: `return`, `break`,
+// `continue`.
+fn leaves(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::Return(_, _) => true,
+		Expr::Break(_) => true,
+		Expr::Continue(_) => true,
 		else => false,
 	}
 }
@@ -6999,6 +7103,7 @@ fn decide(
 		refusals: [],
 		reputs: collections::BTreeMap(),
 		opaque_puts: collections::BTreeSet(),
+		optional_puts: collections::BTreeSet(),
 		late_puts: collections::BTreeMap(),
 		places: collections::BTreeMap(),
 		placed: collections::BTreeSet(),
@@ -7304,6 +7409,9 @@ fn decide_source(
 			plan.puts.insert(at, keep)
 			if !a_viewed_buffer(ty) {
 				plan.opaque_puts.insert(at)
+			}
+			if ty.ends_with("?") {
+				plan.optional_puts.insert(at)
 			}
 		}
 		Source::Call { at, callee, .. } => {

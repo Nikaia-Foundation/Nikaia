@@ -1,0 +1,15 @@
+struct P {
+	a: i64,
+	a: String,
+}
+
+enum Shape {
+	Dot,
+	Move { x: i64, x: i64 },
+	Dot,
+}
+
+fn main() throws {
+	let p = P { a: 1 }
+	println(f"{p.a}")
+}
