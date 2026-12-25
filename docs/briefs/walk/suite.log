@@ -1,0 +1,34 @@
+Gate: red short-checks
+nikaia run scripts/ledgers.nika -- --refresh
+examples/hello-http: built in 43 s
+examples/http: built in 0 s
+benches/lowering: built in 2 s
+examples/access-log: built in 44 s
+examples/c-library: built in 42 s
+examples/calc: built in 0 s
+examples/config: built in 0 s
+examples/crate-ledger: built in 0 s
+examples/escaping: built in 0 s
+packages/logic/competition: built in 125 s
+examples/foreign-runtime/serve: built in 21 s
+packages/logic/rod: built in 24 s
+examples/inventory: built in 10 s
+examples/k-nucleotide: built in 1 s
+examples/json: built in 2 s
+examples/n-body: built in 1 s
+examples/report: built in 1 s
+examples/sqlite: built in 1 s
+examples/tally: built in 1 s
+packages/db: built in 0 s
+examples/trend: built in 1 s
+packages/json: built in 0 s
+packages/gzip: built in 11 s
+packages/toml: built in 0 s
+packages/yaml: built in 2 s
+packages/parser-generator: built in 22 s
+tests/compiler: built in 1 s
+tests/language: built in 3 s
+tests/page-examples: built in 1 s
+tests/build-time: built in 29 s
+
+(ledgers.nika -- --check and the work gate not run: they need the refresh green)

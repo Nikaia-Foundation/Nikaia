@@ -1,0 +1,213 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/walk/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+2 steps red: nikaia test of the changed tests, scripts and areas; nikaia run scripts/unproved.nika -- --check
+
+nikaia test of the changed tests, scripts and areas
+running 62 tests
+program "check_walk" (tests/check_walk.nika) ... ok
+program "check_walk_calc" (tests/check_walk_calc.nika) ... ok
+program "check_walk_passes" (tests/check_walk_passes.nika) ... ok
+program "check_walk_workers" (tests/check_walk_workers.nika) ... ok
+program "drive_actions" (tests/drive_actions.nika) ... ok
+program "drive_backup" (tests/drive_backup.nika) ... ok
+program "drive_badges_head" (tests/drive_badges_head.nika) ... ok
+program "drive_blocked_on" (tests/drive_blocked_on.nika) ... ok
+program "drive_cache_limit" (tests/drive_cache_limit.nika) ... ok
+program "drive_changed" (tests/drive_changed.nika) ... ok
+program "drive_check_branch" (tests/drive_check_branch.nika) ... ok
+program "drive_check_mark" (tests/drive_check_mark.nika) ... ok
+program "drive_check_queue" (tests/drive_check_queue.nika) ... ok
+program "drive_check_turn" (tests/drive_check_turn.nika) ... ok
+program "drive_cleanup" (tests/drive_cleanup.nika) ... FAILED
+program "drive_close_fixed" (tests/drive_close_fixed.nika) ... ok
+program "drive_docs" (tests/drive_docs.nika) ... ok
+program "drive_found_cut" (tests/drive_found_cut.nika) ... ok
+program "drive_found_lane" (tests/drive_found_lane.nika) ... ok
+program "drive_improve_plan" (tests/drive_improve_plan.nika) ... ok
+program "drive_integrate" (tests/drive_integrate.nika) ... ok
+program "drive_issue" (tests/drive_issue.nika) ... ok
+program "drive_issue_check" (tests/drive_issue_check.nika) ... ok
+program "drive_known" (tests/drive_known.nika) ... ok
+program "drive_ledgers_tree" (tests/drive_ledgers_tree.nika) ... ok
+program "drive_local_tests" (tests/drive_local_tests.nika) ... ok
+program "drive_merge_check" (tests/drive_merge_check.nika) ... ok
+program "drive_merge_one_side" (tests/drive_merge_one_side.nika) ... ok
+program "drive_merge_shared_checkout" (tests/drive_merge_shared_checkout.nika) ... FAILED
+program "drive_named_filters" (tests/drive_named_filters.nika) ... ok
+program "drive_perf_lines" (tests/drive_perf_lines.nika) ... ok
+program "drive_pickup" (tests/drive_pickup.nika) ... ok
+program "drive_pin" (tests/drive_pin.nika) ... ok
+program "drive_post_body" (tests/drive_post_body.nika) ... ok
+program "drive_proved" (tests/drive_proved.nika) ... ok
+program "drive_pull" (tests/drive_pull.nika) ... ok
+program "drive_push_rounds" (tests/drive_push_rounds.nika) ... ok
+program "drive_queue_add" (tests/drive_queue_add.nika) ... ok
+program "drive_queue_fixed" (tests/drive_queue_fixed.nika) ... ok
+program "drive_queue_met" (tests/drive_queue_met.nika) ... ok
+program "drive_queue_trust" (tests/drive_queue_trust.nika) ... ok
+program "drive_queue_waits" (tests/drive_queue_waits.nika) ... ok
+program "drive_queued" (tests/drive_queued.nika) ... ok
+program "drive_rejected_push" (tests/drive_rejected_push.nika) ... ok
+program "drive_relower" (tests/drive_relower.nika) ... ok
+program "drive_repair_check" (tests/drive_repair_check.nika) ... ok
+program "drive_run_body" (tests/drive_run_body.nika) ... ok
+program "drive_scripts_only" (tests/drive_scripts_only.nika) ... ok
+program "drive_slow_lines" (tests/drive_slow_lines.nika) ... ok
+program "drive_take_shared" (tests/drive_take_shared.nika) ... ok
+program "drive_time_up" (tests/drive_time_up.nika) ... ok
+program "drive_waiter_state" (tests/drive_waiter_state.nika) ... ok
+program "drive_wake" (tests/drive_wake.nika) ... ok
+program "drive_watch" (tests/drive_watch.nika) ... ok
+program "drive_wip" (tests/drive_wip.nika) ... ok
+program "kani_driver_names_a_refusal" (tests/kani_driver_names_a_refusal.nika) ... ok
+program "kani_driver_takes_an_absolute_project" (tests/kani_driver_takes_an_absolute_project.nika) ... ok
+program "lower_std_walk" (tests/lower_std_walk.nika) ... ok
+program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika) ... ok
+program "the_inner_nodes_of_a_cast_chain_have_their_own_place" (tests/the_inner_nodes_of_a_cast_chain_have_their_own_place.nika) ... ok
+program "the_inner_nodes_of_an_operator_chain_have_their_own_place" (tests/the_inner_nodes_of_an_operator_chain_have_their_own_place.nika) ... ok
+program "the_lambda_after_async_has_its_own_place" (tests/the_lambda_after_async_has_its_own_place.nika) ... ok
+
+failures:
+
+--- program "drive_cleanup" (tests/drive_cleanup.nika)
+standard output (- expected, + printed):
++ exit 101
++ 
++ target/debug: true
++ target/nikaia-example-tests: true
++ tmp/nikaia-test-999999999-0: true
+- exit 0
+- CLEANUP freed 0 MB, 9000 MB free: target/debug, target/nikaia-example-tests, 2 stale sandboxes, no cache
+- target/debug: false
+- target/nikaia-example-tests: false
+- tmp/nikaia-test-999999999-0: false
+  tmp/nikaia-test-1-0: true
++ tmp/nikaia-scratch-999999999-0-7: true
+- tmp/nikaia-scratch-999999999-0-7: false
+  tmp/nikaia-scratch-1-0-7: true
+  tmp/other: true
++ 
+- CLEANUP freed 0 MB, 9000 MB free: target/debug kept (a cargo builds into it), target/nikaia-example-tests, 0 stale sandboxes, no cache
+  target/debug with a cargo running: true
++ 
++ incremental: true, scratch of a dead process: true, of a live one: true
++ 
+- CLEANUP after --drop-incremental freed 0 MB, 9000 MB free: target/ledger-target/fast/incremental 0 MB, 1 stale sandboxes
+- incremental: false, scratch of a dead process: false, of a live one: true
+- CLEANUP after --drop-incremental freed 0 MB, 9000 MB free: target/ledger-target/fast/incremental kept (a cargo or rustc builds into target/ledger-target/fast), 0 stale sandboxes
+  incremental with a cargo building there: true
++ == 5000 MB free (exit 101)
+- == 5000 MB free (exit 0)
+- DISK 5000 MB free, under 6 GB: cleanup
+- would run: rm -rf target/debug (unless a cargo in this checkout builds into it) target/nikaia-example-tests target/gate-tests-* target/pre-push-*; rm -rf each $TMPDIR/nikaia-test-<pid>-<n> and $TMPDIR/nikaia-scratch-<pid>-<n>-<nanos> whose pid is gone; NIKAIA_CACHE_DIR=target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G target/fast/nikaia cache prune; under 6 GB after it and no cargo or rustc building into target/fast or target/release, rm -rf target/fast/incremental target/release/incremental target/ledger-target/fast/incremental, and in target/fast/deps target/release/deps target/ledger-target/fast/deps rm each <name>-<16 hex><rest> last changed over 3 h ago whose <name> has a newer file of another hash; print CLEANUP freed <N> MB, <M> MB free
+- DRY-RUN NEXT b1
+  == 2000 MB free (exit 2)
+  DISK 2000 MB free, under 6 GB: cleanup
+
+--- program "drive_merge_shared_checkout" (tests/drive_merge_shared_checkout.nika)
+standard output (- expected, + printed):
+  == another driver merges
++ 
++ exit ok: false
++ ours
+- MERGE waiting for target/merge.lock: PID other lane
+- MERGE timing build Ns, round 1 build Ns, lower-std Ns, round 2 build Ns, lower-std Ns, badges Ns, ledgers Ns, total Ns
+- MERGE SHA regenerated crates/nikaia-compiler/src/lowered/a.rs assets/badges/self-hosted.svg
+- exit ok: true
+- Merge branch 'develop' of ../origin into develop
+  no merge open
++ lock held
+- lock free
+  committed:
+  base
++ == the index is locked
++ 
++ exit ok: false
+- theirs
+  ours
+- == the index is locked
+- MERGE waiting for .git/index.lock
+- MERGE timing build Ns, round 1 build Ns, lower-std Ns, round 2 build Ns, lower-std Ns, badges Ns, ledgers Ns, total Ns
+- MERGE SHA regenerated crates/nikaia-compiler/src/lowered/a.rs assets/badges/self-hosted.svg
+- exit ok: true
+- Merge branch 'develop' of ../origin into develop
+  no merge open
+  lock free
+  committed:
+  base
+- theirs
+- ours
+  == the index stays locked
++ 
+- MERGE waiting for .git/index.lock
+- ESCALATE drive: push rejected: .git/index.lock stayed for 0 s; another merge or commit in this checkout did not finish
+- WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: push rejected: .git/index.lock stayed for 0 s; another merge or commit in this checkout did not finish
+  exit ok: false
+  ours
+  …
+  base
+  == a builder writes a source meanwhile
++ 
++ exit ok: false
++ ours
+- MERGE timing build Ns, round 1 build Ns, lower-std Ns, round 2 build Ns, lower-std Ns, badges Ns, ledgers Ns, total Ns
+- MERGE SHA regenerated crates/nikaia-compiler/src/lowered/a.rs assets/badges/self-hosted.svg
+- exit ok: true
+- Merge branch 'develop' of ../origin into develop
+  no merge open
+  lock free
+-  M crates/src/a.nika
+  committed:
+  base
+- theirs
+- ours
+
+test result: FAILED. 60 passed; 2 failed
+
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 9, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 63, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 973 (ledger 972)
+  buffers.nika index 3 (ledger 2)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+2 steps red: nikaia test of the changed tests, scripts and areas; nikaia run scripts/unproved.nika -- --check
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+4a90dfa6c6 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+7ccab2c753 Known defect: a view of text out of a `String?` that outlives its block ends in an internal compiler error (#5131)
+2b6ac353d6 A check's merge lowers with their compiler when it regenerates with their emitter
+fa0439af35 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+692967589f `nikaia lower-std --walk` prints the checker's way through the compiler's own package (ADR-check-walk-v1 D8)
+0449e4f2c9 `check --walk` shows each comparison that decides about a program, those that did not fit too (ADR-check-walk-v1 D3)
+f44a350b60 `check --walk` shows what each type variable of a call was filled with (ADR-check-walk-v1 D3)
+e87923629e `check --walk` shows how the branches of an `if` and the arms of a `match` meet (ADR-check-walk-v1 D3)
+dda2e7438c `check --walk` shows each operator, field and text it worked out (ADR-check-walk-v1 D3)
+0121542760 ADR-check-walk-v1 D7 says that a walk can lie inside another walk of the same worker
+d87f6022cb Record the `ledger` pass in the three tests of a node's own place
+43abb4e46a Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+65f91b65f5 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+423e39905f `check --walk` lists every pass the checker makes over a file, with its worker and its place in the command's order (ADR-check-walk-v1 D2, D7)
+bf59441f96 Every inner node of a cast chain has its own place in the span table
+b47763fede Every inner node of an operator chain has its own place in the span table
+5091b9e82a Known defect: an inner node of an operator chain has the place of the whole statement (#5042)
+c2ef7bdc19 Guard the three checks of `check_steps.nika` the prover does not prove
+89d3ef38b8 The lambda after `async`, and the block of `async(on: s) { … }`, has its own place in the span table
+5365a60c48 Known defect: the lambda after `async` has no place of its own (#5038)
+7e3e6d2376 `nikaia check --walk FILE` prints the checker's way through a program as JSON (ADR-check-walk-v1 D1, D2, D4, D5)
+c09357df22 `check --walk` says what each pass was for and which ran at the same time
+
+Briefs and reports of this batch (docs/briefs/walk/unpushed.txt, untracked working files):
+docs/briefs/walk/qa/qa-task.md
+docs/briefs/walk/qa/qa-task.md.report.md
+/home/user/Nikaia/docs/briefs/walk/issue-5036.md
+/home/user/Nikaia/docs/briefs/walk/issue-5036.md.report.md
+docs/briefs/walk/qa/qa-task.md
+docs/briefs/walk/qa/qa-task.md.report.md
+docs/briefs/walk/qa/qa-task.md
+docs/briefs/walk/qa/qa-task.md.report.md
