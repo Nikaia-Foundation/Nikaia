@@ -715,7 +715,15 @@ impl EmitState {
             if !wrote { self.emit_expr(world, walk, out, host, value, depth, flow, scope)?; }
             if opened_jump == "" && emit_flow_a_field_of_an_index(value) { out.push(".clone()"); }
             out.push(&opened_jump);
-            if self.facts.copied_jump_reads.contains(&node_key(node)) && !self.facts.copied_walks.contains(&node_key(value)) { out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => "); } else if fails && !jumps_at_the_end(fallback) { out.push(" { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => "); } else { out.push(" { Some(__nikaia_value) => __nikaia_value, None => "); }
+            if self.facts.jump_lefts.contains_key(&node_key(node)) {
+                let made = nikaia_std::index::or(self.facts.jump_lefts.get(&node_key(node)), || false);
+                if walk.statements_open == 0 || flow.in_lambda { out.push(" { Some(__nikaia_value) => nikaia_std::either_text::either(__nikaia_value), None => "); } else if made && opened_jump == "" {
+                    let slot = format!("__nikaia_slot_{}", walk.slot_count);
+                    walk.slot_count += 1;
+                    walk.slots.push(nikaia_std::block::Text::from(slot.to_string()));
+                    out.push(&format!(" {{ Some(__nikaia_value) => {}.insert(__nikaia_value).as_str(), None => ", slot));
+                } else { out.push(" { Some(__nikaia_value) => std::convert::AsRef::<str>::as_ref(__nikaia_value), None => "); }
+            } else if self.facts.copied_jump_reads.contains(&node_key(node)) && !self.facts.copied_walks.contains(&node_key(value)) { out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => "); } else if fails && !jumps_at_the_end(fallback) { out.push(" { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => "); } else { out.push(" { Some(__nikaia_value) => __nikaia_value, None => "); }
             self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)?;
             out.push(" }");
             return Ok(());

@@ -4039,7 +4039,18 @@ fn check_core_call_on_own_kept_as_a_view(
 	let mut i = 0
 	while i < args.len() && i < found.len() && i < expected.len() && i < wanted.len() {
 		let want = expected[i]
-		let have = found[i]
+		// **A view of a slot does not leave the slot's block** (#5178). One
+		// made at the call ends with the call's statement.
+		let a_name = match check_peeled(args[i]) {
+			Expr::Variable(_, _) => true,
+			else => false,
+		}
+		let have = if a_name
+			&& !check_core_ops_outlives_the_slot(state, world, args[i], receiver) {
+			found[i].clone()
+		} else {
+			check_core_ops_past_its_slot(state, args[i], found[i], want)
+		}
 		let generic = match wanted[i].1 {
 			Ty::Var { .. } => true,
 			else => false,

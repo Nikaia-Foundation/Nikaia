@@ -1266,6 +1266,126 @@ fn check_core_ops_a_kept_stream_answer(
 	}
 }
 
+// What a left side of a `??` chain that jumps hands on (`chain_lefts`).
+comptime LEFT_OTHER: i64 = 0
+comptime LEFT_MADE: i64 = 1
+comptime LEFT_LENT: i64 = 2
+comptime LEFT_VIEW: i64 = 3
+
+/// **What the left side of a `??` hands on below** (#5178): text of its own,
+/// a reference to the `String` a list, a set or a map keeps, or a view of
+/// text; `LEFT_OTHER` for a value that is no text.
+fn check_core_ops_left_kind(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	inner: ref Ty,
+	from_a_map: bool,
+) -> i64 sync {
+	if !is_text_type(inner) {
+		return LEFT_OTHER
+	}
+	if check_core_ops_a_kept_stream_answer(state, world, value) {
+		return LEFT_MADE
+	}
+	if inner.is_a_view() {
+		return LEFT_VIEW
+	}
+	if from_a_map || state.flow.lent_ends.contains(id_of(value) as i64) {
+		return LEFT_LENT
+	}
+	// A list's `String?` element is a place, neither taken nor viewed here.
+	return if check_core_ops_index(value) { LEFT_OTHER } else { LEFT_MADE }
+}
+
+/// **Whether the left sides of a `??` chain that jumps are text of more than
+/// one kind** (#5178): each then answers a view of text (`jump_lefts`), one
+/// made here out of a slot, so nothing is copied. A chain of one kind is left
+/// as it is.
+fn check_core_ops_a_mixed_chain(mut state: CheckState, expr: ref Expr) -> bool sync {
+	let mut kinds: Vec[(i64, i64)] = []
+	let mut at = expr
+	while true {
+		match at {
+			Expr::Coalesce { fallback, .. } => {
+				let node = id_of(at) as i64
+				let kind = if state.facts.lent_coalesces.contains_key(node) {
+					LEFT_VIEW
+				} else {
+					state.flow.chain_lefts.get(node) ?? LEFT_OTHER
+				}
+				if kind == LEFT_OTHER {
+					return false
+				}
+				kinds.push((node, kind))
+				at = fallback
+			},
+			else => break,
+		}
+	}
+	let (_, first) = kinds.first() ?? return false
+	if kinds.iter().all(fn(each) { each.1 == first }) {
+		return false
+	}
+	for (node, kind) in kinds {
+		state.facts.jump_lefts.insert(node, kind == LEFT_MADE)
+		if kind == LEFT_MADE {
+			state.flow.in_a_slot.insert(node)
+		}
+	}
+	return true
+}
+
+/// **Whether a value may be a view of a slot of this body** (#5178): a `??`
+/// that puts what it makes into one, on any of its sides, or a name bound to
+/// such a `??`.
+fn check_core_ops_in_a_slot(state: ref CheckState, value: ref Expr) -> bool sync {
+	let given = check_peeled(value)
+	if state.flow.in_a_slot.contains(node_key(given)) {
+		return true
+	}
+	return match given {
+		Expr::Coalesce { fallback, .. } => check_core_ops_in_a_slot(state, fallback),
+		else => false,
+	}
+}
+
+/// **What a value is where a view of it is kept past its block** (#5178): a
+/// view of a slot is asked as the value of its own the slot holds, which ends
+/// with the block, and any other value as what it is.
+fn check_core_ops_past_its_slot(
+	state: ref CheckState,
+	value: ref Expr,
+	found: ref Ty,
+	want: ref Ty,
+) -> Ty sync {
+	let wanted = match want {
+		Ty::Nullable(inner) => inner.is_a_view(),
+		else => want.is_a_view(),
+	}
+	if !wanted || !found.is_a_view() || !check_core_ops_in_a_slot(state, value) {
+		return found.clone()
+	}
+	return unviewed_type(found)
+}
+
+/// **Whether a place was there before the slot a value views** (#5178): its
+/// root is bound outside the block that holds the `??`, or the name bound to
+/// it.
+fn check_core_ops_outlives_the_slot(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	place: ref Expr,
+) -> bool sync {
+	let root: String = state.rooted_at(world, place) ?? return true
+	let holder = state.frame_holding(root)
+	return match check_peeled(value) {
+		Expr::Variable(name, _) => holder < state.frame_holding(world.words.resolve(name).clone()),
+		else => holder < state.scope.len() as i64 - 1,
+	}
+}
+
 fn check_core_ops_coalesce[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -1496,6 +1616,15 @@ fn check_core_ops_coalesce[H: CheckHost](
 			state.findings.extend(refused)
 		}
 	}
+	// **Text of its own beside a view, in a chain that ends in a jump**
+	// (#5178): the answer is a view of text, whichever side it comes from.
+	if nullable && jumps_at_the_end(fallback) {
+		let kind = check_core_ops_left_kind(state, world, value, inner, from_a_map)
+		state.flow.chain_lefts.insert(id_of(expr) as i64, kind)
+		if check_core_ops_a_coalesce(fallback) && check_core_ops_a_mixed_chain(state, expr) {
+			return check_core_ops_view("str")
+		}
+	}
 	if nullable && check_core_ops_lit_str(fallback) {
 		// **A line a kept stream found is text of its own** (#2975, Part I
 		// 3.5): `nth` and `next` of a stream or a chain over one kept in a
@@ -1655,6 +1784,7 @@ fn check_core_ops_coalesce[H: CheckHost](
 			// is a temporary the answer cannot point into.
 			if made_in_the_call(fallback) {
 				state.facts.slot_fallbacks.insert(id_of(expr) as i64, false)
+				state.flow.in_a_slot.insert(id_of(expr) as i64)
 			} else {
 				state.facts.lent_map_fallbacks.insert(id_of(expr) as i64)
 			}
@@ -1677,21 +1807,24 @@ fn check_core_ops_coalesce[H: CheckHost](
 			value,
 		) || check_core_ops_behind_a_view(state, world, value)) {
 			state.facts.slot_fallbacks.insert(id_of(expr) as i64, check_core_ops_plain_text(other))
+			state.flow.in_a_slot.insert(id_of(expr) as i64)
 			return inner
 		}
 	// **Text made here beside the text a map holds** (#1322): what a map
 	// holds, read, is a view of it (ADR-collections-v4 D38), so the answer is a view of
 	// text and the fallback goes into a slot, as above. Never left to the
 	// language below: `index::or(m.get(k), || made.into())` asks it a type
-	// it cannot tell.
+	// it cannot tell. **So is the text a list's or a set's `first` or `last`
+	// finds** (#5178).
 	if nullable
-		&& from_a_map
+		&& (from_a_map || state.flow.lent_ends.contains(id_of(value) as i64))
 		&& !check_core_ops_variable(value)
 		&& check_core_ops_plain_text(inner)
 		&& check_core_ops_plain_text(other)
 		&& made_in_the_call(fallback)
 		&& !state.jumps(world, fallback) {
 			state.facts.slot_fallbacks.insert(id_of(expr) as i64, true)
+			state.flow.in_a_slot.insert(id_of(expr) as i64)
 			return check_core_ops_view("str")
 		}
 	if nullable {

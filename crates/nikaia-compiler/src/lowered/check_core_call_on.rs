@@ -2239,11 +2239,12 @@ pub(crate) fn check_core_call_on_own_kept_as_a_view(state: &mut CheckState, worl
     let mut i: i64 = 0;
     while ((i) as usize) < args.len() && ((i) as usize) < found.len() && ((i) as usize) < expected.len() && ((i) as usize) < wanted.len() {
         let want = unsafe { nikaia_std::proven::read(&expected, (i) as usize) };
-        let have = unsafe { nikaia_std::proven::read(&found, (i) as usize) };
+        let a_name = matches!(check_peeled(unsafe { nikaia_std::proven::read(&args, (i) as usize) }), Expr::Variable(_, _));
+        let have = if a_name && !check_core_ops_outlives_the_slot(&state, world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, receiver) { (*unsafe { nikaia_std::proven::read(&found, (i) as usize) }).clone() } else { check_core_ops_past_its_slot(&state, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, want) };
         let generic = matches!(unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.1, Ty::Var { .. });
-        if generic && nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.0) && check_core_call_on_holds_a_view(want) { check_core_call_on_part_outlived(state, world, receiver, written, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, have, want, span); }
+        if generic && nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.0) && check_core_call_on_holds_a_view(want) { check_core_call_on_part_outlived(state, world, receiver, written, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, &have, want, span); }
         if generic && nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.0) && !check_core_call_on_a_view_given(&state, world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) && check_core_call_on_holds_a_text_view(want) && !have.is_unknown() && !have.fits(want) && have.fits(&check_core_call_on_its_own(want)) {
-            let said = spoken_in(&format!("This value is `{}`, but `{}` keeps it where `{}` is declared.", have.text(), written, want.text()), have, Some(want));
+            let said = spoken_in(&format!("This value is `{}`, but `{}` keeps it where `{}` is declared.", have.text(), written, want.text()), &have, Some(want));
             state.findings.push(check_refusal("NK1102", &check_span_at(world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, span), said, vec![], Some(String::from("Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them."))));
         }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };

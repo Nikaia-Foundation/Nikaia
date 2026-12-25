@@ -357,6 +357,10 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             }
             let lent = nikaia_std::index::or(state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.lent), || false);
             if lent { state.flow.lent_name_reads.insert(node_key(expr)); }
+            if !state.flow.slot_bindings.is_empty() {
+                let bound = nikaia_std::index::or(state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.id), || -1);
+                if state.flow.slot_bindings.contains(&bound) { state.flow.in_a_slot.insert(node_key(expr)); }
+            }
             let a_copy = match read {
                 Ty::Named { .. } => state.a_package_copy(world, &read),
                 _ => false,

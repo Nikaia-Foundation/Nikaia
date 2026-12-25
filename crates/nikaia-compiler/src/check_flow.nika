@@ -350,6 +350,18 @@ pub struct CheckFlow {
 	/// A list's `first()` or `last()` of an element that is neither copied
 	/// nor a tuple: a view of what the list keeps (#1731).
 	pub list_ends: collections::BTreeSet[i64],
+	/// **The `first` and `last` of a `std` list or set**: each answers a
+	/// view of an element, whatever type the element is.
+	pub lent_ends: collections::BTreeSet[i64],
+	/// **What the left side of a `??` that ends in a jump hands on** (#5178),
+	/// by the `??`: text made here, a view of a `String`, or a `ref String`.
+	pub chain_lefts: collections::BTreeMap[i64, i64],
+	/// **The values that may be a view of a slot** (#1256, #5178): a `??`
+	/// that puts what it makes into one, or a read of a name bound to such a
+	/// `??`. The slot ends with the block of its statement.
+	pub in_a_slot: collections::BTreeSet[i64],
+	/// The names bound to one, by the binding.
+	pub slot_bindings: collections::BTreeSet[i64],
 	/// A list's `get`, `first` or `last` of a tuple, by the call's id: a view
 	/// of the element below (`Option<&T>`).
 	pub lent_list_reads: collections::BTreeSet[i64],
@@ -898,6 +910,10 @@ impl CheckFlow {
 			map_views: collections::BTreeSet(),
 			list_gets: collections::BTreeSet(),
 			list_ends: collections::BTreeSet(),
+			lent_ends: collections::BTreeSet(),
+			chain_lefts: collections::BTreeMap(),
+			in_a_slot: collections::BTreeSet(),
+			slot_bindings: collections::BTreeSet(),
 			lent_list_reads: collections::BTreeSet(),
 			owned_call_bases: collections::BTreeSet(),
 			std_gets: collections::BTreeSet(),

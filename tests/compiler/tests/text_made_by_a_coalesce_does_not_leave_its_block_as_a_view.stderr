@@ -1,0 +1,29 @@
+error[NK1104]: You're returning `String`, but the function is declared to return a `String?` whose content is a view.
+  --> tests/text_made_by_a_coalesce_does_not_leave_its_block_as_a_view.nika:9:9
+   |
+ 9 | 	return named(n) ?? xs.first() ?? return null
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: Make it a `String?`, or change the declaration to `String`.
+error[NK1104]: This function returns a `String` of its own, but it's declared to return a view of a `String`.
+   --> tests/text_made_by_a_coalesce_does_not_leave_its_block_as_a_view.nika:14:2
+    |
+ 14 | 	made
+    |  ^^^^
+    |
+    = help: Write `String` without `ref` in the declaration: text of its own is lent wherever a view suffices.
+error[NK1102]: This value is a `String` of its own, but `push` keeps it where a view of a `String` is declared.
+   --> tests/text_made_by_a_coalesce_does_not_leave_its_block_as_a_view.nika:24:13
+    |
+ 24 | 		seen.push(root)
+    |             ^^^^
+    |
+    = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.
+error[NK1105]: You're assigning a `String` of its own to something that holds a view of a `String`.
+   --> tests/text_made_by_a_coalesce_does_not_leave_its_block_as_a_view.nika:25:10
+    |
+ 25 | 		last = root
+    |          ^^^^
+    |
+    = help: Write `String` without `ref` in the declaration: text of its own is lent wherever a view suffices.
+4 type errors

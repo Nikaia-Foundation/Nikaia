@@ -1,0 +1,28 @@
+// Text a `??` makes beside a view of text lives in the block of its statement
+// (#5178): kept past that block as a view it is refused, as text made by a
+// `let` is, and never left to rustc.
+fn named(n: i64) -> String? {
+	return if n > 2 { f"n{n}" } else { null }
+}
+
+fn returned(xs: ref Vec[String], n: i64) -> ref String? {
+	return named(n) ?? xs.first() ?? return null
+}
+
+fn last_value(xs: ref Vec[String], n: i64) -> ref String {
+	let made = xs.first() ?? f"x{n}"
+	made
+}
+
+fn main() throws {
+	let mut list: Vec[String] = []
+	list.push(f"r{1}")
+	let mut seen: Vec[ref String] = []
+	let mut last = "a"
+	for i in 1..3 {
+		let root = named(i) ?? list.first() ?? continue
+		seen.push(root)
+		last = root
+	}
+	println(f"{seen.len()} {last}")
+}

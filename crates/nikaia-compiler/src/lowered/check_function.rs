@@ -1002,6 +1002,7 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
                 shown = nikaia_std::index::or(result, || shown.into());
             }
             check_function_wrap_tail(state, world, host, &shown, expected, value, span);
+            shown = check_core_ops_past_its_slot(&state, value, &shown, expected);
             state.expect_kept_asked(world, &shown, expected, Some(value), "the function returns it, and the caller keeps it after the call ends", span, "returns", &mut |found, want| { format!("This function returns `{}`, but it's declared to return `{}`.", found, want) });
         },
         _ => { state.expect_kept_asked(world, &shown, expected, None, "the function returns it, and the caller keeps it after the call ends", span, "returns", &mut |found, want| { format!("This function returns `{}`, but it's declared to return `{}`.", found, want) }); },

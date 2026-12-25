@@ -1603,6 +1603,10 @@ fn check_core_returns[H: CheckHost](
 	if refused {
 		return
 	}
+	// **A view of a slot does not leave the function** (#5178).
+	if value != null {
+		found = check_core_ops_past_its_slot(state, value ?? return, found, expected)
+	}
 	state.expect_kept_asked(
 		world,
 		found,

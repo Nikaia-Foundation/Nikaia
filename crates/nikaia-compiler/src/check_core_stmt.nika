@@ -3096,6 +3096,9 @@ fn check_core_stmt_let[H: CheckHost](
 		|| state.facts.mixed_leaves.contains_key(node_key(check_peeled(value))) {
 		state.flow.either_bindings.insert(id)
 	}
+	if check_core_ops_in_a_slot(state, value) {
+		state.flow.slot_bindings.insert(id)
+	}
 	return check_core_stmt_unit()
 }
 
@@ -4040,6 +4043,10 @@ fn check_core_stmt_assign[H: CheckHost](
 			&& state.number_shaped(world, value)
 			&& state.no_integer_is(world, into) {
 			assigned = Ty::Named { name: "i64", args: [], view: false }
+		}
+		// **A view of a slot does not leave the slot's block** (#5178).
+		if check_core_ops_outlives_the_slot(state, world, value, target) {
+			assigned = check_core_ops_past_its_slot(state, value, assigned, into)
 		}
 		// **A view of a value that copies is copied out** (ADR-387 D1,
 		// ADR-294 D9.1, #2509), as at a `let` that names the type.

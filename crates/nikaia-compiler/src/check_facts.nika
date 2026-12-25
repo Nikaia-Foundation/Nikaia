@@ -605,6 +605,11 @@ pub struct CheckFacts {
 	/// slot declared before the statement, filled only on `null`; `true`
 	/// where the answer is a view of text.
 	pub slot_fallbacks: collections::BTreeMap[i64, bool],
+	/// **The `??`s of a chain that ends in a jump, whose left sides are text
+	/// of its own and views of text** (#5178, ADR-text-representation-v2
+	/// D14): each left side answers `&str`. True where it is made here and
+	/// goes into a slot, as `slot_fallbacks`' fallback does.
+	pub jump_lefts: collections::BTreeMap[i64, bool],
 	pub optional_fallbacks: collections::BTreeSet[i64],
 	pub flat_reads: collections::BTreeSet[i64],
 	/// **Where each `async e` task is waited for**, by the `async` node
@@ -1872,6 +1877,7 @@ impl CheckFacts {
 			text_owned_fallbacks: collections::BTreeSet(),
 			lent_map_fallbacks: collections::BTreeSet(),
 			slot_fallbacks: collections::BTreeMap(),
+			jump_lefts: collections::BTreeMap(),
 			map_gets: collections::BTreeSet(),
 			optional_fallbacks: collections::BTreeSet(),
 			flat_reads: collections::BTreeSet(),

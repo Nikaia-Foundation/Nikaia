@@ -1555,6 +1555,8 @@ fn check_function_tail_checks[H: CheckHost](
 				shown = result ?? shown
 			}
 			check_function_wrap_tail(state, world, host, shown, expected, value, span)
+			// **A view of a slot does not leave the function** (#5178).
+			shown = check_core_ops_past_its_slot(state, value, shown, expected)
 			state.expect_kept_asked(
 				world,
 				shown,
