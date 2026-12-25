@@ -1231,6 +1231,7 @@ pub fn complete_again(again: &mut Parsed, was: &Parsed) -> anyhow::Result<()> {
         // Its calls are among the package's already.
         let mut package = nikaia_compiler::grammar_types::grammar_types_package();
         package.rules = typed.package.rules.clone();
+        package.entries = typed.package.entries.clone();
         package.forwards = typed.package.forwards.clone();
         package.walks = typed.package.walks.clone();
         call_copies(again, 0, &typed.words, &mut package)?;
@@ -2759,10 +2760,10 @@ grammar! {
             // (ADR-grammar-syntax-v1 D6, #520), as a `pub enum` offers its variants.
             KW_PUB KW_GRAMMAR name:NAME
             "{" rules:grammar_rule* "}"
-            -> { Item::Grammar(GrammarDef { name, rules, public: true }) }
+            -> { Item::Grammar(GrammarDef { name, rules, public: true, closed: Vec::new() }) }
           | KW_GRAMMAR name:NAME
             "{" rules:grammar_rule* "}"
-            -> { Item::Grammar(GrammarDef { name, rules, public: false }) }
+            -> { Item::Grammar(GrammarDef { name, rules, public: false, closed: Vec::new() }) }
 
         rule grammar_rule -> GrammarRule @=
             // **A rule is not `pub` on its own** (ADR-grammar-syntax-v1 D6): whether the

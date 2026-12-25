@@ -159,6 +159,10 @@ pub struct GrammarTypesShared {
 /// the package shares.
 pub struct GrammarTypesPackage {
 	pub rules: collections::BTreeSet[(String, String)],
+	/// Those of them that are entries, the only ones a call is a copy of
+	/// (ADR-grammar-syntax-v1 D6): a call of another stays as written, and the
+	/// checker refuses it by that name.
+	pub entries: collections::BTreeSet[(String, String)],
 	pub chooses: bool,
 	pub shapes: collections::BTreeMap[String, String],
 	pub traits: collections::BTreeSet[String],
@@ -196,6 +200,7 @@ pub struct GrammarTypesPackage {
 pub fn grammar_types_package() -> GrammarTypesPackage {
 	return GrammarTypesPackage {
 		rules: collections::BTreeSet(),
+		entries: collections::BTreeSet(),
 		chooses: false,
 		shapes: collections::BTreeMap(),
 		traits: collections::BTreeSet(),
@@ -314,6 +319,9 @@ pub fn grammar_types_beside(
 	for (named, rule) in theirs.rules {
 		let by_path = (f"{called}::{named}", rule.clone())
 		if tests_it || theirs.offered.contains((named.clone(), rule.clone())) {
+			if theirs.entries.contains((named.clone(), rule.clone())) {
+				package.entries.insert(by_path.clone())
+			}
 			package.rules.insert(by_path)
 		} else {
 			package.hidden.insert(by_path)
@@ -434,6 +442,9 @@ pub fn grammar_types_read(
 					let named = (f"{words.resolve(def.name)}", f"{words.resolve(rule.name)}")
 					if def.public && rule.is_entry {
 						package.offered.insert(named.clone())
+					}
+					if rule.is_entry {
+						package.entries.insert(named.clone())
 					}
 					package.rules.insert(named)
 				}
@@ -1150,6 +1161,9 @@ fn grammar_types_def(
 		))
 	}
 	let mut expanded = def.clone()
+	expanded.closed = def.rules.iter().filter(fn(r) {
+		!r.is_entry && r.generics.len() > 0
+	}).map(fn(r) { r.name.clone() }).collect()
 	expanded.rules = grammar_types_pruned(def.rules, rules, words)
 	return expanded
 }
@@ -2348,7 +2362,7 @@ struct GrammarTypesWalk {
 	refused_untyped: bool,
 }
 
-/// The walk that reads the calls of the package's rules that take types, and
+/// The walk that reads the calls of the package's entries that take types, and
 /// of its functions that hand types on; `within` a copy of another package's
 /// function, those that package does not offer too.
 fn grammar_types_asking(
@@ -2363,7 +2377,7 @@ fn grammar_types_asking(
 	return GrammarTypesWalk {
 		putting: false,
 		bound: collections::BTreeMap(),
-		rules: package.rules.clone(),
+		rules: package.entries.clone(),
 		forwards: package.forwards.clone(),
 		hidden: hidden,
 		walks: package.walks.clone(),

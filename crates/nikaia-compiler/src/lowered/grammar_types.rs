@@ -86,6 +86,7 @@ pub struct GrammarTypesShared {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GrammarTypesPackage {
     pub rules: collections::BTreeSet<(String, String)>,
+    pub entries: collections::BTreeSet<(String, String)>,
     pub chooses: bool,
     pub shapes: collections::BTreeMap<String, String>,
     pub traits: collections::BTreeSet<String>,
@@ -101,7 +102,7 @@ pub struct GrammarTypesPackage {
     pub asked: Vec<GrammarTypesShared>,
 }
 
-pub fn grammar_types_package() -> GrammarTypesPackage { GrammarTypesPackage { rules: collections::BTreeSet::new(), chooses: false, shapes: collections::BTreeMap::new(), traits: collections::BTreeSet::new(), impls: collections::BTreeSet::new(), structs: collections::BTreeMap::new(), declared: collections::BTreeSet::new(), made: collections::BTreeSet::new(), offered: collections::BTreeSet::new(), forwards: collections::BTreeMap::new(), walks: collections::BTreeMap::new(), taken: collections::BTreeSet::new(), hidden: collections::BTreeSet::new(), asked: vec![] } }
+pub fn grammar_types_package() -> GrammarTypesPackage { GrammarTypesPackage { rules: collections::BTreeSet::new(), entries: collections::BTreeSet::new(), chooses: false, shapes: collections::BTreeMap::new(), traits: collections::BTreeSet::new(), impls: collections::BTreeSet::new(), structs: collections::BTreeMap::new(), declared: collections::BTreeSet::new(), made: collections::BTreeSet::new(), offered: collections::BTreeSet::new(), forwards: collections::BTreeMap::new(), walks: collections::BTreeMap::new(), taken: collections::BTreeSet::new(), hidden: collections::BTreeSet::new(), asked: vec![] } }
 
 pub fn grammar_types_needed(package: &GrammarTypesPackage) -> bool { !package.rules.is_empty() || package.chooses || !package.walks.is_empty() }
 
@@ -175,7 +176,10 @@ pub fn grammar_types_beside(package: &mut GrammarTypesPackage, theirs: &GrammarT
     if !tests_it && theirs.offered.is_empty() && theirs.forwards.is_empty() { return; }
     for (named, rule) in theirs.rules.iter() {
         let by_path = (format!("{}::{}", called, named), nikaia_std::block::Text::from(rule.to_string()));
-        if tests_it || theirs.offered.contains(&(nikaia_std::block::Text::from(named.to_string()), nikaia_std::block::Text::from(rule.to_string()))) { package.rules.insert(by_path); } else { package.hidden.insert(by_path); }
+        if tests_it || theirs.offered.contains(&(nikaia_std::block::Text::from(named.to_string()), nikaia_std::block::Text::from(rule.to_string()))) {
+            if theirs.entries.contains(&(nikaia_std::block::Text::from(named.to_string()), nikaia_std::block::Text::from(rule.to_string()))) { package.entries.insert(by_path.clone()); }
+            package.rules.insert(by_path);
+        } else { package.hidden.insert(by_path); }
     }
     for (name, shape) in theirs.shapes.iter() { package.shapes.insert(format!("{}::{}", called, name), nikaia_std::block::Text::from(shape.to_string())); }
     for name in theirs.traits.iter() { package.traits.insert(format!("{}::{}", called, name)); }
@@ -245,6 +249,7 @@ pub fn grammar_types_read(items: &[Spanned<Item>], words: &winnow_grammar::Inter
                     if !__nikaia_apply(&__nikaia_item, |&r| { !r.generics.is_empty() }) { continue; } let rule = __nikaia_item; 
                     let named = (format!("{}", words.resolve(def.name)), format!("{}", words.resolve(rule.name)));
                     if def.public && rule.is_entry { package.offered.insert(named.clone()); }
+                    if rule.is_entry { package.entries.insert(named.clone()); }
                     package.rules.insert(named);
                 } } } }
                 package.chooses = grammar_types_wanted(def) || package.chooses;
@@ -645,6 +650,8 @@ pub(crate) fn grammar_types_def(def: &GrammarDef, calls: &[GrammarTypesCall], wo
         rules.push(grammar_types_rule(&rule, &bound, intern(&copy), &generic, owner, words, &mut *intern, work));
     }
     let mut expanded = def.clone();
+    expanded.closed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match def.rules.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&r| { !r.is_entry && !r.generics.is_empty() }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |r| { r.name.copy_owned() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     expanded.rules = grammar_types_pruned(&def.rules, &rules, words);
     expanded
 }
@@ -1261,7 +1268,7 @@ pub(crate) struct GrammarTypesWalk {
 pub(crate) fn grammar_types_asking(package: &GrammarTypesPackage, aliases: &collections::BTreeMap<String, String>, within: bool) -> GrammarTypesWalk {
     let mut hidden: collections::BTreeSet<(String, String)> = collections::BTreeSet::new();
     if within { hidden = package.hidden.copy_owned(); }
-    GrammarTypesWalk { putting: false, bound: collections::BTreeMap::new(), rules: package.rules.copy_owned(), forwards: package.forwards.copy_owned(), hidden, walks: package.walks.copy_owned(), taken: collections::BTreeSet::new(), aliases: aliases.copy_owned(), calls: vec![], call_ids: vec![], refused_at: None, refused_callee: String::from(""), refused_untyped: false }
+    GrammarTypesWalk { putting: false, bound: collections::BTreeMap::new(), rules: package.entries.copy_owned(), forwards: package.forwards.copy_owned(), hidden, walks: package.walks.copy_owned(), taken: collections::BTreeSet::new(), aliases: aliases.copy_owned(), calls: vec![], call_ids: vec![], refused_at: None, refused_callee: String::from(""), refused_untyped: false }
 }
 
 pub(crate) fn grammar_types_putting(bound: &collections::BTreeMap<String, Type>) -> GrammarTypesWalk { GrammarTypesWalk { putting: true, bound: bound.copy_owned(), rules: collections::BTreeSet::new(), forwards: collections::BTreeMap::new(), hidden: collections::BTreeSet::new(), walks: collections::BTreeMap::new(), taken: collections::BTreeSet::new(), aliases: collections::BTreeMap::new(), calls: vec![], call_ids: vec![], refused_at: None, refused_callee: String::from(""), refused_untyped: false } }

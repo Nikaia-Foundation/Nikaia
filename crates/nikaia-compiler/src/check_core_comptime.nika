@@ -949,6 +949,9 @@ fn check_core_dsl_rules(
 		}
 		rules.push(name)
 	}
+	for name in def.closed {
+		rules.push(view.text(name))
+	}
 	return CheckDslNamed {
 		path: path,
 		written: written,
@@ -972,8 +975,8 @@ fn a_grammar_without_the_entry(owner: String, rule: String) -> String {
 
 /// What a call of `rule` of the grammar `owner` of `package` is refused with
 /// where that rule is no entry; `null` where it is one, or nothing here holds
-/// it. A rule not found is not said to be missing: one that takes types is
-/// taken out of its grammar before the check (`grammar_types_def`).
+/// it. A rule not found is not said to be missing: an entry that takes types
+/// is taken out of its grammar before the check (`grammar_types_def`).
 fn a_grammar_not_entered(
 	world: ref CheckWorld,
 	package: String,
@@ -1001,6 +1004,9 @@ fn a_rule_not_entered(
 		if view.text(one.name) == rule {
 			return if one.is_entry { null } else { a_rule_that_is_no_entry(owner, rule) }
 		}
+	}
+	if def.closed.iter().any(fn(name) { view.text(name) == rule }) {
+		return a_rule_that_is_no_entry(owner, rule)
 	}
 	return null
 }

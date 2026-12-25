@@ -587,6 +587,10 @@ pub(crate) fn check_core_dsl_rules<'r>(view: &ParsedView<'_, '_, '_, '_, '_, '_,
         }
         rules.push(name);
     }
+    rules.reserve(def.closed.iter().size_hint().0); for name in def.closed.iter() {
+        let name = *name;
+        rules.push(view.text(name));
+    }
     CheckDslNamed { path, written, entry, entries, mains, rules }
 }
 
@@ -611,6 +615,7 @@ pub(crate) fn a_grammar_not_entered(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 #[inline(always)]
 pub(crate) fn a_rule_not_entered(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, def: &GrammarDef, owner: &str, rule: &str) -> Option<String> {
     for one in def.rules.iter() { if view.text(one.name) == rule { return if one.is_entry { None } else { Some(a_rule_that_is_no_entry(owner, rule)) }; } }
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match def.closed.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { view.text(*name) == rule }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Some(a_rule_that_is_no_entry(owner, rule)); }
     None
 }
 

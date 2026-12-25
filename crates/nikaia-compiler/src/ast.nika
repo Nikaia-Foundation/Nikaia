@@ -1541,6 +1541,11 @@ pub struct GrammarDef {
 	pub rules: Vec[GrammarRule],
 	/// `pub grammar`: every entry is offered to other packages (ADR-grammar-syntax-v1 D6).
 	pub public: bool,
+	/// **The rules that take types and are no entry, by the names written**:
+	/// `rules` holds their copies only (`grammar_types.nika`), so a call of
+	/// one is refused by its name from here (ADR-grammar-syntax-v1 D6). Empty
+	/// until the copying, and for a grammar without such a rule.
+	pub closed: Vec[winnow_grammar::Symbol],
 }
 
 /// `@frame(boundary: "\n") rule MEASUREMENT -> Reading = ... -> { ... }`
