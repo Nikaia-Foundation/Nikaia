@@ -1,0 +1,123 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/quick/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo test --test it
+warning: Unused rule: 'literal_expr'
+
+running 2829 tests
+i...................................................................................... 87/2829
+........................................................................test build_time_dependencies::a_grammar_action_calls_a_dependency_at_build_time has been running for over 60 seconds
+test build_time_dependencies::a_grammar_action_calls_another_file_of_its_package has been running for over 60 seconds
+test build_time_dependencies::the_build_time_program_links_no_c_library has been running for over 60 seconds
+test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+............... 174/2829
+....................................................................................... 261/2829
+....................................................................................... 348/2829
+....................................................................................... 435/2829
+....................................................................................... 522/2829
+....................................................................................... 609/2829
+....................................................................................... 696/2829
+.................................................................................iii... 783/2829
+..................................................................ii................... 870/2829
+....................................................................................... 957/2829
+....................................................................................... 1044/2829
+....................................................................................... 1131/2829
+....................................................................................... 1218/2829
+................................................................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+....................... 1305/2829
+.....................................................test language::the_language_package_passes_its_own_tests has been running for over 60 seconds
+.................................. 1392/2829
+................iiiii.................................................................. 1479/2829
+....................................................................................... 1566/2829
+....................................................................................... 1653/2829
+....i.................................................................................. 1740/2829
+....................................................................................... 1827/2829
+....................................................................................... 1914/2829
+........................................ 1954/2829
+range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning --- FAILED
+....................................................................................... 2042/2829
+....................................................................................... 2129/2829
+....................................................................................... 2216/2829
+....................................................................................... 2303/2829
+....................................................................................... 2390/2829
+....................................................................................... 2477/2829
+....................................................................................... 2564/2829
+....................................................................................... 2651/2829
+....................................................................................... 2738/2829
+....................................................................................... 2825/2829
+....
+failures:
+
+---- range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning stdout ----
+
+thread 'range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning' (16303) panicked at crates/nikaia/tests/it/range_spelling.rs:161:5:
+left on the old spelling:
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_choice_between_lambdas_is_kept.nika:109: for c in 1..3 {
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning
+
+test result: FAILED. 2816 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 445.90s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+34d6a78669 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+84662108be A choice between lambdas is kept wherever a lambda alone is
+db941ff298 Known defect: a choice between lambdas is an internal compiler error where code is kept
+0a5717b510 Merge origin/develop 0.0.1816 into the quick lane, lowered again
+17630f76b2 A choice is lent arm by arm into a field that holds a view
+e149253285 A fallback of `??` that jumps on one way only leaves the function, not the fallback
+c92bcc74d7 Known defect: a view field given a parameter by an if is refused
+c2ea84732d Merge origin/develop 0.0.1814 into the quick lane, lowered again
+3132f9ad32 Merge origin/develop into the quick lane, lowered again
+2d11465986 A name a task or a kept function binds itself is not taken from outside
+ea46a00f02 Known defect: a name a task binds itself is taken for the outer variable of that name
+3be19c6785 Merge origin/develop into the quick lane, lowered again
+d9177a05c5 A lambda reads and changes a `mut` parameter through its reference
+a45cab33b5 Known defect: a lambda that reads or changes a `mut` parameter is NK1343
+51062e73af A name shadowing a `mut` parameter is a value of its own below too
+688091aad8 Known defect: a name shadowing a `mut` parameter is written through the parameter's reference (NK1343)
+1fef4d8057 drive_cleanup's runs keep the real CARGO_HOME and RUSTUP_HOME beside the fake HOME
+0d4943320f The self-hosted badge is redrawn
+645912bf76 yaml's read keeps its input also behind a catch; the unproved ledger falls
+ecc8a0c3f6 Re-lower the quick lane on develop
+b3c0586d5e Guards for the index checks the arm and block rules added
+99b532f06d A match over a place in mut self changes and takes its parts as one in a mut parameter does
+553b348980 An arm that returns, ends in or reads late a part of a mut place takes it out of the place
+c773ffce15 Known defect: an arm that returns the part it took out of a `mut` parameter is NK1343
+44bc604c6d A parameter a match, an if, a block or a catch gives out is kept wherever the value goes
+6af3062bc2 Known defect: a parameter whose part a branch gives out inside a variant or a tuple is lent
+7421835633 known: a_lambda_bound_to_a_name_is_handed_to_a_ref_parameter.nika passes, moved into tests/
+9eb397bc43 Four new tests spell their ranges with an excluded end
+ea17031080 The NK2108 fixture of a failing call gives its variant part an owned value
+645226aeec Only an assignment to the variable handed over gives it back, not one to an inner variable of its name
+ddd7174269 A value given out of a block is the block's own local, not the outer variable of the same name
+03067ab5f1 A match written on a get, a first or a last binds the numbers of its parts by value
+19e2743e0b Known defect: a block's own local given into a constructor is taken for the outer variable
+368a415466 A part of a variant is asked what a field is, so a lent element put into one is NK1106
+ceb2805100 Known defect: a lent element put into an enum variant ends in NK1343
+a65692f24e view changes: the argument position vc_method_lends adds one to is bounded, so the unproved ratchet is green
+862ca43cce A part that copies is read before its root is lent mut, one that moves is NK2305
+e02be09a42 A cut by a counter nothing typed takes a method
+95b0f945eb A let mut over a cut of bytes owns the Bytes it keeps
+4656f6a1a6 An extend with a whole Bytes copies its bytes, into a list and into a set
+2784c58700 A lambda a `let` binds writes its parameters as the `fn` type it is handed to does
+0860017af2 Pin that fmt keeps a repetition bound whole; D35 covers the arms of an `if`
+df04ea9c5b `cloned()` over a lent list of `T?` hands owned values
+7d726089fa `collect()` of plain items builds the `C[T]` a declared `C[T]?` names
+6c7f64658e test: plain items collected into a declared `C[T]?`, as a known defect
+96d0c4698a Test: drive_cleanup prints drive.nika's error output when it exits 101
+c42d82313e A literal chosen by `if` for a `String?` is pinned by a test; NK2302's help is a plain `if` again
+
+Briefs and reports of this batch (docs/briefs/quick/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/quick/issue-5055.md
+/home/user/Nikaia/docs/briefs/quick/issue-5055.md.report.md
+/home/user/Nikaia/docs/briefs/quick/issue-5056.md
+/home/user/Nikaia/docs/briefs/quick/issue-5056.md.report.md
