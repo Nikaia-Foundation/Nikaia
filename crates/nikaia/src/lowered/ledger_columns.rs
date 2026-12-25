@@ -252,7 +252,7 @@ pub(crate) fn keep_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], libra
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub(crate) struct KeepGround {
     pub(crate) context: Option<compiler::KeepContext>,
     pub(crate) given_up: collections::BTreeMap<i64, String>,

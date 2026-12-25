@@ -25,6 +25,12 @@ has no heading here; `CLAUDE.md` draws the line.
 - Checking a loop that adds up `a.max(b)`, `a.min(b)` or a function's result takes seconds where it took half a minute. (#4576)
 - `io::stdout().whole fn { ... }` writes what its block prints as one piece, also where the block throws; a `std` method written in Nikaia takes a lambda that changes what it captures or throws. (#3837)
 
+## [0.0.1827] — 2026-12-25
+
+**An arm of an assigned `if` hands its text over whole**
+- `why = if why == "" { changed } else { f"{why}; {changed}" }` builds: a name that holds text of its own, or was bound to a `.clone()`, takes the text an arm names whole (was NK1343).
+- A field written in a list of structs of views that another file of the package declares builds: the compiler read the struct's field types in the wrong file's names and could stop with `Key out of bounds`.
+
 ## [0.0.1826] — 2026-12-25
 
 **A change of what a view or a lambda still reads is refused by the checker, `match` and `??` change a value in place, and `nikaia check --walk` prints the checker's way through a program**
