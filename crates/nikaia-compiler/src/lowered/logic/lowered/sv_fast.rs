@@ -38,7 +38,7 @@ pub(crate) fn sv_fast_bound(book: &SvBook, l: u32) -> Option<SvFastBound> {
     }
     let sign: i64 = if l % 2u32 == 0u32 { 1 } else { -1 };
     let shift: i64 = if l % 2u32 == 0u32 { 0 } else { 1 };
-    let mut b = SvFastBound { width, col0: 0, k0: 0, col1: 0, k1: 0, constant: match sv_mul_add(sign, unsafe { nikaia_std::proven::read(&book.atoms, (at) as usize) }.row.constant, shift, 1) { Some(__nikaia_value) => __nikaia_value, None => return None } };
+    let mut b = SvFastBound { width, col0: 0u32, k0: 0, col1: 0u32, k1: 0, constant: match sv_mul_add(sign, unsafe { nikaia_std::proven::read(&book.atoms, (at) as usize) }.row.constant, shift, 1) { Some(__nikaia_value) => __nikaia_value, None => return None } };
     if width > 0 {
         b.col0 = *(&unsafe { nikaia_std::proven::read(&book.atoms, (at) as usize) }.row.cols[0]);
         b.k0 = match sv_mul_add(sign, *(&unsafe { nikaia_std::proven::read(&book.atoms, (at) as usize) }.row.ks[0]), 0, 0) { Some(__nikaia_value) => __nikaia_value, None => return None };

@@ -207,5 +207,5 @@ fn a_cut_with_an_open_end() {
          \x20   println(f\"{name} {rest} {head} {tail.len()}\")\n\
          }\n";
     let rust = lowered(source);
-    assert!(rust.contains("at(sep + 1..)"), "{rust}");
+    assert!(rust.contains("part_from(sep + 1..)"), "{rust}");
 }

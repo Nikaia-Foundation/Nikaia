@@ -1390,7 +1390,7 @@ impl EmitState {
 							)
 							out.push("..)")
 						} else {
-							out.push("nikaia_std::index::at(")
+							out.push("nikaia_std::index::part_from(")
 							self.emit_expr(world, walk, out, host, start, depth, flow, scope)
 							out.push("..))")
 						}
@@ -1413,7 +1413,10 @@ impl EmitState {
 			self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
 			out.push(") as usize")
 		} else {
-			out.push("nikaia_std::index::at(")
+			// **A cut's bounds in a name**: the range's type is written out, so
+			// a method on the cut resolves while the bounds' integer type is
+			// still open (`index::part`, as for a part as a place, #1209, #4744).
+			out.push(emit_read_cut_open(index, counts_down))
 			if counts_down {
 				self.emit_core_index_expr(
 					world,
@@ -2075,4 +2078,19 @@ fn emit_read_ends_in_len(world: ref EmitWorld, end: ref Expr, base: ref Expr) ->
 
 fn emit_read_same(a: ref Expr, b: ref Expr) -> bool {
 	return a == b
+}
+
+/// What opens the brackets of a read whose index is not all literals: a range
+/// in names goes through `index::part`, anything else through `index::at`.
+fn emit_read_cut_open(index: ref Expr, counts_down: bool) -> String {
+	return match index {
+		Expr::Range { inclusive, .. } => if counts_down {
+			"nikaia_std::index::at("
+		} else if inclusive {
+			"nikaia_std::index::part_through("
+		} else {
+			"nikaia_std::index::part("
+		},
+		else => "nikaia_std::index::at(",
+	}
 }

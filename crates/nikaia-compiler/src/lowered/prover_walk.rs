@@ -3420,7 +3420,7 @@ pub(crate) fn prover_raw_sink(walk: &mut ProverWalk, callee: &str, args: &[Expr]
             if anywhere && (walk.findings.len() as i64) > before {
                 let call = node_key(written);
                 let mut kept = nikaia_std::index::or(walk.raw_paths.remove(&call), || RawPathCheck { root: i, helps: vec![] });
-                for one in nikaia_std::index::get(&walk.findings, nikaia_std::index::at(before..)).iter() { if one.code == "NK1308" { kept.helps.push(nikaia_std::block::Text::from(nikaia_std::index::or(one.help.as_deref(), || "").to_string())); } }
+                for one in nikaia_std::index::get(&walk.findings, nikaia_std::index::part_from(before..)).iter() { if one.code == "NK1308" { kept.helps.push(nikaia_std::block::Text::from(nikaia_std::index::or(one.help.as_deref(), || "").to_string())); } }
                 walk.raw_paths.insert(call, kept);
             }
         } } } }

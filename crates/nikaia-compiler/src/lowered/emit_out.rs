@@ -55,7 +55,7 @@ impl EmitOut {
         if self.unsafe_depth == 0 && outer == 0 { self.buf.push_str(" }"); }
     }
     pub(crate) fn block_headed_from(&self, start: i64) -> bool {
-        let text = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::at(start..))) {
+        let text = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::part_from(start..))) {
             Ok(value) => value,
             Err(_error) => { return false; },
         };
@@ -80,7 +80,7 @@ impl EmitOut {
         false
     }
     pub(crate) fn unwrap_deref_from(&mut self, start: i64) {
-        let text: &str = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::at(start..))) {
+        let text: &str = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::part_from(start..))) {
             Ok(value) => value,
             Err(_error) => { return; },
         };
@@ -96,11 +96,11 @@ impl EmitOut {
                 if depth == 0 && ((at) as usize) < text.as_bytes().len() { return; }
             }
         }
-        let head: &str = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::at(0..start))) {
+        let head: &str = match nikaia_std::bytes::text_of_a_cut(&*self.buf, nikaia_std::index::get(&self.buf.as_bytes(), nikaia_std::index::part(0..start))) {
             Ok(value) => value,
             Err(_error) => { return; },
         };
-        let inner: &str = match nikaia_std::bytes::text_of_a_cut(&*text, nikaia_std::index::get(&text.as_bytes(), nikaia_std::index::at(1..unsafe { nikaia_std::proven::sub::<i64>(text.as_bytes().len() as i64, 1) }))) {
+        let inner: &str = match nikaia_std::bytes::text_of_a_cut(&*text, nikaia_std::index::get(&text.as_bytes(), nikaia_std::index::part(1..unsafe { nikaia_std::proven::sub::<i64>(text.as_bytes().len() as i64, 1) }))) {
             Ok(value) => value,
             Err(_error) => { return; },
         };

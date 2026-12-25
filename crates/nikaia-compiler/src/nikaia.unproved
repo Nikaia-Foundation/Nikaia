@@ -70,7 +70,6 @@ file check_places.nika 0 3 0 0
 file check_program.nika 2 0 0 0
 file check_reads.nika 1 1 0 0
 file check_references.nika 1 1 0 0
-file check_reports.nika 0 1 0 0
 file check_room_ahead.nika 2 1 0 0
 file check_simd.nika 0 8 0 0
 file check_state.nika 0 3 0 0

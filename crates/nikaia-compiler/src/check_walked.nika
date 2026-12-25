@@ -579,6 +579,8 @@ pub trait CheckWalkedPasses {
 		positions: ref collections::BTreeMap[i64, Vec[(String, Expr)]],
 		lent_fields: ref collections::BTreeSet[i64],
 		callees: ref collections::BTreeMap[i64, String],
+		lent_args: ref collections::BTreeSet[i64],
+		read_ahead: ref collections::BTreeSet[i64],
 	) -> Vec[CheckFinding] sync
 	/// The buffer plans, kept for the emitter where they are made against
 	/// `std` alone, as it makes them (#727), and the tether's refusals
@@ -722,6 +724,7 @@ fn check_walked_views[P: CheckWalkedPasses](mut state: CheckState, passes: ref P
 	// Where a view points and when it is used (`NK2305`).
 	let coalesced = vc_coalesced(state.facts)
 	let mut_viewed = vc_mut_viewed(state.facts)
+	let lent_args = vc_lent_args(state.facts)
 	state.findings.extend(passes.view_change_findings(
 		state.facts.lent_lets,
 		coalesced,
@@ -731,6 +734,8 @@ fn check_walked_views[P: CheckWalkedPasses](mut state: CheckState, passes: ref P
 		state.facts.pos_views,
 		state.facts.lent_fields,
 		state.facts.method_callees,
+		lent_args,
+		state.facts.read_ahead,
 	))
 	// A view handed back that points into a buffer the body owns (`NK2303`).
 	let (plans, refused) = passes.tethered()
