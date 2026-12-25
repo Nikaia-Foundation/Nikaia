@@ -2,6 +2,7 @@
 // to, or multiplied, before the result is handed back runs as a loop. Ten
 // million calls deep, on the stack the program starts with (nothing in it asks
 // for a larger one), each shape hands back what the calls would.
+// The empty `.stderr` holds that the generated loops give no warning.
 struct TooFar {
 	at: i64,
 }

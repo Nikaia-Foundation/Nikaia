@@ -1,6 +1,7 @@
 // ADR-tail-calls-v1 D5 (#5195): the length and the sum of a list of ten million
 // cells, `1 + length(next)`, run as loops; the memory a deep recursion would
 // have taken for its frames is not taken.
+// The empty `.stderr` holds that the generated loops give no warning.
 use std::fs
 use std::text
 

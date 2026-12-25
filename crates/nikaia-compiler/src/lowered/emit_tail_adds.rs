@@ -268,20 +268,22 @@ impl EmitState {
             return Ok(true);
         }
         if add.site < 0 {
-            out.push("{ ");
+            let block = lets.buf != "";
+            out.push(&if block { String::from("{ ") } else { String::from("") });
             out.append(&lets);
             out.push("break '__nikaia_plain ");
             out.append(&put);
-            out.push(" }");
+            out.push(&if block { String::from(" }") } else { String::from("") });
             return Ok(true);
         }
         if adds.ahead {
             walk.tail.adds.value = value.buf;
-            out.push("{ ");
+            let block = lets.buf != "";
+            out.push(&if block { String::from("{ ") } else { String::from("") });
             out.append(&lets);
             out.push("break '__nikaia_again ");
             out.append(&put);
-            out.push(" }");
+            out.push(&if block { String::from(" }") } else { String::from("") });
             return Ok(true);
         }
         out.push(&format!("{{ let __nikaia_add: {} = ", adds.returned));
