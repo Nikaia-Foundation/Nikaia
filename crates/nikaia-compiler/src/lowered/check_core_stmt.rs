@@ -2943,7 +2943,10 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     let mut width = bindings.len() as i64;
     if !shape.is_empty() && *unsafe { nikaia_std::proven::read(&shape, (0) as usize) } > 0 { width = *unsafe { nikaia_std::proven::read(&shape, (0) as usize) }; }
     let before = state.findings.len() as i64;
+    let around = state.flow.expression;
+    state.flow.expression = id_of(iter) as i64;
     state.fallible_step(world, &over, width, handler.is_some(), span);
+    state.flow.expression = around;
     let stepped_fallibly = (state.findings.len() as i64) > before;
     if handler.is_some() && !stepped_fallibly && !state.facts.fallible_loops.contains(&(span.start as i64)) { state.findings.push(check_refusal("NK1134", span, String::from("Nothing here can fail, so the `catch` has nothing to handle."), vec![String::from("A loop's `catch` runs when getting the next element fails, and getting an element of this sequence cannot fail."), String::from("A failure in the loop's body is not the `catch`'s.")], Some(String::from("Remove the `catch` and its handler.")))); }
     if shape_timed(&over) {
@@ -7175,6 +7178,11 @@ pub(crate) fn check_core_names_read_in(file: &ParsedView<'_, '_, '_, '_, '_, '_,
         }
     }
     Some(read)
+}
+
+pub(crate) fn check_core_names_any(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, names: &collections::BTreeSet<String>) -> bool {
+    let read = match check_core_names_read_in(file) { Some(__nikaia_value) => __nikaia_value, None => return true };
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { read.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 pub(crate) fn check_core_names_read(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], with_here: bool) -> CheckNamesRead {

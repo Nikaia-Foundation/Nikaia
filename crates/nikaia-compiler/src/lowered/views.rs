@@ -1861,7 +1861,7 @@ pub(crate) fn rsrc_eval(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here,
 
 pub(crate) fn rsrc_a_field(node: &Expr) -> bool { matches!(node, Expr::Field { .. } | Expr::SafeField { .. } | Expr::StructLit { .. } | Expr::ListLit { .. } | Expr::Tuple(_, _)) }
 
-pub(crate) fn rsrc_passes_whole(node: &Expr) -> bool { matches!(node, Expr::Variable(_, _) | Expr::Block(_, _) | Expr::AsyncGroup(_, _, _, _, _) | Expr::Unsafe(_, _) | Expr::If { .. } | Expr::Match { .. } | Expr::Coalesce { .. } | Expr::Return(_, _) | Expr::TryCatch { .. }) }
+pub(crate) fn rsrc_passes_whole(node: &Expr) -> bool { matches!(node, Expr::Variable(_, _) | Expr::Block(_, _) | Expr::AsyncGroup(_, _, _, _, _) | Expr::Unsafe(_, _) | Expr::If { .. } | Expr::Match { .. } | Expr::Coalesce { .. } | Expr::TryCatch { .. } | Expr::Return(_, _) | Expr::TryCatch { .. }) }
 
 #[inline(always)]
 pub(crate) fn rsrc_derived(reach: &collections::BTreeSet<String>, a_field: bool) -> collections::BTreeSet<String> {

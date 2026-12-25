@@ -1231,9 +1231,7 @@ pub(crate) fn stream_entry_read(iter: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_,
     if args.is_empty() { return None; }
     let named = match written_callee(ask.names, func, &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let contract = match *nikaia_std::index::get(&ask.own.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => return None } };
-    if contract.fails_with.len() != 1 || !a_grammar_error(unsafe { nikaia_std::proven::read(&contract.fails_with, (0) as usize) }) { return None; }
-    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if signature.params.is_empty() || unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.0 != "input" { return None; }
+    if !a_grammar_entry(contract) { return None; }
     if !items_of_views(iter, ask, &mut *unaliased) { return None; }
     let input = unsafe { nikaia_std::proven::read(&args, (0) as usize) };
     if a_stream_made(input, ask, &mut *unaliased) { return Some(named); }
@@ -3692,7 +3690,7 @@ pub(crate) fn made_arguments(contract: &FnContract, named: &str, args: &[Expr], 
     if !views && !nikaia_std::list::contains(&contract.mixed, &"<result>") { return; }
     let copying: Vec<&Ledger> = vec![ask.own, ask.library];
     for k in 0..args.len() as i64 {
-        let lent = lends_in(contract, k, &copying) || k == 0 && a_grammar_entry_input(contract);
+        let lent = lends_in(contract, k, &copying) || k == 0 && a_grammar_entry(contract);
         if !makes_a_source(unsafe { nikaia_std::proven::read(&args, (k) as usize) }) || !lent || buffers_view_call(unsafe { nikaia_std::proven::read(&args, (k) as usize) }, ask, &mut *unaliased) { continue; }
         let id = (walk.statement, format!("{}#{}", named, k));
         match unsafe { nikaia_std::proven::read(&args, (k) as usize) } {
@@ -3708,12 +3706,6 @@ pub(crate) fn made_arguments(contract: &FnContract, named: &str, args: &[Expr], 
 }
 
 pub(crate) fn note_made_struct(id: (i64, String), name: &str, node: i64, walk: &mut BufferWalk) { walk.made_structs.insert(node, (id, nikaia_std::block::Text::from(name.to_string()))); }
-
-pub(crate) fn a_grammar_entry_input(contract: &FnContract) -> bool {
-    if contract.fails_with.len() != 1 || !a_grammar_error(unsafe { nikaia_std::proven::read(&contract.fails_with, (0) as usize) }) { return false; }
-    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    !signature.params.is_empty() && unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.0 == "input"
-}
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn stored_arguments(contract: &FnContract, named: &str, args: &[Expr], receivers: i64, each: &[collections::BTreeSet<(i64, String)>], ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, walk: &mut BufferWalk) {
