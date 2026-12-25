@@ -13,7 +13,7 @@ pub(crate) fn emit_flow_null(node: &Expr) -> bool { matches!(node, Expr::LitNull
 
 pub(crate) fn emit_flow_a_jumping_coalesce(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, facts: &CheckFacts, node: &Expr) -> bool {
     match node {
-        Expr::Coalesce { fallback, .. } => { let fallback = nikaia_std::boxed::open(fallback); jumps_at_the_end(fallback) || emit_flow_never_returns(world, facts, fallback) },
+        Expr::Coalesce { fallback, .. } => { let fallback = nikaia_std::boxed::open(fallback); jumps_at_the_end(fallback) || leaves_expr(fallback, &mut |e| { false }, &mut prover_no_holes, true) || emit_flow_never_returns(world, facts, fallback) },
         _ => false,
     }
 }
@@ -662,7 +662,7 @@ impl EmitState {
             return Ok(());
         }
         let slotted = self.facts.slot_fallbacks.contains_key(&node_key(node)) && walk.statements_open > 0 && !flow.in_lambda;
-        let fails = !slotted && (self.branch_can_fail(world, node_key(node), fallback) || self.task_pauses(world, fallback));
+        let fails = !slotted && (self.branch_can_fail(world, node_key(node), fallback) || self.task_pauses(world, fallback) || leaves_expr(fallback, &mut |e| { false }, &mut prover_no_holes, true));
         if jumps_at_the_end(fallback) || emit_flow_never_returns(world, &self.facts, fallback) || fails {
             if self.facts.mut_view_reads.contains_key(&node_key(node)) {
                 match value {

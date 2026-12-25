@@ -36,6 +36,7 @@ fn emit_flow_a_jumping_coalesce(
 ) -> bool {
 	return match node {
 		Expr::Coalesce { fallback, .. } => jumps_at_the_end(fallback)
+			|| leaves_expr(fallback, fn(e) { false }, prover_no_holes, true)
 			|| emit_flow_never_returns(world, facts, fallback),
 		else => false,
 	}
@@ -1298,13 +1299,16 @@ impl EmitState {
 		// rustc refuses it inside the closure; under a `catch` its jump to
 		// the handler's label is refused there too. A fallback that goes into
 		// a slot (below) is in a `match` already. **And one whose fallback
-		// pauses** (#4582): its `.await` is refused inside the closure.
+		// pauses** (#4582): its `.await` is refused inside the closure. **And
+		// one that jumps on some way** (#5055): the `return` of `a ?? if c { 7 }
+		// else { return 100 }` left the closure, and 100 became the value.
 		let slotted = self.facts.slot_fallbacks.contains_key(node_key(node))
 			&& walk.statements_open > 0
 			&& !flow.in_lambda
 		let fails = !slotted
 			&& (self.branch_can_fail(world, node_key(node), fallback)
-					|| self.task_pauses(world, fallback))
+					|| self.task_pauses(world, fallback)
+					|| leaves_expr(fallback, fn(e) { false }, prover_no_holes, true))
 		if jumps_at_the_end(fallback)
 			|| emit_flow_never_returns(world, self.facts, fallback)
 			|| fails {

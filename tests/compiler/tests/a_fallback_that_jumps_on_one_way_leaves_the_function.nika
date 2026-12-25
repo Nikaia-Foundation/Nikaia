@@ -1,0 +1,71 @@
+// A `??` whose fallback jumps on one way only (ADR-276 D20): the `return`, the
+// `break` or the `continue` there is the function's or the loop's, not the
+// fallback's own. `branch(null, false)` was 101, the 100 taken for the value.
+
+struct Row { n: Vec[i64] }
+
+fn branch(a: i64?, c: bool) -> i64 {
+	let v = a ?? if c { 7 } else { return 100 }
+	return v + 1
+}
+
+fn armed(a: i64?, c: bool) -> i64 {
+	return (a ?? match c { true => 7, else => return 100 }) + 1
+}
+
+fn early(a: i64?, c: bool) -> i64 {
+	let v = a ?? {
+		if !c {
+			return 100
+		}
+		7
+	}
+	return v + 1
+}
+
+fn optional(a: i64?, c: bool) -> i64? {
+	let v = a ?? if c { 7 } else { return null }
+	return v + 1
+}
+
+fn turns(all: ref Vec[i64?]) -> i64 {
+	let mut sum = 0
+	for one in all {
+		sum += one ?? if sum > 4 { break } else { 5 }
+	}
+	return sum
+}
+
+fn word(a: String?, c: bool) -> String {
+	let v = a ?? if c { "seven" } else { return "left" }
+	return f"<{v}>"
+}
+
+fn row(a: Row?, c: bool) -> i64 {
+	let r = a ?? if c { Row { n: [1, 2] } } else { return 100 }
+	return r.n.len()
+}
+
+fn own_loop(a: i64?) -> i64 {
+	return a ?? {
+		let mut i = 0
+		while true {
+			i += 1
+			if i > 3 {
+				break
+			}
+		}
+		i
+	}
+}
+
+fn main() throws {
+	println(f"{branch(1, false)} {branch(null, true)} {branch(null, false)}")
+	println(f"{armed(1, false)} {armed(null, true)} {armed(null, false)}")
+	println(f"{early(1, false)} {early(null, true)} {early(null, false)}")
+	println(f"{optional(1, false) ?? 0} {optional(null, true) ?? 0} {optional(null, false) ?? 0}")
+	println(turns([1, null, null, 9]))
+	println(f"{word("one", false)} {word(null, true)} {word(null, false)}")
+	println(f"{row(Row { n: [1] }, false)} {row(null, true)} {row(null, false)}")
+	println(own_loop(null))
+}
