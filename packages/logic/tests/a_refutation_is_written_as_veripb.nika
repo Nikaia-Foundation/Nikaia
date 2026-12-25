@@ -1,0 +1,25 @@
+// A refutation is written as a VeriPB 3.0 proof (`sv_veripb.nika`), the
+// steps DRAT cannot say among them: an XOR gathered from clauses, the sum of
+// XORs, a symmetry broken by a witness. The proofs printed here are accepted
+// by VeriPB 3.0.2 (`veripb --cnf`).
+use logic
+
+fn show(name: String, source: String, xor: bool, sym: i64) throws {
+    println(f"{name}:")
+    let run = logic::sv_cnf_run(source, 100000, xor, sym)
+    println(logic::sv_solution_line(run))
+    let mut proof = logic::sv_veripb()
+    while true {
+        let part = proof.next(run) ?? break
+        print(part)
+    }
+    println(f"refused: `{proof.refused}`")
+}
+
+fn main() throws {
+    show("clauses", "p cnf 2 4\n1 2 0\n-1 2 0\n1 -2 0\n-1 -2 0\n", false, 0)
+    show("the empty clause", "p cnf 1 2\n1 0\n0\n", false, 0)
+    // x1 + x2 + x3 is even and odd.
+    show("an XOR and its opposite", "p cnf 3 8\n-1 2 3 0\n1 -2 3 0\n1 2 -3 0\n-1 -2 -3 0\n1 2 3 0\n1 -2 -3 0\n-1 2 -3 0\n-1 -2 3 0\n", true, 0)
+    show("three pigeons, two holes, symmetries broken", "p cnf 6 9\n1 2 0\n3 4 0\n5 6 0\n-1 -3 0\n-1 -5 0\n-3 -5 0\n-2 -4 0\n-2 -6 0\n-4 -6 0\n", false, 100000)
+}

@@ -1,0 +1,12 @@
+error[NK2305]: `s` is changed here, but `t` may point into its data and is used later.
+  --> tests/a_change_through_a_safe_call_after_a_view_is_refused.nika:7:2
+   |
+ 6 | 	let t = s?.trim()
+   |      - `t` is a view into `s`
+ 7 | 	s?.push_str("!")
+   |  ^ `s` changes here
+ 8 | 	println(t ?? "none")
+   |          - `t` is used here, after the change
+   |
+   = help: Use `t` before this change, or take a copy of it with `t.clone()` before the change.
+1 change to data a view still to be used may point into

@@ -120,6 +120,9 @@
 //! **And `unused_unsafe`**: a proven sum whose operand is a proven read
 //! (`start += lines[line].len()` once the walk bounds an inner list's length,
 //! `lsp.nika`, #3285) lowers as an `unsafe` block inside another.
+//!
+//! **And `unit_arg`**: `self.stream?.take(self.steps)` calls a method that
+//! returns nothing and lowers as `Some(…)` around that call (`sv_proof.nika`).
 
 // **No `unsafe` here** (ADR-218): each lowered file's module takes
 // `#[allow(unsafe_code)]` for the emitter's `nikaia_std::proven` calls at a
@@ -194,6 +197,7 @@
     clippy::needless_as_bytes,
     clippy::while_let_loop,
     clippy::iter_cloned_collect,
+    clippy::unit_arg,
     // A `catch` that only jumps lowers to `if let Ok(_) = … {} else`.
     clippy::redundant_pattern_matching,
     clippy::manual_swap,

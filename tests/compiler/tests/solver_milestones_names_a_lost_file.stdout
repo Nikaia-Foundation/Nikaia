@@ -1,0 +1,20 @@
+exit 1
+LOST easy.cnf: sat within 10 conflicts, unsat expected
+LOST pigeons.cnf: unknown within 1 conflicts, unsat expected
+LOST easy.cnf: not the file of the list (its SHA-256 differs)
+LOST gone.cnf: missing (`fetch-sat` downloads it)
+6 milestones, 2 kept, 4 lost
+exit 1
+LOST easy.cnf: sat within 10 conflicts, unsat expected
+LOST pigeons.cnf: unknown within 1 conflicts, unsat expected
+LOST easy.cnf: not the file of the list (its SHA-256 differs)
+LOST gone.cnf: missing (`fetch-sat` downloads it)
+open pigeons.cnf: unknown within 1 conflicts, unsat expected
+reached easy.cnf
+6 milestones, 2 kept, 4 lost
+2 open goals, 1 reached
+exit 0
+open pigeons.cnf: unknown within 1 conflicts, unsat expected
+1 milestones, 1 kept, 0 lost
+1 open goals, 0 reached
+exit 2
