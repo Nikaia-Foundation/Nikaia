@@ -7,4 +7,5 @@ fn main() throws {
 	println(compiler_tests::first_long_beside("a\nbbb\ncc\n"))
 	println(f"{compiler_tests::rows_beside("ab\nc\n"):?}")
 	println(f"{compiler_tests::sizes_until_broken_beside("ab\nc"):?}")
+	println(f"{compiler_tests::sizes_doubled_beside("ab\nc\n"):?}")
 }

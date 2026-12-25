@@ -21,12 +21,14 @@ signature = "(ref self, id: i64) -> String from self"
 sync = true
 throws = ["ParseError"]
 touches = []
+step_throws = ["ParseError"]
 signature = "(input: ?) -> Seq[RowBeside] sync throws"
 
 [fn."LinesBeside::sizes"]
 sync = true
 throws = ["ParseError"]
 touches = []
+step_throws = ["ParseError"]
 signature = "(input: ?) -> Seq[i64] sync throws"
 
 [fn."ListBesideMaker::list_beside_made"]
@@ -529,6 +531,15 @@ signature = "(shelf: ref Shelf, name: String) -> (String, ref(shelf) Shelved)?"
 pub = true
 sync = "inferred"
 throws = ["ParseError"]
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> Vec[i64]"
+
+[fn."sizes_doubled_beside"]
+pub = true
+sync = "inferred"
+throws = ["ParseError"]
+panics = true
 touches = []
 views = ["text: borrowed"]
 signature = "(text: String) -> Vec[i64]"

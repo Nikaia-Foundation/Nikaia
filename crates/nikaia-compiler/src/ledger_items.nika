@@ -298,17 +298,21 @@ fn declared_grammar(
 		}
 		// **An `@stream` entry hands its items over one at a time**
 		// (ADR-grammar-typed-read-v2 D7): its call is a sequence of the item type, walked
-		// once, each step of which may fail as the parse does.
+		// once, each step of which may fail as the parse does. The walk is a
+		// Rust `Iterator`, which fails no other way than by an item that is a
+		// `Result` (`failing_items`); `step_throws` says so in the ledger, so
+		// another package reads it too (`ledger_step_errors`).
 		if rule.stream && result != null {
 			let item = result ?? Ty::Unknown
+			contract.step_throws = ["ParseError"]
 			result = Ty::Seq {
 				item: item,
 				is_sync: true,
 				pauses: false,
-				fails: unnamed_failure(),
+				fails: ["ParseError"],
 				resumes: [],
 				parallel: false,
-				shape: Shape::none(),
+				shape: Shape::none() with { failing_items: true },
 			}
 		}
 		// **The values the entry takes**, after its input (ADR-grammar-syntax-v1 D12).
@@ -891,6 +895,10 @@ fn declare_items(
 		for key in entries {
 			let mut contract = ledger.functions.remove(key) ?? continue
 			contract.fails_with = [grammar_error_qualified()]
+			if contract.step_throws.len() > 0 {
+				contract.step_throws = [grammar_error_qualified()]
+				ledger_step_errors(contract)
+			}
 			ledger.functions.insert(key.clone(), contract)
 		}
 	}
