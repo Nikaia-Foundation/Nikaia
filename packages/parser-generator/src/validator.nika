@@ -269,7 +269,7 @@ fn validate_pattern(
 			validate_pattern(body, all_defs, params)
 			validate_pattern(sync_, all_defs, params)
 		}
-		ModelPattern::Until(_, q) => {
+		ModelPattern::Until(_, q, _) => {
 			validate_pattern(q, all_defs, params)
 			validate_no_bindings(q)
 		}
@@ -371,7 +371,7 @@ fn validate_no_bindings(pattern: ref ModelPattern) throws {
 		ModelPattern::Plus(inner) => validate_no_bindings(inner)
 		ModelPattern::Bounded(inner, _, _, _) => validate_no_bindings(inner)
 		ModelPattern::Not(inner) => validate_no_bindings(inner)
-		ModelPattern::Until(_, inner) => validate_no_bindings(inner)
+		ModelPattern::Until(_, inner, _) => validate_no_bindings(inner)
 		ModelPattern::Peek(inner, b) => {
 			if b != null {
 				throw binding_in_until()
@@ -503,7 +503,7 @@ fn validate_args_recursive(
 				validate_args_recursive([body.clone()], rule_map)
 				validate_args_recursive([sync_.clone()], rule_map)
 			}
-			ModelPattern::Until(_, q) => validate_args_recursive([q.clone()], rule_map)
+			ModelPattern::Until(_, q, _) => validate_args_recursive([q.clone()], rule_map)
 			ModelPattern::LexicalScope(q) => validate_args_recursive([q.clone()], rule_map)
 			ModelPattern::SpacedScope(q) => validate_args_recursive([q.clone()], rule_map)
 			else => {}

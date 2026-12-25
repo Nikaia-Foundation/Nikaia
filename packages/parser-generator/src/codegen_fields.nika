@@ -43,8 +43,8 @@ impl Codegen {
 	// the separator, and a `\r` before it is no line ending.
 	fn field_stops(mut self, p: ref ModelPattern) -> Vec[i64]? {
 		match p {
-			ModelPattern::Until(binding, pattern) => {
-				if binding != null {
+			ModelPattern::Until(binding, pattern, limit) => {
+				if binding != null || limit != null {
 					return null
 				}
 				return self.stops_of(pattern)
@@ -89,8 +89,8 @@ impl Codegen {
 					return null
 				}
 				match variant.pattern[0] {
-					ModelPattern::Until(b, pattern) => {
-						if b != null {
+					ModelPattern::Until(b, pattern, limit) => {
+						if b != null || limit != null {
 							return null
 						}
 						// A `frame_end` in the rule is the rule's boundary,

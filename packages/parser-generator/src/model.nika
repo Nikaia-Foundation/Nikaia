@@ -103,7 +103,8 @@ pub enum ModelPattern {
 	Recover(String?, ModelPattern, ModelPattern),
 	Peek(ModelPattern, String?),
 	Not(ModelPattern),
-	Until(String?, ModelPattern),
+	// binding, terminator, `; max: n` or `; keep: n` (ADR 31)
+	Until(String?, ModelPattern, UntilLimit?),
 	Count(String?, ModelPattern),
 	Fold(Fold),
 	LexicalScope(ModelPattern),
@@ -112,6 +113,29 @@ pub enum ModelPattern {
 	Fail(Tok?),
 	// condition, message
 	Guard(Vec[Tok], String?),
+}
+
+// `; max: n` or `; keep: n` in an `until` (ADR 31): with `max`, more than `n`
+// bytes before the terminator is no match; with `keep`, the `until` yields
+// the first `n` bytes of what it skipped.
+pub struct UntilLimit {
+	pub kind: UntilKind,
+	// `n`: an expression of type `usize`, evaluated where the `until` runs.
+	pub value: Vec[Tok],
+}
+
+pub enum UntilKind {
+	Max,
+	Keep,
+}
+
+impl UntilLimit {
+	pub fn keeps(ref self) -> bool {
+		return match self.kind {
+			UntilKind::Keep => true
+			UntilKind::Max => false
+		}
+	}
 }
 
 pub struct Fold {
@@ -195,7 +219,7 @@ pub fn collect_bindings(p: ref ModelPattern, mut acc: Vec[String]) {
 				collect_bindings(q, acc)
 			}
 		}
-		ModelPattern::Until(b, q) => {
+		ModelPattern::Until(b, q, _) => {
 			if b != null {
 				push_some(acc, b)
 			} else {
@@ -281,7 +305,7 @@ pub fn has_binding(p: ref ModelPattern) -> bool {
 			|| has_binding(sync_)
 		ModelPattern::Peek(q, b) => b != null || has_binding(q)
 		ModelPattern::Not(q) => has_binding(q)
-		ModelPattern::Until(b, q) => b != null || has_binding(q)
+		ModelPattern::Until(b, q, _) => b != null || has_binding(q)
 		ModelPattern::Count(b, q) => b != null || has_binding(q)
 		ModelPattern::Fold(f) => f.binding != null || has_binding(f.pattern)
 		ModelPattern::LexicalScope(q) => has_binding(q)

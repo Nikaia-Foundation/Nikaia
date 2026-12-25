@@ -278,9 +278,20 @@ pub fn pattern_tokens(p: ref ModelPattern) -> Vec[Tok] {
 			keyword_call(out, "peek", q)
 		}
 		ModelPattern::Not(q) => keyword_call(out, "not", q)
-		ModelPattern::Until(b, q) => {
+		ModelPattern::Until(b, q, limit) => {
 			binding_tokens(out, b)
-			keyword_call(out, "until", q)
+			out.push(Tok::Ident("until"))
+			let mut inner = pattern_tokens(q)
+			match limit {
+				l => {
+					inner.push(Tok::Punct(";", false))
+					inner.push(Tok::Ident(if l.keeps() { "keep" } else { "max" }))
+					inner.push(Tok::Punct(":", false))
+					append(inner, l.value)
+				}
+				null => {}
+			}
+			out.push(Tok::Group("(", inner))
 		}
 		ModelPattern::Count(b, q) => {
 			binding_tokens(out, b)

@@ -44,7 +44,10 @@ fn edge_walk(p: ref ModelPattern, k_in: i64) -> i64 {
 					if is_str_lit(s) || is_char_lit(s) {
 						literal_value(s).bytes.len()
 					} else {
-						1
+						// `b"…"`: counted as one byte, a literal cut by the
+						// end of the window failed for good and the stream
+						// did not read on.
+						byte_str_len(lit) ?? 1
 					}
 				}
 				else => 1
@@ -102,7 +105,7 @@ fn edge_walk(p: ref ModelPattern, k_in: i64) -> i64 {
 		ModelPattern::LexicalScope(q) => k = edge_walk(q, k)
 		ModelPattern::SpacedScope(q) => k = edge_walk(q, k)
 		ModelPattern::Bounded(q, _, _, _) => k = edge_walk(q, k)
-		ModelPattern::Until(_, q) => k = edge_walk(q, k)
+		ModelPattern::Until(_, q, _) => k = edge_walk(q, k)
 		ModelPattern::Count(_, q) => k = edge_walk(q, k)
 		ModelPattern::Fold(f) => {
 			k = edge_walk(f.pattern, k)
@@ -357,7 +360,7 @@ fn swallows_far(
 		ModelPattern::Not(q) => swallows_far(q, rules, todo)
 		ModelPattern::LexicalScope(q) => swallows_far(q, rules, todo)
 		ModelPattern::SpacedScope(q) => swallows_far(q, rules, todo)
-		ModelPattern::Until(_, q) => swallows_far(q, rules, todo)
+		ModelPattern::Until(_, q, _) => swallows_far(q, rules, todo)
 		ModelPattern::Lit(_, _) => false
 		ModelPattern::Cut => false
 		ModelPattern::Fail(_) => false
@@ -439,7 +442,259 @@ fn seq_ends_exact(seq: ref Vec[ModelPattern], rules: ref Vec[Rule], mut seen: Ve
 	return ends_exact(seq[n - 1], rules, seen)
 }
 
+// How many bytes, at the least, only literals matched at the end of a
+// success of `p`: what lies between the last success in it that looked past
+// its end and the end of `p`. A call of a covered rule whose tail is `k` or
+// more needs no check of its success either - every success in it that
+// needed one ended at least `k` bytes before the call did.
+pub fn exact_tail(p: ref ModelPattern, rules: ref Vec[Rule], mut seen: Vec[String]) -> i64 {
+	match literal_only(p, rules, seen) {
+		n => return n
+		null => {}
+	}
+	return match p {
+		ModelPattern::Group(_, alts) => {
+			let mut least: i64? = null
+			for a in alts {
+				least = least_of(least, seq_tail(a.seq, rules, seen))
+			}
+			least ?? 0
+		}
+		ModelPattern::SpanBinding(q, _) => exact_tail(q, rules, seen)
+		ModelPattern::RuleCall(_, path, _, args) => {
+			let rule = called_rule(path, args, rules, seen) ?? return 0
+			seen.push(rule.name.clone())
+			let mut least: i64? = null
+			for v in rule.variants {
+				least = least_of(least, seq_tail(v.pattern, rules, seen))
+			}
+			seen.pop()
+			least ?? 0
+		}
+		else => 0
+	}
+}
+
+fn least_of(a: i64?, b: i64) -> i64 {
+	return match a {
+		n => if n < b { n } else { b }
+		null => b
+	}
+}
+
+fn seq_tail(seq: ref Vec[ModelPattern], rules: ref Vec[Rule], mut seen: Vec[String]) -> i64 {
+	let mut tail = 0
+	let mut i = seq.len() - 1
+	while i >= 0 {
+		match literal_only(seq[i], rules, seen) {
+			n => tail += n
+			null => return tail + exact_tail(seq[i], rules, seen)
+		}
+		i -= 1
+	}
+	return tail
+}
+
+// `called`: the rule a plain call (no arguments, not yet being looked into)
+// of a rule of this grammar calls.
+fn called_rule(
+	path: ref Vec[Tok],
+	args: ref Vec[Argument],
+	rules: ref Vec[Rule],
+	seen: ref Vec[String],
+) -> Rule? {
+	let name = path_get_ident(path) ?? return null
+	if args.len() > 0 || contains_name(seen, name) {
+		return null
+	}
+	for r in rules {
+		if r.name == name {
+			return r.clone()
+		}
+	}
+	return null
+}
+
+// The fewest bytes `p` matches, when only literals match in every success of
+// it; `null` otherwise.
+fn literal_only(p: ref ModelPattern, rules: ref Vec[Rule], mut seen: Vec[String]) -> i64? {
+	return match p {
+		ModelPattern::Lit(_, lit) => {
+			let text = str_or_char_value(lit)
+			match text {
+				s => s.bytes.len()
+				// A byte, or a literal whose length is not read here: one
+				// byte at the least.
+				null => byte_str_len(lit) ?? 1
+			}
+		}
+		ModelPattern::SpanBinding(q, _) => literal_only(q, rules, seen)
+		ModelPattern::Group(_, alts) => {
+			let mut least: i64? = null
+			for a in alts {
+				let n = literal_seq(a.seq, rules, seen) ?? return null
+				least = least_of(least, n)
+			}
+			least
+		}
+		ModelPattern::RuleCall(_, path, _, args) => {
+			let rule = called_rule(path, args, rules, seen) ?? return null
+			seen.push(rule.name.clone())
+			let mut least: i64? = null
+			let mut literal = true
+			for v in rule.variants {
+				match literal_seq(v.pattern, rules, seen) {
+					n => least = least_of(least, n)
+					null => literal = false
+				}
+			}
+			seen.pop()
+			if literal { least } else { null }
+		}
+		else => null
+	}
+}
+
+fn literal_seq(seq: ref Vec[ModelPattern], rules: ref Vec[Rule], mut seen: Vec[String]) -> i64? {
+	let mut sum = 0
+	for q in seq {
+		sum += literal_only(q, rules, seen) ?? return null
+	}
+	return sum
+}
+
+// The rules whose tracked copy checks only failures (ADR 27 §3, *Covered
+// rules*): every rule of the tracked copy but `WS`, the templates (inlined
+// where they are called), the rules of a stream's path (which the stream's
+// own steps parse) and the rules that may fail after a part of them succeeded
+// (`fails_late`).
+//
+// Inside such a rule a success needs no check of its own. One on the path the
+// parse keeps ends no later than the call of the rule, and every call of it
+// from where successes are checked is wrapped in the full `rt::edge` - which
+// then notes it. One on a path the parse abandons is followed by the failure
+// that abandoned it, which begins no earlier than that success ended and is
+// itself wrapped - which notes it. Lookahead (`peek`, `not`, an `until`'s
+// terminator), `recover` and the arguments of a built-in are generated with
+// full checks wherever they stand, since what they matched past their end is
+// not part of the rule's own.
+pub fn covered_rules(
+	g: ref GrammarDefinition,
+	tracked: ref collections::HashSet[String],
+	streams: ref Streams,
+) -> collections::HashSet[String] {
+	let mut on_path: collections::HashSet[String] = collections::HashSet()
+	for (_, path) in streams.paths {
+		for l in path.levels {
+			on_path.insert(l.rule.clone())
+		}
+	}
+	let mut covered: collections::HashSet[String] = collections::HashSet()
+	for r in g.rules {
+		if tracked.contains(r.name)
+			&& r.name != "WS"
+			&& !on_path.contains(r.name)
+			&& !is_template(r)
+			&& !fails_late(r) {
+			covered.insert(r.name.clone())
+		}
+	}
+	return covered
+}
+
+// Whether `rule` may fail after a part of it succeeded, other than through a
+// pattern: an action, a group's action, or a fold's `init`, `step` or `merge`
+// that may fail (`may_fail`). Such a failure is noted where the rule began, so
+// the successes before it need checks of their own.
+pub fn fails_late(rule: ref Rule) -> bool {
+	for v in rule.variants {
+		if may_fail(v.action) {
+			return true
+		}
+	}
+	return rule_writes(rule, fn(p) {
+		match p {
+			ModelPattern::Group(_, alts) => {
+				let mut late = false
+				for a in alts {
+					late = late || may_fail_opt(a.action)
+				}
+				late
+			}
+			ModelPattern::Fold(f) => may_fail(f.init) || may_fail(f.step) || may_fail_opt(f.merge)
+			else => false
+		}
+	})
+}
+
+fn may_fail_opt(code: ref Vec[Tok]?) -> bool {
+	return match code {
+		ts => may_fail(ts)
+		null => false
+	}
+}
+
+// The macros that only build a value or panic.
+fn is_pure_macro(name: String) -> bool {
+	for m in ["vec", "format", "format_args", "matches", "assert", "assert_eq", "assert_ne", "debug_assert", "debug_assert_eq", "debug_assert_ne", "panic", "unreachable", "todo", "unimplemented", "write", "writeln", "print", "println", "eprint", "eprintln", "concat", "stringify", "dbg", "line", "column", "file", "env", "include_str"] {
+		if m == name {
+			return true
+		}
+	}
+	return false
+}
+
+// Whether Rust code may return an error: a `?`, a `return`, an `Err`, or a
+// macro other than the ones that only build a value or panic. Read off the
+// tokens, so it errs towards "may".
+fn may_fail(code: ref Vec[Tok]) -> bool {
+	let mut before: String? = null
+	for t in code {
+		let fails = match t {
+			Tok::Punct(mark, _) => mark == "?" || (mark == "!" && match before {
+				word => !is_pure_macro(word)
+				null => false
+			})
+			Tok::Ident(word) => word == "return" || word == "Err"
+			Tok::Group(_, inner) => may_fail(inner)
+			Tok::Lit(_) => false
+			// Generated Rust; an action is read from the grammar.
+			Tok::Text(_) => false
+		}
+		if fails {
+			return true
+		}
+		before = match t {
+			Tok::Ident(word) => word.clone()
+			else => null
+		}
+	}
+	return false
+}
+
 impl Codegen {
+	// `f` with `covering` set to `on`: for the body of a covered rule
+	// (`covered_rules`), and off for what in it is checked in full.
+	pub fn with_covering[T](mut self, on: bool, f: fn(mut Codegen) -> T sync) -> T {
+		let was = self.covering
+		self.covering = on
+		let out = f(self)
+		self.covering = was
+		return out
+	}
+
+	// Whether `p` is a call of a covered rule, whose successes the call
+	// itself has to check - unless its `exact_tail` is `k` or more.
+	fn calls_covered(ref self, p: ref ModelPattern) -> bool {
+		return match p {
+			ModelPattern::RuleCall(_, path, _, _) => match path_get_ident(path) {
+				name => self.covered.contains(name)
+				null => false
+			}
+			else => false
+		}
+	}
+
 	// `in_repetition(f)`: `f` with `inexact` set, for the inner pattern of a
 	// repetition. Here its two halves: `in_repetition_begin` sets the flag
 	// and hands back what it was, `in_repetition_end` puts that back.
@@ -478,8 +733,14 @@ impl Codegen {
 				[("k", k), ("edge", edge), ("p", p.clone())],
 			)
 		}
-		let exact = match pattern {
-			pat => !self.inexact && ends_exact(pat, self.grammar_.rules, [])
+		let exact = self.covering || match pattern {
+			pat => !self.inexact
+				&& ends_exact(pat, self.grammar_.rules, [])
+				&& (!self.calls_covered(pat) || exact_tail(
+					pat,
+					self.grammar_.rules,
+					[],
+				) >= self.edge_k)
 			null => false
 		}
 		if exact {
@@ -500,12 +761,21 @@ impl Codegen {
 		return self.streaming || self.dual
 	}
 
-	// `+ input.state.origin` where spans are moved to the whole input's
-	// positions - in a stream's steps.
-	pub fn origin(ref self) -> Vec[Tok] {
+	// Where the parser stands now, as a position: in the whole input where
+	// spans are moved (a stream's steps, past a drop too, ADR 31), else in
+	// the input itself.
+	pub fn here(ref self) -> Vec[Tok] {
+		let at = q(
+			"::winnow::combinator::empty.with_span().parse_next(input).map(|(_, s)| s.start)?",
+			[],
+		)
 		if !self.moves_spans() {
-			return []
+			return at
 		}
-		return q("+ ::winnow_grammar::Ctx::cx(&input.state).origin", [])
+		if !self.streams.drops {
+			return q("#at + ::winnow_grammar::Ctx::cx(&input.state).origin", [("at", at)])
+		}
+		// The parse borrows the input mutably: take its position first.
+		return q("{ let at = #at; ::winnow_grammar::Ctx::cx(&input.state).pos(at) }", [("at", at)])
 	}
 }

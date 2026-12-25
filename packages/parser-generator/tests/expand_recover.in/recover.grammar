@@ -1,0 +1,25 @@
+// What a cut inside `recover` becomes (Nikaia #1216): no cut to recover from,
+// one no action can be mistaken for, and one that is noted because an action
+// may leave its rule early.
+grammar! {
+    grammar Plain {
+        pub file -> Vec<Option<i64>> = xs:recover(stmt, ";")* -> { xs }
+        stmt -> i64 = "let" n:dec<i64>(digit+) ";" -> { n }
+    }
+}
+
+grammar! {
+    grammar Cut {
+        pub file -> Vec<Option<i64>> = xs:recover(stmt, ";")* -> { xs }
+        stmt -> i64 = "let" => n:NUM ";" -> { n }
+        NUM -> i64 = n:dec<i64>(digit+) -> { n }
+    }
+}
+
+grammar! {
+    grammar Noted {
+        pub file -> Vec<Option<i64>> = "{" => xs:recover(stmt, ";")* "}" -> { xs }
+        stmt -> i64 = "let" => n:NUM ";" -> { n }
+        NUM -> i64 = n:dec<i64>(digit+) -> { check(n)? }
+    }
+}

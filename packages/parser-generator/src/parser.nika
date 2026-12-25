@@ -1236,10 +1236,11 @@ fn parse_atom(mut s: Stream, mut cx: Scope) -> ModelPattern throws {
 		s.pos += 1
 		let mut content = s.group("(")
 		let alts = parse_group_content(content, cx)
+		let limit = parse_until_limit(content)
 		if alts.len() == 1 && alts[0].seq.len() == 1 && alts[0].action == null {
-			return ModelPattern::Until(binding, alts[0].seq[0].clone())
+			return ModelPattern::Until(binding, alts[0].seq[0].clone(), limit)
 		}
-		return ModelPattern::Until(binding, ModelPattern::Group(null, alts))
+		return ModelPattern::Until(binding, ModelPattern::Group(null, alts), limit)
 	}
 	if s.peek_word(0, "fold") || s.peek_word(0, "par_fold") {
 		return parse_fold(s, binding, cx)
@@ -1275,6 +1276,38 @@ fn parse_atom(mut s: Stream, mut cx: Scope) -> ModelPattern throws {
 		return ModelPattern::Fail(message)
 	}
 	return parse_rule_call(s, binding, cx)
+}
+
+// `; max: n` or `; keep: n` before the end of an `until(…)` (ADR 31).
+fn parse_until_limit(mut content: Stream) -> UntilLimit? throws {
+	if !content.peek_punct(";") {
+		return null
+	}
+	let one_option = "`until` takes one option, `max: n` or `keep: n`"
+	content.punct(";")
+	let name = content.ident()
+	let kind = if name == "max" {
+		UntilKind::Max
+	} else if name == "keep" {
+		UntilKind::Keep
+	} else {
+		throw fail(one_option)
+	}
+	content.punct(":")
+	let limit = UntilLimit { kind: kind, value: parse_expr(content) }
+	if !content.is_empty() {
+		throw content.error(one_option)
+	}
+	if limit.keeps() && limit.value.len() == 1 {
+		let zero = match limit.value[0] {
+			Tok::Lit(n) => is_int_lit(n) && int_value(n) == 0
+			else => false
+		}
+		if zero {
+			throw fail("`keep: 0` keeps nothing: drop a field with `until(t; keep: 1)` and ignore its head (ADR 31)")
+		}
+	}
+	return limit
 }
 
 fn parse_delimited(mut s: Stream, keep binding: String?, mut cx: Scope) -> ModelPattern throws {
@@ -1479,7 +1512,11 @@ fn parse_group_content(mut s: Stream, mut cx: Scope) -> Vec[GroupAlt] throws {
 	while true {
 		cx.reset(outer)
 		let mut seq: Vec[ModelPattern] = []
-		while !s.is_empty() && !s.peek_punct("|") && !s.peek_punct("#") && !s.peek_punct("->") {
+		while !s.is_empty()
+			&& !s.peek_punct("|")
+			&& !s.peek_punct("#")
+			&& !s.peek_punct("->")
+			&& !s.peek_punct(";") {
 			let p = parse_pattern(s, cx)
 			cx.bind(p)
 			seq.push(p)
@@ -1621,7 +1658,11 @@ fn resolve_walk(
 			hi,
 			d?.clone(),
 		)
-		ModelPattern::Until(b, q) => ModelPattern::Until(b?.clone(), resolve_walk(q, names, typed))
+		ModelPattern::Until(b, q, limit) => ModelPattern::Until(
+			b?.clone(),
+			resolve_walk(q, names, typed),
+			limit?.clone(),
+		)
 		ModelPattern::Count(b, q) => ModelPattern::Count(b?.clone(), resolve_walk(q, names, typed))
 		ModelPattern::Fold(f) => {
 			let mut g = f.clone()

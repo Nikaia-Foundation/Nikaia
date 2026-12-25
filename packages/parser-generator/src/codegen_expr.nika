@@ -168,7 +168,11 @@ pub fn set_binding(pattern: ref ModelPattern, new_binding: String?) -> ModelPatt
 			body.clone(),
 			sync_.clone(),
 		)
-		ModelPattern::Until(_, p) => ModelPattern::Until(new_binding, p.clone())
+		ModelPattern::Until(_, p, limit) => ModelPattern::Until(
+			new_binding,
+			p.clone(),
+			limit?.clone(),
+		)
 		ModelPattern::Peek(p, _) => ModelPattern::Peek(p.clone(), new_binding)
 		ModelPattern::Count(_, p) => ModelPattern::Count(new_binding, p.clone())
 		ModelPattern::Fold(f) => {
@@ -313,6 +317,30 @@ impl ScanSet {
 			n += 1
 		}
 		return n
+	}
+
+	// The length in bytes of the longest needle, 1 where there is none.
+	fn longest(ref self) -> i64 {
+		if self.needles() == 0 {
+			return 1
+		}
+		let mut most = if self.line_ending { 2 } else { 0 }
+		for l in self.lits {
+			if l.bytes.len() > most {
+				most = l.bytes.len()
+			}
+		}
+		return most
+	}
+
+	// Whether every needle is one byte (`line_ending` is found by its `\n`).
+	fn one_byte_needles(ref self) -> bool {
+		for l in self.lits {
+			if l.bytes.len() != 1 {
+				return false
+			}
+		}
+		return self.class == null
 	}
 }
 
@@ -580,9 +608,10 @@ pub fn substitute_pattern(
 			substitute_pattern(body, subst, type_subst),
 			substitute_pattern(sync_, subst, type_subst),
 		)
-		ModelPattern::Until(b, inner) => ModelPattern::Until(
+		ModelPattern::Until(b, inner, limit) => ModelPattern::Until(
 			b?.clone(),
 			substitute_pattern(inner, subst, type_subst),
+			limit?.clone(),
 		)
 		else => pattern.clone()
 	}
@@ -619,7 +648,7 @@ pub fn get_inner_binding(pattern: ref ModelPattern) -> String? {
 		ModelPattern::Bounded(inner, _, _, _) => get_inner_binding(inner)
 		ModelPattern::SpanBinding(inner, _) => get_inner_binding(inner)
 		ModelPattern::Recover(b, _, _) => b?.clone()
-		ModelPattern::Until(b, _) => b?.clone()
+		ModelPattern::Until(b, _, _) => b?.clone()
 		ModelPattern::Peek(_, b) => b?.clone()
 		ModelPattern::Count(b, _) => b?.clone()
 		ModelPattern::Fold(f) => f.binding?.clone()
@@ -673,10 +702,36 @@ impl Codegen {
 		let n = self.cut_counter
 		self.cut_counter = n + 1
 		let depth = ident(f"__wg_cut_{n}")
+		if self.generic_ctx {
+			return (
+				q(
+					"let #depth = ::winnow_grammar::rt::cut_begin(input);",
+					[("depth", depth.clone())],
+				),
+				q("::winnow_grammar::rt::cut_end(input, #depth);", [("depth", depth)]),
+			)
+		}
 		return (
-			q("let #depth = ::winnow_grammar::rt::cut_begin(input);", [("depth", depth.clone())]),
-			q("::winnow_grammar::rt::cut_end(input, #depth);", [("depth", depth)]),
+			q(
+				"let #depth = ::winnow_grammar::rt::recorded_cut_begin::<_, _, __WgEr>(input);",
+				[("depth", depth.clone())],
+			),
+			q(
+				"::winnow_grammar::rt::recorded_cut_end::<_, _, __WgEr>(input, #depth);",
+				[("depth", depth)],
+			),
 		)
+	}
+
+	// What wraps an element behind a cut `=>`: winnow's `cut_err`, and where
+	// a `recover(…)` has to tell such a cut from an action's own, the same
+	// with a note that it is a `=>`'s (`rt::cut`; recover.nika). The note is
+	// made on the failing path alone and still slowed the matching one.
+	fn cut(ref self) -> Vec[Tok] {
+		if self.noted_rules.contains(self.current_rule) {
+			return q("::winnow_grammar::rt::cut", [])
+		}
+		return q("::winnow::combinator::cut_err", [])
 	}
 
 	// `generate_sequence_steps` without the cut scope: for a caller that
@@ -790,7 +845,7 @@ impl Codegen {
 
 		let mut parser_expr = self.generate_parser_expr(pattern, is_lexical, is_discarded)
 		if in_cut {
-			parser_expr = q("::winnow::combinator::cut_err(#p)", [("p", parser_expr)])
+			parser_expr = q("#cut(#p)", [("cut", self.cut()), ("p", parser_expr)])
 		}
 
 		return match binding {
@@ -866,9 +921,10 @@ impl Codegen {
 		if !self.moves_spans() {
 			return []
 		}
+		let at = ident(if self.streams.drops { "span_past" } else { "span_at" })
 		return q("
-			let #span_var = ::winnow_grammar::rt::span_at(input, #span_var);
-		", [("span_var", ident(span_var))])
+			let #span_var = ::winnow_grammar::rt::#at(input, #span_var);
+		", [("span_var", ident(span_var)), ("at", at)])
 	}
 
 	// One delimiter of `paren(…)`, `[…]` or `brace(…)`: a one-byte literal
@@ -899,8 +955,8 @@ impl Codegen {
 		let mut open_stmt = q("let _ = #p.parse_next(input)?;", [("p", open_parser.clone())])
 		if in_cut {
 			open_stmt = q(
-				"let _ = ::winnow::combinator::cut_err(#p).parse_next(input)?;",
-				[("p", open_parser)],
+				"let _ = #cut(#p).parse_next(input)?;",
+				[("cut", self.cut()), ("p", open_parser)],
 			)
 		}
 
@@ -933,8 +989,8 @@ impl Codegen {
 		let mut close_stmt = q("let _ = #p.parse_next(input)?;", [("p", close_parser.clone())])
 		if final_cut {
 			close_stmt = q(
-				"let _ = ::winnow::combinator::cut_err(#p).parse_next(input)?;",
-				[("p", close_parser)],
+				"let _ = #cut(#p).parse_next(input)?;",
+				[("cut", self.cut()), ("p", close_parser)],
 			)
 		}
 
@@ -1135,13 +1191,58 @@ impl Codegen {
 			null => {}
 		}
 		// The terminator is only looked for, never read.
-		let p = self.generate_parser_expr(terminator, is_lexical, true)
+		let p = self.with_covering(
+			false,
+			fn(mut c) { c.generate_parser_expr(terminator, is_lexical, true) },
+		)
 		return q("
 			::winnow::Parser::take(::winnow::combinator::repeat::<_, _, (), _, _>(0.., (
 				::winnow::combinator::not(::winnow::combinator::peek(#p)),
 				::winnow::token::any
 			)))
 		", [("p", p)])
+	}
+
+	// `until(t)`, `until(t; max: n)` or `until(t; keep: n)` (ADR 31): the skip
+	// to `t`, as a condition on its length or cut to its head.
+	fn generate_until(
+		mut self,
+		terminator: ref ModelPattern,
+		limit: ref UntilLimit?,
+		is_lexical: bool,
+	) -> Vec[Tok] {
+		let scan = self.generate_skip_to(terminator, is_lexical)
+		let l = match limit {
+			l => l
+			null => return scan
+		}
+		let n = q("::core::convert::identity::<usize>(#value)", [("value", expr_toks(l.value))])
+		let mut found = self.scan_terminator(terminator)
+		match found {
+			set => if set.needles() > 3 {
+				found = null
+			}
+			null => {}
+		}
+		if l.keeps() {
+			return q(
+				"::winnow_grammar::rt::until_keep(#n, #skip, #scan)",
+				[("n", n), ("skip", stream_skip(found)), ("scan", scan)],
+			)
+		}
+		// The longest needle: one that begins before the end of a stream's
+		// window and runs past it may still end the field in time.
+		// `line_ending` is two bytes, `\r\n`. A terminator without a scan is
+		// parsed at each position, and its own parsers say where they depend
+		// on the end.
+		let longest = match found {
+			set => set.longest()
+			null => 1
+		}
+		return q(
+			"::winnow_grammar::rt::until_max(#n, #longest, #scan)",
+			[("n", n), ("longest", usize_lit(longest)), ("scan", scan)],
+		)
 	}
 
 	// The one-pass scan for a terminator of at most three needles: consumes
@@ -1356,7 +1457,15 @@ impl Codegen {
 			)
 		}
 
-		return self.builtin_call_parser(rule_path, name_str, call_generics, args, is_lexical)
+		// A built-in may fail after its argument matched (`text` on bytes that
+		// are not UTF-8): the argument's successes are checked in full.
+		let covering = self.covering && args.len() == 0
+		return self.with_covering(
+			covering,
+			fn(mut c) {
+				c.builtin_call_parser(rule_path, name_str, call_generics, args, is_lexical)
+			},
+		)
 	}
 
 	// A call of a template rule: its body inlined, with the parser
@@ -1444,13 +1553,20 @@ impl Codegen {
 
 		let combined_lexical = is_lexical || target_rule.is_lexical || target_rule.name == "WS"
 		// The inlined rule keeps its own label: what it is called is a
-		// property of the rule, not of where it was written out.
-		let body = self.generate_variants_body(
-			inlined_variants,
-			ret_type,
-			combined_lexical,
-			true,
-			target_rule.label,
+		// property of the rule, not of where it was written out. Inlined
+		// into a covered rule it is covered, unless it may fail late.
+		let covering = self.covering && !fails_late(target_rule)
+		let body = self.with_covering(
+			covering,
+			fn(mut c) {
+				c.generate_variants_body(
+					inlined_variants,
+					ret_type,
+					combined_lexical,
+					true,
+					target_rule.label,
+				)
+			},
 		)
 		let inner_err_type = q("::winnow::error::ErrMode<__WgEr>", [])
 
@@ -1719,11 +1835,11 @@ impl Codegen {
 	// (a hit or the input's length) never needs (Nikaia #3550).
 	fn until_run(mut self, p: ref ModelPattern, is_lexical: bool) -> Vec[Tok]? {
 		return match p {
-			ModelPattern::Until(b, pattern) => {
+			ModelPattern::Until(b, pattern, limit) => {
 				if b != null {
 					return null
 				}
-				self.generate_skip_to(pattern, is_lexical)
+				self.generate_until(pattern, limit, is_lexical)
 			}
 			else => null
 		}
@@ -1758,21 +1874,29 @@ impl Codegen {
 				q("::winnow::Parser::take(#inner)", [("inner", inner)])
 			}
 		}
+		// A run of one class records nothing on the way, so there is nothing
+		// to keep from competing with the number's own error.
+		let dec = ident(if seq.len() == 1 && self.is_class_run(
+			seq[0],
+			is_lexical,
+		) { "dec_run" } else {
+			"dec"
+		})
 		if call_generics.len() > 0 {
 			let ty = ty_toks(call_generics[0])
 			// The byte driver's `dec` also names what `p` yields.
 			if self.is_bytes() {
 				return q(
-					"#rts::dec::<_, #ty, _, _, _>(#taken)",
-					[("rts", rts), ("ty", ty), ("taken", taken)],
+					"#rts::#dec::<_, #ty, _, _, _>(#taken)",
+					[("rts", rts), ("dec", dec), ("ty", ty), ("taken", taken)],
 				)
 			}
 			return q(
-				"#rts::dec::<_, #ty, _, _>(#taken)",
-				[("rts", rts), ("ty", ty), ("taken", taken)],
+				"#rts::#dec::<_, #ty, _, _>(#taken)",
+				[("rts", rts), ("dec", dec), ("ty", ty), ("taken", taken)],
 			)
 		}
-		return q("#rts::dec(#taken)", [("rts", rts), ("taken", taken)])
+		return q("#rts::#dec(#taken)", [("rts", rts), ("dec", dec), ("taken", taken)])
 	}
 
 	// `string` and `char`: a quoted literal and its escapes; in a byte
@@ -1967,6 +2091,23 @@ impl Codegen {
 				(class, what)
 			}
 			else => null
+		}
+	}
+
+	// Whether `p` is one scan over an ASCII class: `digit1`, or `digit+` where
+	// no trivia is skipped between the digits.
+	fn is_class_run(ref self, p: ref ModelPattern, is_lexical: bool) -> bool {
+		return match p {
+			ModelPattern::RuleCall(b, path, _, args) => {
+				let name = path_get_ident(path) ?? return false
+				b == null
+					&& args.len() == 0
+					&& !self.user_rules.contains(name)
+					&& ascii_class(name) != null
+			}
+			ModelPattern::Plus(inner) => is_lexical && self.class_run_of(inner) != null
+			ModelPattern::Repeat(inner) => is_lexical && self.class_run_of(inner) != null
+			else => false
 		}
 	}
 
@@ -2251,31 +2392,43 @@ impl Codegen {
 			)
 			ModelPattern::Cut => {
 				let input_ty = self.input_ty()
+				let commit = ident(if self.generic_ctx { "commit" } else { "recorded_commit" })
 				return q(
-					"(|i: &mut #input_ty| ::winnow_grammar::rt::commit(i))",
-					[("input_ty", input_ty)],
+					"(|i: &mut #input_ty| ::winnow_grammar::rt::#commit(i))",
+					[("input_ty", input_ty), ("commit", commit)],
 				)
 			}
-			ModelPattern::Recover(_, body, sync_) => return self.recover_parser(
-				body,
-				sync_,
-				is_lexical,
+			ModelPattern::Recover(_, body, sync_) => return self.with_covering(
+				false,
+				fn(mut c) { c.recover_parser(body, sync_, is_lexical) },
 			)
-			// Unbound, what `peek` matched is never read either.
+			// Unbound, what `peek` matched is never read either. What lookahead
+			// matched lies past where it stops: checked in full wherever it
+			// stands (`covered_rules`).
 			ModelPattern::Peek(inner, _) => {
-				let p = self.generate_parser_expr(inner, is_lexical, is_discarded)
+				let p = self.with_covering(
+					false,
+					fn(mut c) { c.generate_parser_expr(inner, is_lexical, is_discarded) },
+				)
 				return q("
 					::winnow_grammar::rt::lookahead(::winnow::combinator::peek(#p))
 				", [("p", p)])
 			}
 			// What `not` matched is never read: its alternatives may differ.
 			ModelPattern::Not(inner) => {
-				let p = self.generate_parser_expr(inner, is_lexical, true)
+				let p = self.with_covering(
+					false,
+					fn(mut c) { c.generate_parser_expr(inner, is_lexical, true) },
+				)
 				return q("
 					::winnow_grammar::rt::lookahead(::winnow::combinator::not(#p))
 				", [("p", p)])
 			}
-			ModelPattern::Until(_, inner) => return self.generate_skip_to(inner, is_lexical)
+			ModelPattern::Until(_, inner, limit) => return self.generate_until(
+				inner,
+				limit,
+				is_lexical,
+			)
 			ModelPattern::Count(_, inner) => return self.count_parser(inner, is_lexical)
 			ModelPattern::Fold(f) => return self.fold_parser(f, is_lexical)
 			ModelPattern::Fail(message) => {
@@ -2351,13 +2504,22 @@ impl Codegen {
 		// reached exactly when a file has many errors.
 		let skip_to = self.generate_skip_to(sync_, is_lexical)
 		let skip = self.edge(skip_to, null)
+		// Which failures of the body it recovers from (recover.nika), and
+		// whether the fast pass keeps the cut stash (`rt::recorded_commit`).
+		let mut recover = "recover_recording"
+		let mut books: Vec[Tok] = []
+		if recover_cuts(self.grammar_, body) {
+			recover = if tells_apart(self.grammar_, body) { "recover_noted" } else { "recover_cut" }
+			books = q("#kept,", [("kept", bool_lit(self.generic_ctx))])
+		}
 		return q("
-			::winnow_grammar::rt::recover_recording(
+			::winnow_grammar::rt::#recover(
 				#body_parser,
 				#skip,
 				#sync_parser,
+				#books
 			)
-		", [("body_parser", body_parser), ("skip", skip), ("sync_parser", sync_parser)])
+		", [("recover", ident(recover)), ("books", books), ("body_parser", body_parser), ("skip", skip), ("sync_parser", sync_parser)])
 	}
 
 	// `count(p)`: how many times `p` matches, skipping trivia before each
@@ -2644,7 +2806,7 @@ impl Codegen {
 					))
 				}
 				let p_expr = self.generate_parser_expr(p, is_lexical, discard)
-				parsers.push(q("::winnow::combinator::cut_err(#p)", [("p", p_expr)]))
+				parsers.push(q("#cut(#p)", [("cut", self.cut()), ("p", p_expr)]))
 				i += 1
 				continue
 			}
@@ -2670,7 +2832,7 @@ impl Codegen {
 			let discard_p = discard && label == null
 			let p_expr = self.generate_parser_expr(p, is_lexical, discard_p)
 			if in_cut {
-				parsers.push(q("::winnow::combinator::cut_err(#p)", [("p", p_expr)]))
+				parsers.push(q("#cut(#p)", [("cut", self.cut()), ("p", p_expr)]))
 			} else {
 				parsers.push(p_expr)
 			}
@@ -2696,7 +2858,11 @@ impl Codegen {
 			parser = seq_of(parsers, input_ty)
 		}
 		if has_cut(seq) {
-			return q("::winnow_grammar::rt::cut_scope(#parser)", [("parser", parser)])
+			let scope = ident(if self.generic_ctx { "cut_scope" } else { "recorded_cut_scope" })
+			return q(
+				"::winnow_grammar::rt::#scope(#parser)",
+				[("scope", scope), ("parser", parser)],
+			)
 		}
 		return parser
 	}
@@ -2726,7 +2892,7 @@ impl Codegen {
 			)
 		}
 		if has_cut(inner) {
-			close_t = q("::winnow::combinator::cut_err(#close)", [("close", close_t)])
+			close_t = q("#cut(#close)", [("cut", self.cut()), ("close", close_t)])
 		}
 
 		if is_lexical || self.ws_empty {
@@ -2740,6 +2906,32 @@ impl Codegen {
 			delimited(#open_p, preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #inner_parser), #close)
 		", [("open_p", open_p), ("input_ty", input_ty), ("ws", ws), ("inner_parser", inner_parser), ("close", close_t)])
 	}
+}
+
+// The `rt::stream::Skip` of an `until(t; keep: n)`: the stream drops a long
+// field only for a terminator of single bytes, which it finds as it reads.
+fn stream_skip(found: ref ScanSet?) -> Vec[Tok] {
+	let none = q("::core::option::Option::None", [])
+	let set = match found {
+		set => set
+		null => return none
+	}
+	if !set.one_byte_needles() {
+		return none
+	}
+	let mut bytes: Vec[Vec[Tok]] = []
+	for l in set.lits {
+		bytes.push(u8_lit(l.bytes[0] as i64))
+	}
+	if set.line_ending {
+		bytes.push(u8_lit(10))
+	}
+	return q("
+		{
+			static SKIP: ::winnow_grammar::rt::stream::Skip = ::winnow_grammar::rt::stream::Skip::new(&[#bytes], #line_ending);
+			::core::option::Option::Some(&SKIP)
+		}
+	", [("bytes", joined(bytes, ",")), ("line_ending", bool_lit(set.line_ending))])
 }
 
 // The built-in `any`, as opposed to a class of ASCII characters.

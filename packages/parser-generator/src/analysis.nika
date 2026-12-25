@@ -71,6 +71,15 @@ pub fn lit_byte_str_value(lit: ref Tok) -> String? {
 	}
 }
 
+// `syn::Lit::ByteStr(s) => s.value().len()`: the text above has one scalar a
+// byte, since a byte string is written in ASCII and `\xNN`.
+pub fn byte_str_len(lit: ref Tok) -> i64? {
+	return match lit_byte_str_value(lit) {
+		s => scalar_count(s)
+		null => null
+	}
+}
+
 // `syn::Lit::Byte`.
 pub fn is_byte_lit(lit: ref Tok) -> bool {
 	return match lit {
@@ -214,7 +223,7 @@ fn collect_from_pattern(p: ref ModelPattern, mut kws: collections::HashSet[Strin
 		}
 		ModelPattern::Peek(i, _) => collect_from_pattern(i, kws)
 		ModelPattern::Not(i) => collect_from_pattern(i, kws)
-		ModelPattern::Until(_, q) => collect_from_pattern(q, kws)
+		ModelPattern::Until(_, q, _) => collect_from_pattern(q, kws)
 		ModelPattern::Count(_, q) => collect_from_pattern(q, kws)
 		ModelPattern::Fold(f) => {
 			collect_from_pattern(f.pattern, kws)
@@ -310,7 +319,7 @@ pub fn analysis_collect_bindings(patterns: ref Vec[ModelPattern]) -> Vec[String]
 			// Not(...) bindings are ignored/dropped because it only succeeds
 			// if inner fails.
 			ModelPattern::Not(_) => {}
-			ModelPattern::Until(b, q) => {
+			ModelPattern::Until(b, q, _) => {
 				match b {
 					n => bindings.push(n.clone())
 					null => {}
@@ -469,7 +478,7 @@ pub fn get_simple_peek(
 		}
 		ModelPattern::Peek(inner, _) => get_simple_peek(inner, kws)
 		ModelPattern::Not(_) => null
-		ModelPattern::Until(_, _) => null
+		ModelPattern::Until(_, _, _) => null
 		ModelPattern::Count(_, q) => get_simple_peek(q, kws)
 		ModelPattern::LexicalScope(q) => get_simple_peek(q, kws)
 		ModelPattern::SpacedScope(q) => get_simple_peek(q, kws)
@@ -507,7 +516,7 @@ pub fn get_peek_token_string(patterns: ref Vec[ModelPattern]) -> String? {
 		}
 		ModelPattern::Peek(inner, _) => get_peek_token_string([inner.clone()])
 		ModelPattern::Not(_) => null
-		ModelPattern::Until(_, _) => null
+		ModelPattern::Until(_, _, _) => null
 		ModelPattern::Count(_, q) => get_peek_token_string([q.clone()])
 		ModelPattern::LexicalScope(q) => get_peek_token_string([q.clone()])
 		ModelPattern::SpacedScope(q) => get_peek_token_string([q.clone()])
@@ -659,7 +668,7 @@ pub fn is_nullable(pattern: ref ModelPattern) -> bool {
 		ModelPattern::Recover(_, _, _) => true
 		ModelPattern::Peek(_, _) => true
 		ModelPattern::Not(_) => true
-		ModelPattern::Until(_, _) => true
+		ModelPattern::Until(_, _, _) => true
 		ModelPattern::Fail(_) => false
 		ModelPattern::Count(_, q) => is_nullable(q)
 		ModelPattern::LexicalScope(q) => is_nullable(q)
@@ -764,7 +773,7 @@ fn is_pattern_nullable_precise(
 		ModelPattern::Recover(_, _, _) => true
 		ModelPattern::Peek(_, _) => true
 		ModelPattern::Not(_) => true
-		ModelPattern::Until(_, _) => true
+		ModelPattern::Until(_, _, _) => true
 		ModelPattern::Plus(inner) => is_pattern_nullable_precise(inner, nullable_rules)
 		ModelPattern::Bounded(q, min, _, _) => min == 0
 			|| is_pattern_nullable_precise(q, nullable_rules)
@@ -955,7 +964,7 @@ fn nullable_dep(
 			collect_nullable_deps([body.clone()], nullable_rules, deps)
 			true
 		}
-		ModelPattern::Until(_, q) => {
+		ModelPattern::Until(_, q, _) => {
 			collect_nullable_deps([q.clone()], nullable_rules, deps)
 			true
 		}
@@ -1062,7 +1071,7 @@ fn collect_called_rules(patterns: ref Vec[ModelPattern], mut out: Vec[String]) {
 			ModelPattern::SpanBinding(inner, _) => collect_called_rules([inner.clone()], out)
 			ModelPattern::Peek(inner, _) => collect_called_rules([inner.clone()], out)
 			ModelPattern::Not(inner) => collect_called_rules([inner.clone()], out)
-			ModelPattern::Until(_, inner) => collect_called_rules([inner.clone()], out)
+			ModelPattern::Until(_, inner, _) => collect_called_rules([inner.clone()], out)
 			ModelPattern::Count(_, inner) => collect_called_rules([inner.clone()], out)
 			ModelPattern::Bounded(inner, _, _, _) => collect_called_rules([inner.clone()], out)
 			ModelPattern::LexicalScope(inner) => collect_called_rules([inner.clone()], out)
@@ -1277,7 +1286,7 @@ fn collect_first_from_pattern(
 			inner_first(body, first_sets, nullable_rules, acc)
 			true
 		}
-		ModelPattern::Until(_, q) => {
+		ModelPattern::Until(_, q, _) => {
 			inner_first(q, first_sets, nullable_rules, acc)
 			true
 		}
@@ -1395,6 +1404,18 @@ fn same_dyn_bounds(d1: ref DynBounds?, d2: ref DynBounds?) -> bool {
 	}
 }
 
+// `same_until`'s half for the option of an `until`: the same kind and value
+// (ADR 31).
+fn same_limit(l1: ref UntilLimit?, l2: ref UntilLimit?) -> bool {
+	return match l1 {
+		a => match l2 {
+			b => a.keeps() == b.keeps() && toks_eq(a.value, b.value)
+			null => false
+		}
+		null => l2 == null
+	}
+}
+
 fn pattern_structure_eq(q1: ref ModelPattern, q2: ref ModelPattern) -> bool {
 	let p1 = peel(q1)
 	let p2 = peel(q2)
@@ -1480,8 +1501,8 @@ fn pattern_structure_eq(q1: ref ModelPattern, q2: ref ModelPattern) -> bool {
 				&& pattern_structure_eq(s1, s2)
 			else => false
 		}
-		ModelPattern::Until(_, i1) => match p2 {
-			ModelPattern::Until(_, i2) => pattern_structure_eq(i1, i2)
+		ModelPattern::Until(_, i1, l1) => match p2 {
+			ModelPattern::Until(_, i2, l2) => same_limit(l1, l2) && pattern_structure_eq(i1, i2)
 			else => false
 		}
 		ModelPattern::LexicalScope(i1) => match p2 {

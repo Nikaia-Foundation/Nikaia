@@ -127,7 +127,7 @@ impl Codegen {
 				reading: ::winnow_grammar::rt::Reading,
 				#params
 			) -> ::core::result::Result<#ret, ::winnow_grammar::ParseError> {
-				let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, _, __WgS, #reach>::new(
+				let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, _, __WgS, #reach #plain_buf>::new(
 					reader, context, reading, #k,
 				);
 				let __value = #body;
@@ -138,7 +138,7 @@ impl Codegen {
 			#slice_entry
 
 			#async_fns
-		", [("helpers", helpers), ("each_fn", each_fn), ("vis", vis), ("reader_fn", reader_fn), ("state_bound", state_bound), ("params", joined(params, ",")), ("ret", ret), ("kind", kind), ("reach", reach), ("k", k), ("body", body), ("finish", finish), ("slice_entry", slice_entry), ("async_fns", async_fns)]))
+		", [("helpers", helpers), ("each_fn", each_fn), ("vis", vis), ("reader_fn", reader_fn), ("state_bound", state_bound), ("params", joined(params, ",")), ("ret", ret), ("kind", kind), ("reach", reach), ("plain_buf", self.plain_buffer()), ("k", k), ("body", body), ("finish", finish), ("slice_entry", slice_entry), ("async_fns", async_fns)]))
 	}
 
 	// `#[stream(async)]`: `parse_<rule>_reader_async`, and
@@ -221,7 +221,7 @@ impl Codegen {
 				reading: ::winnow_grammar::rt::Reading,
 				#params
 			) -> ::core::result::Result<#ret, ::winnow_grammar::ParseError> {
-				let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, ::winnow_grammar::rt::stream::Deferred, __WgS, #reach>::new(
+				let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, ::winnow_grammar::rt::stream::Deferred, __WgS, #reach #plain_buf>::new(
 					::core::default::Default::default(), context, reading, #k,
 				);
 				let __value = #body;
@@ -231,7 +231,7 @@ impl Codegen {
 			}
 
 			#each
-		", [("reader_doc", str_lit(reader_doc)), ("vis", vis), ("async_fn", async_fn), ("state_bound", state_bound), ("params", joined(params, ",")), ("ret", ret), ("kind", kind.clone()), ("reach", reach), ("k", k), ("body", body), ("end", end), ("at_end", at_end), ("each", each)])
+		", [("reader_doc", str_lit(reader_doc)), ("vis", vis), ("async_fn", async_fn), ("state_bound", state_bound), ("params", joined(params, ",")), ("ret", ret), ("kind", kind.clone()), ("reach", reach), ("plain_buf", self.plain_buffer()), ("k", k), ("body", body), ("end", end), ("at_end", at_end), ("each", each)])
 	}
 
 	// `parse_<rule>_slice`: the stream rule over an input all in memory, its
@@ -492,11 +492,31 @@ impl Codegen {
 		self.shelf_body = shelving
 		if shelving {
 			return (
-				q(", false, ::winnow_grammar::rt::Shelved", []),
+				q(", false, ::winnow_grammar::rt::Shelved #holes", [("holes", self.holes())]),
 				q(", ::winnow_grammar::rt::Shelved", []),
 			)
 		}
-		return ([], [])
+		return (self.plain_buffer(), [])
+	}
+
+	// The buffer type of a reader entry that does not shelve, as the last type
+	// arguments of its `Stream`: the default one, unless the grammar may drop
+	// (`until(t; keep: n)`, ADR 31) - only then does the buffer keep a hole,
+	// and only then do its steps pay for it.
+	fn plain_buffer(ref self) -> Vec[Tok] {
+		if self.streams.drops {
+			return q(", false, ::winnow_grammar::rt::Buf<::winnow_grammar::rt::Drops>", [])
+		}
+		return []
+	}
+
+	// The type argument of a buffer that may keep a hole, where the grammar
+	// may drop.
+	fn holes(ref self) -> Vec[Tok] {
+		if self.streams.drops {
+			return q("<::winnow_grammar::rt::Drops>", [])
+		}
+		return []
 	}
 
 	// `parse_<rule>_reader_each_held` and the family of its items,
@@ -974,6 +994,13 @@ impl Codegen {
 		} else {
 			q("for<'a> FnMut(A, #item_ret) -> A", [("item_ret", item_ret.clone())])
 		}
+		let item_body = q("
+			#sep_parse
+			#skip
+			let mut __p = #item_parser;
+			::winnow::Parser::parse_next(&mut __p, #input)
+		", [("sep_parse", sep_parse), ("skip", skip), ("item_parser", item_parser), ("input", input.clone())])
+		// `RECORDING` is a constant: the fast pass is compiled without it.
 		append(helpers, q("
 			#[allow(dead_code, non_snake_case, unused_variables, unused_mut)]
 			fn #item_fn<'a, __WgC: ::winnow_grammar::Ctx<State: ::std::fmt::Debug + Clone #state_bound> #emits_bound, __WgEr: #rt_error>(
@@ -982,10 +1009,10 @@ impl Codegen {
 				#a_typed
 			) -> ::winnow::Result<#item_ret, ::winnow::error::ErrMode<__WgEr>> {
 				use ::winnow::Parser;
-				#sep_parse
-				#skip
-				let mut __p = #item_parser;
-				::winnow::Parser::parse_next(&mut __p, #input)
+				if <__WgEr as ::winnow_grammar::Diagnostics>::RECORDING {
+					return ::winnow_grammar::rt::stream::diagnosed_item(#input, |#input: &mut #input_ty| { #item_body });
+				}
+				#item_body
 			}
 
 			#[doc = r\" Makes the step take an item of any input's lifetime: the\"]
@@ -994,7 +1021,7 @@ impl Codegen {
 			fn #step_fn<A, F: #step_bound>(_: &::core::option::Option<A>, f: F) -> F {
 				f
 			}
-		", [("item_fn", item_fn), ("state_bound", state_bound), ("emits_bound", emits_bound), ("rt_error", rt_error), ("input", input), ("input_ty", input_ty), ("sep_param", sep_param), ("a_typed", joined(a_typed, ",")), ("item_ret", item_ret), ("sep_parse", sep_parse), ("skip", skip), ("item_parser", item_parser), ("step_fn", step_fn), ("step_bound", step_bound)]))
+		", [("item_fn", item_fn), ("state_bound", state_bound), ("emits_bound", emits_bound), ("rt_error", rt_error), ("input", input), ("input_ty", input_ty), ("sep_param", sep_param), ("a_typed", joined(a_typed, ",")), ("item_ret", item_ret), ("item_body", item_body), ("step_fn", step_fn), ("step_bound", step_bound)]))
 		return in_place
 	}
 

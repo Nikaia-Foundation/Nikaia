@@ -28,6 +28,10 @@ pub fn stream_attr_name() -> String {
 pub struct Streams {
 	// Stream rules by name.
 	pub paths: collections::HashMap[String, StreamPath],
+	// Whether the grammar has an `until(t; keep: n)`, so a stream may drop
+	// bytes and positions past a drop move (ADR 31). Without one, a span is
+	// only moved by the step's origin.
+	pub drops: bool,
 }
 
 // The rules from a stream rule down to the one that holds the fold.
@@ -135,7 +139,7 @@ pub fn streams_check(g: ref GrammarDefinition, frames: ref Frames) -> Streams th
 	for r in g.rules {
 		rules.insert(r.name.clone(), r.clone())
 	}
-	let mut streams = Streams { paths: collections::HashMap() }
+	let mut streams = Streams { paths: collections::HashMap(), drops: false }
 	for rule in g.rules {
 		let flags = match stream_is_stream(rule) {
 			f => f
@@ -178,6 +182,9 @@ pub fn streams_check(g: ref GrammarDefinition, frames: ref Frames) -> Streams th
 			name,
 			StreamPath { levels: levels, each: flags.each, asynch: flags.asynch },
 		)
+	}
+	if streams.any() {
+		streams.drops = keeps_are_cut(g)
 	}
 	return streams
 }
@@ -470,7 +477,7 @@ fn stream_bindings_of(p: ref ModelPattern, mut out: Vec[Bound]) {
 		ModelPattern::RuleCall(b, _, _, _) => b?.clone()
 		ModelPattern::Group(b, _) => b?.clone()
 		ModelPattern::Recover(b, _, _) => b?.clone()
-		ModelPattern::Until(b, _) => b?.clone()
+		ModelPattern::Until(b, _, _) => b?.clone()
 		ModelPattern::Count(b, _) => b?.clone()
 		ModelPattern::Fold(f) => f.binding?.clone()
 		else => null
@@ -710,7 +717,7 @@ pub fn idents_of_pattern(p: ref ModelPattern, mut out: collections::HashSet[Stri
 		ModelPattern::Not(q) => idents_of_pattern(q, out)
 		ModelPattern::LexicalScope(q) => idents_of_pattern(q, out)
 		ModelPattern::SpacedScope(q) => idents_of_pattern(q, out)
-		ModelPattern::Until(_, q) => idents_of_pattern(q, out)
+		ModelPattern::Until(_, q, _) => idents_of_pattern(q, out)
 		ModelPattern::Count(_, q) => idents_of_pattern(q, out)
 		ModelPattern::Recover(_, body, sync_) => {
 			idents_of_pattern(body, out)

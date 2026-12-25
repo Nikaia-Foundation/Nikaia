@@ -67,7 +67,7 @@ impl Codegen {
 		skip_inside: bool,
 	) -> Vec[Tok] {
 		let ws = self.ws()
-		let origin = self.origin()
+		let here = self.here()
 		let mut steps_code: Vec[Tok] = []
 
 		// 1. Optional Leading WS
@@ -77,13 +77,7 @@ impl Codegen {
 
 		// 2. Capture Start
 		if v.with_span {
-			append(
-				steps_code,
-				q(
-					"let start = ::winnow::combinator::empty.with_span().parse_next(input).map(|(_, s)| s.start)? #origin;",
-					[("origin", origin.clone())],
-				),
-			)
+			append(steps_code, q("let start = #here;", [("here", here.clone())]))
 		}
 
 		// 3. Parse Steps
@@ -91,13 +85,7 @@ impl Codegen {
 
 		// 4. Capture End and Define _span
 		if v.with_span {
-			append(
-				steps_code,
-				q(
-					"let end = ::winnow::combinator::empty.with_span().parse_next(input).map(|(_, s)| s.start)? #origin;",
-					[("origin", origin)],
-				),
-			)
+			append(steps_code, q("let end = #here;", [("here", here)]))
 			append(steps_code, q("#[allow(unused_variables)] let _span = start..end;", []))
 		}
 		return steps_code
@@ -283,7 +271,7 @@ impl Codegen {
 		is_lexical: bool,
 	) -> Vec[Tok] {
 		let ws = self.ws()
-		let origin = self.origin()
+		let here = self.here()
 
 		let mut arms: Vec[Tok] = []
 		for v in variants {
@@ -323,13 +311,7 @@ impl Codegen {
 
 			// Capture end and define _span
 			if use_with_span {
-				append(
-					steps_code,
-					q(
-						"let end = ::winnow::combinator::empty.with_span().parse_next(input).map(|(_, s)| s.start)? #origin;",
-						[("origin", origin.clone())],
-					),
-				)
+				append(steps_code, q("let end = #here;", [("here", here.clone())]))
 				// For recursive steps, _span refers to the suffix extension.
 				append(steps_code, q("#[allow(unused_variables)] let _span = start..end;", []))
 			}
@@ -372,10 +354,7 @@ impl Codegen {
 			// 'start' here refers to start of suffix
 			let mut start_capture: Vec[Tok] = []
 			if use_with_span {
-				start_capture = q(
-					"let start = ::winnow::combinator::empty.with_span().parse_next(input).map(|(_, s)| s.start)? #origin;",
-					[("origin", origin.clone())],
-				)
+				start_capture = q("let start = #here;", [("here", here.clone())])
 			}
 
 			append(arms, q("
