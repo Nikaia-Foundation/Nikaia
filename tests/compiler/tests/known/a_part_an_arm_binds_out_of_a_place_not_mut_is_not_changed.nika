@@ -1,0 +1,133 @@
+// Known defect: A part bound in a `match` arm of a parameter without `mut`, changed there, is an internal compiler error (#5419)
+//
+// An arm over a parameter without `mut` binds its parts by reference, so a
+// change to one would reach the parameter: `NK1138`, as for any other change
+// (Part I 6.5, ADR-views-v5 D3). So through a call, an assignment, a method, an
+// optional part proved, a part of a part, a field, `self` and a `for` binding.
+struct Block {
+	text: String,
+	n: i64,
+}
+
+enum Item {
+	If { a: Block, b: i64 },
+	Maybe { a: Block? },
+	No,
+}
+
+enum Outer {
+	In { item: Item },
+	Empty,
+}
+
+struct Holder {
+	item: Item,
+}
+
+fn add(mut b: Block, k: i64) {
+	b.n += k
+}
+
+impl Block {
+	fn up(mut self) {
+		self.n += 1
+	}
+}
+
+fn handed(e: Item) {
+	match e {
+		Item::If { a, .. } => add(a, 2),
+		else => {},
+	}
+}
+
+fn assigned(e: Item) {
+	match e {
+		Item::If { a, .. } => { a.n += 1 },
+		else => {},
+	}
+}
+
+fn replaced(e: Item) {
+	match e {
+		Item::If { a, .. } => { a = Block { text: "y", n: 3 } },
+		else => {},
+	}
+}
+
+fn called(e: Item) {
+	match e {
+		Item::If { a, .. } => a.up(),
+		else => {},
+	}
+}
+
+fn proved(e: Item) {
+	match e {
+		Item::Maybe { a } => {
+			if a != null {
+				a.n += 1
+			}
+		},
+		else => {},
+	}
+}
+
+fn beside_null(e: Block?) {
+	match e {
+		null => {},
+		a => { a.n += 1 },
+	}
+}
+
+fn part_of_a_part(o: Outer) {
+	match o {
+		Outer::In { item } => match item {
+			Item::If { a, .. } => add(a, 1),
+			else => {},
+		},
+		else => {},
+	}
+}
+
+fn of_a_field(h: Holder) {
+	match h.item {
+		Item::If { a, .. } => add(a, 1),
+		else => {},
+	}
+}
+
+impl Holder {
+	fn of_self(self) {
+		match self.item {
+			Item::If { a, .. } => add(a, 1),
+			else => {},
+		}
+	}
+}
+
+fn walked(items: Vec[Item]) {
+	for e in items {
+		match e {
+			Item::If { a, .. } => a.up(),
+			else => {},
+		}
+	}
+}
+
+fn main() {
+	let e = Item::If { a: Block { text: "x", n: 0 }, b: 1 }
+	handed(e)
+	assigned(e)
+	replaced(e)
+	called(e)
+	proved(Item::Maybe { a: null })
+	proved(Item::No)
+	beside_null(null)
+	part_of_a_part(Outer::Empty)
+	part_of_a_part(Outer::In { item: Item::No })
+	let h = Holder { item: Item::No }
+	of_a_field(h)
+	h.of_self()
+	walked([])
+}
