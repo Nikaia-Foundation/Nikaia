@@ -827,7 +827,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
         Some(__nikaia_it) => Some(__nikaia_it.is_a_view()),
         None => None,
     }, || true);
-    if value.is_some() && gives_out && !lending && !refused { state.leaves_handed_back(world, match value { Some(__nikaia_value) => __nikaia_value, None => return }); }
+    if value.is_some() && gives_out && !lending && !refused { state.leaves_given_out(world, match value { Some(__nikaia_value) => __nikaia_value, None => return }, "handed back to the caller"); }
     let mut found: Ty = Ty::Tuple(vec![]);
     if value.is_some() {
         let given = match value { Some(__nikaia_value) => __nikaia_value, None => return };

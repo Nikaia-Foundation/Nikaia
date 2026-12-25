@@ -538,7 +538,7 @@ impl CheckState {
 	}
 
 	/// **A `let` over arms that are views and values made there** (#4427,
-	/// ADR-277 D17): `let got = if f { p } else { Inner::B }` with `p` lent.
+	/// ADR-views-v5 D5, D23): `let got = if f { p } else { Inner::B }` with `p` lent.
 	/// Each made value is lent where it stands (`&Inner::B`), and lives as
 	/// long as the name (Rust extends a temporary lent in an arm of a `let`'s
 	/// `if` or `match`), so every arm is the view and the name is one; nothing
@@ -555,29 +555,6 @@ impl CheckState {
 		}
 		let mut views = 0
 		let mut made: Vec[i64] = []
-		// **A name a `match` over a lent value binds is a view of it**
-		// (`inner` of `Outer::Has(inner)` over `o: &Outer` is `&Inner`).
-		let mut bound_views: collections::BTreeSet[i64] = collections::BTreeSet()
-		match value {
-			Expr::Match { value: subject, arms, .. } => {
-				if self.a_view_name(world, subject) {
-					for arm in arms {
-						let names = pattern_names(world, arm.pattern)
-						for leaf in self.value_leaves(world, arm.body) {
-							match check_peeled(leaf) {
-								Expr::Variable(name, _) => {
-									if names.contains(world.words.resolve(name)) {
-										bound_views.insert(node_key(leaf))
-									}
-								},
-								else => {},
-							}
-						}
-					}
-				}
-			},
-			else => {},
-		}
 		for leaf in self.value_leaves(world, value) {
 			let peeled = check_peeled(leaf)
 			if ends_in_null(peeled) {
@@ -597,10 +574,10 @@ impl CheckState {
 				if self.facts.copied_views.contains(node_key(peeled)) {
 					return false
 				}
-				// A name is a view below where it is one or the `match`
-				// binds it over one, though its type here may be the value's.
+				// A name is a view below where it is one or a `match` binds
+				// it over one, though its type here may be the value's.
 				if !ty.is_a_view()
-					&& !bound_views.contains(node_key(leaf))
+					&& !self.flow.lent_part_leaves.contains(node_key(peeled))
 					&& !self.a_view_name(world, peeled) {
 					return false
 				}
@@ -619,6 +596,67 @@ impl CheckState {
 		}
 		self.facts.lent_reads.extend(made)
 		return true
+	}
+
+	/// The view such a `let` binds where the choice came to no type, one arm
+	/// being typed a view and another a value of the same type (#5076): null
+	/// where the arms differ in more than that.
+	fn a_view_beside_made_arms(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+	) -> Ty? sync {
+		if !is_a_choice(value) {
+			return null
+		}
+		let mut held: Vec[Ty] = []
+		let mut view: Ty? = null
+		for leaf in self.value_leaves(world, value) {
+			let ty = self.arm_type_of(leaf) ?? return null
+			if ty.is_a_view() && view == null {
+				view = ty.clone()
+			}
+			held.push(unviewed_type(ty))
+		}
+		let bound: Ty = view ?? return null
+		let of = unviewed_type(bound)
+		for ty in held {
+			if the_types_meet_with_holes(of, ty) == null {
+				return null
+			}
+		}
+		if !self.views_and_made_arms_bound(world, value) {
+			return null
+		}
+		return bound
+	}
+
+	/// **The parts an arm over a lent value, or a `mut` place, comes to are
+	/// views of it** (`lent_part_leaves`), asked as the arm closes. Not where
+	/// the arm takes its parts out: they are values there (ADR-views-v5 D33).
+	fn views_an_arm_comes_to(
+		ref mut self,
+		world: ref CheckWorld,
+		pattern: ref MatchPattern,
+		body: ref Expr,
+	) sync {
+		if self.facts.taking_arms.contains_key(id_of(body) as i64) {
+			return
+		}
+		let names = pattern_names(world, pattern)
+		for leaf in self.value_leaves(world, body) {
+			let read = check_peeled(leaf)
+			match read {
+				Expr::Variable(name, _) => {
+					let taken = self.part_read(read) != null
+						&& self.flow.given_leaves.contains_key(node_key(read))
+					if !taken && names.contains(world.words.resolve(name)) {
+						self.flow.lent_part_leaves.insert(node_key(read))
+					}
+				},
+				else => {},
+			}
+		}
 	}
 
 	/// Whether a name is a view below: typed one, bound lent, or a

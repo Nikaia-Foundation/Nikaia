@@ -1387,6 +1387,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
         state.parts_taken_out_of_a_mut_parameter(world, nikaia_std::index::or(mut_subject, || ""), &arm.body, &held, &parts, &state.boxes_bound_whole(world, &arm.pattern), handed_from, gives_from, span.start as i64, if leaves { Some(span.end as i64) } else { None });
         check_core_flow_parts_handed_on_in_place(state, world, &arm.body, &in_place);
     }
+    if by_reference || out_of_a_place || state.a_view_name(world, value) { state.views_an_arm_comes_to(world, &arm.pattern, &arm.body); }
     check_core_flow_changed_copies(state, &arm.body, changed_from, &in_place, mut_subject.is_some());
     if mut_subject.is_some() && !through_the_reference { check_core_flow_kept_in_place(state, &arm.body, &in_place); }
     if mut_subject.is_none() && !by_reference && !typed.is_a_view() && !lent_parts { state.boxes_passed_through(world, host, &arm.pattern, (arm.guard).as_ref(), &arm.body); }

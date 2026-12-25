@@ -315,27 +315,6 @@ impl CheckState {
         if !is_a_choice(value) { return false; }
         let mut views = 0;
         let mut made: Vec<i64> = vec![];
-        let mut bound_views: collections::BTreeSet<i64> = collections::BTreeSet::new();
-        match value {
-            Expr::Match { value: subject, arms, .. } => {
-                let subject = nikaia_std::boxed::open(subject);
-                if self.a_view_name(world, subject) {
-                    for arm in arms.iter() {
-                        let names = pattern_names(world, &arm.pattern);
-                        for leaf in self.value_leaves(world, &arm.body) {
-                            match check_peeled(leaf) {
-                                Expr::Variable(name, _) => {
-                                    let name = *name;
-                                    if nikaia_std::list::contains(&names, &world.words.resolve(name)) { bound_views.insert(node_key(leaf)); }
-                                },
-                                _ => { },
-                            }
-                        }
-                    }
-                }
-            },
-            _ => { },
-        }
         for leaf in self.value_leaves(world, value) {
             let peeled = check_peeled(leaf);
             if ends_in_null(peeled) { return false; }
@@ -344,7 +323,7 @@ impl CheckState {
             let a_name = matches!(peeled, Expr::Variable(_, _));
             if a_name {
                 if self.facts.copied_views.contains(&node_key(peeled)) { return false; }
-                if !ty.is_a_view() && !bound_views.contains(&node_key(leaf)) && !self.a_view_name(world, peeled) { return false; }
+                if !ty.is_a_view() && !self.flow.lent_part_leaves.contains(&node_key(peeled)) && !self.a_view_name(world, peeled) { return false; }
                 views += 1;
             } else if check_arm_is_a_place(peeled) || ty.is_a_view() { return false; } else { made.push(node_key(leaf)); }
         }
@@ -352,6 +331,40 @@ impl CheckState {
         for node in self.choice_nodes(world, value) { self.arm_disagreements.remove(&node); }
         self.facts.lent_reads.extend(made);
         true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_view_beside_made_arms(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Option<Ty> {
+        if !is_a_choice(value) { return None; }
+        let mut held: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut view: Option<Ty> = None;
+        for leaf in self.value_leaves(world, value) {
+            let ty = match self.arm_type_of(leaf) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if ty.is_a_view() && view.is_none() { view = Some(ty.clone()); }
+            held.push_in(unviewed_type(&ty), nikaia_std::block::place::Block);
+        }
+        let bound: Ty = match view { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let of = unviewed_type(&bound);
+        for ty in held { if the_types_meet_with_holes(&of, &ty).is_none() { return None; } }
+        if !self.views_and_made_arms_bound(world, value) { return None; }
+        Some(bound)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn views_an_arm_comes_to(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, body: &Expr) {
+        if self.facts.taking_arms.contains_key(&(id_of(body) as i64)) { return; }
+        let names = pattern_names(world, pattern);
+        for leaf in self.value_leaves(world, body) {
+            let read = check_peeled(leaf);
+            match read {
+                Expr::Variable(name, _) => {
+                    let name = *name;
+                    let taken = self.part_read(read).is_some() && self.flow.given_leaves.contains_key(&node_key(read));
+                    if !taken && nikaia_std::list::contains(&names, &world.words.resolve(name)) { self.flow.lent_part_leaves.insert(node_key(read)); }
+                },
+                _ => { },
+            }
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

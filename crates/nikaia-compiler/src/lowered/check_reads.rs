@@ -326,9 +326,9 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn leaves_handed_back(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) {
+    pub(crate) fn leaves_given_out(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, to: &str) {
         if !is_a_choice(value) && !check_arm_leaves_a_block(value) { return; }
-        for leaf in self.value_leaves(world, value) { let added = self.flow.returned_leaves.insert(node_key(check_peeled(leaf))); }
+        for leaf in self.value_leaves(world, value) { self.flow.given_leaves.insert(node_key(check_peeled(leaf)), nikaia_std::block::Text::from(to.to_string())); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -371,10 +371,12 @@ impl CheckState {
         if self.scope.is_empty() || handed_from < 0 || reads_from < 0 || gives_from < 0 { return; }
         let frame = (*unsafe { nikaia_std::proven::read(&self.scope, (nikaia_std::proven::sub::<i64>(self.scope.len() as i64, 1)) as usize) }).copy_owned();
         for leaf in self.value_leaves(world, body) {
-            if self.flow.returned_leaves.contains(&node_key(check_peeled(leaf))) {
-                let held = nikaia_std::index::or(self.arm_type_of(check_peeled(leaf)), || ty.clone().into());
-                self.a_part_given_out(world, leaf, &held, "handed back to the caller", span);
-            }
+            let to: String = match match self.flow.given_leaves.get(&node_key(check_peeled(leaf))) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let held = nikaia_std::index::or(self.arm_type_of(check_peeled(leaf)), || ty.clone().into());
+            self.a_part_given_out(world, leaf, &held, &to, span);
         }
         let mut places: Vec<(String, i64)> = nikaia_std::block::List::from_array_in([(nikaia_std::block::Text::from(subject.to_string()), nikaia_std::index::or(self.binding_id_around(&a_root_segment(subject)), || -1))], nikaia_std::block::place::Block);
         let mut of = within;

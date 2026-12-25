@@ -590,9 +590,10 @@ pub struct CheckFlow {
 	/// parameter, a `let mut` view, or a part of one an outer arm bound), by
 	/// their ids (#4969).
 	pub in_place_parts: collections::BTreeSet[i64],
-	/// The values a function hands back out of an `if`, a `match` or a block,
-	/// by their nodes, known before they are walked (#4969).
-	pub returned_leaves: collections::BTreeSet[i64],
+	/// The values an `if`, a `match` or a block gives out for good, handed
+	/// back or bound to a name the body keeps, by their nodes, known before
+	/// they are walked, each with where it goes (#4969, #5076).
+	pub given_leaves: collections::BTreeMap[i64, String],
 	/// **Those parts the function hands back, or reads once their place has
 	/// a new value** (#4969): each is taken out of the place, as one handed
 	/// to a keeper is.
@@ -623,6 +624,11 @@ pub struct CheckFlow {
 	/// view), by their nodes, found while its scope stands: a `let` over
 	/// arms that hand them on binds a name lent the same way (#2759).
 	pub lent_name_reads: collections::BTreeSet[i64],
+	/// The parts an arm bound as views and comes to, by the nodes of their
+	/// reads (`inner` of `Outer::Has(inner) => inner` over a lent `Outer`, or
+	/// over a `mut` place whose part stays in it): a `let` lends the values
+	/// made beside them (#4427, #5076).
+	pub lent_part_leaves: collections::BTreeSet[i64],
 	/// **The reads of a lent parameter of a type the package declares that
 	/// copies**, by their nodes (#4393): `&T` below though their type here
 	/// is the value's, so an arm that hands one on beside a value of its
@@ -991,7 +997,7 @@ impl CheckFlow {
 			let_lambda_use: null,
 			lent_tail_leaves: collections::BTreeSet(),
 			in_place_parts: collections::BTreeSet(),
-			returned_leaves: collections::BTreeSet(),
+			given_leaves: collections::BTreeMap(),
 			parts_given_out: [],
 			parts_assigned: [],
 			part_within: collections::BTreeMap(),
@@ -1001,6 +1007,7 @@ impl CheckFlow {
 			made_element_reads: collections::BTreeSet(),
 			text_bytes_reads: collections::BTreeSet(),
 			lent_name_reads: collections::BTreeSet(),
+			lent_part_leaves: collections::BTreeSet(),
 			lent_copy_reads: collections::BTreeSet(),
 			lent_value_reads: collections::BTreeMap(),
 			untyped_lambdas: collections::BTreeSet(),

@@ -2326,6 +2326,9 @@ fn check_core_flow_arm[H: CheckHost](
 		)
 		check_core_flow_parts_handed_on_in_place(state, world, arm.body, in_place)
 	}
+	if by_reference || out_of_a_place || state.a_view_name(world, value) {
+		state.views_an_arm_comes_to(world, arm.pattern, arm.body)
+	}
 	// After the taking is known: an arm that takes the parts out binds them by
 	// value, so one it changes is opened `mut` (#734).
 	check_core_flow_changed_copies(state, arm.body, changed_from, in_place, mut_subject != null)

@@ -1748,6 +1748,14 @@ fn check_core_stmt_let[H: CheckHost](
 		check_core_a_field_of_a_borrowed_subject(state, world, host, value, span, "bound")
 	}
 	check_core_a_mut_parameter_given_away(state, world, host, value, span, "bound")
+	// **An arm whose part goes to a name the body keeps takes it out of its
+	// place** (ADR-views-v5 D23, #5076), as `return` of the choice does.
+	if is_a_choice(value) && names.len() == 1 && shape.len() == 0 {
+		let name: String = f"{world.words.resolve(names[0])}"
+		if state.flow.kept_names.contains(name) {
+			state.leaves_given_out(world, value, f"bound to `{name}` by a `let`")
+		}
+	}
 	let outer_read = state.flow.read_a_map
 	state.flow.read_a_map = false
 	state.flow.reaching = check_core_stmt_reaching(world, ty)
@@ -2280,7 +2288,17 @@ fn check_core_stmt_let[H: CheckHost](
 				}
 				if found.is_open() {
 					let met = state.views_meet_owned_text(world, value)
+					let no_text = met == null
 					bound = met ?? found.clone()
+					// **An arm typed the view leaves the choice untyped beside a
+					// value** (#5076): the name is that view, as below.
+					if no_text
+						&& !mutable
+						&& !moved_out
+						&& names.len() == 1
+						&& shape.len() == 0 {
+						bound = state.a_view_beside_made_arms(world, value) ?? found.clone()
+					}
 				} else if found == a_string_type() {
 					// **Taken out, the text is the name's own** (ADR-views-v5 D23,
 					// #1994): no view of the place it came from.
@@ -2306,8 +2324,8 @@ fn check_core_stmt_let[H: CheckHost](
 				} else {
 					bound = found.clone()
 					// **A `let` over arms that are views and values made there
-					// is the view** (#4427, ADR-277 D17): the made ones are lent
-					// where they stand.
+					// is the view** (#4427, ADR-views-v5 D5, D23): the made ones
+					// are lent where they stand.
 					if !mutable
 						&& !moved_out
 						&& names.len() == 1

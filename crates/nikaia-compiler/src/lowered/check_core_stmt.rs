@@ -1137,6 +1137,10 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     let a_view_of_self = !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && !is_a_choice(value) && check_core_stmt_rooted_at_self(&state, world, value) && state.a_place_of_a_lent_parameter(world, value);
     if over_part == 0 && !a_view_of_self { check_core_a_field_of_a_borrowed_subject(state, world, host, value, span, "bound"); }
     check_core_a_mut_parameter_given_away(state, world, host, value, span, "bound");
+    if is_a_choice(value) && names.len() == 1 && shape.is_empty() {
+        let name: String = format!("{}", world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }));
+        if state.flow.kept_names.contains(nikaia_std::index::as_text(&name)) { state.leaves_given_out(world, value, &format!("bound to `{}` by a `let`", name)); }
+    }
     let outer_read = state.flow.read_a_map;
     state.flow.read_a_map = false;
     state.flow.reaching = check_core_stmt_reaching(world, ty);
@@ -1364,7 +1368,9 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         if !(found.is_open() && state.number_shaped(world, value)) { state.constant_fits(world, value, None, span); }
         if found.is_open() {
             let met = state.views_meet_owned_text(world, value);
+            let no_text = met.is_none();
             bound = nikaia_std::index::or(met, || found.clone().into());
+            if no_text && !mutable && !moved_out && names.len() == 1 && shape.is_empty() { bound = nikaia_std::index::or(state.a_view_beside_made_arms(world, value), || found.clone().into()); }
         } else if found == a_string_type() {
             let lent: Option<Ty> = if moved_out { None } else { state.lent_arms_bound(world, value) };
             let none_lent = lent.is_none();

@@ -1502,7 +1502,7 @@ fn check_core_returns[H: CheckHost](
 	let gives_out = state.flow.lambda_returns.len() == 0
 		&& !(state.expected?.is_a_view() ?? true)
 	if value != null && gives_out && !lending && !refused {
-		state.leaves_handed_back(world, value ?? return)
+		state.leaves_given_out(world, value ?? return, "handed back to the caller")
 	}
 	let mut found: Ty = Ty::Tuple([])
 	if value != null {

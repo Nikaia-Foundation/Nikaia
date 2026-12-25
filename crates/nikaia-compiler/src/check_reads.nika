@@ -693,14 +693,20 @@ impl CheckState {
 		}
 	}
 
-	/// The values `value` comes to are the function's result, said before
-	/// they are walked: an arm asks as it closes (`parts_an_arm_gives_out`).
-	fn leaves_handed_back(ref mut self, world: ref CheckWorld, value: ref Expr) sync {
+	/// The values `value` comes to are given out for good (`to` says where:
+	/// the function's result, a name the body keeps), said before they are
+	/// walked: an arm asks as it closes (`parts_an_arm_gives_out`).
+	fn leaves_given_out(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		to: ref String,
+	) sync {
 		if !is_a_choice(value) && !check_arm_leaves_a_block(value) {
 			return
 		}
 		for leaf in self.value_leaves(world, value) {
-			let added = self.flow.returned_leaves.insert(node_key(check_peeled(leaf)))
+			self.flow.given_leaves.insert(node_key(check_peeled(leaf)), to.clone())
 		}
 	}
 
@@ -754,7 +760,8 @@ impl CheckState {
 
 	/// **What the arm being closed gives out of the place it matched**
 	/// (#4969), where its frame still stands: what it comes to, where the
-	/// function hands that back; and a part it reads once the place has a new
+	/// function hands that back or a `let` binds it to a name the body keeps
+	/// (ADR-views-v5 D23, #5076); and a part it reads once the place has a new
 	/// value, which only a part taken out before can still be. An arm over a
 	/// part of an outer arm (`within`) that takes one of its own parts takes
 	/// it out of that part as well.
@@ -775,10 +782,10 @@ impl CheckState {
 		}
 		let frame = self.scope[self.scope.len() - 1].clone()
 		for leaf in self.value_leaves(world, body) {
-			if self.flow.returned_leaves.contains(node_key(check_peeled(leaf))) {
-				let held = self.arm_type_of(check_peeled(leaf)) ?? ty.clone()
-				self.a_part_given_out(world, leaf, held, "handed back to the caller", span)
-			}
+			let to: String = self.flow.given_leaves.get(node_key(check_peeled(leaf)))?.clone()
+				?? continue
+			let held = self.arm_type_of(check_peeled(leaf)) ?? ty.clone()
+			self.a_part_given_out(world, leaf, held, to, span)
 		}
 		// The place, and each an outer arm bound it out of (#5075): a part of
 		// a part goes with the outermost place too.

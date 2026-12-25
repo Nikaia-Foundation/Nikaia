@@ -1,0 +1,18 @@
+// A `let` over a choice that gives out a part of a `mut` parameter takes it
+// where the body keeps the name (ADR-views-v5 D23, #5076), so the parameter has
+// a new value before the function is left (D33, `NK2108`).
+
+enum Kind { Text(Vec[i64]), None }
+
+fn take(mut k: Kind) -> Vec[i64] {
+	let got = match k {
+		Kind::Text(list) => list,
+		Kind::None => [],
+	}
+	return got
+}
+
+fn main() throws {
+	let mut k = Kind::Text([7, 8])
+	println(f"{take(k).len()}")
+}
