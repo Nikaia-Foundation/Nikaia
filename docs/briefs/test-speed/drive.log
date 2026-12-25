@@ -1,0 +1,4 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 5203
+STOP-HOOK watch 2026-12-25T20:57:01Z: emptied in /root, written 917 s ago, container up 918 s
+STOP-HOOK start 2026-12-25T20:57:01Z: emptied in /root, written 0 s ago, container up 918 s
