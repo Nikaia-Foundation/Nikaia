@@ -2094,7 +2094,7 @@ impl EmitState {
 			names.push(emit_text(world, n))
 		}
 		// In a list no type is declared for it says its own (#4236).
-		let named = self.emit_kept_code_type(host, at, pauses, fails, false)
+		let named = self.emit_kept_code_type(host, at, pauses, fails, false, [])
 		out.push("nikaia_std::func::Kept(")
 		if named != null {
 			out.push(f"{{ let __nikaia_code: {named ?? ""} = ")

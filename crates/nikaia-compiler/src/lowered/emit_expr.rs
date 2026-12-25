@@ -776,7 +776,7 @@ impl EmitState {
             let n = *n;
             names.push_in(emit_text(world, n), nikaia_std::block::place::Block);
         }
-        let named = self.emit_kept_code_type(host, at, pauses, fails, false);
+        let named = self.emit_kept_code_type(host, at, pauses, fails, false, &vec![]);
         out.push("nikaia_std::func::Kept(");
         if named.is_some() { out.push(&format!("{{ let __nikaia_code: {} = ", nikaia_std::index::or(named.as_deref(), || ""))); }
         out.push(&format!("std::sync::Arc::new(move |{}| ", nikaia_std::block::Text::from(names.join(", "))));

@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part III: Tooling, Ecosystem & Interoperability**
-**Version:** 0.0.1821 (Draft)
+**Version:** 0.0.1822 (Draft)
 **Date:** 2026-12-25
 
 ---
@@ -439,6 +439,7 @@ error[NK2401]: a change in `longest` broke its caller `report`
 | `iterates` | type | a `for` over a value of it can **fail**, so the function holding the loop declares `throws` ([ADR-loop-failure-v2](adr/adr-loop-failure-v2.md) D6) |
 | `iterates` | fn | `"stream"`: the sequence it hands back is a **stream**, whose items view a buffer of a fixed pool, so a view of one lives one turn or in a place counted while building, and anything that grows is `NK2308` ([ADR-stream-buffers-v1](adr/adr-stream-buffers-v1.md) D1, D2); `io::lines` says it |
 | `ends_by_length` | fn | a sequence entry's result can be walked from the back only where every input's length is known (below) |
+| `height` | fn | the most the value a `pub` function hands back is high, of a type that reaches itself: a number, or a parameter whose value is no lower: `height = ["512"]` ([ADR-recursion-depth-v1](adr/adr-recursion-depth-v1.md) D3). Found, never written. A caller in another package bounds its recursion over the value by it. A change of the column is no contract change. **Absent means nothing is found** |
 | `pieces` | fn | a grammar entry whose body is a `par_fold`: a caller in another package drives it in pieces (Part II 10.7) |
 | `reaches` | fn | the runtime parts the function can reach, itself or through a callee of any package: `"tasks"` (a task, a parallel walk or fold), `"timers"`, `"readiness"` (a socket), in that order, and `"counts"` (a read of `std::mem::allocations` or `usage`, which keeps the counting allocator on, [ADR-327](adr/adr-327.md) D9 as amended); every runtime part where it starts a task or calls what no ledger describes, since its body or the callee is not walked (fail closed). Written only where it holds ([ADR-threads-v3](adr/adr-threads-v3.md) D9; `"counts"`: [ADR-327](adr/adr-327.md) D9) |
 | `threads` | fn | a described foreign call **may start threads of its own** (`true`), **may not** (`false`), or nobody said (absent); `NK2502` fires on the claim, never on its absence ([ADR-rust-boundary-1](adr/adr-rust-boundary-1.md) D6) |
@@ -2558,7 +2559,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1170` | a `Fixed` map whose keys are not text. |
 | `NK1171` | a member a known head or receiver does not have: a `Type::member` that names nothing `::` reaches (no such variant, a field read from a value with a dot, or a field or variant reached by a type's name where a bound, `[T: Struct]` or `[T: Enum]`, is what reaches it), and a method, associated function, module function or field that neither the program, `std`'s ledger, a crate's description nor an `extern` block declares, also where the backend has one by that name (`String::from`, `"x".as_str()`, `opt.is_some()`); the help names the language's spelling where there is one, otherwise the nearest name (C.4). |
 | `NK1172` | one field set twice, in a struct literal or a `with`. |
-| `NK1173` | a `with` on what is not a struct value it may copy: an `enum`, another type, a view of a struct, or a value whose type could not be worked out. |
+| `NK1173` | a `with` on what is not a struct value it may copy: an `enum`, another type, a view of a struct that does not copy, or a value whose type could not be worked out. |
 | `NK1174` | a `with` that changes no field, which is only a copy. |
 | `NK1175` | an `asset` this build may not read: no list of readable files is in effect (`--allow-read-from-list=…`), the path is not in it, the path is absolute or climbs out with `..`, the listed file cannot be read, or it is not UTF-8. Each reason carries its own way out. |
 | `NK1176` | an `asset` whose path is computed rather than written out, so the list cannot be checked against the line. |

@@ -658,6 +658,8 @@ fn function_key(
 		entry.pieces = value == "true"
 	} else if key == "interns" {
 		entry.interns = value == "true"
+	} else if key == "height" {
+		entry.height = entries(value, n)
 	} else if key == "iterates" {
 		// On a function, the sequence it hands back is a stream
 		// (ADR-stream-buffers-v1 D1); on a type, `iterates = "throws"` is
@@ -1343,7 +1345,14 @@ grammar SignatureText {
 		}
 		// A parameter that is a type alone, which has no name (ADR-type-kinds-v1 D1).
 		| COLON t:TYPE -> {
-			Piece::Named { name: "", ty: t, mutable: false, kept: false, known: false, reads: false }
+			Piece::Named {
+				name: "",
+				ty: t,
+				mutable: false,
+				kept: false,
+				known: false,
+				reads: false,
+			}
 		}
 		| t:TYPE -> { Piece::Typed { ty: t, mutates: false, kept: false } }
 

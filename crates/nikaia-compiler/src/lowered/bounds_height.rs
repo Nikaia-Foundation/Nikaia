@@ -12,7 +12,7 @@ pub(crate) const TALL_EVERY: &str = "*";
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TallPart {
     pub field: String,
-    pub ty: Type,
+    pub ty: Ty,
     pub holds: bool,
 }
 
@@ -21,37 +21,39 @@ pub struct TallTypes {
     pub classes: collections::BTreeMap<String, String>,
     pub counted: collections::BTreeSet<String>,
     pub parts: collections::BTreeMap<String, collections::BTreeMap<String, Vec<TallPart>>>,
-    pub gives: collections::BTreeMap<String, Type>,
+    pub gives: collections::BTreeMap<String, Ty>,
+    pub aliases: collections::BTreeMap<String, String>,
+    pub stated: collections::BTreeMap<String, BoundsReturns>,
 }
 
-pub(crate) fn no_tall_types() -> TallTypes { TallTypes { classes: collections::BTreeMap::new(), counted: collections::BTreeSet::new(), parts: collections::BTreeMap::new(), gives: collections::BTreeMap::new() } }
+pub(crate) fn no_tall_types() -> TallTypes { TallTypes { classes: collections::BTreeMap::new(), counted: collections::BTreeSet::new(), parts: collections::BTreeMap::new(), gives: collections::BTreeMap::new(), aliases: collections::BTreeMap::new(), stated: collections::BTreeMap::new() } }
 
 pub fn height_of(path: &str) -> String { format!("{}.height()", path) }
 
-pub(crate) fn tall_declared(item: &Item, words: &winnow_grammar::InternerContext) -> Option<collections::BTreeMap<String, Vec<(String, Type)>>> {
-    let mut out: collections::BTreeMap<String, Vec<(String, Type)>> = collections::BTreeMap::new();
+pub(crate) fn tall_declared(item: &Item, aliases: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext) -> Option<collections::BTreeMap<String, Vec<(String, Ty)>>> {
+    let mut out: collections::BTreeMap<String, Vec<(String, Ty)>> = collections::BTreeMap::new();
     match item {
         Item::Struct { generics, fields, is_extern, .. } => {
             let is_extern = *is_extern;
             if !generics.is_empty() || is_extern { return None; }
-            let mut parts: Vec<(String, Type)> = vec![];
-            parts.reserve(fields.iter().size_hint().0); for field in fields.iter() { parts.push((nikaia_std::block::Text::from(words.resolve(field.name).to_string()), field.ty.clone())); }
+            let mut parts: Vec<(String, Ty)> = vec![];
+            parts.reserve(fields.iter().size_hint().0); for field in fields.iter() { parts.push((nikaia_std::block::Text::from(words.resolve(field.name).to_string()), written_ty(words, aliases, &field.ty))); }
             out.insert(String::from(""), parts);
         },
         Item::Enum { variants, is_extern, .. } => {
             let is_extern = *is_extern;
             if is_extern { return None; }
             for variant in variants.iter() {
-                let mut parts: Vec<(String, Type)> = vec![];
+                let mut parts: Vec<(String, Ty)> = vec![];
                 match &variant.fields {
                     VariantFields::Unit => { },
                     VariantFields::Tuple(types) => {
                         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, ty) = __nikaia_item; 
-                            parts.push((format!("{}", at), ty.clone()));
+                            parts.push((format!("{}", at), written_ty(words, aliases, ty)));
                         } } } }
                     },
-                    VariantFields::Named(fields) => { parts.reserve(fields.iter().size_hint().0); for field in fields.iter() { parts.push((nikaia_std::block::Text::from(words.resolve(field.name).to_string()), field.ty.clone())); } },
+                    VariantFields::Named(fields) => { parts.reserve(fields.iter().size_hint().0); for field in fields.iter() { parts.push((nikaia_std::block::Text::from(words.resolve(field.name).to_string()), written_ty(words, aliases, &field.ty))); } },
                 }
                 out.insert(nikaia_std::block::Text::from(words.resolve(variant.name).to_string()), parts);
             }
@@ -61,37 +63,85 @@ pub(crate) fn tall_declared(item: &Item, words: &winnow_grammar::InternerContext
     Some(out)
 }
 
-pub(crate) fn tall_class(classes: &collections::BTreeMap<String, String>, ty: &Type, words: &winnow_grammar::InternerContext) -> String {
-    if (*ty.code).is_some() { return nikaia_std::block::Text::from(TALL_UNKNOWN.to_string()); }
-    let name = words.resolve(ty.name);
-    if !ty.is_tuple && !ty.is_slice && !tall_holds(name) {
-        if !ty.generics.is_empty() { return nikaia_std::block::Text::from(TALL_UNKNOWN.to_string()); }
-        if is_whole_number(name) || tall_plain(name) { return String::from(""); }
-        return nikaia_std::index::or(match classes.get(nikaia_std::index::as_text(&name)) {
+pub(crate) fn tall_described(contract: &TypeContract) -> Option<collections::BTreeMap<String, Vec<(String, Ty)>>> {
+    if contract.fields.is_empty() && contract.variants.is_empty() { return None; }
+    let mut out: collections::BTreeMap<String, Vec<(String, Ty)>> = collections::BTreeMap::new();
+    if !contract.fields.is_empty() {
+        let mut parts: Vec<(String, Ty)> = vec![];
+        parts.reserve(contract.fields.iter().size_hint().0); for field in contract.fields.iter() { parts.push((nikaia_std::block::Text::from(field.name.to_string()), field.ty.clone())); }
+        out.insert(String::from(""), parts);
+    }
+    for variant in contract.variants.iter() {
+        let mut parts: Vec<(String, Ty)> = vec![];
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variant.holds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, field) = __nikaia_item; 
+            parts.push((if variant.positional { format!("{}", at) } else { nikaia_std::block::Text::from(field.name.to_string()) }, field.ty.clone()));
+        } } } }
+        out.insert(nikaia_std::block::Text::from(variant.name.to_string()), parts);
+    }
+    Some(out)
+}
+
+#[inline(always)]
+pub(crate) fn tall_held(ty: &Ty) -> Option<Vec<&Ty>> {
+    let mut out: Vec<&Ty> = vec![];
+    match ty {
+        Ty::Named { name, args, .. } => { if tall_holds(name) { out.reserve(args.iter().size_hint().0); for arg in args.iter() { out.push(arg); } } else if args.is_empty() { out.push(ty); } else { return None; } },
+        Ty::Tuple(items) => { out.reserve(items.iter().size_hint().0); for item in items.iter() { out.push(item); } },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); out.push(inner); },
+        Ty::Pointed { item, mutable, .. } => {
+            let item = nikaia_std::boxed::open(item); let mutable = *mutable;
+            if mutable { return None; }
+            out.push(item);
+        },
+        Ty::Count(_) => { },
+        _ => { return None; },
+    }
+    Some(out)
+}
+
+pub(crate) fn tall_name(ty: &Ty) -> Option<String> {
+    match ty {
+        Ty::Named { name, args, .. } => if args.is_empty() && !tall_holds(name) { Some(nikaia_std::block::Text::from(name.to_string())) } else { None },
+        _ => None,
+    }
+}
+
+pub(crate) fn tall_class(classes: &collections::BTreeMap<String, String>, ty: &Ty) -> String {
+    let name = tall_name(ty);
+    if name.is_some() {
+        let named = nikaia_std::index::or(name, || "".into());
+        if is_whole_number(&named) || tall_plain(&named) { return String::from(""); }
+        return nikaia_std::index::or(match classes.get(nikaia_std::index::as_text(&named)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || nikaia_std::block::Text::from(TALL_UNKNOWN.to_string()).into());
     }
     let mut found: String = String::from("");
-    for inner in ty.generics.iter() {
-        let held = tall_class(classes, inner, words);
+    let parts = match tall_held(ty) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(TALL_UNKNOWN.to_string()) };
+    for inner in parts.iter() {
+        let inner = *inner;
+        let held = tall_class(classes, inner);
         if held == TALL_UNKNOWN || held != "" && found != "" && held != found { return nikaia_std::block::Text::from(TALL_UNKNOWN.to_string()); }
         if held != "" { found = held; }
     }
     found
 }
 
-pub(crate) fn tall_names(ty: &Type, declared: &collections::BTreeMap<String, collections::BTreeMap<String, Vec<(String, Type)>>>, out: &mut collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
-    if (*ty.code).is_some() { return false; }
-    let name = words.resolve(ty.name);
-    if !ty.is_tuple && !ty.is_slice && !tall_holds(name) {
-        if !ty.generics.is_empty() { return false; }
-        if is_whole_number(name) || tall_plain(name) { return true; }
-        if !declared.contains_key(nikaia_std::index::as_text(&name)) { return false; }
-        out.insert(nikaia_std::block::Text::from(name.to_string()));
+pub(crate) fn tall_names(ty: &Ty, declared: &collections::BTreeMap<String, collections::BTreeMap<String, Vec<(String, Ty)>>>, out: &mut collections::BTreeSet<String>) -> bool {
+    let name = tall_name(ty);
+    if name.is_some() {
+        let named = nikaia_std::index::or(name, || "".into());
+        if is_whole_number(&named) || tall_plain(&named) { return true; }
+        if !declared.contains_key(nikaia_std::index::as_text(&named)) { return false; }
+        out.insert(named);
         return true;
     }
-    for inner in ty.generics.iter() { if !tall_names(inner, declared, out, words) { return false; } }
+    let parts = match tall_held(ty) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    for inner in parts.iter() {
+        let inner = *inner;
+        if !tall_names(inner, declared, out) { return false; }
+    }
     true
 }
 
@@ -121,7 +171,7 @@ pub(crate) fn tall_round_without(direct: &collections::BTreeMap<String, collecti
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match members.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { ::core::convert::AsRef::<str>::as_ref(&(name)) != ::core::convert::AsRef::<str>::as_ref(&(without)) && tall_reached(&left, nikaia_std::block::Text::from(name.to_string())).contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
-pub(crate) fn tall_plain(name: &str) -> bool { matches!(name, "bool" | "f32" | "f64" | "char" | "String" | "Bytes") }
+pub(crate) fn tall_plain(name: &str) -> bool { matches!(name, "bool" | "f32" | "f64" | "scalar" | "String" | "str" | "Bytes") }
 
 pub(crate) fn tall_holds(name: &str) -> bool {
     match name {
@@ -135,9 +185,10 @@ pub(crate) fn tall_holds(name: &str) -> bool {
 
 pub(crate) fn tall_maps(name: &str) -> bool { name == "collections::BTreeMap" || name == "collections::HashMap" }
 
-pub(crate) fn tall_types(program: &Program, words: &winnow_grammar::InternerContext) -> TallTypes {
+pub(crate) fn tall_types(program: &Program, ledgers: &[&Ledger], words: &winnow_grammar::InternerContext) -> TallTypes {
     let mut out = no_tall_types();
-    let mut declared: collections::BTreeMap<String, collections::BTreeMap<String, Vec<(String, Type)>>> = collections::BTreeMap::new();
+    out.aliases = aliases_of(&program.items, words);
+    let mut declared: collections::BTreeMap<String, collections::BTreeMap<String, Vec<(String, Ty)>>> = collections::BTreeMap::new();
     let mut twice: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in program.items.iter() {
         let symbol = match &item.node {
@@ -147,15 +198,25 @@ pub(crate) fn tall_types(program: &Program, words: &winnow_grammar::InternerCont
         };
         let named = nikaia_std::block::Text::from(words.resolve(symbol).to_string());
         if named == "Vec" || named == "Array" { return out; }
-        let parts = match tall_declared(&item.node, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let parts = match tall_declared(&item.node, &out.aliases, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if declared.contains_key(nikaia_std::index::as_text(&named)) { twice.insert(named); } else { declared.insert(named, parts); }
     }
     for name in twice.iter() { declared.remove(nikaia_std::index::as_text(&name)); }
+    let used = tall_used(program, words);
+    if !used.is_empty() {
+        for ledger in ledgers.iter() {
+            let ledger = *ledger;
+            for (name, contract) in ledger.types.iter() {
+                if !tall_from(&used, name) || declared.contains_key(nikaia_std::index::as_text(&name)) { continue; }
+                declared.insert(nikaia_std::block::Text::from(name.to_string()), match tall_described(contract) { Some(__nikaia_value) => __nikaia_value, None => continue });
+            }
+        }
+    }
     let mut direct: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     for (name, variants) in declared.iter() {
         let mut to: collections::BTreeSet<String> = collections::BTreeSet::new();
         let mut known = true;
-        for (_, parts) in variants.iter() { for (_, ty) in parts.iter() { known = known && tall_names(ty, &declared, &mut to, words); } }
+        for (_, parts) in variants.iter() { for (_, ty) in parts.iter() { known = known && tall_names(ty, &declared, &mut to); } }
         if known { direct.insert(nikaia_std::block::Text::from(name.to_string()), to); }
     }
     loop {
@@ -207,7 +268,7 @@ pub(crate) fn tall_types(program: &Program, words: &winnow_grammar::InternerCont
         let mut gone: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for (name, _) in out.classes.iter() {
             let known = match declared.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            for (_, parts) in known.iter() { for (_, ty) in parts.iter() { if tall_class(&out.classes, ty, words) == TALL_UNKNOWN { gone.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); } } }
+            for (_, parts) in known.iter() { for (_, ty) in parts.iter() { if tall_class(&out.classes, ty) == TALL_UNKNOWN { gone.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); } } }
         }
         if gone.is_empty() { break; }
         for name in gone.iter() { out.classes.remove(nikaia_std::index::as_text(&name)); }
@@ -218,7 +279,7 @@ pub(crate) fn tall_types(program: &Program, words: &winnow_grammar::InternerCont
         let known = match declared.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         for (variant, parts) in known.iter() {
             let mut held: Vec<TallPart> = vec![];
-            held.reserve(parts.iter().size_hint().0); for (field, ty) in parts.iter() { held.push(TallPart { field: nikaia_std::block::Text::from(field.to_string()), ty: ty.clone(), holds: tall_class(&out.classes, ty, words) == *class }); }
+            held.reserve(parts.iter().size_hint().0); for (field, ty) in parts.iter() { held.push(TallPart { field: nikaia_std::block::Text::from(field.to_string()), ty: ty.clone(), holds: tall_class(&out.classes, ty) == *class }); }
             variants.insert(nikaia_std::block::Text::from(variant.to_string()), held);
         }
         out.parts.insert(nikaia_std::block::Text::from(name.to_string()), variants);
@@ -230,55 +291,131 @@ pub(crate) fn tall_types(program: &Program, words: &winnow_grammar::InternerCont
                 let name = *name;
                 let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let ret = match ret_type { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let ty = match tall_type_named(&out, ret, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let ty = match tall_type_named(&out, &written_ty(words, &out.aliases, ret)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if receiver.is_none() { out.gives.insert(nikaia_std::block::Text::from(words.resolve(symbol).to_string()), ty); }
             },
+            _ => { },
+        }
+    }
+    if used.is_empty() { return out; }
+    for ledger in ledgers.iter() {
+        let ledger = *ledger;
+        for (name, contract) in ledger.functions.iter() {
+            if !tall_from(&used, name) || out.gives.contains_key(nikaia_std::index::as_text(&name)) { continue; }
+            let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple15974| {
+                let (param, _) = __nikaia_tuple15974;
+                ::core::convert::AsRef::<str>::as_ref(&(param)) == ::core::convert::AsRef::<str>::as_ref(&("self"))
+            }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+            let ty = match tall_type_named(&out, match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            out.gives.insert(nikaia_std::block::Text::from(name.to_string()), ty);
+            if !contract.height.is_empty() { tall_state(&mut out, name, tall_stated(&contract.height, &signature.params)); }
+        }
+    }
+    out
+}
+
+pub(crate) fn tall_used(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Import { path, .. } => { if path.len() == 1 { out.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string())); } },
             _ => { },
         }
     }
     out
 }
 
-pub(crate) fn tall_type_named(types: &TallTypes, ty: &Type, words: &winnow_grammar::InternerContext) -> Option<Type> {
+pub(crate) fn tall_from(used: &collections::BTreeSet<String>, name: &str) -> bool {
+    if !name.contains("::") { return false; }
+    used.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(name.split("::").next(), || ""))))
+}
+
+pub(crate) fn tall_stated(height: &[String], params: &[(String, Ty)]) -> BoundsReturns {
+    let mut tops: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    let mut most: Option<i64> = None;
+    for entry in height.iter() {
+        let n = text::parse_i64(entry);
+        if n.is_some() {
+            most = std::convert::identity(n);
+            continue;
+        }
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, (param, _)) = __nikaia_item; 
+            if param == *entry { tops.insert(at); }
+        } } } }
+    }
+    let mut found = bounding_height_asked(tops, collections::BTreeSet::new());
+    found.pending = false;
+    if most.is_some() {
+        let mut range = Range::open();
+        range.hi = std::convert::identity(most);
+        found.range = Some(range);
+    }
+    found
+}
+
+#[inline(always)]
+pub(crate) fn tall_state(types: &mut TallTypes, name: &str, found: BoundsReturns) {
+    for (short, package) in types.aliases.iter() {
+        let rest = match name.strip_prefix(&*format!("{}::", package)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        types.stated.insert(bounding_projected_key(&format!("{}::{}", short, rest), "height()"), found.clone());
+    }
+    types.stated.insert(bounding_projected_key(name, "height()"), found);
+}
+
+pub(crate) fn tall_written(types: &TallTypes, ty: &Type, words: &winnow_grammar::InternerContext) -> Ty { written_ty(words, &types.aliases, ty) }
+
+pub(crate) fn tall_path(types: &TallTypes, parts: &[winnow_grammar::Symbol], words: &winnow_grammar::InternerContext) -> String {
+    let mut out: String = String::from("");
+    for part in parts.iter() {
+        let part = *part;
+        if !out.is_empty() { out.push_str("::"); }
+        out.push_str(words.resolve(part));
+    }
+    unaliased_in(&types.aliases, &out)
+}
+
+pub(crate) fn tall_type_named(types: &TallTypes, ty: &Ty) -> Option<Ty> {
     if types.parts.is_empty() { return None; }
-    let class = tall_class(&types.classes, ty, words);
+    let class = tall_class(&types.classes, ty);
     if class == "" || class == TALL_UNKNOWN { return None; }
     Some(ty.clone())
 }
 
-pub(crate) fn tall_named(types: &TallTypes, ty: &Type, words: &winnow_grammar::InternerContext) -> Option<String> {
-    if ty.is_tuple || ty.is_slice || ty.is_nullable || (*ty.code).is_some() || !ty.generics.is_empty() { return None; }
-    let name = words.resolve(ty.name);
-    if !types.parts.contains_key(nikaia_std::index::as_text(&name)) { return None; }
-    Some(nikaia_std::block::Text::from(name.to_string()))
+pub(crate) fn tall_named(types: &TallTypes, ty: &Ty) -> Option<String> {
+    let name = match tall_name(ty) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if types.parts.contains_key(nikaia_std::index::as_text(&name)) { Some(name) } else { None }
 }
 
-pub(crate) fn tall_step(types: &TallTypes, ty: &Type, words: &winnow_grammar::InternerContext) -> i64 {
-    let name = match tall_named(types, ty, words) { Some(__nikaia_value) => __nikaia_value, None => return 0 };
-    if types.counted.contains(nikaia_std::index::as_text(&name)) { 1 } else { 0 }
-}
+pub(crate) fn tall_step(types: &TallTypes, ty: &Ty) -> i64 { tall_step_of(types, &match tall_named(types, ty) { Some(__nikaia_value) => __nikaia_value, None => return 0 }) }
 
 pub(crate) fn tall_step_of(types: &TallTypes, name: &str) -> i64 { if types.counted.contains(nikaia_std::index::as_text(&name)) { 1 } else { 0 } }
 
-pub(crate) fn tall_least(types: &TallTypes, ty: &Type, words: &winnow_grammar::InternerContext) -> i64 { unsafe { nikaia_std::proven::sub::<i64>(tall_step(types, ty, words), 1) } }
+pub(crate) fn tall_least(types: &TallTypes, ty: &Ty) -> i64 { unsafe { nikaia_std::proven::sub::<i64>(tall_step(types, ty), 1) } }
 
-pub(crate) fn tall_plainly(name: winnow_grammar::Symbol) -> Type { Type { name, generics: vec![], is_view: false, is_tuple: false, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false } }
-
-pub(crate) fn tall_optional(ty: &Type, maybe: bool) -> Type {
-    let mut out = ty.clone();
-    out.is_nullable = maybe;
-    out
+pub(crate) fn tall_optional(ty: &Ty, maybe: bool) -> Ty {
+    let plain = match ty {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+        _ => ty.clone(),
+    };
+    if maybe { Ty::Nullable(nikaia_std::block::Boxed::new(plain)) } else { plain }
 }
 
-pub(crate) fn tall_element(ty: &Type, keys: bool, words: &winnow_grammar::InternerContext) -> Option<Type> {
-    if ty.is_tuple || ty.is_nullable || (*ty.code).is_some() { return None; }
-    let name = words.resolve(ty.name);
-    if !ty.is_slice && !tall_holds(name) { return None; }
-    let map = tall_maps(name);
-    if keys && !map { return None; }
-    match ty.generics.get(nikaia_std::count::of::<i64>(if map && !keys { 1 } else { 0 })) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
+pub(crate) fn tall_is_optional(ty: &Ty) -> bool { matches!(ty, Ty::Nullable(_)) }
+
+pub(crate) fn tall_element(ty: &Ty, keys: bool) -> Option<Ty> {
+    match ty {
+        Ty::Named { name, args, .. } => {
+            let map = tall_maps(name);
+            if !tall_holds(name) || keys && !map { return None; }
+            match args.get(nikaia_std::count::of::<i64>(if map && !keys { 1 } else { 0 })) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }
+        },
+        Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; if slice && !mutable && !keys { Some(item.clone()) } else { None } },
+        _ => None,
     }
 }
 
@@ -315,10 +452,14 @@ pub(crate) fn tall_limits(program: &Program, types: &TallTypes, words: &winnow_g
             _ => { },
         }
     }
+    for (_, found) in types.stated.iter() {
+        let n = match found.range.as_ref().and_then(|__nikaia_it| __nikaia_it.hi) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if n >= 1 && n <= 1i64 << 40i64 && out.len() < 4 { out.insert(n); }
+    }
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match out.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
 }
 
-pub(crate) fn bounding_height_var<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, path: &str, step: i64, whole: Option<i64>) -> i64 {
+pub(crate) fn bounding_height_var<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, path: &str, step: i64, whole: Option<i64>) -> i64 {
     let name = height_of(path);
     let n = walk.arena.var(&name);
     let held = if whole.is_none() {
@@ -329,13 +470,13 @@ pub(crate) fn bounding_height_var<__S0: nikaia_std::hash::Seed>(walk: &mut Bound
     n
 }
 
-pub(crate) fn bounding_height_below<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, n: i64, step: i64, whole: i64) -> i64 {
+pub(crate) fn bounding_height_below<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, n: i64, step: i64, whole: i64) -> i64 {
     let one = walk.arena.int(step);
     let above = walk.arena.add(n, one);
     walk.arena.le(above, whole)
 }
 
-pub(crate) fn bounding_height_fresh<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, least: i64) -> (String, i64) {
+pub(crate) fn bounding_height_fresh<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, least: i64) -> (String, i64) {
     let name = format!("height#{}", walk.codes);
     walk.codes = walk.codes.saturating_add(1);
     let n = walk.arena.var(&name);
@@ -344,7 +485,7 @@ pub(crate) fn bounding_height_fresh<__S0: nikaia_std::hash::Seed>(walk: &mut Bou
     (name, n)
 }
 
-pub(crate) fn bounding_height_same<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, term: i64) -> i64 {
+pub(crate) fn bounding_height_same<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, term: i64) -> i64 {
     let name = format!("height#{}", walk.codes);
     walk.codes = walk.codes.saturating_add(1);
     let n = walk.arena.var(&name);
@@ -511,31 +652,36 @@ pub(crate) fn tall_lost_name(expr: &Expr, words: &winnow_grammar::InternerContex
     }
 }
 
-pub(crate) fn bounding_heights_given<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, args: &[FnArg], body: &Block, context: &BoundsContext, words: &winnow_grammar::InternerContext) {
+pub(crate) fn tall_said(types: &TallTypes, ty: Option<&Type>, words: &winnow_grammar::InternerContext) -> Option<Ty> {
+    if types.parts.is_empty() { return None; }
+    Some(tall_written(types, match ty { Some(__nikaia_value) => __nikaia_value, None => return None }, words))
+}
+
+pub(crate) fn bounding_heights_given<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, args: &[FnArg], body: &Block, context: &BoundsContext, words: &winnow_grammar::InternerContext) {
     walk.tall = collections::BTreeMap::new();
     walk.tall_lost = collections::BTreeSet::new();
     if context.tall.parts.is_empty() { return; }
     walk.tall_lost = tall_lost(args, body, context, words);
     for arg in args.iter() {
-        let ty = match tall_type_named(&context.tall, &arg.ty, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let ty = match tall_type_named(&context.tall, &tall_written(&context.tall, &arg.ty, words)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         bounding_height_held(walk, facts, nikaia_std::block::Text::from(words.resolve(arg.name).to_string()), ty, context, words);
     }
 }
 
-pub(crate) fn bounding_height_held<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, name: String, ty: Type, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> Option<i64> {
+pub(crate) fn bounding_height_held<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, name: String, ty: Ty, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> Option<i64> {
     if walk.tall_lost.contains(nikaia_std::index::as_text(&name)) {
         walk.tall.remove(nikaia_std::index::as_text(&name));
         return None;
     }
     let n = bounding_height_var(walk, &name, 0, None);
-    let least = walk.arena.int(tall_least(&context.tall, &ty, words));
+    let least = walk.arena.int(tall_least(&context.tall, &ty));
     let stands = walk.arena.ge(n, least);
     bounding_push(&walk, facts, stands);
     walk.tall.insert(name, ty);
     Some(n)
 }
 
-pub(crate) fn bounding_height_path<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, expr: &Expr, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> Option<(String, Type)> {
+pub(crate) fn bounding_height_path<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, expr: &Expr, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> Option<(String, Ty)> {
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -557,8 +703,8 @@ pub(crate) fn bounding_height_path<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
 }
 
 #[inline(always)]
-pub(crate) fn bounding_height_field(ty: &Type, name: &str, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> Option<Type> {
-    let of = match tall_named(&context.tall, ty, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+pub(crate) fn bounding_height_field(ty: &Ty, name: &str, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> Option<Ty> {
+    let of = match tall_named(&context.tall, ty) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let known = match match context.tall.parts.get(nikaia_std::index::as_text(&of)) {
         Some(__nikaia_it) => __nikaia_it.get(""),
         None => None,
@@ -567,7 +713,7 @@ pub(crate) fn bounding_height_field(ty: &Type, name: &str, context: &BoundsConte
     None
 }
 
-pub(crate) fn bounding_height_type<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, value: &Expr, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> Option<Type> {
+pub(crate) fn bounding_height_type<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, value: &Expr, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> Option<Ty> {
     match value {
         Expr::Variable(_, _) => {
             let (_, ty) = match bounding_height_path(walk, value, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -585,8 +731,8 @@ pub(crate) fn bounding_height_type<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
                 _ => { },
             }
             let ty = match bounding_height_type(walk, base, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            let element = match tall_element(&ty, false, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            tall_type_named(&context.tall, &element, words)
+            let element = match tall_element(&ty, false) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            tall_type_named(&context.tall, &element)
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -602,16 +748,23 @@ pub(crate) fn bounding_height_type<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
         },
         Expr::StructLit { name, .. } => {
             let name = *name;
-            tall_type_named(&context.tall, &tall_plainly(name), words)
+            tall_type_named(&context.tall, &a_named_ty(tall_path(&context.tall, &vec![name], words)))
         },
         Expr::Path(parts, _) => {
-            match bounding_height_variant(parts, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(tall_plainly(match parts.get(0).copied() { Some(__nikaia_value) => __nikaia_value, None => return None }))
+            let (of, _) = match bounding_height_variant(parts, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some(a_named_ty(of))
         },
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
             Expr::Path(parts, _) => {
-                match bounding_height_variant(parts, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                Some(tall_plainly(match parts.get(0).copied() { Some(__nikaia_value) => __nikaia_value, None => return None }))
+                let built = bounding_height_variant(parts, context, words);
+                if built.is_some() {
+                    let (of, _) = match built { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    return Some(a_named_ty(of));
+                }
+                match context.tall.gives.get(nikaia_std::index::as_text(&(tall_path(&context.tall, parts, words)))) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }
             },
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -628,36 +781,34 @@ pub(crate) fn bounding_height_type<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
             let held = nikaia_std::boxed::open(held); let fallback = nikaia_std::boxed::open(fallback);
             let ty = match bounding_height_type(walk, held, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let other = match bounding_height_type(walk, fallback, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(tall_optional(&ty, other.is_nullable))
+            Some(tall_optional(&ty, tall_is_optional(&other)))
         },
         Expr::ListLit { items, .. } => {
-            let mut of: Option<Type> = None;
+            let mut of: Option<Ty> = None;
             for item in items.iter() {
                 let ty = match bounding_height_type(walk, item, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                if of.is_none() || ty.is_nullable { of = Some(ty); }
+                if of.is_none() || tall_is_optional(&ty) { of = Some(ty); }
             }
             let element = match of { Some(__nikaia_value) => __nikaia_value, None => return None };
-            let mut list = tall_plainly(element.name);
-            list.is_slice = true;
-            list.generics = vec![element];
-            Some(list)
+            Some(Ty::Named { name: String::from("Vec"), args: vec![element], view: false })
         },
         _ => None,
     }
 }
 
-pub(crate) fn bounding_height_picked(ty: &Type, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> Option<Type> {
-    let element = match tall_element(ty, false, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    tall_type_named(&context.tall, &tall_optional(&element, true), words)
+pub(crate) fn bounding_height_picked(ty: &Ty, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> Option<Ty> {
+    let element = match tall_element(ty, false) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    tall_type_named(&context.tall, &tall_optional(&element, true))
 }
 
 pub(crate) fn bounding_height_variant(parts: &[winnow_grammar::Symbol], context: &BoundsContext, words: &winnow_grammar::InternerContext) -> Option<(String, String)> {
-    if parts.len() != 2 { return None; }
-    let ty = words.resolve(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) });
-    let variant = words.resolve(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) });
+    if parts.len() < 2 { return None; }
+    let last = unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) };
+    let ty = tall_path(&context.tall, nikaia_std::index::get(&parts, nikaia_std::index::part(0..last)), words);
+    let variant = words.resolve(*unsafe { nikaia_std::proven::read(&parts, (last) as usize) });
     let variants = match context.tall.parts.get(nikaia_std::index::as_text(&ty)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if !variants.contains_key(nikaia_std::index::as_text(&variant)) { return None; }
-    Some((nikaia_std::block::Text::from(ty.to_string()), nikaia_std::block::Text::from(variant.to_string())))
+    Some((ty, nikaia_std::block::Text::from(variant.to_string())))
 }
 
 pub(crate) fn bounding_height_unwrapped(value: &Expr) -> &Expr {
@@ -672,7 +823,7 @@ pub(crate) fn bounding_height_unwrapped(value: &Expr) -> &Expr {
     }
 }
 
-pub(crate) fn bounding_height<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, value: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
+pub(crate) fn bounding_height<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, value: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
     if context.tall.parts.is_empty() { return None; }
     match value {
         Expr::LitNull(_) => return Some(walk.arena.int(-1)),
@@ -684,7 +835,7 @@ pub(crate) fn bounding_height<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWal
             let of = match bounding_height_type(walk, base, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let ty = match bounding_height_type(walk, value, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let whole = match bounding_height(walk, base, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return Some(bounding_height_out(walk, tall_step(&context.tall, &of, words), whole));
+            return Some(bounding_height_out(walk, tall_step(&context.tall, &of), whole));
         },
         Expr::Index { base, .. } => {
             let base = nikaia_std::boxed::open(base);
@@ -730,7 +881,7 @@ pub(crate) fn bounding_height<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWal
         },
         Expr::StructLit { name, .. } => {
             let name = *name;
-            let held = match match context.tall.parts.get(nikaia_std::index::as_text(&(words.resolve(name)))) {
+            let held = match match context.tall.parts.get(nikaia_std::index::as_text(&(tall_path(&context.tall, &vec![name], words)))) {
                 Some(__nikaia_it) => __nikaia_it.get(""),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -740,13 +891,15 @@ pub(crate) fn bounding_height<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWal
                 let given = match bounding_field_built(value, &part.field, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 terms.push(match bounding_height(walk, &given, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None });
             }
-            return Some(bounding_height_over(walk, &terms, tall_step(&context.tall, &tall_plainly(name), words)));
+            return Some(bounding_height_over(walk, &terms, tall_step_of(&context.tall, &tall_path(&context.tall, &vec![name], words))));
         },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
             match func {
                 Expr::Path(parts, _) => {
-                    let (ty, variant) = match bounding_height_variant(parts, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    let built = bounding_height_variant(parts, context, words);
+                    if built.is_none() { return bounding_height_given_out(walk, value, facts, context, program, words); }
+                    let (ty, variant) = match built { Some(__nikaia_value) => __nikaia_value, None => return None };
                     let held = match match context.tall.parts.get(nikaia_std::index::as_text(&ty)) {
                         Some(__nikaia_it) => __nikaia_it.get(nikaia_std::index::as_text(&variant)),
                         None => None,
@@ -761,15 +914,19 @@ pub(crate) fn bounding_height<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWal
                 },
                 _ => { },
             }
-            let ty = match bounding_height_type(walk, value, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            let least = tall_least(&context.tall, &ty, words);
-            return bounding_height_called(walk, value, least, facts, context, program, words);
+            return bounding_height_given_out(walk, value, facts, context, program, words);
         },
         _ => return None,
     }
 }
 
-pub(crate) fn bounding_height_out<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, step: i64, whole: i64) -> i64 {
+pub(crate) fn bounding_height_given_out<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, value: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
+    let ty = match bounding_height_type(walk, value, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let least = tall_least(&context.tall, &ty);
+    bounding_height_called(walk, value, least, facts, context, program, words)
+}
+
+pub(crate) fn bounding_height_out<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, step: i64, whole: i64) -> i64 {
     let name = format!("height#{}", walk.codes);
     walk.codes = walk.codes.saturating_add(1);
     let n = walk.arena.var(&name);
@@ -778,14 +935,14 @@ pub(crate) fn bounding_height_out<__S0: nikaia_std::hash::Seed>(walk: &mut Bound
     n
 }
 
-pub(crate) fn bounding_height_handed<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, arg: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
+pub(crate) fn bounding_height_handed<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, arg: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
     match arg {
         Expr::LitNull(_) => None,
         _ => bounding_height(walk, arg, facts, context, program, words),
     }
 }
 
-pub(crate) fn bounding_height_named<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, value: &Expr, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> Option<i64> {
+pub(crate) fn bounding_height_named<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, value: &Expr, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> Option<i64> {
     let (path, _) = match bounding_height_path(walk, value, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut whole: Option<i64> = None;
     let mut step: i64 = 0;
@@ -794,14 +951,14 @@ pub(crate) fn bounding_height_named<__S0: nikaia_std::hash::Seed>(walk: &mut Bou
             let base = nikaia_std::boxed::open(base);
             whole = bounding_height_named(walk, base, context, words);
             let (_, of) = match bounding_height_path(walk, base, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            step = tall_step(&context.tall, &of, words);
+            step = tall_step(&context.tall, &of);
         },
         _ => { },
     }
     Some(bounding_height_var(walk, &path, step, whole))
 }
 
-pub(crate) fn bounding_height_over<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, terms: &[i64], step: i64) -> i64 {
+pub(crate) fn bounding_height_over<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, terms: &[i64], step: i64) -> i64 {
     let mut open: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut known: i64 = -1;
     for term in terms.iter() {
@@ -825,7 +982,7 @@ pub(crate) fn bounding_height_over<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
     walk.arena.add(most, more)
 }
 
-pub(crate) fn bounding_height_called<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, value: &Expr, least: i64, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
+pub(crate) fn bounding_height_called<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, value: &Expr, least: i64, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
     let node = node_key(value);
     let (at, field) = (walk.found_at, nikaia_std::block::Text::from(walk.found_field.to_string()));
     walk.found_at = node;
@@ -868,13 +1025,13 @@ pub(crate) fn bounding_height_called<__S0: nikaia_std::hash::Seed>(walk: &mut Bo
     Some(n)
 }
 
-pub(crate) fn bounding_height_kept<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, ty: Option<&Type>, value: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<(i64, Type)> {
+pub(crate) fn bounding_height_kept<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, ty: Option<&Ty>, value: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<(i64, Ty)> {
     if context.tall.parts.is_empty() { return None; }
     let given = bounding_height_unwrapped(value);
-    let mut of: Option<Type> = None;
-    if ty.is_some() { of = tall_type_named(&context.tall, match ty { Some(__nikaia_value) => __nikaia_value, None => return None }, words); } else {
+    let mut of: Option<Ty> = None;
+    if ty.is_some() { of = tall_type_named(&context.tall, match ty { Some(__nikaia_value) => __nikaia_value, None => return None }); } else {
         let read = match bounding_height_type(walk, given, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        of = Some(tall_optional(&read, read.is_nullable && node_key(given) == node_key(value)));
+        of = Some(tall_optional(&read, tall_is_optional(&read) && node_key(given) == node_key(value)));
     }
     let kind = match of { Some(__nikaia_value) => __nikaia_value, None => return None };
     let term = match bounding_height(walk, given, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -882,7 +1039,7 @@ pub(crate) fn bounding_height_kept<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
     Some((n, kind))
 }
 
-pub(crate) fn bounding_height_let<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, names: &[winnow_grammar::Symbol], kept: Option<(i64, Type)>, context: &BoundsContext, words: &winnow_grammar::InternerContext) {
+pub(crate) fn bounding_height_let<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, names: &[winnow_grammar::Symbol], kept: Option<(i64, Ty)>, context: &BoundsContext, words: &winnow_grammar::InternerContext) {
     for symbol in names.iter() {
         let symbol = *symbol;
         walk.tall.remove(nikaia_std::index::as_text(&(words.resolve(symbol))));
@@ -894,7 +1051,7 @@ pub(crate) fn bounding_height_let<__S0: nikaia_std::hash::Seed>(walk: &mut Bound
     bounding_push(&walk, facts, same);
 }
 
-pub(crate) fn bounding_height_given<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, target: &Expr, value: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
+pub(crate) fn bounding_height_given<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, target: &Expr, value: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
     if walk.tall.is_empty() { return None; }
     let ty = match target {
         Expr::Variable(name, _) => { let name = *name; match walk.tall.get(nikaia_std::index::as_text(&(words.resolve(name)))) {
@@ -907,7 +1064,7 @@ pub(crate) fn bounding_height_given<__S0: nikaia_std::hash::Seed>(walk: &mut Bou
     Some(term)
 }
 
-pub(crate) fn bounding_height_assigned<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, target: &Expr, given: Option<i64>, words: &winnow_grammar::InternerContext) {
+pub(crate) fn bounding_height_assigned<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, target: &Expr, given: Option<i64>, words: &winnow_grammar::InternerContext) {
     match target {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -920,7 +1077,7 @@ pub(crate) fn bounding_height_assigned<__S0: nikaia_std::hash::Seed>(walk: &mut 
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn bounding_height_method<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, name: &str, method: &str, args: &[Expr], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Vec<i64> {
+pub(crate) fn bounding_height_method<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, name: &str, method: &str, args: &[Expr], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Vec<i64> {
     let mut out: Vec<i64> = vec![];
     let ty = match match walk.tall.get(nikaia_std::index::as_text(&name)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -933,13 +1090,13 @@ pub(crate) fn bounding_height_method<__S0: nikaia_std::hash::Seed>(walk: &mut Bo
         let last = (args.len() as i64).saturating_sub(1);
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
-            let holds = if method == "extend" { true } else if at == last { tall_element(&ty, false, words).is_some() } else {
-                let key = tall_element(&ty, true, words);
-                key.is_some() && tall_type_named(&context.tall, &match key { Some(__nikaia_value) => __nikaia_value, None => return out }, words).is_some()
+            let holds = if method == "extend" { true } else if at == last { tall_element(&ty, false).is_some() } else {
+                let key = tall_element(&ty, true);
+                key.is_some() && tall_type_named(&context.tall, &match key { Some(__nikaia_value) => __nikaia_value, None => return out }).is_some()
             };
             if !holds { continue; }
-            let of = tall_element(&ty, false, words);
-            let plain = method != "extend" && at == last && of.is_some() && tall_type_named(&context.tall, &match of { Some(__nikaia_value) => __nikaia_value, None => return out }, words).is_none();
+            let of = tall_element(&ty, false);
+            let plain = method != "extend" && at == last && of.is_some() && tall_type_named(&context.tall, &match of { Some(__nikaia_value) => __nikaia_value, None => return out }).is_none();
             if plain { continue; }
             let given = bounding_height_unwrapped(arg);
             let term = bounding_height(walk, given, &facts, context, program, words);
@@ -980,7 +1137,7 @@ pub(crate) fn bounding_height_method<__S0: nikaia_std::hash::Seed>(walk: &mut Bo
     out
 }
 
-pub(crate) fn bounding_height_walked<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, bindings: &[winnow_grammar::Symbol], iter: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<(i64, Vec<(i64, Type)>)> {
+pub(crate) fn bounding_height_walked<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, bindings: &[winnow_grammar::Symbol], iter: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<(i64, Vec<(i64, Ty)>)> {
     if context.tall.parts.is_empty() { return None; }
     let mut list = iter;
     let mut counted = false;
@@ -995,22 +1152,22 @@ pub(crate) fn bounding_height_walked<__S0: nikaia_std::hash::Seed>(walk: &mut Bo
         _ => { },
     }
     let ty = match bounding_height_type(walk, list, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let mut out: Vec<(i64, Type)> = vec![];
-    let value = match tall_element(&ty, false, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let key = tall_element(&ty, true, words);
+    let mut out: Vec<(i64, Ty)> = vec![];
+    let value = match tall_element(&ty, false) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let key = tall_element(&ty, true);
     if counted {
         if bindings.len() != 2 || key.is_some() { return None; }
-        out.push((1, match tall_type_named(&context.tall, &value, words) { Some(__nikaia_value) => __nikaia_value, None => return None }));
+        out.push((1, match tall_type_named(&context.tall, &value) { Some(__nikaia_value) => __nikaia_value, None => return None }));
     } else if key.is_some() {
         if bindings.len() != 2 { return None; }
-        for (at, of) in [(0i64, match key { Some(__nikaia_value) => __nikaia_value, None => return None }), (1i64, value)] { out.push((at, match tall_type_named(&context.tall, &of, words) { Some(__nikaia_value) => __nikaia_value, None => continue })); }
-    } else if bindings.len() == 1 { out.push((0, match tall_type_named(&context.tall, &value, words) { Some(__nikaia_value) => __nikaia_value, None => return None })); } else { return None; }
+        for (at, of) in [(0i64, match key { Some(__nikaia_value) => __nikaia_value, None => return None }), (1i64, value)] { out.push((at, match tall_type_named(&context.tall, &of) { Some(__nikaia_value) => __nikaia_value, None => continue })); }
+    } else if bindings.len() == 1 { out.push((0, match tall_type_named(&context.tall, &value) { Some(__nikaia_value) => __nikaia_value, None => return None })); } else { return None; }
     let term = match bounding_height(walk, list, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let n = bounding_height_same(walk, term);
     Some((n, out))
 }
 
-pub(crate) fn bounding_height_turn<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, bindings: &[winnow_grammar::Symbol], walked: Option<&(i64, Vec<(i64, Type)>)>, context: &BoundsContext, words: &winnow_grammar::InternerContext) {
+pub(crate) fn bounding_height_turn<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, bindings: &[winnow_grammar::Symbol], walked: Option<&(i64, Vec<(i64, Ty)>)>, context: &BoundsContext, words: &winnow_grammar::InternerContext) {
     let (whole, held) = match walked { Some(__nikaia_value) => __nikaia_value, None => return }; let whole = nikaia_std::num::value(whole);
     for (at, ty) in held.iter() {
         let at = *at;
@@ -1021,17 +1178,17 @@ pub(crate) fn bounding_height_turn<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
     }
 }
 
-pub(crate) fn bounding_height_arm<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, whole: Option<&(i64, Type)>, pattern: &MatchPattern, hidden: &[String], context: &BoundsContext, words: &winnow_grammar::InternerContext) {
+pub(crate) fn bounding_height_arm<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, whole: Option<&(i64, Ty)>, pattern: &MatchPattern, hidden: &[String], context: &BoundsContext, words: &winnow_grammar::InternerContext) {
     for name in hidden.iter() { walk.tall.remove(nikaia_std::index::as_text(&name)); }
     let (term, ty) = match whole { Some(__nikaia_value) => __nikaia_value, None => return }; let term = nikaia_std::num::value(term);
     bounding_height_pattern(walk, facts, term, ty, pattern, context, words);
 }
 
 #[inline(always)]
-pub(crate) fn bounding_height_pattern<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, whole: i64, ty: &Type, pattern: &MatchPattern, context: &BoundsContext, words: &winnow_grammar::InternerContext) {
+pub(crate) fn bounding_height_pattern<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, whole: i64, ty: &Ty, pattern: &MatchPattern, context: &BoundsContext, words: &winnow_grammar::InternerContext) {
     let plain = tall_optional(ty, false);
-    let of = tall_named(&context.tall, &plain, words);
-    let step = tall_step(&context.tall, &plain, words);
+    let of = tall_named(&context.tall, &plain);
+    let step = tall_step(&context.tall, &plain);
     match pattern {
         MatchPattern::Path(segments) => {
             if segments.len() == 1 {
@@ -1065,7 +1222,7 @@ pub(crate) fn bounding_height_pattern<__S0: nikaia_std::hash::Seed>(walk: &mut B
         },
         MatchPattern::Named { path, fields, .. } => {
             let mut variant: String = String::from("");
-            if path.len() == 2 {
+            if path.len() > 1 {
                 let (_, named) = match bounding_height_variant(path, context, words) { Some(__nikaia_value) => __nikaia_value, None => return };
                 variant = named;
             }
@@ -1080,7 +1237,7 @@ pub(crate) fn bounding_height_pattern<__S0: nikaia_std::hash::Seed>(walk: &mut B
     }
 }
 
-pub(crate) fn bounding_height_leaf<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, whole: i64, step: i64, held: &[TallPart]) {
+pub(crate) fn bounding_height_leaf<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, whole: i64, step: i64, held: &[TallPart]) {
     for part in held.iter() { if part.holds { return; } }
     let least = walk.arena.int(unsafe { nikaia_std::proven::sub::<i64>(step, 1) });
     let same = walk.arena.equal(whole, least);
@@ -1088,20 +1245,20 @@ pub(crate) fn bounding_height_leaf<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn bounding_height_bound<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, whole: i64, step: i64, part: &TallPart, bound: &MatchPattern, context: &BoundsContext, words: &winnow_grammar::InternerContext) {
+pub(crate) fn bounding_height_bound<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, whole: i64, step: i64, part: &TallPart, bound: &MatchPattern, context: &BoundsContext, words: &winnow_grammar::InternerContext) {
     if !part.holds { return; }
     let n = bounding_height_out(walk, step, whole);
     bounding_height_pattern(walk, facts, n, &part.ty, bound, context, words);
 }
 
-pub(crate) fn bounding_height_matched<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, value: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<(i64, Type)> {
+pub(crate) fn bounding_height_matched<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, value: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<(i64, Ty)> {
     if context.tall.parts.is_empty() { return None; }
     let ty = match bounding_height_type(walk, value, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let term = match bounding_height(walk, value, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some((term, ty))
 }
 
-pub(crate) fn bounding_height_past(whole: Option<(i64, Type)>, arm: &MatchArm) -> Option<(i64, Type)> {
+pub(crate) fn bounding_height_past(whole: Option<(i64, Ty)>, arm: &MatchArm) -> Option<(i64, Ty)> {
     let (term, ty) = match whole { Some(__nikaia_value) => __nikaia_value, None => return None };
     let took = match &arm.pattern {
         MatchPattern::Literal(Expr::LitNull(_)) => arm.guard.is_none(),
@@ -1112,7 +1269,7 @@ pub(crate) fn bounding_height_past(whole: Option<(i64, Type)>, arm: &MatchArm) -
 
 pub(crate) fn bounding_height_asked(tops: collections::BTreeSet<i64>, ties: collections::BTreeSet<(i64, i64, i64)>) -> BoundsReturns { BoundsReturns { each: false, below: collections::BTreeSet::new(), sized: collections::BTreeSet::new(), range: None, pending: true, at_least: collections::BTreeSet::new(), within: collections::BTreeSet::new(), under: collections::BTreeSet::new(), scale: 0, scaled: collections::BTreeSet::new(), at_most: tops, wholes: vec![], ties, fields: vec![], plain: true, measures: vec![], lengths: collections::BTreeMap::new(), reaches: collections::BTreeMap::new(), listed: collections::BTreeSet::new(), alike: collections::BTreeSet::new(), filled: collections::BTreeSet::new(), fixed: collections::BTreeMap::new(), guards: collections::BTreeSet::new(), projected: String::from("height()") } }
 
-pub(crate) fn bounding_height_returned<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &BoundsFacts, built: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+pub(crate) fn bounding_height_returned<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, built: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
     let given = bounding_height_unwrapped(built);
     let mut known = facts.clone();
     bounding_calls_returned(given, &mut known.ran);
@@ -1169,7 +1326,7 @@ pub(crate) fn bounding_height_rows(program: &Program, context: &BoundsContext, w
 pub(crate) fn derived_heights(args: &[FnArg], body: &Block, types: &TallTypes, limits: &[i64], words: &winnow_grammar::InternerContext) -> Vec<DerivedClaim> {
     let mut out: Vec<DerivedClaim> = vec![];
     for arg in args.iter() {
-        if arg.mutable || arg.ty.is_nullable || tall_type_named(types, &arg.ty, words).is_none() { continue; }
+        if arg.mutable || arg.ty.is_nullable || tall_type_named(types, &tall_written(types, &arg.ty, words)).is_none() { continue; }
         let name = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
         if rebinds(body, &name, words) { continue; }
         out.reserve(limits.iter().size_hint().0); for limit in limits.iter() {

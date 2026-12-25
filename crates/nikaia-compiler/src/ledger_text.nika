@@ -404,6 +404,9 @@ fn function_text(name: String, contract: ref FnContract) -> String {
 	if contract.interns {
 		out.push_str("interns = true\n")
 	}
+	if contract.height.len() > 0 {
+		out.push_str(f"height = [{quoted_all(contract.height)}]\n")
+	}
 	if contract.streams {
 		out.push_str("iterates = \"stream\"\n")
 	}

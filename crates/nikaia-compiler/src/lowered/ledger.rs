@@ -473,7 +473,7 @@ pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value:
             classes.push(nikaia_std::index::or(read, || Class { members: vec![], count: Count::Atomic }));
         }
         entry.sharing = classes;
-    } else if key == "maps" { entry.maps = entries(value, n)?; } else if key == "ends_by_length" { entry.ends_by_length = value == "true"; } else if key == "places" { entry.places = value == "true"; } else if key == "reaches" { entry.reaches = entries(value, n)?; } else if key == "pieces" { entry.pieces = value == "true"; } else if key == "interns" { entry.interns = value == "true"; } else if key == "iterates" {
+    } else if key == "maps" { entry.maps = entries(value, n)?; } else if key == "ends_by_length" { entry.ends_by_length = value == "true"; } else if key == "places" { entry.places = value == "true"; } else if key == "reaches" { entry.reaches = entries(value, n)?; } else if key == "pieces" { entry.pieces = value == "true"; } else if key == "interns" { entry.interns = value == "true"; } else if key == "height" { entry.height = entries(value, n)?; } else if key == "iterates" {
         let said = unquoted(value, n)?;
         if said != "stream" { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `iterates` on a fn is `stream` and nothing else, not `{}` - a sequence that reads no stream says nothing", n, said)), &"function_key")); }
         entry.streams = true;

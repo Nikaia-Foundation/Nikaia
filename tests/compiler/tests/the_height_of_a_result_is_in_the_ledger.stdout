@@ -1,0 +1,12 @@
+[fn."first"] height = ["t"]
+[fn."full"] height = ["4"]
+4
+3
+600
+5
+700
+derived  bounded: t.height <= 4, proved at the calls on lines 8, 69
+derived  handed: t.height <= 4, proved at the calls on lines 21, 70
+derived  full: result.height <= 4
+derived  levels: result.height <= 4 - depth where depth <= 4
+derived  first: result.height <= t.height

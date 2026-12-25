@@ -191,11 +191,23 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_tuple_got_past_a_jump(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
-        match value {
-            Expr::Coalesce { value: read, fallback, .. } => { let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback); self.flow.std_gets.contains(&(id_of(read) as i64)) && self.jumps(world, fallback) },
-            _ => false,
+    pub(crate) fn a_tuple_got_past_a_jump(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        let mut got = 0;
+        let mut made: Vec<i64> = vec![];
+        for leaf in self.value_leaves(world, value) {
+            match leaf {
+                Expr::Coalesce { value: read, fallback, .. } => {
+                    let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback);
+                    if !self.flow.std_gets.contains(&(id_of(read) as i64)) || !self.jumps(world, fallback) { return false; }
+                    got += 1;
+                },
+                Expr::Tuple(_, _) => { made.push(node_key(leaf)); },
+                _ => { return false; },
+            }
         }
+        if got == 0 { return false; }
+        self.facts.lent_reads.extend(made);
+        true
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

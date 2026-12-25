@@ -312,6 +312,7 @@ impl EmitState {
 		pauses: bool,
 		fails: bool,
 		from_a_let: bool,
+		types: ref Vec[String],
 	) -> String? {
 		let code = self.facts.kept_code_types.get(key) ?? return null
 		let given: Vec[Ty] = match code {
@@ -324,8 +325,11 @@ impl EmitState {
 		}
 		let mut params: Vec[String] = []
 		let mut lent = false
-		for one in given {
-			let spelled = kept_code_part(one)
+		for (at, one) in given.iter().enumerate() {
+			// What the `fn` type a bound lambda is handed to says of its
+			// parameter (#5119) is written alike here and on the closure.
+			let said = types.get(at) ?? "_"
+			let spelled = if said == "_" { kept_code_part(one) } else { said.clone() }
 			if spelled == "_" && !from_a_let {
 				return null
 			}
@@ -494,7 +498,8 @@ impl EmitState {
 			// **A lambda bound by `let`, typed by its first use** (#997):
 			// its parameters' types are written, as nothing else says them.
 			let by_use: Vec[Ty] = self.facts.lambda_params_by_use.get(node_key(node))?.clone() ?? []
-			out.push(f"|{emit_core_flow_typed_names(names, by_use).join(", ")}| ")
+			let types = self.emit_flow_param_types(world, walk, host, names.len(), by_use)
+			out.push(f"|{emit_flow_typed_names(names, types).join(", ")}| ")
 		}
 		// **The `mut` ones reach inward** (ADR-281 D12), and the list is the
 		// enclosing one plus this lambda's rather than this lambda's alone.
@@ -644,9 +649,11 @@ impl EmitState {
 		// nothing else says it.
 		let from_a_let = self.facts.let_kept_lambdas.contains(node_key(node))
 		let mut spelled: Vec[String] = names.clone()
+		let mut types: Vec[String] = []
 		if from_a_let {
 			let by_use: Vec[Ty] = self.facts.lambda_params_by_use.get(node_key(node))?.clone() ?? []
-			spelled = emit_core_flow_typed_names(names, by_use)
+			types = self.emit_flow_param_types(world, walk, host, names.len(), by_use)
+			spelled = emit_flow_typed_names(names, types)
 		}
 		let mut bound: Vec[String] = []
 		let mut k = 0
@@ -659,7 +666,7 @@ impl EmitState {
 				bound.push(name)
 			}
 		}
-		let named = self.emit_kept_code_type(host, node_key(node), pauses, fails, from_a_let)
+		let named = self.emit_kept_code_type(host, node_key(node), pauses, fails, from_a_let, types)
 		out.push("nikaia_std::func::Kept(")
 		if named != null {
 			out.push(f"{{ let __nikaia_code: {named ?? ""} = ")
@@ -750,10 +757,52 @@ impl EmitState {
 				out.push(" }")
 			}
 		}
-		out.push(if named != null { "); __nikaia_code })" } else { "))" })
+		if named != null {
+			out.push("); __nikaia_code })")
+		} else if from_a_let {
+			// What nothing recorded a type for is cast to the `dyn Fn` of the
+			// parameters it is known to take (#5119).
+			let crossing = if host.overlaps_user_code() {
+				" + std::marker::Send + std::marker::Sync"
+			} else {
+				""
+			}
+			out.push(f") as std::sync::Arc<dyn ::core::ops::Fn({types.join(", ")}) -> _{crossing}>)")
+		} else {
+			out.push("))")
+		}
 		if block {
 			out.push(" }")
 		}
+	}
+
+	/// The types `given` says of a lambda's `count` parameters (#997), each
+	/// written as the parameter of the `fn` type it is handed to is (#5119):
+	/// `rustc` lends a view for each call only where the closure says it is
+	/// one. `_` where nothing says it.
+	fn emit_flow_param_types[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		count: i64,
+		given: ref Vec[Ty],
+	) -> Vec[String] sync {
+		let mut out: Vec[String] = []
+		for at in 0..<count {
+			if at >= given.len() {
+				out.push("_")
+				continue
+			}
+			out.push(self.emit_code_part_read(
+				world,
+				walk,
+				host.crossings_are_possible(),
+				host.overlaps_user_code(),
+				given[at],
+			))
+		}
+		return out
 	}
 
 	/// `a + b`, `a < b`, and the many shapes a comparison or a sum takes below.
@@ -3132,24 +3181,11 @@ fn emit_flow_operated(expr: ref Expr) -> bool {
 	}
 }
 
-/// A lambda's parameter names, each with the type `given` says where plain
-/// Rust can spell it (#997).
-fn emit_core_flow_typed_names(names: ref Vec[String], given: ref Vec[Ty]) -> Vec[String] {
-	let mut out: Vec[String] = []
-	let mut at = 0
-	for name in names {
-		let mut spelled: String = "_"
-		if at < given.len() as i64 {
-			spelled = plain_rust_spelling(given[at])
-		}
-		if spelled == "_" {
-			out.push(name.clone())
-		} else {
-			out.push(f"{name}: {spelled}")
-		}
-		at += 1
-	}
-	return out
+/// A lambda's parameter names, each with its type where one is said.
+fn emit_flow_typed_names(names: ref Vec[String], types: ref Vec[String]) -> Vec[String] {
+	return names.iter().zip(types.iter()).map(fn((name, spelled)) {
+		if spelled == "_" { name.clone() } else { f"{name}: {spelled}" }
+	}).collect()
 }
 
 /// A parameter or a view a kept function type names, as plain Rust spells it:
