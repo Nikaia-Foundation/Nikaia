@@ -908,7 +908,11 @@ impl Program {
             found.keys().any(|at| !unit.spreads.contains_key(at))
         };
         if units.iter().zip(&spreads).any(news) {
-            return Self::of(read_spread(units, spreads, dependencies)?, dependencies, foreign);
+            return Self::of(
+                read_spread(units, spreads, dependencies)?,
+                dependencies,
+                foreign,
+            );
         }
         // **An impl that keeps more than another package's trait column is
         // refused** (ADR-277 D17, `NK1264`): said in Nikaia.
