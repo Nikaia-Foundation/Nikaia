@@ -64,7 +64,7 @@ pub fn cache_settle() {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn cache_record_get(dir: &std::path::Path) -> Result<Option<(u64, i64)>, std::boxed::Box<dyn std::error::Error>> { nikaia_std::cleanup::settle_after_sync::<nikaia_std::cleanup::Sent, _, _, _>(async {
-    let mut file = fs::open(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&(CACHE_RECORD))), &fs::Root::Anywhere, false, false, false, false)?; let _ = &file;
+    let mut file = fs::open(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&(CACHE_RECORD))), &fs::Root::Anywhere, false, false, false, false)?;
     let mut buf: Vec<u8> = vec![];
     buf.resize(64, 0);
     let n = file.read(&mut buf)?;
@@ -82,7 +82,7 @@ pub(crate) fn cache_record_get(dir: &std::path::Path) -> Result<Option<(u64, i64
 pub(crate) fn cache_record_put(dir: &std::path::Path, size: u64, settles: i64) -> Result<(), std::boxed::Box<dyn std::error::Error>> { nikaia_std::cleanup::settle_after_sync::<nikaia_std::cleanup::Sent, _, _, _>(async {
     let record = nikaia_std::fs::path::join(&(dir), std::path::Path::new(&(CACHE_RECORD)));
     let part: fs::Path = std::path::PathBuf::from(format!("{}.{}", nikaia_std::fs::path::display(&(record)), process::id()));
-    let mut file = fs::open(&part, &fs::Root::Anywhere, true, false, true, true)?; let _ = &file;
+    let mut file = fs::open(&part, &fs::Root::Anywhere, true, false, true, true)?;
     file.line(format!("{} {}", size, settles))?;
     file.close_sync()?;
     fs::rename(&part, &record, &fs::Root::Anywhere)?;
