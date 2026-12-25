@@ -900,7 +900,7 @@ pub(crate) fn vc_changes_its_receiver(call: &VcCall, at: &Span, views: &[VcView]
         let path = &unsafe { nikaia_std::proven::read(&call.lent_mut, (k) as usize) }.1;
         let meets = if root == on { vc_paths_meet(&call.path, path) } else { held >= 0 && vc_reads_into(unsafe { nikaia_std::proven::read(&views, (held) as usize) }, root, path) };
         if !meets { continue; }
-        let handed = match call.lent_args.get(nikaia_std::count::of(nikaia_std::index::or(call.lent_at.get(nikaia_std::count::of(k)).copied(), || -1))) {
+        let handed = match call.lent_args.get::<usize>(nikaia_std::count::of(nikaia_std::index::or(call.lent_at.get::<usize>(nikaia_std::count::of(k)).copied(), || -1))) {
             None => nikaia_std::block::Text::from(path.to_string()),
             Some(arg) => vc_place_shown(arg, ask),
         };
@@ -1057,7 +1057,7 @@ pub(crate) fn vc_changes_in<'a>(stmt: &'a Stmt, at: &Span, views: &[VcView], ask
                 vc_refuse_by(root, at, views, held, walk);
                 continue;
             }
-            let arg = match call.lent_args.get(nikaia_std::count::of(nikaia_std::index::or(call.lent_at.get(nikaia_std::count::of(k)).copied(), || -1))) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let arg = match call.lent_args.get::<usize>(nikaia_std::count::of(nikaia_std::index::or(call.lent_at.get::<usize>(nikaia_std::count::of(k)).copied(), || -1))) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if vc_variable(&arg, ask).is_none() {
                 let read = vc_last_watching(views, root, path);
                 if read >= 0 { vc_refuse_by(root, at, views, read, walk); }

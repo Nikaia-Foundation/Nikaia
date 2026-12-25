@@ -248,7 +248,7 @@ pub(crate) fn check_steps_file(path: &str, source: &str, units: &[i64], all: &Ch
     let starts = constructs_line_starts(source);
     for (_, at) in order.iter() {
         let at = *at;
-        let walk = match all.walks.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let walk = match all.walks.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut places: Vec<i64> = vec![];
         places.reserve(walk.made.functions.iter().size_hint().0); for (name, rule) in walk.made.functions.iter() {
             let key = (nikaia_std::block::Text::from(name.to_string()), match rule {
@@ -291,7 +291,7 @@ pub(crate) fn check_steps_lines(out: &mut String, source: &str, starts: &[i64], 
         let line = constructs_line_at(starts, start);
         let code = if code { format!("\"code\": {}, ", project_check_json(&nikaia_std::index::or(fix_cut(source, start, end), || "".into()))) } else { String::from("") };
         let function = if step.function < 0 { String::from("null") } else {
-            check_steps_number(nikaia_std::index::or(match places.get(nikaia_std::count::of(step.function)).copied() {
+            check_steps_number(nikaia_std::index::or(match places.get::<usize>(nikaia_std::count::of(step.function)).copied() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || -1))

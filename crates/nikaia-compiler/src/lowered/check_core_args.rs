@@ -879,7 +879,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     let code: Option<Ty> = check_core_args_code_element((declared).as_ref());
     let mut k: i64 = 0;
     for item in items.iter() {
-        let first = match founds.get(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => break };
+        let first = match founds.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => break };
         let mut found: Ty = if met_at_null { first.clone() } else { check_core_args_declared_nulls(item, &first, (declared).as_ref()) };
         if check_core_args_code_made_as(&state, world, item, &found, (code).as_ref()) {
             found = nikaia_std::index::or(match code.as_ref() {

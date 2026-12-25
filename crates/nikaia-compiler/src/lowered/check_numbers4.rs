@@ -175,8 +175,8 @@ impl CheckState {
             let mut numbers = true;
             for item in items.iter() {
                 numbers = { let __nikaia_value = numbers && match item {
-                    Expr::Tuple(parts, _) => self.number_shaped(world, match parts.get(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] }),
-                    _ => an_open_part(nikaia_std::index::or(self.open_tuple_of(world, item).get(nikaia_std::count::of(i)).copied(), || -1)),
+                    Expr::Tuple(parts, _) => self.number_shaped(world, match parts.get::<usize>(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] }),
+                    _ => an_open_part(nikaia_std::index::or(self.open_tuple_of(world, item).get::<usize>(nikaia_std::count::of(i)).copied(), || -1)),
                 }; __nikaia_value };
             }
             let mut number: i64 = -1;
@@ -184,14 +184,14 @@ impl CheckState {
                 for item in items.iter() {
                     match item {
                         Expr::Tuple(parts, _) => {
-                            let part = match parts.get(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            let part = match parts.get::<usize>(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                             if an_open_part(number) { self.open_number_given(world, number, &part, span); } else {
                                 number = self.literals_placed(world, &part, span);
                                 self.open_number_named(number, format!("{}[…].{}", name, i));
                             }
                         },
                         _ => {
-                            let held = match self.open_tuple_of(world, item).get(nikaia_std::count::of(i)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            let held = match self.open_tuple_of(world, item).get::<usize>(nikaia_std::count::of(i)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
                             if an_open_part(number) { self.open_numbers_joined(&vec![number, held]); } else { number = held; }
                         },
                     }
@@ -224,15 +224,15 @@ impl CheckState {
         };
         let held = self.open_tuple_of(world, value);
         for i in 0..numbers.len() as i64 {
-            let number = match numbers.get(nikaia_std::count::of(i)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let number = match numbers.get::<usize>(nikaia_std::count::of(i)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
             if !an_open_part(number) { continue; }
-            let given = match types.get(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let given = match types.get::<usize>(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let ty = integer_named(&value_of_a_copy(&given.unseen()));
-            let from: i64 = nikaia_std::index::or(held.get(nikaia_std::count::of(i)).copied(), || -1);
+            let from: i64 = nikaia_std::index::or(held.get::<usize>(nikaia_std::count::of(i)).copied(), || -1);
             if ty.is_some() { self.add_ask(self.open_root(number), nikaia_std::index::or(ty, || "".into()), span, true); } else if an_open_part(from) { self.open_numbers_joined(&vec![number, from]); } else {
                 match value {
                     Expr::Tuple(parts, _) => {
-                        let part = match parts.get(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                        let part = match parts.get::<usize>(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                         if self.number_shaped(world, &part) { self.open_number_given(world, number, &part, span); }
                     },
                     _ => { },

@@ -75,7 +75,7 @@ impl CheckState {
         for index in 0..names.len() as i64 {
             let bound = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (index) as usize) }).to_string());
             self.nameable(&bound, span, "a `let`");
-            let number: i64 = if (*(&parts[(index) as usize])).is_open() { nikaia_std::index::or(opens.get(nikaia_std::count::of(index)).copied(), || -1) } else { -1 };
+            let number: i64 = if (*(&parts[(index) as usize])).is_open() { nikaia_std::index::or(opens.get::<usize>(nikaia_std::count::of(index)).copied(), || -1) } else { -1 };
             if an_open_part(number) {
                 self.lent_lets.remove(&(nikaia_std::block::Text::from(bound.to_string()), frame));
                 if lent && bound != "_" { self.facts.read_tuple_parts.insert((at, nikaia_std::block::Text::from(bound.to_string()))); }
@@ -83,7 +83,7 @@ impl CheckState {
             let mut ty = (*unsafe { nikaia_std::proven::read(&parts, (index) as usize) }).clone();
             if self.facts.copied_tuple_parts.contains(&(at, nikaia_std::block::Text::from(bound.to_string()))) { ty = ty.owned(); } else if lent && bound != "_" && !a_copy_by_value(&ty) && !an_open_part(number) { ty = ty.as_a_view(); }
             let id = self.a_new_binding();
-            let walk: i64 = nikaia_std::index::or(walks.get(nikaia_std::count::of(index)).copied(), || -1);
+            let walk: i64 = nikaia_std::index::or(walks.get::<usize>(nikaia_std::count::of(index)).copied(), || -1);
             if walk >= 0 { self.flow.walk_lets.insert(id, walk); }
             let mut local = CheckLocal::free(nikaia_std::block::Text::from(bound.to_string()), ty, id);
             let changeable = mutable && (mut_names.is_empty() || *(&mut_names[(index) as usize]));

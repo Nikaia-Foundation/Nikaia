@@ -1193,8 +1193,8 @@ pub(crate) fn check_core_flow_open_names(state: &mut CheckState, world: &CheckWo
                 }
                 let place = at.saturating_add(past);
                 if place < 0 { continue; }
-                let here = written.get(nikaia_std::count::of(place)).copied();
-                if here.is_some() { check_core_flow_open_names(state, world, part, match here { Some(__nikaia_value) => __nikaia_value, None => return }, frame); } else { check_core_flow_open_name(world, part, nikaia_std::index::or(numbers.get(nikaia_std::count::of(place)).copied(), || -1), frame); }
+                let here = written.get::<usize>(nikaia_std::count::of(place)).copied();
+                if here.is_some() { check_core_flow_open_names(state, world, part, match here { Some(__nikaia_value) => __nikaia_value, None => return }, frame); } else { check_core_flow_open_name(world, part, nikaia_std::index::or(numbers.get::<usize>(nikaia_std::count::of(place)).copied(), || -1), frame); }
             } } } }
         },
         _ => { },

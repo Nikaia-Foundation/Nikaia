@@ -506,10 +506,10 @@ pub fn bt_may_not_run(contract: &FnContract) -> Option<String> {
 pub fn bt_known_default(ledger: &Ledger, package: Option<&str>, key: &str, at: i64, field: bool) -> Option<String> {
     let k = bt_named_in(package, key);
     if field {
-        let text = &match match ledger.types.get(nikaia_std::index::as_text(&k)) { Some(__nikaia_value) => __nikaia_value, None => return None }.fields.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None }.default;
+        let text = &match match ledger.types.get(nikaia_std::index::as_text(&k)) { Some(__nikaia_value) => __nikaia_value, None => return None }.fields.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None }.default;
         return if !text.is_empty() { Some(nikaia_std::block::Text::from(text.to_string())) } else { None };
     }
-    let text = &match match match ledger.functions.get(nikaia_std::index::as_text(&k)) { Some(__nikaia_value) => __nikaia_value, None => return None }.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None }.config.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None }.default;
+    let text = &match match match ledger.functions.get(nikaia_std::index::as_text(&k)) { Some(__nikaia_value) => __nikaia_value, None => return None }.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None }.config.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None }.default;
     if !text.is_empty() { Some(nikaia_std::block::Text::from(text.to_string())) } else { None }
 }
 

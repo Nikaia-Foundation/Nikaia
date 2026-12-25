@@ -206,7 +206,7 @@ impl EmitState {
         let mut lent = false;
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match given.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, one) = __nikaia_item; 
-            let said = nikaia_std::index::or(types.get(nikaia_std::count::of(at)), || "_");
+            let said = nikaia_std::index::or(types.get::<usize>(nikaia_std::count::of(at)), || "_");
             let spelled = if said == "_" { kept_code_part(one) } else { nikaia_std::block::Text::from(said.to_string()) };
             if spelled == "_" && !from_a_let { return None; }
             if spelled.contains('&') { lent = true; }
@@ -358,7 +358,7 @@ impl EmitState {
                 None => None,
             }, || vec![].into());
             types = self.emit_flow_param_types(world, walk, host, names.len() as i64, &by_use);
-            for at in 0..types.len() as i64 { if *unsafe { nikaia_std::proven::read(&types, (at) as usize) } == "_" && nikaia_std::index::or(lent.get(nikaia_std::count::of(at)).copied(), || false) { { let __nikaia_stored = String::from("&mut _"); unsafe { nikaia_std::proven::write(&mut types, (at) as usize, __nikaia_stored) }; } } }
+            for at in 0..types.len() as i64 { if *unsafe { nikaia_std::proven::read(&types, (at) as usize) } == "_" && nikaia_std::index::or(lent.get::<usize>(nikaia_std::count::of(at)).copied(), || false) { { let __nikaia_stored = String::from("&mut _"); unsafe { nikaia_std::proven::write(&mut types, (at) as usize, __nikaia_stored) }; } } }
             spelled = emit_flow_typed_names(names, &types);
         }
         let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut spelled = spelled;
@@ -366,7 +366,7 @@ impl EmitState {
         for p in params.iter() {
             let p = *p;
             let name = nikaia_std::block::Text::from((*(&spelled[(k) as usize])).to_string());
-            let is_lent = nikaia_std::index::or(lent.get(nikaia_std::count::of(k)).copied(), || false);
+            let is_lent = nikaia_std::index::or(lent.get::<usize>(nikaia_std::count::of(k)).copied(), || false);
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             if mutable.contains(&p) && !is_lent { bound.push_in(format!("mut {}", name), nikaia_std::block::place::Block); } else { bound.push_in(name, nikaia_std::block::place::Block); }
         }
@@ -382,7 +382,7 @@ impl EmitState {
         k = 0;
         for p in params.iter() {
             let p = *p;
-            if nikaia_std::index::or(lent.get(nikaia_std::count::of(k)).copied(), || false) { changed.push(p); }
+            if nikaia_std::index::or(lent.get::<usize>(nikaia_std::count::of(k)).copied(), || false) { changed.push(p); }
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         }
         let inside = EmitFlow { in_lambda: !pauses, can_throw: fails, statement: flow.statement, ..EmitFlow::plain() };
