@@ -3535,7 +3535,7 @@ pub mod check_extern {
 }
 pub mod check_facts {
     #[allow(unused_imports)]
-    pub use super::{FactWrap, FactKeyForm, FactViewed, FactNarrowing, FactPausing, CheckPosText, FactClaim, CheckAsyncWaitAt, CheckAsyncWait, CheckFacts, CheckRace, PointerOperation, check_claims_report};
+    pub use super::{FactWrap, FactKeyForm, FactViewed, FactNarrowing, FactPausing, CheckPosText, FactClaim, CheckAsyncWaitAt, CheckAsyncWait, HandedAs, CheckFacts, CheckRace, PointerOperation, check_claims_report};
 }
 pub mod check_fallible {
     #[allow(unused_imports)]
@@ -4346,4 +4346,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "5783b63dd0453d3092bd8eee2f4bb9b51cad1a4fd80dfb4073ec2cd25933b8a3";
+pub const LOWERED_DIGEST: &str = "f73a2fd23be1563ad86b86f6944668d1067d6d29cfb59c955ef1b6163fc50ff2";
