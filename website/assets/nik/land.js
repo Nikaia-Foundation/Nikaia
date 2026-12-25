@@ -23,7 +23,11 @@ import { meadow } from "./meadow.js";
 let section, canvas;
 const $ = (id) => section.querySelector(`#nik-${id}`);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const small = matchMedia("(max-width: 700px), (pointer: coarse)").matches;
+// Every device gets the same mountains; only one with very little memory gets
+// smaller pictures. What stands on the ground and the hairs of the fur begin
+// thinner on a phone, and `lighter` below takes away more where it is slow.
+const small = navigator.deviceMemory < 4;
+const HAND = matchMedia("(max-width: 700px), (pointer: coarse)").matches ? 0.6 : 1;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const mix = (a, b, t) => a + (b - a) * t;
 const ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -40,7 +44,7 @@ async function read(name) {
 
 // The model travels packed: the server sends a .glb as it is, and packed it is
 // a third smaller. Kept, because a restart with other checkers needs it again.
-const PACKED = 798908;
+const PACKED = 237831;
 let nikFile = null;
 async function fetchModel() {
   if (nikFile) return nikFile.slice(0);
@@ -213,9 +217,10 @@ function snowfall(count) {
 
 // ---------------------------------------------------------------- Nik
 
+const SHELLS = 28;
 async function wake(model, scene) {
   const gltf = await new THREE.GLTFLoader().setMeshoptDecoder(THREE.MeshoptDecoder).parseAsync(model, "");
-  const hairs = { value: hairTexture(THREE) }, pixel = { value: 0.002 }, shells = small ? 18 : 28;
+  const hairs = { value: hairTexture(THREE) }, pixel = { value: 0.002 }, fells = [];
   const body = new THREE.Group(), poses = {}, mixers = {}, rest = {}, bones = {}, eyes = [];
   body.scale.setScalar(SIZE);
   body.userData.casts = true;
@@ -242,8 +247,8 @@ async function wake(model, scene) {
         const geometry = new THREE.InstancedBufferGeometry();
         geometry.index = part.geometry.index;
         for (const [key, value] of Object.entries(part.geometry.attributes)) geometry.setAttribute(key, value);
-        geometry.setAttribute("shell", new THREE.InstancedBufferAttribute(Float32Array.from({ length: shells }, (_, i) => i / (shells - 1)), 1));
-        geometry.instanceCount = shells;
+        geometry.setAttribute("shell", new THREE.InstancedBufferAttribute(new Float32Array(SHELLS), 1));
+        fells.push(geometry);
         part.geometry = geometry;
         part.material = new THREE.ShaderMaterial({ transparent: true, depthWrite: true, vertexColors: true, uniforms: { ...shared, hairs, pixel }, vertexShader: FUR_VERTEX, fragmentShader: furFragment(LIT) });
         part.renderOrder = 2;
@@ -282,6 +287,15 @@ async function wake(model, scene) {
   const lean = new THREE.Quaternion(), axis = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
   return {
     body, poses, eyes, clips, play, pixel, bones,
+    // In how many layers the fur is drawn, spread over its whole depth.
+    comb(layers) {
+      for (const geometry of fells) {
+        const { shell } = geometry.attributes;
+        for (let i = 0; i < layers; i++) shell.array[i] = i / (layers - 1);
+        shell.needsUpdate = true;
+        geometry.instanceCount = layers;
+      }
+    },
     // Bones go back to rest first, so what is bent below never adds up.
     move(pose, dt) {
       for (const name in rest) if (name.startsWith(pose)) bones[name].quaternion.copy(rest[name]);
@@ -322,13 +336,13 @@ export async function open(where, team = false) {
   const reel = film(THREE, renderer, shared), sheets = stuff(THREE, renderer, small ? 512 : 1024), spots = plant(field, small ? 1500 : 3600), woods = forest(THREE, renderer, shared, LIT, spots, small), shade = sunlight(THREE, renderer, shared, map, field, shape.light, spots);
   const ground = new THREE.Mesh(mesh(THREE, shape), new THREE.ShaderMaterial({ uniforms: { ...shared, snowLine: { value: 10.5 }, grain: { value: grain }, rockMap: sheets.rock, turfMap: sheets.turf, snowMap: sheets.snow }, vertexShader: GROUND_VERTEX, fragmentShader: GROUND_FRAGMENT }));
   ground.frustumCulled = false;
-  const plants = meadow(THREE, shared, LIT, { value: grain }, sheets.rock, small);
+  const plants = meadow(THREE, shared, LIT, { value: grain }, sheets.rock);
   $("bar").value = 0.97;
   await breath();
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({ uniforms: shared, vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: THREE.BackSide, depthWrite: false }));
   sky.frustumCulled = false;
   sky.renderOrder = -1;
-  const flakes = snowfall(small ? 700 : 1300);
+  const flakes = snowfall(1300);
   gates(map, field);
   const { things, tops } = landmarks(THREE, map, field, shared, LIT), calls = bridges(THREE, map, field, shared, LIT), watch = guards(THREE, map, field, calls.kit), camp = team ? { all: new THREE.Group() } : together(THREE, map, field, shared, calls.kit);
   scene.add(sky, ground, woods.group, plants.group, trails(map, field, sheets), ...weights(THREE, map, field, shared, LIT), ...things, calls.bow, calls.crowd, watch.all, camp.all, lights(map, tops), flakes);
@@ -848,8 +862,25 @@ export async function open(where, team = false) {
     if (!running) spin(3);
   }
 
-  // ---- size, and fewer pixels where drawing is slow
+  // ---- size, and less to draw where drawing is slow
   let ratio = Math.min(devicePixelRatio || 1, 2);
+  function grow(share) {
+    plants.thin(share);
+    for (const one of workers) one.nik.comb(Math.round(mix(14, SHELLS, share)));
+  }
+  grow(HAND);
+  // What is missed least goes first. Each step says whether it changed anything.
+  const steps = [
+    () => ratio > 1.5 && (ratio = 1.5),
+    () => (grow(0.3), true),
+    () => reel.rich && !(reel.rich = false),
+    () => ratio > 1.2 && (ratio = 1.2),
+    () => (grow(0.12), true),
+    () => ratio > 0.8 && (ratio = 0.8),
+  ];
+  function lighter() {
+    while (steps.length) if (steps.shift()()) return fit();
+  }
   function fit() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
@@ -883,12 +914,11 @@ export async function open(where, team = false) {
     wanted = false;
     if (real > 0 && real < 1 && !quiet) {
       slow = mix(slow, real, 0.05);
-      if (++seen > 90 && slow > 0.03 && ratio > 0.8) {
-        // First without the extras, then with fewer pixels.
-        if (reel.rich) reel.rich = false;
-        else ratio = Math.max(0.8, ratio * 0.8);
+      if (++seen > 60 && slow > 0.03 && steps.length) {
+        lighter();
+        // Far too slow: two steps at once.
+        if (slow > 0.07) lighter();
         seen = 0;
-        fit();
       }
     }
     asked = requestAnimationFrame(tick);

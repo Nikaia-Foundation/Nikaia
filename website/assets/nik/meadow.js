@@ -88,7 +88,7 @@ function pebble() {
   return { lists: [["position", position, 3]], index };
 }
 
-export function meadow(THREE, shared, lit, grain, rockMap, small) {
+export function meadow(THREE, shared, lit, grain, rockMap) {
   const middle = { value: new THREE.Vector2() }, group = new THREE.Group(), ahead = new THREE.Vector3();
   const uniforms = { ...shared, middle, grain, rockMap, snowLine: { value: 10.5 } };
   const add = (geometry, vertexShader, fragment, side) => {
@@ -104,7 +104,7 @@ export function meadow(THREE, shared, lit, grain, rockMap, small) {
     group.add(mesh);
   };
 
-  add(patch(THREE, small ? 4200 : 13000, tuft(small ? 8 : 12, small ? 2 : 3), 77), `attribute vec4 lean;
+  add(patch(THREE, 13000, tuft(12, 3), 77), `attribute vec4 lean;
     void main(){vec2 p=place(); vec4 g=land(p); vec2 s=slope(p); vec3 N=normalize(vec3(s.x,1.,s.y)); float steep=1.-N.y,big=fbm(p*.16);
       float mid=textureLod(grain,vec3(p.x,g.r,p.y)*.071,0.).r,fine=textureLod(grain,vec3(p.x,g.r,p.y)*.31+.3,0.).r;
       float hold=steep+(mid-.5)*.2+max(0.,g.r-snowLine*.62)*.028,cold=white(p,g.r,steep,big);
@@ -130,7 +130,7 @@ export function meadow(THREE, shared, lit, grain, rockMap, small) {
       float straight=max(dot(N,toSun),0.),thru=pow(max(dot(-V,toSun),0.),3.);
       l=sunColour*sun*(straight*(.75+.25*vUp)+thru*.9*vUp+.05*vUp)+(skyLight*.95+vec3(.22,.17,.12)*(1.-stars))*open*(.62+.45*vUp);`, 2);
 
-  add(patch(THREE, small ? 500 : 1500, blossom(), 1234), `attribute float kind;
+  add(patch(THREE, 1500, blossom(), 1234), `attribute float kind;
     void main(){vec2 p=place(); vec4 g=land(p); vec2 s=slope(p); float steep=1.-normalize(vec3(s.x,1.,s.y)).y,big=fbm(p*.16);
       // They grow in company, and every company has its colour.
       float troop=vnoise(p*.42+20.),size=smoothstep(.15,.08,steep)*smoothstep(.5,.8,g.b)*smoothstep(.62,.9,g.a)*smoothstep(.50,.62,troop+(spot.z-.5)*.22)*(1.-white(p,g.r,steep,big))*rim(p);
@@ -148,7 +148,7 @@ export function meadow(THREE, shared, lit, grain, rockMap, small) {
       gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`, `
       l=sunColour*sun*(max(dot(N,toSun),0.)*.8+pow(max(dot(-V,toSun),0.),2.)*.5+.1)+skyLight*open*.95;`, 2);
 
-  add(patch(THREE, small ? 900 : 2600, pebble(), 4321), `
+  add(patch(THREE, 2600, pebble(), 4321), `
     void main(){vec2 p=place(); vec4 g=land(p); vec2 s=slope(p); vec3 up=normalize(vec3(s.x,1.,s.y)); float steep=1.-up.y,big=fbm(p*.16);
       // Along the ways, at the water and on scree; a few lie anywhere.
       float way=smoothstep(.36,.5,g.a)*smoothstep(1.1,.6,g.a),lies=max(max(way,smoothstep(.6,.25,g.b)*.9),smoothstep(.07,.12,steep))*smoothstep(.23,.13,steep);
@@ -168,6 +168,10 @@ export function meadow(THREE, shared, lit, grain, rockMap, small) {
 
   return {
     group,
+    // They stand in no order, so the first of them are thinner everywhere.
+    thin(share) {
+      for (const { geometry } of group.children) geometry.instanceCount = Math.ceil(geometry.attributes.spot.count * share);
+    },
     // The patch lies before the eye; from high above nothing of it is seen.
     move(camera, floor) {
       camera.getWorldDirection(ahead).setY(0).normalize();

@@ -18,6 +18,26 @@ if (section) {
     message.textContent = text;
   };
 
+  // Mobile data and "save data" are the reader's to spend: there the picture
+  // stays until they ask, and one yes holds for the next visits. Only some
+  // browsers tell (Chrome on Android does); without a word the scene loads.
+  const KEY = "nikaia-nik", line = navigator.connection;
+  const agreed = () => {
+    try {
+      return localStorage.getItem(KEY) === "load";
+    } catch {
+      return false;
+    }
+  };
+  const agree = () => {
+    try {
+      localStorage.setItem(KEY, "load");
+    } catch {
+      // Storage denied: asked again next time.
+    }
+    begin();
+  };
+
   const begin = async () => {
     section.classList.remove("still");
     load.hidden = false;
@@ -45,10 +65,10 @@ if (section) {
 
   if (!document.createElement("canvas").getContext("webgl2") || !("DecompressionStream" in window)) {
     say("This is a still picture. The 3D mountains need a browser with WebGL 2.");
-  } else if (navigator.connection?.saveData) {
+  } else if ((line?.saveData || line?.type === "cellular") && !agreed()) {
     say("");
     ask.hidden = false;
-    ask.addEventListener("click", begin, { once: true });
+    ask.addEventListener("click", agree, { once: true });
   } else {
     const near = new IntersectionObserver((seen) => {
       if (!seen.some((one) => one.isIntersecting)) return;
