@@ -125,7 +125,7 @@ fn main() throws {
 	call(fn(mut t) { longer(t.bytes.len(), t) })
 	outer(grow)
 	call(fn(mut t) {
-		for i in 0..2 {
+		for i in 0..<3 {
 			if i > 0 {
 				grow(t)
 			}
