@@ -1,0 +1,73 @@
+Gate: red short-checks
+2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
+
+cargo test --test it
+....................................................................................... 2729/2829
+....................................................................................... 2816/2829
+.............
+failures:
+
+---- attributes::what_cannot_be_read_is_refused stdout ----
+
+thread 'attributes::what_cannot_be_read_is_refused' (8678) panicked at crates/nikaia/tests/it/attributes.rs:239:5:
+assertion `left == right` failed
+  left: ["NK2605"]
+ right: ["NK1152"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- build_time::a_callee_that_touches_the_world_is_refused stdout ----
+
+thread 'build_time::a_callee_that_touches_the_world_is_refused' (10553) panicked at crates/nikaia/tests/it/build_time.rs:138:5:
+assertion `left == right` failed: []
+  left: 0
+ right: 1
+
+---- build_time::a_pausing_callee_is_refused stdout ----
+
+thread 'build_time::a_pausing_callee_is_refused' (10664) panicked at crates/nikaia/tests/it/build_time.rs:115:5:
+assertion `left == right` failed: []
+  left: 0
+ right: 1
+
+---- comptime_compiled::a_callee_that_prints_is_refused_before_it_is_compiled stdout ----
+
+thread 'comptime_compiled::a_callee_that_prints_is_refused_before_it_is_compiled' (18919) panicked at crates/nikaia/tests/it/comptime_compiled.rs:146:5:
+[
+    CheckFinding {
+        severity: Error,
+        span: Span {
+            start: 60,
+            end: 81,
+        },
+        code: "NK2605",
+        message: "`L` can't be computed while the program is built, because it can fail with `io::IoError`.",
+        notes: [
+            "It is computed before the program runs, so there is no function its failure could pass to, not even one that declares `throws` around it.",
+        ],
+        help: Some(
+            "Handle the failure in the value, `… catch { … }`, or write `let L = …` to compute it while the program runs.",
+        ),
+        labels: [],
+        edit: None,
+    },
+]
+
+
+failures:
+    attributes::what_cannot_be_read_is_refused
+    build_time::a_callee_that_touches_the_world_is_refused
+    build_time::a_pausing_callee_is_refused
+    comptime_compiled::a_callee_that_prints_is_refused_before_it_is_compiled
+
+test result: FAILED. 2813 passed; 4 failed; 12 ignored; 0 measured; 7 filtered out; finished in 397.47s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 63, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 980 (ledger 978)
+  check_core_comptime.nika index 5 (ledger 3)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check

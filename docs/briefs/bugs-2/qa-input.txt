@@ -1,0 +1,124 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/bugs-2/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
+
+cargo test --test it
+....................................................................................... 2729/2829
+....................................................................................... 2816/2829
+.............
+failures:
+
+---- attributes::what_cannot_be_read_is_refused stdout ----
+
+thread 'attributes::what_cannot_be_read_is_refused' (8678) panicked at crates/nikaia/tests/it/attributes.rs:239:5:
+assertion `left == right` failed
+  left: ["NK2605"]
+ right: ["NK1152"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- build_time::a_callee_that_touches_the_world_is_refused stdout ----
+
+thread 'build_time::a_callee_that_touches_the_world_is_refused' (10553) panicked at crates/nikaia/tests/it/build_time.rs:138:5:
+assertion `left == right` failed: []
+  left: 0
+ right: 1
+
+---- build_time::a_pausing_callee_is_refused stdout ----
+
+thread 'build_time::a_pausing_callee_is_refused' (10664) panicked at crates/nikaia/tests/it/build_time.rs:115:5:
+assertion `left == right` failed: []
+  left: 0
+ right: 1
+
+---- comptime_compiled::a_callee_that_prints_is_refused_before_it_is_compiled stdout ----
+
+thread 'comptime_compiled::a_callee_that_prints_is_refused_before_it_is_compiled' (18919) panicked at crates/nikaia/tests/it/comptime_compiled.rs:146:5:
+[
+    CheckFinding {
+        severity: Error,
+        span: Span {
+            start: 60,
+            end: 81,
+        },
+        code: "NK2605",
+        message: "`L` can't be computed while the program is built, because it can fail with `io::IoError`.",
+        notes: [
+            "It is computed before the program runs, so there is no function its failure could pass to, not even one that declares `throws` around it.",
+        ],
+        help: Some(
+            "Handle the failure in the value, `… catch { … }`, or write `let L = …` to compute it while the program runs.",
+        ),
+        labels: [],
+        edit: None,
+    },
+]
+
+
+failures:
+    attributes::what_cannot_be_read_is_refused
+    build_time::a_callee_that_touches_the_world_is_refused
+    build_time::a_pausing_callee_is_refused
+    comptime_compiled::a_callee_that_prints_is_refused_before_it_is_compiled
+
+test result: FAILED. 2813 passed; 4 failed; 12 ignored; 0 measured; 7 filtered out; finished in 397.47s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 63, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 980 (ledger 978)
+  check_core_comptime.nika index 5 (ledger 3)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
+
+Unpushed commits (git log HEAD ^origin/develop ^origin/red/next; briefs and reports are never among them):
+0738b82a37 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+cb27ab12fe A comptime or a default whose call can fail is NK2605, not a rustc error (Part I 7.1)
+9952e7b017 Known defect: a `comptime` or a default whose call can fail reaches rustc
+147a51d1ae A rotation or wrapping shift of an untyped number takes a count of any integer type (Part I 7.1)
+00f87a2c64 An untyped number's method is the one of its argument's integer type (ADR-285 D2)
+37bfc65874 Known defect: an untyped number's method is checked as i64's whatever its argument's type
+b73a2b9c9c lowered: the fixed point after merging develop (0.0.1805)
+fd2fa25677 Merge remote-tracking branch 'origin/develop' into develop
+295b4d5e73 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+310a0924b5 ledgers: regenerate for the tree under test
+76164661e2 lowered: the fixed point after merging develop
+2024c45c87 Merge remote-tracking branch 'origin/develop' into develop
+d73386840f check: a walk of open numbers bound to a name keeps its number, so its sum is typed
+ed6dbc117c Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+162fb134e4 emit: an arm that takes a part out of a for mut element replaces the element through a &mut
+705b41a65b lowered: the fixed point on develop (batch H)
+fa2a1bbd81 Lambdas in a list or a tuple are kept as one function type, with or without a written type
+959fa1b3fd Known defect: an untyped list of lambdas draws rustc's closure mismatch
+7142a4fa36 bounds: the marks of the variables a question reads are set where the bound proves
+6160bb510d bounds: a question is asked with a call's result only where it reads it
+261449f5c4 known defect: a call's result goes with every question of the bounds walk
+d50aea2c94 A side of an unproved claim that hands a value over is worked out once (#4324)
+03faf6537f tests: the alias-throw program writes its range as 1..<3, so range_spelling passes
+b8c7fba00e a pattern over a struct of a module or package types the fields it binds
+0d1ae9cc86 a throw through a use ... as alias raises the module's error, and a thrown module struct its own type
+0f08a19fba known defect: a throw through a use ... as alias raises the alias's name, not the module's error
+871ff434ed a pattern through a use ... as alias names the module the alias stands for
+61da4ecdf6 an enum of one variant is written by its type's name in a hole, a comptime, a race arm and a grammar too
+dbfb006fe3 a match over a whole for mut element or let mut view changes its parts in place, as over a mut parameter
+f184c2f560 known defect: a pattern through a use ... as alias lowers the alias into Rust
+88a8116b16 lowered: the fixed point on develop
+4ab2d1e087 tests: pre_push_generated shows standard error when pre-push panics
+509e26c682 check, emit: the literals of a range or list written into a `for` carry the type its uses decided
+618ec358d4 Kani mode: a `for` over an inclusive range is unwound, not contracted
+b323099f38 check: a `??` beside borrowed text takes an `if` or a `match` of literals as its fallback
+6a5212ff93 tests: known defects, a range between literals in a `for` carries no type
+d337279cb9 check, emit, std: a std method written in Nikaia is handed code as another package's function is, and io::stdout().whole
+
+Briefs and reports of this batch (docs/briefs/bugs-2/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/bugs-2/issue-4126.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-4126.md.report.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-4125.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-4125.md.report.md
