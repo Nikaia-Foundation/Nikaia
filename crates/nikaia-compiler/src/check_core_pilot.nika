@@ -24,6 +24,120 @@ fn check_specialised(function: String, on: String) -> String {
 	return f"{function}__{tail}"
 }
 
+/// Whether an entry's input is a `Bytes`.
+fn check_core_grammar_a_bytes(given: ref Ty) -> bool sync {
+	return match given {
+		Ty::Named { name, args, .. } => name == "Bytes" && args.len() == 0,
+		else => false,
+	}
+}
+
+/// Whether an entry's input is text: a `String`, a view of one, or a mapping.
+fn check_core_grammar_a_text(given: ref Ty) -> bool sync {
+	return match given {
+		Ty::Named { name, args, .. } => (name == "String" || name == "str" || name == "Mapped" || name == "fs::Mapped")
+			&& args.len() == 0,
+		else => false,
+	}
+}
+
+/// **What an entry of `key`'s grammar is handed, kept for the lowering**
+/// (ADR-grammar-input-v1 D1), from the grammar's own file and from any other
+/// of the package: which copy the argument `arg` enters, and which copies the
+/// grammar is compiled to. Its `here` and `span(p)` take the input's kind
+/// (ADR-text-positions-v3 D7), so one entered with both is refused where the
+/// second kind comes.
+fn check_core_grammar_entered(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	key: String,
+	arg: ref Expr,
+	given: ref Ty,
+	over_bytes: bool,
+	over_text: bool,
+	span: ref Span,
+) sync {
+	// **Text the entry's walk need not check again** (#2716): a mapping is
+	// bytes, its text checked by the walk.
+	let checked = match given {
+		Ty::Named { name, args, .. } => (name == "String" || name == "str") && args.len() == 0,
+		else => false,
+	}
+	if checked {
+		state.facts.text_entries.insert(id_of(arg) as i64)
+	}
+	let cut = key.find("::")?.start ?? key.start()
+	if cut == key.start() || !over_bytes && !over_text {
+		return
+	}
+	let named = key.before(cut).clone()
+	let other = if over_bytes {
+		state.facts.text_grammars.contains(named)
+	} else {
+		state.facts.bytes_grammars.contains(named)
+	}
+	if other {
+		match grammar_positions_over_both(world, key, named, span) {
+			refused => state.findings.push(refused),
+			null => {},
+		}
+	}
+	if over_bytes {
+		state.facts.bytes_entries.insert(id_of(arg) as i64)
+		state.facts.bytes_grammars.insert(named)
+	} else {
+		state.facts.text_grammars.insert(named)
+	}
+}
+
+/// **An entry of a grammar that another file of the package declares**
+/// (#4977): checked as the function its contract says, and what it is handed
+/// decides the copy it enters as in the grammar's own file
+/// (ADR-grammar-input-v1 D1). A harvest says so to the grammar's file, which
+/// compiles the copies and writes the walks of its `@stream` entries
+/// (`check_program_grammars_beside`); the kind is empty where the input is of
+/// neither.
+fn check_core_grammar_entered_beside(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	key: String,
+	arg: ref Expr,
+	given: ref Ty,
+	span: ref Span,
+) sync {
+	let cut = key.find("::")?.start ?? return
+	let named = key.before(cut).clone()
+	if !check_core_grammar_beside(world, named) {
+		return
+	}
+	let a_bytes = check_core_grammar_a_bytes(given)
+	let text_format = a_bytes && check_attributes_grammar_text(world, named)
+	let over_bytes = a_bytes && !text_format
+	let over_text = text_format || check_core_grammar_a_text(given)
+	check_core_grammar_entered(state, world, key, arg, given, over_bytes, over_text, span)
+	if state.flow.harvesting {
+		let kind = if over_bytes { "Bytes" } else if over_text { "String" } else { "" }
+		state.facts.unrolled.insert((named, kind.clone()), [])
+	}
+}
+
+/// Whether a file beside this one declares the grammar `named`.
+fn check_core_grammar_beside(world: ref CheckWorld, named: String) -> bool sync {
+	for view in world.beside {
+		for item in view.items {
+			match item.node {
+				Item::Grammar(def) => {
+					if view.text(def.name) == named {
+						return true
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return false
+}
+
 /// **A call of a grammar's entry rule** (ADR-308 D2): its arguments are walked,
 /// whether it can fail comes from the contract (a rule past a commit point is
 /// an entry in the ledger with `throws = ["?"]`, ADR-023 D9), and what it comes
@@ -233,10 +347,7 @@ fn check_core_grammar_call[H: CheckHost](
 			continue
 		}
 		let given = check_core_expr(state, world, host, arg, span)
-		let a_bytes = match given {
-			Ty::Named { name, args: inner, .. } => name == "Bytes" && inner.len() == 0,
-			else => false,
-		}
+		let a_bytes = check_core_grammar_a_bytes(given)
 		// **A grammar marked `@text` checks its `Bytes` once and parses it as
 		// text** (ADR-grammar-input-v1 D14): the call enters its text copy,
 		// as a mapping does, and no copy over bytes is written.
@@ -246,21 +357,7 @@ fn check_core_grammar_call[H: CheckHost](
 				key.before(key.find("::")?.start ?? key.start()),
 			)
 		let over_bytes = a_bytes && !text_format
-		let over_text = match given {
-			Ty::Named { name, args: inner, .. } => (name == "String" || name == "str" || name == "Mapped" || name == "fs::Mapped")
-				&& inner.len() == 0,
-			else => false,
-		} || a_bytes && text_format
-		// **Text the entry's walk need not check again** (#2716): a
-		// mapping is bytes, its text checked by the walk.
-		let over_string = match given {
-			Ty::Named { name, args: inner, .. } => (name == "String" || name == "str")
-				&& inner.len() == 0,
-			else => false,
-		}
-		if over_string {
-			state.facts.text_entries.insert(id_of(arg) as i64)
-		}
+		let over_text = check_core_grammar_a_text(given) || a_bytes && text_format
 		// **A `@stream` entry reads a byte stream** (#2853, ADR-stream-buffers-v1
 		// D1): an `io::Stream` is read into the pool's buffers, and the items
 		// view them.
@@ -337,43 +434,19 @@ fn check_core_grammar_call[H: CheckHost](
 		// `here` is a `u32` offset and `span(p)` a byte span (ADR-text-positions-v3
 		// D7, #3485).
 		let stream_bytes = over_stream && !text_format && cut > key.start()
-		// **A grammar's `here` and `span(p)` take the input's kind** (ADR-text-positions-v3
-		// D7): one entered with both is refused where the second kind comes.
-		if (over_bytes || stream_bytes) && cut > key.start() {
-			state.facts.bytes_entries.insert(id_of(arg) as i64)
-			let named = key.before(cut).clone()
-			if state.facts.text_grammars.contains(named) {
-				match grammar_positions_over_both(world, key, named, span) {
-					refused => state.findings.push(refused),
-					null => {},
-				}
-			}
-			state.facts.bytes_grammars.insert(named)
-		}
-		if over_text && cut > key.start() {
-			let named = key.before(cut).clone()
-			if state.facts.bytes_grammars.contains(named) {
-				match grammar_positions_over_both(world, key, named, span) {
-					refused => state.findings.push(refused),
-					null => {},
-				}
-			}
-			state.facts.text_grammars.insert(named)
-		}
+		check_core_grammar_entered(
+			state,
+			world,
+			key,
+			arg,
+			given,
+			over_bytes || stream_bytes,
+			over_text,
+			span,
+		)
 	}
 	let contract = world.own.functions[key]?.clone() ?? return Ty::Unknown
-	// **An entry's call fails as a written call does** (`NK2605`, #1216): the
-	// parse of a whole input ends in the call. A `@stream` entry's call is a
-	// sequence, whose steps fail where it is walked.
-	if !grammar_a_stream_entry_named(world, key) {
-		state.may_fail_here(world, host, key, contract, span)
-	} else if contract.fails_with.len() > 0 && state.flow.guarded != null {
-		let held: CheckGuarded? = state.flow.guarded?.clone()
-		let mut guarded = held ?? CheckGuarded::nothing()
-		guarded.fallible = true
-		guarded.thrown.extend(contract.fails_with.clone())
-		state.flow.guarded = guarded
-	}
+	state.may_fail_here(world, host, key, contract, span)
 	let signature = contract.signature ?? return Ty::Unknown
 	// An entry that declares no type hands back nothing, as a function's call
 	// does (#4032).

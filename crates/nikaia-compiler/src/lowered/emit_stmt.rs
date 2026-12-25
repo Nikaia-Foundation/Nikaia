@@ -110,6 +110,11 @@ pub(crate) fn emit_stmt_put_call(keep: &KeepAt, opaque: bool) -> String {
     format!("{}.{}(", emit_keep_expr(keep, false), method)
 }
 
+pub(crate) fn emit_stmt_put_into(call: Option<&str>) -> Option<&str> {
+    let put = match call { Some(__nikaia_value) => __nikaia_value, None => return None };
+    (nikaia_std::index::or_maybe(put.strip_suffix(".put_viewed("), || put.strip_suffix(".put("))).map(|v| ::core::convert::AsRef::<str>::as_ref(v))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct EmitStmtKept {
     pub(crate) put: Option<String>,
@@ -117,10 +122,11 @@ pub(crate) struct EmitStmtKept {
     pub(crate) holding: Option<i64>,
     pub(crate) placed: bool,
     pub(crate) replaced: bool,
+    pub(crate) either: bool,
     pub(crate) optional: bool,
 }
 
-pub(crate) fn emit_stmt_kept_none() -> EmitStmtKept { EmitStmtKept { put: None, packed: false, holding: None, placed: false, replaced: false, optional: false } }
+pub(crate) fn emit_stmt_kept_none() -> EmitStmtKept { EmitStmtKept { put: None, packed: false, holding: None, placed: false, replaced: false, either: false, optional: false } }
 
 pub(crate) fn emit_stmt_turn_mark(value: &Expr) -> String { format!("__nikaia_mark·{}", node_key(value)) }
 
@@ -446,6 +452,7 @@ impl EmitState {
         emit_stmt_declare_slots(walk, out, declare, slots);
         match node {
             Stmt::Let { names, value, .. } => {
+                out.push(&self.emit_stmt_kept_to_end(world, names, span.start as i64));
                 match value {
                     Expr::Spawn { .. } => {
                         if names.len() == 1 {
@@ -463,6 +470,16 @@ impl EmitState {
             _ => { },
         }
         Ok(())
+    }
+    #[inline(always)]
+    pub(crate) fn emit_stmt_kept_to_end(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], at: i64) -> String {
+        let mut read: String = String::from("");
+        for one in names.iter() {
+            let one = *one;
+            let name = emit_text(world, one);
+            if self.facts.kept_to_end.contains(&(at, nikaia_std::block::Text::from(name.to_string()))) { read += ::core::convert::AsRef::<str>::as_ref(&format!(" let _ = &{};", self.emit_stmt_local(&name))); }
+        }
+        read
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -699,7 +716,7 @@ impl EmitState {
         let mut holding: Option<i64> = None;
         if plan.element_keepers.contains(nikaia_std::index::as_text(&bound)) { holding = Some(nikaia_std::index::or(plan.widths.get(nikaia_std::index::as_text(&bound)), || 1)); }
         let optional = put.is_some() && plan.optional_puts.contains(&at);
-        EmitStmtKept { put, packed, holding, placed, replaced: emit_stmt_replaced(plan, at), optional }
+        EmitStmtKept { put, packed, holding, placed, replaced: emit_stmt_replaced(plan, at), either: plan.either_puts.contains(&at), optional }
     }
     pub(crate) fn emit_stmt_held_place(&self, walk: &EmitWalk, function: &str, at: i64, bound: &str) -> Option<(i64, bool)> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -878,6 +895,20 @@ impl EmitState {
         }
         if names.is_empty() { return Ok(()); }
         let bound = emit_text(world, *unsafe { nikaia_std::proven::read(&names, (0) as usize) });
+        if bound == "_" {
+            mut_word = "";
+            if check_core_stmt_a_read_place(value) {
+                out.push("let _ = ");
+                self.emit_core_operand(world, walk, out, host, value, false, depth, flow, scope)?;
+                out.push(";");
+                return Ok(());
+            }
+            let untyped_null = ty.is_none() && matches!(value, Expr::LitNull(_));
+            if untyped_null {
+                out.push("let _ = ();");
+                return Ok(());
+            }
+        }
         let count = self.count_at(host.crossings_are_possible(), &scope.function, &bound, walk.instance);
         let inner = EmitScope { bound: nikaia_std::block::Text::from(bound.to_string()), ..scope.clone() };
         let kept = self.emit_stmt_kept(&walk, &scope.function, at, &bound);
@@ -931,8 +962,11 @@ impl EmitState {
         }
         if kept.put.is_some() {
             walk.kept_names.insert(nikaia_std::block::Text::from(bound.to_string()), at);
-            let either_keep = if self.facts.mixed_choices.contains(&node_key(value)) && !kept.placed { nikaia_std::index::or(kept.put.as_deref(), || "").strip_suffix(".put_viewed(") } else { None };
-            if either_keep.is_some() { out.push(&format!("let {}{} = nikaia_std::either_text::put_either(&{}, ", mut_word, local, nikaia_std::index::or(either_keep, || ""))); } else if kept.placed {
+            let either_keep = if (self.facts.mixed_choices.contains(&node_key(value)) || kept.either) && !kept.placed { emit_stmt_put_into(Option::as_deref(&kept.put)) } else { None };
+            if either_keep.is_some() {
+                out.push(&format!("let {}{} = nikaia_std::either_text::put_either(&{}, ", mut_word, local, nikaia_std::index::or(either_keep, || "")));
+                if kept.either { out.push("nikaia_std::either_text::either("); }
+            } else if kept.placed {
                 let place_mut = if kept.replaced { "mut " } else { "" };
                 out.push(&format!("let ({}{}, {}__place_{}) = {}", mut_word, local, place_mut, at, nikaia_std::index::or(kept.put.as_deref(), || "")));
             } else { out.push(&format!("let {}{} = {}", mut_word, local, nikaia_std::index::or(kept.put.as_deref(), || ""))); }
@@ -942,6 +976,7 @@ impl EmitState {
             self.emit_expr(world, walk, out, host, value, depth, flow, &inner)?;
             if copied { out.push(")))"); }
             walk.read_into = None;
+            if either_keep.is_some() && kept.either { out.push(")"); }
             out.push(");");
             let hulled = match self.facts.nullable_sites.get(&at) {
                 None => false,
@@ -1048,7 +1083,7 @@ impl EmitState {
             Some(written) => world.words.resolve(written.name) == "String" && !written.is_view && !written.either && !written.is_nullable && written.generics.is_empty(),
         };
         if declared_text && self.ledger_either_result(world, value) { out.push(".into()"); }
-        if !self.facts.lent_lets.contains(&at) && self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
+        if bound != "_" && !self.facts.lent_lets.contains(&at) && self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
         out.push(&after);
         out.push(";");
         Ok(())
@@ -1792,6 +1827,10 @@ impl EmitState {
             let ends = if self.facts.resuming_loops.contains(&key) { "continue" } else { "break" };
             stepped_by = Some(format!(" {{ ::core::result::Result::Ok(__nikaia_step) => __nikaia_step, ::core::result::Result::Err({}) => {{ {} {} }} }}", name, written.buf, ends));
             handled = "#[allow(unreachable_code)] ";
+        } else if fallible && flow.breaks_to >= 0 {
+            let mut leaving = EmitOut::empty();
+            self.emit_expr_break_close(&mut leaving, &flow);
+            stepped_by = Some(leaving.buf);
         }
         let mut each: Vec<String> = vec![];
         for one in bindings.iter() {
@@ -2094,6 +2133,7 @@ impl EmitState {
                 if held { copied += ::core::convert::AsRef::<str>::as_ref(&format!("let {}: &str = {};", name, name)); } else { copied += ::core::convert::AsRef::<str>::as_ref(&format!("let {} = *{};", name, name)); }
             }
         }
+        copied += ::core::convert::AsRef::<str>::as_ref(&self.emit_stmt_kept_to_end(world, bindings, key));
         copied
     }
     pub(crate) fn emit_stmt_for_grown(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, bindings: &[winnow_grammar::Symbol], body: &Block) -> Option<String> {

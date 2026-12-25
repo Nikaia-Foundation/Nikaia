@@ -3736,7 +3736,7 @@ pub mod describe {
 }
 pub mod diagnostics {
     #[allow(unused_imports)]
-    pub use super::{DiagnosticsRead, DiagnosticsChild, diagnostics_read_json, DiagnosticsPlaced, diagnostics_placed};
+    pub use super::{DiagnosticsRead, DiagnosticsChild, diagnostics_read_json, diagnostics_of_entry, DiagnosticsPlaced, diagnostics_placed};
 }
 pub mod diffs {
     #[allow(unused_imports)]
@@ -3939,7 +3939,7 @@ pub mod ledger_defaults {
 }
 pub mod ledger_items {
     #[allow(unused_imports)]
-    pub use super::{types_this_file_declares, impl_parameters, impl_declared_parameters, impl_head_bounds, a_literal, literal_of, PublishedEnsures, ComputedAt, grammar_error_short, grammar_error_qualified, a_grammar_error, ledger_declared_functions, attribute_values, ledger_items_stored, LedgerDerives, LedgerInferHost, ledger_infer_package, UnitPreconditions};
+    pub use super::{types_this_file_declares, impl_parameters, impl_declared_parameters, impl_head_bounds, a_literal, literal_of, PublishedEnsures, ComputedAt, grammar_error_short, grammar_error_qualified, a_grammar_error, a_grammar_entry, a_stream_entry, ledger_declared_functions, attribute_values, ledger_items_stored, LedgerDerives, LedgerInferHost, ledger_infer_package, UnitPreconditions};
 }
 pub mod ledger_ops {
     #[allow(unused_imports)]
@@ -4221,7 +4221,7 @@ pub mod template {
 }
 pub mod tether {
     #[allow(unused_imports)]
-    pub use super::{RESULT_POSITION, INPUT_POSITION, Buffer, PackageTypes, tether_infer, tether_of_function, makes_a_buffer, reuses_report, tethers_report};
+    pub use super::{RESULT_POSITION, INPUT_POSITION, Buffer, PackageTypes, tether_infer, tether_of_function, makes_a_buffer, a_mixed_call, reuses_report, tethers_report};
 }
 pub mod text_tiers {
     #[allow(unused_imports)]
@@ -4373,4 +4373,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "7968bba26ea5082d09542c23554fd86c0c82b368c6e05bc60abd8a1f9519e349";
+pub const LOWERED_DIGEST: &str = "e9f57538f64edbb4bdbce960e44c098588a5eee7b51b59b1a06a76463376f96a";

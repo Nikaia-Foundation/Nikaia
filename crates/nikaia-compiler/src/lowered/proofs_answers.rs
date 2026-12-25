@@ -835,7 +835,7 @@ pub(crate) fn proofs_dump(normal: &logic::LgNormal, asked: &ProofsAsked) { nikai
     let mut file = match fs::open(std::path::Path::new(&(format!("{}/{}.smt2", dir, key))), &fs::Root::Anywhere, true, false, true, true) {
         Ok(value) => value,
         Err(_error) => { return; },
-    };
+    }; let _ = &file;
     match file.write(text) {
         Ok(_) => {},
         Err(error) => {

@@ -160,7 +160,8 @@ pub(crate) fn declared_grammar(words: &winnow_grammar::InternerContext, aliases:
         }
         if rule.stream && result.is_some() {
             let item = nikaia_std::index::or(result, || Ty::Unknown);
-            result = Some(Ty::Seq { item: nikaia_std::block::Boxed::new(item), is_sync: true, pauses: false, fails: unnamed_failure(), resumes: vec![], parallel: false, shape: Shape::none() });
+            contract.step_throws = vec![String::from("ParseError")];
+            result = Some(Ty::Seq { item: nikaia_std::block::Boxed::new(item), is_sync: true, pauses: false, fails: vec![String::from("ParseError")], resumes: vec![], parallel: false, shape: Shape { failing_items: true, ..Shape::none() } });
         }
         let mut params: Vec<(String, Ty)> = vec![(String::from("input"), Ty::Unknown)];
         params.reserve(rule.args.iter().size_hint().0); for arg in rule.args.iter() { params.push((nikaia_std::block::Text::from(words.resolve(arg.name).to_string()), written_ty(words, aliases, &arg.ty))); }
@@ -478,6 +479,10 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]
         for key in entries.iter() {
             let mut contract = match ledger.functions.remove(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             contract.fails_with = vec![grammar_error_qualified()];
+            if !contract.step_throws.is_empty() {
+                contract.step_throws = vec![grammar_error_qualified()];
+                ledger_step_errors(&mut contract);
+            }
             ledger.functions.insert(nikaia_std::block::Text::from(key.to_string()), contract);
         }
     }
@@ -489,6 +494,19 @@ pub fn grammar_error_short() -> String { String::from("ParseError") }
 pub fn grammar_error_qualified() -> String { String::from("grammar::ParseError") }
 
 pub fn a_grammar_error(name: &str) -> bool { name == grammar_error_short() || name == grammar_error_qualified() }
+
+pub fn a_grammar_entry(contract: &FnContract) -> bool {
+    if contract.fails_with.len() != 1 || !a_grammar_error(unsafe { nikaia_std::proven::read(&contract.fails_with, (0) as usize) }) { return false; }
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if signature.params.is_empty() || unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.0 != "input" { return false; }
+    matches!(unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1, Ty::Unknown)
+}
+
+pub fn a_stream_entry(contract: &FnContract) -> bool {
+    if !a_grammar_entry(contract) { return false; }
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    a_sequence_type(match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false })
+}
 
 pub fn ledger_declared_functions(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], ledger: &mut Ledger) -> collections::BTreeSet<String> {
     let borrowing: Vec<collections::BTreeSet<String>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |u| { collections::BTreeSet::new() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
