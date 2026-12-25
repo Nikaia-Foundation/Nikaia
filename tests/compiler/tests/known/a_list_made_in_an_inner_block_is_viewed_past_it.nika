@@ -1,0 +1,23 @@
+// Known defect: A list made in an inner block and viewed by a value outside it is an internal compiler error (#5179)
+
+struct Event {
+	names: ref Vec[String],
+}
+
+fn add(mut out: Vec[Event], names: ref Vec[String]) {
+	out.push(Event { names: names })
+}
+
+fn main() throws {
+	let a = ["a"]
+	let mut out = [Event { names: a }]
+	if a.len() == 1 {
+		let mut b: Vec[String] = []
+		b.push(f"x{a.len()}")
+		out.push(Event { names: b })
+		let c = ["c", f"d{a.len()}"]
+		add(out, c)
+	}
+	println(out[out.len() - 2].names[0])
+	println(out[out.len() - 1].names[1])
+}
