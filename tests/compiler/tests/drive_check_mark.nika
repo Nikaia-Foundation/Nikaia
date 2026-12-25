@@ -61,7 +61,7 @@ fn check(bench: ref Bench, title: String, gate: String, limit: String) throws {
 	let out = process::command(
 		toolchain(),
 		["run", f"{root()}/scripts/drive.nika", "--", "--check", "docs/briefs/lane"],
-	).dir(work).env("PATH", f"{work}/bin:{bench.path}").env("CARGO", bench.cargo).env("NIKAIA_DRIVE_FREE_MB", "90000").env("NIKAIA_DRIVE_CHECK_MEM_MB", "16000").env("NIKAIA_DRIVE_CHECK_POLL", "1").env("NIKAIA_DRIVE_CHECK_LIMIT_MIN", limit).run()
+	).dir(work).env("PATH", f"{work}/bin:{bench.path}").env("CARGO", bench.cargo).env("NIKAIA_DRIVE_FREE_MB", "90000").env("NIKAIA_DRIVE_CHECK_MEM_MB", "16000").env("NIKAIA_DRIVE_CHECK_FIT", "1").env("NIKAIA_DRIVE_CHECK_POLL", "1").env("NIKAIA_DRIVE_CHECK_LIMIT_MIN", limit).run()
 	for line in out.stdout.split("\n") {
 		if line.contains("CHECK ") { println("CHECK " + named(work, line.splitn(2, "CHECK ").collect()[1])) }
 	}
@@ -89,7 +89,7 @@ fn main() throws {
 	fs::write(
 		"work/bin/nikaia",
 		tmp,
-		f"#!/bin/sh\ncase \"$*\" in\n*--check-short*) pwd -P > {work}/bin/where; echo \"$0\" > {work}/bin/by; . {work}/bin/gate ;;\nlower-std*) exit 0 ;;\n*) exec '{real}' \"$@\" ;;\nesac\n",
+		f"#!/bin/sh\ncase \"$*\" in\n*--check-short*) pwd -P > {work}/bin/where; echo \"$0\" > {work}/bin/by; echo \"$CARGO_BUILD_JOBS\" > {work}/bin/jobs; . {work}/bin/gate ;;\nlower-std*) exit 0 ;;\n*) exec '{real}' \"$@\" ;;\nesac\n",
 	)
 	fs::write(
 		"work/bin/cargo",
@@ -119,6 +119,7 @@ fn main() throws {
 	check(bench, "work and no mark, green", green, "5")
 	println(f"in {sh(work, "cat bin/where").replace(sh(work, "pwd -P"), "<work>")}")
 	println(f"by {sh(work, "cat bin/by").replace(sh(work, "pwd -P"), "<work>")}")
+	println(f"compiles at once where one fits: {sh(work, "cat bin/jobs")}")
 	println(f"marked commit holds HEAD: {sh(work, "git merge-base --is-ancestor HEAD origin/checked/lane && echo yes || echo no")}, develop: {sh(work, "git merge-base --is-ancestor origin/develop origin/checked/lane && echo yes || echo no")}")
 	println(f"its message: {named(work, sh(work, "git log -1 --format=%s origin/checked-at/lane"))}")
 	sh(work, f"{issue}; issue 2")

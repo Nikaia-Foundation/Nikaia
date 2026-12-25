@@ -7,6 +7,7 @@ exit 0, result: green <merge of issue 1>
 the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 1> <beside 1>> checked/lane <merge of issue 1>
 in <work>/target/check-tree
 by <work>/target/check-run/nikaia
+compiles at once where one fits: 1
 marked commit holds HEAD: yes, develop: yes
 its message: checked lane <merge of issue 1> <beside 1>
 == develop has not moved since the mark

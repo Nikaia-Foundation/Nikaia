@@ -5292,6 +5292,15 @@ fn drive_check_memory() -> i64 throws {
 	return text::parse_i64(said) ?? 0
 }
 
+// How many compiles the check runs at once: no more than CORES, and one for
+// each 8 GB of the machine (#5079). Two of clippy's took 7 GB beside a step of
+// 3 GB and the builder's compile, and the kernel ended the check on 16 GB.
+fn drive_check_builds(cores: i64) -> i64 throws {
+	let said = process::command("awk", ["/^MemTotal:/ { print int($2 / 1048576 / 8) }", "/proc/meminfo"]).run().stdout.trim().clone()
+	let fit = drive_check_number("NIKAIA_DRIVE_CHECK_FIT", text::parse_i64(said) ?? 1)
+	return if fit < 1 { 1 } else if fit < cores { fit } else { cores }
+}
+
 // Whether the process that runs the claimed check lives. Its command line is
 // looked at too: after a restart of the container its number may be another's.
 fn drive_check_alive() -> bool throws {
@@ -5416,7 +5425,7 @@ fn drive_check_run(body: String, log: String) -> String throws {
 		f"echo $$ > '{claim}/group'",
 		"echo 1000 2> /dev/null > /proc/self/oom_score_adj",
 		"for v in $(env | sed -n 's/^\\(NIKAIA_DRIVE_[A-Z_]*\\)=.*/\\1/p') CARGO_TARGET_DIR NIKAIA_CACHE_DIR; do unset $v; done",
-		f"export CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS={half} RUST_TEST_THREADS={half} NIKAIA_TEST_JOBS={half}",
+		f"export CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS={drive_check_builds(half)} RUST_TEST_THREADS={half} NIKAIA_TEST_JOBS={half}",
 		f"( {body} )",
 		f"echo $? > '{claim}/exit.tmp'",
 		f"mv '{claim}/exit.tmp' '{claim}/exit'",
