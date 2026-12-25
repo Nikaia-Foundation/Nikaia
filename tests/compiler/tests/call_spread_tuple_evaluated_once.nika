@@ -1,0 +1,61 @@
+// The value of a spread is evaluated once, and what is written around it
+// still runs in the order it is written (ADR-call-spread-v1 D4, #2636).
+struct Log {
+    lines: Vec[String],
+}
+
+impl Log {
+    fn add(mut self, name: String, n: int) {
+        self.lines.push(f"{name} {n}")
+    }
+}
+
+fn first() -> int throws {
+    println("first")
+    return 1
+}
+
+fn pair() -> (String, int) throws {
+    println("pair")
+    return ("two", 3)
+}
+
+fn last() -> int throws {
+    println("last")
+    return 4
+}
+
+fn show(a: int, name: String, b: int, c: int) throws {
+    println(f"{a} {name} {b} {c}")
+}
+
+fn listed(a: Vec[int], name: String, b: int) -> String {
+    return f"{a.len()} {name} {b}"
+}
+
+fn new_log() -> Log throws {
+    println("log")
+    return Log { lines: [] }
+}
+
+fn doubled(name: String, n: int) -> (String, int) {
+    return (f"{name}{name}", n * 2)
+}
+
+fn main() throws {
+    show(first(), ..pair(), last())
+    // A list before the spread is typed by its parameter still.
+    println(listed([first(), 0], ..pair()))
+    println(listed([], ..pair()))
+    // A spread in the value of a spread.
+    println(listed([], ..doubled(..pair())))
+    // A method, on a place and on a value a call makes.
+    let mut log = Log { lines: [] }
+    log.add(..pair())
+    println(log.lines[0])
+    new_log().add(..pair())
+    // Beside a task, whose order is its own.
+    let shown = async listed([5], ..doubled("t", 2))
+    println(listed([], ..("main", 1)))
+    println(shown)
+}

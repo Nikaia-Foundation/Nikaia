@@ -1391,9 +1391,10 @@ fn comptime_reach_expr(
 		},
 		// A block in another language names what it calls in its own text:
 		// each word of it counts.
-		Expr::Dsl { target, package, context, content, .. } => {
+		Expr::Dsl { target, package, entry, context, content, .. } => {
 			comptime_reach_symbol(words, target, out)
 			comptime_reach_maybe(words, package, out)
+			comptime_reach_maybe(words, entry, out)
 			comptime_reach_maybe(words, context, out)
 			comptime_reach_text(content, out)
 		},
