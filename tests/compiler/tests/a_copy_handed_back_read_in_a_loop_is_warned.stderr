@@ -1,0 +1,32 @@
+warning[NK1350]: `of_a_place` hands back a copy of `p`, and every caller only reads it.
+   --> tests/a_copy_handed_back_read_in_a_loop_is_warned.nika:18:15
+    |
+ 18 | 	return p.name.clone()
+    |               ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `p`.
+warning[NK1350]: `of_a_call` hands back a copy of `p`, and every caller only reads it.
+   --> tests/a_copy_handed_back_read_in_a_loop_is_warned.nika:25:15
+    |
+ 25 | 	return p.name.clone()
+    |               ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `p`.
+warning[NK1350]: `of_a_pair` hands back a copy of `p`, and every caller only reads it.
+   --> tests/a_copy_handed_back_read_in_a_loop_is_warned.nika:32:15
+    |
+ 32 | 	return p.name.clone()
+    |               ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `p`.
+warning[NK1350]: `or_none` hands back a copy of `p`, and every caller only reads it.
+   --> tests/a_copy_handed_back_read_in_a_loop_is_warned.nika:39:15
+    |
+ 39 | 	return p.name.clone()
+    |               ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `p`.

@@ -18921,7 +18921,7 @@ fn prover_claim_ran(
 /// Why a claim is checked at run time, where it is.
 fn prover_open_reason(held: ref ClaimHeld) -> String? {
 	return match held {
-		ClaimHeld::AtRunTime(why) => why.clone(),
+		ClaimHeld::AtRunTime(why) => why,
 		else => null,
 	}
 }

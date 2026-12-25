@@ -5,7 +5,7 @@ warning[NK1350]: `unless_empty` hands back a copy of `node`, and every caller on
     |             ^^^^^^^^
     |
     = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
-    = help: Delete `.clone()` and write the result as `ref`; it is then a view of `node`.
+    = help: Delete `.clone()` and the `ref` of `node`; the result is then a view of it.
 warning[NK1350]: `enough` hands back a copy of `node`, and every caller only reads it.
    --> tests/a_copy_a_method_or_of_a_ref_parameter_handed_back_is_warned.nika:23:14
     |
@@ -13,7 +13,7 @@ warning[NK1350]: `enough` hands back a copy of `node`, and every caller only rea
     |              ^^^^^^^^
     |
     = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
-    = help: Delete `.clone()` and write the result as `ref`; it is then a view of `node`.
+    = help: Delete `.clone()` and the `ref` of `node`; the result is then a view of it.
 warning[NK1350]: `plain` hands back a copy of `node`, and every caller only reads it.
    --> tests/a_copy_a_method_or_of_a_ref_parameter_handed_back_is_warned.nika:27:14
     |

@@ -1,6 +1,6 @@
 // A method, and a function whose parameter is written `ref`, hand back a copy
-// that every caller only reads: `NK1350` names each once (#4980). The result
-// of a `ref` parameter has to be written `ref` then.
+// that every caller only reads: `NK1350` names each once (#4980). The `ref`
+// of such a parameter goes with the copy.
 
 struct Node {
 	name: String,

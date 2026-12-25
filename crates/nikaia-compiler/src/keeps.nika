@@ -3835,7 +3835,7 @@ fn keeps_a_copy_type(ty: ref Ty, copies: ref collections::BTreeSet[String]) -> b
 /// `null`.
 fn keeps_type_name(ty: ref Ty) -> String? {
 	return match ty {
-		Ty::Named { name, args, view } => if !view && args.is_empty() { name.clone() } else {
+		Ty::Named { name, args, view } => if !view && args.is_empty() { name } else {
 			null
 		},
 		Ty::Nullable(inner) => keeps_type_name(inner),

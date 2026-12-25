@@ -685,9 +685,9 @@ pub struct CheckEditPart {
 	/// than the line the edit's `span` starts on, where something other than
 	/// blanks stands before it on its line: `nikaia fix`, which holds the
 	/// text, puts the line break and the indent in front of `text` and drops
-	/// the blanks before it. -1 for a part made as written. -2 for one put
-	/// after the last `->` within `span`, where a function's result is
-	/// written (#4980).
+	/// the blanks before it. -1 for a part made as written. -2 for one that
+	/// deletes the `ref ` before the type of the parameter `text` names,
+	/// written within `span` (#4980).
 	pub line: i64,
 }
 

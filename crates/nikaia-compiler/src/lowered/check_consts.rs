@@ -226,11 +226,11 @@ pub struct CheckTable {
 
 pub(crate) fn no_table(said: bool) -> CheckTable { CheckTable { found: false, below: String::from(""), written: String::from(""), said } }
 
-pub(crate) fn text_of_value(value: &BuildValue) -> Option<String> {
-    match value {
-        BuildValue::Text(text) => Some(nikaia_std::block::Text::from(text.to_string())),
+pub(crate) fn text_of_value(value: &BuildValue) -> Option<&str> {
+    (match value {
+        BuildValue::Text(text) => Some(text),
         _ => None,
-    }
+    }).map(|v| ::core::convert::AsRef::<str>::as_ref(v))
 }
 
 pub(crate) fn a_str_view_key(ty: &Ty) -> bool {
@@ -408,8 +408,8 @@ impl CheckState {
             if parts.len() != 2 { return no_table(false); }
             let key = match text_of_value(unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return no_table(false) };
             if seen.contains_key(nikaia_std::index::as_text(&key)) {
-                let first = nikaia_std::index::or(*nikaia_std::index::get(&seen, &key), || 0);
-                self.a_table_with_one_key_twice(bound, &key, first, at, span);
+                let first = nikaia_std::index::or(*nikaia_std::index::get(&seen, key), || 0);
+                self.a_table_with_one_key_twice(bound, key, first, at, span);
                 return no_table(true);
             }
             seen.insert(nikaia_std::block::Text::from(key.to_string()), at);

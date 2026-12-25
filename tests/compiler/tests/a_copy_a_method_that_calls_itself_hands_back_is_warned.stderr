@@ -5,7 +5,7 @@ warning[NK1350]: `first_part` hands back a copy of `value`, and every caller onl
     |                              ^^^^^^^^
     |
     = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
-    = help: Delete `.clone()` and write the result as `ref`; it is then a view of `value`.
+    = help: Delete `.clone()` and the `ref` of `value`; the result is then a view of it.
 warning[NK1350]: `unwrapped` hands back a copy of `value`, and every caller only reads it.
    --> tests/a_copy_a_method_that_calls_itself_hands_back_is_warned.nika:30:24
     |

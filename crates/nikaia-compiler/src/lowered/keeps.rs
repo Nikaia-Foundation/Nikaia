@@ -1830,10 +1830,10 @@ pub(crate) fn keeps_a_copied_scalar(ty: &Ty) -> bool {
 
 pub(crate) fn keeps_a_copy_type(ty: &Ty, copies: &collections::BTreeSet<String>) -> bool { keeps_copied_field(ty, copies) }
 
-pub(crate) fn keeps_type_name(ty: &Ty) -> Option<String> {
+pub(crate) fn keeps_type_name(ty: &Ty) -> Option<nikaia_std::either_text::EitherText<'_>> {
     match ty {
-        Ty::Named { name, args, view } => { let view = *view; if !view && args.is_empty() { Some(nikaia_std::block::Text::from(name.to_string())) } else { None } },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); keeps_type_name(inner) },
+        Ty::Named { name, args, view } => { let view = *view; if !view && args.is_empty() { nikaia_std::either_text::either_maybe(name) } else { None } },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); nikaia_std::either_text::either_maybe(keeps_type_name(inner)) },
         _ => None,
     }
 }

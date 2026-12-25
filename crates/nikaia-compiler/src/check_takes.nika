@@ -2792,17 +2792,17 @@ impl CheckState {
 			},
 			else => value,
 		}
-		match bound {
-			Ty::Nullable(_) => return,
-			else => {},
+		let held_type = match bound {
+			Ty::Nullable(inner) => inner,
+			else => bound,
 		}
 		let place = handed_copy_argument(world, call, self.flow.hand_backs.candidates) ?? return
 		let root: String = place_clone_root(world, place) ?? return
 		let path = dotted_path(world, place) ?? ""
-		if bound.is_a_view()
-			|| clone_holds_a_view(bound)
-			|| clone_of_the_unknown(bound)
-			|| !self.takes_away(world, bound) {
+		if held_type.is_a_view()
+			|| clone_holds_a_view(held_type)
+			|| clone_of_the_unknown(held_type)
+			|| !self.takes_away(world, held_type) {
 			return
 		}
 		if root == "self" && self.changing_self { return }
@@ -2812,7 +2812,9 @@ impl CheckState {
 			if held.changing || self.a_changing_view(root) || self.a_mut_parameter(world, root) {
 				return
 			}
-			if self.lent_here(root) && !clone_of_a_parameter(held) { return }
+			if self.lent_here(root) && !clone_of_a_parameter(held) && !clone_of_a_walked(held) {
+				return
+			}
 			let argument: i64 = held.id
 			if self.flow.place_clones.iter().any(fn(other) {
 				other.site < 0 && (other.binding ?? -2) == argument
@@ -2974,8 +2976,9 @@ impl CheckState {
 	}
 
 	/// The finding for one of them, at its first copy; the edit deletes every
-	/// one, because a function hands back views or values and not both. The
-	/// result of a `ref` parameter is written `ref` too, in `head`.
+	/// one, because a function hands back views or values and not both. A
+	/// parameter written `ref` in `head` loses it: a plain one is lent
+	/// (ADR-views-v5 D2, D4).
 	fn a_handed_copy_said(
 		ref mut self,
 		world: ref CheckWorld,
@@ -3003,8 +3006,8 @@ impl CheckState {
 		}
 		let mut help = f"Delete `.clone()`; the result is then a view of `{parameter}`."
 		if head != null {
-			also.push(CheckEditPart { span: head, text: "ref ", line: -2 })
-			help = f"Delete `.clone()` and write the result as `ref`; it is then a view of `{parameter}`."
+			also.push(CheckEditPart { span: head, text: parameter.clone(), line: -2 })
+			help = f"Delete `.clone()` and the `ref` of `{parameter}`; the result is then a view of it."
 		}
 		let edit: CheckEdit? = CheckEdit { span: at, text: "", also: also }
 		self.a_needless_clone(
@@ -3616,6 +3619,14 @@ fn place_clone_root(world: ref CheckWorld, place: ref Expr) -> String? sync {
 		Expr::Index { base, .. } => place_clone_root(world, base),
 		else => null,
 	}
+}
+
+/// Whether a binding is an element a `for` hands: the walk holds what it walks
+/// to the loop's end, so a view of the element lives as long as every name of
+/// the loop's body.
+fn clone_of_a_walked(held: ref CheckLocal) -> bool sync {
+	let written = held.without_mut ?? return false
+	return written.kind == CheckKind::Loop
 }
 
 // Whether a binding is a parameter's.

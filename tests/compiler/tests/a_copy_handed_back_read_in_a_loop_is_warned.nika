@@ -1,0 +1,62 @@
+// `NK1350` where the caller asks in a loop, about the element the loop walks:
+// the element is lent for the turn, and the result is read within it
+// (#4980, ADR-views-v5 D9, D12).
+
+struct Node {
+	name: String,
+	first: String?,
+}
+
+fn nodes() -> Vec[Node] {
+	return [Node { name: f"x", first: null }, Node { name: f"n{2}", first: f"y" }]
+}
+
+fn of_a_place(p: Node) -> String? {
+	if p.name == "x" {
+		return null
+	}
+	return p.name.clone()
+}
+
+fn of_a_call(p: Node) -> String? {
+	if p.name == "x" {
+		return null
+	}
+	return p.name.clone()
+}
+
+fn of_a_pair(p: Node) -> String? {
+	if p.name == "x" {
+		return null
+	}
+	return p.name.clone()
+}
+
+fn or_none(p: Node) -> String? {
+	if p.name == "x" {
+		return null
+	}
+	return p.name.clone()
+}
+
+fn main() throws {
+	let list = nodes()
+	for each in list {
+		let got = of_a_place(each) ?? continue
+		println(f"{got}")
+	}
+	for each in nodes() {
+		let got = of_a_call(each) ?? continue
+		println(f"{got}")
+	}
+	let pairs: Vec[(Node, i64)] = [(Node { name: f"p{1}", first: null }, 7)]
+	for (each, n) in pairs {
+		let got = of_a_pair(each) ?? continue
+		println(f"{got} {n}")
+	}
+	for each in list {
+		let got = or_none(each)
+		println(got ?? "none")
+	}
+	println(list[1].first ?? "none")
+}

@@ -174,16 +174,16 @@ fn fix_planned(
 			let mut text = part.text.clone()
 			let mut broke = false
 			if part.line == -2 {
-				let placed = fix_after_arrow(source, start, part.span.end as i64)
+				let placed = fix_ref_of(source, part.text, start, part.span.end as i64)
 				if placed == null { unplaced = true }
 				parts.push(FixEdit {
 					start: placed ?? 0,
-					end: placed ?? 0,
-					text: text,
+					end: (placed ?? 0) + 4,
+					text: "",
 					code: shown.code.clone(),
 					group: group,
 					broke: false,
-					asked: part.text.clone(),
+					asked: "",
 				})
 				continue
 			}
@@ -376,24 +376,24 @@ fn fix_line_of(source: String, at: i64) -> i64 sync {
 	return line
 }
 
-// Where a function's result is written: after the last `->` from `a` to `b`
-// that no `//` stands before on its line, and the blanks behind it.
-fn fix_after_arrow(source: String, a: i64, b: i64) -> i64? sync {
-	let end = if b > source.bytes.len() as i64 { source.bytes.len() as i64 } else { b }
+// Where the `ref ` before the type of the parameter `name` stands, from `a` to
+// `b`, or nothing where that is not one place.
+fn fix_ref_of(source: String, name: String, a: i64, b: i64) -> i64? sync {
+	let head = fix_cut(source, a, b) ?? return null
+	let written = f"{name}: ref "
+	let pieces = head.split(written).collect()
 	let mut found: i64? = null
-	let mut remark = false
 	let mut at = a
-	while at + 1 < end {
-		let here = source.bytes[at]
-		let next = source.bytes[at + 1]
-		if here == 10 { remark = false }
-		if here == 47 && next == 47 { remark = true }
-		if !remark && here == 45 && next == 62 { found = at + 2 }
-		at += 1
+	for piece in pieces.iter().take(pieces.len() - 1) {
+		at += piece.bytes.len() as i64
+		let before = piece.scalars.last() ?? ' '
+		if !before.is_alphanumeric() && before != '_' {
+			if found != null { return null }
+			found = at + name.bytes.len() as i64 + 2
+		}
+		at += written.bytes.len() as i64
 	}
-	let mut after = found ?? return null
-	while after < end && source.bytes[after] == 32 { after += 1 }
-	return after
+	return found
 }
 
 // The bytes `a` to `b` of `source`, or nothing where they do not fall

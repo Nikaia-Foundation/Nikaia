@@ -306,13 +306,29 @@ impl CheckState {
         if found.without_mut.is_some() {
             let held = match found.without_mut { Some(__nikaia_value) => __nikaia_value, None => return false };
             a_parameter = held.kind == CheckKind::Parameter;
-            if held.kind == CheckKind::Loop && held.over != "" { a_parameter = self.a_lent_list_parameter(&held.over); }
+            if held.kind == CheckKind::Loop && held.over != "" { a_parameter = self.a_lent_walked_place(&held.over); }
         }
         let a_view = match found.ty {
             Ty::Named { view, .. } => view,
             _ => false,
         };
         a_parameter && a_view
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_lent_walked_place(&self, over: &str) -> bool {
+        let parts: Vec<&str> = over.split('.').collect::<Vec<_>>();
+        if parts.len() < 2 { return self.a_lent_list_parameter(over); }
+        if *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } == "self" { return self.borrowing_self; }
+        let found = match self.binding(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let held = match found.without_mut { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let a_view = match found.ty {
+            Ty::Named { view, .. } => view,
+            _ => false,
+        };
+        if !a_view { return false; }
+        if held.kind == CheckKind::Loop && held.over != "" { return self.a_lent_walked_place(&held.over); }
+        held.kind == CheckKind::Parameter
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

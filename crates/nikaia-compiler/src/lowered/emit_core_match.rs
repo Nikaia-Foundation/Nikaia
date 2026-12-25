@@ -41,16 +41,16 @@ pub(crate) fn emit_match_else_unreachable(world: &EmitWorld<'_, '_, '_, '_, '_, 
 }
 
 #[inline(always)]
-pub(crate) fn emit_match_whole_variant(pattern: &MatchPattern) -> Option<Vec<winnow_grammar::Symbol>> {
+pub(crate) fn emit_match_whole_variant(pattern: &MatchPattern) -> Option<&Vec<winnow_grammar::Symbol>> {
     match pattern {
-        MatchPattern::Path(path) => Some(path.copy_owned()),
+        MatchPattern::Path(path) => Some(path),
         MatchPattern::Tuple { path, parts } => {
             for part in parts.iter() { if !emit_match_binds_whole(part) { return None; } }
-            Some(path.copy_owned())
+            Some(path)
         },
         MatchPattern::Named { path, fields, .. } => {
             for field in fields.iter() { if !emit_match_binds_whole(&field.pat) { return None; } }
-            Some(path.copy_owned())
+            Some(path)
         },
         _ => None,
     }

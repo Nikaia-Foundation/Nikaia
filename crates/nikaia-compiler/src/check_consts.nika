@@ -311,7 +311,7 @@ fn no_table(said: bool) -> CheckTable {
 /// The text a computed value is, where it is text.
 fn text_of_value(value: ref BuildValue) -> String? {
 	return match value {
-		BuildValue::Text(text) => text.clone(),
+		BuildValue::Text(text) => text,
 		else => null,
 	}
 }
@@ -358,8 +358,8 @@ fn unwritable_payload(
 	for held in carried {
 		if rust_constant_type(world.library, held) == null
 			&& state.declared_below(world, held) == null {
-				return [f"{ty}::{variant}", held.text()]
-			}
+			return [f"{ty}::{variant}", held.text()]
+		}
 	}
 	return []
 }

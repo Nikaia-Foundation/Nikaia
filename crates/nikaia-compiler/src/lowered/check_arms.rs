@@ -66,10 +66,10 @@ pub(crate) fn an_arm_is_owned_text(arm: &CheckArm<'_>, text: &Ty) -> bool {
     }
 }
 
-pub(crate) fn the_type_inside(ty: &Ty) -> Ty {
+pub(crate) fn the_type_inside(ty: &Ty) -> &Ty {
     match ty {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
-        _ => ty.clone(),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner },
+        _ => ty,
     }
 }
 
@@ -178,7 +178,7 @@ impl CheckState {
                 continue;
             }
             let seen: Ty = nikaia_std::index::or(plain, || Ty::Unknown);
-            plain = Some(match the_types_meet_with_holes(&seen, &inner) { Some(__nikaia_value) => __nikaia_value, None => return None });
+            plain = Some(match the_types_meet_with_holes(&seen, inner) { Some(__nikaia_value) => __nikaia_value, None => return None });
         }
         if literals {
             if !the_plain_type_agrees((plain).as_ref(), &text) { return None; }

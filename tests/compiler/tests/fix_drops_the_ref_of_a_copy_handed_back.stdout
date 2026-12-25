@@ -1,6 +1,6 @@
-fix: TMP/main.nika:7: NK1350: inserted `ref `
+fix: TMP/main.nika:7: NK1350: deleted `ref `
 TMP/main.nika:11: NK1350: deleted `.clone()`
-TMP/main.nika:19: NK1350: inserted `ref `
+TMP/main.nika:19: NK1350: deleted `ref `
 TMP/main.nika:21: NK1350: deleted `.clone()`
 TMP/main.nika:23: NK1350: deleted `.clone()`
 TMP/main.nika:27: NK1350: deleted `.clone()`
@@ -10,7 +10,7 @@ struct Node {
     next: Vec[Node],
 }
 
-fn unless_empty(node: ref Node) -> ref Node? { // -> a copy
+fn unless_empty(node: Node) -> Node? { // a copy
     if node.size == 0 {
         return null
     }
@@ -22,8 +22,8 @@ struct Reader {
 }
 
 impl Reader {
-    fn larger(ref self, by: fn(i64) -> i64, node: ref Node) -> ref Node {
-        if by(node.size) > self.least && node.next.len() > 0 {
+    fn larger(ref self, by: fn(i64) -> i64, first_node: ref Node, node: Node) -> Node {
+        if by(first_node.size) > self.least && node.next.len() > 0 {
             return node.next[0]
         }
         return node
@@ -39,7 +39,7 @@ fn main() throws {
     let node = Node { name: "n2", size: 2, next: [leaf] }
     let reader = Reader { least: 1 }
     println(unless_empty(node)?.name ?? "none")
-    println(reader.larger(fn(size) { size + 1 }, node).name)
+    println(reader.larger(fn(size) { size + 1 }, node, node).name)
     println(reader.plain(node).name)
 }
 check: Checked TMP/main.nika
