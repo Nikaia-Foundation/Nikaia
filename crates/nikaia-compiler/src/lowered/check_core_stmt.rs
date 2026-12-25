@@ -1754,9 +1754,9 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     if ty.is_none() && names.len() == 1 && shape.is_empty() && local.ty.is_open() && check_core_stmt_a_lambda(value) { state.flow.untyped_lambdas.insert(local.id); }
     local.constant = constant;
     let lent_option = !mutable && names.len() == 1 && shape.is_empty() && check_reference_nullable(&local.ty) && state.leaves_hand_on_lent_names(world, value, -1);
-    let lent_sequence = (got || got_by_a_match) && !mutable && names.len() == 1 && shape.is_empty() && a_sequence_that_is_used_up(&local.ty);
     let lent_tuple = !mutable && names.len() == 1 && shape.is_empty() && check_core_stmt_a_tuple(&local.ty) && state.a_tuple_over_a_lent_name(world, value);
-    local.lent = read_through_a_jump || lent_option || lent_sequence || lent_tuple;
+    let lent_sequence = (got || got_by_a_match) && !mutable && names.len() == 1 && shape.is_empty() && a_sequence_that_is_used_up(&local.ty);
+    local.lent = read_through_a_jump || lent_option || lent_tuple || lent_sequence;
     local.empty_list = pending;
     if ty.is_none() && names.len() == 1 && shape.is_empty() {
         let texts = check_core_stmt_listed_texts(value);

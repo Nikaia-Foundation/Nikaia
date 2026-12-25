@@ -1,0 +1,29 @@
+// Known defect: An unchecked text pushed into a list later in a loop reaches a program's arguments without a warning (#5247)
+
+use std::cli
+use std::process
+
+fn outside() -> String throws {
+	return process::command("git", ["diff", "--name-only"]).run().stdout.trim().clone()
+}
+
+fn stage(files: Vec[String]) throws {
+	let mut args: Vec[String] = []
+	for file in files { args.push(file.clone()) }
+	process::command("git", args).run()
+}
+
+fn collect() throws {
+	let mut files: Vec[String] = []
+	for _turn in 0..<2 {
+		stage(files)
+		files.push(outside())
+	}
+}
+
+fn main() throws {
+	if cli::args().len() > 90 {
+		collect()
+	}
+	println("built")
+}

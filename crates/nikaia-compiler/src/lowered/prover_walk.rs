@@ -4401,23 +4401,18 @@ pub(crate) fn raw_sink_option_list(walk: &mut ProverWalk, stmt: &Stmt, scope: &P
     match stmt {
         Stmt::Let { names, value, .. } => {
             let source = nikaia_std::index::or(raw_sink_name(value, words), || "".into());
-            let source_proved = nikaia_std::index::or(*nikaia_std::index::get(&walk.state.option_lists, &source), || 2) == 0;
-            let source_carried = match *nikaia_std::index::get(&walk.state.option_carried, &source) {
+            let followed = walk.state.option_lists.contains_key(nikaia_std::index::as_text(&source));
+            let taken = nikaia_std::index::or(*nikaia_std::index::get(&walk.state.option_lists, &source), || 2);
+            let carried = nikaia_std::index::or(match *nikaia_std::index::get(&walk.state.option_carried, &source) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            };
+            }, || vec![].into());
             for name in names.iter() {
                 let name = *name;
                 walk.state.option_lists.remove(nikaia_std::index::as_text(&(words.resolve(name))));
                 walk.state.option_carried.remove(nikaia_std::index::as_text(&(words.resolve(name))));
             }
             if names.len() != 1 { return; }
-            if source_proved {
-                let name = words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) });
-                walk.state.option_lists.insert(nikaia_std::block::Text::from(name.to_string()), 0);
-                if source_carried.is_some() { walk.state.option_carried.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(source_carried, || vec![].into())); }
-                return;
-            }
             let found = raw_sink_literal_items(value);
             if found.is_some() {
                 let items = nikaia_std::index::or(found, || vec![].into());
@@ -4427,7 +4422,10 @@ pub(crate) fn raw_sink_option_list(walk: &mut ProverWalk, stmt: &Stmt, scope: &P
                     if state == 0 { state = raw_sink_option_pushed(walk, words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }), item, scope, words, library, &mut *holes_of, &mut *ask, &mut *written_of); }
                 }
                 walk.state.option_lists.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), state);
-            } else if raw_sink_operand_call(&walk, value, words) { walk.state.option_lists.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), 0); }
+            } else if raw_sink_operand_call(&walk, value, words) { walk.state.option_lists.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), 0); } else if followed {
+                walk.state.option_lists.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), taken);
+                if !carried.is_empty() { walk.state.option_carried.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), carried); }
+            }
         },
         Stmt::Assign { target, op, value, .. } => {
             match target {
@@ -4469,12 +4467,15 @@ pub(crate) fn raw_sink_option_list(walk: &mut ProverWalk, stmt: &Stmt, scope: &P
                         walk.state.option_lists.insert(name, pushed);
                     } else if words.resolve(method) == "extend" && args.len() == 1 && raw_sink_proved_list(&walk, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, words) {
                         let from = nikaia_std::index::or(raw_sink_name(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, words), || "".into());
-                        let mut kept = nikaia_std::index::or(walk.state.option_carried.remove(nikaia_std::index::as_text(&name)), || vec![].into());
-                        kept.extend(nikaia_std::index::or(match *nikaia_std::index::get(&walk.state.option_carried, &from) {
+                        let added = nikaia_std::index::or(match *nikaia_std::index::get(&walk.state.option_carried, &from) {
                             Some(__nikaia_it) => Some(__nikaia_it.clone()),
                             None => None,
-                        }, || vec![].into()));
-                        if !kept.is_empty() { walk.state.option_carried.insert(name, kept); }
+                        }, || vec![].into());
+                        if !added.is_empty() {
+                            let mut kept = nikaia_std::index::or(walk.state.option_carried.remove(nikaia_std::index::as_text(&name)), || vec![].into());
+                            kept.extend(added);
+                            walk.state.option_carried.insert(name, kept);
+                        }
                     } else if any_from_outside(args, &scope.tainted, words, library, &walk.state, &mut *holes_of) { walk.state.option_lists.insert(name, 2); }
                 },
                 _ => { },

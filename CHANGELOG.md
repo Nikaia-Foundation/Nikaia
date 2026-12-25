@@ -8,6 +8,23 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1817] — 2026-12-25
+
+**A field or a variant declared twice is refused, a kept lambda parameter is checked, and the prover follows a value out of an optional (#2428, #2605, #2606, #3341, #3443, #3446, #3485, #3520, #3523, #3598, #3612, #3626, #3629, #3643)**
+- A `struct` that declares a field twice and an `enum` that declares a variant twice are refused by the checker (#3341).
+- A function type's parameter says `keep`, and a lambda that keeps a lent code parameter is refused (ADR-views-v5 D2, #2428).
+- A lambda written `fn(mut b)` handed to a `fn(Box)` is refused with NK1102, as the reverse is (#3523).
+- A view of a walk held in a list, by `first()`, `get(0)`, `last()` or `iter()`, is not used up by reading it; what would use it up is NK2702 (#2605).
+- `par_iter()` walks with different lambdas can stand in one list, one `if` or one `match` (#2606).
+- An owned `String?` a call hands back is kept where the returned value views it (#3598).
+- An instant minus an instant is a `Duration` (#3643).
+- The prover keeps the facts of a value taken out of an optional (#3446), a parameter shifted right by a literal gets a derived `0 <= x` (#3626), and NK1302 is not drawn for an outside index that is proved (#3629).
+- A method that is one expression is read as that expression by the prover, its fields included (ADR-prover-method-facts-v1).
+- NK1308 follows outside data into `process::run` through a list that a private function fills (#3612).
+- A `@stream` grammar over an `io::Stream` that uses `here` or `span(p)` reads bytes and no longer checks each one as UTF-8 (#3485).
+- A task's start no longer reads `/proc` each time for the descriptor count (#3520).
+- `packages/logic`: a large termination query no longer gives up with an overflow after its first stages (#3443).
+
 ## [0.0.1816] — 2026-12-25
 
 **A found rule holds on every way out of a body, and over a list assigned as a whole (#4802)**
