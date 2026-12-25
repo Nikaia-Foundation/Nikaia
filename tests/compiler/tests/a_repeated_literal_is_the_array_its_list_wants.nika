@@ -1,0 +1,55 @@
+// #643, ADR-362 D1 with ADR-152 D4: the `v` of `[v; n]` takes the array type
+// the list it is copied into asks for, at every use that says one.
+
+struct P { x: i64, y: i64 }
+
+struct Board { rows: Vec[Array[i64, 2]], cells: Array[Array[i64, 2], 3] }
+
+fn at(g: Vec[Array[i64, 2]], i: i64) -> i64 {
+	g[i][1]
+}
+
+fn at_array(g: Array[Array[i64, 2], 3], i: i64) -> i64 {
+	g[i][1]
+}
+
+fn returned() -> Vec[Array[i64, 2]] {
+	return [[3; 2]; 3]
+}
+
+fn at_the_end() -> Vec[Array[i64, 2]] {
+	[[4; 2]; 3]
+}
+
+fn an_array_at_the_end() -> Array[Array[i64, 2], 3] {
+	[[5; 2]; 3]
+}
+
+fn rows(n: i64) -> i64 {
+	let g: Vec[Array[u8, 2]] = [[3; 2]; n]
+	g.len()
+}
+
+fn main() throws {
+	let g: Vec[Array[i64, 2]] = [[0; 2]; 3]
+	println(f"{g.len()} {g[1][1]}")
+	let a: Array[Array[i64, 2], 3] = [[0; 2]; 3]
+	println(f"{a.len()} {a[1][1]}")
+	let written: Vec[Array[i64, 2]] = [[1, 2]; 3]
+	println(written[2][1])
+	let deep: Vec[Array[Array[i64, 2], 2]] = [[[7; 2]; 2]; 3]
+	println(deep[2][1][1])
+	let lists: Vec[Vec[Array[i64, 2]]] = [[[0; 2]; 3], [[1, 2]; 2]]
+	println(f"{lists[0].len()} {lists[1][1][1]}")
+	let points: Vec[Array[P, 2]] = [[P { x: 1, y: 2 }; 2]; 3]
+	println(points[2][1].y)
+	println(rows(4))
+	println(f"{at([[1; 2]; 3], 2)} {at_array([[2; 2]; 3], 2)}")
+	println(f"{returned()[2][1]} {at_the_end()[2][1]} {an_array_at_the_end()[2][1]}")
+	let mut b = Board { rows: [[6; 2]; 3], cells: [[7; 2]; 3] }
+	println(f"{b.rows[2][1]} {b.cells[2][1]}")
+	b.rows = [[8; 2]; 1]
+	println(f"{b.rows.len()} {b.rows[0][1]}")
+	b.rows.push([9; 2])
+	println(b.rows[1][1])
+}

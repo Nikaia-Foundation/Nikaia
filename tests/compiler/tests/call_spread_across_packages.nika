@@ -1,0 +1,9 @@
+// A spread of what another package hands back, into a function of it, and one
+// that stands in the package itself (ADR-call-spread-v1 D1, #2636).
+use compiler_tests
+
+fn main() throws {
+    println(compiler_tests::spread_beside_sum(..compiler_tests::spread_beside_pair()))
+    let pair = compiler_tests::spread_beside_pair()
+    println(compiler_tests::spread_beside_total(pair))
+}

@@ -1,0 +1,19 @@
+error[NK1194]: An `assert` condition can't change anything.
+   --> tests/call_spread_that_fails_in_an_assert.nika:13:5
+    |
+ 13 |     assert(add(..loud()) == 3)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `loud` can fail.
+    = note: An `assert` states something that's true. Its condition may not pause, fail, touch the outside world or change a value.
+    = help: Compute the value first with `let`, then `assert` something about it.
+error[NK1300]: `assert(… == 3)` is not proved: it is not a comparison of whole numbers the prover reads.
+   --> tests/call_spread_that_fails_in_an_assert.nika:13:5
+    |
+ 13 |     assert(add(..loud()) == 3)
+    |     ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+2 type errors

@@ -1173,6 +1173,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_claim_looks_at<H: CheckHost>(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, found: &mut Vec<String>) {
+        if check_spread_block(world, expr) {
+            for part in check_spread_block_parts(expr) { for inner in check_visit_preorder(part) { self.a_claim_looks_at(world, host, inner, found); } }
+            return;
+        }
         self.a_claim_reads(world, expr, found);
         if check_visit_has_holes(expr) { for hole in host.literal_holes(expr) { for inner in check_visit_preorder(&hole) { self.a_claim_looks_at(world, host, inner, found); } } }
     }
