@@ -16,14 +16,20 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn field_is_reachable(&mut self, ty: &str, field: &FieldContract, span: &Span) {
-        if field.public { return; }
+    pub(crate) fn package_hiding(&self, ty: &str, field: &FieldContract) -> Option<String> {
+        if field.public { return None; }
         let shown = ty.trim_start_matches('&');
-        let at = match nikaia_std::text::find_first(&shown, &"::") { Some(__nikaia_value) => __nikaia_value, None => return };
+        let at = match nikaia_std::text::find_first(&shown, &"::") { Some(__nikaia_value) => __nikaia_value, None => return None };
         let package = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&shown, 0, __nikaia_at) } }.to_string());
-        let of_std = self.std_modules.contains(nikaia_std::index::as_text(&package)) && !self.modules.contains(nikaia_std::index::as_text(&package));
-        if package == self.flow.copied_from { return; }
-        if !self.modules.contains(nikaia_std::index::as_text(&package)) && !of_std { return; }
+        if package == self.flow.copied_from { return None; }
+        if !self.modules.contains(nikaia_std::index::as_text(&package)) && !self.std_modules.contains(nikaia_std::index::as_text(&package)) { return None; }
+        Some(package)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn field_is_reachable(&mut self, ty: &str, field: &FieldContract, span: &Span) {
+        let package = match self.package_hiding(ty, field) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let of_std = !self.modules.contains(nikaia_std::index::as_text(&package));
         let name = &field.name;
         if of_std { self.facts.std_helpers_reached.insert(span.start as i64); } else { self.facts.privates_reached.insert(span.start as i64, nikaia_std::block::Text::from(package.to_string())); }
         let help: String = if of_std { format!("`{}` is the runtime's own; use what `{}` makes public.", name, package) } else { format!("Write `pub {}` in `{}`, or use a public method the type offers.", name, package) };

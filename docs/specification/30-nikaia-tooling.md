@@ -2493,10 +2493,10 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1104` | a `return`, or a body's last expression, is not what was declared; an empty body hands back nothing. So does a body whose last expression is an `if` without `else`. A body whose last statement is a `while true` that no `break` leaves is not asked ([ADR-276](adr/adr-276.md) D6). |
 | `NK1105` | an assignment is not what the target holds. |
 | `NK1106` | a struct literal gives a field the wrong type. |
-| `NK1107` | a field that is not there. On a row a `dsl` block's grammar declared, a column two fields would share is no flat field, and the help names the qualified paths and `AS` (Part II, 10.5). |
+| `NK1107` | a field that is not there, in a read, a literal or a struct pattern. On a row a `dsl` block's grammar declared, a column two fields would share is no flat field, and the help names the qualified paths and `AS` (Part II, 10.5). |
 | `NK1108` | a condition that is not a `bool`. |
 | `NK1109` | a call names an option the callee does not have (Part I, 5.1), or a `comptime(…)` names a bound other than `steps` or `ram` (Part II, 10.2). The same code carries a `dsl` statement's parameters handed to a callee that is not a **driver**, one declared with `...args: Self::dsl`: nothing else has a place for them to arrive (Part II, 10.5). |
-| `NK1110` | a call reaches an item, or a field, another **package** keeps private (Part I, 9.2): *`secret` is private to `http`*, and *`http::Request.method` is private to `http`* for reading such a field and for giving one a value in a struct literal. A field's `pub` is in the ledger. `NK1101`–`NK1110` are answered from the ledger (13.5), so a call into a library is checked against the contracts the library ships. |
+| `NK1110` | a call reaches an item, or a field, another **package** keeps private (Part I, 9.2): *`secret` is private to `http`*, and *`http::Request.method` is private to `http`* for reading such a field, for giving one a value in a struct literal and for naming one in a struct pattern. A field's `pub` is in the ledger. `NK1101`–`NK1110` are answered from the ledger (13.5), so a call into a library is checked against the contracts the library ships. |
 | `NK1111` | (**warning**) a plain string holds what looks like a hole, or a doubled brace; the fix is `f"…"`. |
 | `NK1112` | a call does not pass a parameter the DSL statement it is given declares; `NK1113` a call names one that statement does not have (Part II, 10.5). Both are answered from the statement's body, where a `:name` is written. |
 | `NK1114` | is **retired** and not reused; a body that reaches for `a`, `b` or `c` meets `NK1117`. |
@@ -2557,7 +2557,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1169` | a `Fixed` map (Part II 10.2) with one key twice; the message names both pairs. |
 | `NK1170` | a `Fixed` map whose keys are not text. |
 | `NK1171` | a member a known head or receiver does not have: a `Type::member` that names nothing `::` reaches (no such variant, a field read from a value with a dot, or a field or variant reached by a type's name where a bound, `[T: Struct]` or `[T: Enum]`, is what reaches it), and a method, associated function, module function or field that neither the program, `std`'s ledger, a crate's description nor an `extern` block declares, also where the backend has one by that name (`String::from`, `"x".as_str()`, `opt.is_some()`); the help names the language's spelling where there is one, otherwise the nearest name (C.4). |
-| `NK1172` | one field set twice, in a struct literal or a `with`. |
+| `NK1172` | one field set twice, in a struct literal or a `with`, or named twice in a struct pattern. |
 | `NK1173` | a `with` on what is not a struct value it may copy: an `enum`, another type, a view of a struct that does not copy, or a value whose type could not be worked out. |
 | `NK1174` | a `with` that changes no field, which is only a copy. |
 | `NK1175` | an `asset` this build may not read: no list of readable files is in effect (`--allow-read-from-list=…`), the path is not in it, the path is absolute or climbs out with `..`, the listed file cannot be read, or it is not UTF-8. Each reason carries its own way out. |

@@ -215,23 +215,80 @@ pub(crate) fn pattern_list_element(on: &Ty) -> Option<Ty> {
     None
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct PatternTarget {
+    pub(crate) key: String,
+    pub(crate) fields: Vec<FieldContract>,
+    pub(crate) variant: bool,
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn pattern_part_types(parts: &[MatchPattern], types: &[Ty]) -> Vec<Ty> {
+    let mut out: Vec<Ty> = vec![];
+    let mut after_rest = false;
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, part) = __nikaia_item; 
+        let place = if after_rest { types.len() as i64 - (parts.len() as i64 - at) } else { at };
+        if pattern_is_rest(part) {
+            after_rest = true;
+            out.push(Ty::Unknown);
+        } else {
+            out.push(nikaia_std::index::or(match types.get(nikaia_std::count::of(place)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || Ty::Unknown));
+        }
+    } } } }
+    out
+}
+
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_struct_pattern_that_leaves_fields_out(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, on: &Ty, span: &Span) {
-        match pattern {
-            MatchPattern::Or(alternatives) => {
-                for alternative in alternatives.iter() { self.a_struct_pattern_that_leaves_fields_out(world, alternative, on, span); }
+    #[inline(always)]
+    pub(crate) fn pattern_target(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], owner: &str) -> Option<PatternTarget> {
+        let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        written.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for part in path.iter() {
+            let part = *part;
+            written.push_in(nikaia_std::block::Text::from(world.words.resolve(part).to_string()), nikaia_std::block::place::Block);
+        }
+        if written.len() == 1 && self.is_variant(owner, unsafe { nikaia_std::proven::read(&written, (0) as usize) }) { written.insert_in(0, nikaia_std::block::Text::from(owner.to_string()), nikaia_std::block::place::Block); }
+        self.fields_declared(world, &nikaia_std::block::Text::from(written.join("::")))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn fields_declared(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Option<PatternTarget> {
+        if self.variant_parts.contains_key(nikaia_std::index::as_text(&key)) { return None; }
+        let last = type_last_segment(key);
+        let variant = self.is_variant(nikaia_std::index::or(key.strip_suffix(&*format!("::{}", last)), || ""), &last);
+        if self.structs.contains_key(nikaia_std::index::as_text(&key)) || variant {
+            let fields = nikaia_std::index::or(match *nikaia_std::index::get(&self.structs, key) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || vec![].into());
+            return Some(PatternTarget { key: nikaia_std::block::Text::from(key.to_string()), fields, variant });
+        }
+        let found = match *nikaia_std::index::get(&world.own.types, key) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.types, key) { Some(__nikaia_value) => __nikaia_value, None => return None } };
+        if !found.variants.is_empty() { return None; }
+        Some(PatternTarget { key: nikaia_std::block::Text::from(key.to_string()), fields: found.fields.copy_owned(), variant: false })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_struct_pattern_against_its_fields(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, on: &Ty, span: &Span) {
+        match on {
+            Ty::Nullable(inner) => {
+                let inner = nikaia_std::boxed::open(inner);
+                self.a_struct_pattern_against_its_fields(world, pattern, inner, span);
                 return;
             },
-            _ => { },
-        }
-        let mut types: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        let mut inside: bool = false;
-        match on {
-            Ty::Tuple(parts_of) => {
-                types = parts_of.copy_owned();
-                inside = true;
+            Ty::Pointed { item, slice, .. } => {
+                let item = nikaia_std::boxed::open(item); let slice = *slice;
+                if !slice {
+                    self.a_struct_pattern_against_its_fields(world, pattern, item, span);
+                    return;
+                }
             },
             _ => { },
         }
@@ -240,63 +297,88 @@ impl CheckState {
             _ => String::from(""),
         };
         match pattern {
+            MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { self.a_struct_pattern_against_its_fields(world, alternative, on, span); } },
+            MatchPattern::List(parts) => {
+                let element = nikaia_std::index::or(pattern_list_element(on), || Ty::Unknown);
+                for part in parts.iter() { self.a_struct_pattern_against_its_fields(world, part, &element, span); }
+            },
             MatchPattern::Tuple { path, parts } => {
-                if !path.is_empty() && owner != "" {
-                    let key = self.pattern_variant(world, path, &owner);
-                    types = nikaia_std::index::or(match *nikaia_std::index::get(&self.variant_parts, &key) {
+                let mut types: Vec<Ty> = vec![];
+                if !path.is_empty() {
+                    types = nikaia_std::index::or(match *nikaia_std::index::get(&self.variant_parts, &(self.pattern_variant(world, path, &owner))) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || vec![].into());
-                    inside = true;
-                }
-                if !inside { return; }
-                let mut at: i64 = 0;
-                for part in parts.iter() {
-                    if pattern_is_rest(part) || at >= types.len() as i64 { return; }
-                    self.a_struct_pattern_that_leaves_fields_out(world, part, unsafe { nikaia_std::proven::read(&types, (at) as usize) }, span);
-                    at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-                }
-                return;
-            },
-            _ => { },
-        }
-        if owner == "" { return; }
-        match pattern {
-            MatchPattern::Named { path, fields, rest } => {
-                let rest = *rest;
-                #[allow(unused_mut)] let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-                written.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for part in path.iter() {
-                    let part = *part;
-                    written.push_in(nikaia_std::block::Text::from(world.words.resolve(part).to_string()), nikaia_std::block::place::Block);
-                }
-                let mut key: String = self.pattern_variant(world, path, &owner); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written;
-                if written.len() == 1 && *unsafe { nikaia_std::proven::read(&written, (0) as usize) } == owner { key = nikaia_std::block::Text::from(owner.to_string()); }
-                let declared = nikaia_std::index::or(match *nikaia_std::index::get(&self.structs, &key) {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                    None => None,
-                }, || vec![].into());
-                #[allow(unused_mut)] let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-                named.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for each in fields.iter() {
-                    let name = nikaia_std::block::Text::from(world.words.resolve(each.name).to_string());
-                    named.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block);
-                    for field in declared.iter() {
-                        if field.name == name {
-                            self.a_struct_pattern_that_leaves_fields_out(world, &each.pat, &field.ty, span);
-                            break;
-                        }
+                } else {
+                    match on {
+                        Ty::Tuple(parts_of) => { types = parts_of.copy_owned(); },
+                        _ => { },
                     }
                 }
-                if rest || declared.is_empty() { return; }
-                #[allow(unused_mut)] let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut named = named;
-                for field in declared.iter() { if !nikaia_std::list::contains(&named, &field.name) { missing.push_in(format!("`{}`", field.name), nikaia_std::block::place::Block); } }
-                if missing.is_empty() { return; }
-                let shown = nikaia_std::block::Text::from(written.join("::")); #[allow(unused_mut, clippy::redundant_locals)] let mut missing = missing;
-                let mut one: &'static str = "field"; #[allow(unused_mut, clippy::redundant_locals)] let mut missing = missing;
-                if missing.len() > 1 { one = "fields"; }
-                self.findings.push(check_refusal("NK1234", span, format!("This `{}` pattern leaves out the {} {}.", shown, one, nikaia_std::block::Text::from(missing.join(", "))), vec![String::from("A struct pattern names every field, or ends with `..` for the ones it does not name (Part I 3.4).")], Some(format!("Name them, or end the pattern with `..`: `{} {{ …, .. }}`.", shown))));
+                for (part, ty) in parts.iter().zip(pattern_part_types(parts, &types).iter()) { self.a_struct_pattern_against_its_fields(world, part, ty, span); }
+            },
+            MatchPattern::Named { path, fields, rest } => {
+                let rest = *rest;
+                let target = self.pattern_target(world, path, &owner);
+                let declared = nikaia_std::index::or(match target.as_ref().map(|__nikaia_it| &__nikaia_it.fields) {
+                    Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+                    None => None,
+                }, || vec![].into());
+                let bound = self.arguments_of(on);
+                for each in fields.iter() {
+                    let name = nikaia_std::block::Text::from(world.words.resolve(each.name).to_string());
+                    let field = nikaia_std::index::or(check_core_flow_field_type(&declared, &name), || Ty::Unknown);
+                    self.a_struct_pattern_against_its_fields(world, &each.pat, &substitute(&field, &bound), span);
+                }
+                self.a_pattern_names_its_fields(world, &match target { Some(__nikaia_value) => __nikaia_value, None => return }, fields, rest, span);
             },
             _ => { },
         }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn no_field_at_all(&mut self, shown: &str, name: &str, help: String, span: &Span) { self.findings.push(check_refusal("NK1107", span, format!("`{}` has no field called `{}`.", shown, name), vec![format!("`{}` declares no field a program could name.", shown)], Some(help))); }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub(crate) fn a_pattern_names_its_fields(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &PatternTarget, fields: &[PatternField], rest: bool, span: &Span) {
+        let shown = nikaia_std::block::Text::from(target.key.to_string());
+        let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
+        let mut unknown = false;
+        for each in fields.iter() {
+            let name = nikaia_std::block::Text::from(world.words.resolve(each.name).to_string());
+            if named.contains(nikaia_std::index::as_text(&name)) {
+                self.findings.push(check_refusal("NK1172", span, format!("This `{}` pattern names `{}` twice.", shown, name), vec![String::from("A pattern names each field once.")], Some(format!("Remove one of the two `{}`.", name))));
+                continue;
+            }
+            named.insert(nikaia_std::block::Text::from(name.to_string()));
+            let mut known = false;
+            for field in target.fields.iter() {
+                if field.name == name {
+                    known = true;
+                    self.field_is_reachable(&shown, field, span);
+                }
+            }
+            if known { continue; }
+            unknown = true;
+            if !target.fields.is_empty() {
+                self.no_such_field(&shown, &name, &target.fields, span);
+                continue;
+            }
+            let help = if target.variant { format!("Write `{}`.", shown) } else { format!("Write `{} {{ .. }}`, and read the value through its methods.", shown) };
+            self.no_field_at_all(&shown, &name, help, span);
+        }
+        if rest || unknown { return; }
+        let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut hidden = false;
+        for field in target.fields.iter() {
+            if named.contains(nikaia_std::index::as_text(&field.name)) { continue; }
+            if self.package_hiding(&shown, field).is_none() { missing.push_in(format!("`{}`", field.name), nikaia_std::block::place::Block); } else { hidden = true; }
+        }
+        if missing.is_empty() && !hidden { return; }
+        let left_out = if missing.is_empty() { String::from("fields that are private") } else if missing.len() == 1 { format!("the field {}", *unsafe { nikaia_std::proven::read(&missing, (0) as usize) }) } else { format!("the fields {}", nikaia_std::block::Text::from(missing.join(", "))) };
+        let help = if hidden { format!("End the pattern with `..`: `{} {{ …, .. }}`.", shown) } else { format!("Name them, or end the pattern with `..`: `{} {{ …, .. }}`.", shown) };
+        self.findings.push(check_refusal("NK1234", span, format!("This `{}` pattern leaves out {}.", shown, left_out), vec![String::from("A struct pattern names every field, or ends with `..` for the ones it does not name (Part I 3.4).")], Some(help)));
     }
 }
 

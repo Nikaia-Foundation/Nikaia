@@ -1301,7 +1301,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     state.an_or_pattern_that_binds_unevenly(world, &arm.pattern, span);
     state.a_pattern_naming_a_member_a_type_does_not_have(world, &arm.pattern, span);
     state.a_pattern_inside_a_box(world, &arm.pattern, span);
-    state.a_struct_pattern_that_leaves_fields_out(world, &arm.pattern, typed, span);
+    state.a_struct_pattern_against_its_fields(world, &arm.pattern, typed, span);
     check_core_flow_guard_box(state, world, host, &arm.pattern, &arm.body, (arm.guard).as_ref());
     let parts = check_core_flow_parts(state, world, &arm.pattern, typed, lendable, &arm.body);
     let mut wholes: collections::BTreeMap<String, String> = collections::BTreeMap::new();

@@ -325,34 +325,95 @@ fn pattern_list_element(on: ref Ty) -> Ty? {
 	return null
 }
 
+/// **What a pattern with named fields takes apart**: its name as a message
+/// says it, the fields declared for it, and whether it is a variant.
+struct PatternTarget {
+	key: String,
+	fields: Vec[FieldContract],
+	variant: bool,
+}
+
+/// The types of a pattern's parts at their places: those before a `..` from
+/// the front, those after it from the back (ADR-355 D3). A part with no type
+/// there is unknown.
+fn pattern_part_types(parts: ref Vec[MatchPattern], types: ref Vec[Ty]) -> Vec[Ty] sync {
+	let mut out: Vec[Ty] = []
+	let mut after_rest = false
+	for (at, part) in parts.iter().enumerate() {
+		let place = if after_rest { types.len() - (parts.len() - at) } else { at }
+		if pattern_is_rest(part) {
+			after_rest = true
+			out.push(Ty::Unknown)
+		} else {
+			out.push(types.get(place)?.clone() ?? Ty::Unknown)
+		}
+	}
+	return out
+}
+
 impl CheckState {
-	/// **A struct pattern names every field, or ends with `..`** (Part I 3.4,
-	/// #732): `Point { x: px }` over a `Point` with a `y` is `NK1234`, as a
-	/// literal that leaves a field out is. Nested patterns are asked too.
-	fn a_struct_pattern_that_leaves_fields_out(
+	/// The struct, or the variant with named fields, `path` names over a value
+	/// of the type `owner` (empty where it is not known): one of `owner`'s own
+	/// variants first, else the path as written. `null` where nothing declares
+	/// it, or where it is positional, which `NK1253` says.
+	fn pattern_target(
+		ref self,
+		world: ref CheckWorld,
+		path: ref Vec[winnow_grammar::Symbol],
+		owner: String,
+	) -> PatternTarget? sync {
+		let mut written: Vec[String] = []
+		for part in path {
+			written.push(world.words.resolve(part).clone())
+		}
+		if written.len() == 1 && self.is_variant(owner, written[0]) {
+			written.insert(0, owner.clone())
+		}
+		return self.fields_declared(world, written.join("::"))
+	}
+
+	/// The fields of the struct, or of the variant with named fields or with
+	/// none, `key` is; none too where the type keeps its fields to itself.
+	/// `null` where nothing declares it, or where it is something else.
+	fn fields_declared(ref self, world: ref CheckWorld, key: ref String) -> PatternTarget? sync {
+		if self.variant_parts.contains_key(key) {
+			return null
+		}
+		let last = type_last_segment(key)
+		let variant = self.is_variant(key.strip_suffix(f"::{last}") ?? "", last)
+		if self.structs.contains_key(key) || variant {
+			let fields = self.structs[key]?.clone() ?? []
+			return PatternTarget { key: key.clone(), fields: fields, variant: variant }
+		}
+		let found = world.own.types[key] ?? world.library.types[key] ?? return null
+		if found.variants.len() > 0 {
+			return null
+		}
+		return PatternTarget { key: key.clone(), fields: found.fields.clone(), variant: false }
+	}
+
+	/// **A struct pattern's fields are the type's own, each once, and all of
+	/// them unless it ends with `..`** (Part I 3.4, #732, #3943). A field left
+	/// out is `NK1234`, as in a literal; one the type does not have `NK1107`,
+	/// one private to another package `NK1110`, and one named twice `NK1172`.
+	/// Patterns inside this one are asked too.
+	fn a_struct_pattern_against_its_fields(
 		ref mut self,
 		world: ref CheckWorld,
 		pattern: ref MatchPattern,
 		on: ref Ty,
 		span: ref Span,
 	) sync {
-		match pattern {
-			MatchPattern::Or(alternatives) => {
-				for alternative in alternatives {
-					self.a_struct_pattern_that_leaves_fields_out(world, alternative, on, span)
-				}
+		match on {
+			Ty::Nullable(inner) => {
+				self.a_struct_pattern_against_its_fields(world, pattern, inner, span)
 				return
 			}
-			else => {}
-		}
-		// **Inside a tuple, the part at each place**, from the front up to a
-		// `..`.
-		let mut types: Vec[Ty] = []
-		let mut inside: bool = false
-		match on {
-			Ty::Tuple(parts_of) => {
-				types = parts_of.clone()
-				inside = true
+			Ty::Pointed { item, slice, .. } => {
+				if !slice {
+					self.a_struct_pattern_against_its_fields(world, pattern, item, span)
+					return
+				}
 			}
 			else => {}
 		}
@@ -361,83 +422,155 @@ impl CheckState {
 			else => "",
 		}
 		match pattern {
-			MatchPattern::Tuple { path, parts } => {
-				if path.len() > 0 && owner != "" {
-					let key = self.pattern_variant(world, path, owner)
-					types = self.variant_parts[key]?.clone() ?? []
-					inside = true
+			MatchPattern::Or(alternatives) => {
+				for alternative in alternatives {
+					self.a_struct_pattern_against_its_fields(world, alternative, on, span)
 				}
-				if !inside {
-					return
-				}
-				let mut at = 0
-				for part in parts {
-					if pattern_is_rest(part) || at >= types.len() {
-						return
-					}
-					self.a_struct_pattern_that_leaves_fields_out(world, part, types[at], span)
-					at = at + 1
-				}
-				return
 			}
-			else => {}
-		}
-		if owner == "" {
-			return
-		}
-		match pattern {
+			MatchPattern::List(parts) => {
+				let element = pattern_list_element(on) ?? Ty::Unknown
+				for part in parts {
+					self.a_struct_pattern_against_its_fields(world, part, element, span)
+				}
+			}
+			MatchPattern::Tuple { path, parts } => {
+				let mut types: Vec[Ty] = []
+				if path.len() > 0 {
+					types = self.variant_parts[self.pattern_variant(world, path, owner)]?.clone()
+						?? []
+				} else {
+					match on {
+						Ty::Tuple(parts_of) => {
+							types = parts_of.clone()
+						}
+						else => {}
+					}
+				}
+				for (part, ty) in parts.iter().zip(pattern_part_types(parts, types).iter()) {
+					self.a_struct_pattern_against_its_fields(world, part, ty, span)
+				}
+			}
 			MatchPattern::Named { path, fields, rest } => {
-				let mut written: Vec[String] = []
-				for part in path {
-					written.push(world.words.resolve(part).clone())
-				}
-				let mut key: String = self.pattern_variant(world, path, owner)
-				if written.len() == 1 && written[0] == owner {
-					key = owner.clone()
-				}
-				let declared = self.structs[key]?.clone() ?? []
-				let mut named: Vec[String] = []
+				let target = self.pattern_target(world, path, owner)
+				let declared = target?.fields?.clone() ?? []
+				let bound = self.arguments_of(on)
 				for each in fields {
 					let name = world.words.resolve(each.name).clone()
-					named.push(name.clone())
-					for field in declared {
-						if field.name == name {
-							self.a_struct_pattern_that_leaves_fields_out(
-								world,
-								each.pat,
-								field.ty,
-								span,
-							)
-							break
-						}
-					}
+					let field = check_core_flow_field_type(declared, name) ?? Ty::Unknown
+					self.a_struct_pattern_against_its_fields(
+						world,
+						each.pat,
+						substitute(field, bound),
+						span,
+					)
 				}
-				if rest || declared.len() == 0 {
-					return
-				}
-				let mut missing: Vec[String] = []
-				for field in declared {
-					if !named.contains(field.name) {
-						missing.push(f"`{field.name}`")
-					}
-				}
-				if missing.len() == 0 {
-					return
-				}
-				let shown = written.join("::")
-				let mut one: String = "field"
-				if missing.len() > 1 {
-					one = "fields"
-				}
-				self.findings.push(check_refusal(
-					"NK1234",
-					span,
-					f"This `{shown}` pattern leaves out the {one} {missing.join(", ")}.",
-					["A struct pattern names every field, or ends with `..` for the ones it does not name (Part I 3.4)."],
-					f"Name them, or end the pattern with `..`: `{shown} {{ …, .. }}`.",
-				))
+				self.a_pattern_names_its_fields(world, target ?? return, fields, rest, span)
 			}
 			else => {}
 		}
+	}
+
+	/// `NK1107` over a type that declares no field: there is none to list.
+	fn no_field_at_all(
+		ref mut self,
+		shown: String,
+		name: String,
+		help: String,
+		span: ref Span,
+	) sync {
+		self.findings.push(check_refusal(
+			"NK1107",
+			span,
+			f"`{shown}` has no field called `{name}`.",
+			[f"`{shown}` declares no field a program could name."],
+			help,
+		))
+	}
+
+	/// The fields one pattern names, against those `target` declares.
+	fn a_pattern_names_its_fields(
+		ref mut self,
+		world: ref CheckWorld,
+		target: ref PatternTarget,
+		fields: ref Vec[PatternField],
+		rest: bool,
+		span: ref Span,
+	) sync {
+		let shown = target.key.clone()
+		let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+		let mut unknown = false
+		for each in fields {
+			let name = world.words.resolve(each.name).clone()
+			if named.contains(name) {
+				self.findings.push(check_refusal(
+					"NK1172",
+					span,
+					f"This `{shown}` pattern names `{name}` twice.",
+					["A pattern names each field once."],
+					f"Remove one of the two `{name}`.",
+				))
+				continue
+			}
+			named.insert(name.clone())
+			let mut known = false
+			for field in target.fields {
+				if field.name == name {
+					known = true
+					self.field_is_reachable(shown, field, span)
+				}
+			}
+			if known {
+				continue
+			}
+			unknown = true
+			if target.fields.len() > 0 {
+				self.no_such_field(shown, name, target.fields, span)
+				continue
+			}
+			let help = if target.variant {
+				f"Write `{shown}`."
+			} else {
+				f"Write `{shown} {{ .. }}`, and read the value through its methods."
+			}
+			self.no_field_at_all(shown, name, help, span)
+		}
+		// A misspelled field is one mistake, not also a field left out.
+		if rest || unknown {
+			return
+		}
+		let mut missing: Vec[String] = []
+		let mut hidden = false
+		for field in target.fields {
+			if named.contains(field.name) {
+				continue
+			}
+			if self.package_hiding(shown, field) == null {
+				missing.push(f"`{field.name}`")
+			} else {
+				hidden = true
+			}
+		}
+		if missing.len() == 0 && !hidden {
+			return
+		}
+		let left_out = if missing.len() == 0 {
+			"fields that are private"
+		} else if missing.len() == 1 {
+			f"the field {missing[0]}"
+		} else {
+			f"the fields {missing.join(", ")}"
+		}
+		let help = if hidden {
+			f"End the pattern with `..`: `{shown} {{ …, .. }}`."
+		} else {
+			f"Name them, or end the pattern with `..`: `{shown} {{ …, .. }}`."
+		}
+		self.findings.push(check_refusal(
+			"NK1234",
+			span,
+			f"This `{shown}` pattern leaves out {left_out}.",
+			["A struct pattern names every field, or ends with `..` for the ones it does not name (Part I 3.4)."],
+			help,
+		))
 	}
 }
