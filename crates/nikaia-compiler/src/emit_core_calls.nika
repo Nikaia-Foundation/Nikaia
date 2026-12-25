@@ -4085,6 +4085,19 @@ impl EmitState {
 			out.push(if grown != "" { f", nikaia_std::block::place::{grown})" } else { ")" })
 			return
 		}
+		// **A `Bytes` for `extend` of a set** (#4743): lent as it reads, its
+		// bytes copied in one by one.
+		if name == "extend"
+			&& args.len() == 1
+			&& receiver != null
+			&& self.facts.byte_extends.contains(node_key(args[0])) {
+			let target = receiver ?? return
+			self.emit_core_postfix_base(world, walk, out, host, target, depth, flow, scope)
+			out.push(".extend((&")
+			self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
+			out.push(").iter().copied())")
+			return
+		}
 		// **`m.extend(other.clone())` of a map** (ADR-collections-v4 D6, D4):
 		// each pair is the copy, and no map is built in between.
 		if name == "extend"
