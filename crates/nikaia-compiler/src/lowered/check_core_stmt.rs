@@ -1588,6 +1588,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         state.flow.open_numbers.insert(span.start as i64, check_core_stmt_open_number(&name, false, span));
         state.open_number_given(world, span.start as i64, value, span);
         open = Some(span.start as i64);
+        if check_core_stmt_a_call(value) || check_core_stmt_a_choice(value) { state.facts.whole_fields.insert(id_of(value) as i64); }
     }
     let a_float = match bound {
         Ty::Named { ref name, ref args, .. } => name == "f64" && args.is_empty(),
