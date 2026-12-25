@@ -1,0 +1,132 @@
+// Known defect: text made after the list that comes to view it is not put in the keep where it goes through a struct whose field is written `ref String` (#5180)
+//
+// A field written `ref String` holds a view of the text it is given
+// (ADR-text-representation-v2 D2), so text the body made lives in the keep of
+// what comes to view it (ADR-tether-v1 D9, D23, D24, D27).
+
+struct Node {
+	raw: ref String,
+	k: i64,
+}
+
+struct Event {
+	raw: ref String,
+}
+
+struct Outer {
+	node: Node,
+}
+
+struct Maybe {
+	raw: ref String?,
+}
+
+fn walk(n: ref Node, mut out: Vec[Event]) {
+	out.push(Event { raw: n.raw })
+}
+
+fn make(n: i64) -> String {
+	let mut s = String()
+	s.push_str(f"made {n}")
+	return s
+}
+
+fn through_a_call() throws {
+	let mut out: Vec[Event] = []
+	let t = f"a{1}"
+	walk(Node { raw: t, k: 1 }, out)
+	println(out[0].raw)
+	// Lent, not moved: the name is still read.
+	println(t)
+}
+
+fn by_its_own_name() throws {
+	let mut out: Vec[Event] = []
+	let raw = make(1)
+	walk(Node { raw, k: 1 }, out)
+	println(out[0].raw)
+}
+
+fn through_a_name() throws {
+	let mut out: Vec[Event] = []
+	let t = make(2)
+	let n = Node { raw: t, k: 1 }
+	walk(n, out)
+	println(out[0].raw)
+}
+
+fn in_a_loop() throws {
+	let mut out: Vec[Event] = []
+	for i in 0..<3 {
+		let t = make(i)
+		walk(Node { raw: t, k: 1 }, out)
+		let mut grown = make(i)
+		grown.push_str("!")
+		out.push(Event { raw: grown })
+	}
+	for e in out {
+		println(e.raw)
+	}
+}
+
+fn inside_another() throws {
+	let mut outer: Vec[Outer] = []
+	let mut pairs: Vec[(Event, i64)] = []
+	let mut some: Vec[Maybe] = []
+	for i in 0..<2 {
+		let t = make(i)
+		outer.push(Outer { node: Node { raw: t, k: i } })
+		pairs.push((Event { raw: t }, i))
+		some.push(Maybe { raw: t })
+	}
+	println(outer[0].node.raw)
+	println(pairs[1].0.raw)
+	println(some[0].raw ?? "none")
+}
+
+fn assigned() throws {
+	let mut e = Event { raw: "x" }
+	if e.raw == "x" {
+		let t = make(5)
+		e = Event { raw: t }
+	}
+	println(e.raw)
+}
+
+fn handed_back() -> Event {
+	let t = make(6)
+	return Event { raw: t }
+}
+
+fn handed_back_in_a_list() -> Vec[Event] {
+	let t = make(7)
+	return [Event { raw: t }]
+}
+
+fn made_in_place() throws {
+	let mut out: Vec[Event] = []
+	for i in 0..<2 {
+		walk(Node { raw: make(i), k: 1 }, out)
+		out.push(Event { raw: f"in place {i}" })
+	}
+	for e in out {
+		println(e.raw)
+	}
+}
+
+fn made_in_place_and_handed_back(n: i64) -> Event {
+	return Event { raw: make(n) }
+}
+
+fn main() throws {
+	through_a_call()
+	by_its_own_name()
+	through_a_name()
+	in_a_loop()
+	inside_another()
+	assigned()
+	println(handed_back().raw)
+	println(handed_back_in_a_list()[0].raw)
+	made_in_place()
+	println(made_in_place_and_handed_back(8).raw)
+}
