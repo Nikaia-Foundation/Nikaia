@@ -1,0 +1,12 @@
+1. **Most time:** the drive tests. Each one builds a git sandbox with stub cargo and lowering, so every rerun cost minutes. On top of that came three of my own slips: a `date +%N` stub that gave a different result each run, a `sh(work, …)` call after `work` had already been moved, and blessing before the test was finished.
+2. **Looked up myself:** what `compiler_identity` hashes (`NIKAIA_COMPILER` plus `LOWERED_DIGEST`, in `crates/nikaia/src/lib.rs`), how `LoweredBefore::open` makes the cache cold, and that `drive_ledgers_refresh` → `drive_tree_exe` always runs `cargo build` again. The brief could have handed me all three.
+3. **Checks run:** `nikaia check scripts/drive.nika`, the drive_relower and drive_merge_shared_checkout tests, all 30 tests that use the driver (twice), pre-push, a fails-before run on HEAD's `drive.nika`, and the commit dry run. Wasted: the first background run of the 30 tests, which ran before my last edits, and one rebuild of a binary that was stale against HEAD. The "merge build" case gave 3 cargo runs with my change; I did not rerun it on HEAD to show the one-run saving. Also, my report came to 20 lines, over the brief's limit of 15.
+4. **One change that would save the most:** builder.md should say that a test of the driver's merge regeneration (drive_relower) needs a deterministic stub lowering, such as a round counter in a file, and that timing output must be normalised to `Ns` before blessing.
+5. **What the issue lacked:**
+   - `wrong I7`: the cause "a lowered-only conflict costs ~30 min" is not marked as suspected. In the driver, a conflict takes their side and regenerates exactly like a clean merge, so the time goes into the regeneration rounds, not the conflict.
+   - `broke I5`: there is no reference figure or per-step timing to measure against, so Done-when ("settles in a few minutes") cannot be checked locally.
+   - `rules-gap`: it does not say whether per-file re-lowering may reuse output across compiler identities. That needs a decision, and I named it under `Needs:`.
+   - `knowledge: Lowering | LOWERED_DIGEST feeds compiler_identity, so every new digest makes lower-std's cache cold.`
+6. **Traps for the next builder:**
+   - `Fact: Core | Calling a function such as sh(dir, …) takes ownership of a String argument, so pass dir.clone() when dir is used again later.`
+   - `Fact: Lowering | A lowered set that differs only in its LOWERED_DIGEST line lowers to the same files, so a settle check may ignore that line.`
