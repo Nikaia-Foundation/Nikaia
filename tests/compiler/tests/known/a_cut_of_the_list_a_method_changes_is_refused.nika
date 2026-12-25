@@ -1,0 +1,76 @@
+// Known defect: `extend` with a cut of the list it changes is refused (#4923)
+// A cut is a view, and `extend` copies its items while the list it is called
+// on grows, so a cut of that list, or of another element of the list that
+// holds it, is NK2305 for the whole call (ADR-views-v5 D11), whatever the
+// items are; not rustc's NK1343. The help names the copy.
+struct Pair {
+	a: Vec[i64],
+	b: Vec[i64],
+}
+
+impl Pair {
+	fn twice(ref mut self) {
+		self.a.extend(self.a[1..])
+	}
+}
+
+struct Point {
+	x: i64,
+	y: i64,
+}
+
+fn first(xs: Vec[i64]) -> ref Array[i64] {
+	return xs[0..<1]
+}
+
+fn of_the_call(mut w: Vec[i64], mut u: Vec[Vec[i64]], i: i64) {
+	w.extend(w[0..<1])
+	u[0].extend(u[1][0..<1])
+	u[i].extend(u[i][0..])
+	w.extend(w[0..][0..<1])
+	w.extend(if i > 0 { w[0..<1] } else { w[1..] })
+	w.extend(match i {
+		1 => w[0..<1],
+		else => w[1..],
+	})
+	w.extend(first(w))
+}
+
+fn of_a_name(mut w: Vec[i64], mut u: Vec[Vec[i64]]) {
+	let c = w[0..<1]
+	w.extend(c)
+	let d = w[0..]
+	w.extend(d[0..<1])
+	let e = u[1][0..<1]
+	u[0].extend(e)
+}
+
+fn of_a_get(mut u: Vec[Vec[i64]]) {
+	match u.get(1) {
+		null => {}
+		xs => u[0].extend(xs)
+	}
+	u[0].extend(u.get(1) ?? return)
+	let x = u.get(1) ?? return
+	u[0].extend(x)
+}
+
+fn of_other_items(mut p: Vec[Point], mut t: Vec[(i64, i64)], mut b: Vec[Vec[u8]]) {
+	p.extend(p[0..<1])
+	t.extend(t[0..<1])
+	b[0].extend(b[1][0..<1])
+}
+
+fn main() {
+	let mut w: Vec[i64] = [3, 7]
+	let mut u: Vec[Vec[i64]] = [[3], [7, 8]]
+	of_the_call(w, u, 1)
+	of_a_name(w, u)
+	of_a_get(u)
+	let mut p: Vec[Point] = [Point { x: 1, y: 2 }]
+	let mut t: Vec[(i64, i64)] = [(1, 2)]
+	let mut b: Vec[Vec[u8]] = [[1], [2]]
+	of_other_items(p, t, b)
+	let mut pair = Pair { a: [1, 2], b: [3] }
+	pair.twice()
+}
