@@ -85,10 +85,16 @@
 // and code has more than `docs/warnings.baseline` says, naming each warning.
 // Nothing of those staged: the line says `warnings skipped`.
 //
+// `ownership-matrix` (#4943: a hand edit of 18 programs left the script that
+// writes them behind), when `scripts/ownership_matrix.nika` or an
+// `ownership_matrix_*` test is staged, runs the script's `--check` in the copy
+// and is red where a program is not what its rows write. Neither staged: the
+// line says `ownership-matrix skipped`.
+//
 // `--since REV` judges the paths changed between REV and what is staged
 // (`git diff --cached --name-only REV`) instead of the staged ones, for
 // `lowered-digest`, `derived`, `page-examples`, `expectations`,
-// `area-tests` and `warnings`: on the
+// `area-tests`, `ownership-matrix` and `warnings`: on the
 // merge commit of a hand push nothing is staged (`--since origin/develop`).
 //
 // `--cache-limit FREE HELD` prints the cache limit of the compiler runs for so
@@ -97,7 +103,7 @@
 // `--only NAME,NAME` runs only the named checks after `index` (the names of
 // their lines: `fmt`, `adr-refs`, `badges`, `version`, `lowered-digest`,
 // `derived`, `page-examples`, `expectations`, `area-tests`, `walk-version`,
-// `warnings`);
+// `ownership-matrix`, `warnings`);
 // the others print nothing and
 // fail nothing.
 // For the tests of one check (pre_push_generated.nika runs `lowered-digest`
@@ -590,6 +596,20 @@ fn walk_file(path: String) -> bool {
         || name.starts_with("fold_bound") || name.starts_with("emit_locals")
 }
 
+// The programs of the ownership matrix against the rows of its script, when
+// the script or one of them is staged (#4943).
+fn ownership_matrix(copy: String, staged: ref Vec[String]) -> bool throws {
+    let touched = staged.iter().any(fn(line) {
+        line == "scripts/ownership_matrix.nika" || line.starts_with("tests/compiler/tests/ownership_matrix_")
+    })
+    if !touched {
+        println("ownership-matrix skipped")
+        return true
+    }
+    let exe = env::current_exe()?.display() ?? "nikaia"
+    return check("ownership-matrix", exe, ["run", "scripts/ownership_matrix.nika", "--", "--check"], copy)
+}
+
 // A change to the walk raises its version (ADR-prover-loops-v1 D19).
 fn walk_version(staged: ref Vec[String], since: String) -> bool throws {
     let mut touched: Vec[String] = []
@@ -692,6 +712,9 @@ fn main() throws {
         }
         if all || only.contains("walk-version") {
             ok = walk_version(staged, since) && ok
+        }
+        if all || only.contains("ownership-matrix") {
+            ok = ownership_matrix(copy, staged) && ok
         }
         if all || only.contains("warnings") {
             ok = warnings(copy, staged) && ok

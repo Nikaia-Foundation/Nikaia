@@ -1,0 +1,11 @@
+a docs file staged:
+  ownership-matrix skipped
+  exit 0
+the script staged, its rows as they were:
+  ownership-matrix green
+  exit 0
+a program edited by hand:
+  ownership-matrix red
+  tests/compiler/tests/ownership_matrix_owned_lent_parameter.nika is not what the script writes
+  write the change into the rows of scripts/ownership_matrix.nika and run it, the programs are its output
+  exit 1
