@@ -10,9 +10,17 @@
 // * `publish [DIR] --index CHECKOUT [--dry-run]` checks the package in DIR, the
 //   current directory where none is given, signs and pushes its version's tag,
 //   and pushes its entry on a branch of the author's fork of the index
-//   (`publish.nika`). `--dry-run` pushes nothing and prints the entry.
+//   (`publish.nika`). `--dry-run` pushes nothing and prints the entry;
+// * `check --index CHECKOUT --base COMMIT --package NAME --author LOGIN
+//   --keys FILE [--since SECONDS] [--out FILE]` prints the verdict for the
+//   pull request LOGIN opened on the index (`check.nika`), `verdict: merge`,
+//   `wait`, `review` or `refuse` and the reasons, and writes the same to the
+//   file at `--out`. FILE holds LOGIN's public SSH keys, SECONDS says when the
+//   pull request was opened.
 //
-// An index file that is not one, and a package that cannot be published, are refused on standard error, exit status 1.
+// An index file that is not one, and a package that cannot be published, are
+// refused on standard error, exit status 1; so is the verdict `refuse`, which
+// is on standard output as the others are.
 
 use std::cli
 use std::fs
@@ -56,7 +64,58 @@ fn main() throws {
 		publish(dir, index, dry) catch { refuse(f"{error}") }
 		return
 	}
+	if command == "check" {
+		let (asked, out) = check_words(args)
+		let verdict = check(asked)
+		let text = verdict_text(verdict)
+		print(text)
+		if !out.is_empty() {
+			fs::write(out, fs::Root::Anywhere, text)
+		}
+		if verdict.word == "refuse" {
+			process::exit(1)
+		}
+		return
+	}
 	usage()
+}
+
+/// The words after `check`, and the file the verdict is written to, empty
+/// where none is asked for.
+fn check_words(args: ref Vec[String]) -> (Asked, String) throws {
+	let mut asked = Asked {
+		index: "",
+		base: "",
+		package: "",
+		author: "",
+		keys: "",
+		since: null,
+	}
+	let mut out: String = ""
+	let mut at = 2
+	while at + 1 < args.len() {
+		let value = args[at + 1].clone()
+		match args[at] {
+			"--index" => { asked.index = value }
+			"--base" => { asked.base = value }
+			"--package" => { asked.package = value }
+			"--author" => { asked.author = value }
+			"--keys" => { asked.keys = value }
+			"--since" => { asked.since = value }
+			"--out" => { out = value }
+			else => usage(),
+		}
+		at += 2
+	}
+	if at != args.len()
+		|| asked.index.is_empty()
+		|| asked.base.is_empty()
+		|| asked.package.is_empty()
+		|| asked.author.is_empty()
+		|| asked.keys.is_empty() {
+		usage()
+	}
+	return (asked, out)
 }
 
 /// The words after `publish`: the package's directory, the index's checkout,
@@ -87,6 +146,6 @@ fn publish_words(args: ref Vec[String]) -> (String, String, bool) throws {
 }
 
 fn usage() -> never throws {
-	eprintln("usage: nikaia run --project tools/registry -- format FILE | add FILE ENTRY | publish [DIR] --index CHECKOUT [--dry-run]")
+	eprintln("usage: nikaia run --project tools/registry -- format FILE | add FILE ENTRY | publish [DIR] --index CHECKOUT [--dry-run] | check --index CHECKOUT --base COMMIT --package NAME --author LOGIN --keys FILE [--since SECONDS] [--out FILE]")
 	process::exit(2)
 }

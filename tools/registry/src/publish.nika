@@ -228,20 +228,8 @@ fn missing(name: String, key: String, example: String) -> Refused {
 fn entry_of(manifest: ref Manifest, place: ref Place, index: String) -> IndexFile throws {
 	let package = manifest.package
 	let name = package.name
-	let entry = Version {
-		version: package.version.clone(),
-		repository: package.repository?.clone() ?? "",
-		subdir: place.subdir?.clone(),
-		commit: place.commit.clone(),
-		hash: nkpkg::content_hash(place.dir, place.commit, place.subdir ?? ""),
-		nikaia: package.nikaia?.clone() ?? throw missing(name, "nikaia", "0.0.1800"),
-		licence: package.license?.clone() ?? throw missing(name, "license", "MIT"),
-		description: package.description?.clone()
-			?? throw missing(name, "description", "What it does, in one line"),
-		dependencies: dependencies_of(manifest),
-		key: "",
-		state: null,
-	}
+	let hash = nkpkg::content_hash(place.dir, place.commit, place.subdir ?? "")
+	let entry = version_of(manifest, place, hash)
 	// The owners the index holds count once the package is there (D5).
 	let owners = match indexed(index, name) {
 		null => package.owners?.clone() ?? throw Refused {
@@ -253,6 +241,27 @@ fn entry_of(manifest: ref Manifest, place: ref Place, index: String) -> IndexFil
 	index_check(one)
 	with_entry(index, one)
 	return one
+}
+
+/// What the manifest of a commit says of its version, with the hash of the
+/// commit's files and no key. `check` compares an entry with it.
+fn version_of(manifest: ref Manifest, place: ref Place, hash: String) -> Version throws {
+	let package = manifest.package
+	let name = package.name
+	return Version {
+		version: package.version.clone(),
+		repository: package.repository?.clone() ?? "",
+		subdir: place.subdir?.clone(),
+		commit: place.commit.clone(),
+		hash: hash.clone(),
+		nikaia: package.nikaia?.clone() ?? throw missing(name, "nikaia", "0.0.1800"),
+		licence: package.license?.clone() ?? throw missing(name, "license", "MIT"),
+		description: package.description?.clone()
+			?? throw missing(name, "description", "What it does, in one line"),
+		dependencies: dependencies_of(manifest),
+		key: "",
+		state: null,
+	}
 }
 
 /// The registry's packages the manifest depends on. A Rust crate is Cargo's
@@ -288,7 +297,16 @@ fn index_path(name: String) -> String {
 /// package is new.
 fn indexed(index: String, name: String) -> IndexFile? throws {
 	let path = index_path(name)
-	let there = git_ran(index, ["rev-parse", "--verify", "--quiet", f"HEAD:{path}"])
+	return read_at(f"{index}/{path}", file_at(index, "HEAD", path) ?? return null)
+}
+
+/// The text of the file at `path` in the commit `rev` of the index, or null
+/// where that commit has none.
+fn file_at(index: String, rev: String, path: String) -> String? throws {
+	if !process::is_operand(rev) {
+		throw Refused { why: f"{rev} is no commit" }
+	}
+	let there = git_ran(index, ["rev-parse", "--verify", "--quiet", f"{rev}:{path}"])
 	if !there.ok {
 		if there.stderr.is_empty() {
 			return null
@@ -297,10 +315,12 @@ fn indexed(index: String, name: String) -> IndexFile? throws {
 			why: f"{index} is no checkout of the index: git says: {there.stderr.trim()}"
 		}
 	}
-	let text = git_ran(index, ["show", f"HEAD:{path}"]).stdout
-	return index_read(text) catch {
-		throw Refused { why: f"{index}/{path}: {error}" }
-	}
+	return git_ran(index, ["show", f"{rev}:{path}"]).stdout
+}
+
+/// The index file `text`, or the refusal with the file's place before it.
+fn read_at(place: String, text: String) -> IndexFile throws {
+	return index_read(text) catch { throw Refused { why: f"{place}: {error}" } }
 }
 
 /// The package's file with the entry in it, the entry itself for a new
@@ -377,19 +397,31 @@ fn signer(dir: String, tag: String) -> String? throws {
 	return null
 }
 
-/// The package built or tested with the `nikaia` that runs this tool, against
-/// the committed ledgers and lockfile.
+/// The package built or tested, or the refusal for its author.
 fn builds(dir: String, command: String) throws {
-	let nikaia = env::current_exe()?.display() ?? "nikaia"
-	let ran = process::command(nikaia, [command.clone(), "--locked"]).dir(dir).run()
-	if !ran.ok {
-		for line in f"{ran.stdout}{ran.stderr}".lines() {
-			eprintln(line)
-		}
+	if !runs(dir, command) {
 		throw Refused {
 			why: f"`nikaia {command} --locked` fails in {dir}: what it says is above; put it right, commit and push, then publish again",
 		}
 	}
+}
+
+/// Whether `command`, a build or the tests, succeeds in `dir` with the
+/// `nikaia` that runs this tool, against the committed ledgers and lockfile.
+/// What a failure says goes to standard error.
+fn runs(dir: String, command: String) -> bool throws {
+	let ran = process::command(running(), [command.clone(), "--locked"]).dir(dir).run()
+	if !ran.ok {
+		for line in f"{ran.stdout}{ran.stderr}".lines() {
+			eprintln(line)
+		}
+	}
+	return ran.ok
+}
+
+/// The `nikaia` that runs this tool.
+fn running() -> String throws {
+	return env::current_exe()?.display() ?? "nikaia"
 }
 
 /// The remote whose URL the manifest names, by its name, so that its push URL

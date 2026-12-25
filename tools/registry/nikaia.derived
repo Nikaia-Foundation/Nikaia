@@ -7,6 +7,7 @@ toolchain = "nikaia 0.1.0"
 inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenance-bodies"
 
 [sources]
+"check.nika" = "1d82c19eb09c05f79a708c6f708d5081e17963132bd3e59d5e2185a805640953"
 "index.nika" = "680400dc141558b3a42dcb3225082fe19bf15819b8bc3b6d80006c45790208ee"
-"main.nika" = "6fc634a44d59be801dfcad0f510ff3d0c722e6065187d38a173fdba5984e2d38"
-"publish.nika" = "0d4a4d4030e0ffc2359945568cc6a3305333a7d566e1d215852011f3ac01d544"
+"main.nika" = "1bf8de5d1fe4f590a943d891bfe5da9524771f15870210d87a8e1579d5bcf2b2"
+"publish.nika" = "e7c43da7a40b1e437a2016786e2194b4c36971369d162d3154a903dba71f4188"
