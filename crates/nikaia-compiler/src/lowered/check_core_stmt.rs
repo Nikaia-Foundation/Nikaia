@@ -1567,7 +1567,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
                     _ => { },
                 }
             }
-            if mutable && names.len() == 1 && shape.is_empty() {
+            if mutable && names.len() == 1 && shape.is_empty() && !state.flow.std_entry_views.contains(&(id_of(value) as i64)) {
                 let value_of = unviewed_type(&found);
                 if state.a_view_copied_out(world, &found, &value_of, Some(value)) { bound = value_of; }
             }
