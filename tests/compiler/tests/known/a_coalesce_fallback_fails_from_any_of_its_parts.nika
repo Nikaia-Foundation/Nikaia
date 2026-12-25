@@ -1,0 +1,144 @@
+// Known defect: `??` with a fallback that can fail inside an `if`, a `match` or another form is an internal error (#5418)
+struct Bad {
+	at: i64,
+}
+
+impl Error for Bad {
+	fn message(self) -> String {
+		return "bad"
+	}
+}
+
+struct Pair {
+	a: i64,
+	b: i64,
+}
+
+fn fail(x: i64) -> i64 throws {
+	if x > 1 {
+		throw Bad { at: x }
+	}
+	return x
+}
+
+fn is_one(x: i64) -> bool throws {
+	return fail(x) == 1
+}
+
+fn id(x: i64) -> i64 {
+	return x
+}
+
+fn of_if(q: i64?, c: bool) -> i64 throws {
+	return q ?? if c { fail(2) } else { 0 }
+}
+
+fn of_else(q: i64?, n: i64) -> i64 throws {
+	return q ?? if n < 0 { 0 } else if n > 5 { 3 } else { fail(n) }
+}
+
+fn of_condition(q: i64?, n: i64) -> i64 throws {
+	return q ?? if is_one(n) { 4 } else { 0 }
+}
+
+fn of_match(q: i64?, c: bool) -> i64 throws {
+	return q ?? match c {
+		true => fail(2),
+		else => 0,
+	}
+}
+
+fn of_subject(q: i64?, n: i64) -> i64 throws {
+	return q ?? match fail(n) {
+		0 => 0,
+		else => 5,
+	}
+}
+
+fn of_guard(q: i64?, n: i64) -> i64 throws {
+	return q ?? match n {
+		x if is_one(x) => 5,
+		else => 6,
+	}
+}
+
+fn of_argument(q: i64?, n: i64) -> i64 throws {
+	return q ?? id(if n > 0 { fail(n) } else { 0 })
+}
+
+fn of_cast(q: i32?, n: i64) -> i32 throws {
+	return q ?? (fail(n) as i32)
+}
+
+fn of_hole(q: String?, n: i64) -> String throws {
+	return q ?? f"v{fail(n)}"
+}
+
+fn of_list(q: Vec[i64]?, n: i64) -> Vec[i64] throws {
+	return q ?? [fail(n), 2]
+}
+
+fn of_fields(q: Pair?, n: i64) -> Pair throws {
+	return q ?? Pair { a: fail(n), b: 2 }
+}
+
+fn of_with(q: Pair?, n: i64) -> Pair throws {
+	let p = Pair { a: 8, b: 2 }
+	return q ?? p with { a: fail(n) }
+}
+
+fn of_tuple(q: (i64, i64)?, n: i64) -> i64 throws {
+	let (x, y) = q ?? (fail(n), 2)
+	return x + y
+}
+
+fn of_loops(q: i64?, n: i64) -> i64 throws {
+	return q ?? {
+		let mut t = 0
+		for i in 0..n {
+			t += fail(i)
+		}
+		while t < n {
+			t += fail(n)
+		}
+		t
+	}
+}
+
+fn of_handler(q: i64?, n: i64) -> i64 throws {
+	return q ?? (fail(2) catch {
+		else => {
+			let z = fail(n)
+			z + 10
+		},
+	})
+}
+
+fn caught_here(q: i64?, n: i64) -> i64 {
+	return (q ?? if n > 0 { fail(n) } else { 0 }) catch { else => 9 }
+}
+
+fn main() throws {
+	println(of_if(null, true) catch { else => 7 })
+	println(of_if(null, false) catch { else => 7 })
+	println(of_if(5, true) catch { else => 7 })
+	println(of_match(null, true) catch { else => 7 })
+	println(of_match(5, true) catch { else => 7 })
+	for n in 1..2 {
+		println(f"n = {n}")
+		println(of_else(null, n) catch { else => 7 })
+		println(of_condition(null, n) catch { else => 7 })
+		println(of_subject(null, n) catch { else => 7 })
+		println(of_guard(null, n) catch { else => 7 })
+		println(of_argument(null, n) catch { else => 7 })
+		println(of_cast(null, n) catch { else => 7 })
+		println(of_hole(null, n) catch { else => "seven" })
+		println((of_list(null, n) catch { else => [7] }).len())
+		println((of_fields(null, n) catch { else => Pair { a: 7, b: 7 } }).a)
+		println((of_with(null, n) catch { else => Pair { a: 7, b: 7 } }).a)
+		println(of_tuple(null, n) catch { else => 7 })
+		println(of_loops(null, n) catch { else => 7 })
+		println(of_handler(null, n) catch { else => 7 })
+		println(caught_here(null, n))
+	}
+}
