@@ -1,0 +1,12 @@
+// A lambda's `mut` parameter written with a type other than the one its
+// place lends is refused, and the help names the type as a parameter's is
+// written (Part I 5.3).
+fn call(run: fn(mut i64) sync) throws {
+	let mut n = 1
+	run(n)
+	println(n)
+}
+
+fn main() throws {
+	call(fn(mut t: String) { t.push_str("x") })
+}

@@ -191,7 +191,7 @@ impl EmitState {
                 elided.reserve(ty.generics.iter().size_hint().0); for part in ty.generics.iter() {
                     let written = a_list_read_as_a_slice(self.emit_code_part(world, walk, crossings, overlaps, part, &EmitLifetimes::Elided, &count));
                     if lends_outside_kept(&written) { lent = true; }
-                    elided.push_in(written, nikaia_std::block::place::Block);
+                    elided.push(written);
                 }
                 if !code.is_sync && lent {
                     #[allow(unused_mut)] let mut called: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);

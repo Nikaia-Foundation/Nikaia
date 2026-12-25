@@ -1,0 +1,111 @@
+error[NK2305]: `run` gets `v`, but `w` still reads its text afterwards.
+   --> tests/a_change_through_a_function_value_while_a_view_is_read_is_refused.nika:28:8
+    |
+ 27 | 	let w = v.trim()
+    |      - `w` may be the text of `v`
+ 28 | 	s.run(v)
+    |        ^ `run` keeps `v` and may change or discard it
+ 29 | 	println(w)
+    |          - `w` is read here
+    |
+    = help: Use `w` first, or hand `run` a copy: `run(v.clone())`.
+error[NK2305]: `take` gets `v`, but `w` still reads its text afterwards.
+   --> tests/a_change_through_a_function_value_while_a_view_is_read_is_refused.nika:35:9
+    |
+ 34 | 	let w = v.trim()
+    |      - `w` may be the text of `v`
+ 35 | 	s.take(v)
+    |         ^ `take` keeps `v` and may change or discard it
+ 36 | 	println(w)
+    |          - `w` is read here
+    |
+    = help: Use `w` first, or hand `take` a copy: `take(v.clone())`.
+error[NK2305]: `run` gets `v`, but `w` still reads its text afterwards.
+   --> tests/a_change_through_a_function_value_while_a_view_is_read_is_refused.nika:42:6
+    |
+ 41 | 	let w = v.trim()
+    |      - `w` may be the text of `v`
+ 42 | 	run(v)
+    |      ^ `run` keeps `v` and may change or discard it
+ 43 | 	println(w)
+    |          - `w` is read here
+    |
+    = help: Use `w` first, or hand `run` a copy: `run(v.clone())`.
+error[NK2305]: `add` gets `xs`, but `ys` still reads its text afterwards.
+   --> tests/a_change_through_a_function_value_while_a_view_is_read_is_refused.nika:50:6
+    |
+ 49 | 	let ys = xs[0..<1]
+    |      -- `ys` may be the text of `xs`
+ 50 | 	add(xs)
+    |      ^^ `add` keeps `xs` and may change or discard it
+ 51 | 	println(ys.len())
+    |          -- `ys` is read here
+    |
+    = help: Use `ys` first, or hand `add` a copy: `add(xs.clone())`.
+error[NK2305]: `xs` is changed here, inside the loop that lends it.
+   --> tests/a_change_through_a_function_value_while_a_view_is_read_is_refused.nika:57:9
+    |
+ 56 | 	for x in xs {
+    |           -- `xs` is lent to this loop
+ 57 | 		s.add(xs)
+    |         ^^ `xs` changes here
+    |
+    = help: Collect what the loop wants to add in a list of its own and add it after the loop with `xs.extend(more)`, or walk `0..<n` with `let n = xs.len()` before the loop.
+error[NK2305]: `xs` is read here, but `put` changes it in the same call.
+   --> tests/a_change_through_a_function_value_while_a_view_is_read_is_refused.nika:64:8
+    |
+ 64 | 	s.put(xs, xs[0])
+    |        ^^ `xs` is handed to `put` to change, and read by a later argument
+    |
+    = note: A `mut` parameter lends `xs`, or a part of it, for the whole call, so no argument after it reads it.
+    = help: Read what you need into a name before the call, `let first = xs[0]`, and hand that.
+error[NK2305]: `ts` is read here, but `lead` changes it in the same call.
+   --> tests/a_change_through_a_function_value_while_a_view_is_read_is_refused.nika:70:9
+    |
+ 70 | 	s.lead(ts[0], ts)
+    |         ^^ `lead` changes `ts` and is handed a view into it
+    |
+    = note: A `mut` parameter lends `ts` for the whole call, so no argument it borrows is a view into `ts`.
+    = help: Read what `lead` needs into a name before the call, with `.clone()` where its type does not copy by itself, and hand that.
+error[NK2305]: `ts` is read here, but `join` changes it in the same call.
+   --> tests/a_change_through_a_function_value_while_a_view_is_read_is_refused.nika:77:9
+    |
+ 77 | 	s.join(ts, first)
+    |         ^^ `join` changes `ts` and is handed a view into it
+    |
+    = note: A `mut` parameter lends `ts` for the whole call, so no argument it borrows is a view into `ts`.
+    = help: Hand `join` a copy of the view, with `.clone()`.
+error[NK2305]: `p` is changed here, but `same` may point into its data and is used later.
+   --> tests/a_change_through_a_function_value_while_a_view_is_read_is_refused.nika:87:8
+    |
+ 86 | 	let same = p.a[0..<1]
+    |      ---- `same` is a view into `p`
+ 87 | 	s.add(p.a)
+    |        ^ `p` changes here
+ 88 | 	println(same.len())
+    |          ---- `same` is used here, after the change
+    |
+    = help: Use `same` before this change, or take a copy of it with `same.clone()` before the change.
+error[NK2305]: `size` gets `xs`, but `ys` still reads its text afterwards.
+   --> tests/a_change_through_a_function_value_while_a_view_is_read_is_refused.nika:94:20
+    |
+ 93 | 	let ys = xs[0..<1]
+    |      -- `ys` may be the text of `xs`
+ 94 | 	println(f"{s.size(xs)}")
+    |                    ^^ `size` keeps `xs` and may change or discard it
+ 95 | 	println(ys.len())
+    |          -- `ys` is read here
+    |
+    = help: Use `ys` first, or hand `size` a copy: `size(xs.clone())`.
+error[NK2305]: `add` gets `xs`, but `ys` still reads its text afterwards.
+    --> tests/a_change_through_a_function_value_while_a_view_is_read_is_refused.nika:101:9
+     |
+ 100 | 	let ys = xs[0..<1]
+     |      -- `ys` may be the text of `xs`
+ 101 | 	s?.add(xs)
+     |         ^^ `add` keeps `xs` and may change or discard it
+ 102 | 	println(ys.len())
+     |          -- `ys` is read here
+     |
+     = help: Use `ys` first, or hand `add` a copy: `add(xs.clone())`.
+11 changes to data a view still to be used may point into
