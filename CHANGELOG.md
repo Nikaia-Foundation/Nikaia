@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1819] — 2026-12-25
+
+**The solver builds a congruence of two reads only where it splits on it**
+- **The prover answers faster on programs that read many elements of one list.** Every pair of reads of a list used to give a disjunction of three cases, built before the search began. The search now keeps the pairs and builds one only where it splits on it. The proofs and the certificates stay the same.
+
 ## [0.0.1818] — 2026-12-25
 
 **A lambda typed by its use or by its parameters can be called wherever it pauses or fails, a handed-back element or thrown struct that is still a view is refused, and a `wait_until` beside the writer is no race (#2659, #2665, #2670, #3677, #3702, #3723, #3724, #3740, #3742, #3745, #3761, #3762, #3767)**
