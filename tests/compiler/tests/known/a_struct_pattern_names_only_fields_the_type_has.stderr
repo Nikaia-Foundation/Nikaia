@@ -1,0 +1,129 @@
+error[NK1107]: `ParseError` has no field called `line`.
+   --> tests/a_struct_pattern_names_only_fields_the_type_has.nika:24:26
+    |
+ 24 | 	let n = G::Top(s) catch {
+    |                          ^
+    |
+    = note: `ParseError` declares no field a program could name.
+    = help: Write `ParseError { .. }`, and read the value through its methods.
+error[NK1107]: `P` has no field called `nea`.
+   --> tests/a_struct_pattern_names_only_fields_the_type_has.nika:32:2
+    |
+ 32 | 	return match p {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: Its fields are `near` and `far`.
+    = help: Did you mean `near`?
+error[NK1107]: `E::A` has no field called `m`.
+   --> tests/a_struct_pattern_names_only_fields_the_type_has.nika:38:2
+    |
+ 38 | 	return match e {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: Its fields are `n`.
+    = help: Add `m` to `E::A`, or use one of the fields it has.
+error[NK1107]: `E::B` has no field called `k`.
+   --> tests/a_struct_pattern_names_only_fields_the_type_has.nika:38:2
+    |
+ 38 | 	return match e {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: `E::B` declares no field a program could name.
+    = help: Write `E::B`.
+error[NK1107]: `Empty` has no field called `x`.
+   --> tests/a_struct_pattern_names_only_fields_the_type_has.nika:45:2
+    |
+ 45 | 	return match e {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: `Empty` declares no field a program could name.
+    = help: Write `Empty { .. }`, and read the value through its methods.
+error[NK1107]: `P` has no field called `z`.
+   --> tests/a_struct_pattern_names_only_fields_the_type_has.nika:51:2
+    |
+ 51 | 	return match p {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: Its fields are `near` and `far`.
+    = help: Add `z` to `P`, or use one of the fields it has.
+error[NK1107]: `P` has no field called `z`.
+   --> tests/a_struct_pattern_names_only_fields_the_type_has.nika:58:2
+    |
+ 58 | 	return match p {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: Its fields are `near` and `far`.
+    = help: Add `z` to `P`, or use one of the fields it has.
+error[NK1107]: `P` has no field called `z`.
+   --> tests/a_struct_pattern_names_only_fields_the_type_has.nika:65:2
+    |
+ 65 | 	return match all {
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: Its fields are `near` and `far`.
+    = help: Add `z` to `P`, or use one of the fields it has.
+error[NK1234]: This `P` pattern leaves out the field `far`.
+   --> tests/a_struct_pattern_names_only_fields_the_type_has.nika:65:2
+    |
+ 65 | 	return match all {
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: A struct pattern names every field, or ends with `..` for the ones it does not name (Part I 3.4).
+    = help: Name them, or end the pattern with `..`: `P { …, .. }`.
+error[NK1107]: `P` has no field called `z`.
+   --> tests/a_struct_pattern_names_only_fields_the_type_has.nika:73:2
+    |
+ 73 | 	return match t {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: Its fields are `near` and `far`.
+    = help: Add `z` to `P`, or use one of the fields it has.
+error[NK1107]: `P` has no field called `z`.
+   --> tests/a_struct_pattern_names_only_fields_the_type_has.nika:79:2
+    |
+ 79 | 	return match pair {
+    |  ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Its fields are `near` and `far`.
+    = help: Add `z` to `P`, or use one of the fields it has.
+error[NK1172]: This `P` pattern names `near` twice.
+   --> tests/a_struct_pattern_names_only_fields_the_type_has.nika:86:2
+    |
+ 86 | 	return match p {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: A pattern names each field once.
+    = help: Remove one of the two `near`.
+error[NK1107]: `process::Output` has no field called `cod`.
+   --> tests/a_struct_pattern_names_only_fields_the_type_has.nika:92:2
+    |
+ 92 | 	return match r {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: Its fields are `code`, `ok`, `stdout`, `stderr`, `elapsed`, `user_time`, `system_time`, `max_rss_kib` and `timed_out`.
+    = help: Did you mean `code`?
+error[NK1234]: This `process::ProcessError` pattern leaves out the fields `program`, `stderr`.
+   --> tests/a_struct_pattern_names_only_fields_the_type_has.nika:98:2
+    |
+ 98 | 	return match r {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: A struct pattern names every field, or ends with `..` for the ones it does not name (Part I 3.4).
+    = help: Name them, or end the pattern with `..`: `process::ProcessError { …, .. }`.
+error[NK1110]: You can't reach `task::Crashed.over_budget` from here: it's private to `task`.
+    --> tests/a_struct_pattern_names_only_fields_the_type_has.nika:104:2
+     |
+ 104 | 	return match c {
+     |  ^^^^^^^^^^^^^^^^
+     |
+     = note: A field is private to its package unless it's declared `pub`.
+     = help: `over_budget` is the runtime's own; use what `task` makes public.
+error[NK1234]: This `task::Crashed` pattern leaves out fields that are private.
+    --> tests/a_struct_pattern_names_only_fields_the_type_has.nika:110:2
+     |
+ 110 | 	return match c {
+     |  ^^^^^^^^^^^^^^^^
+     |
+     = note: A struct pattern names every field, or ends with `..` for the ones it does not name (Part I 3.4).
+     = help: End the pattern with `..`: `task::Crashed { …, .. }`.
+16 type errors
