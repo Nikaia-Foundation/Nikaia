@@ -1312,17 +1312,6 @@ mod check_simd_lowered {
 pub use check_simd_lowered::*;
 
 #[allow(unsafe_code)]
-mod check_spread_lowered {
-    #[allow(unused_imports)]
-    use super::*;
-    #[allow(unused_imports)]
-    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
-    include!("lowered/check_spread.rs");
-}
-#[allow(unused_imports)]
-pub use check_spread_lowered::*;
-
-#[allow(unsafe_code)]
 mod check_state_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3061,17 +3050,6 @@ mod spelling_lowered {
 pub use spelling_lowered::*;
 
 #[allow(unsafe_code)]
-mod spread_lowered {
-    #[allow(unused_imports)]
-    use super::*;
-    #[allow(unused_imports)]
-    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
-    include!("lowered/spread.rs");
-}
-#[allow(unused_imports)]
-pub use spread_lowered::*;
-
-#[allow(unsafe_code)]
 mod surface_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3651,7 +3629,6 @@ pub mod check_shapes {
     pub use super::{is_fixed, constructed};
 }
 pub mod check_simd {}
-pub mod check_spread {}
 pub mod check_state {
     #[allow(unused_imports)]
     pub use super::{CheckKind, CheckImmutable, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeArg, CheckStoredCode, CheckState};
@@ -4191,10 +4168,6 @@ pub mod spelling {
     #[allow(unused_imports)]
     pub use super::{distance, one_edit_apart};
 }
-pub mod spread {
-    #[allow(unused_imports)]
-    pub use super::{SpreadWidth, SpreadPlan, SpreadCall, spread_plan, spread_value, spread_place, spread_names, spread_known, SpreadWritten, spread_written};
-}
 pub mod surface {
     #[allow(unused_imports)]
     pub use super::{Arg, Function, RustMethod, RustTrait, RustImpl, Surface, empty, read_items, resolve, offered, candidates};
@@ -4373,4 +4346,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "7378458b6d2eead329efa1fc01da7de1f2e7604f1f77423452c5a59e1326efa8";
+pub const LOWERED_DIGEST: &str = "a7968462b169a75b5445d20732d43f8566a06243e4c05b40517d4baa5f486b9d";
