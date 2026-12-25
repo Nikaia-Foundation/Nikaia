@@ -136,6 +136,10 @@ pub struct BufferPlan {
 	/// when the last view of it dies, and the next turn's read reads into it
 	/// (Perceus's reuse, ADR-stream-buffers-v1 D5).
 	pub reads: collections::BTreeSet[i64],
+	/// **The buffer `let`s whose value is a call's text of either kind**
+	/// (#5128, ADR-text-representation-v2 D12): the keep takes the text of its
+	/// own and a view stays the view it is (`put_either`).
+	pub either_puts: collections::BTreeSet[i64],
 	/// **A struct literal made in the call that the result borrows**
 	/// (ADR-tether-v1 D24, #3394), by the call's key in `calls`: the struct's
 	/// name and the literal's node. A struct that holds a view cannot go into a
@@ -273,6 +277,10 @@ struct Local {
 	shape: String?,
 	/// Bound to a `.clone()` of anything: it holds a value of its own.
 	copied: bool,
+	/// **What text of either kind may view beside its own** (#5128): `let n =
+	/// name_of(c)`, where `name_of` hands back a view of `c` on one path and
+	/// text of its own on another, points into `c` wherever it is moved.
+	lends: collections::BTreeSet[(i64, String)],
 }
 
 // A buffer made in the body and the blocks it was made inside.
@@ -418,6 +426,13 @@ struct BufferWalk {
 	/// The `let`s whose buffer is a whole file read (`fs::read_to_string`),
 	/// which a buffer freed before can be read into (#2859).
 	reads: collections::BTreeSet[i64],
+	/// `BufferPlan.either_puts` (#5128).
+	either_puts: collections::BTreeSet[i64],
+	/// **The text made in a call whose result is text of either kind**
+	/// (#5128), and of them those a `let` binds the result of: only there
+	/// does the view outlive the statement, which keeps it otherwise.
+	either_args: collections::BTreeSet[(i64, String)],
+	either_bound: collections::BTreeSet[(i64, String)],
 }
 
 // The uses of a pointer into a local after its `let` (#4282): each by the
@@ -510,6 +525,7 @@ fn a_local(
 		parts: [],
 		shape: null,
 		copied: false,
+		lends: collections::BTreeSet(),
 	}
 }
 
@@ -897,6 +913,7 @@ fn joined_plan(found: BufferPlan, mut plan: BufferPlan) {
 		}
 	}
 	plan.reads.extend(found.reads)
+	plan.either_puts.extend(found.either_puts)
 	plan.made_structs.extend(found.made_structs)
 }
 
@@ -2120,11 +2137,7 @@ fn stream_entry_read(
 	}
 	let named = written_callee(ask.names, func, unaliased) ?? return null
 	let contract = ask.own.functions[named] ?? ask.library.functions[named] ?? return null
-	if contract.fails_with.len() != 1 || !a_grammar_error(contract.fails_with[0]) {
-		return null
-	}
-	let signature = contract.signature ?? return null
-	if signature.params.len() == 0 || signature.params[0].0 != "input" {
+	if !a_grammar_entry(contract) {
 		return null
 	}
 	// An item that owns its text views no buffer, and nothing is followed.
@@ -2367,6 +2380,9 @@ fn walked_body(
 		stream_gathers: [],
 		stream_sends: [],
 		reads: collections::BTreeSet(),
+		either_puts: collections::BTreeSet(),
+		either_args: collections::BTreeSet(),
+		either_bound: collections::BTreeSet(),
 		made_structs: collections::BTreeMap(),
 	}
 	open_scope(walk)
@@ -2384,6 +2400,7 @@ fn walked_body(
 			parts: [],
 			shape: null,
 			copied: false,
+			lends: collections::BTreeSet(),
 		}
 		bind_local(ask.names.resolve(arg.name).clone(), parameter, walk)
 	}
@@ -2407,6 +2424,7 @@ fn walked_body(
 				parts: [],
 				shape: null,
 				copied: false,
+				lends: collections::BTreeSet(),
 			},
 			walk,
 		)
@@ -2435,6 +2453,8 @@ fn walked_body(
 					let origins = origins_of(value, ask, holes_of, unaliased, walk)
 					if !is_the_buffer(value, ask, walk) {
 						escape_all(origins, Escape::Returned, walk)
+					} else {
+						escape_all(lent_by_the_buffer(value, ask, walk), Escape::Returned, walk)
 					}
 				}
 				else => {}
@@ -2561,7 +2581,7 @@ fn placeable(
 	walk: ref BufferWalk,
 	plan: ref BufferPlan,
 ) -> i64 {
-	if buffer < 0 || plan.opaque_puts.contains(buffer) {
+	if buffer < 0 || plan.opaque_puts.contains(buffer) || plan.either_puts.contains(buffer) {
 		return 0
 	}
 	let keep = plan.puts.get(buffer) ?? return 0
@@ -3205,9 +3225,12 @@ fn walked_statement(
 			// and a `let` already have: `inner = args` takes the buffer along,
 			// so `inner` is the buffer now and no view of it is left behind.
 			if whole && is_the_buffer(value, ask, walk) {
+				let lent = lent_by_the_buffer(value, ask, walk)
+				flow_into(root, lent.clone(), walk)
 				let mut local = local_of(root, walk) ?? return
 				local.buffer = true
 				local.origins.extend(origins.clone())
+				local.lends.extend(lent)
 				set_local(root, local, walk)
 				// `before = prev` hands on the view `prev` held of a
 				// stream's item: `before` is one more name it counts
@@ -3225,6 +3248,8 @@ fn walked_statement(
 				// **And so is one handed to a field or an element whole** (#686):
 				// `l.from = key` moves the text there, as `L { from: key }` does.
 				flow_into(root, origins, walk)
+			} else {
+				flow_into(root, lent_by_the_buffer(value, ask, walk), walk)
 			}
 			walk.stream_how = ""
 		}
@@ -3315,6 +3340,8 @@ fn walked_statement(
 			// handed back whole is a move.
 			if walk.result_carries && !is_the_buffer(returned, ask, walk) {
 				escape_all(origins, Escape::Returned, walk)
+			} else if walk.result_carries {
+				escape_all(lent_by_the_buffer(returned, ask, walk), Escape::Returned, walk)
 			}
 		}
 		Stmt::Expr(expr) => {
@@ -3446,13 +3473,20 @@ fn let_statement(
 			walk,
 		)))
 	let is_buffer = a_named_buffer(made) || is_the_buffer(value, ask, walk)
+	let mut lends = lent_by_the_buffer(value, ask, walk)
 	let mut origins: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
 	match made {
 		Buffer::Named(buffer) => {
 			// **The calls inside it are walked all the same**: in
 			// `let draft = count(parse(text))` the text `count` makes points
 			// into nothing, but `parse` still needs a keep for this statement.
-			origins_of(value, ask, holes_of, unaliased, walk)
+			let inside = origins_of(value, ask, holes_of, unaliased, walk)
+			// **Text of either kind points into what the call was handed as
+			// well** (#5128): on one path it is a view of that.
+			if !ask.grown.contains(node_key(value)) && a_mixed_value(value, ask, unaliased, walk) {
+				walk.either_puts.insert(at)
+				lends = inside
+			}
 			if reads_a_file(value, ask, unaliased) {
 				walk.reads.insert(at)
 			}
@@ -3468,6 +3502,7 @@ fn let_statement(
 				walk.sources.insert(id, Sourced { source: source, path: walk.path.clone() })
 			}
 			origins.insert((at, no_callee))
+			add_all(lends, origins)
 		}
 		else => {
 			walk.held_bases = held_receivers(value, ask)
@@ -3516,6 +3551,11 @@ fn let_statement(
 			}
 		}
 	}
+	for origin in origins {
+		if walk.either_args.contains(origin) {
+			walk.either_bound.insert(origin.clone())
+		}
+	}
 	// A number with no type written (#866): `let n = 3`, or the elements of
 	// `let p = (3, 4)` that are numbers.
 	let number = names.len() == 1 && ty == null && formats_a_number(value, ask, walk)
@@ -3555,11 +3595,80 @@ fn let_statement(
 		local.parts = parts.clone()
 		local.shape = shape?.clone()
 		local.copied = copied
+		local.lends = lends.clone()
 		bind_local(ask.names.resolve(bound).clone(), local, walk)
 		if plain {
 			walk.plain.insert((at, ask.names.resolve(bound).clone()))
 		}
 	}
+}
+
+// **Whether a value is a call's text of either kind** (#5128): a function
+// whose contract lists its `String` result as mixed, or a method every
+// candidate of which hands back text, one of them of either kind. The tier
+// pass writes `into_either()` after one a declared type takes.
+fn a_mixed_value(
+	value: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	walk: ref BufferWalk,
+) -> bool {
+	match value {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let called = ask.names.resolve(method)
+			if called == "into_either" && args.len() == 0 {
+				return a_mixed_value(receiver, ask, unaliased, walk)
+			}
+			let owner = receiver_written_type(receiver, ask, walk)
+			if text_by_every_method(ask, called, owner?.clone()) == null {
+				return false
+			}
+			for key in methods_judged(ask.own_methods, called, owner, ask) {
+				if ask.own.functions[key]?.mixed?.contains("<result>") ?? false {
+					return true
+				}
+			}
+			return false
+		},
+		else => return a_mixed_call(
+			value,
+			Asked { names: ask.names, own: ask.own, library: ask.library },
+			unaliased,
+		),
+	}
+}
+
+// **What a buffer handed over whole takes along** (#5128, `Local.lends`):
+// the buffers its text may be a view of. Nothing for text only its own.
+fn lent_by_the_buffer(
+	expr: ref Expr,
+	ask: ref BufferAsk,
+	walk: ref BufferWalk,
+) -> collections::BTreeSet[(i64, String)] {
+	let mut out: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
+	match expr {
+		Expr::Variable(name, _) => {
+			let local = local_of(ask.names.resolve(name), walk) ?? return out
+			if local.buffer {
+				add_all(local.lends, out)
+			}
+		},
+		Expr::If { then_branch, else_branch, .. } => {
+			add_all(lent_by_the_buffer(ending_of(then_branch) ?? return out, ask, walk), out)
+			let other = else_branch ?? return out
+			add_all(lent_by_the_buffer(ending_of(other) ?? return out, ask, walk), out)
+		},
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				add_all(lent_by_the_buffer(arm.body, ask, walk), out)
+			}
+		},
+		Expr::Block(block, _) => {
+			add_all(lent_by_the_buffer(ending_of(block) ?? return out, ask, walk), out)
+		},
+		else => {},
+	}
+	return out
 }
 
 fn a_named_buffer(made: ref Buffer) -> bool {
@@ -3637,6 +3746,9 @@ fn made_here(
 	let moved_text = text_moved_out_of_a_holder(value, mutable, ask, walk)
 	if moved_text != null {
 		return Buffer::Named(moved_text ?? "")
+	}
+	if a_mixed_value(value, ask, unaliased, walk) {
+		return Buffer::Named("String")
 	}
 	let found = makes_a_buffer(
 		value,
@@ -3868,16 +3980,8 @@ fn ending_value(block: ref Block, ask: ref BufferAsk) -> Expr? {
 // candidate is of that type, every one by the name is judged, as before.
 fn text_by_every_method(ask: ref BufferAsk, method: String, owner: String?) -> String? {
 	let mut found: String? = null
-	let typed = owner?.clone() ?? ""
-	let narrowed = owner != null
-		&& (methods_of(ask.own_methods, method, typed).len() > 0
-				|| methods_of(ask.library_methods, method, typed).len() > 0)
 	for (ledger, index) in [(ask.own, ask.own_methods), (ask.library, ask.library_methods)] {
-		let keys = match narrowed {
-			true => methods_of(index, method, typed),
-			false => method_keys(index, method),
-		}
-		for key in keys {
+		for key in methods_judged(index, method, owner?.clone(), ask) {
 			let contract = ledger.functions[key] ?? return null
 			if takes_a_keep(contract) {
 				return null
@@ -3896,6 +4000,22 @@ fn text_by_every_method(ask: ref BufferAsk, method: String, owner: String?) -> S
 		}
 	}
 	return found
+}
+
+// The methods of `index` by the name `method` that are judged: `owner`'s,
+// where either ledger has one of its, else every one.
+fn methods_judged(
+	index: ref MethodIndex,
+	method: String,
+	owner: String?,
+	ask: ref BufferAsk,
+) -> Vec[String] {
+	let typed = owner ?? return method_keys(index, method)
+	if methods_of(ask.own_methods, method, typed).len() > 0
+		|| methods_of(ask.library_methods, method, typed).len() > 0 {
+		return methods_of(index, method, typed)
+	}
+	return method_keys(index, method)
 }
 
 // The keys of `method` on the type named `owner`: `Vec::join`, or one ending
@@ -5005,9 +5125,8 @@ fn moved_origins(
 	unaliased: fn(ref String) -> String sync,
 	mut walk: BufferWalk,
 ) -> collections::BTreeSet[(i64, String)] {
-	let none: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
 	if is_the_buffer(expr, ask, walk) {
-		return none
+		return lent_by_the_buffer(expr, ask, walk)
 	}
 	return match expr {
 		Expr::If { cond, then_branch, else_branch, .. } => {
@@ -5547,15 +5666,15 @@ fn field_origins(
 	for field in fields {
 		if field.value == null {
 			let local = local_of(ask.names.resolve(field.name), walk) ?? continue
-			if !local.buffer {
-				add_all(local.origins, out)
-			}
+			add_all(if local.buffer { local.lends } else { local.origins }, out)
 			continue
 		}
 		let value = field.value ?? continue
 		let of = origins_of(value, ask, holes_of, unaliased, walk)
 		if !is_the_buffer(value, ask, walk) || ask.viewed.contains(node_key(value)) {
 			add_all(of, out)
+		} else {
+			add_all(lent_by_the_buffer(value, ask, walk), out)
 		}
 	}
 	return out
@@ -5573,6 +5692,8 @@ fn items_origins(
 		let of = origins_of(item, ask, holes_of, unaliased, walk)
 		if !is_the_buffer(item, ask, walk) || ask.viewed.contains(node_key(item)) {
 			add_all(of, out)
+		} else {
+			add_all(lent_by_the_buffer(item, ask, walk), out)
 		}
 	}
 	return out
@@ -5641,7 +5762,9 @@ fn method_origins(
 		keeping_method_key(ask.own, ask.own_methods, walk.target, on_self, method, owner)
 	}
 	if keeping != null {
-		add_all(call_source(keeping ?? "", walk), out)
+		let source = call_source(keeping ?? "", walk)
+		kept_by_a_method(keeping ?? "", receiver, args, source, ask, walk)
+		add_all(source, out)
 	}
 	// **A result that holds no view is the call's own** (#460), as a
 	// function's is (`answered_by`): where every method of this package by
@@ -5675,6 +5798,32 @@ fn method_origins(
 	}
 	made_method_arguments(method, args, ask, unaliased, out, walk)
 	return out
+}
+
+// **What a method keeps of its own lives with what keeps it** (ADR-tether-v1
+// D9, D10), as a function's does (`answered_by`): `p.add("b")`, whose body
+// pushes a view of text it made into `self.names`, fills the keep of the frame
+// that keeps `p`. The contract's first parameter is the receiver.
+fn kept_by_a_method(
+	key: String,
+	receiver: ref Expr,
+	args: ref Vec[Expr],
+	source: ref collections::BTreeSet[(i64, String)],
+	ask: ref BufferAsk,
+	mut walk: BufferWalk,
+) {
+	let contract = ask.own.functions[key] ?? return
+	for held in contract.views {
+		if held.state != State::Tethered || held.position == RESULT_POSITION {
+			continue
+		}
+		let at = parameter_index(contract, held.position)
+		if held.position == "self" {
+			flow_into(root_of(ask.names, receiver) ?? continue, source.clone(), walk)
+		} else if at > 0 && at <= args.len() {
+			flow_into(root_of(ask.names, args[at - 1]) ?? continue, source.clone(), walk)
+		}
+	}
 }
 
 /// **An argument made in a method call** (ADR-tether-v1 D24, #3738), as
@@ -5861,6 +6010,8 @@ fn call_origins(
 		let lent = borrowed.is_empty() || borrowed.contains(position)
 		if lent && !(variant && is_the_buffer(arg, ask, walk)) {
 			add_all(of, by_args)
+		} else if lent {
+			add_all(lent_by_the_buffer(arg, ask, walk), by_args)
 		}
 		position += 1
 	}
@@ -5992,7 +6143,11 @@ fn answered_by(
 	// **A struct that holds a view is no result of its own** either: a
 	// `Node` whose field views the argument, or a list of them, points into
 	// what it was made from.
-	return !a_ledger_type_with_a_view(result) && !holds_a_struct_of_views(result, ask)
+	// **Nor is text of either kind** (#5128): on one path it is a view of an
+	// argument.
+	return !contract.mixed.contains("<result>")
+		&& !a_ledger_type_with_a_view(result)
+		&& !holds_a_struct_of_views(result, ask)
 }
 
 fn holds_a_struct_of_views(ty: ref Ty, ask: ref BufferAsk) -> bool {
@@ -6051,7 +6206,10 @@ fn made_arguments(
 	}
 	let copying: Vec[ref Ledger] = [ask.own, ask.library]
 	for k in 0..<args.len() {
-		let lent = lends_in(contract, k, copying) || (k == 0 && a_grammar_entry_input(contract))
+		// **A grammar entry's input is lent** (Part II 10.6, #2496): the parse
+		// reads it in place, and what the entry hands back may view it, so an
+		// input made in the call - `J::read[Line](Bytes(…))` - is kept beside it.
+		let lent = lends_in(contract, k, copying) || (k == 0 && a_grammar_entry(contract))
 		if !makes_a_source(args[k]) || !lent || buffers_view_call(args[k], ask, unaliased) {
 			continue
 		}
@@ -6064,7 +6222,7 @@ fn made_arguments(
 				walk,
 			),
 			else => if !views {
-				continue
+				walk.either_args.insert(id.clone())
 			},
 		}
 		if !walk.sources.contains_key(id) {
@@ -6083,18 +6241,6 @@ fn made_arguments(
 // A struct literal made in the call `id` keys (#3394), by its node.
 fn note_made_struct(id: (i64, String), name: String, node: i64, mut walk: BufferWalk) {
 	walk.made_structs.insert(node, (id, name.clone()))
-}
-
-/// **A grammar entry's input is lent** (Part II 10.6, #2496): the parse
-/// reads it in place, and what the entry hands back may view it, so an input
-/// made in the call - `J::read[Line](Bytes(…))` - is kept beside the call.
-/// Its type is `String` or `Bytes`, written `?` in the contract.
-fn a_grammar_entry_input(contract: ref FnContract) -> bool {
-	if contract.fails_with.len() != 1 || !a_grammar_error(contract.fails_with[0]) {
-		return false
-	}
-	let signature = contract.signature ?? return false
-	return signature.params.len() >= 1 && signature.params[0].0 == "input"
 }
 
 // **An argument made in the call whose view the callee keeps in another
@@ -6434,6 +6580,7 @@ fn decide(key: String, body: ref Block, walk: ref BufferWalk, ask: ref BufferAsk
 		streams: [],
 		kept_walks: collections::BTreeMap(),
 		reads: collections::BTreeSet(),
+		either_puts: walk.either_puts.clone(),
 		made_structs: walk.made_structs.clone(),
 		count: Count::Atomic,
 		count_why: null,
@@ -6617,6 +6764,11 @@ fn decide_source(
 			}
 			Escape::Outer(name) => outer.push(name.clone()),
 		}
+	}
+	// **Text made in a call whose result may view it, bound by no `let`**
+	// (#5128): the statement keeps it as long as the result is used.
+	if ways.is_empty() && walk.either_args.contains(id) && !walk.either_bound.contains(id) {
+		return
 	}
 	// **A keeper that drops entries across a loop** (D4): the buffer is read
 	// inside a loop the keeper is declared outside of, and the entries are

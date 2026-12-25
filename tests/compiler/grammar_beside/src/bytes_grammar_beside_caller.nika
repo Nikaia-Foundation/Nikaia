@@ -1,0 +1,6 @@
+// The file that enters `MarksBeside`, declared in `bytes_grammar_beside.nika`.
+
+pub fn marks_beside(text: String) -> Vec[String] throws {
+	let data = Bytes(text.bytes().collect())
+	return MarksBeside::marks(data)
+}
