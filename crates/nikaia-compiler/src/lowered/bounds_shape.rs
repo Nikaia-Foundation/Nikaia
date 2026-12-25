@@ -40,6 +40,7 @@ pub struct Around {
     pub rules_unread: collections::BTreeSet<String>,
     pub rules_open: collections::BTreeSet<String>,
     pub rule_types: collections::BTreeMap<String, String>,
+    pub rule_fields: collections::BTreeMap<String, Vec<(String, String)>>,
     pub held: collections::BTreeMap<String, Vec<BoundsRule>>,
     pub held_reads: collections::BTreeMap<String, collections::BTreeSet<i64>>,
     pub checked: collections::BTreeMap<String, RulesChecked>,
