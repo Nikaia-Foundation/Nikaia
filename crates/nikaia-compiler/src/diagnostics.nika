@@ -31,6 +31,9 @@ pub struct DiagnosticsRead {
 	/// procedural macro's own error, such as the parser backend's frame
 	/// check, carries none.
 	pub code: String?,
+	/// The `Cargo.toml` of the crate Cargo compiled when the backend said it;
+	/// null where `rustc` wrote the line itself.
+	pub manifest: String?,
 	/// The primary span's `line_start` in the emitted Rust.
 	pub generated_line: i64?,
 	/// What the backend wrote under the primary span's caret.
@@ -79,6 +82,7 @@ pub fn diagnostics_read_json(json: String) -> Vec[DiagnosticsRead] {
 			level: cargo_json_text(cargo_json_member(value, "level")) ?? "",
 			message: cargo_json_text(cargo_json_member(value, "message")) ?? "",
 			code: cargo_json_text(cargo_json_member(cargo_json_member(value, "code"), "code")),
+			manifest: cargo_json_text(cargo_json_member(line, "manifest_path")),
 			generated_line: cargo_json_number(cargo_json_member(primary, "line_start")),
 			label: cargo_json_text(cargo_json_member(primary, "label")),
 			byte_start: cargo_json_number(cargo_json_member(primary, "byte_start")),
@@ -94,6 +98,19 @@ pub fn diagnostics_read_json(json: String) -> Vec[DiagnosticsRead] {
 		})
 	}
 	return read
+}
+
+/// **Whether a message is about the crate of the package `entry`** (#4747),
+/// the one crate the emitter's map describes. Cargo hands on what `rustc`
+/// says of every crate it compiles: `std`'s, the platform crates', another
+/// package's. A byte of their files looked up in the map is some line of the
+/// program all the same, and a warning about `std` was shown there. The crate
+/// is known by the manifest this compiler generated for it: in the workspace
+/// (`build/<name>/`) or as a Rust library (`rust-library/nikaia_<name>/`).
+pub fn diagnostics_of_entry(one: ref DiagnosticsRead, entry: String) -> bool {
+	let manifest = one.manifest?.replace("\\", "/") ?? return true
+	return manifest.ends_with(f"/build/{entry}/Cargo.toml")
+		|| manifest.ends_with(f"/rust-library/{project_drive_rust_crate(entry)}/Cargo.toml")
 }
 
 /// **The shared and the static library a `c-library` build made** (ADR-284

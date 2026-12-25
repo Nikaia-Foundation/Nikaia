@@ -214,7 +214,7 @@ fn a_trait_bound_error_from_cargo_is_placed_in_the_nika_file() {
         r#"{"reason":"build-finished","success":false}"#,
     );
 
-    let translated = diagnostics::translate_units(&json, &lowered.map, &[GOOD]);
+    let translated = diagnostics::translate_units(&json, &lowered.map, &[GOOD], None);
     assert_eq!(
         translated.len(),
         1,

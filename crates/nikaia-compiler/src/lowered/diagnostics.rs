@@ -9,6 +9,7 @@ pub struct DiagnosticsRead {
     pub level: String,
     pub message: String,
     pub code: Option<String>,
+    pub manifest: Option<String>,
     pub generated_line: Option<i64>,
     pub label: Option<String>,
     pub byte_start: Option<i64>,
@@ -36,9 +37,17 @@ pub fn diagnostics_read_json(json: &str) -> Vec<DiagnosticsRead> {
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
             None => None,
         };
-        read.push(DiagnosticsRead { level: nikaia_std::index::or(cargo_json_text((cargo_json_member(Some(&value), "level")).as_ref()), || "".into()), message: nikaia_std::index::or(cargo_json_text((cargo_json_member(Some(&value), "message")).as_ref()), || "".into()), code: cargo_json_text((cargo_json_member((cargo_json_member(Some(&value), "code")).as_ref(), "code")).as_ref()), generated_line: cargo_json_number((cargo_json_member((primary).as_ref(), "line_start")).as_ref()), label: cargo_json_text((cargo_json_member((primary).as_ref(), "label")).as_ref()), byte_start: cargo_json_number((cargo_json_member((primary).as_ref(), "byte_start")).as_ref()), located: false, unit: 0, span: Span { start: 0u32, end: 0u32 }, children: cargo_json_items((cargo_json_member(Some(&value), "children")).as_ref()).iter().map(|child| { DiagnosticsChild { level: cargo_json_text((cargo_json_member(Some(child), "level")).as_ref()), message: cargo_json_text((cargo_json_member(Some(child), "message")).as_ref()) } }).collect::<Vec<_>>() });
+        read.push(DiagnosticsRead { level: nikaia_std::index::or(cargo_json_text((cargo_json_member(Some(&value), "level")).as_ref()), || "".into()), message: nikaia_std::index::or(cargo_json_text((cargo_json_member(Some(&value), "message")).as_ref()), || "".into()), code: cargo_json_text((cargo_json_member((cargo_json_member(Some(&value), "code")).as_ref(), "code")).as_ref()), manifest: cargo_json_text((cargo_json_member(Some(&line), "manifest_path")).as_ref()), generated_line: cargo_json_number((cargo_json_member((primary).as_ref(), "line_start")).as_ref()), label: cargo_json_text((cargo_json_member((primary).as_ref(), "label")).as_ref()), byte_start: cargo_json_number((cargo_json_member((primary).as_ref(), "byte_start")).as_ref()), located: false, unit: 0, span: Span { start: 0u32, end: 0u32 }, children: cargo_json_items((cargo_json_member(Some(&value), "children")).as_ref()).iter().map(|child| { DiagnosticsChild { level: cargo_json_text((cargo_json_member(Some(child), "level")).as_ref()), message: cargo_json_text((cargo_json_member(Some(child), "message")).as_ref()) } }).collect::<Vec<_>>() });
     }
     read
+}
+
+pub fn diagnostics_of_entry(one: &DiagnosticsRead, entry: &str) -> bool {
+    let manifest = match match one.manifest.as_ref() {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.replace("\\", "/"))),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return true };
+    ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(manifest)), ::core::convert::AsRef::<str>::as_ref(&(entry)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix("/Cargo.toml").and_then(|__nikaia_r| __nikaia_r.strip_suffix(__nikaia_f1)).and_then(|__nikaia_r| __nikaia_r.strip_suffix("/build/")).is_some() }) || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(manifest)), ::core::convert::AsRef::<str>::as_ref(&(project_drive_rust_crate(entry))), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix("/Cargo.toml").and_then(|__nikaia_r| __nikaia_r.strip_suffix(__nikaia_f1)).and_then(|__nikaia_r| __nikaia_r.strip_suffix("/rust-library/")).is_some() })
 }
 
 pub(crate) fn diagnostics_libraries_in(messages: &str) -> Vec<fs::Path> {
