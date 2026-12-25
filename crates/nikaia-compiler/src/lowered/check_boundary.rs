@@ -350,6 +350,7 @@ impl CheckState {
         if given.is_some() { return std::convert::identity(given); }
         let path = match dotted_path(world, subject) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let root = a_root_segment(&path);
+        if self.changing_self && root == "self" && path != root { return Some(path); }
         let found = match self.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if !self.a_changing_view(&root) || found.ty.is_a_view() { return None; }
         let bound = self.frame_of(&root);

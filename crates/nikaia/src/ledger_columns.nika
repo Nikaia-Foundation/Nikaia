@@ -453,13 +453,14 @@ fn keep_infer(
 ) {
 	let package = keep_beside(units)
 	let library_methods = compiler::method_index(library)
+	// A round writes `views` only and adds no function: one index holds.
+	let own_methods = compiler::method_index(ledger)
 	// What a round does not change is made before the first one: a round
 	// writes `views` only, and neither a unit's declarations nor what its
 	// walk gives up (`view_changes.nika`) asks for that column.
-	let grounds = keep_grounds(units, package, ledger, library)
+	let grounds = keep_grounds(units, package, ledger, library, own_methods, library_methods)
 	for _ in 0..<32 {
 		let mut changed = false
-		let own_methods = compiler::method_index(ledger)
 		for (parsed, ground) in units.iter().zip(grounds.iter()) {
 			let found = keep_plans_on(
 				parsed,
@@ -516,6 +517,8 @@ fn keep_grounds(
 	package: ref compiler::KeepContext,
 	ledger: ref compiler::Ledger,
 	library: ref compiler::Ledger,
+	own_methods: ref compiler::MethodIndex,
+	library_methods: ref compiler::MethodIndex,
 ) -> Vec[KeepGround] {
 	let own = units.iter().map(fn(unit) {
 		return compiler::KeepContext::of(unit.interner, unit.program.items)
@@ -535,7 +538,7 @@ fn keep_grounds(
 			|| theirs.borrowing.iter().any(fn(name) { return !package.borrowing.contains(name) })
 		grounds.push(KeepGround {
 			context: if alone { keep_context(parsed, package) } else { null },
-			given_up: keep_given_up(parsed, ledger, library),
+			given_up: keep_given_up(parsed, ledger, library, own_methods, library_methods),
 		})
 	}
 	return grounds
@@ -602,7 +605,7 @@ pub fn keep_buffer_plans_indexed(
 	library_methods: ref compiler::MethodIndex,
 ) -> Vec[compiler::BufferPlan] {
 	let context = keep_context(parsed, beside)
-	let given_up = keep_given_up(parsed, ledger, library)
+	let given_up = keep_given_up(parsed, ledger, library, own_methods, library_methods)
 	return keep_plans_on(parsed, context, given_up, ledger, library, own_methods, library_methods)
 }
 
@@ -626,6 +629,8 @@ fn keep_given_up(
 	parsed: ref Parsed,
 	ledger: ref compiler::Ledger,
 	library: ref compiler::Ledger,
+	own_methods: ref compiler::MethodIndex,
+	library_methods: ref compiler::MethodIndex,
 ) -> collections::BTreeMap[i64, String] {
 	let none: collections::BTreeSet[i64] = collections::BTreeSet()
 	let no_positions: collections::BTreeMap[i64, Vec[(String, compiler::Expr)]] = collections::BTreeMap()
@@ -634,6 +639,8 @@ fn keep_given_up(
 		items: parsed.program.items,
 		own: ledger,
 		library: library,
+		own_methods: own_methods,
+		library_methods: library_methods,
 		lent: none,
 		coalesced: none,
 		refused: parsed.refused_moves,
@@ -847,6 +854,7 @@ pub fn maps_read_seeds(
 		shapes.insert(each.key.clone(), each.shape.clone())
 	}
 	compiler::emit_seeds_fill_calls(tables, views, analysed)
+	tables.joins = compiler::mp_joins(found)
 	return (tables, shapes)
 }
 
@@ -874,6 +882,7 @@ pub fn maps_keyed_functions(
 	let found = maps_analyse(units)
 	return found.iter().map(fn(each) { return each.key.clone() }).filter(fn(key) {
 		let contract = ledger.functions.get(f"{package}::{key}") ?? return true
-		return contract.maps.is_empty() || contract.maps.iter().any(fn(line) { return line.ends_with(": keyed") })
+		return contract.maps.is_empty()
+			|| contract.maps.iter().any(fn(line) { return line.ends_with(": keyed") })
 	}).collect()
 }

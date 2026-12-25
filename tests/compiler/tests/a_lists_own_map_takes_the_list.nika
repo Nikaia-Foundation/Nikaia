@@ -1,0 +1,22 @@
+// A list's own `map` takes the list (`list::ListExt::map`, `self: Vec[T]`),
+// so a parameter it is called on is kept; `words.iter().map(..)` lends it
+// (ADR-views-v5 D2, #3786).
+
+struct W { w: String }
+
+fn made(s: String) -> String {
+	let mut g = String()
+	g.push_str(s)
+	return g
+}
+
+fn ws_of(words: Vec[String]) -> Vec[W] {
+	return words.map(fn(w) { W { w: w } })
+}
+
+fn main() throws {
+	let ws = [made("a"), made("b")]
+	let t = ws_of(ws)
+	println(t.len())
+	println(ws.len())
+}

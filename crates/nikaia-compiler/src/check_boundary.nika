@@ -599,6 +599,10 @@ impl CheckState {
 		}
 		let path = dotted_path(world, subject) ?? return null
 		let root = a_root_segment(path)
+		// **A place in `mut self` is one in a `mut` parameter** (D3).
+		if self.changing_self && root == "self" && path != root {
+			return path
+		}
 		let found = self.binding(root) ?? return null
 		if !self.a_changing_view(root) || found.ty.is_a_view() {
 			return null

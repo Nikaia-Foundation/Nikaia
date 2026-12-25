@@ -8,6 +8,57 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1823] — 2026-12-25
+
+**check: a part taken out of a mut place is moved or refused, and a parameter a branch gives out is kept**
+- A part of a `mut` parameter or of `mut self` that an arm takes out, returns or reads late is taken out of the place; rustc no longer refuses it (NK1343). (#4969)
+- A parameter a `match`, an `if`, a block or a `catch` gives out is kept wherever the value goes, also inside a variant or a tuple. (#4968)
+- A value given out of a block is the block's own local, not the outer variable of the same name; only an assignment to the variable handed over gives it back. (#4806)
+- A lent element put into an enum variant is NK1106, as one put into a field is; a part that is moved out before its root is lent `mut` is NK2305, one that copies is read first. (#4807, #4745)
+- A lambda reads and changes a `mut` parameter through its reference, and a name that shadows a `mut` parameter is a value of its own. (#4971)
+- A lambda bound by `let` that hands back a view of what it is lent may be handed to a `fn(ref ..)` parameter, also to one of a package's function. (#4704)
+- `extend` with a whole `Bytes` copies its bytes, a `let mut` over a cut of bytes owns what it keeps, and `cloned()` and `collect()` over plain items build the declared `T?` lists. (#4743, #4744, #4734)
+
+## [0.0.1822] — 2026-12-25
+
+**A walk over what a package returns has a known depth, calls keep a list's length bound, and lambdas and views kept under a name build**
+- A height reaches through lists and over a package's border: what `json::parse` returns has a known depth, so a recursion over it needs no overflow check on its depth. (#4793)
+- A bounds site is asked once, and the lowering reads that answer. (#4044)
+- A name a nested `for` head takes out of a lent element is lent; rustc no longer refuses it (NK1343).
+- `let one = all[i]` over a struct of numbers may be put into a `Vec[ref One]`; the name is the view the place gives, not a copy that dies first. A `with` on a view of a copying struct copies it. (#5120)
+- A lambda bound by `let` may be handed to a method, to a parameter whose code may fail, to one written with a type parameter, and may itself take code; rustc no longer refuses it (NK1343). A name bound again in between is not mistaken for it. (#5119)
+- `t with { c: C { .. } }`, where `c: C?` is held in a box because the type is recursive, is built as the literal builds it; rustc no longer refuses it (NK1343). (#5120)
+- A lambda bound by `let` and handed to a `fn(ref ..)` parameter, or kept in a field, is written with the types of the `fn` type it is handed to, its views, tuples and lists among them; rustc no longer refuses it (NK1343). (#5119)
+- Values that disproved one guess about a loop now rule out the next guesses they disprove, so checking bounds in a large package asks about a fifth fewer questions; what is proved does not change. (#4929)
+- A function that made a struct holding maps and pushed it into a list of a parameter ended in an internal compiler error (NK1343); the new struct now takes the parameter's hashers. (#4929)
+- `out.push(all[i])` on a `Vec[ref Part]` ended in an internal compiler error (NK1343); the element is now lent, as a field is. (#5120)
+- A `pub` function that pushed or inserted such a struct into a list of its parameter ended in an internal compiler error (NK1343); it now builds. (#4929)
+- After `let q = skip(data, pos)`, where the compiler finds the result within `data.len()`, it forgot that a length is at most 2^60 for the whole function, so sums like `q + 4` or `n + i` kept their overflow check and the callee lost the lower bounds its callers prove. It now keeps that bound; a name that may stand for a list of elements that take no space still gets none. (#4974)
+- An operation left open is asked once more with the 48 nearest facts, as an index already was, so `at_column += 1` beside `at_column = 1` needs no overflow check. (#4881)
+- `NK1207` said an index, a division or an overflow fails every time it is reached, also where the callee may return or throw before it, as past `find(xs, 3) ?? return 0`. Such a check no longer refuses the call; data from outside is still asked (`NK1302`). (#4876)
+- Faster build of a package with many functions that keep views: the index of methods the tether analysis reads is built once, not per function (-0.15 % instructions on a cold check of `packages/parser-generator`).
+
+## [0.0.1821] — 2026-12-25
+
+**The bounds prover collects what a mutation may reach once per question**
+- `nikaia check` and `nikaia build` prove indexes with less work: the prover walked the following statements again for each path it asked about, and now collects their calls and closures once (-3.6 % instructions on a cold check of `packages/parser-generator`). What is proved is unchanged.
+
+## [0.0.1820] — 2026-12-25
+
+**A struct or a variant built from a lent struct's text is a view of it, a list's or a map's read kept as a `T?` is copied out or refused by name, and helpers inlined at opt-level 0 (#3771, #3772, #3773, #3774, #3776, #3784, #3785, #3786, #4563, #4564, #4586)**
+- Faster `??` at opt-level 0: `index::or` and its `Or` impls are inlined matches (-10 instructions a read, -31 for a view). (#3771)
+- Faster number reads out of a view at opt-level 0: `num::value` is inlined (-10 instructions a read). (#3772)
+- Faster text-keyed map lookups at opt-level 0: a text key is read through an inlined trait, not std's `AsRef` calls (-4 instructions for a `&String` key, -3 for a `&str`, -5 to -10 for a mixed text). (#3773)
+- An empty list made with `Vec()`, or held by a `Shared`, `SharedMut` or `Locked`, whose element type nothing says, and a map without types that nothing writes into inside one of these or a tuple, are refused with NK1153 instead of an internal compiler error. (#3774)
+- A map or a set keyed by `Bytes` is looked up with a text's `.bytes` (`m[s.bytes]`, `m.contains_key(s.bytes)`), and a `Vec[Bytes]` searched for them; both were an internal compiler error (NK1343). (#3776)
+- A variant or a struct built from a lent struct's text and handed back is a view of that text, also through a `let` or as the arm of an `if` or a `match`, where the program was refused with NK2105; `let kind = m[k]` over a map of numbers, then `kind ?? continue`, compiles. (#3784)
+- A test pins that a named variant's field built from a parameter is a view of it. (#3785)
+- A struct or a variant built in the lambda of `map`, `filter_map` or `for_each` over a lent list's `iter()` holds a view of the element, as the `for` form does, where the program was refused with NK1106 or NK2106. (#3786)
+- A list's `first()` or `last()` kept as a `T?` of its own is copied out where `T` copies and refused with NK1102 naming the `?.clone()` to write otherwise, as its `get` is, and over a `Vec[T?]` both are one `T?`. (#4563)
+- Fixed: a method of the compiler package called from `crates/nikaia` lends its parameter as the compiler lowered it. (#4564)
+- A map's or a list's read kept as a `T?` of its own in a field, in a `with`, or behind `?? null` or `??` with another `T?` is copied out or refused with NK1102 likewise, instead of an internal compiler error (NK1343). (#4586)
+- Fixed: NK1308 is no longer drawn for a list of checked program arguments that is bound to another name or extended by another such list (ADR-raw-sinks-1 D18).
+
 ## [0.0.1819] — 2026-12-25
 
 **The solver builds a congruence of two reads only where it splits on it**

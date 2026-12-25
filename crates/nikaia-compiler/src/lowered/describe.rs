@@ -114,7 +114,7 @@ pub(crate) fn traits_of(surface: &Surface, crate_word: &str, wanted: &collection
             let (_, bound) = nikaia_std::index::or(written.split_once(':'), || ("", ""));
             if !bound.trim().is_empty() { rust_types.push((name, nikaia_std::block::Text::from(bound.trim().to_string()))); }
         }
-        let mut methods: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut left = left; #[allow(unused_mut, clippy::redundant_locals)] let mut parameters = parameters;
+        let mut methods: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut left = left;
         for method in declared.methods.iter() {
             if !method.function.parameters.is_empty() {
                 left.push(format!("generic method `{}` is not drafted (ADR-rust-traits-v1 D8)", method.rust));

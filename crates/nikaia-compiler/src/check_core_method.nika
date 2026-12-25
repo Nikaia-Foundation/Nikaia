@@ -171,10 +171,7 @@ fn check_core_method_an_empty_map_read(
 	}
 	let local: CheckLocal = state.binding(name) ?? return -1
 	let at: i64 = local.empty_list ?? return -1
-	if state.flow.empty_maps.contains(at) {
-		return if part == null { at } else { -1 }
-	}
-	if !counts {
+	if !counts && !state.flow.empty_maps.contains(at) {
 		return -1
 	}
 	let held: String = state.flow.empty_lists[at]?.0?.clone() ?? return -1
@@ -1629,6 +1626,12 @@ fn check_core_method_called[H: CheckHost](
 			|| state.a_tuple_of_copies(world, element)
 			|| (element.is_a_view() && is_text_type(element)) {
 			let added = state.facts.copied_reads.insert(id_of(expr) as i64)
+		} else {
+			// **One that does not copy is a list's end all the same**
+			// (#4563): kept as a `T?` of its own it is refused, as a
+			// `get`'s is, and lent to a nullable view it opens nothing.
+			let ended = state.flow.list_ends.insert(id_of(expr) as i64)
+			let lent = state.facts.map_gets.insert(id_of(expr) as i64)
 		}
 	} else if key == "Vec::get" || key == "Vec::first" || key == "Vec::last" {
 		match value {
@@ -1652,6 +1655,9 @@ fn check_core_method_called[H: CheckHost](
 						let lent = state.flow.lent_list_reads.insert(id_of(expr) as i64)
 					} else if key != "Vec::get" {
 						let ended = state.flow.list_ends.insert(id_of(expr) as i64)
+						// **An `Option<&T>` below, as the list's `get`**
+						// (#4563): a nullable view it is lent to opens nothing.
+						state.facts.map_gets.insert(id_of(expr) as i64)
 					}
 			},
 			else => {},
@@ -1908,10 +1914,12 @@ fn check_core_method_cloned(
 		else => return walked,
 	}
 	// **A tuple walked through a view is lent below** (#1303): its type says
-	// no view, the walk does (`lent_walks`), and it hands `&(i64, i64)`.
+	// no view, the walk does (`lent_walks`), and it hands `&(i64, i64)`. So is
+	// a `T?`, handed as `&Option<T>` (#4734).
 	let lent = match item {
 		Ty::Named { view, .. } => view && !copies_as_a_view(item),
 		Ty::Tuple(_) => lent_walk,
+		Ty::Nullable(_) => lent_walk,
 		else => false,
 	}
 	if !lent && !item.is_unknown() && !state.facts.copied_walks.contains(id_of(expr) as i64) {
@@ -2759,6 +2767,12 @@ fn check_core_method_walked[H: CheckHost](
 	}
 	if bare {
 		if name == "into_either" {
+			// **Text read off a lent parameter is wrapped as a view of it**
+			// (ADR-text-representation-v2 D14, ADR-views-v5 D16, #3784):
+			// `Tok::Word((&n.raw).into_either())`.
+			if on == a_string_type() && state.a_place_of_a_lent_parameter(world, receiver) {
+				state.facts.lent_reads.insert(node_key(receiver))
+			}
 			return check_core_method_own(on)
 		}
 		if name == "into_either_maybe" {

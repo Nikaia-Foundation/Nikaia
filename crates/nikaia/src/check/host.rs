@@ -502,6 +502,8 @@ impl CheckWalkedPasses for Host<'_> {
             self.parsed,
             self.own,
             self.library,
+            self.own_methods,
+            self.library_methods,
             lent,
             coalesced,
             mut_viewed,

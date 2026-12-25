@@ -163,9 +163,45 @@ impl CheckState {
 				}
 				return
 			}
+			// **So does a read with `null` behind its `??`** (#4586): `m[k] ??
+			// null` is the read itself, a view of what the map keeps. Its type
+			// beside `null` stays the left side's view (#1340), so the read is
+			// judged as the `T?` it is kept as.
+			Expr::Coalesce { value: read, fallback, .. } => {
+				match fallback {
+					Expr::LitNull(_) => self.a_map_read_kept(world, want, want, read, span),
+					else => {},
+				}
+				return
+			}
 			else => {}
 		}
 		let node = id_of(value) as i64
+		// **A list's `first()` or `last()` is read as its `get` is** (#1731,
+		// #4563): a view of what the list keeps, so a value that copies is
+		// copied out where a `T?` of its own is wanted, and one that does not
+		// is refused. A plain copy is in `copied_walks` and never here.
+		if self.flow.list_ends.contains(node) {
+			let inner = match want {
+				Ty::Nullable(inner) => inner.clone(),
+				else => return,
+			}
+			if a_view_or_views(inner) || inner.is_unknown() {
+				return
+			}
+			if self.copied(world, inner) || !self.takes_away(world, inner) {
+				let added = self.facts.copied_reads.insert(node)
+				return
+			}
+			self.findings.push(check_refusal(
+				"NK1102",
+				span,
+				f"This keeps a `{want.shown()}` of its own, and a list's `first` or `last` is a view of what the list keeps.",
+				["Nikaia never makes a copy behind your back, so the copy is written where it happens."],
+				"Write `?.clone()` after the read: `xs.first()?.clone()`.",
+			))
+			return
+		}
 		// **A word by its kind is copied by its read already** (#1460).
 		if !self.flow.map_read_sites.contains(node) || self.facts.copied_walks.contains(node) {
 			return
@@ -188,8 +224,8 @@ impl CheckState {
 			|| inner.is_unknown()
 			|| a_view_or_views(read)
 			|| read.is_unknown() {
-				return
-			}
+			return
+		}
 		if self.copied(world, inner) || !self.takes_away(world, inner) {
 			let added = self.facts.copied_reads.insert(node)
 			return
@@ -258,8 +294,8 @@ impl CheckState {
 					|| self.facts.copied_walks.contains(node)
 					|| a_view_or_views(into)
 					|| into.is_unknown() {
-						return
-					}
+					return
+				}
 				if self.copied(world, into) || !self.takes_away(world, into) {
 					let added = self.facts.copied_reads.insert(node)
 					return
@@ -570,10 +606,22 @@ impl CheckState {
 		args: ref Vec[Expr],
 		found: ref Vec[Ty],
 	) sync {
-		if !is_a_lookup(key) || !world.library.functions.contains_key(key) {
+		let halving = key == "Vec::binary_search"
+		if !(halving || is_a_lookup(key)) || !world.library.functions.contains_key(key) {
 			return
 		}
 		if args.len() != 1 || found.len() != 1 {
+			return
+		}
+		// **A list of runs searched for a run that is a reference below**
+		// (#3776): the list's own search takes `&T`, the run as it is held.
+		if (halving || key.ends_with("::contains"))
+			&& check_reads_list_of_runs(on)
+			&& self.a_key_read_as_it_is(world, found[0], args[0]) {
+			self.facts.runs_in_lists.insert(node_key(args[0]))
+			return
+		}
+		if halving {
 			return
 		}
 		let given = args[0]
@@ -610,6 +658,21 @@ impl CheckState {
 			|| self.facts.bytes_cuts.contains(id_of(given) as i64) {
 				return
 			}
+		// **So are a text's `.bytes`, a name a `let` bound to them, and a
+		// parameter the function is lent** (#3776), as in the brackets
+		// (`a_key_read_as_it_is`). A list's `contains` wants `&T` itself.
+		// The arms of a choice of them, lent one by one as places by the
+		// walk of the arguments, go in as the views they are too.
+		let a_choice = self.a_text_bytes_choice(world, given)
+		if a_choice {
+			for leaf in self.value_leaves(world, given) {
+				self.facts.lent_reads.remove(node_key(leaf))
+			}
+		}
+		let a_run = a_choice || self.a_text_bytes_view(world, given)
+		if !a_list && (a_run || (moves(ty) && self.a_lent_parameter(world, given))) {
+			return
+		}
 		// **A name that is a view below whatever its type says** - a `let`
 		// bound to a map read beside a jump - is a reference already (#125);
 		// not one that copied its value. So is one `get` handed back past a
@@ -673,6 +736,174 @@ impl CheckState {
 		}
 	}
 
+	/// **The parts of a place the function hands back** (#4969, ADR-views-v5
+	/// D33): `return list` in an arm that bound `list` out of a `mut`
+	/// parameter takes it out of the parameter, as `let mine = list` does. So
+	/// does each value an `if`, a `match` or a block comes to.
+	fn parts_handed_back(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		found: ref Ty,
+		span: ref Span,
+	) sync {
+		if self.flow.in_place_parts.is_empty() {
+			return
+		}
+		for leaf in self.value_leaves(world, value) {
+			let ty = self.arm_type_of(check_peeled(leaf)) ?? found.clone()
+			self.a_part_given_out(world, leaf, ty, "handed back to the caller", span)
+		}
+	}
+
+	/// The values `value` comes to are the function's result, said before
+	/// they are walked: an arm asks as it closes (`parts_an_arm_gives_out`).
+	fn leaves_handed_back(ref mut self, world: ref CheckWorld, value: ref Expr) sync {
+		if !is_a_choice(value) && !check_arm_leaves_a_block(value) {
+			return
+		}
+		for leaf in self.value_leaves(world, value) {
+			let added = self.flow.returned_leaves.insert(node_key(check_peeled(leaf)))
+		}
+	}
+
+	/// One value read off a part of a place, given out for good.
+	fn a_part_given_out(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		ty: ref Ty,
+		to: String,
+		span: ref Span,
+	) sync {
+		let named = check_peeled(value)
+		let id = self.part_read(named) ?? return
+		if !self.takes_away(world, ty.unseen()) {
+			return
+		}
+		let path = dotted_path(world, named) ?? return
+		let at = check_span_at(world, named, span)
+		let mut taken = self.taken(path, ty.clone(), self.read_seq, to, at)
+		taken.binding = id
+		self.flow.parts_given_out.push(taken)
+	}
+
+	/// The part of a place `value` reads, whole or a field of it, by its id.
+	fn part_read(ref self, value: ref Expr) -> i64? sync {
+		return match value {
+			Expr::Variable(_, _) => match self.facts.declared.get(node_key(value)) {
+				null => null,
+				CheckDeclared::Binding(id) => if self.flow.in_place_parts.contains(id) {
+					id
+				} else {
+					null
+				},
+				else => null,
+			},
+			Expr::Field { base, .. } => self.part_read(base),
+			else => null,
+		}
+	}
+
+	/// **What the arm being closed gives out of the place it matched**
+	/// (#4969), where its frame still stands: what it comes to, where the
+	/// function hands that back; and a part it reads once the place has a new
+	/// value, which only a part taken out before can still be. An arm over a
+	/// part of an outer arm (`within`) that takes one of its own parts takes
+	/// it out of that part as well.
+	fn parts_an_arm_gives_out(
+		ref mut self,
+		world: ref CheckWorld,
+		subject: String,
+		within: i64,
+		body: ref Expr,
+		ty: ref Ty,
+		handed_from: i64,
+		reads_from: i64,
+		gives_from: i64,
+		span: ref Span,
+	) sync {
+		if self.scope.len() == 0 || handed_from < 0 || reads_from < 0 || gives_from < 0 {
+			return
+		}
+		let frame = self.scope[self.scope.len() - 1].clone()
+		for leaf in self.value_leaves(world, body) {
+			if self.flow.returned_leaves.contains(node_key(check_peeled(leaf))) {
+				let held = self.arm_type_of(check_peeled(leaf)) ?? ty.clone()
+				self.a_part_given_out(world, leaf, held, "handed back to the caller", span)
+			}
+		}
+		let around = self.binding_id_around(a_root_segment(subject))
+		let mut late: Vec[CheckTaken] = []
+		for local in frame {
+			if !self.flow.in_place_parts.contains(local.id) || !self.takes_away(
+				world,
+				local.ty.unseen(),
+			) {
+				continue
+			}
+			let mut at = gives_from
+			while at < self.gives.len() as i64 {
+				let give = self.gives[at]
+				if give.binding == around && a_path_revives(give.path, subject) {
+					let mut read_at = reads_from
+					while read_at < self.reads_on_paths.len() as i64 {
+						let read = self.reads_on_paths[read_at]
+						if (read.binding ?? -1) == local.id
+							&& read.at > give.at
+							&& !choices_apart(read.choices, give.choices) {
+							late.push(CheckTaken {
+								path: read.path.clone(),
+								ty: local.ty.clone(),
+								from: read.at,
+								at: read.at,
+								seq: read.seq,
+								choices: read.choices.clone(),
+								until: null,
+								to: f"read after `{subject}` was assigned",
+								binding: local.id,
+								copy_at: -1,
+							})
+						}
+						read_at += 1
+					}
+				}
+				at += 1
+			}
+		}
+		self.flow.parts_given_out.extend(late)
+		if within < 0 {
+			return
+		}
+		for local in frame {
+			if !self.flow.in_place_parts.contains(local.id) {
+				continue
+			}
+			let mut inner: CheckTaken? = self.given_out_part(local.id)
+			let mut at = handed_from
+			while inner == null && at < self.handed.len() as i64 {
+				if (self.handed[at].binding ?? -1) == local.id {
+					inner = self.handed[at].clone()
+				}
+				at += 1
+			}
+			let mut taken = inner ?? continue
+			taken.path = subject.clone()
+			taken.binding = within
+			self.flow.parts_given_out.push(taken)
+		}
+	}
+
+	/// The `return` or late read that took the part bound as `binding`.
+	fn given_out_part(ref self, binding: i64) -> CheckTaken? sync {
+		for one in self.flow.parts_given_out {
+			if (one.binding ?? -1) == binding {
+				return one.clone()
+			}
+		}
+		return null
+	}
+
 	/// **The parts of a `mut` parameter an arm took out** (`NK2108`, ADR-views-v5 D33):
 	/// the arm of a `match` over the parameter, or a place in it, bound a part and
 	/// handed it to something that keeps it. **And the arm that does is told to
@@ -687,6 +918,7 @@ impl CheckState {
 		parts: ref collections::BTreeMap[String, Ty],
 		handed_from: i64,
 		from: i64,
+		until: i64?,
 	) sync {
 		let root = a_root_segment(path)
 		let given = self.binding(root)?.changing ?? false
@@ -718,6 +950,7 @@ impl CheckState {
 			view = self.a_view_described(root)
 			around = self.frame_of(root)
 		}
+		let subject_binding = self.binding_id_around(root)
 		let mut any = false
 		for (part, binding) in found {
 			let mut at = handed_from
@@ -727,15 +960,20 @@ impl CheckState {
 				}
 				at = at + 1
 			}
+			let mut given_out: CheckTaken? = null
 			if at >= self.handed.len() {
-				continue
+				given_out = self.given_out_part(binding) ?? continue
+				at = -1
 			}
 			any = true
 			self.parts_out.push(CheckPartOut {
 				subject: path.clone(),
 				part: part.clone(),
 				binding: binding,
+				subject_binding: subject_binding,
 				handed: at,
+				given_out: given_out,
+				until: until,
 				view: view.clone(),
 				frame: around,
 				ends: -1,
@@ -815,6 +1053,26 @@ impl CheckState {
 		} else {
 			self.facts.narrowing_casts.insert(at, FactNarrowing::Integer)
 		}
+	}
+}
+
+/// Whether `on` is a list, an array or a slice whose items are runs, `Bytes`
+/// or lists (#3776).
+fn check_reads_list_of_runs(on: ref Ty) -> bool {
+	let item: Ty = match on {
+		Ty::Named { name, args, .. } => {
+			if (name == "Vec" || name == ARRAY) && args.len() == 1 { args[0].clone() } else {
+				return false
+			}
+		},
+		Ty::Pointed { item, slice, .. } => {
+			if slice { item.clone() } else { return check_reads_list_of_runs(item) }
+		},
+		else => return false,
+	}
+	return match item {
+		Ty::Named { name, .. } => name == "Bytes" || name == "Vec",
+		else => false,
 	}
 }
 

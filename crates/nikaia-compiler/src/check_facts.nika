@@ -716,7 +716,8 @@ pub struct CheckFacts {
 	/// (`names::received_reads`).
 	pub async_received: collections::BTreeSet[i64],
 	/// **`m.get(k)` on a map**, by the call: an `Option<&T>` below already,
-	/// so a nullable view it is lent to opens nothing.
+	/// so a nullable view it is lent to opens nothing. A list's `get`, and its
+	/// `first()` or `last()` of an element that does not copy, too (#4563).
 	pub map_gets: collections::BTreeSet[i64],
 	/// **The names bound to a map's or a list's read** (`let one = v.get(0)`,
 	/// #4204), by binding, each with the read: an `Option<&T>` below, unless
@@ -729,6 +730,10 @@ pub struct CheckFacts {
 	/// a view.
 	pub let_types: collections::BTreeMap[i64, Ty],
 	pub text_in_lists: collections::BTreeSet[i64],
+	/// **A run searched for in a list of runs** (#3776), by the argument: a
+	/// `&[T]` below (`s.bytes`, a lent parameter), where the list's own
+	/// search takes the run as it is held, so the items are compared as runs.
+	pub runs_in_lists: collections::BTreeSet[i64],
 	pub owned_patterns: collections::BTreeSet[i64],
 	/// **A view of text handed to a pattern of `str`** (#490), by the
 	/// argument: on the block types it may be a `&Text`, which Rust's
@@ -982,6 +987,10 @@ pub struct CheckFacts {
 	/// (#997), by the lambda: the types of its parameters, written on them
 	/// below, where nothing else says them.
 	pub lambda_params_by_use: collections::BTreeMap[i64, Vec[Ty]],
+	/// **A lambda bound by `let` that hands back a view of what it is lent**
+	/// (#4704), by the lambda: the `fn` type of its first use, which says the
+	/// result lives as long as the argument, as no written closure can.
+	pub lending_let_lambdas: collections::BTreeMap[i64, Ty],
 	/// **A lambda bound by `let` without a type**, by the binding (#1043): the
 	/// lambda, made a kept one where the name is handed to something that
 	/// keeps a function value, as a typed `let`'s is.
@@ -1618,11 +1627,15 @@ pub struct CheckFacts {
 	pub keep_plans: Vec[BufferPlan]?,
 	/// **What each name a use names** (#1396), by the use's node: what
 	/// `nikaia lsp` answers "go to definition" from (`check_declared.nika`).
-	/// Nothing in a build reads it.
+	/// The emitter asks it which binding a name reads.
 	pub declared: collections::BTreeMap[i64, CheckDeclared],
 	/// **Where each local was bound** (#1396), by its binding's id
 	/// (`CheckLocal::id`): its `let`, `for`, `match` or parameter.
 	pub bound_at: collections::BTreeMap[i64, (Span, String)],
+	/// **The bindings that are `mut` parameters** (`CheckLocal::id`, #4971): a
+	/// `let`, a pattern or a lambda's parameter of the same name is none. With
+	/// each, whether it is a plain copy, not a view.
+	pub mut_parameters: collections::BTreeMap[i64, bool],
 	/// **Where a use stands whose node the grammar gave no span** (#1396):
 	/// a callee, from its call's start, as wide as the name written.
 	pub declared_at: collections::BTreeMap[i64, Span],
@@ -1889,6 +1902,7 @@ impl CheckFacts {
 			outside: ProverOutside::nothing(),
 			declared: collections::BTreeMap(),
 			bound_at: collections::BTreeMap(),
+			mut_parameters: collections::BTreeMap(),
 			declared_at: collections::BTreeMap(),
 			simd_loads: collections::BTreeMap(),
 			simd_lanes: collections::BTreeMap(),
@@ -1948,6 +1962,7 @@ impl CheckFacts {
 			copied_reads: collections::BTreeSet(),
 			let_types: collections::BTreeMap(),
 			text_in_lists: collections::BTreeSet(),
+			runs_in_lists: collections::BTreeSet(),
 			owned_patterns: collections::BTreeSet(),
 			view_patterns: collections::BTreeSet(),
 			view_list_drops: collections::BTreeMap(),
@@ -2013,6 +2028,7 @@ impl CheckFacts {
 			copied_mut_item_params: collections::BTreeSet(),
 			copied_entry_lambdas: collections::BTreeSet(),
 			lambda_params_by_use: collections::BTreeMap(),
+			lending_let_lambdas: collections::BTreeMap(),
 			let_lambdas: collections::BTreeMap(),
 			let_kept_lambdas: collections::BTreeSet(),
 			pos_texts: collections::BTreeMap(),

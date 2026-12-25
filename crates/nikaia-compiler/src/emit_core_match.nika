@@ -2325,9 +2325,9 @@ impl EmitState {
 				if place_text == "" {
 					let mut place = EmitOut::empty()
 					self.emit_expr(world, walk, place, host, value, depth, flow, scope)
-					place_text = if emit_match_is_variable(value) { place.buf.clone() } else {
-						f"&mut {place.buf}"
-					}
+					// A name read as the place `*k` is one to reach into (#4969).
+					let a_name = emit_match_is_variable(value) && !place.buf.starts_with("*")
+					place_text = if a_name { place.buf.clone() } else { f"&mut {place.buf}" }
 				}
 				// **A name the guard alone reads is not taken out**: the body has
 				// no use for it, and the program did use it.

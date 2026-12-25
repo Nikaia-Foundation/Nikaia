@@ -1118,7 +1118,8 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 if place_text == "" {
                     let mut place = EmitOut::empty();
                     self.emit_expr(world, walk, &mut place, host, value, depth, flow, scope)?;
-                    place_text = if emit_match_is_variable(value) { nikaia_std::block::Text::from(place.buf.to_string()) } else { format!("&mut {}", place.buf) };
+                    let a_name = emit_match_is_variable(value) && !place.buf.starts_with('*');
+                    place_text = if a_name { nikaia_std::block::Text::from(place.buf.to_string()) } else { format!("&mut {}", place.buf) };
                 }
                 let mut wanted = arm.pattern.clone();
                 if !asked.is_empty() {

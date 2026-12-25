@@ -308,7 +308,7 @@ fn check_core_call_kept[H: CheckHost](
 	fails: bool,
 	span: ref Span,
 ) -> Ty sync {
-	state.read_at.push((name.clone(), span.start as i64))
+	state.read_at.push((name.clone(), span.start as i64, state.binding_id(name) ?? -1))
 	let found = check_core_arguments_to_code(
 		state,
 		world,
@@ -832,35 +832,44 @@ fn check_core_call_variant_parts[H: CheckHost](
 				state.facts.lent_reads.insert(node_key(arg))
 			}
 			check_core_places_give_handle(state, world, arg, found_i, span)
-			// **A view kept in a part that holds `String` is refused as a
-			// field's is**, with the field's code (`NK1106`, #1507): pushed into a list handed back,
-			// it outlived what it views, and rustc said so (`NK1343`).
-			if a_plain_str_view(found_i) && a_plain_string(parts[i]) {
-				let keeper = f"`{name}` keeps its part after this line"
-				state.expect_kept_asked(
-					world,
-					found_i,
-					parts[i],
-					arg,
-					keeper,
-					span,
-					"field",
-					fn(was, wanted) { f"`{name}` holds `{wanted}`, but you're giving it `{was}`." },
-				)
-			}
 		}
 		// **A view of a value that copies is copied out into the part**
 		// (ADR-387 D1, #3734): `Start::Maybe(set)` over a `set` bound out of a
 		// `ref Start`.
 		let copied_out = state.a_view_copied_out(world, found_i, parts[i], arg)
-		// **A part that holds code keeps it** (Part I 5.3), as a struct's
-		// field does: a lambda or a named function is the shared closure.
-		check_core_a_kept_lambda(state, world, host, parts[i], arg, span)
+		// **A literal takes the part's type**, as a field's does; a part that
+		// holds code keeps it (Part I 5.3): a lambda or a named function is
+		// the shared closure.
+		let given = check_core_literal_by_use(state, world, host, found_i, parts[i], arg, span)
+			?? found_i.clone()
+		// **A read of a container kept in a `T?` part** is copied out, or
+		// refused with the copy to write (ADR-collections-v4 D26).
+		state.a_map_read_kept(world, given, parts[i], arg, span)
 		// **A part that holds a `T?` takes a plain value as `Some`.**
-		let how = check_widened_slot(state, world, host, found_i, parts[i], arg, span)
+		let how = check_widened_slot(state, world, host, given, parts[i], arg, span)
 		if how != null {
 			state.facts.wrapped.insert(id_of(arg) as i64, how ?? continue)
+			if !check_core_places_a_view_into_an_option(state, world, given, parts[i]) {
+				continue
+			}
 		}
+		// **A part that owns its value takes what a field takes, and is
+		// refused with the field's code** (ADR-views-v5 D5, `NK1106`, #1507,
+		// #4807): nothing asked it, so a lent element reached rustc (`NK1343`).
+		// A part that views is lent to by the rules above.
+		if a_view_or_views(parts[i]) {
+			continue
+		}
+		state.expect_kept_asked(
+			world,
+			given,
+			parts[i],
+			arg,
+			f"`{name}` keeps its part after this line",
+			span,
+			"field",
+			fn(was, wanted) { f"`{name}` holds `{wanted}`, but you're giving it `{was}`." },
+		)
 	}
 	return check_core_call_named(check_core_call_owner(name))
 }
@@ -2887,7 +2896,9 @@ fn check_core_splat_lane_marked(mut state: CheckState, made: ref Ty, arg: ref Ex
 /// loan and stays refused (`NK2305`); at a method the receiver is lent after
 /// its arguments are read. A branch lent whole hands the copy its arms made,
 /// so it is marked wherever it stands. A map's read and a read a test proved set are
-/// views already, and are left out.
+/// views already, and are left out. **So is a view kept in a field or an
+/// element** (#4926): `held[0].all.extend(held[1].parts[0])` copies the view
+/// out, which points into what it views and not into `held`.
 fn check_core_call_read_ahead(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -2920,10 +2931,14 @@ fn check_core_call_read_ahead(
 	}
 	for j in 0..<args.len() {
 		let node = id_of(args[j]) as i64
-		if j >= found.len() || !state.facts.lent_args.contains(node) {
+		if j >= found.len() {
 			continue
 		}
-		let copies = match found[j] {
+		let lent = state.facts.lent_args.contains(node)
+		if !lent && !check_core_call_a_kept_view(args[j], found[j]) {
+			continue
+		}
+		let copies = !lent || match found[j] {
 			Ty::OpenInteger => true,
 			ty => state.a_clone_that_copies(world, ty),
 		}
@@ -2952,5 +2967,20 @@ fn check_core_call_read_ahead(
 		if before {
 			state.facts.read_ahead.insert(node)
 		}
+	}
+}
+
+/// Whether an argument is a field or an element that is a view itself, handed
+/// on as the view it is. A cut is a view made here, of what it cuts.
+fn check_core_call_a_kept_view(arg: ref Expr, ty: ref Ty) -> bool sync {
+	let kept = match arg {
+		Expr::Index { index: Expr::Range { .. }, .. } => false,
+		Expr::Index { .. } | Expr::Field { .. } => true,
+		else => false,
+	}
+	return kept && match ty {
+		Ty::Named { view, .. } => view,
+		Ty::Pointed { mutable, .. } => !mutable,
+		else => false,
 	}
 }
