@@ -2,7 +2,8 @@
 // of `check --walk` for the compiler's own package: every walk the check and
 // the lowering made, no `code`, and nothing written, neither a lowered file
 // nor a cache. Here on a sysroot of three small files; `named.nika` holds a
-// `test`, so it is lowered from a parse of its own.
+// `test`, so it is lowered from a parse of its own, and checked once, in the
+// form that is lowered (#727).
 use std::collections
 use std::env
 use std::fs

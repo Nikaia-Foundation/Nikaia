@@ -235,7 +235,7 @@ impl CheckProving {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn left(&mut self, step: i64) {
-        self.at = nikaia_std::index::or(self.steps.get(nikaia_std::count::of(step)).map(|__nikaia_it| __nikaia_it.up), || -1);
+        self.at = nikaia_std::index::or(self.steps.get::<usize>(nikaia_std::count::of(step)).map(|__nikaia_it| __nikaia_it.up), || -1);
         if self.at < 0 { self.last = step; }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -332,7 +332,7 @@ impl CheckWalks {
             }
             let (start, end) = match spans.get(&(u32::try_from(step.node).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")))) {
                 None => {
-                    let outer = steps.get(nikaia_std::count::of(step.up));
+                    let outer = steps.get::<usize>(nikaia_std::count::of(step.up));
                     (nikaia_std::index::or(outer.as_ref().map(|__nikaia_it| __nikaia_it.start), || 0), nikaia_std::index::or(outer.as_ref().map(|__nikaia_it| __nikaia_it.end), || 0))
                 },
                 Some(own) => (own.start as i64, own.end as i64),
@@ -399,7 +399,7 @@ pub(crate) fn check_steps_file(path: &str, source: &str, units: &[i64], all: &Ch
     let starts = constructs_line_starts(source);
     for (_, at) in order.iter() {
         let at = *at;
-        let walk = match all.walks.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let walk = match all.walks.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut places: Vec<i64> = vec![];
         places.reserve(walk.made.functions.iter().size_hint().0); for (name, rule) in walk.made.functions.iter() {
             let key = (nikaia_std::block::Text::from(name.to_string()), match rule {
@@ -455,7 +455,7 @@ pub(crate) fn check_steps_lines(out: &mut String, source: &str, starts: &[i64], 
         out.push_str(separator);
         check_steps_head(out, source, starts, &entry, code);
         let function = if step.function < 0 { String::from("null") } else {
-            check_steps_number(nikaia_std::index::or(match places.get(nikaia_std::count::of(step.function)).copied() {
+            check_steps_number(nikaia_std::index::or(match places.get::<usize>(nikaia_std::count::of(step.function)).copied() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || -1))

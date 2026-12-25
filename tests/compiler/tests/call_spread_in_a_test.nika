@@ -1,0 +1,48 @@
+// A spread in a `test` block and in an `assert`'s condition, which may hold no
+// block of its own (ADR-call-spread-v1 D4, #2636); and in a lambda, a hole, a
+// `catch`, a value of a function that throws.
+struct Big {}
+
+impl Error for Big {
+    fn message(ref self) -> String {
+        return "big"
+    }
+}
+
+fn add(a: int, b: int) -> int {
+    return a + b
+}
+
+fn half(n: int) -> (int, int) throws {
+    if n > 2 {
+        throw Big {}
+    }
+    return (n, 2)
+}
+
+fn both() -> (int, int) {
+    return (7, 8)
+}
+
+fn applied(f: fn(int, int) -> int, t: (int, int)) -> int {
+    return f(..t)
+}
+
+test "a spread in a condition" {
+    assert(add(..both()) == 15)
+    assert(add(..(1, 2)) == 3)
+}
+
+fn main() throws {
+    println(add(..half(1)))
+    println(add(..half(3)) catch { 9 })
+    println(applied(add, (3, 4)))
+    println(f"{add(..half(2))} {add(..(5, 6))}")
+    let sums = [(1, 2), (3, 4)].iter().map(fn(p) { add(..p) }).collect()
+    println(sums[1])
+    let found = match add(..(1, 1)) {
+        2 => add(..both()),
+        else => 0,
+    }
+    println(found)
+}

@@ -979,7 +979,8 @@ pub(crate) fn check_core_call_on_given<H: CheckHost>(state: &mut CheckState, wor
         let want = unsafe { nikaia_std::proven::read(&expected, (i) as usize) };
         let have = unsafe { nikaia_std::proven::read(&found, (i) as usize) };
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
-        state.a_map_read_kept(world, have, want, given, span);
+        let lent_here = own && lends_in_own(contract, unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::sub::<i64>(i, 1), offset) }, &vec![world.library]);
+        if !lent_here { state.a_map_read_kept(world, have, want, given, span); }
         if check_overflow_a_nullable(want) && !check_overflow_a_nullable(have) && check_core_stmt_element_view(&state, world, given, have, want) == 1 {
             state.facts.lent_reads.insert(node_key(given));
             state.facts.nullable_args.insert(id_of(given) as i64, FactWrap::Constructor);
@@ -991,7 +992,6 @@ pub(crate) fn check_core_call_on_given<H: CheckHost>(state: &mut CheckState, wor
             state.facts.nullable_args.insert(id_of(given) as i64, match how { Some(__nikaia_value) => __nikaia_value, None => continue });
             continue;
         }
-        let lent_here = own && lends_in_own(contract, unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::sub::<i64>(i, 1), offset) }, &vec![world.library]);
         if !lent_here && state.a_view_copied_out(world, have, want, Some(given)) { continue; }
         if !is_a_literal(given) && an_integer_that_does_not_widen(have, want) {
             let at = check_span_at(world, given, span);
@@ -1626,6 +1626,10 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
             let want: Ty = substitute(unsafe { nikaia_std::proven::read(&expected, (i) as usize) }, &bound);
             if integer_named(&want).is_some() { state.constant_fits(world, given, Some(&want), span); }
         }
+        if i < expected.len() as i64 && i < found.len() as i64 && is_a_list_literal(given) {
+            let want: Ty = substitute(unsafe { nikaia_std::proven::read(&expected, (i) as usize) }, &bound);
+            state.array_literal(world, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, &want, given, span);
+        }
         if i < expected.len() as i64 && state.text_literal(world, unsafe { nikaia_std::proven::read(&expected, (i) as usize) }, given, true).is_none() && i < found.len() as i64 {
             let by_map: Ty = nikaia_std::index::or(match bound.get("K") {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1955,7 +1959,7 @@ pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &C
         return Ty::Unknown;
     }
     let mut found: Option<CheckResolved<'_>> = resolve_method(world, &format!("{}::{}", type_name, entry));
-    if found.is_none() { found = check_core_call_on_fallback(&state, world, &on, entry); }
+    if found.is_none() { found = nikaia_std::index::or_maybe(check_core_call_on_fallback(&state, world, &on, entry), || check_core_method_on_unmarked_text(&state, world, &on, receiver, entry)); }
     if found.is_none() && entry == "clone" && args.is_empty() && (state.structs.contains_key(nikaia_std::index::as_text(&type_name)) || state.enums.contains_key(nikaia_std::index::as_text(&type_name)) || world.own.types.contains_key(nikaia_std::index::as_text(&type_name)) || check_core_call_on_library_struct(world, &type_name)) {
         if check_core_call_on_clones(&world.parts_beside, &state.structs, &state.enums, &state.enum_payloads, &state.struct_parameters, &state.type_parameters, world, &on) {
             if !state.enums.contains_key(nikaia_std::index::as_text(&type_name)) { state.facts.struct_copies.insert(id_of(receiver) as i64, nikaia_std::block::Text::from(type_name.to_string())); }

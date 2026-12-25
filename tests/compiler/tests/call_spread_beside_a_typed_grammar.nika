@@ -1,0 +1,45 @@
+// A program that spreads a tuple is read a second time (ADR-call-spread-v1 D1,
+// #2636), and the grammars copied for its typed calls are copied again of
+// what was read (ADR-specialization-1 D9, #3583): one spread stands in the
+// program beside a typed call, one in the action of the library's own rule.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn said(tmp: ref fs::Root, command: String) throws {
+	let at = tmp.path().to_text()
+	let out = process::command(toolchain(), [command]).dir(f"{at}/app").run()
+	print(out.stdout.replace(at, "TMP"))
+	if out.code != 0 { print(out.stderr.replace(at, "TMP")) }
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/lib/src", f"{at}/app/src"]).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"lib/src/main.nika",
+		tmp,
+		"fn halves(n: i64) -> (i64, i64) { return (n * 10, 1) }\n\nfn joined(a: i64, b: i64) -> i64 { return a + b }\n\npub grammar J {\n\trule WS = \"\" -> { }\n\tentry rule read[T] -> T = v:Value[T] eof -> { v }\n\trule Value[T] -> T = match T::kind {\n\t\tI64 => d:dec[i64](digit+) -> { joined(..halves(d)) }\n\t\tList(A) => \"[\" vs:list(Value[A], \",\") \"]\" -> { vs }\n\t}\n}\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use lib\n\nfn sum(a: i64, b: i64) -> i64 { return a + b }\n\nfn main() throws {\n\tlet both: Vec[i64] = lib::J::read[Vec[i64]](\"[2,3]\")\n\tlet pair = (both[0], both[1])\n\tprintln(f\"{both[0]} {both[1]} {sum(..pair)}\")\n}\n\ntest \"a test block spreads and reads\" {\n\tlet pair = (lib::J::read[i64](\"4\"), 1)\n\tassert(sum(..pair) == 42)\n}\n",
+	)
+	said(tmp, "run")
+	said(tmp, "test")
+}

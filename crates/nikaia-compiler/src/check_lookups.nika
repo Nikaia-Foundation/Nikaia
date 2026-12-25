@@ -118,14 +118,17 @@ impl CheckState {
 
 	/// **What the lowering refuses in words of its own**: a `dsl` block for a
 	/// language no grammar here is (`dsl markdown { … }`), and an entry a
-	/// grammar does not have (`Tiny::two(…)`). Each is refused at its line
+	/// grammar does not have (`Tiny::two(…)`), and a rule of a
+	/// grammar elsewhere that is no entry (`lib::Tiny::Two(…)`). Each is refused at its line
 	/// when it is lowered, naming what is missing, which says more than that
 	/// its type is not known.
 	fn refused_where_it_is_lowered(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
 		return match expr {
 			Expr::Dsl { .. } => true,
 			Expr::Call { func, .. } => match func {
-				Expr::Path(segments, _) => self.names_a_grammar_rule(world, segments),
+				Expr::Path(segments, _) => self.names_a_grammar_rule(world, segments)
+					|| self.facts.dsl_refused.contains_key(node_key(func)),
+				Expr::Index { base, .. } => self.facts.dsl_refused.contains_key(node_key(base)),
 				else => false,
 			},
 			else => false,

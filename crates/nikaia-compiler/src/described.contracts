@@ -21,6 +21,15 @@ sync = true
 touches = []
 signature = "(self: ref winnow_grammar::InternerContext, text: ref String) -> winnow_grammar::Symbol"
 
+# A second handle on the same table, one count: what a struct declared in
+# another file keeps, so that its field types are read in their own names.
+[fn."winnow_grammar::InternerContext::clone"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self: ref winnow_grammar::InternerContext) -> winnow_grammar::InternerContext"
+
 # The name with this number, the reverse of its order (#4715): a walk's key
 # writes every word of a file's table, whichever names its tree holds.
 [fn."winnow_grammar::Symbol::from_index"]

@@ -512,7 +512,11 @@ fn collect_builds(mut state: CheckState, item: ref Ty, into: ref Ty) -> bool syn
 	let parts = named_arguments_of(into)
 	if parts.len() == 2 {
 		return (base == "HashMap" || base == "BTreeMap" || base == "TrustedMap")
-			&& check_steps_fits(state, item, Ty::Tuple([parts[0].clone(), parts[1].clone()]))
+			&& check_steps_fits(
+				state,
+				item,
+				Ty::Tuple([parts[0].clone(), parts[1].clone()]),
+			)
 	}
 	if parts.len() == 1 {
 		return (base == "Vec" || base == "HashSet" || base == "BTreeSet" || base == "TrustedSet")
