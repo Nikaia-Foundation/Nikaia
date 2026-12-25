@@ -22,10 +22,8 @@
 //
 //     CLASH <lane> <lane>: <files>     both change these places in sources
 //     HOT <file>: <lanes>              a file in the clashes of 3 or more lanes
-//     WALK_VERSION <v> on develop; raised: <lane> <v>, ...
-//     SAME WALK_VERSION <v>: <lanes>   raised to one value by different
+//     SAME CODE NK<nnnn>: <lanes>      a new code two lanes add by different
 //                                      commits: git merges it in silence
-//     SAME CODE NK<nnnn>: <lanes>      a new code two lanes add on their own
 //     BASELINE <file> <row>: <lanes>   two lanes write another value there
 //     DEVELOP <lane>: <n> sources      it conflicts with develop itself
 //                                      (`--queue-list` names the files)
@@ -39,9 +37,6 @@ use std::cli
 use std::collections
 use std::process
 use std::text
-
-// The compiler's file with the version of the bounds walk.
-comptime CLASH_WALK: ref String = "crates/nikaia-compiler/src/bounds_proven.nika"
 
 // The files whose rows are compared one by one.
 comptime CLASH_BASELINES: ref String = "benches/perf.baseline benches/work.baseline docs/warnings.baseline"
@@ -132,18 +127,6 @@ fn clash_merged(out: process::Output) -> (String, Vec[String]) throws {
 		if tree == "" { tree = line.clone() } else { files.push(line.clone()) }
 	}
 	return (tree, files)
-}
-
-// The value of WALK_VERSION at REF, "" where it has none.
-fn clash_walk(at: String) -> String throws {
-	let out = process::command("git", ["show", f"{at}:{CLASH_WALK}"]).run()
-	for line in out.stdout.lines() {
-		if line.starts_with("pub comptime WALK_VERSION") {
-			let (_, rest) = line.split_once("\"") ?? return ""
-			return rest.trim_end().trim_end_matches("\"").clone()
-		}
-	}
-	return ""
 }
 
 // The commits of RANGE that change the number of WORD in PATHS, each as its
@@ -360,7 +343,6 @@ fn main() throws {
 	for (file, lanes) in hot {
 		if lanes.len() >= 3 { println(f"HOT {file}: {lanes.join(" ")}") }
 	}
-	clash_walks(develop, queues, only)
 	clash_lines(develop, queues, only)
 	for q in queues.iter() {
 		let own = q.conflicts.iter().filter(fn(f) { !clash_generated(f) }).count()
@@ -384,33 +366,6 @@ fn clash_holds(a: String, b: String) -> bool throws {
 // both merges hold conflict markers in it.
 fn clash_twice(a: ref ClashQueue, b: ref ClashQueue, file: String) -> bool {
 	return !clash_generated(file) && a.conflicts.contains(file) && b.conflicts.contains(file)
-}
-
-// The WALK_VERSION lines: every queue that raised it, and each value two of
-// them, or one and develop, raised it to by commits of their own.
-fn clash_walks(develop: String, queues: ref Vec[ClashQueue], only: ref Vec[String]) throws {
-	let now = clash_walk(develop)
-	let mut said: Vec[String] = []
-	// The lane, the value and the commits that set it.
-	let mut raised: Vec[(String, String, Vec[String])] = []
-	for q in queues.iter() {
-		let tip = clash_operand(q.tip.clone())
-		let value = clash_walk(tip)
-		let base = clash_operand(clash_git(["merge-base", develop.clone(), tip.clone()]))
-		if value == "" || value == clash_walk(base) { continue }
-		said.push(f"{q.lane} {value}")
-		let word = f"WALK_VERSION: ref String = \"{value}\""
-		let ours = clash_commits(f"{develop}..{tip}", word, [CLASH_WALK.clone()])
-		raised.push((q.lane.clone(), value.clone(), ours.clone()))
-		if value == now {
-			let theirs = clash_commits(f"{base}..{develop}", word, [CLASH_WALK.clone()])
-			if !clash_share(ours, theirs) && clash_asked(only, [q.lane.clone()]) {
-				println(f"SAME WALK_VERSION {value}: develop {q.lane}")
-			}
-		}
-	}
-	if !said.is_empty() { println(f"WALK_VERSION {now} on develop; raised: {said.join(", ")}") }
-	clash_same("WALK_VERSION", raised, only)
 }
 
 // `SAME <kind> <value>: <lanes>` for each value of HELD two lanes hold by
