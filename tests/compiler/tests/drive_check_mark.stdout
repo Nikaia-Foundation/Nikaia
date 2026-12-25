@@ -6,6 +6,7 @@ CHECK <issue 1> started: merged with develop, the short checks, docs/briefs/lane
 exit 0, result: green <merge of issue 1>
 the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 1> <beside 1>> checked/lane <merge of issue 1>
 in <work>/target/check-tree
+by <work>/target/check-run/nikaia
 marked commit holds HEAD: yes, develop: yes
 its message: checked lane <merge of issue 1> <beside 1>
 == develop has not moved since the mark
@@ -52,11 +53,20 @@ the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 2> 
 CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
 exit 0, result: green <merge of issue 2>
 the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 2> <beside 3>> checked/lane <merge of issue 2>
+== an uncommitted script that does not compile
+CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: green <merge of issue 2>
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 2> <beside 4>> checked/lane <merge of issue 2>
+== the script is changed while the check runs
+CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: green <merge of issue 2>
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 2> <beside 5>> checked/lane <merge of issue 2>
+uncommitted still: M scripts/drive.nika
 == green, the mark's push refused
 CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
 exit 0, result: unmarked <merge of issue 2> refused: checked-at/lane (pre-receive hook declined), checked/lane (pre-receive hook declined)
-the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 2> <beside 3>> checked/lane <merge of issue 2>
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 2> <beside 5>> checked/lane <merge of issue 2>
 == a conflict with develop
 CHECK <issue 3> started: merged with develop, the short checks, docs/briefs/lane/check.log
 exit 0, result: conflict <issue 3> merging develop conflicts in notes
-the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 2> <beside 3>> checked/lane <merge of issue 2>
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 2> <beside 5>> checked/lane <merge of issue 2>

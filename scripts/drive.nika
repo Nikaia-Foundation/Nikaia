@@ -169,7 +169,9 @@
 // does not hold develop's head, and goes on: the check runs detached
 // (`--check-wait`) in the worktree target/check-tree with its own `target/`,
 // at half the cores and low priority, and only where memory and disk hold it
-// beside a builder (drive_check_room, drive_check_run). Green: that process
+// beside a builder (drive_check_room, drive_check_run). It runs on copies of
+// HEAD's compiler and of this script as committed at HEAD (drive_check_copies),
+// so an uncommitted edit in the shared tree changes no verdict. Green: that process
 // itself sets the mark, for exactly the commit it tested. Anything else sets
 // none and the mark before it stays: red is repaired before the next issue
 // (drive_check_repair), a check that was stopped or lost its end is incomplete
@@ -5260,7 +5262,8 @@ fn drive_ci_wait(sha: String, log: String, exit: String, on: String) throws {
 // runs at a time in a checkout, held by this claim: its file `run` holds
 // `<sha> <name> <kind> <dir>` (the commit asked for, the mark's name, `lane`
 // or `collected`, the directory its result goes to), `pid` the process that
-// runs it, `group` the check's process group, `exit` its status.
+// runs it, `group` the check's process group, `exit` its status, `nikaia` and
+// `drive.nika` the compiler and the script the check runs on (drive_check_copies).
 fn drive_check_claim() -> String {
 	return "target/check-run"
 }
@@ -5327,6 +5330,21 @@ fn drive_check_gone() throws {
 	process::command("rm", ["-rf", claim]).run()
 }
 
+// Copies into the claim directory CLAIM what the check runs on: the compiler
+// EXE of the driver's HEAD, and this script as committed there. Neither the
+// working tree's script, which a builder may be changing (#5319), nor that of
+// the tested commit, since a stranded branch has an old one, nor a compiler a
+// rebuild can take away. The script names every other file from its working
+// directory, so its copy finds them. "" when done, else why not.
+fn drive_check_copies(exe: String, claim: String) -> String throws {
+	let copied = process::command("cp", [exe, f"{claim}/nikaia"]).run()
+	if !copied.ok { return f"copying the compiler: {copied.stderr.trim()}" }
+	let script = process::command("git", ["show", "HEAD:scripts/drive.nika"]).run()
+	if !script.ok { return f"scripts/drive.nika of HEAD: {script.stderr.trim()}" }
+	fs::write(f"{claim}/drive.nika", drive_here(), script.stdout)
+	return ""
+}
+
 // Starts the check of SHA merged with develop for the mark NAME
 // (KIND `lane` or `collected`), its result going to DIR; "" when started, else
 // why not. The process outlives this driver: a result is read by the next.
@@ -5339,14 +5357,18 @@ fn drive_check_start(sha: String, name: String, kind: String, dir: String) -> St
 	process::command("mkdir", ["-p", mine.clone()]).run()
 	fs::write(f"{mine}/run", drive_here(), f"{sha} {name} {kind} {dir}\n")
 	fs::write(f"{mine}/pid", drive_here(), drive_pid() + "\n")
+	let why = drive_check_copies(exe, mine)
+	if why != "" {
+		process::command("rm", ["-rf", mine]).run()
+		return why
+	}
 	// A directory that is there and not empty refuses the move: one check.
 	if !process::command("mv", ["-T", mine.clone(), claim.clone()]).run().ok {
 		process::command("rm", ["-rf", mine]).run()
 		return "another check runs in this checkout"
 	}
 	process::command("rm", ["-f", f"{dir}/check-result.txt"]).run()
-	let script = process::command("realpath", ["scripts/drive.nika"]).run().stdout.trim().clone()
-	let wait = f"exec setsid '{exe}' run '{script}' -- --check-wait"
+	let wait = f"exec setsid '{claim}/nikaia' run '{claim}/drive.nika' -- --check-wait"
 	let started = process::command("sh", ["-c", f"( {wait} ) < /dev/null > '{claim}/out' 2>&1 & echo $! > '{claim}/pid'"]).run()
 	if !started.ok {
 		process::command("rm", ["-rf", claim]).run()
@@ -5473,8 +5495,12 @@ fn drive_check_suite(sha: String, log: String) -> (String, String, String) throw
 	if at != "" { return ("incomplete", sha, at) }
 	let wt = drive_check_tree()
 	let build = "cargo build -q --profile fast -p nikaia"
-	// This script, not the one of the commit: a stranded branch has an old one.
-	let script = process::command("realpath", ["scripts/drive.nika"]).run().stdout.trim().clone()
+	// The merge and the short checks are the driver's script on the driver's
+	// compiler (drive_check_copies): a branch from before an API of std cannot
+	// compile it (NK1171). What they test is the compiler of SHA: each step
+	// names it `target/fast/nikaia` of the worktree it runs in (drive_exe).
+	let claim = drive_abs(drive_check_claim())
+	let own = f"'{claim}/nikaia' run '{claim}/drive.nika' --"
 	let abs = drive_abs(wt)
 	let fetched = process::command("git", ["-C", wt.clone(), "fetch", "-q", "origin", "+refs/heads/develop:refs/remotes/origin/develop"]).run()
 	if !fetched.ok { return ("incomplete", sha, f"develop not fetched: {fetched.stderr.trim()}") }
@@ -5482,14 +5508,8 @@ fn drive_check_suite(sha: String, log: String) -> (String, String, String) throw
 	if !process::command("git", ["merge-base", "--is-ancestor", develop.clone(), sha.clone()]).run().ok {
 		let how = drive_merge_how(sha.clone(), develop.clone())
 		if how.starts_with("conflicts in ") { return ("conflict", sha, f"merging develop {how}") }
-		// The merge is this script's, run by the compiler this driver runs on: a
-		// branch from before an API of std cannot compile it (NK1171). A copy,
-		// so a rebuild cannot take it away (as drive_known_own). The compiler
-		// of SHA only writes the generated files again (`lower-std`).
-		let own = drive_abs(drive_check_claim()) + "/nikaia"
-		let copied = process::command("cp", [env::current_exe()?.display() ?? drive_exe(), own.clone()]).run()
-		if !copied.ok { return ("incomplete", sha, f"copying the compiler: {copied.stderr.trim()}") }
-		let merge = f"'{own}' run '{script}' -- --merge-fetched \"'{abs}/target/fast/nikaia' lower-std\" \"CARGO_TARGET_DIR='{abs}/target' {build}\" 'python3 scripts/badges.py'"
+		// The compiler of SHA writes the generated files again (`lower-std`).
+		let merge = f"{own} --merge-fetched \"'{abs}/target/fast/nikaia' lower-std\" \"CARGO_TARGET_DIR='{abs}/target' {build}\" 'python3 scripts/badges.py'"
 		let code = drive_check_run(f"{build} && {merge}", log)
 		if code != "0" {
 			if code.starts_with("stopped: ") { return ("incomplete", sha, code) }
@@ -5499,7 +5519,7 @@ fn drive_check_suite(sha: String, log: String) -> (String, String, String) throw
 	let tested = drive_operand(process::command("git", ["-C", wt.clone(), "rev-parse", "HEAD"]).run().stdout.trim().clone())
 	if !process::command("git", ["merge-base", "--is-ancestor", develop.clone(), tested.clone()]).run().ok { return ("incomplete", sha, "develop is not in the merged commit") }
 	let code = drive_check_run(
-		f"{build} || {{ echo 'CHECK red'; echo '{build}'; exit 1; }}; '{abs}/target/fast/nikaia' run '{script}' -- --check-short {develop}",
+		f"{build} || {{ echo 'CHECK red'; echo '{build}'; exit 1; }}; {own} --check-short {develop}",
 		log,
 	)
 	let (verdict, what) = drive_check_judge(code, drive_read(log))

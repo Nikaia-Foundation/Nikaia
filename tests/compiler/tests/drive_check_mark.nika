@@ -4,7 +4,10 @@
 // commit and the develop commit in it. They are owed while the lane has work
 // and its mark does not hold develop's head. No mark for a check that is red,
 // lost its last line, ran out of time or of its process, nor for a conflict
-// with develop; the mark before it stays. `cargo`, `gh` and the compiler are
+// with develop; the mark before it stays. The check runs on the script as
+// committed at HEAD and on the driver's compiler: an uncommitted edit of
+// scripts/drive.nika that does not compile changes no verdict, made before the
+// check or while it runs (#5319). `cargo`, `gh` and the compiler are
 // stubs: `bin/gate` is what the short checks do.
 use std::env
 use std::fs
@@ -86,7 +89,7 @@ fn main() throws {
 	fs::write(
 		"work/bin/nikaia",
 		tmp,
-		f"#!/bin/sh\ncase \"$*\" in\n*--check-short*) pwd -P > {work}/bin/where; . {work}/bin/gate ;;\nlower-std*) exit 0 ;;\n*) exec '{real}' \"$@\" ;;\nesac\n",
+		f"#!/bin/sh\ncase \"$*\" in\n*--check-short*) pwd -P > {work}/bin/where; echo \"$0\" > {work}/bin/by; . {work}/bin/gate ;;\nlower-std*) exit 0 ;;\n*) exec '{real}' \"$@\" ;;\nesac\n",
 	)
 	fs::write(
 		"work/bin/cargo",
@@ -95,8 +98,8 @@ fn main() throws {
 	)
 	fs::write("work/bin/gh", tmp, "#!/bin/sh\nexit 0\n")
 	let drive = if root().starts_with("/") { root() } else { sh(".", f"realpath {root()}") }
-	sh(work, f"ln -s '{drive}/scripts/drive.nika' scripts/drive.nika")
-	sh(work, "chmod +x bin/*; cp bin/nikaia target/ledger-target/fast/nikaia; git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\ndocs/\\nscripts/drive.nika\\n' > .git/info/exclude; echo base > crates/a.rs; echo base > notes; mkdir lib; printf 'version = 1\\ntoolchain = \"rustc 1\"\\nsource = \"a\"\\n' > lib/nikaia.lock; echo pass > scripts/badges.py; git add -A; git commit -q -m base;")
+	sh(work, f"cp '{drive}/scripts/drive.nika' scripts/drive.nika")
+	sh(work, "chmod +x bin/*; cp bin/nikaia target/ledger-target/fast/nikaia; git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\ndocs/\\n' > .git/info/exclude; echo base > crates/a.rs; echo base > notes; mkdir lib; printf 'version = 1\\ntoolchain = \"rustc 1\"\\nsource = \"a\"\\n' > lib/nikaia.lock; echo pass > scripts/badges.py; git add -A; git commit -q -m base;")
 	sh(work, "git remote add origin \"$(cd .. && pwd -P)/origin.git\"; git push -q origin develop")
 	sh(work, "git rev-parse HEAD:crates > target/ledger-target/fast/nikaia.crates")
 	let bench = Bench {
@@ -115,6 +118,7 @@ fn main() throws {
 	sh(work, f"{issue}; issue 1")
 	check(bench, "work and no mark, green", green, "5")
 	println(f"in {sh(work, "cat bin/where").replace(sh(work, "pwd -P"), "<work>")}")
+	println(f"by {sh(work, "cat bin/by").replace(sh(work, "pwd -P"), "<work>")}")
 	println(f"marked commit holds HEAD: {sh(work, "git merge-base --is-ancestor HEAD origin/checked/lane && echo yes || echo no")}, develop: {sh(work, "git merge-base --is-ancestor origin/develop origin/checked/lane && echo yes || echo no")}")
 	println(f"its message: {named(work, sh(work, "git log -1 --format=%s origin/checked-at/lane"))}")
 	sh(work, f"{issue}; issue 2")
@@ -136,6 +140,17 @@ fn main() throws {
 	check(bench, "a claim whose process is gone", green, "5")
 	sh(work, beside)
 	check(bench, "the check changes a lock's toolchain only", f"sed -i 's/rustc 1/rustc 2/' lib/nikaia.lock; {green}", "5")
+	// What the short checks run must compile, whatever the tree's script holds.
+	let compiled = f"'{real}' check \"$2\" > /dev/null 2>&1 || {{ echo \"$2 does not compile\"; exit 1; }}; {green}"
+	let broken = "echo 'fn main() { head( }' > scripts/drive.nika"
+	sh(work, beside)
+	sh(work, broken)
+	check(bench, "an uncommitted script that does not compile", compiled, "5")
+	sh(work, "git checkout -q -- scripts/drive.nika")
+	sh(work, beside)
+	check(bench, "the script is changed while the check runs", f"( cd {work}; {broken} ); {compiled}", "5")
+	println(f"uncommitted still: {sh(work, "git status --porcelain")}")
+	sh(work, "git checkout -q -- scripts/drive.nika")
 	sh(work, beside)
 	fs::write("origin.git/hooks/pre-receive", tmp, "#!/bin/sh\nexit 1\n")
 	sh(base, "chmod +x origin.git/hooks/pre-receive")

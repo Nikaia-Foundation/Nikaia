@@ -16,14 +16,14 @@ exit 0, result: red <a repair> lower-std tests
 marked: nothing
 == red a third time
 CHECK <a repair> red, no mark: lower-std tests
-ESCALATE drive: the check for the mark is red after 2 QA rounds: lower-std tests (docs/briefs/lane/check.log)
-ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: the check for the mark is red after 2 QA rounds: lower-std tests (docs/briefs/lane/check.log)
+ESCALATE drive: the check for the mark is red after 2 QA rounds: lower-std tests (docs/briefs/lane/check.log) (drive.nika <base>)
+ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: the check for the mark is red after 2 QA rounds: lower-std tests (docs/briefs/lane/check.log) (drive.nika <base>)
 exit 2, result: red <a repair> lower-std tests
 marked: nothing
 == the driver started again, HEAD as it was
 CHECK <a repair> red, no mark: lower-std tests
-ESCALATE drive: the check for the mark is red after 2 QA rounds: lower-std tests (docs/briefs/lane/check.log)
-ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: the check for the mark is red after 2 QA rounds: lower-std tests (docs/briefs/lane/check.log)
+ESCALATE drive: the check for the mark is red after 2 QA rounds: lower-std tests (docs/briefs/lane/check.log) (drive.nika <base>)
+ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: the check for the mark is red after 2 QA rounds: lower-std tests (docs/briefs/lane/check.log) (drive.nika <base>)
 exit 2, result: red <a repair> lower-std tests
 marked: nothing
 == HEAD moved
@@ -53,8 +53,8 @@ marked: checked-at/lane <checked lane <a repair by hand> <base>> checked/lane <a
 exit 0: files: check-incomplete.txt check-result.txt
 == incomplete twice
 CHECK <merge of a repair by hand> incomplete, no mark: no verdict of the short checks (exit 0)
-ESCALATE drive: the check for the mark did not finish twice in a row: no verdict of the short checks (exit 0)
-ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: the check for the mark did not finish twice in a row: no verdict of the short checks (exit 0)
+ESCALATE drive: the check for the mark did not finish twice in a row: no verdict of the short checks (exit 0) (drive.nika <base>)
+ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: the check for the mark did not finish twice in a row: no verdict of the short checks (exit 0) (drive.nika <base>)
 exit 2, result: none
 marked: checked-at/lane <checked lane <a repair by hand> <base>> checked/lane <a repair by hand>
 == the driver starts again: the escalation stays handled

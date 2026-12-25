@@ -91,8 +91,8 @@ fn main() throws {
 	fs::write("work/bin/old", tmp, "#!/bin/sh\ncase \"$*\" in\nlower-std*) exit 0 ;;\nesac\necho 'error[NK1171]: no process::command'\nexit 1\n")
 	fs::write("work/bin/gh", tmp, "#!/bin/sh\nexit 0\n")
 	let drive = if root().starts_with("/") { root() } else { sh(".", f"realpath {root()}") }
-	sh(work, f"ln -s '{drive}/scripts/drive.nika' scripts/drive.nika")
-	sh(work, "chmod +x bin/*; cp bin/nikaia target/ledger-target/fast/nikaia; git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\ndocs/\\nscripts/drive.nika\\n' > .git/info/exclude; echo base > crates/a.rs; echo base > notes; echo pass > scripts/badges.py; git add -A; git commit -q -m base;")
+	sh(work, f"cp '{drive}/scripts/drive.nika' scripts/drive.nika")
+	sh(work, "chmod +x bin/*; cp bin/nikaia target/ledger-target/fast/nikaia; git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\ndocs/\\n' > .git/info/exclude; echo base > crates/a.rs; echo base > notes; echo pass > scripts/badges.py; git add -A; git commit -q -m base;")
 	sh(work, "git remote add origin \"$(cd .. && pwd -P)/origin.git\"; git push -q origin develop")
 	sh(work, "git rev-parse HEAD:crates > target/ledger-target/fast/nikaia.crates")
 	let bench = Bench {
