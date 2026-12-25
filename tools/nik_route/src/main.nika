@@ -1,0 +1,328 @@
+// The mountains on the home page (#5098): what the compiler says about a
+// program, in the shape `website/assets/nik/land.js` reads.
+//
+//     nikaia run --project tools/nik_route -- --tree T --walk W --source NAME --out FILE
+//
+// T is what `nikaia check --tree` prints about the program (every syntax node,
+// ADR-check-tree-v1) and W what `nikaia check --walk` prints about it (every
+// expression the checker comes to, in its order, ADR-check-walk-v1). NAME is
+// the text the page names the program by.
+//
+// FILE gets `source`, `functions` and `nodes`, one of each a line. A node is
+// one expression of the last walk that checks its file, in the order of that
+// walk. Its `id` is its `node` in the tree; what the compiler wrote itself, such
+// as the inside of a template, is in no tree and gets 4000 and its step. `up` is
+// the expression around it; `leaf` says that it holds no other and is held by
+// one. The calculations of a step stay as the compiler
+// names them, without the step they came after. A loop is a statement and no
+// step of the walk, but part of the landscape: it stands between the
+// expressions in it and the one around it as a node with `loop`, its `id`
+// 5000 and its place in the tree. The rules of a grammar are one function of the word `grammar`.
+//
+// Of several files, each gets ids of its own, from 10000, 20000 and so on, in
+// the order their last walks began, and `files` names them in that order.
+use json
+use std::cli
+use std::fs
+use std::process
+
+struct Function {
+    word: String,
+    name: String,
+    file: String,
+}
+
+// A node of the tree, by its `at`.
+struct Spot {
+    up: i64,
+    kind: String,
+    line: i64,
+    start: i64,
+    end: i64,
+}
+
+// The last walk that checks a file.
+struct Walk {
+    began: i64,
+    name: String,
+    file: json::Value,
+    steps: Vec[json::Value],
+}
+
+fn here() -> fs::Root {
+    return fs::Root::Dir(".")
+}
+
+fn fail(said: String) throws {
+    eprintln(f"nik-route: {said}")
+    process::exit(2)
+}
+
+// The value of `--name` in `words`.
+fn needed(words: Vec[String], name: String) -> String throws {
+    let mut i = 0
+    while i + 1 < words.len() {
+        if words[i] == name { return words[i + 1].clone() }
+        i += 1
+    }
+    fail(f"{name} is needed")
+    return String()
+}
+
+// --- the compiler's output -------------------------------------------------
+
+// The member `key` of an object, else `null`.
+fn get(v: json::Value, key: String) -> json::Value {
+    return match v {
+        json::Value::Object(members) => {
+            for m in members {
+                if m.key == key { return m.value.clone() }
+            }
+            json::Value::Null
+        }
+        else => json::Value::Null
+    }
+}
+
+fn items(v: json::Value, key: String) -> Vec[json::Value] {
+    return match get(v, key) {
+        json::Value::Array(all) => all
+        else => []
+    }
+}
+
+fn text_of(v: json::Value, key: String) -> String {
+    return match get(v, key) {
+        json::Value::Str(s) => s
+        else => String()
+    }
+}
+
+// The whole number `key` holds, else -1.
+fn number_of(v: json::Value, key: String) -> i64 throws {
+    return match get(v, key) {
+        json::Value::Number(n) => json::as_i64(json::Value::Number(n))
+        else => -1
+    }
+}
+
+fn quoted(s: String) -> String {
+    let v = json::Value::Str(s.clone())
+    return json::to_string(v)
+}
+
+// The first line of a piece of code, and a sign that more follows.
+fn first_line(code: String) -> String {
+    let lines: Vec[String] = code.split("\n").collect()
+    if lines.len() < 2 { return code.clone() }
+    return f"{lines[0].trim_end()} …"
+}
+
+// The page's word for a kind of expression.
+fn word_of(kind: String) -> String {
+    return match kind {
+        "Variable" => "name"
+        "Call" => "call"
+        "MethodCall" => "method call"
+        "LitStr" => "literal"
+        "LitInt" => "literal"
+        "LitFloat" => "literal"
+        "LitBool" => "literal"
+        "LitChar" => "literal"
+        "LitInterpolated" => "f-string"
+        "Block" => "match arm"
+        "Binary" => "operator"
+        "Unary" => "operator"
+        "TryCatch" => "catch"
+        "Coalesce" => "fallback"
+        "StructLit" => "new value"
+        "Dsl" => "template"
+        else => kind.to_lowercase()
+    }
+}
+
+fn is_loop(kind: String) -> bool {
+    return kind == "For" || kind == "While" || kind == "Loop"
+}
+
+// The last walk that checks each file, in the order they began.
+fn last_walks(walked: json::Value) -> Vec[Walk] throws {
+    let mut out: Vec[Walk] = []
+    for file in items(walked, "files") {
+        let mut last: Walk? = null
+        for walk in items(file, "walks") {
+            if text_of(walk, "for") == "check" {
+                last = Walk {
+                    began: number_of(walk, "began"),
+                    name: text_of(file, "file"),
+                    file: file.clone(),
+                    steps: items(walk, "steps"),
+                }
+            }
+        }
+        if last != null {
+            out.push(last)
+        }
+    }
+    out.sort_by_key(fn(w) { w.began })
+    return out
+}
+
+// The nodes the tree holds of the file called `name`.
+fn tree_of(tree: json::Value, name: String) -> Vec[json::Value] {
+    for file in items(tree, "files") {
+        if base(text_of(file, "file")) == base(name) { return items(file, "nodes") }
+    }
+    return []
+}
+
+// --- the page's data -------------------------------------------------------
+
+// A calculation as one object, without the step it came after.
+fn calc_of(step: json::Value) -> String {
+    let mut out = String()
+    for one in items(step, "calc") {
+        let mut kept: Vec[json::Member] = []
+        match one {
+            json::Value::Object(members) => {
+                for m in members {
+                    if m.key != "after" { kept.push(m.clone()) }
+                }
+            }
+            else => {}
+        }
+        let v = json::Value::Object(kept)
+        if !out.is_empty() { out.push_str(",") }
+        out.push_str(json::to_string(v))
+    }
+    return out
+}
+
+fn id_or_null(id: i64) -> String {
+    if id < 0 { return "null" }
+    return f"{id}"
+}
+
+// The word and the name of the function `name`: a rule belongs to its grammar.
+fn owner(said: json::Value, file: String) -> Function {
+    let name = text_of(said, "name")
+    if text_of(said, "rule") == "" { return Function { word: "fn", name, file } }
+    let parts: Vec[String] = name.split("::").collect()
+    return Function { word: "grammar", name: parts[0].clone(), file }
+}
+
+// The last part of a path.
+fn base(path: String) -> String {
+    let parts: Vec[String] = path.split("/").collect()
+    return parts[parts.len() - 1].clone()
+}
+
+struct Page {
+    functions: Vec[Function],
+    nodes: Vec[String],
+    files: Vec[String],
+}
+
+// The place of `one` among the functions, added when it is new.
+fn place(mut page: Page, one: Function) -> i64 {
+    let mut i = 0
+    while i < page.functions.len() {
+        if page.functions[i].name == one.name && page.functions[i].file == one.file { return i }
+        i += 1
+    }
+    page.functions.push(one)
+    return i
+}
+
+// Adds what `walk` says about its file, with ids from `from` on.
+fn add(mut page: Page, walk: Walk, spots: Vec[json::Value], from: i64, file: String) throws {
+    let mut tree: Vec[Spot] = []
+    // By the number of an expression, its place in the tree.
+    let mut at: Vec[i64] = []
+    for spot in spots {
+        let node = number_of(spot, "node")
+        while at.len() <= node { at.push(-1) }
+        if node >= 0 { at[node] = number_of(spot, "at") }
+        tree.push(Spot { up: number_of(spot, "up"), kind: text_of(spot, "kind"), line: number_of(spot, "line"), start: number_of(spot, "start"), end: number_of(spot, "end") })
+    }
+    let rules = items(walk.file, "functions")
+    let mut owners: Vec[i64] = []
+    for said in rules {
+        owners.push(place(page, owner(said, file)))
+    }
+
+    // Where each step stands in the tree, its id, and which steps hold others.
+    let mut places: Vec[i64] = []
+    let mut ids: Vec[i64] = []
+    let mut holds: Vec[bool] = []
+    for step in walk.steps {
+        let node = number_of(step, "node")
+        let mut spot = -1
+        if node >= 0 && node < at.len() { spot = at[node] }
+        if spot >= 0 && (tree[spot].start != number_of(step, "start") || tree[spot].end != number_of(step, "end")) { spot = -1 }
+        places.push(spot)
+        ids.push(if spot >= 0 { from + node } else { from + 4000 + number_of(step, "step") })
+        holds.push(false)
+        let up = number_of(step, "up")
+        if up >= 0 { holds[up] = true }
+    }
+
+    let mut said: Vec[i64] = []
+    let mut i = 0
+    for step in walk.steps {
+        let up = number_of(step, "up")
+        let around = if up >= 0 { places[up] } else { -1 }
+        // The loops between this expression and the one around it, inner first.
+        let mut loops: Vec[i64] = []
+        let mut spot = places[i]
+        while spot >= 0 && spot != around {
+            if is_loop(tree[spot].kind) { loops.push(spot) }
+            spot = tree[spot].up
+        }
+        let function = number_of(step, "fn")
+        let rule = text_of(rules[function], "rule")
+        let ruled = if rule == "" { "null" } else { quoted(rule) }
+        let mut held = if up >= 0 { ids[up] } else { -1 }
+        while loops.len() > 0 {
+            let one = loops.pop() ?? 0
+            let id = from + 5000 + one
+            if !said.contains(id) {
+                said.push(id)
+                page.nodes.push(f"{{\"id\":{id},\"up\":{id_or_null(held)},\"fn\":{owners[function]},\"rule\":{ruled},\"line\":{tree[one].line},\"loop\":true}}")
+            }
+            held = id
+        }
+        let kind = if up >= 0 && places[i] < 0 { "hole" } else { word_of(text_of(step, "kind")) }
+        let calc = calc_of(step)
+        let sums = if calc == "" { "" } else { f",\"calc\":[{calc}]" }
+        page.nodes.push(f"{{\"id\":{ids[i]},\"up\":{id_or_null(held)},\"fn\":{owners[function]},\"rule\":{ruled},\"kind\":{quoted(kind)},\"line\":{number_of(step, "line")},\"code\":{quoted(first_line(text_of(step, "code")))},\"type\":{quoted(text_of(step, "type"))},\"leaf\":{up >= 0 && !holds[i]}{sums}}}")
+        i += 1
+    }
+    page.files.push(f"{{\"name\":{quoted(file)},\"steps\":{walk.steps.len()}}}")
+}
+
+fn main() throws {
+    let mut words: Vec[String] = []
+    for word in cli::args() { words.push(word) }
+    let source = needed(words, "--source")
+    let tree = json::parse(fs::read_to_string(needed(words, "--tree"), here()))
+    let walked = json::parse(fs::read_to_string(needed(words, "--walk"), here()))
+    let walks = last_walks(walked)
+    if walks.len() == 0 { fail("the walk checks no file") }
+    let several = walks.len() > 1
+    let mut page = Page { functions: [], nodes: [], files: [] }
+    let mut from = 0
+    for walk in walks {
+        let name = walk.name.clone()
+        if several { from += 10000 }
+        add(page, walk, tree_of(tree, name), from, if several { base(name) } else { "" })
+    }
+    let mut functions: Vec[String] = []
+    for one in page.functions {
+        let file = if several { f",\"file\":{quoted(one.file)}" } else { "" }
+        functions.push(f"{{\"word\":{quoted(one.word)},\"name\":{quoted(one.name)}{file}}}")
+    }
+    let files = if several { f"\"files\":[\n{page.files.join(",\n")}\n],\n" } else { "" }
+    fs::write(needed(words, "--out"), here(), f"{{\"source\":{quoted(source)},\n{files}\"functions\":[\n{functions.join(",\n")}\n],\n\"nodes\":[\n{page.nodes.join(",\n")}\n]}}\n")
+    println(f"{page.functions.len()} functions, {page.nodes.len()} nodes")
+}
