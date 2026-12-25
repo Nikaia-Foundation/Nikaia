@@ -5,7 +5,7 @@
 import * as THREE from "../js/vendor/three-0.187.0.min.js";
 import { FUR_VERTEX, furFragment, EYE_VERTEX, EYE_FRAGMENT, hairTexture } from "./nik-parts.js";
 import { forest, plant } from "./trees.js";
-import { heightsOf, mesh, aired, GRAIN_SIZE, HAZE, NOISE, GROUND_VERTEX, GROUND_FRAGMENT, SKY_VERTEX, SKY_FRAGMENT } from "./terrain.js";
+import { heightsOf, mesh, aired, GRAIN_SIZE, HAZE, NOISE, GROUND_VERTEX, GROUND_FRAGMENT, SKY_VERTEX, SKY_FRAGMENT, clearTo } from "./terrain.js";
 import { plan } from "./route.js";
 import { instrument, sum } from "./sound.js";
 import { landmarks, typeBoard, PICK } from "./landmarks.js";
@@ -91,7 +91,7 @@ const NIGHT = {
   tint: 0xa3bfd6, sky: 0x9fc0d8, earth: 0x4a5a60, hemi: 1.5, trail: 0x8a8272, done: 0xffa25e, lamp: 0xffb066, unlit: 0x55656f, fir: 0x2e5048, flake: 0xd8e8f2,
 };
 const toSun = new THREE.Vector3(-0.66, 0.40, 0.56).normalize();
-const shared = { fire: { value: new THREE.Vector4(0, 0, 0, 0) }, landMap: { value: null }, hillMap: { value: null }, castMap: { value: null }, castAt: { value: new THREE.Matrix4() }, landWide: { value: 1 }, hazeFar: { value: 330 }, toSun: { value: toSun }, stars: { value: 0 }, tint: { value: new THREE.Color() }, time: { value: 0 }, nik: { value: new THREE.Vector3() }, reached: { value: new THREE.Vector3() }, since: { value: new THREE.Vector3(9, 9, 9) }, from: { value: new THREE.Vector3(0, 1e9, 1e9) }, wool0: { value: new THREE.Color() }, wool1: { value: new THREE.Color() }, wool2: { value: new THREE.Color() }, dyed: { value: 0 } };
+const shared = { fire: { value: new THREE.Vector4(0, 0, 0, 0) }, landMap: { value: null }, hillMap: { value: null }, castMap: { value: null }, castAt: { value: new THREE.Matrix4() }, landWide: { value: 1 }, hazeFar: { value: clearTo(0) }, toSun: { value: toSun }, stars: { value: 0 }, tint: { value: new THREE.Color() }, time: { value: 0 }, nik: { value: new THREE.Vector3() }, reached: { value: new THREE.Vector3() }, since: { value: new THREE.Vector3(9, 9, 9) }, from: { value: new THREE.Vector3(0, 1e9, 1e9) }, wool0: { value: new THREE.Color() }, wool1: { value: new THREE.Color() }, wool2: { value: new THREE.Color() }, dyed: { value: 0 } };
 // Up to three checkers are on their way at once, each with its own stretch of
 // the order: `from` says where a stretch begins, `pick` finds the right one.
 for (const [key, value] of Object.entries(DAY)) if (value > 1000 && !shared[key]) shared[key] = { value: new THREE.Color() };
@@ -668,7 +668,7 @@ export async function open(where, team = false) {
     const floor = field.heightAt(camera.position.x, camera.position.z) + 0.45;
     if (camera.position.y < floor) camera.position.y = floor;
     camera.lookAt(target);
-    shared.hazeFar.value = 290 + view.distance * 5;
+    shared.hazeFar.value = clearTo(view.distance);
     flakes.visible = view.distance < 60;
   }
 
@@ -854,7 +854,7 @@ export async function open(where, team = false) {
     camera.position.set(Math.sin(view.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(view.yaw) * Math.cos(pitch)).multiplyScalar(far).add(target);
     camera.position.y = Math.max(camera.position.y, field.heightAt(camera.position.x, camera.position.z) + 0.6);
     camera.lookAt(target);
-    shared.hazeFar.value = 290 + far * 5;
+    shared.hazeFar.value = clearTo(far);
     flakes.visible = far < 60;
     const { line, what, more } = camp.said(aside.gone);
     $("done").style.transform = `scaleX(${aside.gone / camp.round})`;
