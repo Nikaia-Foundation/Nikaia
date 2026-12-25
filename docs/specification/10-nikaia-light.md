@@ -835,9 +835,10 @@ it. A read through an index or a call (`v[i].f`, `f().x`) is not a path and
 proves nothing. A binding in a condition (`if let v = x`, `if x is Some(v)`)
 is refused: `match` binds the value an enum or a `T?` holds.
 
-`let m = null` with nothing beside it is not refused by the compiler:
-`let mut m = null` followed by `m = "hi"` is a correct program. Where nothing
-ever says the type, the backend asks for the annotation.
+A `let` of `null` takes its type from a later use: `let mut m = null` followed
+by `m = "hi"` is a correct program. Where no use says a type, the compiler
+refuses the `let` with `NK1342`, and the type is written on it:
+`let m: String? = null`.
 
 ### 2.4. Type Inference
 Nikaia is **statically typed**: the type of every variable is known at compile

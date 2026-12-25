@@ -6,3 +6,4 @@ error[NK1342]: `a` is `null`, and nothing says what type it can hold.
    |
    = note: `null` has no type of its own. It gets one from how it's used, and nothing here says one.
    = help: Write the type, such as `let a: String? = null`.
+1 type error

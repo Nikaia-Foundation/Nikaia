@@ -1,0 +1,62 @@
+// A `null` a later use gives a type is accepted, whatever reads stand before
+// that use, and so is one a `let _` drops (ADR-278 D4, #5237).
+struct Point {
+	x: i64?,
+	y: i64,
+}
+
+struct Row {
+	cells: Vec[i64],
+}
+
+fn show(n: i64?) throws {
+	println(f"{n ?? 7}")
+}
+
+fn given() -> String? {
+	let a = null
+	if a == null {
+		let b = a
+		return b
+	}
+	return a
+}
+
+fn main() throws {
+	let _ = null
+	println(given() ?? "none")
+
+	let a = null
+	let b = a
+	show(b)
+
+	let p = (null, 1)
+	if p.0 == null {
+		println("null")
+	}
+	show(p.0)
+	let (q, r) = (null, 2)
+	show(q)
+	println(f"{p.1} {r}")
+
+	let mut last = null
+	for word in ["x", "y"] {
+		match last {
+			null => println("first"),
+			else => println("next"),
+		}
+		last = word
+	}
+
+	// A field named alone types it, a literal's and a `with`'s, and it
+	// types an empty list as well.
+	let x = null
+	let one = Point { x, y: 1 }
+	println(f"{one.x ?? 3} {one.y}")
+	let full = Point { x: 5, y: 2 }
+	let emptied = full with { x }
+	println(f"{emptied.x ?? 4} {full.y}")
+	let cells = []
+	let row = Row { cells }
+	println(f"{row.cells.len()}")
+}
