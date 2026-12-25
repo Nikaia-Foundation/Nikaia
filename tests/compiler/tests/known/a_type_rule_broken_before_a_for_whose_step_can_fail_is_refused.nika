@@ -1,0 +1,24 @@
+// Known defect: `nikaia check --asserts` calls a type rule proved before a `for` whose step can fail out of the method (#5254)
+use std::io
+
+struct Ring {
+	slots: Vec[i64],
+	assert(slots.len() == 4; message: "four slots"),
+}
+
+impl Ring {
+	fn a(mut self) throws {
+		let x = self.slots.pop() ?? 0
+		let mut n = 0
+		for line in io::lines() {
+			n += line.bytes.len()
+		}
+		self.slots.insert(0, x + n)
+	}
+}
+
+fn main() throws {
+	let mut r = Ring { slots: [1, 2, 3, 4] }
+	r.a()
+	println(r.slots.len())
+}
