@@ -24,6 +24,11 @@ has no heading here; `CLAUDE.md` draws the line.
 - A map's or a list's read kept as a `T?` of its own in a field, in a `with`, or behind `?? null` or `??` with another `T?` is copied out or refused with NK1102 likewise, instead of an internal compiler error (NK1343). (#4586)
 - Fixed: NK1308 is no longer drawn for a list of checked program arguments that is bound to another name or extended by another such list (ADR-raw-sinks-1 D18).
 
+## [0.0.1819] — 2026-12-25
+
+**The solver builds a congruence of two reads only where it splits on it**
+- **The prover answers faster on programs that read many elements of one list.** Every pair of reads of a list used to give a disjunction of three cases, built before the search began. The search now keeps the pairs and builds one only where it splits on it. The proofs and the certificates stay the same.
+
 ## [0.0.1818] — 2026-12-25
 
 **A lambda typed by its use or by its parameters can be called wherever it pauses or fails, a handed-back element or thrown struct that is still a view is refused, and a `wait_until` beside the writer is no race (#2659, #2665, #2670, #3677, #3702, #3723, #3724, #3740, #3742, #3745, #3761, #3762, #3767)**
