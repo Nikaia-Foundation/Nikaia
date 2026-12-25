@@ -1,0 +1,28 @@
+// Known defect: A lambda a function ends in that can fail is refused as the function's own failure (#5427)
+//
+// The last value of a body is handed back as a `return`'s is, so the lambda
+// is held against the declared type (ADR-277 D7).
+
+struct Bad {}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		"bad"
+	}
+}
+
+fn boom(x: i64) -> i64 sync throws {
+	if x > 0 {
+		throw Bad {}
+	}
+	return x
+}
+
+fn made() -> fn(i64) -> i64 sync {
+	fn(x) { boom(x) }
+}
+
+fn main() throws {
+	let f = made()
+	println(f(1))
+}

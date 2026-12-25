@@ -1,0 +1,205 @@
+// Known defect: A function value that cannot fail, handed where the type says `throws`, ends in NK1343 (#5427)
+//
+// A function value that cannot fail, or never pauses, fits a type that allows
+// it (ADR-277 D7), wherever it goes: a field, a `let`, an assignment, a
+// result, a list, a tuple, a map, a parameter that keeps it or only runs it.
+
+use std::collections
+
+struct Bad {}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		"bad"
+	}
+}
+
+fn boom(x: i64) -> i64 sync throws {
+	if x > 0 {
+		throw Bad {}
+	}
+	return x
+}
+
+struct Calm {
+	run: fn(i64) -> i64 sync,
+}
+
+struct Bold {
+	run: fn(i64) -> i64 sync throws,
+}
+
+struct Slow {
+	run: fn(i64) -> i64,
+}
+
+struct Any {
+	run: fn(i64) -> i64 throws,
+}
+
+struct Maybe {
+	run: (fn(i64) -> i64 sync throws)?,
+}
+
+struct Reader {
+	run: fn(ref String) -> String sync throws,
+}
+
+enum Step {
+	Run(fn(i64) -> i64 sync throws),
+}
+
+fn called(s: Bold) -> i64 throws {
+	return s.run(9)
+}
+
+fn twice(f: fn(i64) -> i64 sync throws) -> i64 throws {
+	return f(f(1))
+}
+
+fn slowly(f: fn(i64) -> i64) -> i64 {
+	return f(f(1))
+}
+
+fn anyhow(f: fn(i64) -> i64 throws) -> i64 throws {
+	return f(f(1))
+}
+
+fn pass(f: fn(i64) -> i64 sync) -> i64 throws {
+	return twice(f) + slowly(f) + anyhow(f)
+}
+
+fn pass_slow(f: fn(i64) -> i64) -> i64 throws {
+	return anyhow(f)
+}
+
+fn kept(keep f: fn(i64) -> i64 sync throws) -> Bold {
+	return Bold { run: f }
+}
+
+fn stored(keep f: fn(i64) -> i64 sync) -> Bold {
+	return Bold { run: f }
+}
+
+fn made(n: i64) -> fn(i64) -> i64 sync {
+	return fn(x) { x + n }
+}
+
+fn perhaps(n: i64) -> (fn(i64) -> i64 sync)? {
+	return if n > 1 { made(n) } else { null }
+}
+
+fn handed_back(n: i64) -> fn(i64) -> i64 sync throws {
+	let f: fn(i64) -> i64 sync = fn(x) { x + n }
+	return f
+}
+
+fn handed_back_last(n: i64) -> fn(i64) -> i64 sync throws {
+	let f: fn(i64) -> i64 sync = fn(x) { x + n }
+	let g: fn(i64) -> i64 sync throws = fn(x) { x - n }
+	if n > 3 { f } else { g }
+}
+
+fn grown(f: fn(mut Vec[i64]) sync throws) -> i64 throws {
+	let mut all = [1]
+	f(all)
+	return all.len()
+}
+
+fn pass_growing(f: fn(mut Vec[i64]) sync) -> i64 throws {
+	return grown(f)
+}
+
+fn stores() throws {
+	let f: fn(i64) -> i64 sync = fn(x) { x + 1 }
+	println(called(Bold { run: f }))
+	let slow = Slow { run: f }
+	let any = Any { run: f }
+	println(slow.run(1) + any.run(2))
+	let run = f
+	let short = Bold { run }
+	let other = short with { run: made(5) }
+	println(short.run(1) + other.run(1))
+	let calm = Calm { run: made(2) }
+	let bold = Bold { run: calm.run }
+	println(bold.run(1) + calm.run(1))
+	let maybe = Maybe { run: f }
+	let inside = maybe.run ?? return
+	println(inside(4))
+	let given = Maybe { run: perhaps(7) }
+	let there = given.run ?? return
+	println(there(1))
+	let reads: fn(ref String) -> String sync = fn(x) { f"<{x}>" }
+	let reader = Reader { run: reads }
+	println(reader.run("hi"))
+	match Step::Run(f) {
+		Step::Run(g) => println(g(6)),
+	}
+}
+
+fn names() throws {
+	let f: fn(i64) -> i64 sync = fn(x) { x + 1 }
+	let mut g: fn(i64) -> i64 sync throws = fn(x) { boom(x) }
+	println(g(1) catch { -1 })
+	g = f
+	println(g(1) catch { -1 })
+	let h: fn(i64) -> i64 sync throws = f
+	println(h(2) + f(2))
+	let mut b = Bold { run: h }
+	b.run = made(8)
+	println(b.run(1))
+	let c = Bold { run: if b.run(1) > 2 { f } else { h } }
+	println(c.run(1))
+	let d = Bold { run: perhaps(0) ?? f }
+	println(d.run(3))
+}
+
+fn holders() throws {
+	let f: fn(i64) -> i64 sync = fn(x) { x + 1 }
+	let mut all: Vec[fn(i64) -> i64 sync throws] = [f, fn(x) { x + 2 }]
+	all.push(made(3))
+	for g in all {
+		println(g(1))
+	}
+	let pair: (i64, fn(i64) -> i64 sync throws) = (3, f)
+	let (n, g) = pair
+	println(g(n))
+	let mut by_name: collections::HashMap[String, fn(i64) -> i64 sync throws] = collections::HashMap()
+	by_name.insert("a", f)
+	let found = by_name["a"] ?? return
+	println(found(2))
+	let calm: Vec[fn(i64) -> i64 sync] = [f]
+	let first = Bold { run: calm[0] }
+	println(first.run(10))
+}
+
+fn arguments() throws {
+	let f: fn(i64) -> i64 sync = fn(x) { x + 1 }
+	println(twice(f) + slowly(f) + anyhow(f))
+	println(pass(fn(x) { x + 1 }) + pass_slow(fn(x) { x + 1 }))
+	println(twice(made(3)))
+	println(twice(Calm { run: f }.run))
+	println(kept(f).run(1) + stored(fn(x) { x * 7 }).run(1))
+	println(pass_growing(fn(mut all) { all.push(2) }))
+	let mut sum = 0
+	println(pass(fn(x) {
+		sum += x
+		x + 1
+	}))
+	println(sum)
+	let open = fn(x) { x + 1 }
+	let calm = Calm { run: open }
+	let bold = Bold { run: open }
+	println(calm.run(4) + bold.run(5))
+}
+
+fn main() throws {
+	stores()
+	names()
+	holders()
+	arguments()
+	let f = handed_back(2)
+	let g = handed_back_last(4)
+	let h = handed_back_last(1)
+	println(f(4) + g(10) + h(10))
+}

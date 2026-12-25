@@ -1,0 +1,27 @@
+// Known defect: A lambda or a named function a function ends in, without `return`, ends in NK1343 (#5427)
+//
+// The last value of a body is handed back as a `return`'s is: the caller
+// keeps the code (Part I 5.3).
+
+fn inc(x: i64) -> i64 sync {
+	return x + 1
+}
+
+fn adder(n: i64) -> fn(i64) -> i64 sync {
+	fn(x) { x + n }
+}
+
+fn bold(n: i64) -> fn(i64) -> i64 throws {
+	fn(x) { x * n }
+}
+
+fn named() -> fn(i64) -> i64 sync throws {
+	inc
+}
+
+fn main() throws {
+	let add = adder(3)
+	let times = bold(3)
+	let one = named()
+	println(add(4) + times(5) + one(6))
+}
