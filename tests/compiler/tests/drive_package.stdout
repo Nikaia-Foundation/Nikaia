@@ -66,8 +66,9 @@ exit 1, steps run: 23, on origin: checked-at/24.12 <checked package <package 24.
 == a second call meanwhile, and develop moves
 PACKAGE 24.12 <repair>: the whole check
 PACKAGE <repair> green, the whole check
-PACKAGE-WAITS 24.12 <repair>: develop moved during the check; not pushed, call this again
-exit 3, steps run: 23, on origin: checked-at/24.12 <checked package <package 24.12: regenerate the expected output, the logic ledgers and the badges> <base>> checked/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges> queue/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges>
+PACKAGE <repair>: develop moved during the check; the integrator merges it
+PACKAGE-PUSHED 24.12 <repair>: queue/24.12, checked/24.12 and checked-at/24.12
+exit 0, steps run: 23, on origin: checked-at/24.12 <checked package <repair> <base>> checked/24.12 <repair> queue/24.12 <repair>
 PACKAGE-REFUSED 24.12: another check runs in this checkout
 exit 2
 == the mark refused
@@ -75,7 +76,7 @@ PACKAGE merged develop <beside 1>
 PACKAGE 24.12 <Merge develop into the package>: the whole check
 PACKAGE <Merge develop into the package> green, the whole check
 PACKAGE-WAITS 24.12 <Merge develop into the package>: green, but the push was refused: refused: checked-at/24.12 (hook declined), checked/24.12 (atomic push failure), queue/24.12 (atomic push failure)
-exit 3, steps run: 25, on origin: checked-at/24.12 <checked package <package 24.12: regenerate the expected output, the logic ledgers and the badges> <base>> checked/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges> queue/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges>
+exit 3, steps run: 25, on origin: checked-at/24.12 <checked package <repair> <base>> checked/24.12 <repair> queue/24.12 <repair>
 == again, green before
 PACKAGE <Merge develop into the package> was found green by the whole check before: not checked again
 PACKAGE-PUSHED 24.12 <Merge develop into the package>: queue/24.12, checked/24.12 and checked-at/24.12

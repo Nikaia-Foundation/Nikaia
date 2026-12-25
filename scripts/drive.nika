@@ -5647,9 +5647,16 @@ fn drive_package_build(name: String, lanes: Vec[String], commands: Vec[String], 
 		return 0
 	}
 	let again = drive_package_fetch("develop")
-	if again != "" || !drive_package_holds(head.clone(), "refs/remotes/origin/develop") {
-		println(f"PACKAGE-WAITS {name} {drive_short(head)}: {if again != "" { again } else { "develop moved during the check" }}; not pushed, call this again")
+	if again != "" {
+		println(f"PACKAGE-WAITS {name} {drive_short(head)}: {again}; not pushed, call this again")
 		return 3
+	}
+	// No reason to check again here: the mark names the develop it was tested
+	// on, and --integrate-package merges the newest and checks the whole then.
+	// Where develop lands more often than a check takes, waiting for a develop
+	// that stood still would never end.
+	if !drive_package_holds(head.clone(), "refs/remotes/origin/develop") {
+		println(f"PACKAGE {drive_short(head.clone())}: develop moved during the check; the integrator merges it")
 	}
 	let marked = drive_check_mark(head, name, "package")
 	if marked != "" {

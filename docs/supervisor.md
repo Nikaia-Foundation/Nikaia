@@ -205,8 +205,9 @@ reports under *Briefs and reports*.
     check whatever files changed (every test program goes through
     `nikaia check`, every program the `it` tests accept through `rustc`, what
     they print is CI's), and pushes `queue/NAME` with its
-    mark of the kind `package`. A source conflict stops it: merge by hand,
-    call it again.
+    mark of the kind `package`. A `develop` that moved during the check does
+    not hold it back: the mark names the one it was tested on. A source
+    conflict stops it: merge by hand, call it again.
   * **The integrator**: `-- --integrate-package NAME`, HEAD at `checked/NAME`
     or repairs on top of it, merges a `develop` that moved, writes the version
     (`release.nika -- --prepare`) and pushes `ci/integrator` once `develop` is

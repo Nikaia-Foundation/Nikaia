@@ -2,8 +2,9 @@
 // 2026-12-24): the lanes merged with the newest develop, every check of a
 // package whatever files changed, and only when all of it was green on
 // HEAD's own commit the branch and its mark pushed as one. A red step, one
-// killed without a word, a file the check changed and a develop that moved
-// meanwhile push nothing. `cargo`, `rustup` and the compiler are stubs that
+// killed without a word and a file the check changed push nothing; a develop
+// that moved meanwhile does not hold the package back, its mark names the
+// develop it was tested on. `cargo`, `rustup` and the compiler are stubs that
 // note what they were asked: `bin/red` names steps that fail, `bin/killed`
 // steps that die, `bin/during` what happens beside the check.
 use std::env
