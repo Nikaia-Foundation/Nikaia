@@ -174,7 +174,7 @@ pub fn grammar_types_beside(package: &mut GrammarTypesPackage, theirs: &GrammarT
     grammar_types_forwards_beside(package, theirs, called);
     if theirs.offered.is_empty() && theirs.forwards.is_empty() { return; }
     for (named, rule) in theirs.rules.iter() {
-        let by_path = (format!("{}::{}", called, named), nikaia_std::block::Text::from(rule.to_string()));
+        let by_path: (String, String) = (format!("{}::{}", called, named), nikaia_std::block::Text::from(rule.to_string()));
         if theirs.offered.contains(&(nikaia_std::block::Text::from(named.to_string()), nikaia_std::block::Text::from(rule.to_string()))) { package.rules.insert(by_path); } else { package.hidden.insert(by_path); }
     }
     for (name, shape) in theirs.shapes.iter() { package.shapes.insert(format!("{}::{}", called, name), nikaia_std::block::Text::from(shape.to_string())); }
@@ -196,14 +196,14 @@ pub fn grammar_types_forwards_beside(package: &mut GrammarTypesPackage, theirs: 
     let mut met = false;
     for ((of, name), public) in theirs.forwards.iter() {
         let public = *public;
-        let key = (nikaia_std::block::Text::from(called.to_string()), nikaia_std::block::Text::from(name.to_string()));
+        let key: (String, String) = (nikaia_std::block::Text::from(called.to_string()), nikaia_std::block::Text::from(name.to_string()));
         if of != "" || package.forwards.contains_key(&key) || package.hidden.contains(&key) { continue; }
         met = true;
         if public { package.forwards.insert(key, true); } else { Some(package.hidden.insert(key)); }
     }
     for ((of, name), public) in theirs.walks.iter() {
         let public = *public;
-        let key = (nikaia_std::block::Text::from(called.to_string()), nikaia_std::block::Text::from(name.to_string()));
+        let key: (String, String) = (nikaia_std::block::Text::from(called.to_string()), nikaia_std::block::Text::from(name.to_string()));
         if of == "" && public && !package.walks.contains_key(&key) {
             package.walks.insert(key, true);
             met = true;
@@ -243,7 +243,7 @@ pub fn grammar_types_read(items: &[Spanned<Item>], words: &winnow_grammar::Inter
             Item::Grammar(def) => {
                 { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match def.rules.iter() { __nikaia_cursor => { for __nikaia_item in __nikaia_cursor {
                     if !__nikaia_apply(&__nikaia_item, |&r| { !r.generics.is_empty() }) { continue; } let rule = __nikaia_item; 
-                    let named = (format!("{}", words.resolve(def.name)), format!("{}", words.resolve(rule.name)));
+                    let named: (String, String) = (format!("{}", words.resolve(def.name)), format!("{}", words.resolve(rule.name)));
                     if def.public && rule.is_entry { package.offered.insert(named.clone()); }
                     package.rules.insert(named);
                 } } } }
@@ -286,7 +286,7 @@ pub fn grammar_types_forwards(items: &[Spanned<Item>], words: &winnow_grammar::I
             Item::Fn { name, receiver, generics, is_public, .. } => {
                 let is_public = *is_public; let name = *name;
                 let named = format!("{}", words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }));
-                let key = (String::new(), nikaia_std::block::Text::from(named.to_string()));
+                let key: (String, String) = (String::new(), nikaia_std::block::Text::from(named.to_string()));
                 if receiver.is_some() || generics.is_empty() || package.forwards.contains_key(&key) { continue; }
                 let mut own: collections::BTreeSet<String> = collections::BTreeSet::new();
                 for parameter in generics.iter() { own.insert(format!("{}", words.resolve(parameter.name))); }
@@ -1548,7 +1548,7 @@ pub(crate) fn grammar_types_taken_name(func: &Expr, words: &winnow_grammar::Inte
             if segments.len() != 2 { return None; }
             let of = unaliased_in(&walk.aliases, &format!("{}::{}", words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }), words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) })));
             let (package, name) = match of.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => return None };
-            let key = (nikaia_std::block::Text::from(package.to_string()), nikaia_std::block::Text::from(name.to_string()));
+            let key: (String, String) = (nikaia_std::block::Text::from(package.to_string()), nikaia_std::block::Text::from(name.to_string()));
             if !walk.walks.contains_key(&key) { return None; }
             walk.taken.insert(key);
             return Some(Expr::Variable(intern(&grammar_types_function_name(package, name)), id));

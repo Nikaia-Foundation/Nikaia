@@ -106,7 +106,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |call| { nikaia_std::block::Te
             let site = match walked.walk.state.call_sites.get(nikaia_std::index::as_text(&call)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let called = match walked.walk.state.call_args.get(nikaia_std::index::as_text(&call)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let (callee, args) = called;
-            let key = (nikaia_std::block::Text::from(callee.to_string()), args.copy_owned());
+            let key: (String, Vec<i64>) = (nikaia_std::block::Text::from(callee.to_string()), args.copy_owned());
             let came = match answered.get(&key) {
                 None => {
                     let fresh = run.as_ref().unwrap()(&site, &callee, &args);

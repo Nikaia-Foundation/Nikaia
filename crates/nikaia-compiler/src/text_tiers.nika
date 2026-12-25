@@ -238,7 +238,16 @@ pub struct TierAsk {
 	/// **The function fields of the package's structs that take text of its
 	/// own** (`tier_code_fields`, #4963): a call through one hands its
 	/// arguments over as a call through a function parameter does.
-	pub code_fields: ref collections::BTreeMap[String, Vec[(String, Vec[bool])]],
+	pub code_fields: ref collections::BTreeMap[String, Vec[(String, Vec[CodeTake])]],
+}
+
+/// **What a function field's parameter asks of the argument handed there**
+/// (#4963, #5156): whether it is written `mut` or `keep`, and the type it is
+/// declared as without them, `null` in a generic struct, whose `T` names
+/// nothing where the field is called.
+pub struct CodeTake {
+	pub taken: bool,
+	pub ty: Ty?,
 }
 
 /// **The structs the grammars of a package's files fill by `members[S]`**
@@ -493,23 +502,32 @@ fn bc_item(
 	}
 }
 
-/// **The function fields of the package's structs that change or keep what
-/// they are handed** (#4963): `run: fn(mut String) -> i64`, by the field's
-/// name, with each struct that declares one and `true` at each parameter
-/// written `mut` or `keep`. `s.run(name)` is read as a call of a method `run`.
-pub fn tier_code_fields(files: ref Vec[ParsedView]) -> collections::BTreeMap[String, Vec[(String, Vec[bool])]] {
-	let mut out: collections::BTreeMap[String, Vec[(String, Vec[bool])]] = collections::BTreeMap()
+/// **The function fields of the package's structs, with what each parameter
+/// takes** (#4963, #5156): `run: fn(mut String) -> i64`, by the field's name,
+/// with each struct that declares one. `s.run(name)` is read as a call of a
+/// method `run`.
+pub fn tier_code_fields(files: ref Vec[ParsedView]) -> collections::BTreeMap[String, Vec[(String, Vec[CodeTake])]] {
+	let mut out: collections::BTreeMap[String, Vec[(String, Vec[CodeTake])]] = collections::BTreeMap()
 	for file in files {
 		for item in file.items {
 			match item.node {
-				Item::Struct { name, fields, .. } => {
+				Item::Struct { name, generics, fields, .. } => {
 					for field in fields {
 						let code = field.ty.code ?? continue
-						let mut takes: Vec[bool] = []
+						let mut takes: Vec[CodeTake] = []
 						for at in 0..<field.ty.generics.len() {
-							takes.push(field.ty.generics[at].is_mut || (at < code.param_keeps.len() && code.param_keeps[at]))
+							let part = field.ty.generics[at]
+							takes.push(CodeTake {
+								taken: part.is_mut
+									|| (at < code.param_keeps.len() && code.param_keeps[at]),
+								ty: if generics.len() == 0 {
+									written_ty(file.words, file.aliases, handed_type(part))
+								} else {
+									null
+								},
+							})
 						}
-						if takes.iter().any(fn(t) { t }) {
+						if takes.len() > 0 {
 							out.entry(file.text(field.name)).or_insert([]).push((
 								file.text(name),
 								takes,
@@ -521,6 +539,15 @@ pub fn tier_code_fields(files: ref Vec[ParsedView]) -> collections::BTreeMap[Str
 			}
 		}
 	}
+	return out
+}
+
+/// The type a value handed to a position of type `ty` is declared as: `ty`
+/// without its `?`, its `ref` and its `mut`.
+fn handed_type(ty: ref Type) -> Type {
+	let mut out = present_type(ty)
+	out.is_view = false
+	out.is_mut = false
 	return out
 }
 
@@ -767,6 +794,9 @@ struct TextDeclared {
 	/// The structs and enums this program implements `Error` for: thrown out of the
 	/// frame that lends to them, so their text is their own (#2659).
 	thrown_structs: collections::BTreeSet[String],
+	/// The type parameters each struct and each function writes, by its key,
+	/// a method's with its `impl`'s: `T` names nothing outside it (#5156).
+	open_types: collections::BTreeMap[String, collections::BTreeSet[String]],
 }
 
 fn declared_of(
@@ -793,13 +823,15 @@ fn declared_of(
 			hb_private_fields(program.items, names),
 		),
 		thrown_structs: collections::BTreeSet(),
+		open_types: collections::BTreeMap(),
 	}
 	let traits_fed = hb_traits_fed(program.items, names)
 	for item in program.items {
 		match item.node {
-			Item::Struct { name, fields, is_public, .. } => {
+			Item::Struct { name, generics, fields, is_public, .. } => {
 				let owner = names.resolve(name).clone()
 				declared.types.insert(owner.clone())
+				declare_open_types(owner, generics, names, declared)
 				if !is_public {
 					declared.private_structs.insert(owner.clone())
 				}
@@ -869,7 +901,7 @@ fn declared_of(
 			// **A trait's method has the trait's signature** (ADR-text-representation-v2 D29):
 			// every type that implements it answers one type, so its
 			// positions are published ones.
-			Item::Impl { trait_name, target, methods, .. } => {
+			Item::Impl { trait_name, target, methods, generics, .. } => {
 				let owner = names.resolve(target.name).clone()
 				let of = match trait_name {
 					null => "",
@@ -883,6 +915,7 @@ fn declared_of(
 						Item::Fn { name, .. } => own_name(name, names),
 						else => "",
 					}
+					declare_open_types(tier_key(owner, called), generics, names, declared)
 					let sources = traits_fed[f"{of}::{called}"]?.clone() ?? []
 					declare_function(
 						method.node,
@@ -957,9 +990,10 @@ fn declare_function(
 	beside_calls: ref collections::BTreeSet[String],
 	trait_fed: ref Vec[i64],
 ) {
-	let (name, receiver, args, config, ret_type, is_public) = match item {
-		Item::Fn { name, receiver, args, config, ret_type, is_public, .. } => (
+	let (name, generics, receiver, args, config, ret_type, is_public) = match item {
+		Item::Fn { name, generics, receiver, args, config, ret_type, is_public, .. } => (
 			name,
+			generics,
 			receiver,
 			args,
 			config,
@@ -971,6 +1005,7 @@ fn declare_function(
 	let changes_self = receiver?.is_mut ?? false
 	let own = own_name(name, names)
 	let key = tier_key(target, own)
+	declare_open_types(key, generics, names, declared)
 	if target != null {
 		declared.methods.entry(own.clone()).or_insert([]).push(key.clone())
 	}
@@ -1016,6 +1051,68 @@ fn declare_function(
 			makes_its_text: late_makes_its_text(item, names),
 		},
 	)
+}
+
+/// The type parameters `key` writes, beside those it was given before.
+fn declare_open_types(
+	key: String,
+	generics: ref Vec[GenericParam],
+	names: ref winnow_grammar::InternerContext,
+	mut declared: TextDeclared,
+) {
+	for generic in generics {
+		declared.open_types
+			.entry(key.clone())
+			.or_insert(collections::BTreeSet())
+			.insert(names.resolve(generic.name).clone())
+	}
+}
+
+/// **Whether `ty`, written at a position of `owner`, names a type parameter
+/// that means nothing in the function walked** (#5156): `T` of `fn f[T](p:
+/// Vec[(String, T)])` in a caller of `f`. A `let` there is not declared with
+/// it. A field's `T` is read in the methods that write one of its name.
+fn names_an_open_type(
+	owner: ref TextOwner,
+	ty: ref Type,
+	ask: ref TierAsk,
+	walk: ref TierWalk,
+) -> bool {
+	let walked = walk.result ?? ""
+	let of = match owner {
+		TextOwner::Param(key, _) => key.clone(),
+		TextOwner::Returned(key) => key.clone(),
+		TextOwner::Field(of, _) => of.clone(),
+		else => return false,
+	}
+	if of == walked {
+		return false
+	}
+	let a_field = match owner {
+		TextOwner::Field(_, _) => true,
+		else => false,
+	}
+	return open_types_of(of, walk).iter().any(fn(name) {
+		names_the_type(ask.names, ty, name) && !(a_field && open_types_of(walked, walk).contains(
+			name,
+		))
+	})
+}
+
+/// The type parameters `key` is read with: its own and those of the type it
+/// is a method of.
+fn open_types_of(key: String, walk: ref TierWalk) -> collections::BTreeSet[String] {
+	let mut out = walk.declared.open_types[key]?.clone() ?? collections::BTreeSet()
+	let (of, _) = variant_named(key)
+	let outer = walk.declared.open_types[of] ?? return out
+	out.extend(outer.clone())
+	return out
+}
+
+/// Whether `ty` is written with `name` anywhere in it.
+fn names_the_type(names: ref winnow_grammar::InternerContext, ty: ref Type, name: String) -> bool {
+	return names.resolve(ty.name) == name
+		|| ty.generics.iter().any(fn(part) { names_the_type(names, part, name) })
 }
 
 fn own_name(
@@ -1130,6 +1227,10 @@ struct TierLocal {
 	/// Bound by a `let` without a type to a list literal with items: the
 	/// byte the `let` stands at, and -1 for anything else (#1449).
 	listed: i64,
+	/// Bound by a `let` without a type to a tuple literal: the byte the `let`
+	/// stands at, and -1 for anything else, with how many parts it has (#5156).
+	parted: i64,
+	parts: i64,
 	/// The words of the positions its value is read out of whole, also
 	/// through a `??` (#696).
 	through: Vec[String],
@@ -1546,6 +1647,8 @@ fn plain_local(kinds: Kinds) -> TierLocal {
 		from: null,
 		empty: -1,
 		listed: -1,
+		parted: -1,
+		parts: 0,
 		through: [],
 		lent: false,
 		made: false,
@@ -1913,6 +2016,7 @@ fn flow_value(
 	let plain = plain_string(ask.names, ty)
 	if a_followed_tuple(ask.names, ty) && value != null {
 		let whole = value ?? return
+		adopt_tuple(whole, going, ask, walk)
 		if flow_tuple_parts(going, whole, kinds, ask, walk) {
 			return
 		}
@@ -2092,7 +2196,7 @@ fn adopt(value: ref Expr?, going: ref TierGoing, ask: ref TierAsk, mut walk: Tie
 			own = true
 		}
 	}
-	if at < 0 {
+	if at < 0 || names_an_open_type(going.owner, going.ty, ask, walk) {
 		return
 	}
 	// A hashed container's keys stay text of their own, and its `let` is
@@ -2103,15 +2207,35 @@ fn adopt(value: ref Expr?, going: ref TierGoing, ask: ref TierAsk, mut walk: Tie
 		return
 	}
 	if own {
-		let mut ty = present_type(going.ty)
-		ty.is_view = false
-		ty.is_mut = false
-		walk.flows.adopted.insert(at, Declaring { owner: TextOwner::Let(at), ty: ty })
+		walk.flows.adopted.insert(
+			at,
+			Declaring { owner: TextOwner::Let(at), ty: handed_type(going.ty) },
+		)
 		return
 	}
 	walk.flows.adopted.insert(
 		at,
 		Declaring { owner: going.owner.clone(), ty: present_type(going.ty) },
+	)
+}
+
+/// **A tuple literal a `let` binds, going whole into a declared tuple that
+/// holds text, is declared with its type** (#5156), as a list literal is
+/// (`adopt`, #1501): `let p = ("a", 1)` handed to `mut p: (String, i64)`,
+/// handed back as one or pushed into a list of them builds its text there.
+fn adopt_tuple(value: ref Expr, going: ref TierGoing, ask: ref TierAsk, mut walk: TierWalk) {
+	let name = adopted_name(value, ask) ?? return
+	let local = tier_local(name, walk) ?? return
+	let at = local.parted
+	if at < 0
+		|| local.parts != going.ty.generics.len()
+		|| walk.flows.adopted.contains_key(at)
+		|| names_an_open_type(going.owner, going.ty, ask, walk) {
+		return
+	}
+	walk.flows.adopted.insert(
+		at,
+		Declaring { owner: TextOwner::Let(at), ty: handed_type(going.ty) },
 	)
 }
 
@@ -2158,10 +2282,10 @@ fn adopt_lent(given: ref Expr, going: ref TierGoing, ask: ref TierAsk, mut walk:
 	if at < 0 || walk.flows.adopted.contains_key(at) {
 		return
 	}
-	let mut ty = present_type(going.ty)
-	ty.is_view = false
-	ty.is_mut = false
-	if !a_container(ask.names, ty) || !holds_text(ask.names, ty) {
+	let ty = handed_type(going.ty)
+	if !a_container(ask.names, ty)
+		|| !holds_text(ask.names, ty)
+		|| names_an_open_type(going.owner, ty, ask, walk) {
 		return
 	}
 	let kind = container_of(ask.names, ty) ?? ""
@@ -4852,6 +4976,8 @@ fn tier_let(
 	let mut literal = -1
 	let mut empty = -1
 	let mut listed = -1
+	let mut parted = -1
+	let mut parts = 0
 	let mut adopted_list = false
 	let mut declared: Declaring? = null
 	let written = ty != null
@@ -4881,10 +5007,20 @@ fn tier_let(
 			walk.reads.adopted.insert(at)
 			declared = walk.adopted[at]?.clone()
 		}
+		match value {
+			Expr::Tuple(items, _) => {
+				parted = at
+				parts = items.len()
+			}
+			else => {}
+		}
 		if !an_empty_container(value, ask) && is_a_list_literal_expr(value) {
 			listed = at
+		}
+		if listed >= 0 || parted >= 0 {
 			// **And a list literal adopted by a position is declared as it**
-			// (#1449, #1501), as one written with that type is: its items
+			// (#1449, #1501), and a tuple literal (#5156), as one written
+			// with that type is: its items
 			// flow into the declared position. Read whether or not one has
 			// adopted it yet, so the round that adopts it walks this again.
 			walk.reads.adopted.insert(at)
@@ -4939,6 +5075,8 @@ fn tier_let(
 			from: from,
 			empty: empty,
 			listed: listed,
+			parted: parted,
+			parts: parts,
 			through: through,
 			lent: false,
 			made: !a_read(value),
@@ -9187,6 +9325,7 @@ fn call_kinds(
 		// D2, D14, #1254): `f(g)` through `f: fn(s: String) -> String from s`
 		// or `f: fn(s: String) -> i64` lends `g`, so `g` goes in as a view,
 		// as it does into a function's plain parameter.
+		handed_to_code(func, args, ask, walk)
 		let lent_at = from_named_positions(func, ask, walk)
 		let mut at = 0
 		for arg in args {
@@ -9244,13 +9383,97 @@ fn taken_by_a_field(
 			taken_beyond(args[at], given[at].still, ask, walk)
 		}
 	}
+	// Only where the struct is known is the declared type the argument's.
+	let known = of ?? return
+	for at in 0..<args.len() {
+		let want = field_handed(fields, known, at) ?? continue
+		own_handed_whole(args[at], tier_written_type(want, ask.names) ?? continue, ask, walk)
+	}
+}
+
+/// The type the struct `of`'s function field declares its parameter `at` as.
+fn field_handed(fields: ref Vec[(String, Vec[CodeTake])], of: String, at: i64) -> Ty? {
+	for field in fields {
+		if field.0 == last_segment(of) {
+			return field.1.get(at)?.ty?.clone()
+		}
+	}
+	return null
+}
+
+/// **The arguments a call of a function value hands over whole** (#5156):
+/// `run(names)` with `run: fn(mut Vec[String])`, a parameter or a `let` that
+/// writes its type.
+fn handed_to_code(func: ref Expr, args: ref Vec[Expr], ask: ref TierAsk, mut walk: TierWalk) {
+	let name = match func {
+		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+		else => return,
+	}
+	let local = tier_local(name, walk) ?? return
+	let declared = local.declared ?? return
+	if declared.ty.code == null {
+		return
+	}
+	for at in 0..<args.len() {
+		if at < declared.ty.generics.len() {
+			own_handed_whole(args[at], declared.ty.generics[at], ask, walk)
+		}
+	}
+}
+
+/// **A list or a tuple handed whole to code this walk does not see holds text
+/// of its own** (#5156): the code's type says `Vec[String]`, and a list of
+/// views is not one below, whether the parameter is lent, `mut` or `keep`. So
+/// a declared one keeps text of its own inside, and a `let` without a type
+/// bound to an empty list, a list literal or a tuple literal is declared as
+/// the parameter's type. A map or a set is seeded by the position it goes to
+/// (ADR-010 D9), as at a parameter (`adopt`).
+fn own_handed_whole(value: ref Expr, want: ref Type, ask: ref TierAsk, mut walk: TierWalk) {
+	let ty = handed_type(want)
+	if !a_followed(ask.names, ty) || !holds_text(ask.names, ty) {
+		return
+	}
+	let held = if ty.is_tuple {
+		tuple_read(value, ask, walk)
+	} else {
+		match handed_whole(value, ask, walk) {
+			null => null,
+			list => going_into(list.at.owner, list.at.ty, list.path.clone(), false),
+		}
+	}
+	if held != null {
+		let found = held ?? return
+		if a_followed(ask.names, found.ty) && holds_text(ask.names, found.ty) {
+			demote_inside(found.owner, found.ty, found.path.clone(), ask, walk)
+			unlinked_inside(found.owner, found.ty, found.path.clone(), ask, walk)
+		}
+	}
+	let name = adopted_name(value, ask) ?? return
+	let local = tier_local(name, walk) ?? return
+	let at = if ty.is_tuple {
+		if local.parts == ty.generics.len() { local.parted } else { -1 }
+	} else if local.empty >= 0 {
+		local.empty
+	} else {
+		local.listed
+	}
+	if at < 0 || walk.flows.adopted.contains_key(at) {
+		return
+	}
+	let kind = container_of(ask.names, ty) ?? ""
+	if is_a_map_name(kind) || kind == "HashSet" {
+		return
+	}
+	let owner = TextOwner::Let(at)
+	demote_inside(owner, ty, [], ask, walk)
+	walk.flows.adopted.insert(at, Declaring { owner: owner, ty: ty })
 }
 
 /// **Whether a function field by that name, of the receiver's struct where it
 /// is known, takes its argument `at`** `mut` or `keep`.
-fn a_field_takes(fields: ref Vec[(String, Vec[bool])], of: String?, at: i64) -> bool {
+fn a_field_takes(fields: ref Vec[(String, Vec[CodeTake])], of: String?, at: i64) -> bool {
 	return fields.iter().any(fn(field) {
-		(of == null || last_segment(of ?? "") == field.0) && (field.1.get(at) ?? false)
+		(of == null || last_segment(of ?? "") == field.0) && (field.1.get(at)?.taken ?? false)
 	})
 }
 
@@ -9416,7 +9639,7 @@ fn own_option_containers(
 		let name = ask.names.resolve(option.name).clone()
 		for (wanted, ty) in declared {
 			if wanted == name {
-				adopt_option_list(option.value, ty, ask, walk)
+				adopt_option_list(option.value, callee, ty, ask, walk)
 			}
 		}
 		let built = match option.value {
@@ -9467,7 +9690,13 @@ fn own_method_options(
 /// `let l = ["a", "b"]` handed to `l: Vec[String]?` builds its text there.
 /// A map or a set is seeded by the position it goes to (ADR-010 D9), as at a
 /// parameter (`adopt_listed`).
-fn adopt_option_list(value: ref Expr, want: ref Type, ask: ref TierAsk, mut walk: TierWalk) {
+fn adopt_option_list(
+	value: ref Expr,
+	callee: String,
+	want: ref Type,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) {
 	let name = match value {
 		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
 		else => return,
@@ -9477,11 +9706,10 @@ fn adopt_option_list(value: ref Expr, want: ref Type, ask: ref TierAsk, mut walk
 	if at < 0 || walk.flows.adopted.contains_key(at) {
 		return
 	}
-	let mut ty = want.clone()
-	ty.is_nullable = false
-	ty.is_view = false
-	ty.is_mut = false
-	if !a_container(ask.names, ty) || !holds_text(ask.names, ty) {
+	let ty = handed_type(want)
+	if !a_container(ask.names, ty)
+		|| !holds_text(ask.names, ty)
+		|| names_an_open_type(TextOwner::Param(callee.clone(), 0), ty, ask, walk) {
 		return
 	}
 	let kind = container_of(ask.names, ty) ?? ""
@@ -11346,6 +11574,8 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 			from: null,
 			empty: -1,
 			listed: -1,
+			parted: -1,
+			parts: 0,
 			through: [],
 			lent: false,
 			made: false,
@@ -11380,6 +11610,8 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 			from: null,
 			empty: -1,
 			listed: -1,
+			parted: -1,
+			parts: 0,
 			through: [],
 			lent: false,
 			made: false,

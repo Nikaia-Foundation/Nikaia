@@ -476,7 +476,7 @@ pub(crate) fn check_program_copies_called(state: &mut CheckState, world: &CheckW
         let reached = check_program_reached(&state, &next.1);
         for called in check_program_slot_calls(&state, world, &next.0) {
             for on in reached.iter() {
-                let key = (nikaia_std::block::Text::from(called.to_string()), nikaia_std::block::Text::from(on.to_string()));
+                let key: (String, String) = (nikaia_std::block::Text::from(called.to_string()), nikaia_std::block::Text::from(on.to_string()));
                 if !state.facts.unrolled.contains_key(&key) {
                     let fields: Vec<FieldContract> = nikaia_std::index::or(state.shape_of(&world.here, world, on), || vec![].into());
                     state.facts.unrolled.insert(key.clone(), fields);

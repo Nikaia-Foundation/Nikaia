@@ -115,7 +115,7 @@ pub(crate) fn raw_sink_carried_checks(walk: &mut ProverWalk) {
     if walk.raw_sites.is_empty() { return; }
     let mut reached: collections::BTreeMap<(String, i64, String), Vec<i64>> = collections::BTreeMap::new();
     for call in walk.raw_calls.iter() {
-        let key = (nikaia_std::block::Text::from(call.function.to_string()), call.index, nikaia_std::block::Text::from(call.kind.to_string()));
+        let key: (String, i64, String) = (nikaia_std::block::Text::from(call.function.to_string()), call.index, nikaia_std::block::Text::from(call.kind.to_string()));
         let mut found = nikaia_std::index::or(reached.remove(&key), || vec![].into());
         for k in call.findings.iter() {
             let k = *k;
@@ -131,7 +131,7 @@ pub(crate) fn raw_sink_carried_checks(walk: &mut ProverWalk) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let key = (nikaia_std::block::Text::from(relay.to.to_string()), relay.to_index, nikaia_std::block::Text::from(relay.kind.to_string()));
+            let key: (String, i64, String) = (nikaia_std::block::Text::from(relay.to.to_string()), relay.to_index, nikaia_std::block::Text::from(relay.kind.to_string()));
             let mut found = nikaia_std::index::or(reached.remove(&key), || vec![].into());
             for k in from.iter() {
                 let k = *k;
@@ -5692,7 +5692,7 @@ pub(crate) fn prover_record_call(walk: &mut ProverWalk, callee: &str, params: &[
         if !written.is_empty() { written.push_str(", "); }
         written.push_str(&written_of(arg));
     }
-    let key = (nikaia_std::block::Text::from(callee.to_string()), written);
+    let key: (String, String) = (nikaia_std::block::Text::from(callee.to_string()), written);
     let before = walk.reaches.remove(&key);
     if before.is_some() { walk.reaches.insert(key, joined_reach(nikaia_std::index::or(before, || CallReach::Proved), outcome.reach)); } else { walk.reaches.insert(key, outcome.reach); }
 }
