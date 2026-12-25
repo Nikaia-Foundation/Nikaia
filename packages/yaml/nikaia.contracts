@@ -941,11 +941,11 @@ signature = "(t: String, radix: i64) -> i64?"
 pub = true
 sync = true
 returns = "documents: from input"
-keeps = ["limits"]
+keeps = ["input", "limits"]
 panics = true
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Documents"
+signature = "(keep input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Documents"
 
 [fn."reads_as_other"]
 sync = true

@@ -461,7 +461,9 @@ and the items are `T?`, it builds the `C[T]` and is `null` at the first `null`
 item, which ends the walk (#1161). Where the items are plain `T`, it builds the
 `C[T]`, never `null`, and the place takes it as any `T?` takes a `T` (#4734;
 an obvious extension, decided by the supervisor under *Language decisions* of
-`docs/supervisor.md`).
+`docs/supervisor.md`). An `if`, a `match` or a block that is the value of such
+a place hands the place on to the last value of each arm, so a `collect()`
+there builds what the place declares too (#4830, decided the same way).
 
 #### D36 — Into a map whose key or value is mixed text, the pairs go through `either_keys`, `either_values` or `either_pairs`.
 
