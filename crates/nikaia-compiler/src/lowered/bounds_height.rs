@@ -342,7 +342,7 @@ pub(crate) fn tall_stated(height: &[String], params: &[(String, Ty)]) -> BoundsR
         }
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, (param, _)) = __nikaia_item; 
-            if param == *entry { tops.insert(at); }
+            if *param == *entry { tops.insert(at); }
         } } } }
     }
     let mut found = bounding_height_asked(tops, collections::BTreeSet::new());

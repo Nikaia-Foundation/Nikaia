@@ -1505,12 +1505,12 @@ pub(crate) fn bounding_census<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::ha
         counts[nikaia_std::index::at(form)] += 1;
     }
     let mut tally: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for form in 0i64..7i64 { if *unsafe { nikaia_std::proven::read(&counts, (form) as usize) } > 0 { tally.push_in(format!("{} {}", bounding_form_name(form), *unsafe { nikaia_std::proven::read(&counts, (form) as usize) }), nikaia_std::block::place::Block); } }
+    for form in 0..7 { if *unsafe { nikaia_std::proven::read(&counts, (form) as usize) } > 0 { tally.push_in(format!("{} {}", bounding_form_name(form), *unsafe { nikaia_std::proven::read(&counts, (form) as usize) }), nikaia_std::block::place::Block); } }
     let held = if tally.is_empty() { String::from("none") } else { nikaia_std::block::Text::from(tally.join(", ")) };
     let none: Vec<i64> = vec![];
     if bounding_is_proved(&ask(&walk.arena, &none, goal)) { return format!("    census: proved by no fact; facts: {}", held); }
     let mut asked: i64 = 0;
-    for form in 0i64..7i64 {
+    for form in 0..7 {
         let mut some: Vec<i64> = vec![];
         for k in 0..known.len() as i64 { if *unsafe { nikaia_std::proven::read(&forms, (k) as usize) } <= form { some.push(*unsafe { nikaia_std::proven::read(&known, (k) as usize) }); } }
         if (some.len() as i64) == asked { continue; }
@@ -1882,13 +1882,13 @@ pub(crate) fn bounding_is_proved(answer: &ProofsAsked) -> bool { matches!(answer
 pub(crate) fn bounding_refuting_kept<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &[i64], goal: i64, answer: &ProofsAsked) {
     match answer {
         ProofsAsked::Refuted(model) => {
-            let one = bounding_refuting_of::<nikaia_std::hash::Keyed, nikaia_std::hash::Keyed>(&model.values);
+            let one = bounding_refuting_of::<_, _>(&model.values);
             bounding_refuting_add(walk, one);
         },
         ProofsAsked::Unknown => {
             let (low, high) = bounding_ends(&walk.arena, facts);
             for named in [low, high] {
-                let mut one = bounding_refuting_of::<nikaia_std::hash::Keyed, nikaia_std::hash::Keyed>(&named);
+                let mut one = bounding_refuting_of::<_, _>(&named);
                 if bounding_refutes(&walk.arena, facts, goal, &mut one) {
                     logic::sv_count("walk.ends");
                     bounding_refuting_add(walk, one);
@@ -1900,7 +1900,7 @@ pub(crate) fn bounding_refuting_kept<__S0: nikaia_std::hash::Seed, __S1: nikaia_
     }
 }
 
-pub(crate) fn bounding_refuting_add<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, one: BoundsRefuting<__S3, __S4>) {
+pub(crate) fn bounding_refuting_add<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, one: BoundsRefuting<__S1, __S2>) {
     walk.refuting.insert(0, one);
     walk.refuting.truncate(nikaia_std::count::of(BOUNDS_REFUTING));
 }
@@ -2627,9 +2627,8 @@ pub(crate) fn bounding_known_of<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::
         }
     }
     if !walk.element_links.is_empty() { bounding_linked(walk, asked, &mut all); }
-    let read = bounding_apart_read(walk, asked, &all);
     for (name, axiom) in walk.axioms.iter() {
-        if !walk.unsized_names.contains(nikaia_std::index::as_text(&name)) && !bounding_apart_unread(walk, name, &read) && bounding_axiom_stands(walk, facts, name) {
+        if !walk.unsized_names.contains(nikaia_std::index::as_text(&name)) && bounding_axiom_stands(walk, facts, name) {
             all.reserve(axiom.iter().size_hint().0); for fact in axiom.iter() {
                 let fact = *fact;
                 all.push(fact);
@@ -3250,7 +3249,7 @@ pub(crate) fn bounding_below_mask<__S0: nikaia_std::hash::Seed, __S1: nikaia_std
 pub(crate) fn bounding_sign_bits(range: &Range) -> Option<i64> {
     let lo = match range.lo { Some(__nikaia_value) => __nikaia_value, None => return None };
     let hi = match range.hi { Some(__nikaia_value) => __nikaia_value, None => return None };
-    for m in 0i64..63i64 {
+    for m in 0..63 {
         let half: i64 = 1 << m;
         if lo >= -half && hi < half { return Some(m); }
     }
