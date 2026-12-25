@@ -1,0 +1,1 @@
+conflict 7bfd1d6bfd2f59d16971924a7569154d99d5aef4 merging develop conflicts in crates/nikaia-compiler/src/view_changes.nika crates/nikaia/src/ledger_columns.nika
