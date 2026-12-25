@@ -1,0 +1,8 @@
+- **(1) Cost:** waiting on builds and checks. The full unproved check before the edit took 2 min 9 s, the rebuild cycle ran in the background with a 2.5 min ratchet check, then came the view tests, clippy and pre-push.
+- **(2) Look-ups:** which of the 14 listed sites was new. The red log gave only the count (14 against 13), so I ran `nikaia check assets.nika --unproved-checks=error` and `git blame`.
+- **(3) Checks:** `unproved --check`, the view tests at both settings (470 passed), clippy, fmt and pre-push, all green. Clippy added little, since the only Rust change was lowered output. My `sleep 1` call was wasted.
+- **(4) One change:** have `scripts/unproved.nika -- --check` print the refused sites that are new against `origin/develop`, or at least every site in a grown file with its line, so QA need not run the check again.
+- **(5) Lacked:** `knowledge: Ledger and bounds proofs | When the unproved ratchet grows by one, run nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error, filter to the named file and git blame the listed lines to find the new site.`
+- **(6)** `Fact: Core | A commit that adds an index to crates/nikaia-compiler/src is checked with nikaia run scripts/unproved.nika -- --check before committing, because pre-push does not run it and the driver's short checks do (#4925, f2c1771402).`
+- **(7)** `Fact: Ledger and bounds proofs | unproved --check took 2 min 36 s wall time, and compiler/src stood at index 972, overflow 963, division 3, pub-field 0 (2026-12-25, c896d95a).`
+- `Fact: Ledger and bounds proofs | A guard in the same condition, i >= 0 && i < v.len() && !v[i].x, proves the index (2026-12-25, c896d95a).`

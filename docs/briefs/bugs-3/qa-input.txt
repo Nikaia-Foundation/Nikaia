@@ -1,0 +1,66 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/bugs-3/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 9, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 63, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 973 (ledger 972)
+  view_changes.nika index 14 (ledger 13)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+95210b5fcf Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+f2c1771402 An argument or an index may read the list whose element a call changes through a view of it
+3055ee5830 known: a list read through a view while its element is lent (NK1343)
+ac17efe1dd known: a_bare_number_loop_variable_indexes_a_list_after_its_name_is_reused.nika passes, moved into tests/
+5858010564 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+aa1960ffc6 Merge origin/develop into queue/bugs-3
+3ca32939ae A cut of the list `extend` changes is NK2305
+17b43ed1bf Known defect: a cut of the list a method changes reaches rustc (#4923)
+a33c08e71f Merge origin/develop into queue/bugs-3
+1cf95be4bc A walk of the list a method or a loop changes is NK2305
+617c48b760 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+cb06e8df78 Known defect: a walk of the list a method changes reaches rustc (#4924)
+c366ed60b3 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+d4174d9227 Merge origin/develop into queue/bugs-3
+a0c560f7d7 tests: the lambda test writes its range head as `0..<4`
+59e283972b A `ref` bound to a place is followed as a view of it
+a844bbda79 tests: a known defect, a list changed while a `ref` of its element is used
+3c2e05ea24 A lambda that reads the list its method changes is NK2305
+eb4ede7382 tests: a known defect, a lambda that reads the list its method changes
+0968e1634a Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+83d3da43ad A view a call makes, handed to the method that changes what it points into, is NK2305
+8d6df229a0 tests: a known defect, a view a call makes beside the list its method changes
+5dd5dc13a0 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+3a97758bf5 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+f64b209dbd Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+476aa38af4 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+b144917403 Merge origin/develop into queue/bugs-3
+f68141092e A match on a for mut element binds its parts in place, and a guarded arm takes them
+f4d7a11185 What an entry's `or_insert` hands back is a value where it copies
+e51dd1e947 An argument may read the list whose element the method changes, and `extend` changes an element in place
+3f5899b225 A let mut through ?? over an optional mut parameter is a view of what it holds
+a0bfde94ec check, emit: a container's read is lent to an optional parameter whatever its key is, and to a method's
+82de27e9d9 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+2e79c1bd1a check, emit: a name bound to a list's or map's read is lent to a `String?` or `Bytes?` parameter as the option of a view it is
+9bb4cc5a15 emit: a list's `get` by a count names its index type, so `v.get(i) ?? continue` in a `for` over a literal range builds
+b9acc036fc Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+5a7fe7f110 ledgers: regenerate for the tree under test
+d8fd86478b keeps: the tuple-element reads are proved, and the unproved ratchet holds
+d41903ee01 it: an std entry evicted whole from the shared cache is not a write
+ca53fc72ec Merge origin/develop into queue/bugs-3 (check.gate baseline, warnings census)
+233538f52b A field read of a proved optional stays the read of the value after `Some(` and `&`
+30e455c4c9 keeps: a ref parameter in a tuple that stays in the function is not kept
+302e8d38dd Merge origin/red/next into queue/bugs-3
+30542fc334 checker: an int beside a text is no view, and a change without mut is one error
+4e2c66a6e1 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+
+Briefs and reports of this batch (docs/briefs/bugs-3/unpushed.txt, untracked working files):
+docs/briefs/bugs-3/qa/qa-task.md
+docs/briefs/bugs-3/qa/qa-task.md.report.md
+/home/user/Nikaia/docs/briefs/bugs-3/issue-4925.md
+/home/user/Nikaia/docs/briefs/bugs-3/issue-4925.md.report.md
