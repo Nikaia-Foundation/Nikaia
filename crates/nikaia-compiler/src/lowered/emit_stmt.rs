@@ -110,6 +110,11 @@ pub(crate) fn emit_stmt_put_call(keep: &KeepAt, opaque: bool) -> String {
     format!("{}.{}(", emit_keep_expr(keep, false), method)
 }
 
+pub(crate) fn emit_stmt_put_into(call: Option<&str>) -> Option<&str> {
+    let put = match call { Some(__nikaia_value) => __nikaia_value, None => return None };
+    (nikaia_std::index::or_maybe(put.strip_suffix(".put_viewed("), || put.strip_suffix(".put("))).map(|v| ::core::convert::AsRef::<str>::as_ref(v))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct EmitStmtKept {
     pub(crate) put: Option<String>,
@@ -117,9 +122,10 @@ pub(crate) struct EmitStmtKept {
     pub(crate) holding: Option<i64>,
     pub(crate) placed: bool,
     pub(crate) replaced: bool,
+    pub(crate) either: bool,
 }
 
-pub(crate) fn emit_stmt_kept_none() -> EmitStmtKept { EmitStmtKept { put: None, packed: false, holding: None, placed: false, replaced: false } }
+pub(crate) fn emit_stmt_kept_none() -> EmitStmtKept { EmitStmtKept { put: None, packed: false, holding: None, placed: false, replaced: false, either: false } }
 
 pub(crate) fn emit_stmt_turn_mark(value: &Expr) -> String { format!("__nikaia_mark·{}", node_key(value)) }
 
@@ -696,7 +702,7 @@ impl EmitState {
         let packed = nikaia_std::index::or(plan.tethered.get(nikaia_std::index::as_text(&bound)), || -1) == at;
         let mut holding: Option<i64> = None;
         if plan.element_keepers.contains(nikaia_std::index::as_text(&bound)) { holding = Some(nikaia_std::index::or(plan.widths.get(nikaia_std::index::as_text(&bound)), || 1)); }
-        EmitStmtKept { put, packed, holding, placed, replaced: emit_stmt_replaced(plan, at) }
+        EmitStmtKept { put, packed, holding, placed, replaced: emit_stmt_replaced(plan, at), either: plan.either_puts.contains(&at) }
     }
     pub(crate) fn emit_stmt_held_place(&self, walk: &EmitWalk, function: &str, at: i64, bound: &str) -> Option<(i64, bool)> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -924,8 +930,11 @@ impl EmitState {
         }
         if kept.put.is_some() {
             walk.kept_names.insert(nikaia_std::block::Text::from(bound.to_string()), at);
-            let either_keep = if self.facts.mixed_choices.contains(&node_key(value)) && !kept.placed { nikaia_std::index::or(kept.put.as_deref(), || "").strip_suffix(".put_viewed(") } else { None };
-            if either_keep.is_some() { out.push(&format!("let {}{} = nikaia_std::either_text::put_either(&{}, ", mut_word, local, nikaia_std::index::or(either_keep, || ""))); } else if kept.placed {
+            let either_keep = if (self.facts.mixed_choices.contains(&node_key(value)) || kept.either) && !kept.placed { emit_stmt_put_into(Option::as_deref(&kept.put)) } else { None };
+            if either_keep.is_some() {
+                out.push(&format!("let {}{} = nikaia_std::either_text::put_either(&{}, ", mut_word, local, nikaia_std::index::or(either_keep, || "")));
+                if kept.either { out.push("nikaia_std::either_text::either("); }
+            } else if kept.placed {
                 let place_mut = if kept.replaced { "mut " } else { "" };
                 out.push(&format!("let ({}{}, {}__place_{}) = {}", mut_word, local, place_mut, at, nikaia_std::index::or(kept.put.as_deref(), || "")));
             } else { out.push(&format!("let {}{} = {}", mut_word, local, nikaia_std::index::or(kept.put.as_deref(), || ""))); }
@@ -935,6 +944,7 @@ impl EmitState {
             self.emit_expr(world, walk, out, host, value, depth, flow, &inner)?;
             if copied { out.push(")))"); }
             walk.read_into = None;
+            if either_keep.is_some() && kept.either { out.push(")"); }
             out.push(");");
             let hulled = match self.facts.nullable_sites.get(&at) {
                 None => false,

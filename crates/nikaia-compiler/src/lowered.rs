@@ -4179,7 +4179,7 @@ pub mod template {
 }
 pub mod tether {
     #[allow(unused_imports)]
-    pub use super::{RESULT_POSITION, INPUT_POSITION, Buffer, PackageTypes, tether_infer, tether_of_function, makes_a_buffer, reuses_report, tethers_report};
+    pub use super::{RESULT_POSITION, INPUT_POSITION, Buffer, PackageTypes, tether_infer, tether_of_function, makes_a_buffer, a_mixed_call, reuses_report, tethers_report};
 }
 pub mod text_tiers {
     #[allow(unused_imports)]
@@ -4330,4 +4330,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "dc8622c19a6533519e16dd46c07f7126cda13a9848415ffd2dc059b0ef7d0c4d";
+pub const LOWERED_DIGEST: &str = "c32fc68847b23fa3074dc968d40a29aa04603b419314bb5d55c3a189a103338c";
