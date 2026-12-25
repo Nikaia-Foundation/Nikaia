@@ -1,0 +1,13 @@
+// Known defect: A list given a new value while an element read by `first` or `get` is still used is an internal compiler error (NK1343) (#5239)
+
+fn full(k: i64) -> Vec[String] {
+	return [f"x{k}"]
+}
+
+fn main() throws {
+	let mut xs = full(1)
+	let v = xs.first() ?? "none"
+	xs = full(2)
+	println(v)
+	println(xs.len())
+}
