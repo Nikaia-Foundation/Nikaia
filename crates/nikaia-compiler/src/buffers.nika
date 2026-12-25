@@ -3597,7 +3597,7 @@ fn let_statement(
 	} else {
 		(false, false)
 	}
-	if own {
+	if own && names.len() == 1 {
 		let no_callee: String = ""
 		let id = (at, no_callee)
 		if !walk.sources.contains_key(id) {

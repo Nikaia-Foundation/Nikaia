@@ -2067,11 +2067,11 @@ pub(crate) fn let_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_
     };
     let plain = fixed && names.len() == 1 && !is_buffer && plain_view(value, ask, &walk);
     let (own, whole) = if names.len() == 1 && !is_buffer { value_of_its_own(value, (ty).as_ref(), ask, &mut *unaliased, &walk) } else { (false, false) };
-    if own {
+    if own && names.len() == 1 {
         let no_callee: String = String::from("");
         let id = (at, no_callee);
         if !walk.sources.contains_key(&id) {
-            let source = Source::Buffer { at, name: nikaia_std::block::Text::from(ask.names.resolve(*(&names[0])).to_string()), ty: String::from(""), span: span.clone() };
+            let source = Source::Buffer { at, name: nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), ty: String::from(""), span: span.clone() };
             walk.sources.insert(id, Sourced { source, path: walk.path.copy_owned() });
         }
         if !walk.holders.contains_key(&at) { walk.owned_lets.insert(at, whole); }
