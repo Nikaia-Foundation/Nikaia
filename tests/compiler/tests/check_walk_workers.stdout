@@ -1,0 +1,11 @@
+files: 4, walks: 8
+each began before it ended: true
+a file's walks stand by where they began: true
+no number twice: true
+no worker made two at once: true, asked inside another: 0
+the same but for the numbers: true
+files: 3, walks: 10
+each began before it ended: true
+a file's walks stand by where they began: true
+no number twice: true
+no worker made two at once: true, asked inside another: 4

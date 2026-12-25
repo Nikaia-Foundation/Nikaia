@@ -695,8 +695,8 @@ pub(crate) fn rebuild_open_boxes<'a>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
             let func = nikaia_std::boxed::open(func);
             if !config.is_empty() { return; }
             for at in rebuild_own_parts(&world.here, tree, func) {
-                let part = match args.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                open.push(match args.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue });
+                let part = match args.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                open.push(match args.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue });
                 rebuild_open_boxes(world, tree, &part, open);
             }
         },

@@ -54,7 +54,7 @@ pub(crate) fn lands_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Ite
 pub(crate) fn lands_param_type(signature: &Signature, name: &str) -> Option<Ty> {
     let at = copy_run_param_at(signature, name);
     if at < 0 { return None; }
-    Some(match signature.params.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None }.1.clone())
+    Some(match signature.params.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None }.1.clone())
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -166,8 +166,8 @@ pub(crate) fn lands_statement(words: &winnow_grammar::InternerContext, stmt: &St
             let func = nikaia_std::boxed::open(func);
             let contract = match ledger.functions.get(nikaia_std::index::as_text(&(copy_run_function_key(words, func)))) { Some(__nikaia_value) => __nikaia_value, None => return false };
             for (onto, value) in lands_places(contract, args.len() as i64) {
-                let place = match args.get(nikaia_std::count::of(onto)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let given = match args.get(nikaia_std::count::of(value)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let place = match args.get::<usize>(nikaia_std::count::of(onto)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let given = match args.get::<usize>(nikaia_std::count::of(value)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if copy_run_variable(words, &place) == list && copy_run_variable(words, &given) == p { return true; }
             }
             return false;
@@ -327,7 +327,7 @@ pub(crate) fn landed_nothing_yet() -> LandedEffect { LandedEffect { ended: None,
 // this was written - see `contracts::sync`.
 pub(crate) fn check_landed_push(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64) {
     if state.reading_only || !state.task_bindings.is_empty() || state.handed.is_empty() { return; }
-    let stmt = match block.stmts.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let stmt = match block.stmts.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
     let from = stmt.span.start as i64;
     let (place, value) = match landed_pair(&state, world, &stmt.node) { Some(__nikaia_value) => __nikaia_value, None => return };
     let list = copy_run_variable(world.words, &place);
@@ -353,12 +353,12 @@ pub(crate) fn check_landed_push(state: &mut CheckState, world: &CheckWorld<'_, '
     let mut last = unsafe { nikaia_std::proven::sub::<i64>(count, 1) };
     while last > at {
         let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
-        names_in_statement(&match block.stmts.get(nikaia_std::count::of(last)) { Some(__nikaia_value) => __nikaia_value, None => break }.node, world.words, &mut named);
+        names_in_statement(&match block.stmts.get::<usize>(nikaia_std::count::of(last)) { Some(__nikaia_value) => __nikaia_value, None => break }.node, world.words, &mut named);
         if named.contains(nikaia_std::index::as_text(&name)) { break; }
         last = unsafe { nikaia_std::proven::sub::<i64>(last, 1) };
     }
     if last > at { let added = state.facts.landed_onto.insert((nikaia_std::block::Text::from(list.to_string()), nikaia_std::block::Text::from(name.to_string()))); }
-    let until = match block.stmts.get(nikaia_std::count::of(last)) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let until = match block.stmts.get::<usize>(nikaia_std::count::of(last)) { Some(__nikaia_value) => __nikaia_value, None => return };
     let closing = match block.stmts.last() { Some(__nikaia_value) => __nikaia_value, None => return };
     state.flow.landings.push(Landing { from, end: stmt.span.end as i64, name, binding: Some(bound.id), ty: element, list: nikaia_std::block::Text::from(list.to_string()), place: place.clone(), onto: Some(onto.id), lent: onto.changing, within: state.frame_of(&list) == unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) }, until: until.span.end as i64, block_end: closing.span.end as i64 });
 }
@@ -408,7 +408,7 @@ pub(crate) fn landed_contract(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
 // this was written - see `contracts::sync`.
 pub(crate) fn landed_arguments(contract: &FnContract, args: &[Expr], bound: bool) -> Option<(Expr, Expr)> {
     if bound && !contract.borrows.is_empty() { return None; }
-    for (list, value) in lands_places(contract, args.len() as i64) { return Some((match args.get(nikaia_std::count::of(list)) { Some(__nikaia_value) => __nikaia_value, None => continue }.clone(), match args.get(nikaia_std::count::of(value)) { Some(__nikaia_value) => __nikaia_value, None => continue }.clone())); }
+    for (list, value) in lands_places(contract, args.len() as i64) { return Some((match args.get::<usize>(nikaia_std::count::of(list)) { Some(__nikaia_value) => __nikaia_value, None => continue }.clone(), match args.get::<usize>(nikaia_std::count::of(value)) { Some(__nikaia_value) => __nikaia_value, None => continue }.clone())); }
     None
 }
 
@@ -451,7 +451,7 @@ pub(crate) fn landed_walk(state: &mut CheckState, world: &CheckWorld<'_, '_, '_,
     let mut now = before.clone();
     for i in from..block.stmts.len() as i64 {
         if now.over { return; }
-        let stmt = match block.stmts.get(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let stmt = match block.stmts.get::<usize>(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => return };
         let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
         names_in_statement(&stmt.node, world.words, &mut named);
         if named.contains(nikaia_std::index::as_text(&one.list)) || named.contains(nikaia_std::index::as_text(&one.name)) {
@@ -559,7 +559,7 @@ pub(crate) fn landed_reads_judged(state: &mut CheckState, world: &CheckWorld<'_,
         let found = match reads.get(&node) { Some(__nikaia_value) => __nikaia_value, None => continue };
         for index in found.iter() {
             let index = *index;
-            let read = match match state.reads_on_paths.get(nikaia_std::count::of(index)) {
+            let read = match match state.reads_on_paths.get::<usize>(nikaia_std::count::of(index)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -687,7 +687,7 @@ pub(crate) fn landed_effect(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
     }, || (0, 0, 0));
     let mut changed = false;
     for i in from..to {
-        let (_, binding) = match match state.flow.changes_bound.get(nikaia_std::count::of(i)) {
+        let (_, binding) = match match state.flow.changes_bound.get::<usize>(nikaia_std::count::of(i)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => break };
@@ -1017,7 +1017,7 @@ pub(crate) fn landed_said(state: &CheckState, taken: &CheckTaken, used: i64) -> 
             let what = nikaia_std::index::or(end.as_ref().map(|__nikaia_it| __nikaia_it.what.as_str()), || "");
             return Some((format!("After the push onto `{}`, `{}` is read there, until `{}` is {} (marked).", one.list, one.name, one.list, what), CheckLabel { span: Span { start: u32::try_from(nikaia_std::index::or(end.as_ref().map(|__nikaia_it| __nikaia_it.from), || 0)).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(nikaia_std::index::or(end.as_ref().map(|__nikaia_it| __nikaia_it.end), || 0)).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, word: nikaia_std::block::Text::from(one.list.to_string()), text: format!("`{}` is {} here", one.list, what), main: false }));
         }
-        if match state.reads_on_paths.get(nikaia_std::count::of(used)) { Some(__nikaia_value) => __nikaia_value, None => return None }.at < one.block_end { return None; }
+        if match state.reads_on_paths.get::<usize>(nikaia_std::count::of(used)) { Some(__nikaia_value) => __nikaia_value, None => return None }.at < one.block_end { return None; }
         let why = if one.within { format!("`{}` ends with the block the push (marked) stands in, and `{}` with it.", one.list, one.name) } else { format!("The push onto `{}` (marked) stands in a block that not every way here goes through, so no place after it is known to hold `{}`.", one.list, one.name) };
         return Some((why, CheckLabel { span: Span { start: u32::try_from(one.from).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(one.end).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, word: nikaia_std::block::Text::from(one.name.to_string()), text: format!("`{}` is pushed onto `{}` here", one.name, one.list), main: false }));
     }
