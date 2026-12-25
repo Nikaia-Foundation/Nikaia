@@ -197,29 +197,29 @@ fn own_impl_function(
 							Item::Fn { name, receiver, args, config, ret_type, can_throw, .. } => {
 								if (receiver != null) == with_receiver
 									&& named_as(name, words, wanted) {
-										let mut params: Vec[String] = []
-										let mut texts: Vec[bool] = []
-										for arg in args {
-											params.push(words.resolve(arg.name).clone())
-											texts.push(text_type(arg.ty, words))
-										}
-										let mut options: Vec[(String, Expr)] = []
-										for option in config {
-											params.push(words.resolve(option.name).clone())
-											texts.push(text_type(option.ty, words))
-											options.push((
-												words.resolve(option.name).clone(),
-												option.default.clone(),
-											))
-										}
-										return FreeFunction {
-											params: params,
-											texts: texts,
-											options: options,
-											can_throw: can_throw,
-											whole_result: whole_type(ret_type, words),
-										}
+									let mut params: Vec[String] = []
+									let mut texts: Vec[bool] = []
+									for arg in args {
+										params.push(words.resolve(arg.name).clone())
+										texts.push(text_type(arg.ty, words))
 									}
+									let mut options: Vec[(String, Expr)] = []
+									for option in config {
+										params.push(words.resolve(option.name).clone())
+										texts.push(text_type(option.ty, words))
+										options.push((
+											words.resolve(option.name).clone(),
+											option.default.clone(),
+										))
+									}
+									return FreeFunction {
+										params: params,
+										texts: texts,
+										options: options,
+										can_throw: can_throw,
+										whole_result: whole_type(ret_type, words),
+									}
+								}
 							},
 							else => {},
 						}
@@ -379,8 +379,8 @@ fn from_outside(
 				&& untrusted(library, source ?? "")
 				&& covered_call(library, words, source ?? "", args) == null
 				&& !operator_read(library, source ?? "", args) {
-					return true
-				}
+				return true
+			}
 			// **A function that hands back its proof** (ADR-raw-sinks-1
 			// D10, D14): each value it returns is a literal or a guarded
 			// name joined to a clean part. A parameter it reads as that
@@ -390,8 +390,8 @@ fn from_outside(
 				for at in led {
 					if at < args.len()
 						&& from_outside(args[at], tainted, words, library, state, holes_of) {
-							return true
-						}
+						return true
+					}
 				}
 				return false
 			}
@@ -681,8 +681,8 @@ fn outside_source(
 			if source != null
 				&& untrusted(library, source ?? "")
 				&& covered_call(library, words, source ?? "", args) == null {
-					return source
-				}
+				return source
+			}
 			if source != null {
 				let own = state.outside.results[source ?? ""]
 				if own != null {
@@ -942,12 +942,12 @@ fn outside_filled(
 				?? return null
 			if contract.mutates
 				&& any_from_outside(args, tainted, words, library, state, holes_of) {
-					return (
-						name,
-						outside_source_in(args, tainted, sources, words, library, state, holes_of)
-							?? "",
-					)
-				}
+				return (
+					name,
+					outside_source_in(args, tainted, sources, words, library, state, holes_of)
+						?? "",
+				)
+			}
 			return null
 		},
 		else => return null,
@@ -1107,7 +1107,7 @@ fn outside_fills_stmt(
 			}
 			return
 		},
-		Stmt::For { bindings, iter, body, .. } => {
+		Stmt::For { bindings, iter, body, handler, .. } => {
 			let outside = from_outside(iter, tainted, words, library, state, holes_of)
 			let source = outside_source(iter, tainted, sources, words, library, state, holes_of)
 				?? ""
@@ -1142,6 +1142,20 @@ fn outside_fills_stmt(
 					state,
 					holes_of, blocks,
 				)
+				if handler != null {
+					outside_fills_block(
+						handler ?? return,
+						seen,
+						named,
+						inner,
+						fills,
+						words,
+						library,
+						state,
+						holes_of,
+						blocks,
+					)
+				}
 				if turn == 0 && seen.len() == before {
 					break
 				}
@@ -1590,8 +1604,8 @@ fn prover_outside_block(
 					&& !mutable
 					&& !outside
 					&& proof.reads_clean(value, state.outside.returning, words, holes_of) {
-						proof.add(OutsideSet::Clean, words.resolve(names[0]))
-					}
+					proof.add(OutsideSet::Clean, words.resolve(names[0]))
+				}
 				if outside {
 					let source: String = outside_source(
 						value,
@@ -1620,12 +1634,12 @@ fn prover_outside_block(
 						let list = raw_sink_name(base, words) ?? ""
 						if proof.lists.contains(list)
 							&& !proof.operand_proved(value, state.outside, words) {
-								proof.take(OutsideSet::Lists, list)
-							}
+							proof.take(OutsideSet::Lists, list)
+						}
 						if list != ""
 							&& from_outside(value, tainted, words, library, state, holes_of) {
-								tainted.insert(list.clone())
-							}
+							tainted.insert(list.clone())
+						}
 					},
 					Expr::Variable(name, _) => {
 						let list = proof.list_proved(value, state.outside, words)
@@ -1943,8 +1957,8 @@ fn prover_outside_result(
 	}
 	if found.results.contains_key(key)
 		|| !from_outside(value, tainted, words, library, state, holes_of) {
-			return
-		}
+		return
+	}
 	let source = outside_source(value, tainted, sources, words, library, state, holes_of)
 		?? key.clone()
 	found.results.insert(key.clone(), source)
@@ -2067,8 +2081,8 @@ fn prover_start(
 	}
 	if proof.reads_clean(first, state.outside.returning, words, holes_of)
 		&& !from_outside(first, tainted, words, library, state, holes_of) {
-			return -1
-		}
+		return -1
+	}
 	return null
 }
 
@@ -2751,8 +2765,8 @@ impl OutsideProof {
 						if !functions.contains(n)
 							|| self.fixed.contains(n)
 							|| self.params.contains_key(n) {
-								return false
-							}
+							return false
+						}
 					},
 					else => return false,
 				}
@@ -3065,8 +3079,8 @@ impl ProverLeaving {
 			if !imported.contains(name)
 				&& !functions.contains(name)
 				&& !own.functions.contains_key(name) {
-					leaving.exit_names.insert(name.clone())
-				}
+				leaving.exit_names.insert(name.clone())
+			}
 		}
 		// **A function of the program that ends in a call that never comes
 		// back, and leaves no other way, never comes back either**
@@ -3083,8 +3097,8 @@ impl ProverLeaving {
 						if receiver != null
 							|| !generics.is_empty()
 							|| !prover_ends_in_leaving_call(leaving, body, words) {
-								continue
-							}
+							continue
+						}
 						let symbol = name ?? continue
 						let text = words.resolve(symbol).clone()
 						if leaving.exit_names.contains(text) || imported.contains(text) {
@@ -3165,8 +3179,8 @@ impl ProverLeaving {
 		if !named
 			&& !rebinds_any(body, wanted, words)
 			&& !prover_binds_anywhere(body, wanted, words) {
-				return here
-			}
+			return here
+		}
 		for name in alone {
 			let mut one: collections::BTreeSet[String] = collections::BTreeSet()
 			one.insert(name.clone())

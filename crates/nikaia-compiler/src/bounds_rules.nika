@@ -51,6 +51,8 @@ pub struct BoundsRule {
 	pub times: i64,
 	/// Of an `index` rule, the constant of its end (D15); 0 else.
 	pub plus: i64,
+	/// Of a `span` rule, the flat list its rows lie in; empty else.
+	pub by: String,
 }
 
 /// The last segment of a type's name: `BTreeMap` of `collections::BTreeMap`.
@@ -112,8 +114,38 @@ fn rules_changed_name(
 		let called = root.strip_suffix("()") ?? ""
 		ty = returns.get(called)?.clone() ?? return field.clone()
 	}
-	for step in steps[1..<steps.len() - 1] {
-		ty = types.get(f"{ty}.{step}")?.clone() ?? return field.clone()
+	let mut at = 1
+	while at < steps.len() - 1 {
+		let step = steps[at]
+		let known = types.get(f"{ty}.{step}")?.clone()
+		if known != null {
+			ty = known ?? ""
+			at += 1
+			continue
+		}
+		// A value of a map (`T.f{}`), and one a list or a map hands out:
+		// `T.f.pop()`.
+		let mut of = types.get(f"{ty}.{step.strip_suffix("[]") ?? "-"}{{}}")?.clone()
+		if of == null && at + 1 < steps.len() - 1 {
+			let next = steps[at + 1].strip_suffix("()") ?? ""
+			if fields_hands_out(next) {
+				of = types.get(f"{ty}.{step}[]")?.clone()
+				if of == null {
+					of = types.get(f"{ty}.{step}{{}}")?.clone()
+				}
+				at += 1
+			}
+		}
+		if of == null {
+			// No method of a `String` but `parse` hands back a type of the
+			// package; one the package itself writes for it is in `types`.
+			if ty == "String" && step.ends_with("()") && !step.starts_with("parse") {
+				return name.clone()
+			}
+			return field.clone()
+		}
+		ty = of ?? ""
+		at += 1
 	}
 	return f"{ty}.{field}"
 }
@@ -677,6 +709,7 @@ fn rules_candidates(
 						b: b.clone(),
 						times: 1,
 						plus: 0,
+						by: "",
 					})
 				}
 			}
@@ -693,6 +726,7 @@ fn rules_candidates(
 					b: "",
 					times: 1,
 					plus: 0,
+					by: "",
 				})
 			}
 			for b in fields {
@@ -710,6 +744,7 @@ fn rules_candidates(
 						b: b.clone(),
 						times: 1,
 						plus: 0,
+						by: "",
 					})
 				}
 			}
@@ -733,6 +768,7 @@ fn rules_candidates(
 					b: "",
 					times: 1,
 					plus: 0,
+					by: "",
 				})
 			}
 			for b in fields {
@@ -751,6 +787,7 @@ fn rules_candidates(
 							b: b.clone(),
 							times: 1,
 							plus: 0,
+							by: "",
 						})
 						for (of, m) in results {
 							if of == owner && !rules_has(out, owner, "result", m, b) {
@@ -761,6 +798,7 @@ fn rules_candidates(
 									b: b.clone(),
 									times: 1,
 									plus: 0,
+									by: "",
 								})
 							}
 						}
@@ -798,6 +836,7 @@ fn rules_candidates(
 						b: b.clone(),
 						times: 1,
 						plus: 0,
+						by: "",
 					})
 				}
 				// `len(a) == 2 * len(b)`: a fixed multiple, where every
@@ -816,6 +855,7 @@ fn rules_candidates(
 							b: b.clone(),
 							times: 2,
 							plus: 0,
+							by: "",
 						})
 					}
 				let elements_a = built.get(f"{owner}.{a}")?.clone() ?? []
@@ -829,6 +869,7 @@ fn rules_candidates(
 						b: b.clone(),
 						times: 1,
 						plus: 0,
+						by: "",
 					})
 					// Below `c * len(b) + d`, a term one method of the
 					// type writes beside `a` (ADR-prover-found-facts-v1 D15).
@@ -841,6 +882,7 @@ fn rules_candidates(
 								b: b.clone(),
 								times: c,
 								plus: d,
+								by: "",
 							})
 						}
 					}
@@ -853,6 +895,7 @@ fn rules_candidates(
 								b: b.clone(),
 								times: 1,
 								plus: 0,
+								by: "",
 							})
 						}
 					}
@@ -868,6 +911,7 @@ fn rules_candidates(
 							b: b.clone(),
 							times: 1,
 							plus: 0,
+							by: "",
 						})
 					}
 				}
@@ -886,6 +930,7 @@ fn rules_candidates(
 						b: b.clone(),
 						times: 1,
 						plus: 0,
+						by: "",
 					})
 				}
 				// `pair`: `a` and `b` hold each other's positions, where a
@@ -907,9 +952,66 @@ fn rules_candidates(
 						b: b.clone(),
 						times: 1,
 						plus: 0,
+						by: "",
 					})
 				}
 			}
+		}
+	}
+	// `span`: the rows `a[k] .. a[k] + b[k]` lie in the flat list `by`, where
+	// a function reads them so and every literal builds `a` and `b` empty
+	// (#4803).
+	for (a, b, read) in rules_spans(program, words) {
+		for (owner, fields) in lists {
+			if !fields.contains(a) || !fields.contains(b) || !fields.contains(read) {
+				continue
+			}
+			let by = read.clone()
+			// Of lists that grow and shrink together one is enough: the
+			// length rule between them reaches the other.
+			let methods = groups.get(owner)?.clone() ?? []
+			if out.iter().any(fn(r) {
+				r.owner == owner
+					&& r.kind == "span"
+					&& r.a == a
+					&& r.b == b
+					&& methods.iter().any(fn(m) { m.contains(by) })
+					&& rules_together(methods, r.by, by)
+					&& out.iter().any(fn(l) {
+						l.owner == owner
+							&& l.kind == "length"
+							&& l.times == 1
+							&& ((l.a == r.by && l.b == by) || (l.a == by && l.b == r.by))
+					})
+			}) {
+				continue
+			}
+			let empty_a = built.get(f"{owner}.{a}")?.clone() ?? []
+			let empty_b = built.get(f"{owner}.{b}")?.clone() ?? []
+			if by != a
+				&& by != b
+				&& whole.contains(f"{owner}.{a}")
+				&& whole.contains(f"{owner}.{b}")
+				&& ![a.clone(), b.clone(), by.clone()].iter().any(fn(f) {
+					dropped.contains(f"{owner}.{f}") || maps.contains(f"{owner}.{f}")
+				})
+				&& !dropped.contains(f"{owner}.{a}[]")
+				&& !dropped.contains(f"{owner}.{b}[]")
+				&& empty_a.iter().all(fn(s) { s == "n:0" })
+				&& empty_b.iter().all(fn(s) { s == "n:0" })
+				&& !out.iter().any(fn(r) {
+					r.kind == "span" && r.owner == owner && r.a == a && r.b == b && r.by == by
+				}) {
+					out.push(BoundsRule {
+						owner: owner.clone(),
+						kind: "span",
+						a: a.clone(),
+						b: b.clone(),
+						times: 1,
+						plus: 0,
+						by,
+					})
+				}
 		}
 	}
 	// **Only what a check asks for** (ADR-369 D4 as amended on 2026-12-17):
@@ -931,7 +1033,9 @@ fn rules_candidates(
 	let mut unread: collections::BTreeSet[String] = collections::BTreeSet()
 	for name in dropped {
 		let at = name.find(".") ?? continue
-		if lists.contains_key(name.before(at.start)) && !name.contains("#") && !name.ends_with("=") {
+		if lists.contains_key(name.before(at.start))
+			&& !name.contains("#")
+			&& !name.ends_with("=") {
 			unread.insert(name.clone())
 		}
 	}
@@ -1262,7 +1366,7 @@ fn rules_assigned(owner: String, field: String) -> String {
 /// Whether a rule of `kind` says something of a list's elements, which no
 /// exit asks for.
 fn rules_over_elements(kind: String) -> bool {
-	return kind != "length" && !rules_of_a_field(kind)
+	return kind != "length" && kind != "span" && !rules_of_a_field(kind)
 }
 
 /// **The fields of each type whose length `block` changes from its statement
@@ -1657,7 +1761,12 @@ fn rules_paired_block(
 			}
 		}
 		match stmt.node {
-			Stmt::For { body, .. } => rules_paired_block(body, words, out),
+			Stmt::For { body, handler, .. } => {
+				rules_paired_block(body, words, out)
+				if handler != null {
+					rules_paired_block(handler ?? continue, words, out)
+				}
+			},
 			Stmt::While { body, .. } => rules_paired_block(body, words, out),
 			else => {},
 		}
@@ -2374,7 +2483,12 @@ fn rules_typed_lets(
 					out.insert(name, literal.0)
 				}
 			},
-			Stmt::For { body, .. } => rules_typed_lets(body, counts, generic, out, words),
+			Stmt::For { body, handler, .. } => {
+				rules_typed_lets(body, counts, generic, out, words)
+				if handler != null {
+					rules_typed_lets(handler ?? continue, counts, generic, out, words)
+				}
+			},
 			Stmt::While { body, .. } => rules_typed_lets(body, counts, generic, out, words),
 			else => {},
 		}
@@ -2593,9 +2707,12 @@ fn rules_built_stmt(
 			rules_built(target, owner, lists, defaults, built, dropped, words)
 			rules_built(value, owner, lists, defaults, built, dropped, words)
 		},
-		Stmt::For { iter, body, .. } => {
+		Stmt::For { iter, body, handler, .. } => {
 			rules_built(iter, owner, lists, defaults, built, dropped, words)
 			rules_built_block(body, owner, lists, defaults, built, dropped, words)
+			if handler != null {
+				rules_built_block(handler ?? return, owner, lists, defaults, built, dropped, words)
+			}
 		},
 		Stmt::While { cond, body } => {
 			rules_built(cond, owner, lists, defaults, built, dropped, words)
@@ -3252,7 +3369,7 @@ fn rules_settle(
 	}
 	let mut given: Vec[BoundsRule] = []
 	for rule in held {
-		if reached.contains(rule.a) || reached.contains(rule.b) {
+		if reached.contains(rule.a) || reached.contains(rule.b) || reached.contains(rule.by) {
 			given.push(rule.clone())
 		}
 	}
@@ -3467,9 +3584,11 @@ fn rules_why_read(mut why: RulesWhy, args: ref Vec[FnArg], body: ref Block) {
 	why.reads.insert(at)
 }
 
-/// A candidate by its kind and fields, its owner aside.
+/// A candidate by its kind and fields, its owner aside; a `span` rule's flat
+/// list last, which no other kind has.
 fn rules_key(rule: ref BoundsRule) -> String {
-	return f"{rule.kind}|{rule.a}|{rule.b}|{rule.times}|{rule.plus}"
+	let key = f"{rule.kind}|{rule.a}|{rule.b}|{rule.times}|{rule.plus}"
+	return if rule.by.is_empty() { key } else { f"{key}|{rule.by}" }
 }
 
 /// **What `rules_check_once` just failed, said of whom** (ADR-369 D5): each
@@ -3826,14 +3945,14 @@ fn rules_holding_why(
 		// another rule fails, so the rounds end as before and take no more.
 		let mut others = false
 		for at in failed {
-			if at >= 0 && at < held.len() && held[at].kind != "pair" {
+			if at >= 0 && at < held.len() && held[at].kind != "pair" && held[at].kind != "span" {
 				others = true
 			}
 		}
 		let mut kept: Vec[BoundsRule] = []
 		let mut kept_ids: Vec[i64] = []
 		for (at, rule) in held.iter().enumerate() {
-			if !failed.contains(at) || (others && rule.kind == "pair") {
+			if !failed.contains(at) || (others && (rule.kind == "pair" || rule.kind == "span")) {
 				kept.push(rule.clone())
 				kept_ids.push(ids[at])
 			}
@@ -3920,6 +4039,7 @@ fn rules_claim(rule: ref BoundsRule) -> String {
 		"capped" => f"every element of {rule.a} is in 0..{rule.b}.len()",
 		"inner" => f"every value of every inner list of {rule.a} is in 0..<{rule.b}.len()",
 		"pair" => f"{rule.b}[{rule.a}[p]] == p, and {rule.b}[v] >= 0 gives {rule.a}[{rule.b}[v]] == v",
+		"span" => f"{rule.b}[k] <= 0, or 0 <= {rule.a}[k] and {rule.a}[k] + {rule.b}[k] <= {rule.by}.len()",
 		else => f"{rule.kind} of {rule.a} and {rule.b}",
 	}
 }
@@ -3938,6 +4058,7 @@ fn rules_found_by(rule: ref BoundsRule) -> String {
 		"capped" => f"a statement of its methods names `{rule.a}` beside `{rule.b}`, and every literal builds `{rule.a}` empty",
 		"inner" => f"every literal builds `{rule.a}` of empty inner lists",
 		"pair" => f"a method writes `{rule.a}[i] = u` beside `{rule.b}[u] = i`, and every literal builds both empty",
+		"span" => f"a function reads `{rule.by}` from `{rule.a}[k]` on, `{rule.b}[k]` items, and every literal builds `{rule.a}` and `{rule.b}` empty",
 		else => "the walk",
 	}
 }
@@ -4414,7 +4535,8 @@ fn rules_check(
 			if reach_all
 				|| rule.a == method
 				|| reached.contains(rule.a)
-				|| reached.contains(rule.b) {
+				|| reached.contains(rule.b)
+				|| reached.contains(rule.by) {
 				keep.push(at)
 			}
 		}
@@ -4604,7 +4726,14 @@ fn rules_give(
 		}
 		if !every
 			&& !rules_writes(written, f"{root}.{rule.a}")
-			&& (rule.b.is_empty() || !rules_writes(written, f"{root}.{rule.b}")) {
+			&& (rule.b.is_empty() || !rules_writes(written, f"{root}.{rule.b}"))
+			&& (rule.by.is_empty() || !rules_writes(written, f"{root}.{rule.by}")) {
+			continue
+		}
+		if rule.kind == "span" {
+			if !walk.pinned.contains(path_root(root)) {
+				rules_span_whole(walk, facts, rules_span_place(root, at, rule))
+			}
 			continue
 		}
 		// An order gives nothing at the start: it is read where an element
@@ -5193,6 +5322,12 @@ fn rules_exit(
 				&& !rules_pair_holds(walk, facts, "self", rule, ask) {
 				rules_lost(walk, at)
 			}
+		} else if rule.kind == "span" {
+			if rule.owner == self_owner
+				&& !walk.rule_failed.contains(at)
+				&& !rules_span_holds(walk, facts, rules_span_place("self", at, rule), ask) {
+				rules_lost(walk, at)
+			}
 		} else if rule.kind == "length" {
 			if !walk.rule_failed.contains(at)
 				&& !rules_same_length(walk, facts, rule, "self", ask) {
@@ -5340,6 +5475,12 @@ fn rules_lengths_hold(
 			&& rule.owner == owner
 			&& !walk.rule_failed.contains(at)
 			&& !rules_pair_holds(walk, facts, root, rule, ask) {
+			rules_lost(walk, at)
+		}
+		if rule.kind == "span"
+			&& rule.owner == owner
+			&& !walk.rule_failed.contains(at)
+			&& !rules_span_holds(walk, facts, rules_span_place(root, at, rule), ask) {
 			rules_lost(walk, at)
 		}
 	}
@@ -5888,7 +6029,7 @@ fn rules_loop_entry(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> Vec[(String, i64)] {
-	let mut kept: Vec[(String, i64)] = []
+	let mut kept = rules_span_entry(walk, facts, changed, ask)
 	if !walk.checking {
 		return kept
 	}
@@ -5946,10 +6087,11 @@ fn rules_loop_give(
 	changed: ref BoundsChanged,
 ) {
 	rules_pair_give(walk, facts, kept)
+	rules_span_give(walk, facts, kept, changed)
 	for root in rules_loop_roots(walk) {
 		let mut only: Vec[i64] = []
 		for (of, at) in kept {
-			if of == root {
+			if of == root && (walk.rules.get(at)?.kind ?? "span") != "span" {
 				only.push(at)
 			}
 		}
@@ -5976,6 +6118,13 @@ fn rules_turn_end(
 		let rule = walk.rules[at].clone()
 		if rule.kind == "pair" {
 			if !walk.rule_failed.contains(at) && !rules_pair_turn(walk, facts, root, rule, ask) {
+				rules_lost(walk, at)
+			}
+			continue
+		}
+		if rule.kind == "span" {
+			if !walk.rule_failed.contains(at)
+				&& !rules_span_holds(walk, facts, rules_span_place(root, at, rule), ask) {
 				rules_lost(walk, at)
 			}
 			continue
@@ -6069,6 +6218,12 @@ fn rules_at_call(
 				&& rule.owner == self_owner
 				&& !walk.rule_failed.contains(at)
 				&& !rules_capped_holds(walk, facts, rule, "self", ask) {
+				rules_lost(walk, at)
+			}
+			if rule.kind == "span"
+				&& rule.owner == self_owner
+				&& !walk.rule_failed.contains(at)
+				&& !rules_span_holds(walk, facts, rules_span_place("self", at, rule), ask) {
 				rules_lost(walk, at)
 			}
 		}
@@ -6272,6 +6427,21 @@ fn rules_at_call(
 			if rule.kind == "result" {
 				continue
 			}
+			if rule.kind == "span" {
+				// A method on one of the lists is followed
+				// (`rules_span_call`), and the exits ask for the rule; of a
+				// value that may not break, no other call may write them.
+				if on != a
+					&& on != b
+					&& on != f"{root}.{rule.by}"
+					&& !rules_span_open(walk, root)
+					&& (rules_writes(changed, a)
+							|| rules_writes(changed, b)
+							|| rules_writes_length(changed, f"{root}.{rule.by}")) {
+								rules_lost(walk, at)
+							}
+				continue
+			}
 			if rules_of_a_field(rule.kind) {
 				// Of `self`, or of the value a builder builds, the exits ask
 				// for it; of any other value, a call may not take from `b`
@@ -6317,12 +6487,12 @@ fn rules_places_written(
 		let owner = walk.rule_roots.get(root)?.clone() ?? continue
 		for (at, rule) in rules.iter().enumerate() {
 			if rule.owner == owner
-				&& (rules_writes(
-					changed,
-					f"{root}.{rule.a}",
-				) || rules_writes(changed, f"{root}.{rule.b}")) {
-					rules_lost(walk, at)
-				}
+				&& (rules_writes(changed, f"{root}.{rule.a}")
+						|| rules_writes(changed, f"{root}.{rule.b}")
+						|| (rule.kind == "span"
+								&& rules_writes_length(changed, f"{root}.{rule.by}"))) {
+									rules_lost(walk, at)
+								}
 		}
 	}
 }
@@ -6410,9 +6580,10 @@ fn rules_elements_lost(mut walk: BoundsWalk, each: ref BoundsChanged) {
 			}
 			let a = f"{root}.{rule.a}"
 			if rules_writes(each, a)
-				|| (rule.kind == "pair" && rules_writes(each, f"{root}.{rule.b}")) {
-				rules_lost(walk, at)
-			}
+				|| ((rule.kind == "pair" || rule.kind == "span")
+						&& rules_writes(each, f"{root}.{rule.b}")) {
+							rules_lost(walk, at)
+						}
 		}
 	}
 }
@@ -6547,7 +6718,8 @@ fn rules_pair_block(
 			}
 		}
 		let inner = match stmt.node {
-			Stmt::For { body, .. } => rules_pair_block(body, a, b, words),
+			Stmt::For { body, handler, .. } => rules_pair_block(body, a, b, words)
+				|| handler != null && rules_pair_block(handler ?? body, a, b, words),
 			Stmt::While { body, .. } => rules_pair_block(body, a, b, words),
 			else => false,
 		}
@@ -6659,7 +6831,8 @@ fn rules_pair_untouched(
 			}
 		}
 		let inner = match stmt.node {
-			Stmt::For { body, .. } => rules_pair_untouched(body, a, b, words),
+			Stmt::For { body, handler, .. } => rules_pair_untouched(body, a, b, words)
+				&& (handler == null || rules_pair_untouched(handler ?? body, a, b, words)),
 			Stmt::While { body, .. } => rules_pair_untouched(body, a, b, words),
 			else => true,
 		}
@@ -6976,6 +7149,12 @@ fn rules_pair_instances(
 	// The rules do not change while a walk goes on: copied once, not
 	// once for every root.
 	let rules = walk.rules.clone()
+	if rules.iter().any(fn(r) { r.kind == "span" }) {
+		let p = bounding_lin(walk, index, facts, context, program, words)
+		if p != null {
+			rules_span_instances(walk, list, p ?? 0, facts, found)
+		}
+	}
 	for (root, owner) in walk.rule_roots.clone() {
 		for (at, rule) in rules.iter().enumerate() {
 			if rule.kind != "pair" || rule.owner != owner || walk.rule_failed.contains(at) {
@@ -7619,4 +7798,848 @@ fn rules_pair_join(
 			}
 		}
 	}
+}
+
+// --- The span rule: the rows of a flat list ---------------------------------
+//
+// **A `span` rule of `owner`** (ADR-369 D4, #4803) over two lists of whole
+// numbers, where each row starts (`a`) and how long it is (`b`), and the flat
+// list the rows lie in (`by`): for every `k` that is a position of both,
+// `b[k] <= 0`, or `0 <= a[k]` and `a[k] + b[k] <= by.len()`. A row without an
+// item says nothing of its start, so `-1` may stand there.
+//
+// Inside a body the walk follows it with one open row `(k, s, n)`: every other
+// row lies inside the first `g` items, `g <= by.len()`, and of row `k` the
+// start is `s` and the size is `n`, as far as each is there. The open row is
+// one fact of the value (`rules_span_fact`), which reads `a` and `b`, so that
+// whatever changes either without the walk following it here takes the fact
+// with it. The rule **holds** where the open row lies inside `by` as well
+// (`rules_span_holds`); it is asked for where control leaves a body, where the
+// value is handed on, and at each end of a turn of a loop that writes `a` or
+// `b`. A loop that only adds to `by` leaves the open row as it is, so a row's
+// items may be pushed after its start and its size.
+//
+// `by` never needs following: a push keeps `g <= by.len()`, and whatever else
+// changes the length takes that fact away.
+
+/// **A value a span rule is followed of**: the value `root` and the paths of
+/// its three lists. Three locals a body fills and then sets the fields to
+/// (`rules_span_moves`) are one too, `root` being `=a|b|by`.
+struct SpanPlace {
+	root: String,
+	at: i64,
+	a: String,
+	b: String,
+	by: String,
+}
+
+/// The place of the rule `at` of `root`.
+fn rules_span_place(root: String, at: i64, rule: ref BoundsRule) -> SpanPlace {
+	if root.starts_with("=") {
+		let parts: Vec[ref String] = root.split("|").collect()
+		if parts.len() == 3 {
+			return SpanPlace {
+				root: root.clone(),
+				at,
+				a: parts[0].replace("=", ""),
+				b: parts[1].clone(),
+				by: parts[2].clone(),
+			}
+		}
+	}
+	return SpanPlace {
+		root: root.clone(),
+		at,
+		a: f"{root}.{rule.a}",
+		b: f"{root}.{rule.b}",
+		by: f"{root}.{rule.by}",
+	}
+}
+
+/// Every place a span rule is followed of here.
+fn rules_span_places(walk: ref BoundsWalk) -> Vec[SpanPlace] {
+	let mut out: Vec[SpanPlace] = []
+	for (at, rule) in walk.rules.iter().enumerate() {
+		if rule.kind != "span" || walk.rule_failed.contains(at) {
+			continue
+		}
+		for (root, owner) in walk.rule_roots {
+			if owner == rule.owner && !walk.pinned.contains(path_root(root)) {
+				out.push(rules_span_place(root, at, rule))
+			}
+		}
+		// The locals only where the rule is checked: elsewhere it is known.
+		if walk.checking {
+			for (_, (_, of, locals)) in walk.span_moves {
+				if of == at && !out.iter().any(fn(p) { p.at == at && p.root == locals }) {
+					out.push(rules_span_place(locals, at, rule))
+				}
+			}
+		}
+	}
+	return out
+}
+
+/// Whether the rule may be broken of `root` between two statements: it is
+/// asked for where the body is left. Of any other value each write keeps it.
+fn rules_span_open(walk: ref BoundsWalk, root: String) -> bool {
+	return root == "self" || root.starts_with("=") || walk.rule_built.contains(root)
+}
+
+/// The name of a part of the open row.
+fn rules_span_name(place: ref SpanPlace, part: String) -> String {
+	return f"#span:{place.a}|{place.b}|{place.by}:{part}"
+}
+
+/// **The open row `(k, s, n)` with every other row inside the first `g`
+/// items, as one fact** (as `rules_pair_fact`).
+fn rules_span_fact(
+	mut walk: BoundsWalk,
+	place: ref SpanPlace,
+	k: i64,
+	s: i64,
+	n: i64,
+	g: i64,
+) -> i64 {
+	let kv = walk.arena.var(rules_span_name(place, "k"))
+	let sv = walk.arena.var(rules_span_name(place, "s"))
+	let nv = walk.arena.var(rules_span_name(place, "n"))
+	let gv = walk.arena.var(rules_span_name(place, "g"))
+	let ka = walk.arena.var(rules_span_name(place, "ka"))
+	let ia = walk.arena.var(rules_span_name(place, "ia"))
+	let kb = walk.arena.var(rules_span_name(place, "kb"))
+	let ib = walk.arena.var(rules_span_name(place, "ib"))
+	let starts = walk.arena.var(bounding_version_of(place.a))
+	let sizes = walk.arena.var(bounding_version_of(place.b))
+	let read_a = walk.arena.read(starts, ia)
+	let read_b = walk.arena.read(sizes, ib)
+	let at_k = walk.arena.equal(kv, k)
+	let at_s = walk.arena.equal(sv, s)
+	let at_n = walk.arena.equal(nv, n)
+	let at_g = walk.arena.equal(gv, g)
+	let on_a = walk.arena.equal(ka, read_a)
+	let on_b = walk.arena.equal(kb, read_b)
+	// A change of either length takes the row too.
+	let la = walk.arena.var(rules_span_name(place, "la"))
+	let lb = walk.arena.var(rules_span_name(place, "lb"))
+	let len_a = walk.arena.var(length_of(place.a))
+	let len_b = walk.arena.var(length_of(place.b))
+	let long_a = walk.arena.equal(la, len_a)
+	let long_b = walk.arena.equal(lb, len_b)
+	let all = walk.arena.and([at_k, at_s, at_n, at_g, on_a, on_b, long_a, long_b])
+	return walk.arena.or([all])
+}
+
+/// The open row `(k, s, n, g)` of `place`, where the facts hold it.
+fn rules_span_row(
+	walk: ref BoundsWalk,
+	facts: ref BoundsFacts,
+	place: ref SpanPlace,
+) -> (i64, i64, i64, i64)? {
+	for fact in facts.facts {
+		let parts = match walk.arena.at(fact) {
+			logic::SolverTerm::Or(parts) => parts,
+			else => continue,
+		}
+		if parts.len() != 1 {
+			continue
+		}
+		let inner = match walk.arena.at(parts[0]) {
+			logic::SolverTerm::And(inner) => inner,
+			else => continue,
+		}
+		if inner.len() != 8 {
+			continue
+		}
+		let k = rules_pair_side(walk, inner[0], rules_span_name(place, "k")) ?? continue
+		let s = rules_pair_side(walk, inner[1], rules_span_name(place, "s")) ?? continue
+		let n = rules_pair_side(walk, inner[2], rules_span_name(place, "n")) ?? continue
+		let g = rules_pair_side(walk, inner[3], rules_span_name(place, "g")) ?? continue
+		return (k, s, n, g)
+	}
+	return null
+}
+
+/// The facts without the open row of `place`.
+fn rules_span_drop(walk: ref BoundsWalk, mut facts: BoundsFacts, place: ref SpanPlace) {
+	let name = rules_span_name(place, "k")
+	let mut kept: Vec[i64] = []
+	for fact in facts.facts {
+		if !walk.arena.mentions(fact, name) {
+			kept.push(fact)
+		}
+	}
+	facts.facts = kept
+}
+
+/// The open row of `place` set.
+fn rules_span_set(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	place: ref SpanPlace,
+	k: i64,
+	s: i64,
+	n: i64,
+	g: i64,
+) {
+	rules_span_drop(walk, facts, place)
+	let fact = rules_span_fact(walk, place, k, s, n, g)
+	rules_hold(walk, facts, fact)
+}
+
+/// A fresh name for the value of the term `t` here, or for any value.
+fn rules_span_named(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	place: ref SpanPlace,
+	part: String,
+	t: i64?,
+) -> i64 {
+	let name = f"{path_root(place.a)}_{part}#{walk.entries}"
+	walk.entries = walk.entries.saturating_add(1)
+	let v = walk.arena.var(name)
+	facts.ints.insert(name)
+	if t != null {
+		let same = walk.arena.equal(v, t ?? v)
+		rules_hold(walk, facts, same)
+	}
+	return v
+}
+
+/// **The rule holds of `place`**: no row is open, and every row lies in what
+/// `by` holds here.
+fn rules_span_whole(mut walk: BoundsWalk, mut facts: BoundsFacts, place: ref SpanPlace) {
+	let len = walk.arena.var(length_of(place.by))
+	let g = rules_span_named(walk, facts, place, "g", null)
+	let below = walk.arena.le(g, len)
+	rules_hold(walk, facts, below)
+	let zero = walk.arena.int(0)
+	let none = walk.arena.int(-1)
+	rules_span_set(walk, facts, place, none, zero, zero, g)
+}
+
+/// **Whether the rule holds of `place` here**: the open row lies inside `by`
+/// as the others do, or there is no row.
+fn rules_span_holds(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	place: ref SpanPlace,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+) -> bool {
+	let zero = walk.arena.int(0)
+	let row = rules_span_row(walk, facts, place)
+	if row != null {
+		let (_, s, n, g) = row ?? (zero, zero, zero, zero)
+		let len = walk.arena.var(length_of(place.by))
+		let others = walk.arena.le(g, len)
+		let none = walk.arena.le(n, zero)
+		let low = walk.arena.ge(s, zero)
+		let end = walk.arena.add(s, n)
+		let high = walk.arena.le(end, len)
+		let inside = walk.arena.and([low, high])
+		let this = walk.arena.or([none, inside])
+		let goal = walk.arena.and([others, this])
+		let proved = bounding_proves(walk, facts, goal, ask)
+		bounding_traced(walk, facts, goal, proved, ask)
+		if proved {
+			return true
+		}
+	}
+	let starts = walk.arena.var(length_of(place.a))
+	let sizes = walk.arena.var(length_of(place.b))
+	let no_start = walk.arena.le(starts, zero)
+	let no_size = walk.arena.le(sizes, zero)
+	let empty = walk.arena.or([no_start, no_size])
+	return bounding_proves(walk, facts, empty, ask)
+}
+
+/// **What the rule says of the row `k`**, whose start is `s` and size `n`:
+/// where `k` is the open row it says nothing.
+fn rules_span_says(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	place: ref SpanPlace,
+	k: i64,
+	s: i64,
+	n: i64,
+	missing: String,
+) -> i64? {
+	let (open, _, _, g) = rules_span_row(walk, facts, place) ?? return null
+	let zero = walk.arena.int(0)
+	let none = walk.arena.int(-1)
+	let empty = walk.arena.le(n, zero)
+	let low = walk.arena.ge(s, zero)
+	let end = walk.arena.add(s, n)
+	let high = walk.arena.le(end, g)
+	let inside = walk.arena.and([low, high])
+	let mut cases: Vec[i64] = [empty, inside]
+	// The other list may be shorter: then `k` is no row of it.
+	let len = walk.arena.var(length_of(missing))
+	cases.push(walk.arena.ge(k, len))
+	if open != none {
+		cases.push(walk.arena.equal(k, open))
+	}
+	return walk.arena.or(cases)
+}
+
+/// **What the span rules say at a read** of `a[k]` or `b[k]`.
+fn rules_span_instances(
+	mut walk: BoundsWalk,
+	list: String,
+	p: i64,
+	facts: ref BoundsFacts,
+	mut found: Vec[i64],
+) {
+	for place in rules_span_places(walk) {
+		if list != place.a && list != place.b {
+			continue
+		}
+		let starts = walk.arena.var(bounding_version_of(place.a))
+		let sizes = walk.arena.var(bounding_version_of(place.b))
+		let s = walk.arena.read(starts, p)
+		let n = walk.arena.read(sizes, p)
+		let missing = if list == place.a { place.b.clone() } else { place.a.clone() }
+		found.push(rules_span_says(walk, facts, place, p, s, n, missing) ?? continue)
+	}
+}
+
+/// **`value` put at the row `p` of one of the two lists of `place`**, before
+/// it is, where `before` stands: the open row past it, or none where the walk
+/// cannot tell. `grows` where a push puts it, `p` being the length.
+fn rules_span_put(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	place: ref SpanPlace,
+	starts: bool,
+	p: i64,
+	value: i64?,
+	before: i64?,
+	grows: bool,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+) -> (i64, i64, i64, i64)? {
+	let v = rules_span_named(walk, facts, place, "v", value)
+	if starts {
+		// Kept of the start: what is known of a list's length here goes
+		// with the list.
+		let zero = walk.arena.int(0)
+		let low = walk.arena.ge(v, zero)
+		if bounding_proves(walk, facts, low, ask) {
+			rules_hold(walk, facts, low)
+		}
+	}
+	let row = rules_span_row(walk, facts, place)
+	if row != null {
+		let (k, s, n, g) = row ?? (p, p, p, p)
+		let same = walk.arena.equal(p, k)
+		if bounding_proves(walk, facts, same, ask) {
+			if starts {
+				return (k, v, n, g)
+			}
+			return (k, s, v, g)
+		}
+	}
+	// Another row is opened: the one before must lie inside.
+	if !rules_span_holds(walk, facts, place, ask) {
+		return null
+	}
+	let other = if starts { place.b.clone() } else { place.a.clone() }
+	let len = walk.arena.var(length_of(place.by))
+	let g = rules_span_named(walk, facts, place, "g", len)
+	let k = rules_span_named(walk, facts, place, "k", p)
+	if grows {
+		// Nothing is held yet of the row in the other list.
+		let end = walk.arena.var(length_of(other))
+		let new = walk.arena.ge(p, end)
+		if !bounding_proves(walk, facts, new, ask) {
+			return null
+		}
+		let u = rules_span_named(walk, facts, place, "u", null)
+		if starts {
+			return (k, v, u, g)
+		}
+		return (k, u, v, g)
+	}
+	let version = walk.arena.var(bounding_version_of(other))
+	let there = walk.arena.read(version, p)
+	let u = rules_span_named(walk, facts, place, "u", there)
+	// What the rule said of the row before the write.
+	let was = rules_span_named(walk, facts, place, "w", before)
+	let said = if starts {
+		rules_span_says(walk, facts, place, k, was, u, other)
+	} else {
+		rules_span_says(walk, facts, place, k, u, was, other)
+	}
+	if said != null {
+		rules_hold(walk, facts, said ?? k)
+	}
+	if starts {
+		return (k, v, u, g)
+	}
+	return (k, u, v, g)
+}
+
+/// **An element of either list written**, before the write (`a[k] = v`,
+/// `b[k] -= 1`): the open row it leaves, stated past it (`rules_span_flush`).
+fn rules_span_write(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	target: ref Expr,
+	op: ref BinaryOp?,
+	value: ref Expr,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+) {
+	walk.span_pending.clear()
+	let places = rules_span_places(walk)
+	if places.is_empty() {
+		return
+	}
+	match target {
+		Expr::Index { base, index, .. } => {
+			let list = path_of(base, words) ?? return
+			for place in places {
+				if list != place.a && list != place.b {
+					continue
+				}
+				let p = bounding_lin(walk, index, facts, context, program, words)
+				let given = bounding_lin(walk, value, facts, context, program, words)
+				let old = bounding_lin(walk, target, facts, context, program, words)
+				let mut v = given
+				let how = op ?? BinaryOp::Eq
+				if op != null {
+					v = null
+					if old != null && given != null {
+						match how {
+							BinaryOp::Add => {
+								v = walk.arena.add(old ?? 0, given ?? 0)
+							},
+							BinaryOp::Sub => {
+								v = walk.arena.sub(old ?? 0, given ?? 0)
+							},
+							else => {},
+						}
+					}
+				}
+				let next = if p == null { null } else {
+					rules_span_put(walk, facts, place, list == place.a, p ?? 0, v, old, false, ask)
+				}
+				rules_span_next(walk, place, next)
+			}
+		},
+		else => {
+			// A list set as a whole.
+			let whole = path_of(target, words) ?? return
+			for place in places {
+				if path_within(place.a, whole)
+					|| path_within(place.b, whole)
+					|| path_within(place.by, whole) {
+					rules_span_next(walk, place, null)
+				}
+			}
+		},
+	}
+}
+
+/// The open row `next` of `place` stated once the write is done, or none held
+/// any more; a rule of a value that may not break between two statements is
+/// lost without one.
+fn rules_span_next(
+	mut walk: BoundsWalk,
+	place: ref SpanPlace,
+	next: (i64, i64, i64, i64)?,
+) {
+	if next == null {
+		if walk.checking && !rules_span_open(walk, place.root) {
+			rules_lost(walk, place.at)
+		}
+		walk.span_pending.push((place.root.clone(), place.at, []))
+		return
+	}
+	let (k, s, n, g) = next ?? return
+	walk.span_pending.push((place.root.clone(), place.at, [k, s, n, g]))
+}
+
+/// **A `std` method on one of the lists**, before it runs: a `push` puts a
+/// row's start or size, a shortening takes rows away; anything else that
+/// changes `a` or `b` loses the open row.
+fn rules_span_call(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	receiver: String?,
+	method: String,
+	args: ref Vec[Expr],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+) {
+	walk.span_pending.clear()
+	let on = receiver ?? return
+	for place in rules_span_places(walk) {
+		if on == place.by {
+			// Of a value that may not break, only what adds keeps every row.
+			if !rules_adds(method) && !keeps_length(method) {
+				rules_span_next(walk, place, null)
+			}
+			continue
+		}
+		if on != place.a && on != place.b {
+			continue
+		}
+		if keeps_length(method) && keeps_items(method) {
+			continue
+		}
+		if method == "push" && args.len() == 1 {
+			let p = walk.arena.var(length_of(on))
+			let v = bounding_lin(walk, args[0], facts, context, program, words)
+			let next = rules_span_put(walk, facts, place, on == place.a, p, v, null, true, ask)
+			rules_span_next(walk, place, next)
+			continue
+		}
+		if method == "pop" || method == "truncate" || method == "clear" {
+			rules_span_next(walk, place, rules_span_row(walk, facts, place))
+			continue
+		}
+		rules_span_next(walk, place, null)
+	}
+}
+
+/// **The open rows a write or a call left**, stated once the walk has
+/// forgotten what it changed; one of a value that may not break must lie
+/// inside at once.
+fn rules_span_flush(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+) {
+	if walk.span_pending.is_empty() {
+		return
+	}
+	let pending = walk.span_pending.clone()
+	walk.span_pending.clear()
+	for (root, at, row) in pending {
+		if at < 0 || at >= walk.rules.len() {
+			continue
+		}
+		let place = rules_span_place(root, at, walk.rules[at])
+		if row.len() != 4 {
+			rules_span_drop(walk, facts, place)
+			continue
+		}
+		rules_span_set(walk, facts, place, row[0], row[1], row[2], row[3])
+		if walk.checking
+			&& !rules_span_open(walk, root)
+			&& !rules_span_holds(walk, facts, place, ask) {
+			rules_lost(walk, at)
+		}
+	}
+}
+
+/// **A loop's head**: the places whose `a` or `b` the loop writes and of which
+/// the rule holds at the entry, given again past the head and asked for at
+/// each end of a turn. A loop that writes neither leaves the open row.
+fn rules_span_entry(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	changed: ref BoundsChanged,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+) -> Vec[(String, i64)] {
+	let mut kept: Vec[(String, i64)] = []
+	for place in rules_span_places(walk) {
+		if (rules_writes(changed, place.a) || rules_writes(changed, place.b))
+			&& rules_span_holds(walk, facts, place, ask) {
+			kept.push((place.root.clone(), place.at))
+		}
+	}
+	return kept
+}
+
+/// Past a loop's head: of each place whose lists the loop writes, the rule
+/// where it is among `kept`, else nothing.
+fn rules_span_give(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	kept: ref Vec[(String, i64)],
+	changed: ref BoundsChanged,
+) {
+	for place in rules_span_places(walk) {
+		if !rules_writes(changed, place.a) && !rules_writes(changed, place.b) {
+			continue
+		}
+		if kept.iter().any(fn(k) { k.0 == place.root && k.1 == place.at }) {
+			rules_span_whole(walk, facts, place)
+		} else {
+			rules_span_drop(walk, facts, place)
+		}
+	}
+}
+
+/// **Past an `if` both of whose arms go on**: the open row both leave, or the
+/// rule where it holds in each.
+fn rules_span_join(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	then_facts: ref BoundsFacts,
+	else_facts: ref BoundsFacts,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+) {
+	for place in rules_span_places(walk) {
+		let one = rules_span_row(walk, then_facts, place)
+		let two = rules_span_row(walk, else_facts, place)
+		if one == null && two == null {
+			rules_span_drop(walk, facts, place)
+			continue
+		}
+		if one != null && two != null {
+			let (k, s, n, g) = one ?? (0, 0, 0, 0)
+			let (k2, s2, n2, g2) = two ?? (0, 0, 0, 0)
+			if bounding_same(walk.arena, k, k2)
+				&& bounding_same(walk.arena, s, s2)
+				&& bounding_same(walk.arena, n, n2)
+				&& bounding_same(walk.arena, g, g2) {
+				rules_span_set(walk, facts, place, k, s, n, g)
+				continue
+			}
+		}
+		if rules_span_holds(walk, then_facts, place, ask)
+			&& rules_span_holds(walk, else_facts, place, ask) {
+			rules_span_whole(walk, facts, place)
+		} else {
+			rules_span_drop(walk, facts, place)
+		}
+	}
+}
+
+/// **Three fields set to three locals one after the other** (`self.start =
+/// start`, `self.size = size`, `self.lits = lits`, among other fields set to
+/// locals): the locals are followed as the rows they become. Kept by the
+/// `node_key` of the last of the three, as the value, the rule and the locals'
+/// place.
+fn rules_span_moves(
+	mut walk: BoundsWalk,
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) {
+	if !walk.rules.iter().any(fn(r) { r.kind == "span" }) {
+		return
+	}
+	let mut set: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for stmt in block.stmts {
+		let mut moved = false
+		match stmt.node {
+			Stmt::Assign { target, op, value } => {
+				match target {
+					Expr::Field { .. } => {
+						match value {
+							Expr::Variable(name, _) => {
+								if op == null {
+									moved = true
+									let path = path_of(target, words) ?? ""
+									set.insert(path.clone(), words.resolve(name).clone())
+									rules_span_moved(walk, set, path, node_key(target))
+								}
+							},
+							else => {},
+						}
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+		if !moved {
+			set.clear()
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			rules_span_moves(walk, inner, words)
+		}
+	}
+}
+
+/// The rules whose three lists `set` holds with the field `path` set last.
+fn rules_span_moved(
+	mut walk: BoundsWalk,
+	set: ref collections::BTreeMap[String, String],
+	path: String,
+	key: i64,
+) {
+	for (at, rule) in walk.rules.clone().iter().enumerate() {
+		if rule.kind != "span" {
+			continue
+		}
+		for (root, owner) in walk.rule_roots.clone() {
+			let place = rules_span_place(root, at, rule)
+			if owner != rule.owner || (path != place.a && path != place.b && path != place.by) {
+				continue
+			}
+			let a = set.get(place.a)?.clone() ?? continue
+			let b = set.get(place.b)?.clone() ?? continue
+			let by = set.get(place.by)?.clone() ?? continue
+			walk.span_moves.insert(f"{key}|{at}|{root}", (root.clone(), at, f"={a}|{b}|{by}"))
+		}
+	}
+}
+
+/// **Past the last of three such statements**: the rule holds of the value
+/// where it held of the locals.
+fn rules_span_arrive(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	target: ref Expr,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+) {
+	if walk.span_moves.is_empty() {
+		return
+	}
+	let start = f"{node_key(target)}|"
+	for (key, (root, at, locals)) in walk.span_moves.clone() {
+		if !key.starts_with(start) || walk.rule_failed.contains(at) {
+			continue
+		}
+		let rule = walk.rules.get(at)?.clone() ?? continue
+		let from = rules_span_place(locals, at, rule)
+		if walk.checking && !rules_span_holds(walk, facts, from, ask) {
+			rules_lost(walk, at)
+			continue
+		}
+		rules_span_whole(walk, facts, rules_span_place(root, at, rule))
+	}
+}
+
+/// **The rows a function reads** (`(a, b, by)`): a loop ends at `b[k]` or at
+/// what is added to it, and `by` is read at `a[k]` or at what is added to it,
+/// `k` written the same. What a `span` rule is asked for; a guess, never a
+/// claim.
+fn rules_spans(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[(String, String, String)] {
+	let mut out: collections::BTreeSet[(String, String, String)] = collections::BTreeSet()
+	for item in program.items {
+		match item.node {
+			Item::Fn { body, .. } => rules_spans_fn(body, words, out),
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { body, .. } => rules_spans_fn(body, words, out),
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+fn rules_spans_fn(
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[(String, String, String)],
+) {
+	let mut locals: collections::BTreeMap[String, collections::BTreeSet[(String, String)]] = collections::BTreeMap()
+	let mut ends: collections::BTreeSet[(String, String)] = collections::BTreeSet()
+	rules_spans_block(body, words, locals, ends)
+	if ends.is_empty() {
+		return
+	}
+	for e in visited_in_block(body) {
+		match e {
+			Expr::Index { base, index, .. } => {
+				let by = rules_demanded_field(base, words) ?? continue
+				for (a, at) in rules_spans_added(index, words, locals) {
+					for (b, too) in ends {
+						if too == at && a != b && by != a && by != b {
+							out.insert((a.clone(), b.clone(), by.clone()))
+						}
+					}
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// The locals of `block` by the elements each is read off, and what its loops
+/// end at, as `rules_spans_added` writes them.
+fn rules_spans_block(
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	mut locals: collections::BTreeMap[String, collections::BTreeSet[(String, String)]],
+	mut ends: collections::BTreeSet[(String, String)],
+) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, value, .. } => {
+				if names.len() == 1 {
+					let from = rules_spans_added(value, words, locals)
+					if !from.is_empty() {
+						locals.insert(words.resolve(names[0]).clone(), from)
+					}
+				}
+			},
+			Stmt::For { bindings, iter, .. } => {
+				match iter {
+					Expr::Range { start, end, .. } => {
+						ends.extend(rules_spans_added(end, words, locals))
+						let from = rules_spans_added(start, words, locals)
+						if bindings.len() == 1 && !from.is_empty() {
+							locals.insert(words.resolve(bindings[0]).clone(), from)
+						}
+					},
+					else => {},
+				}
+			},
+			Stmt::While { cond, .. } => {
+				for e in visited_in_expr(cond) {
+					match e {
+						Expr::Binary { op, rhs, .. } => {
+							match op {
+								BinaryOp::Lt => ends.extend(rules_spans_added(rhs, words, locals)),
+								else => {},
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			rules_spans_block(inner, words, locals, ends)
+		}
+	}
+}
+
+/// **The list elements `expr` adds up**: `x.a[k]` itself, a local read off
+/// one, the two sides of a `+`. Each as the field and, written out, the value
+/// it is a field of with the index.
+fn rules_spans_added(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	locals: ref collections::BTreeMap[String, collections::BTreeSet[(String, String)]],
+) -> collections::BTreeSet[(String, String)] {
+	let mut out: collections::BTreeSet[(String, String)] = collections::BTreeSet()
+	match expr {
+		Expr::Variable(name, _) => return locals.get(words.resolve(name))?.clone() ?? out,
+		Expr::Cast { expr: inner, .. } => return rules_spans_added(inner, words, locals),
+		Expr::Binary { op, lhs, rhs, .. } => {
+			match op {
+				BinaryOp::Add => {
+					out.extend(rules_spans_added(lhs, words, locals))
+					out.extend(rules_spans_added(rhs, words, locals))
+				},
+				else => {},
+			}
+		},
+		Expr::Index { base, index, .. } => {
+			let field = rules_demanded_field(base, words) ?? return out
+			let whole = path_of(base, words) ?? return out
+			out.insert((field, f"{path_root(whole)}|{written_expression(words, index)}"))
+		},
+		else => {},
+	}
+	return out
 }

@@ -559,9 +559,12 @@ fn tally_statement(
 		},
 	}
 	match stmt {
-		Stmt::For { iter, body, .. } => {
+		Stmt::For { iter, body, handler, .. } => {
 			tally_expr(iter, ask, readers, deferred, words, tally)
 			tally_block(body, ask, readers, deferred, words, tally)
+			if handler != null {
+				tally_block(handler ?? return, ask, readers, deferred, words, tally)
+			}
 		},
 		Stmt::While { cond, body } => {
 			tally_expr(cond, ask, readers, deferred, words, tally)
@@ -675,18 +678,18 @@ fn tally_here(
 			Expr::MethodCall { receiver, method, args, .. } => {
 				if (variable_text(receiver, words) ?? "") == list
 					&& !keeps_length(words.resolve(method)) {
-						tally.count += 1
-					} else if names_the(args, list, words) {
-						tally.count += 2
-					}
+					tally.count += 1
+				} else if names_the(args, list, words) {
+					tally.count += 2
+				}
 			},
 			Expr::SafeMethod { receiver, method, args, .. } => {
 				if (variable_text(receiver, words) ?? "") == list
 					&& !keeps_length(words.resolve(method)) {
-						tally.count += 1
-					} else if names_the(args, list, words) {
-						tally.count += 2
-					}
+					tally.count += 1
+				} else if names_the(args, list, words) {
+					tally.count += 2
+				}
 			},
 			// **A place handed to `raw::address_mut` may change**
 			// (ADR-prover-walk-v1 D16, ADR-pointers-v1 D5), its length with it.
@@ -757,8 +760,8 @@ fn tally_here(
 					|| !readers.contains(bare)
 					&& !extra.contains(bare)
 					&& (on == "" || !readers.contains(on_key) && !extra.contains(on_key)) {
-						add_variables(args, words, tally.names)
-					}
+					add_variables(args, words, tally.names)
+				}
 			},
 			Expr::SafeMethod { receiver, method, args, .. } => {
 				if deferred {

@@ -1,0 +1,9 @@
+bounds in tests/the_catch_of_a_loop_changes_what_the_walk_knows.nika: 4 indexes, 1 proved; 4 operations, 1 proved
+    24  self.n += 1          checked: a field no rule of its type bounds: the walk finds `a <= b` only of two private fields a method compares (ADR-369 D4, #1681), and a count of work done has none (#1531)
+    51  xs.len() - 1         proved
+    60  xs[at]               checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    70  sum + xs[at] + t     checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    70  sum + xs[at]         checked: a name the loop on line 69 sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)
+    70  xs[at]               checked: a name the loop on line 69 sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)
+    91  xs[at]               proved
+   100  xs[handed_back(99)]  checked: a call's result, which the walk knows nothing of (#382)
