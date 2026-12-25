@@ -1147,13 +1147,13 @@ impl EmitState {
         if value.is_some() {
             let held = match value { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
             let is_null = matches!(held, Expr::LitNull(_));
-            self.note_owned_either_arms(world, walk, held, &scope.function);
-            let either = call_returns_either(world.words, world.items, &scope.function) && !is_null && !self.facts.mixed_choices.contains(&node_key(held)) && !self.facts.mixed_leaves.contains_key(&node_key(held)) && !never_a_value(held) && !self.note_either_arms(world, walk, held, &scope.function);
+            if !scope.either_rule { self.note_owned_either_arms(world, walk, held, &scope.function); }
+            let either = (scope.either_rule || call_returns_either(world.words, world.items, &scope.function)) && !is_null && !self.facts.mixed_choices.contains(&node_key(held)) && !self.facts.mixed_leaves.contains_key(&node_key(held)) && !never_a_value(held) && !self.note_either_arms(world, walk, held, &scope.function);
             if flow.returns_out { out.push("return Ok(::std::option::Option::Some("); } else if flow.can_throw { out.push("return Ok("); } else { out.push("return "); }
             if either { out.push("nikaia_std::either_text::either("); }
             self.emit_expr(world, walk, out, host, held, depth, flow, scope)?;
             if either { out.push(")"); }
-            if !self.facts.wrapped.contains_key(&node_key(held)) && !self.facts.some_tails.contains(&node_key(held)) && self.either_into_owned(world, held, &scope.function, -1) { out.push(".into()"); }
+            if !scope.either_rule && !self.facts.wrapped.contains_key(&node_key(held)) && !self.facts.some_tails.contains(&node_key(held)) && self.either_into_owned(world, held, &scope.function, -1) { out.push(".into()"); }
             if flow.returns_out { out.push("))"); } else if flow.can_throw { out.push(")"); }
         } else if flow.returns_out { out.push("return Ok(::std::option::Option::Some(()))"); } else if flow.can_throw { out.push("return Ok(())"); } else { out.push("return"); }
         Ok(())
@@ -1545,8 +1545,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple110893| {
-        let (name, spelled) = __nikaia_tuple110893;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple110980| {
+        let (name, spelled) = __nikaia_tuple110980;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
     }).collect::<Vec<_>>()
 }

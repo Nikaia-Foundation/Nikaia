@@ -863,7 +863,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
     let many = Pattern::Repeat { pat: nikaia_std::block::Boxed::new(Spanned::documented(digits, Span { start: 45u32, end: 50u32 }, None)), rep: Repeat::Between(1u32, 2u32) };
     let bound = Pattern::Bind { name: words.intern_string("n"), pat: nikaia_std::block::Boxed::new(Spanned::documented(many, Span { start: 45u32, end: 55u32 }, None)) };
     let action = Block { stmts: vec![check_tree_test_stmt(Stmt::Expr(check_tree_test_name(&words, "n", 0u32)), 61u32, 62u32)] };
-    let rule = GrammarRule { name: words.intern_string("day"), is_entry: true, stream: false, frame: None, ret_type: Some(check_tree_test_type(&words, "String", vec![])), label: None, alts: vec![GrammarAlt { pattern: Spanned::documented(bound, Span { start: 43u32, end: 55u32 }, None), action: Some(action) }], span: Span { start: 16u32, end: 64u32 }, args: vec![], config: vec![], generics: vec![], copied_for: vec![] };
+    let rule = GrammarRule { name: words.intern_string("day"), is_entry: true, is_main: false, stream: false, frame: None, ret_type: Some(check_tree_test_type(&words, "String", vec![])), label: None, alts: vec![GrammarAlt { pattern: Spanned::documented(bound, Span { start: 43u32, end: 55u32 }, None), action: Some(action) }], span: Span { start: 16u32, end: 64u32 }, args: vec![], config: vec![], generics: vec![], copied_for: vec![] };
     let book = Item::Grammar(GrammarDef { name: words.intern_string("Dates"), rules: vec![rule], public: false });
     let program = Program { items: vec![Spanned::documented(book, Span { start: 0u32, end: 66u32 }, None)], set_aside: vec![] };
     let spans: collections::BTreeMap<u32, Span> = collections::BTreeMap::new();

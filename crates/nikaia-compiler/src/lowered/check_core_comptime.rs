@@ -250,6 +250,25 @@ pub(crate) fn check_core_comptime_all_turned(state: &CheckState, world: &CheckWo
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: winnow_grammar::Symbol, ty: Option<&Type>, value: &Expr, bounds: &[ConfigArg], span: &Span) -> Ty {
+    match value {
+        Expr::Dsl { target, package, entry, context, content, .. } => {
+            let context = *context; let entry = *entry; let package = *package; let target = *target;
+            let written = nikaia_std::block::Text::from(world.words.resolve(target).to_string());
+            if context.is_none() && !is_deferred(&written, content) {
+                let __keep_13435 = nikaia_std::tether::Keep::new();
+                let over = check_core_dsl_named(world, target, package, entry, &__keep_13435);
+                if over.is_some() {
+                    let named = match over { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+                    let runs: Option<String> = named.runs();
+                    if runs.is_some() {
+                        let call = named.call(host, nikaia_std::index::or(runs.as_deref(), || ""), content);
+                        return check_core_comptime_binding(state, world, host, name, ty, &call, bounds, span);
+                    }
+                }
+            }
+        },
+        _ => { },
+    }
     let raised: Option<CheckRaised> = state.raised_bounds(world, bounds, span);
     let outside = state.flow.inside_a_comptime;
     state.flow.inside_a_comptime = true;
@@ -465,22 +484,148 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
     Ty::Tuple(vec![])
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct CheckDslNamed<'a> {
+    pub(crate) path: Vec<winnow_grammar::Symbol>,
+    pub(crate) written: &'a str,
+    pub(crate) entry: Option<String>,
+    pub(crate) entries: Vec<String>,
+    pub(crate) mains: Vec<String>,
+    pub(crate) rules: Vec<String>,
+}
+impl<'a> CheckDslNamed<'a> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
+
+impl<'a> CheckDslNamed<'a> {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn runs(&self) -> Option<String> {
+        if self.entry.is_some() {
+            let named: String = match match self.entry.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => return None };
+            return if nikaia_std::list::contains(&self.entries, &named) { Some(named) } else { None };
+        }
+        if self.entries.len() == 1 { return Some(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&self.entries, (0) as usize) }).to_string())); }
+        if self.mains.len() == 1 { return Some(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&self.mains, (0) as usize) }).to_string())); }
+        None
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn call<H: CheckHost>(&self, host: &H, entry: &str, content: &str) -> Expr {
+        let mut path = self.path.copy_owned();
+        path.push(host.intern(entry));
+        Expr::Call { func: nikaia_std::block::Boxed::new(Expr::Path(path, fresh_id())), args: vec![Expr::LitStr { text: as_a_literal(content.trim()), id: fresh_id() }], config: vec![], id: fresh_id() }
+    }
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_a_block_over_a_grammar<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, block: &Expr, target: winnow_grammar::Symbol, content: &str, span: &Span) -> Ty {
-    let owner = nikaia_std::block::Text::from(world.words.resolve(target).to_string());
-    let mut entry: String = String::from("");
-    let mut any = false;
-    let entries = match state.grammars.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-    for one in entries.iter() {
-        if !any {
-            entry = nikaia_std::block::Text::from(one.to_string());
-            any = true;
+pub(crate) fn check_core_dsl_named<'k>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: winnow_grammar::Symbol, package: Option<winnow_grammar::Symbol>, entry: Option<winnow_grammar::Symbol>, __keep: &'k nikaia_std::tether::Keep) -> Option<CheckDslNamed<'k>> {
+    let own = __keep.put_viewed(nikaia_std::index::or(match world.here.package.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into()));
+    let first = match package { Some(__nikaia_value) => __nikaia_value, None => return check_core_dsl_grammar(world, own, vec![target], None, __keep) };
+    if entry.is_none() {
+        let named: Option<String> = Some(nikaia_std::block::Text::from(world.words.resolve(target).to_string()));
+        let here = check_core_dsl_grammar(world, own, vec![first], named, __keep);
+        if here.is_some() { return std::convert::identity(here); }
+    }
+    let mut named: Option<String> = None;
+    if entry.is_some() { named = Some(nikaia_std::block::Text::from(world.words.resolve(nikaia_std::index::or(entry, || target)).to_string())); }
+    let called = world.here.unaliased(&format!("{}::{}", world.words.resolve(first), world.words.resolve(target)));
+    let at = match nikaia_std::text::find_first(&called, &"::") { Some(__nikaia_value) => __nikaia_value, None => return None };
+    check_core_dsl_grammar(world, &nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&called, 0, __nikaia_at) } }.to_string()), vec![first, target], named, __keep)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_dsl_grammar<'k>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, package: &str, path: Vec<winnow_grammar::Symbol>, entry: Option<String>, __keep: &'k nikaia_std::tether::Keep) -> Option<CheckDslNamed<'k>> {
+    if path.is_empty() { return None; }
+    let named = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) }).to_string());
+    let written = __keep.put_viewed(check_core_call_joined(world, &path));
+    let def = check_core_dsl_grammar_in(&world.here, package, &named);
+    if def.is_some() { return Some(check_core_dsl_rules(&world.here, match def { Some(__nikaia_value) => __nikaia_value, None => return None }, path, written, entry)); }
+    for view in world.beside.iter() {
+        let theirs = match check_core_dsl_grammar_in(view, package, &named) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        return Some(check_core_dsl_rules(view, theirs, path, written, entry));
+    }
+    None
+}
+
+pub(crate) fn check_core_dsl_grammar_in<'r>(view: &ParsedView<'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r>, package: &str, named: &str) -> Option<&'r GrammarDef> {
+    let from: String = nikaia_std::index::or(match view.package.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into());
+    if from != package { return None; }
+    for item in view.items.iter() {
+        match &item.node {
+            Item::Grammar(def) => { if view.text(def.name) == named { return Some(def); } },
+            _ => { },
         }
     }
-    if !any { return Ty::Unknown; }
+    None
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_dsl_rules<'r>(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, def: &GrammarDef, path: Vec<winnow_grammar::Symbol>, written: &'r str, entry: Option<String>) -> CheckDslNamed<'r> {
+    #[allow(unused_mut)] let mut entries: Vec<String> = vec![];
+    #[allow(unused_mut)] let mut mains: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut entries = entries;
+    let mut rules: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut entries = entries; #[allow(unused_mut, clippy::redundant_locals)] let mut mains = mains;
+    rules.reserve(def.rules.iter().size_hint().0); for rule in def.rules.iter() {
+        let name = view.text(rule.name);
+        if rule.is_entry && rule.generics.is_empty() && rule.copied_for.is_empty() {
+            entries.push(nikaia_std::block::Text::from(name.to_string()));
+            if rule.is_main { mains.push(nikaia_std::block::Text::from(name.to_string())); }
+        }
+        rules.push(name);
+    }
+    CheckDslNamed { path, written, entry, entries, mains, rules }
+}
+
+pub(crate) fn a_rule_that_is_no_entry(owner: &str, rule: &str) -> String { format!("`{}` in grammar `{}` isn't an entry, so the program can't call it. Write `entry rule {}`.", rule, owner, rule) }
+
+pub(crate) fn a_grammar_without_the_entry(owner: &str, rule: &str) -> String { format!("Grammar `{}` has no entry called `{}`.", owner, rule) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn a_grammar_not_entered(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, package: &str, owner: &str, rule: &str) -> Option<String> {
+    let here = check_core_dsl_grammar_in(&world.here, package, owner);
+    if here.is_some() { return a_rule_not_entered(&world.here, match here { Some(__nikaia_value) => __nikaia_value, None => return None }, owner, rule); }
+    for view in world.beside.iter() {
+        let theirs = match check_core_dsl_grammar_in(view, package, owner) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        return a_rule_not_entered(view, theirs, owner, rule);
+    }
+    None
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn a_rule_not_entered(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, def: &GrammarDef, owner: &str, rule: &str) -> Option<String> {
+    for one in def.rules.iter() { if view.text(one.name) == rule { return if one.is_entry { None } else { Some(a_rule_that_is_no_entry(owner, rule)) }; } }
+    None
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_a_block_over_a_grammar<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, block: &Expr, over: &CheckDslNamed<'_>, content: &str, span: &Span) -> Ty {
+    let runs: Option<String> = over.runs();
+    if runs.is_none() {
+        check_core_expr_unanswered(state);
+        check_core_dsl_not_run(state, block, over, span);
+        return Ty::Unknown;
+    }
+    let entry = match runs { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+    let call = over.call(host, &entry, content);
     let name = host.intern("__nikaia_dsl");
-    let call = Expr::Call { func: nikaia_std::block::Boxed::placed(Expr::Path(vec![target, host.intern(&entry)], fresh_id())), args: vec![Expr::LitStr { text: as_a_literal(content.trim()), id: fresh_id() }], config: vec![], id: fresh_id() };
     let key = span.start as i64;
     let outer = state.facts.comptime_values.remove(&key);
     let none: Option<Type> = None;
@@ -495,12 +640,51 @@ pub(crate) fn check_core_a_block_over_a_grammar<H: CheckHost>(state: &mut CheckS
         let kept = match outer { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         state.facts.comptime_values.insert(key, kept);
     }
-    let contract = match world.own.functions.get(nikaia_std::index::as_text(&(format!("{}::{}", owner, entry)))) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+    let called = world.here.unaliased(&format!("{}::{}", over.written, entry));
+    let contract = match world.own.functions.get(nikaia_std::index::as_text(&called)) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
     nikaia_std::index::or(match signature.result.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || Ty::Unknown)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_dsl_not_run(state: &mut CheckState, block: &Expr, over: &CheckDslNamed<'_>, span: &Span) {
+    let owner = nikaia_std::block::Text::from(over.written.to_string());
+    if over.entry.is_some() {
+        let rule: String = match match over.entry.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return };
+        let said = if nikaia_std::list::contains(&over.rules, &rule) { a_rule_that_is_no_entry(&owner, &rule) } else { a_grammar_without_the_entry(&owner, &rule) };
+        state.facts.dsl_refused.insert(node_key(block), said);
+        return;
+    }
+    if over.entries.is_empty() {
+        state.facts.dsl_refused.insert(node_key(block), format!("Grammar `{}` has no entry a `dsl` block can run. Write `entry rule` for the rule it starts from.", owner));
+        return;
+    }
+    if over.mains.len() > 1 { return; }
+    let listed = nikaia_std::block::Text::from(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match over.entries.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |entry| { format!("`{}`", entry) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }).join(", "));
+    state.findings.push(check_refusal("NK1242", span, format!("`{}` has several entries, and this `dsl` block doesn't say which one it runs.", owner), vec![format!("Its entries are {}, and none is marked `main`.", listed)], Some(format!("Name the entry, `dsl {}::{} {{ … }} eod`, or mark the one a block runs by default in the grammar, `main entry rule {}`.", owner, *unsafe { nikaia_std::proven::read(&over.entries, (0) as usize) }, *unsafe { nikaia_std::proven::read(&over.entries, (0) as usize) }))));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_two_main_entries(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, gram: &GrammarDef) {
+    let mut first: Option<String> = None;
+    for rule in gram.rules.iter() {
+        if !rule.is_main || !rule.copied_for.is_empty() { continue; }
+        let name = nikaia_std::block::Text::from(world.words.resolve(rule.name).to_string());
+        if first.is_none() {
+            first = Some(name);
+            continue;
+        }
+        let owner = nikaia_std::block::Text::from(world.words.resolve(gram.name).to_string());
+        state.findings.push(check_refusal("NK1243", &rule.span, format!("Grammar `{}` marks both `{}` and `{}` as its `main` entry.", owner, nikaia_std::index::or(first.as_deref(), || ""), name), vec![format!("The `main` entry is the one `dsl {} {{ … }} eod` runs, so a grammar has at most one.", owner)], Some(format!("Write `entry rule {}`, without `main`; a block runs it as `dsl {}::{} {{ … }} eod`.", name, owner, name))));
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -912,6 +1096,13 @@ pub(crate) fn check_core_known_arguments<H: CheckHost>(state: &mut CheckState, w
             Ok(_) => {},
             Err(error) => { state.a_known_pattern_that_does_not_compile(key, &format!("{}", error), &at); },
         };
+    }
+}
+
+impl<'a> CheckDslNamed<'a> {
+    #[allow(dead_code)]
+    pub(crate) fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> CheckDslNamed<'k> {
+        CheckDslNamed { path: self.path.clone(), written: keep.copied(self.written), entry: self.entry.clone(), entries: self.entries.clone(), mains: self.mains.clone(), rules: self.rules.clone() }
     }
 }
 

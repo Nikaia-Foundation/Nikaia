@@ -1623,6 +1623,10 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
             let want: Ty = substitute(unsafe { nikaia_std::proven::read(&expected, (i) as usize) }, &bound);
             if integer_named(&want).is_some() { state.constant_fits(world, given, Some(&want), span); }
         }
+        if i < expected.len() as i64 && i < found.len() as i64 && is_a_list_literal(given) {
+            let want: Ty = substitute(unsafe { nikaia_std::proven::read(&expected, (i) as usize) }, &bound);
+            state.array_literal(world, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, &want, given, span);
+        }
         if i < expected.len() as i64 && state.text_literal(world, unsafe { nikaia_std::proven::read(&expected, (i) as usize) }, given, true).is_none() && i < found.len() as i64 {
             let by_map: Ty = nikaia_std::index::or(match bound.get("K") {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
