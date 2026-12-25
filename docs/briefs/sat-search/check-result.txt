@@ -1,0 +1,1 @@
+red c06eda3b83d9b91c9496aa97edd8947b8e875dd9 cargo build -q --profile fast -p nikaia

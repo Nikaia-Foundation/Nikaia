@@ -1,0 +1,642 @@
+warning: unused workspace dependency `clap`
+  --> Cargo.toml:40:1
+   |
+40 | clap = { version = "4.5", features = ["derive"] }
+   | ^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `clap`
+warning: unused workspace dependency `serde`
+  --> Cargo.toml:38:1
+   |
+38 | serde = { version = "1.0", features = ["derive"] }
+   | ^^^^^
+   |
+help: consider removing the workspace dependency `serde`
+warning: unused workspace dependency `serde_json`
+  --> Cargo.toml:39:1
+   |
+39 | serde_json = "1.0"
+   | ^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `serde_json`
+warning: unused workspace dependency `thiserror`
+  --> Cargo.toml:41:1
+   |
+41 | thiserror = "1.0"
+   | ^^^^^^^^^
+   |
+help: consider removing the workspace dependency `thiserror`
+error[E0432]: unresolved import `nikaia_compiler::bounds_proven::bp_facts_text`
+   --> crates/nikaia/src/bounds.rs:868:9
+    |
+868 |     use nikaia_compiler::bounds_proven::bp_facts_text;
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^-------------
+    |                                         |
+    |                                         no `bp_facts_text` in `bounds_proven`
+
+error[E0407]: method `indices` is not a member of trait `CheckWalkedPasses`
+   --> crates/nikaia/src/check/host.rs:403:5
+    |
+403 | /     fn indices(&self, facts: &CheckFacts) -> BTreeSet<i64> {
+404 | |         crate::bounds::proven(
+405 | |             self.parsed,
+406 | |             self.beside,
+...   |
+416 | |         .collect()
+417 | |     }
+    | |_____^ not a member of trait `CheckWalkedPasses`
+
+error[E0433]: cannot find `parser_compare` in `nikaia_compiler`
+   --> crates/nikaia/src/parser/mod.rs:754:23
+    |
+754 | ) -> nikaia_compiler::parser_compare::ParserCompareRust {
+    |                       ^^^^^^^^^^^^^^ could not find `parser_compare` in `nikaia_compiler`
+
+error[E0433]: cannot find `parser_compare` in `nikaia_compiler`
+   --> crates/nikaia/src/parser/mod.rs:768:22
+    |
+768 |     nikaia_compiler::parser_compare::ParserCompareRust {
+    |                      ^^^^^^^^^^^^^^ could not find `parser_compare` in `nikaia_compiler`
+
+error[E0425]: cannot find function `bounds_mentions` in module `nikaia_compiler::bounds_derived`
+   --> crates/nikaia/src/contracts/panics.rs:179:53
+    |
+179 |     let mentions = nikaia_compiler::bounds_derived::bounds_mentions(&besides);
+    |                                                     ^^^^^^^^^^^^^^^ not found in `nikaia_compiler::bounds_derived`
+
+error[E0425]: cannot find function `bounds_publishes_height` in module `plan_of`
+   --> crates/nikaia/src/contracts/panics.rs:201:27
+    |
+201 |         .map(|p| plan_of::bounds_publishes_height(&p.program, &p.interner))
+    |                           ^^^^^^^^^^^^^^^^^^^^^^^ not found in `plan_of`
+
+error[E0425]: cannot find function `bounds_package_heights` in module `plan_of`
+   --> crates/nikaia/src/contracts/panics.rs:329:14
+    |
+329 |     plan_of::bounds_package_heights(ledger, &founds);
+    |              ^^^^^^^^^^^^^^^^^^^^^^ not found in `plan_of`
+    |
+note: similarly named function `bounds_package_reads` defined here
+   --> crates/nikaia-compiler/src/lowered/package_plan.rs:103:0
+help: a function with a similar name exists
+    |
+329 -     plan_of::bounds_package_heights(ledger, &founds);
+329 +     plan_of::bounds_package_reads(ledger, &founds);
+    |
+
+error[E0425]: cannot find function `only_requires_changed` in module `nika`
+   --> crates/nikaia/src/contracts/panics.rs:374:38
+    |
+374 |             .or_insert_with(|| nika::only_requires_changed(before, now).map(std::sync::Arc::new))
+    |                                      ^^^^^^^^^^^^^^^^^^^^^ not found in `nika`
+
+error[E0425]: cannot find function `outside_alike_where_named` in module `nika`
+   --> crates/nikaia/src/contracts/panics.rs:421:18
+    |
+421 |         if nika::outside_alike_where_named(before, after, methods, &mut || words_of(parsed)) {
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^ not found in `nika`
+
+error[E0425]: cannot find function `grammar_types_walks` in module `types`
+   --> crates/nikaia/src/parser/mod.rs:919:24
+    |
+919 |                 types::grammar_types_walks(&views, &mut said);
+    |                        ^^^^^^^^^^^^^^^^^^^ not found in `types`
+    |
+note: similarly named function `grammar_types_call` defined here
+   --> crates/nikaia-compiler/src/lowered/grammar_types.rs:224:0
+help: a function with a similar name exists
+    |
+919 -                 types::grammar_types_walks(&views, &mut said);
+919 +                 types::grammar_types_call(&views, &mut said);
+    |
+
+error[E0425]: cannot find function `grammar_types_forwards` in module `types`
+    --> crates/nikaia/src/parser/mod.rs:1035:31
+     |
+1035 |                 met |= types::grammar_types_forwards(
+     |                               ^^^^^^^^^^^^^^^^^^^^^^ not found in `types`
+     |
+note: similarly named function `grammar_types_read` defined here
+    --> crates/nikaia-compiler/src/lowered/grammar_types.rs:171:0
+help: a function with a similar name exists
+     |
+1035 -                 met |= types::grammar_types_forwards(
+1035 +                 met |= types::grammar_types_read(
+     |
+
+error[E0425]: cannot find function `grammar_types_forwards_beside` in module `types`
+    --> crates/nikaia/src/parser/mod.rs:1052:35
+     |
+1052 |                     met |= types::grammar_types_forwards_beside(&mut said[at], own, called);
+     |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not found in `types`
+     |
+note: similarly named function `grammar_types_beside` defined here
+    --> crates/nikaia-compiler/src/lowered/grammar_types.rs:139:0
+help: a function with a similar name exists
+     |
+1052 -                     met |= types::grammar_types_forwards_beside(&mut said[at], own, called);
+1052 +                     met |= types::grammar_types_beside(&mut said[at], own, called);
+     |
+
+error[E0425]: cannot find function `grammar_types_walks` in module `types`
+    --> crates/nikaia/src/parser/mod.rs:1111:12
+     |
+1111 |     types::grammar_types_walks(&[parsed.view()], &mut said);
+     |            ^^^^^^^^^^^^^^^^^^^ not found in `types`
+     |
+note: similarly named function `grammar_types_call` defined here
+    --> crates/nikaia-compiler/src/lowered/grammar_types.rs:224:0
+help: a function with a similar name exists
+     |
+1111 -     types::grammar_types_walks(&[parsed.view()], &mut said);
+1111 +     types::grammar_types_call(&[parsed.view()], &mut said);
+     |
+
+error[E0425]: cannot find function `grammar_types_functions` in module `nikaia_compiler::grammar_types`
+    --> crates/nikaia/src/parser/mod.rs:1250:52
+     |
+1250 |     let expanded = nikaia_compiler::grammar_types::grammar_types_functions(
+     |                                                    ^^^^^^^^^^^^^^^^^^^^^^^ not found in `nikaia_compiler::grammar_types`
+     |
+note: similarly named function `grammar_types_copy` defined here
+    --> crates/nikaia-compiler/src/lowered/grammar_types.rs:255:0
+help: a function with a similar name exists
+     |
+1250 -     let expanded = nikaia_compiler::grammar_types::grammar_types_functions(
+1250 +     let expanded = nikaia_compiler::grammar_types::grammar_types_copy(
+     |
+
+error[E0425]: cannot find function `views_stored_in` in module `nikaia_compiler::views`
+   --> crates/nikaia/src/views.rs:186:50
+    |
+186 |         Some(package) => nikaia_compiler::views::views_stored_in(
+    |                                                  ^^^^^^^^^^^^^^^ not found in `nikaia_compiler::views`
+    |
+note: similarly named function `views_stored` defined here
+   --> crates/nikaia-compiler/src/lowered/views.rs:161:0
+help: a function with a similar name exists
+    |
+186 -         Some(package) => nikaia_compiler::views::views_stored_in(
+186 +         Some(package) => nikaia_compiler::views::views_stored(
+    |
+
+error[E0425]: cannot find function `mp_joins` in crate `compiler`
+   --> crates/nikaia/src/lowered/ledger_columns.rs:393:30
+    |
+393 |     tables.joins = compiler::mp_joins(&found);
+    |                              ^^^^^^^^ not found in `compiler`
+    |
+note: similarly named function `mp_join` defined here
+   --> crates/nikaia-compiler/src/lowered/maps.rs:157:0
+help: a function with a similar name exists
+    |
+393 -     tables.joins = compiler::mp_joins(&found);
+393 +     tables.joins = compiler::mp_join(&found);
+    |
+
+error[E0425]: cannot find function `walker_item` in crate `compiler`
+   --> crates/nikaia/src/lowered/parsed.rs:75:77
+    |
+ 75 |                         for item in items.iter() { said.push_str(&compiler::walker_item(&item)); }
+    |                                                                             ^^^^^^^^^^^ not found in `compiler`
+    |
+note: similarly named function `walker_items` defined here
+   --> crates/nikaia-compiler/src/lowered/walker_digest.rs:257:1
+    |
+257 | pub fn walker_items(file: &WalkerFile, index: i64, from: i64, to: i64) -> Vec<WalkerItem> {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: a function with a similar name exists
+    |
+ 75 |                         for item in items.iter() { said.push_str(&compiler::walker_items(&item)); }
+    |                                                                                        +
+
+error[E0425]: cannot find function `walker_item` in crate `compiler`
+   --> crates/nikaia/src/lowered/parsed.rs:77:81
+    |
+ 77 |                         for item in set_aside.iter() { said.push_str(&compiler::walker_item(&item)); }
+    |                                                                                 ^^^^^^^^^^^ not found in `compiler`
+    |
+note: similarly named function `walker_items` defined here
+   --> crates/nikaia-compiler/src/lowered/walker_digest.rs:257:1
+    |
+257 | pub fn walker_items(file: &WalkerFile, index: i64, from: i64, to: i64) -> Vec<WalkerItem> {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: a function with a similar name exists
+    |
+ 77 |                         for item in set_aside.iter() { said.push_str(&compiler::walker_items(&item)); }
+    |                                                                                            +
+
+error[E0107]: struct takes 8 lifetime arguments but 10 lifetime arguments were supplied
+   --> crates/nikaia/src/check/mod.rs:698:16
+    |
+698 |     world: &'a CheckWorld<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a>,
+    |                ^^^^^^^^^^ expected 8 lifetime arguments -------- help: remove the lifetime arguments
+
+error[E0050]: method `view_change_findings` has 10 parameters but the declaration in trait `view_change_findings` has 8
+   --> crates/nikaia/src/check/host.rs:488:9
+    |
+488 | /         &self,
+489 | |         lent: &BTreeSet<i64>,
+490 | |         coalesced: &BTreeSet<i64>,
+491 | |         mut_viewed: &BTreeSet<i64>,
+...   |
+496 | |         lent_args: &BTreeSet<i64>,
+497 | |         read_ahead: &BTreeSet<i64>,
+    | |__________________________________^ expected 8 parameters, found 10
+    |
+    = note: `view_change_findings` from trait: `fn(&Self, &std::collections::BTreeSet<i64>, &std::collections::BTreeSet<i64>, &std::collections::BTreeSet<i64>, &std::collections::BTreeSet<i64>, &std::collections::BTreeSet<i64>, &std::collections::BTreeMap<i64, nikaia_std::block::List<(nikaia_std::block::Text, nikaia_compiler::Expr)>>, &std::collections::BTreeSet<i64>) -> nikaia_std::block::List<CheckFinding>`
+help: remove the extra parameters to match the trait
+    |
+495 -         lent_fields: &BTreeSet<i64>,
+496 -         lent_args: &BTreeSet<i64>,
+497 -         read_ahead: &BTreeSet<i64>,
+495 +         lent_fields: &BTreeSet<i64>,
+    |
+
+error[E0050]: method `proven` has 4 parameters but the declaration in trait `nikaia_compiler::EmitContractsHost::proven` has 3
+    --> crates/nikaia/src/emit/mod.rs:1028:9
+     |
+1028 | /         &self,
+1029 | |         facts: &crate::check::CheckFacts,
+1030 | |         published: &crate::contracts::Ledger,
+1031 | |         own: &crate::contracts::Ledger,
+     | |______________________________________^ expected 3 parameters, found 4
+     |
+     = note: `proven` from trait: `fn(&Self, &nikaia_compiler::CheckFacts, &nikaia_compiler::Ledger) -> EmitContractsProven`
+help: remove the extra parameter to match the trait
+     |
+1030 -         published: &crate::contracts::Ledger,
+1031 -         own: &crate::contracts::Ledger,
+1030 +         published: &crate::contracts::Ledger,
+     |
+
+error[E0107]: struct takes 8 lifetime arguments but 10 lifetime arguments were supplied
+   --> crates/nikaia/src/check/core.rs:159:14
+    |
+159 |             &CheckWorld<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a>,
+    |              ^^^^^^^^^^ expected 8 lifetime arguments -------- help: remove the lifetime arguments
+
+error[E0308]: mismatched types
+   --> crates/nikaia/src/bounds.rs:675:13
+    |
+675 | /             crate::proofs::in_function(function, at as usize, || {
+676 | |                 crate::proofs::ask_walk(arena, known, goal, how)
+677 | |             })
+    | |______________^ expected `bool`, found `ProofsAsked`
+
+error[E0609]: no field `height` on type `&FnContract`
+    --> crates/nikaia/src/bounds.rs:1054:20
+     |
+1054 |                 &c.height
+     |                    ^^^^^^ unknown field
+     |
+     = note: available fields are: `public`, `twin_of`, `twin`, `rust_signature`, `default_body` ... and 50 others
+
+error[E0308]: mismatched types
+    --> crates/nikaia/src/bounds.rs:1221:35
+     |
+1221 |         &mut |arena, known, goal| crate::proofs::ask(arena, known, goal),
+     |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `bool`, found `ProofsAsked`
+
+error[E0308]: mismatched types
+    --> crates/nikaia/src/bounds.rs:1223:13
+     |
+1223 | /             crate::proofs::in_function(function, at as usize, || {
+1224 | |                 crate::proofs::ask_walk(arena, known, goal, how)
+1225 | |             })
+     | |______________^ expected `bool`, found `ProofsAsked`
+
+error[E0308]: mismatched types
+   --> crates/nikaia/src/check/mod.rs:449:9
+    |
+449 |         fields_by_base,
+    |         ^^^^^^^^^^^^^^ expected `BTreeMap<Text, List<Ty>>`, found `&BTreeMap<Text, List<Ty>>`
+    |
+    = note: expected struct `BTreeMap<_, _>`
+            found reference `&BTreeMap<_, _>`
+help: consider using clone here
+    |
+449 |         fields_by_base: fields_by_base.clone(),
+    |                       ++++++++++++++++++++++++
+
+error[E0560]: struct `nikaia_compiler::CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>` has no field named `package_files`
+   --> crates/nikaia/src/check/mod.rs:450:9
+    |
+450 |         package_files,
+    |         ^^^^^^^^^^^^^ `nikaia_compiler::CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>` does not have this field
+    |
+    = note: all struct fields are already assigned
+
+error[E0609]: no field `lambda_lent_code` on type `&nikaia_compiler::CheckFacts`
+   --> crates/nikaia/src/check/mod.rs:937:25
+    |
+937 |             &self.facts.lambda_lent_code,
+    |                         ^^^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `kept_by_calls`, `std_helpers_reached`, `privates_reached`, `held_across_a_pause`, `order_free` ... and 95 others
+
+error[E0061]: this function takes 7 arguments but 8 arguments were supplied
+   --> crates/nikaia/src/check/mod.rs:929:9
+    |
+929 |         nikaia_compiler::check_keep_marks::keep_marks_check(
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+937 |             &self.facts.lambda_lent_code,
+    |             ---------------------------- unexpected argument #8
+    |
+note: function defined here
+   --> crates/nikaia-compiler/src/lowered/check_keep_marks.rs:4:7
+help: remove the extra argument
+    |
+936 -             &mut |expr: &Expr| crate::emit::literal_expressions(self.parsed, expr),
+937 -             &self.facts.lambda_lent_code,
+936 +             &mut |expr: &Expr| crate::emit::literal_expressions(self.parsed, expr),
+    |
+
+error[E0061]: this function takes 3 arguments but 4 arguments were supplied
+   --> crates/nikaia/src/contracts/panics.rs:182:13
+    |
+182 |             nikaia_compiler::bounds_derived::bounds_offered(
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+186 |                 &walking[at].interner,
+    |                 --------------------- unexpected argument #4 of type `&InternerContext`
+    |
+note: expected `&[&BoundsBeside]`, found `&BoundsBeside`
+   --> crates/nikaia/src/contracts/panics.rs:184:17
+    |
+184 |                 besides[at],
+    |                 ^^^^^^^^^^^
+    = note: expected reference `&[&BoundsBeside]`
+               found reference `&BoundsBeside`
+note: function defined here
+   --> crates/nikaia-compiler/src/lowered/bounds_derived.rs:199:7
+help: remove the extra argument
+    |
+184 ~                 /* &[&BoundsBeside] */,
+185 ~                 &mentions,
+    |
+
+error[E0061]: this function takes 5 arguments but 6 arguments were supplied
+   --> crates/nikaia/src/contracts/panics.rs:203:16
+    |
+203 |     let plan = plan_of::bounds_package_plan(&offered, &besides, &free, &worth, &sizes, &tall);
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^                                            ----- unexpected argument #6
+    |
+note: function defined here
+   --> crates/nikaia-compiler/src/lowered/package_plan.rs:33:7
+help: remove the extra argument
+    |
+203 -     let plan = plan_of::bounds_package_plan(&offered, &besides, &free, &worth, &sizes, &tall);
+203 +     let plan = plan_of::bounds_package_plan(&offered, &besides, &free, &worth, &sizes);
+    |
+
+error[E0308]: arguments to this function are incorrect
+   --> crates/nikaia/src/emit/mod.rs:831:20
+    |
+831 |         let made = nikaia_compiler::emit_contracts::emit_contracts_state(
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+note: expected `Ledger`, found `Arc<Ledger>`
+   --> crates/nikaia/src/emit/mod.rs:837:13
+    |
+837 |             std::sync::Arc::clone(own_contracts),
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: expected struct `Ledger`
+               found struct `Arc<Ledger>`
+note: expected `&Ledger`, found `Arc<Ledger>`
+   --> crates/nikaia/src/emit/mod.rs:838:13
+    |
+838 |             std::sync::Arc::clone(described),
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: expected reference `&Ledger`
+                  found struct `Arc<Ledger>`
+note: function defined here
+   --> crates/nikaia-compiler/src/lowered/emit_contracts.rs:52:7
+help: consider borrowing here
+    |
+838 |             &std::sync::Arc::clone(described),
+    |             +
+
+error[E0609]: no field `taken` on type `GrammarTypesPackage`
+   --> crates/nikaia/src/parser/mod.rs:943:53
+    |
+943 |                 let asked = (said.asked.len(), said.taken.len());
+    |                                                     ^^^^^ unknown field
+    |
+    = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `taken` on type `GrammarTypesPackage`
+   --> crates/nikaia/src/parser/mod.rs:974:44
+    |
+974 |                 if (said.asked.len(), said.taken.len()) == asked {
+    |                                            ^^^^^ unknown field
+    |
+    = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `forwards` on type `&mut GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1045:17
+     |
+1045 |             own.forwards = said[from].forwards.clone();
+     |                 ^^^^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `forwards` on type `GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1045:39
+     |
+1045 |             own.forwards = said[from].forwards.clone();
+     |                                       ^^^^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `forwards` on type `&mut GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1046:17
+     |
+1046 |             own.forwards.retain(|(of, _), _| of.is_empty());
+     |                 ^^^^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `walks` on type `&mut GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1047:17
+     |
+1047 |             own.walks = said[from].walks.clone();
+     |                 ^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `walks` on type `GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1047:36
+     |
+1047 |             own.walks = said[from].walks.clone();
+     |                                    ^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `walks` on type `&mut GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1048:17
+     |
+1048 |             own.walks.retain(|(of, _), _| of.is_empty());
+     |                 ^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `walks` on type `GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1112:37
+     |
+1112 |     !said.rules.is_empty() || !said.walks.is_empty()
+     |                                     ^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `forwards` on type `GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1198:17
+     |
+1198 |         package.forwards = typed.package.forwards.clone();
+     |                 ^^^^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `forwards` on type `GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1198:42
+     |
+1198 |         package.forwards = typed.package.forwards.clone();
+     |                                          ^^^^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `walks` on type `GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1199:17
+     |
+1199 |         package.walks = typed.package.walks.clone();
+     |                 ^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `walks` on type `GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1199:39
+     |
+1199 |         package.walks = typed.package.walks.clone();
+     |                                       ^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `function` on type `&GrammarTypesShared`
+    --> crates/nikaia/src/parser/mod.rs:1246:48
+     |
+1246 |     if !package.asked.iter().any(|asked| asked.function) {
+     |                                                ^^^^^^^^ unknown field
+     |
+     = note: available fields are: `owner`, `rule`, `types`, `file`, `id`
+
+error[E0061]: this function takes 20 arguments but 21 arguments were supplied
+   --> crates/nikaia/src/prove.rs:260:18
+    |
+260 |     let walked = prove_run::prove_rounds(
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^
+...
+281 |         &mut || related(),
+    |         ----------------- unexpected argument #21 of type `&mut {closure@crates/nikaia/src/prove.rs:281:14: 281:16}`
+    |
+note: function defined here
+   --> crates/nikaia-compiler/src/lowered/prove_run.rs:66:7
+help: remove the extra argument
+    |
+280 -         &mut condition_nodes,
+281 -         &mut || related(),
+280 +         &mut condition_nodes,
+    |
+
+error[E0061]: this function takes 0 arguments but 1 argument was supplied
+  --> crates/nikaia/src/text_tiers.rs:54:17
+   |
+54 |     let alone = tier_alone(parsed.view());
+   |                 ^^^^^^^^^^ ------------- unexpected argument of type `ParsedView<'_, '_, '_, '_, '_, '_, '_>`
+   |
+note: function defined here
+  --> crates/nikaia-compiler/src/lowered/text_tiers_write.rs:15:7
+help: remove the extra argument
+   |
+54 -     let alone = tier_alone(parsed.view());
+54 +     let alone = tier_alone();
+   |
+
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `own_methods`
+  --> crates/nikaia/src/view_changes.rs:49:9
+   |
+49 |         own_methods,
+   |         ^^^^^^^^^^^ `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` does not have this field
+   |
+   = note: all struct fields are already assigned
+
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `library_methods`
+  --> crates/nikaia/src/view_changes.rs:50:9
+   |
+50 |         library_methods,
+   |         ^^^^^^^^^^^^^^^ `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` does not have this field
+   |
+   = note: all struct fields are already assigned
+
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `lent_args`
+  --> crates/nikaia/src/view_changes.rs:58:9
+   |
+58 |         lent_args,
+   |         ^^^^^^^^^ `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` does not have this field
+   |
+   = note: all struct fields are already assigned
+
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `read_ahead`
+  --> crates/nikaia/src/view_changes.rs:59:9
+   |
+59 |         read_ahead,
+   |         ^^^^^^^^^^ `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` does not have this field
+   |
+   = note: all struct fields are already assigned
+
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `own_methods`
+   --> crates/nikaia/src/lowered/ledger_columns.rs:324:112
+    |
+324 | ...edger, library, own_methods, library_methods, lent: &none, coalesced: &none, refused: &parsed.refused_moves, viewed: &parsed.vie...
+    |                    ^^^^^^^^^^^ `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` does not have this field
+    |
+    = note: all struct fields are already assigned
+
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `library_methods`
+   --> crates/nikaia/src/lowered/ledger_columns.rs:324:125
+    |
+324 | ... own_methods, library_methods, lent: &none, coalesced: &none, refused: &parsed.refused_moves, viewed: &parsed.viewed_arms, mut_v...
+    |                  ^^^^^^^^^^^^^^^ `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` does not have this field
+    |
+    = note: all struct fields are already assigned
+
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `lent_args`
+   --> crates/nikaia/src/lowered/ledger_columns.rs:324:340
+    |
+324 | ...t_fields: &none, lent_args: &none, read_ahead: &none };
+    |                     ^^^^^^^^^ `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` does not have this field
+    |
+    = note: all struct fields are already assigned
+
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `read_ahead`
+   --> crates/nikaia/src/lowered/ledger_columns.rs:324:358
+    |
+324 | ...nt_args: &none, read_ahead: &none };
+    |                    ^^^^^^^^^^ `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` does not have this field
+    |
+    = note: all struct fields are already assigned
+
+error[E0609]: no field `joins` on type `EmitSeedsTables`
+   --> crates/nikaia/src/lowered/ledger_columns.rs:393:12
+    |
+393 |     tables.joins = compiler::mp_joins(&found);
+    |            ^^^^^ unknown field
+    |
+    = note: available fields are: `types`, `calls`, `functions`, `barriers`, `fixed` ... and 6 others
+
+Some errors have detailed explanations: E0050, E0061, E0107, E0308, E0407, E0425, E0432, E0433, E0560...
+For more information about an error, try `rustc --explain E0050`.
+error: could not compile `nikaia` (lib) due to 58 previous errors
+CHECK red
+cargo build -q --profile fast -p nikaia
