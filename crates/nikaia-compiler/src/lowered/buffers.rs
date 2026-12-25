@@ -2183,19 +2183,19 @@ pub(crate) fn tails_made_here(names: &[winnow_grammar::Symbol], value: &Expr, at
     }
     let mut made: Option<String> = None;
     let mut cloned = false;
-    for tail in tails {
-        if is_the_buffer(&tail, ask, walk) { continue; }
-        if a_text_literal(&tail) { continue; }
-        if a_clone(&tail, ask) {
+    for tail in tails.iter() {
+        if is_the_buffer(tail, ask, walk) { continue; }
+        if a_text_literal(tail) { continue; }
+        if a_clone(tail, ask) {
             cloned = true;
             continue;
         }
-        if a_lent_text(&tail, ask, walk) { continue; }
+        if a_lent_text(tail, ask, walk) { continue; }
         let inner = match tail {
-            Expr::If { .. } => tails_made_here(names, &tail, at, ask, &mut &mut *unaliased, walk),
-            Expr::Match { .. } => tails_made_here(names, &tail, at, ask, &mut &mut *unaliased, walk),
-            Expr::Block(_, _) => tails_made_here(names, &tail, at, ask, &mut &mut *unaliased, walk),
-            _ => match made_here(names, &tail, None, false, at, ask, &mut &mut *unaliased, walk) {
+            Expr::If { .. } => tails_made_here(names, tail, at, ask, &mut &mut *unaliased, walk),
+            Expr::Match { .. } => tails_made_here(names, tail, at, ask, &mut &mut *unaliased, walk),
+            Expr::Block(_, _) => tails_made_here(names, tail, at, ask, &mut &mut *unaliased, walk),
+            _ => match made_here(names, tail, None, false, at, ask, &mut &mut *unaliased, walk) {
                 Buffer::Named(ref buffer) => Some(nikaia_std::block::Text::from(buffer.to_string())),
                 _ => None,
             },
