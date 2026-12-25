@@ -139,7 +139,7 @@ pub(crate) fn bt_expr<H: BtHost>(expr: &Expr, host: &H, units: &[ParsedView<'_, 
         },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
-            let unit = match units.get(nikaia_std::count::of(state.unit)) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(BtRefusal::Unevaluable, &"bt_expr")) };
+            let unit = match units.get::<usize>(nikaia_std::count::of(state.unit)) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(BtRefusal::Unevaluable, &"bt_expr")) };
             match source_asked(unit.words, unit.aliases, expr) {
                 None => { },
                 Some(ref asked) => {
@@ -521,7 +521,7 @@ pub fn bt_known_default(ledger: &Ledger, package: Option<&str>, key: &str, at: i
         None => nikaia_std::block::Text::from(key.to_string()),
         Some(package) => format!("{}::{}", package, key),
     };
-    let text = &match match match ledger.functions.get(nikaia_std::index::as_text(&k)) { Some(__nikaia_value) => __nikaia_value, None => return None }.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None }.config.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None }.default;
+    let text = &match match match ledger.functions.get(nikaia_std::index::as_text(&k)) { Some(__nikaia_value) => __nikaia_value, None => return None }.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None }.config.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None }.default;
     if !text.is_empty() { Some(nikaia_std::block::Text::from(text.to_string())) } else { None }
 }
 

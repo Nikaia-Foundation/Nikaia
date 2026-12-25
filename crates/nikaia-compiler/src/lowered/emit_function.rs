@@ -509,7 +509,7 @@ impl EmitState {
                     for k in 0..args.len() as i64 { if found.is_none() && emit_text(world, unsafe { nikaia_std::proven::read(&args, (k) as usize) }.name) == *unsafe { nikaia_std::proven::read(&named, (0) as usize) } { found = Some(k); } }
                     let at = nikaia_std::index::or(found, || -1);
                     if at >= 0 && self.emit_fn_lowered_as_a_view(world, &key, recv, at, (&args[nikaia_std::index::at(at)])) {
-                        let loan = (&args[nikaia_std::index::at(at)]).ty.is_view || self.emit_fn_lends(world, &key, unsafe { nikaia_std::proven::add::<i64>(nikaia_std::index::or(places.get(nikaia_std::count::of(at)).copied(), || at), recv) });
+                        let loan = (&args[nikaia_std::index::at(at)]).ty.is_view || self.emit_fn_lends(world, &key, unsafe { nikaia_std::proven::add::<i64>(nikaia_std::index::or(places.get::<usize>(nikaia_std::count::of(at)).copied(), || at), recv) });
                         let mut inside = false;
                         for g in unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.generics.iter() { if self.carries_a_view(world, g) || g.is_view && g.lasting { inside = true; } }
                         let owned = !loan && !self.emit_fn_changes(&key, &emit_text(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name)) && self.carries_a_view(world, &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty);
@@ -528,7 +528,7 @@ impl EmitState {
                         for k in 0..args.len() as i64 { if position.is_none() && emit_text(world, unsafe { nikaia_std::proven::read(&args, (k) as usize) }.name) == *each { position = Some(k); } }
                         let at = nikaia_std::index::or(position, || -1);
                         let mut owned_views = false;
-                        if at >= 0 { owned_views = !(&args[nikaia_std::index::at(at)]).ty.is_view && !self.emit_fn_lends(world, &key, unsafe { nikaia_std::proven::add::<i64>(nikaia_std::index::or(places.get(nikaia_std::count::of(at)).copied(), || at), recv) }) && !self.emit_fn_changes(&key, &emit_text(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name)) && self.carries_a_view(world, &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty) && unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.generics.is_empty(); }
+                        if at >= 0 { owned_views = !(&args[nikaia_std::index::at(at)]).ty.is_view && !self.emit_fn_lends(world, &key, unsafe { nikaia_std::proven::add::<i64>(nikaia_std::index::or(places.get::<usize>(nikaia_std::count::of(at)).copied(), || at), recv) }) && !self.emit_fn_changes(&key, &emit_text(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name)) && self.carries_a_view(world, &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty) && unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.generics.is_empty(); }
                         if at >= 0 && self.emit_fn_lowered_as_a_view(world, &key, recv, at, (&args[nikaia_std::index::at(at)])) && (!self.borrows(world, (&args[nikaia_std::index::at(at)]).ty.name) || owned_views) {
                             let mut inside = false;
                             for g in (&args[nikaia_std::index::at(at)]).ty.generics.iter() { if self.carries_a_view(world, g) { inside = true; } }
@@ -626,7 +626,7 @@ impl EmitState {
                 let mut at: i64 = 0;
                 runs.reserve(args.iter().size_hint().0); for each in args.iter() {
                     let any = !each.ty.is_view && !each.ty.is_slice && each.ty.count.is_none() && each.ty.generics.len() == 1 && emit_text(world, each.ty.name) == "Array";
-                    let lent_run = any && (self.emit_fn_changes(&key, &emit_text(world, each.name)) || self.emit_fn_lends(world, &key, unsafe { nikaia_std::proven::add::<i64>(nikaia_std::index::or(places.get(nikaia_std::count::of(at)).copied(), || at), recv) }));
+                    let lent_run = any && (self.emit_fn_changes(&key, &emit_text(world, each.name)) || self.emit_fn_lends(world, &key, unsafe { nikaia_std::proven::add::<i64>(nikaia_std::index::or(places.get::<usize>(nikaia_std::count::of(at)).copied(), || at), recv) }));
                     runs.push(lent_run);
                     if any && !lent_run {
                         lengths.push_in(format!("__NIKAIA_N{}", at), nikaia_std::block::place::Block);
@@ -650,7 +650,7 @@ impl EmitState {
                     }
                     let is_source = nikaia_std::index::or(source_at, || -1) == k || several_at.contains(&k);
                     let pname = emit_text(world, each.name);
-                    let at = nikaia_std::index::or(places.get(nikaia_std::count::of(k)).copied(), || k) + recv;
+                    let at = nikaia_std::index::or(places.get::<usize>(nikaia_std::count::of(k)).copied(), || k) + recv;
                     let changes = self.emit_fn_changes(&key, &pname);
                     let handed = walk.owned_param == pname;
                     let lent_option = !changes && each.ty.is_nullable && (!each.ty.is_view || each.ty.either) && !each.ty.is_slice && (*each.ty.code).is_none() && self.emit_fn_lends(world, &key, at);
@@ -1819,7 +1819,7 @@ impl EmitState {
         #[allow(unused_mut)] let mut frame: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut wholes = wholes; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists;
         for at in 0..params.len() as i64 {
             let spelled = match (*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).split(": ").nth(1) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let arg = match args.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let arg = match args.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let name = nikaia_std::block::Text::from(world.words.resolve(arg.name).to_string());
             if spelled.starts_with("&mut ") {
                 frame.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block);

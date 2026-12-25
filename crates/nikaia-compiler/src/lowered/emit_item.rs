@@ -126,7 +126,7 @@ impl EmitState {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, written) = __nikaia_item; 
             let mut parts: Vec<String> = vec![];
             parts.reserve(written.iter().size_hint().0); for t in written.iter() { parts.push(self.emit_item_ty(world, walk, host, t, &EmitLifetimes::Elided)); }
-            match param.fixes.get(nikaia_std::count::of(at)) {
+            match param.fixes.get::<usize>(nikaia_std::count::of(at)) {
                 None => { },
                 Some(fixes) => {
                     parts.reserve(fixes.iter().size_hint().0); for f in fixes.iter() {
@@ -159,7 +159,7 @@ impl EmitState {
                 }
                 if members.is_empty() { continue; }
                 let mut parts: Vec<String> = vec![];
-                match g.bound_args.get(nikaia_std::count::of(at)) {
+                match g.bound_args.get::<usize>(nikaia_std::count::of(at)) {
                     None => { },
                     Some(args) => { parts.reserve(args.iter().size_hint().0); for t in args.iter() { parts.push(self.emit_item_ty(world, walk, host, t, &EmitLifetimes::Elided)); } },
                 }

@@ -1363,8 +1363,8 @@ pub(crate) fn grammar_types_walk_expr(expr: &mut Expr, words: &winnow_grammar::I
         },
         Expr::LitInterpolated { parts, .. } => {
             for part in parts.iter_mut() {
-                match *part {
-                    FPart::Hole { expr: ref mut inner, .. } => { grammar_types_walk_expr(&mut *inner, words, &mut &mut *intern, walk); },
+                match part {
+                    FPart::Hole { expr: inner, .. } => { grammar_types_walk_expr(&mut *inner, words, &mut &mut *intern, walk); },
                     FPart::Text(_) => { },
                 }
             }
@@ -1435,7 +1435,7 @@ pub(crate) fn grammar_types_put_written(ty: &mut Option<Type>, bound: &collectio
 
 pub(crate) fn grammar_types_put_in(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &GrammarTypesWalk) {
     match expr {
-        Expr::Cast { expr: _, .. } => {
+        Expr::Cast { expr: _, ty: _, id: _ } => {
             let Expr::Cast { expr: inner, ty, id } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let inner = nikaia_std::boxed::open(inner);
             *expr = Expr::Cast { expr: nikaia_std::block::Boxed::new(inner), ty: grammar_types_put(&ty, &walk.bound, words), id };
             return;
@@ -1445,12 +1445,12 @@ pub(crate) fn grammar_types_put_in(expr: &mut Expr, words: &winnow_grammar::Inte
             *expr = Expr::TypeArgument(grammar_types_put(ty, &walk.bound, words), id);
             return;
         },
-        Expr::Index { .. } => {
+        Expr::Index { base: _, index: _, id: _ } => {
             let Expr::Index { base, index, id } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             *expr = Expr::Index { base: nikaia_std::block::Boxed::new(base), index: nikaia_std::block::Boxed::new(grammar_types_put_bracket(index, &walk.bound, words)), id };
             return;
         },
-        Expr::Call { .. } => {
+        Expr::Call { func: _, args: _, config: _, id: _ } => {
             let Expr::Call { func, args, config, id } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let func = nikaia_std::boxed::open(func);
             let made: Option<Expr> = grammar_types_constructor(&func, unsafe { nikaia_std::proven::add::<i64>(args.len() as i64, config.len() as i64) }, &walk.bound, words, &mut *intern);
             *expr = Expr::Call { func: nikaia_std::block::Boxed::new(nikaia_std::index::or(made, || func.into())), args, config, id };
@@ -1521,7 +1521,7 @@ pub(crate) fn grammar_types_head(expr: &Expr, bound: &collections::BTreeMap<Stri
 pub(crate) fn grammar_types_take(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarTypesWalk) {
     if walk.walks.is_empty() { return; }
     match expr {
-        Expr::Call { .. } => {
+        Expr::Call { func: _, args: _, config: _, id: _ } => {
             let Expr::Call { func, args, config, id } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let func = nikaia_std::boxed::open(func);
             let named: Option<Expr> = grammar_types_taken_func(&func, words, &mut *intern, walk);
             *expr = Expr::Call { func: nikaia_std::block::Boxed::new(nikaia_std::index::or(named, || func.into())), args, config, id };
@@ -1571,7 +1571,7 @@ pub(crate) fn grammar_types_ask(expr: &mut Expr, words: &winnow_grammar::Interne
     }
     let to = match asked.func { Some(__nikaia_value) => __nikaia_value, None => return };
     match expr {
-        Expr::Call { .. } => {
+        Expr::Call { args: _, config: _, id: _, .. } => {
             let Expr::Call { args, config, id, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::Call { func: nikaia_std::block::Boxed::new(to), args, config, id };
         },

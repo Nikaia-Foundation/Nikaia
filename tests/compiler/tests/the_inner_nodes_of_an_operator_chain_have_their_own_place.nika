@@ -1,0 +1,48 @@
+// Known defect: An inner node of an operator chain (`a + b + c`) has the place of the whole statement in `check --walk` (#5042)
+// ADR-check-walk-v1 D2: the `start` and `end` of a step are the expression's
+// place in the file. The inner node of `a + 2 + 3` is `a + 2`, from the start
+// of the chain to the end of its own right operand, at every operator level
+// and in the head of an `if` too.
+use std::env
+use std::fs
+use std::process
+
+/// The place of every operator node in a `main` holding `line`.
+fn places(line: String) throws {
+	let scratch = fs::scratch()
+	let exe = env::current_exe()?.display() ?? ""
+	let nikaia = if exe.is_empty() { "target/fast/nikaia" } else { exe }
+	fs::write("b.nika", scratch, f"fn main() throws {{\n\tlet a = 1\n\t{line}\n\tprintln(c)\n}}\n")
+	let out = process::command(
+		nikaia,
+		["check", "--walk", "b.nika"],
+	).dir(scratch.path().to_text()).run()
+	println(f"exit {out.code}")
+	print(out.stderr)
+	for step in out.stdout.lines() {
+		if step.contains("\"kind\": \"Binary\"") {
+			let from = step.find("\"start\"") ?? continue
+			let to = step.find(", \"kind\"") ?? continue
+			println(step.between(from.start, to.start))
+		}
+	}
+}
+
+fn main() throws {
+	places("let c = a + 2 + 3")
+	places("let c = (a + 2) + 3")
+	places("let c = a + 2 - 3 + 4")
+	places("let c = a * 2 / 3 % 4")
+	places("let c = a << 1 >> 1")
+	places("let c = a & 2 & 3")
+	places("let c = a ^ 2 ^ 3")
+	places("let c = a | 2 | 3")
+	places("let t = true\n\tlet c = t || t || t")
+	places("let t = true\n\tlet c = t && t && t")
+	// Over several lines, a comment after an operand: the place ends at the
+	// operand.
+	places("let c = a\n\t\t+ 2 // two\n\t\t+ 3")
+	// The head of an `if` has its own copy of the operator rules.
+	places("let t = true\n\tlet c = if t || t || t { a } else { 2 }")
+	places("let c = if a + 2 + 3 > 4 { a } else { 2 }")
+}
