@@ -662,7 +662,7 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
                     here.backs.insert(nikaia_std::block::Text::from(back.to_string()));
                     here.carriers.insert(back);
                 }
-                if handed == 0 { descend_items(unit, asked, value, &span, &mut &mut *own_buffer, here); } else if handed > 0 && here.ours_listed.is_some() { handed_back(unit, asked, value, &span, &mut &mut *own_buffer, here); } else if views_a_local_struct(unit, asked, block, i, names, value, (here.ours).as_deref()) { descend(unit, asked, value, &span, &mut &mut *own_buffer, here); } else { stores(unit, asked, value, &span, &mut &mut *own_buffer, here); }
+                if handed == 0 { descend_items(unit, asked, value, &span, &mut &mut *own_buffer, here); } else if handed > 0 && here.ours_listed.is_some() { handed_back(unit, asked, value, &span, &mut &mut *own_buffer, here); } else if views_a_local_struct(unit, asked, block, i, names, value, None) { descend_held(unit, asked, value, &span, &mut &mut *own_buffer, here); } else if views_a_local_struct(unit, asked, block, i, names, value, (here.ours).as_deref()) { descend(unit, asked, value, &span, &mut &mut *own_buffer, here); } else { stores(unit, asked, value, &span, &mut &mut *own_buffer, here); }
             },
             Stmt::Comptime { name, value, .. } => {
                 let name = *name;
@@ -801,8 +801,24 @@ pub(crate) fn a_growing_method(method: &str) -> bool { method == "push" || metho
 #[inline(always)]
 pub(crate) fn descend_items(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, value: &Expr, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here) {
     match value {
-        Expr::ListLit { items, .. } => { for item in items.iter() { descend(unit, asked, item, span, &mut &mut *own_buffer, here); } },
+        Expr::ListLit { items, .. } => { for item in items.iter() { descend_held(unit, asked, item, span, &mut &mut *own_buffer, here); } },
         _ => { descend(unit, asked, value, span, &mut &mut *own_buffer, here); },
+    }
+}
+
+pub(crate) fn descend_held(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, value: &Expr, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here) {
+    match value {
+        Expr::StructLit { fields, .. } => { for field in fields.iter() { descend_nested(unit, asked, match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }, span, &mut &mut *own_buffer, here); } },
+        _ => { descend(unit, asked, value, span, &mut &mut *own_buffer, here); },
+    }
+}
+
+pub(crate) fn descend_nested(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, part: &Expr, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here) {
+    match part {
+        Expr::StructLit { .. } => { descend_held(unit, asked, part, span, &mut &mut *own_buffer, here); },
+        Expr::ListLit { items, .. } => { for item in items.iter() { descend_nested(unit, asked, item, span, &mut &mut *own_buffer, here); } },
+        Expr::Tuple(parts, _) => { for one in parts.iter() { descend_nested(unit, asked, one, span, &mut &mut *own_buffer, here); } },
+        _ => { stores(unit, asked, part, span, &mut &mut *own_buffer, here); },
     }
 }
 

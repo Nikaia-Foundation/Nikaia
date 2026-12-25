@@ -1192,6 +1192,10 @@ fn walk_block(
 					descend_items(unit, asked, value, span, own_buffer, here)
 				} else if handed > 0 && here.ours_listed != null {
 					handed_back(unit, asked, value, span, own_buffer, here)
+				} else if views_a_local_struct(unit, asked, block, i, names, value, null) {
+					// **One that never leaves holds the literals in it as it
+					// holds its fields** (ADR-views-v5 D5, #3919).
+					descend_held(unit, asked, value, span, own_buffer, here)
 				} else if views_a_local_struct(unit, asked, block, i, names, value, here.ours) {
 					descend(unit, asked, value, span, own_buffer, here)
 				} else {
@@ -1422,10 +1426,56 @@ fn descend_items(
 	match value {
 		Expr::ListLit { items, .. } => {
 			for item in items {
-				descend(unit, asked, item, span, own_buffer, here)
+				descend_held(unit, asked, item, span, own_buffer, here)
 			}
 		}
 		else => descend(unit, asked, value, span, own_buffer, here),
+	}
+}
+
+// A value held by one that never leaves the function: a struct literal's
+// fields are no store at any depth, `O { r: S { s: text } }` as `S { s: text }`
+// (ADR-views-v5 D5, #3919); what else stands in it is asked on its own.
+fn descend_held(
+	unit: ref Unit,
+	asked: ref Asked,
+	value: ref Expr,
+	span: ref Span,
+	own_buffer: fn(ref Expr) -> bool sync,
+	mut here: Here,
+) {
+	match value {
+		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				descend_nested(unit, asked, field.value ?? continue, span, own_buffer, here)
+			}
+		}
+		else => descend(unit, asked, value, span, own_buffer, here),
+	}
+}
+
+// A part of a value that never leaves: a literal in it is held with it.
+fn descend_nested(
+	unit: ref Unit,
+	asked: ref Asked,
+	part: ref Expr,
+	span: ref Span,
+	own_buffer: fn(ref Expr) -> bool sync,
+	mut here: Here,
+) {
+	match part {
+		Expr::StructLit { .. } => descend_held(unit, asked, part, span, own_buffer, here),
+		Expr::ListLit { items, .. } => {
+			for item in items {
+				descend_nested(unit, asked, item, span, own_buffer, here)
+			}
+		}
+		Expr::Tuple(parts, _) => {
+			for one in parts {
+				descend_nested(unit, asked, one, span, own_buffer, here)
+			}
+		}
+		else => stores(unit, asked, part, span, own_buffer, here),
 	}
 }
 
