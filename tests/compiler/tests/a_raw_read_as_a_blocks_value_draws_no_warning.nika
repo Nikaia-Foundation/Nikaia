@@ -1,0 +1,13 @@
+// A read through a raw pointer as the value of an `unsafe` block prints no
+// warning: the emitter's `(*(p).as_ptr().add(i))` brackets are its own, and
+// the crate root allows `unused_parens` (#3740, fixed by #3558's change).
+use std::raw
+
+fn main() throws {
+	let room = unsafe { raw::alloc[u8](4) } ?? return
+	unsafe { room.write(7) }
+	println(unsafe { room[0] })
+	let n = unsafe { room[0] }
+	println(n + 1)
+	unsafe { raw::free(room) }
+}

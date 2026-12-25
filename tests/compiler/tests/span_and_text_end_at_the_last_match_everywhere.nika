@@ -113,7 +113,7 @@ grammar Events {
 	rule WS = multispace0 -> { }
 	@stream entry rule events -> Event = event*
 	rule event -> Event = "[" r:span(alpha1 "!"?) w:text(alpha1 "!"?) digit
-		* "]" -> { Event { word: w.clone(), range: f"{r.end.bytes() - r.start.bytes()}" } }
+		* "]" -> { Event { word: w.clone(), range: f"{r.end - r.start}" } }
 }
 
 fn bytes(text: String) -> Bytes {

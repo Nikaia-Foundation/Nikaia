@@ -5,11 +5,11 @@
 import { marmots } from "./marmot.js";
 
 const TURNS = {
-  32: ["2.5", "true", "null"], 44: ["tags", "empty"],
-  102: ["1", "2.5", "true", "null"], 139: ["name", "tags", "empty"], 169: ["a", "\\", "n", "b"],
-  225: ["1", "2.5", "true", "null"], 238: ["name", "tags", "empty"],
+  5109: ["2.5", "true", "null"], 5144: ["tags", "empty"],
+  5308: ["1", "2.5", "true", "null"], 5363: ["name", "tags", "empty"], 5413: ["a", "\\", "n", "b"],
+  5510: ["1", "2.5", "true", "null"], 5532: ["name", "tags", "empty"],
 };
-const VALUES = new Set([32, 102, 225]);
+const VALUES = new Set([5109, 5308, 5510]);
 const OUT = 1.3, SIZE = 0.62, PACE = 3, END = 4, FULL = Math.PI * 2;
 const soft = (k) => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
 
@@ -124,8 +124,8 @@ export function guards(THREE, map, field, shared, light, fur, make, kit) {
     return { ...one, write };
   }
 
-  const posts = map.rings.filter((ring) => TURNS[ring.node.id]).map((ring, n) => {
-    const words = TURNS[ring.node.id], g = ring.gate, r = ring.r, w = 2.9 / r, group = new THREE.Group(), near = new THREE.Group();
+  const posts = map.rings.filter((ring) => TURNS[ring.loop.id]).map((ring, n) => {
+    const words = TURNS[ring.loop.id], g = ring.gate, r = ring.r, w = 2.9 / r, group = new THREE.Group(), near = new THREE.Group();
     const at = (a, far) => { const x = ring.x + Math.sin(a) * far, z = ring.z + Math.cos(a) * far; return V(x, field.heightAt(x, z), z); };
     const box = hut();
     box.position.copy(at(g + 0.34 * w, r + 1.45));
@@ -145,7 +145,7 @@ export function guards(THREE, map, field, shared, light, fur, make, kit) {
 
     // Each value: its place in the queue, once round, its place behind the hut.
     const rim = r + OUT, runners = words.map((word) => {
-      const parts = VALUES.has(ring.node.id) ? number(word) : text(word);
+      const parts = VALUES.has(ring.loop.id) ? number(word) : text(word);
       const long = ((parts.length - 1) * 0.57 + 1.05) * SIZE / rim;
       for (const { part } of parts) near.add(part);
       return { parts, long };
