@@ -3557,11 +3557,13 @@ fn let_statement(
 			else => {}
 		}
 	}
-	// A list built in place is a `Vec`, though no type is written (#3257).
+	// A list built in place is a `Vec`, though no type is written (#3257),
+	// and a struct literal names its type (#5129).
 	let shape: String? = match names.len() == 1 && ty == null {
 		true => match value {
 			Expr::ListLit { .. } => "Vec",
 			Expr::ListRepeat { .. } => "Vec",
+			Expr::StructLit { name, .. } => ask.names.resolve(name).clone(),
 			else => null,
 		},
 		false => null,
@@ -5725,6 +5727,9 @@ fn method_origins(
 		kept_by_a_method(keeping ?? "", receiver, args, source, ask, walk)
 		add_all(source, out)
 	}
+	if !on_std {
+		stored_method_arguments(receiver, method, on_self, args, ask, holes_of, unaliased, walk)
+	}
 	// **A result that holds no view is the call's own** (#460), as a
 	// function's is (`answered_by`): where every method of this package by
 	// that name hands back such a result, `into.add(length)` points nowhere,
@@ -5783,6 +5788,42 @@ fn kept_by_a_method(
 			flow_into(root_of(ask.names, args[at - 1]) ?? continue, source.clone(), walk)
 		}
 	}
+}
+
+// **An argument whose view a method keeps in its subject or in another
+// argument** (ADR-tether-v1 D27, #5129), as `stored_arguments` finds one in a
+// function call: `k.remember(f"a {i}")`, whose body pushes a view of the
+// argument into `self.names`, lives in the keep of the frame that keeps `k`.
+// The receiver is the contract's first parameter.
+fn stored_method_arguments(
+	receiver: ref Expr,
+	method: String,
+	on_self: bool,
+	args: ref Vec[Expr],
+	ask: ref BufferAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	unaliased: fn(ref String) -> String sync,
+	mut walk: BufferWalk,
+) {
+	let owner = if on_self { walk.target?.clone() } else {
+		receiver_written_type(receiver, ask, walk)
+	}
+	let narrowed = if owner != null { methods_of(ask.own_methods, method, owner ?? "") } else { [] }
+	let keys = if narrowed.len() > 0 { narrowed } else { method_keys(ask.own_methods, method) }
+	if keys.len() != 1 {
+		return
+	}
+	let contract = ask.own.functions[keys[0]] ?? return
+	if contract.stores.is_empty() {
+		return
+	}
+	let mut given: Vec[Expr] = [receiver.clone()]
+	given.extend(args.clone())
+	let mut each: Vec[collections::BTreeSet[(i64, String)]] = [collections::BTreeSet()]
+	for arg in args {
+		each.push(lent_origins(arg, ask, holes_of, unaliased, walk))
+	}
+	stored_arguments(contract, method, given, 1, each, ask, unaliased, walk)
 }
 
 /// **An argument made in a method call** (ADR-tether-v1 D24, #3738), as
@@ -6154,7 +6195,7 @@ fn made_arguments(
 	mut out: collections::BTreeSet[(i64, String)],
 	mut walk: BufferWalk,
 ) {
-	stored_arguments(contract, named, args, each, ask, unaliased, walk)
+	stored_arguments(contract, named, args, 0, each, ask, unaliased, walk)
 	let signature = contract.signature ?? return
 	let result = signature.result ?? return
 	// **A text result that may borrow** (`EitherText`, #3394) borrows a
@@ -6217,10 +6258,13 @@ fn a_grammar_entry_input(contract: ref FnContract) -> bool {
 // argument the caller made before** flows its own origins into `v` (ADR-views-v5
 // D32, #2815): `let s = make()` after `let mut out = []`, then `put(s, out)`,
 // puts `s`'s buffer in the frame's keep, as `out.push(first(s))` does (D9).
+// `receivers` is 1 where `args` starts with a method's receiver: a call's
+// argument is named by its place after it.
 fn stored_arguments(
 	contract: ref FnContract,
 	named: String,
 	args: ref Vec[Expr],
+	receivers: i64,
 	each: ref Vec[collections::BTreeSet[(i64, String)]],
 	ask: ref BufferAsk,
 	unaliased: fn(ref String) -> String sync,
@@ -6238,7 +6282,14 @@ fn stored_arguments(
 		if place < 0 || k < 0 || place == k || place >= args.len() || k >= args.len() {
 			continue
 		}
-		if !lends_in(contract, k, copying) {
+		// An own method's parameter is lent by its own column, as
+		// `made_method_arguments` asks it.
+		let lent = if receivers > 0 {
+			lends_in_own(contract, k, copying)
+		} else {
+			lends_in(contract, k, copying)
+		}
+		if !lent {
 			continue
 		}
 		if !makes_a_source(args[k]) {
@@ -6252,12 +6303,12 @@ fn stored_arguments(
 			continue
 		}
 		let root = root_of(ask.names, args[place]) ?? continue
-		let id = (walk.statement, f"{named}#{k}")
+		let id = (walk.statement, f"{named}#{k - receivers}")
 		if !walk.sources.contains_key(id) {
 			let source = Source::Argument {
 				at: walk.statement,
 				callee: named.clone(),
-				index: k,
+				index: k - receivers,
 				span: Span { start: walk.statement as u32, end: walk.statement as u32 },
 			}
 			walk.sources.insert(id.clone(), Sourced { source: source, path: walk.path.clone() })

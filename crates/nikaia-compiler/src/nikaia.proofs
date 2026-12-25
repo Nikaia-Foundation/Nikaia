@@ -555,6 +555,7 @@ trace (EnfB!}805nD6MBR6]05KAQmxP=24_GK4]]}PK5#
 (FgsiNybS]ORd]CU6Mmls-:ihs?Y8LD0PI1r.bSU refuted ndef#0=0,def#1=0,def#2=0,def#3=0,def#4=0,def#5=0,def#6=0,def#7=0,def#8=0,v0=0,v1=1,v10=0,v11=0,v12=0,v13=-1,v14=-2,v15=-1,v16=-2,v17=1,v18=4,v19=9,v2=1,v20=0,v21=0,v3=-1,v4=0,v5=-2,v6=-1,v7=0,v8=-2,v9=0
 (Fi!WX)JcLT/d{=FJ@]J3bSn3Ko)8KPN}Do2s09c proved S0[R(h3,h5,c1:1:0:1)|R(h1,h6,c0:1:1:1)]
 (G1qg}zVH@=@vfw{YK1:S+#Z6`eNsRz4s:Fs=C0j proved R(h19,h42,c1:1:0:1)
+(G?9I*!=+xyPV{0`?Y#zsB3Y9Ox?.Ru%(A}v4oGx unknown fourier-motzkin-3+sv-1
 trace (GLe)xt~[_qU!7a0:^)NvdUDOs8@j$M%0c4{xQYz
 (Gbd[orTQASlf?`RNg/4[H]Jfx^3[YpGcG7niwZi proved R(h30,h44,c0:1:1:1)
 (H.`-~d]FNaF*4Z8r*.tDn`L]_ZmJv~(JkTBXHN{ unknown fourier-motzkin-1+sv-1
@@ -25147,6 +25148,7 @@ sLhCa[rHG[{AlVQIvsbdCHmuO7Eo+EUjJ=!sZmfN proved R(h5,h21,h30,c2:1:1:1,c3:1:0:1)
 sM(hH)NpLBPM3C-_YC)zsAjY62`Fi!vSH{zRL1rL proved R(h1,h5,c1:1:0:1)
 sN6z0}#$}1H~Rq?VY^fKgLHmsb^]iLct%LtI~8%j proved R(h27,h41,c1:1:0:1)
 sN=*?YM)hIj][lHE45y7]$KS_`PIm=0@P6IA(s1= unknown fourier-motzkin-3+sv-1
+sNJ9jT[e7hq?%dML]37uO#@$Yl5Ug}CEaj9N-Zjk unknown fourier-motzkin-3+sv-1
 sNj.RhryN?f~33wzA+yy[%IO$.3T2:D(%H5iGK$/ proved R(h1,h16,h24,c1:1:0:1,c3:1:2:1)
 sON9W`9P)O^#rPC84/)~2)wPD5TS462YM^+I$0$b proved R(h7,h15,c0:1:1:1)
 sOW+]nhBvt[:MvFcrS.dJjbXsSrFMQyX=NRcW?kN proved S0[R(h12,h16,c1:1:0:1)|R(h11,h17,c0:1:1:1)]

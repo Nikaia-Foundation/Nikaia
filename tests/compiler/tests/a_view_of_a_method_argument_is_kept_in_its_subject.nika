@@ -1,0 +1,73 @@
+// A method that puts a view of its argument into its subject, or into
+// another argument: an argument made in the call, or before it in a shorter
+// scope, lives as long as the place, as a function's does (ADR-tether-v1 D27,
+// #5129).
+struct Book {
+	names: Vec[String],
+}
+
+fn name_of(b: Bytes) -> String {
+	return b.text() catch { "none" }
+}
+
+impl Book {
+	fn remember(mut self, b: Bytes) {
+		self.names.push(name_of(b))
+	}
+
+	fn remember_text(mut self, prefix: i64, s: String) {
+		if prefix > 0 {
+			self.names.push(s.trim())
+		}
+	}
+
+	fn copy_to(ref self, s: String, mut out: Vec[String]) {
+		if self.names.len() > 0 {
+			out.push(s.trim())
+		}
+	}
+
+	fn remember_twice(mut self, b: Bytes) {
+		self.remember(b)
+		self.remember(b)
+	}
+}
+
+// A second type with a method of the same name: the receiver's type says
+// which is called.
+struct Shelf {
+	titles: Vec[String],
+}
+
+impl Shelf {
+	fn remember(mut self, s: String) {
+		self.titles.push(s.trim())
+	}
+}
+
+fn main() throws {
+	let mut k = Book { names: [] }
+	k.remember(Bytes([97, 98]))
+	let b = Bytes([99, 100])
+	k.remember(b)
+	k.remember_twice(Bytes([101, 102]))
+	for i in 0..<2 {
+		k.remember_text(1, f" t{i} ")
+		let made = f" u{i} "
+		k.remember_text(1, made)
+	}
+	println(k.names.join(","))
+	println(b.len())
+
+	let mut out: Vec[String] = []
+	for i in 0..<2 {
+		k.copy_to(f" o{i} ", out)
+	}
+	println(out.join(","))
+
+	let mut shelf = Shelf { titles: [] }
+	for i in 0..<2 {
+		shelf.remember(f" s{i} ")
+	}
+	println(shelf.titles.join(","))
+}

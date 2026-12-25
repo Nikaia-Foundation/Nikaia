@@ -2050,6 +2050,7 @@ pub(crate) fn let_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_
         true => match value {
             Expr::ListLit { .. } => Some(String::from("Vec")),
             Expr::ListRepeat { .. } => Some(String::from("Vec")),
+            Expr::StructLit { name, .. } => { let name = *name; Some(nikaia_std::block::Text::from(ask.names.resolve(name).to_string())) },
             _ => None,
         },
         false => None,
@@ -3402,6 +3403,7 @@ pub(crate) fn method_origins(call: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_
         kept_by_a_method(nikaia_std::index::or(keeping.as_deref(), || ""), receiver, args, &source, ask, walk);
         add_all(&source, &mut out);
     }
+    if !on_std { stored_method_arguments(receiver, &method, on_self, args, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); }
     if hands_back_its_own(&method) || method == "clone" && clones_text(receiver, ask, &walk) || keeping.is_none() && !on_std && owned_by_every_method(ask.own, ask.own_methods, &method) {
         for arg in args.iter() { origins_of(arg, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); }
         origins_of(receiver, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
@@ -3433,6 +3435,26 @@ pub(crate) fn kept_by_a_method(key: &str, receiver: &Expr, args: &[Expr], source
         let at = parameter_index(contract, &held.position);
         if held.position == "self" { flow_into(&match root_of(ask.names, receiver) { Some(__nikaia_value) => __nikaia_value, None => continue }, &source.copy_owned(), walk); } else if at > 0 && at <= args.len() as i64 { flow_into(&match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue }, &source.copy_owned(), walk); }
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn stored_method_arguments(receiver: &Expr, method: &str, on_self: bool, args: &[Expr], ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, walk: &mut BufferWalk) {
+    let owner = if on_self {
+        match walk.target.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }
+    } else { receiver_written_type(receiver, ask, &walk) };
+    let narrowed = if owner.is_some() { methods_of(ask.own_methods, method, nikaia_std::index::or(owner.as_deref(), || "")) } else { vec![] };
+    let keys = if !narrowed.is_empty() { narrowed } else { method_keys(ask.own_methods, method) };
+    if keys.len() != 1 { return; }
+    let contract = match *nikaia_std::index::get(&ask.own.functions, &(*unsafe { nikaia_std::proven::read(&keys, (0) as usize) })) { Some(__nikaia_value) => __nikaia_value, None => return };
+    if contract.stores.is_empty() { return; }
+    let mut given: Vec<Expr> = vec![receiver.clone()];
+    given.extend(args.iter().cloned());
+    let mut each: Vec<collections::BTreeSet<(i64, String)>> = vec![collections::BTreeSet::new()];
+    each.reserve(args.iter().size_hint().0); for arg in args.iter() { each.push(lent_origins(arg, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk)); }
+    stored_arguments(contract, method, &given, 1, &each, ask, &mut &mut *unaliased, walk);
 }
 
 pub(crate) fn made_method_arguments(method: &str, args: &[Expr], ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, out: &mut collections::BTreeSet<(i64, String)>, walk: &mut BufferWalk) {
@@ -3663,7 +3685,7 @@ pub(crate) fn holds_a_struct_of_views(ty: &Ty, ask: &BufferAsk<'_, '_, '_, '_, '
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn made_arguments(contract: &FnContract, named: &str, args: &[Expr], each: &[collections::BTreeSet<(i64, String)>], ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, out: &mut collections::BTreeSet<(i64, String)>, walk: &mut BufferWalk) {
-    stored_arguments(contract, named, args, each, ask, &mut *unaliased, walk);
+    stored_arguments(contract, named, args, 0, each, ask, &mut *unaliased, walk);
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
     let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
     let views = a_result_of_views(result, ask);
@@ -3693,7 +3715,8 @@ pub(crate) fn a_grammar_entry_input(contract: &FnContract) -> bool {
     !signature.params.is_empty() && unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.0 == "input"
 }
 
-pub(crate) fn stored_arguments(contract: &FnContract, named: &str, args: &[Expr], each: &[collections::BTreeSet<(i64, String)>], ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, walk: &mut BufferWalk) {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn stored_arguments(contract: &FnContract, named: &str, args: &[Expr], receivers: i64, each: &[collections::BTreeSet<(i64, String)>], ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, walk: &mut BufferWalk) {
     let copying: Vec<&Ledger> = vec![ask.own, ask.library];
     for entry in contract.stores.iter() {
         let parts = entry.split(':').collect::<Vec<_>>();
@@ -3701,7 +3724,8 @@ pub(crate) fn stored_arguments(contract: &FnContract, named: &str, args: &[Expr]
         let place = parameter_index(contract, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) });
         let k = parameter_index(contract, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) });
         if place < 0 || k < 0 || place == k || place >= args.len() as i64 || k >= args.len() as i64 { continue; }
-        if !lends_in(contract, k, &copying) { continue; }
+        let lent = if receivers > 0 { lends_in_own(contract, k, &copying) } else { lends_in(contract, k, &copying) };
+        if !lent { continue; }
         if !makes_a_source(unsafe { nikaia_std::proven::read(&args, (k) as usize) }) {
             if k < each.len() as i64 {
                 let root = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (place) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -3711,9 +3735,9 @@ pub(crate) fn stored_arguments(contract: &FnContract, named: &str, args: &[Expr]
         }
         if buffers_view_call(unsafe { nikaia_std::proven::read(&args, (k) as usize) }, ask, &mut *unaliased) { continue; }
         let root = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (place) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let id = (walk.statement, format!("{}#{}", named, k));
+        let id = (walk.statement, format!("{}#{}", named, unsafe { nikaia_std::proven::sub::<i64>(k, receivers) }));
         if !walk.sources.contains_key(&id) {
-            let source = Source::Argument { at: walk.statement, callee: nikaia_std::block::Text::from(named.to_string()), index: k, span: Span { start: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } };
+            let source = Source::Argument { at: walk.statement, callee: nikaia_std::block::Text::from(named.to_string()), index: unsafe { nikaia_std::proven::sub::<i64>(k, receivers) }, span: Span { start: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } };
             walk.sources.insert(id.clone(), Sourced { source, path: walk.path.copy_owned() });
         }
         let mut origins: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new();
