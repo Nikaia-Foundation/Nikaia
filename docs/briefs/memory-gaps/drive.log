@@ -1,0 +1,113 @@
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 4d3150c907)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 4d3150c907)
+would run: rm -rf target/debug (unless a cargo in this checkout builds into it) target/nikaia-example-tests target/gate-tests-* target/pre-push-*; rm -rf each $TMPDIR/nikaia-test-<pid>-<n> and $TMPDIR/nikaia-scratch-<pid>-<n>-<nanos> whose pid is gone; NIKAIA_CACHE_DIR=target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G target/fast/nikaia cache prune; under 6 GB after it and no cargo or rustc building into target/fast or target/release, rm -rf target/fast/incremental target/release/incremental target/ledger-target/fast/incremental, and in target/fast/deps target/release/deps target/ledger-target/fast/deps rm each <name>-<16 hex><rest> last changed over 3 h ago whose <name> has a newer file of another hash; print CLEANUP freed <N> MB, <M> MB free
+would run: rm -rf each target/bins/<sha> but HEAD's, the 2 newest of HEAD's history and those a running process names (its args or environment)
+would run: for each docs/briefs/memory-gaps/issue-N.md with a .posted whose issue N is closed (and its debrief reviewed in docs/briefs/facts-reviewed.txt): rm its .md, .posted, .running, .session, .run.json, .report.md, .run*.report.md, .debrief.md and its claude session dir; print CLEANUP removed <N> briefs, <M> MB
+would run: a landing still held or followed (target/suite.lock/testing): handle it first (SUITE <sha8> waiting, SUITE held: develop <state>, waiting)
+would run: git fetch origin develop; develop's CI state (gh api repos/.../actions/workflows/nikaia.yml/runs, the develop push run of <origin/develop> picked in jq); green: new commits there merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART), else MERGE skipped before the suite: develop <state>
+would run: git rev-list --count origin/develop..HEAD (0: nothing to land, empty docs/briefs/memory-gaps/unpushed.txt)
+would run: mkdir target/suite.lock (wait while its owner's pid lives); count again (SUITE nothing new after the lock)
+would run: short checks: documentation alone none (SUITE <sha8> docs-only, no short checks); helper scripts alone their named tests (LOCAL tests ...); else the badges and ledgers, cargo build --profile fast -p nikaia, the named and changed tests against the merge base with origin/develop; red: Gate: red short-checks, QA; green and not documentation or helper scripts alone: nikaia test --known in tests/compiler (KNOWN timing <s> s), each known test it moved committed alone (known: <name>.nika passes, moved into tests/; Fixes #N where no known test names #N any more; KNOWN moved <name>.nika (#N))
+would run: queued, not pushed to develop (#3826): an origin/develop HEAD lacks merged in and short-checked, git push --atomic --force origin HEAD:refs/heads/queue/<lane> <reports commit>:refs/heads/queue-reports/<lane> (QUEUED <sha8> on queue/<lane>, <n> reports), empty docs/briefs/memory-gaps/unpushed.txt, HEAD noted in docs/briefs/memory-gaps/queued.txt; no release and no CI run followed: the integrator lands the queue (--land, --integrate)
+would run: develop green, pending or red: an origin/develop HEAD lacks merged in and short-checked, git push origin HEAD:develop (SUITE <sha8> short checks green, develop <state>: pushed), empty docs/briefs/memory-gaps/unpushed.txt, then unless --no-bump target/fast/nikaia run scripts/release.nika -- docs/briefs/memory-gaps (RELEASE lines) and WAKE PUSHED; the new develop head noted in docs/briefs/memory-gaps/develop-pushed.txt
+would run: develop red from another lane's push: landed the same way, once per red head the log line BLAME develop red at <sha8> run <id> by <the Claude-Session trailers of its commits>, nobody woken, the red lane's (docs/briefs/memory-gaps/develop-blamed.txt); develop unknown: nothing merged or pushed, target/suite.lock/testing <sha> <n> held (SUITE <sha8> short checks green, develop <state>: held), builders go on, landed once develop's state is known
+would run: pushed: in the background, with the compiler of HEAD: run scripts/drive.nika -- --ci-wait <head> docs/briefs/memory-gaps/suite.log target/suite.lock/exit-<head> develop (gh api every 30 s; Gate: green, or Gate: red <failed jobs> with their log tails); target/suite.lock/testing <head> 0 watch
+would run: red short checks: write docs/briefs/memory-gaps/qa-input.txt, mkdir -p docs/briefs/memory-gaps/qa, copy docs/qa-task.md to docs/briefs/memory-gaps/qa/qa-task.md (its report path made docs/briefs/memory-gaps/qa/qa-task.md.report.md), rm -f docs/briefs/memory-gaps/qa/qa-task.md.report.md, target/fast/nikaia run scripts/agent.nika -- docs/briefs/memory-gaps/qa/qa-task.md --dir docs/briefs/memory-gaps, its report and run files stay untracked, the fix landed the same way and its run waited for (at most 2 QA rounds); a red run of this lane's push on develop: SUITE <sha8> red on develop <steps>: the red lane's, no QA, lock released
+would run: wait for the suite (drive_settle), then stop for the supervisor (exit 2)
+STARTED 29479
+STOP-HOOK watch 2026-12-25T20:23:59Z: emptied in /root, written 25635 s ago, container up 25653 s
+STOP-HOOK start 2026-12-25T20:23:59Z: already empty in /root
+BACKUP 1ff466aa and docs/briefs/memory-gaps pushed to drive-backup/memory-gaps
+QUEUED #5140 memory-gaps
+QUEUED #5141 memory-gaps
+QUEUED #5142 memory-gaps
+QUEUED #5144 memory-gaps
+QUEUED #5145 memory-gaps
+QUEUED #5146 memory-gaps
+QUEUED #5152 memory-gaps
+QUEUED #5185 memory-gaps
+QUEUED #5190 memory-gaps
+QUEUED #5199 memory-gaps
+QUEUED #5198 memory-gaps
+QUEUED #5200 memory-gaps
+QUEUED #5215 memory-gaps
+QUEUED #5239 memory-gaps
+QUEUED #5242 memory-gaps
+QUEUED #5249 memory-gaps
+QUEUED #5248 memory-gaps
+QUEUED #5250 memory-gaps
+QUEUED #5251 memory-gaps
+QUEUED #5292 memory-gaps
+QUEUED #5293 memory-gaps
+QUEUED #5295 memory-gaps
+QUEUED #5294 memory-gaps
+QUEUED #5296 memory-gaps
+QUEUED #5297 memory-gaps
+QUEUED #5307 memory-gaps
+QUEUED #5308 memory-gaps
+QUEUED #5309 memory-gaps
+QUEUED #5346 memory-gaps
+QUEUED #5347 memory-gaps
+QUEUED-FLAG +#5140
+QUEUED-FLAG +#5141
+QUEUED-FLAG +#5142
+QUEUED-FLAG +#5144
+QUEUED-FLAG +#5145
+QUEUED-FLAG +#5146
+QUEUED-FLAG +#5152
+QUEUED-FLAG +#5185
+QUEUED-FLAG +#5190
+QUEUED-FLAG +#5199
+QUEUED-FLAG +#5198
+QUEUED-FLAG +#5200
+QUEUED-FLAG +#5215
+QUEUED-FLAG +#5239
+QUEUED-FLAG +#5242
+QUEUED-FLAG +#5249
+QUEUED-FLAG +#5248
+QUEUED-FLAG +#5250
+QUEUED-FLAG +#5251
+QUEUED-FLAG +#5292
+QUEUED-FLAG +#5293
+QUEUED-FLAG +#5295
+QUEUED-FLAG +#5294
+QUEUED-FLAG +#5296
+QUEUED-FLAG +#5297
+QUEUED-FLAG +#5307
+QUEUED-FLAG +#5308
+QUEUED-FLAG +#5309
+QUEUED-FLAG +#5346
+QUEUED-FLAG +#5347
+CHECK 1ff466aa started: merged with develop, the short checks, docs/briefs/memory-gaps/check.log
+BINS 1ff466aab0f3 made
+WATCH the driver 29479 runs: watched
+ESCALATE drive: ESCALATE timed out after 150 minutes (drive.nika 4d3150c907)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: ESCALATE timed out after 150 minutes (drive.nika 4d3150c907)
+WATCH the driver 29479 has ended: started again
+STARTED 20352
+STOP-HOOK start 2026-12-25T23:06:20Z: already empty in /root
+RESUME 1ff466aa from drive-backup/memory-gaps: 0 commits, 0 lane files
+BACKUP 1ff466aa and docs/briefs/memory-gaps pushed to drive-backup/memory-gaps
+MERGE conflict: merging origin/develop before the next issue, origin/develop at c7f1d4f1 conflicts in crates/nikaia-compiler/src/check_handed.nika crates/nikaia-compiler/src/check_reads.nika crates/nikaia-compiler/src/emit_core_match.nika crates/nikaia-compiler/src/nikaia.unproved crates/nikaia-compiler/src/view_changes.nika crates/nikaia/src/project.rs; not merged, the lane goes on with its state
+WAKE MERGE read=- do=stop the driver, merge the named ref by hand, resolve the sources, start the driver again; until then it goes on with the lane's state: MERGE conflict: merging origin/develop before the next issue, origin/develop at c7f1d4f1 conflicts in crates/nikaia-compiler/src/check_handed.nika crates/nikaia-compiler/src/check_reads.nika crates/nikaia-compiler/src/emit_core_match.nika crates/nikaia-compiler/src/nikaia.unproved crates/nikaia-compiler/src/view_changes.nika crates/nikaia/src/project.rs; not merged, the lane goes on with its state
+CHECK 1ff466aa red, no mark: 2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
+no issue for qa-task
+ESCALATE drive: refused: docs/briefs/memory-gaps/ESCALATE exists (drive.nika 4d3150c907)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: refused: docs/briefs/memory-gaps/ESCALATE exists (drive.nika 4d3150c907)
+would run: a batch's suite that has finished (target/suite.lock/exit-<sha>): handle it (drive_settle) first; one still running: go on, CI runs it
+would run: git fetch origin develop; a lane: origin/develop while green or pending merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART; a conflict in a source: told once, the lane goes on with its state); the integrator: origin/develop alone; develop red: MERGE skipped before the next issue: develop <state>
+would run: a lane's check for its mark (target/check-run): one that has finished is handled, red repaired before the issue (one QA round); owed where checked/<lane> does not hold develop's head: the short checks started on HEAD merged with develop, in target/check-tree, while the lane goes on (#4838)
+would run: df -m --output=avail /: under 6 GB free, the cleanup below; still under 3 GB after it, ESCALATE
+would run: gh api -X POST repos/Nikaia-Foundation/Nikaia/issues/5140/labels -f labels[]=wip
+would run: write /home/user/Nikaia/docs/briefs/memory-gaps/issue-5140.md.running (the run's start, removed when its follow-up is done)
+would run: target/bins/<HEAD sha12>/nikaia missing: copy target/fast/nikaia there (cargo build --profile fast -p nikaia first where it is older than HEAD's last commit under crates/), through a temp name and mv; agent.nika gives claude its path as NIKAIA_OLD
+would run: target/fast/nikaia run scripts/agent.nika -- /home/user/Nikaia/docs/briefs/memory-gaps/issue-5140.md --dir docs/briefs/memory-gaps
+would run: append <date> issue-5140 <seconds from /home/user/Nikaia/docs/briefs/memory-gaps/issue-5140.md.posted to its run.json, else duration_ms> to docs/briefs/memory-gaps/runs.txt
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/<issue of issue-5140>/comments -F body=@<Run: the result, tokens, cost, time, turns, report, debrief, the footer>
+would run: by the report's Result and Fixes: keep wip, or remove it (blocked: ready -> blocked) on #5140
+would run: append /home/user/Nikaia/docs/briefs/memory-gaps/issue-5140.md to docs/briefs/memory-gaps/unpushed.txt (no suite until the block or the batch ends)
+would run: builder run 1 of a block of 2 (drive_lane_block); at 2: the suite on HEAD in the background (BLOCK <n> builder runs: the suite starts), the next builders go on
+WATCH the driver 20352 has ended: started again
+STARTED 31044
+STOP-HOOK start 2026-12-25T23:08:32Z: already empty in /root
+RESUME 1ff466aa from drive-backup/memory-gaps: 0 commits, 1 lane files
