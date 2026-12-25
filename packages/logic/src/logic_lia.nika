@@ -849,15 +849,80 @@ fn lg_read_name(id: i64) -> String {
 	return f"read#{id}"
 }
 
-/// **A query without the congruences of its reads**, which are added only
-/// where the first case leaves something to split: a congruence is a
-/// disjunction no bound of which holds in each of its alternatives, so it
-/// adds none to the first case. It is numbered after all `indexed` holds, as
-/// `lg_indexed` numbers it.
+/// **A query whose congruences are built where they are split**: a congruence
+/// is a disjunction no bound of which holds in each of its alternatives, so it
+/// adds none to the first case, and the values of its indexes and reads say
+/// whether a case breaks it. The congruence of `pairs[i]` is the disjunction
+/// `first_or + i` and its atoms start at `first_atom + 4 * i`, as `lg_indexed`
+/// numbers them.
 struct LgDeferred {
 	indexed: LgIndexed,
 	pairs: Vec[LgReadPair],
 	rows: collections::BTreeMap[i64, LgLin],
+	first_or: i64,
+	first_atom: i64,
+}
+
+impl LgDeferred {
+	/// How many alternatives the disjunction `n` has: a congruence has three.
+	fn width(ref self, n: i64) -> i64 {
+		if n >= self.first_or {
+			return 3
+		}
+		return self.indexed.ors[n].len()
+	}
+
+	/// What each alternative of the disjunction `n` adds, a congruence built
+	/// where it is asked for first; `null` where a difference leaves `i64`.
+	fn alternatives(ref mut self, n: i64) -> Vec[Vec[LgItem]]? {
+		if n >= self.first_or && (n >= self.indexed.ors.len() || self.indexed.ors[n].is_empty()) {
+			self.build(n) ?? return null
+		}
+		return self.indexed.ors[n].clone()
+	}
+
+	/// The congruence `n` indexed on its own, then moved to its places.
+	fn build(ref mut self, n: i64) -> bool? {
+		let mut why = lg_why()
+		let pair = n - self.first_or
+		let made = lg_congruent(self.pairs[pair], self.rows, why) ?? return null
+		let mut alone = LgIndexed { atoms: [], ors: [], top: [] }
+		alone.top = alone.items(made)
+		let base = self.first_atom + 4 * pair
+		while self.indexed.atoms.len() < base + 4 {
+			self.indexed.atoms.push(lg_constant(0))
+		}
+		while self.indexed.ors.len() <= n {
+			let empty: Vec[Vec[LgItem]] = []
+			self.indexed.ors.push(empty)
+		}
+		let mut at = base
+		for atom in alone.atoms.drain() {
+			self.indexed.atoms[at] = atom
+			at += 1
+		}
+		for alternative in alone.ors[0] {
+			let mut placed: Vec[LgItem] = Vec(capacity: alternative.len())
+			for item in alternative {
+				placed.push(LgItem { atom: item.atom, n: base + item.n })
+			}
+			self.indexed.ors[n].push(placed)
+		}
+		return true
+	}
+}
+
+/// `indexed` as a query that has its congruences already.
+fn lg_undeferred(keep indexed: LgIndexed) -> LgDeferred {
+	let first_or = indexed.ors.len()
+	let first_atom = indexed.atoms.len()
+	return LgDeferred {
+		indexed: indexed,
+		pairs: [],
+		rows: collections::BTreeMap(),
+		first_or: first_or,
+		first_atom: first_atom,
+	}
 }
 
 /// The query with its congruences deferred; `null` where it is outside the
@@ -888,7 +953,10 @@ fn lg_deferred(arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> LgDeferr
 	}
 	let mut indexed = LgIndexed { atoms: [], ors: [], top: [] }
 	indexed.top = indexed.items(LgFormula::And(all))
-	return LgDeferred { indexed: indexed, pairs: pairs, rows: rows }
+	let mut query = lg_undeferred(indexed)
+	query.pairs = pairs
+	query.rows = rows
+	return query
 }
 
 /// Whether a difference of two of `rows` is far from leaving `i64`.
