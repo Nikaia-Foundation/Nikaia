@@ -17,20 +17,6 @@ touches = []
 views = ["<result>: borrowed"]
 signature = "(ref self, id: i64) -> String from self"
 
-[fn."LinesBeside::rows"]
-sync = true
-throws = ["ParseError"]
-touches = []
-step_throws = ["ParseError"]
-signature = "(input: ?) -> Seq[RowBeside] sync throws"
-
-[fn."LinesBeside::sizes"]
-sync = true
-throws = ["ParseError"]
-touches = []
-step_throws = ["ParseError"]
-signature = "(input: ?) -> Seq[i64] sync throws"
-
 [fn."ListBesideMaker::list_beside_made"]
 pub = true
 sync = "inferred"
@@ -38,12 +24,6 @@ panics = false
 touches = []
 views = ["a: borrowed"]
 signature = "(ref self, a: String) -> Vec[String]"
-
-[fn."MarksBeside::marks"]
-sync = true
-throws = ["ParseError"]
-touches = []
-signature = "(input: ?) -> Vec[String]"
 
 [fn."MutLentColumns::diff"]
 pub = true
@@ -289,14 +269,6 @@ touches = []
 views = ["w: borrowed", "other: borrowed", "<result>: borrowed"]
 signature = "(w: ref FieldsWorld, other: String) -> String from w"
 
-[fn."first_long_beside"]
-pub = true
-sync = "inferred"
-throws = ["ParseError"]
-touches = []
-views = ["text: borrowed"]
-signature = "(text: String) -> i64"
-
 [fn."fmt_holds"]
 pub = true
 throws = ["?", "io::IoError"]
@@ -419,14 +391,6 @@ panics = false
 touches = []
 signature = "()"
 
-[fn."marks_beside"]
-pub = true
-sync = "inferred"
-throws = ["ParseError"]
-touches = []
-views = ["text: borrowed"]
-signature = "(text: String) -> Vec[String]"
-
 [fn."mirrored"]
 pub = true
 sync = "inferred"
@@ -503,14 +467,6 @@ touches = []
 views = ["s: borrowed", "<result>: borrowed"]
 signature = "(s: String) -> Vec[Places]"
 
-[fn."rows_beside"]
-pub = true
-sync = "inferred"
-throws = ["ParseError"]
-touches = []
-views = ["text: borrowed"]
-signature = "(text: String) -> Vec[String]"
-
 [fn."same"]
 pub = true
 sync = "inferred"
@@ -543,37 +499,6 @@ touches = []
 views = ["shelf: borrowed", "name: borrowed", "<result>: borrowed"]
 signature = "(shelf: ref Shelf, name: String) -> (String, ref(shelf) Shelved)?"
 
-[fn."sizes_beside"]
-pub = true
-sync = "inferred"
-throws = ["ParseError"]
-touches = []
-views = ["text: borrowed"]
-signature = "(text: String) -> Vec[i64]"
-
-[fn."sizes_doubled_beside"]
-pub = true
-sync = "inferred"
-throws = ["ParseError"]
-panics = true
-touches = []
-views = ["text: borrowed"]
-signature = "(text: String) -> Vec[i64]"
-
-[fn."sizes_held_beside"]
-pub = true
-sync = "inferred"
-touches = []
-views = ["text: borrowed"]
-signature = "(text: String) -> Vec[i64]"
-
-[fn."sizes_until_broken_beside"]
-pub = true
-sync = "inferred"
-touches = []
-views = ["text: borrowed"]
-signature = "(text: String) -> Vec[i64]"
-
 [fn."slice_tail_first"]
 pub = true
 sync = "inferred"
@@ -588,13 +513,6 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(a: Vec[i64]) -> i64"
-
-[fn."sums_beside"]
-pub = true
-sync = "inferred"
-panics = true
-touches = []
-signature = "(texts: Vec[String]) -> Vec[i64]"
 
 [fn."tally_marks"]
 pub = true
@@ -901,12 +819,6 @@ compares = true
 equates = true
 hashes = true
 tethered = ["Str"]
-
-[type."RowBeside"]
-fields = ["size: i64", "name: String"]
-compares = true
-equates = true
-hashes = true
 
 [type."Shelf"]
 pub = true
