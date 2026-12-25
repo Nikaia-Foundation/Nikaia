@@ -585,6 +585,9 @@ impl EmitState {
 		// handed its arguments, so `fn(mut conn)` is a binding it may change,
 		// written `mut conn`, and not the address a lock's door hands an `update`
 		// block.
+		// **One its function type lends `mut` is that address** (Part I 5.4 C):
+		// bound as it comes, every mention dereferenced, as a run lambda's is.
+		let lent: Vec[bool] = self.facts.lent_lambda_params.get(node_key(node))?.clone() ?? []
 		// **One an untyped `let` bound** (#1043) is cast below, so its
 		// parameters' types are written, as nothing else says them.
 		let from_a_let = self.facts.let_kept_lambdas.contains(node_key(node))
@@ -593,14 +596,20 @@ impl EmitState {
 		if from_a_let {
 			let by_use: Vec[Ty] = self.facts.lambda_params_by_use.get(node_key(node))?.clone() ?? []
 			types = self.emit_flow_param_types(world, walk, host, names.len(), by_use)
+			for at in 0..<types.len() {
+				if types[at] == "_" && (lent.get(at) ?? false) {
+					types[at] = "&mut _"
+				}
+			}
 			spelled = emit_flow_typed_names(names, types)
 		}
 		let mut bound: Vec[String] = []
 		let mut k = 0
 		for p in params {
 			let name = spelled[k].clone()
+			let is_lent = lent.get(k) ?? false
 			k += 1
-			if mutable.contains(p) {
+			if mutable.contains(p) && !is_lent {
 				bound.push(f"mut {name}")
 			} else {
 				bound.push(name)
@@ -612,6 +621,13 @@ impl EmitState {
 			if !params.contains(each) {
 				changed.push(each.clone())
 			}
+		}
+		k = 0
+		for p in params {
+			if lent.get(k) ?? false {
+				changed.push(p)
+			}
+			k += 1
 		}
 		let inside = EmitFlow::plain() with {
 			in_lambda: !pauses,
@@ -724,6 +740,12 @@ impl EmitState {
 		for at in 0..<count {
 			if at >= given.len() {
 				out.push("_")
+				continue
+			}
+			// A parameter lent `mut` is that address (Part I 5.4 C).
+			let changed: Ty? = lent_mut(given[at])
+			if changed != null {
+				out.push(f"&mut {plain_rust_spelling(changed)}")
 				continue
 			}
 			out.push(self.emit_code_part_read(
@@ -3104,4 +3126,54 @@ fn emit_flow_typed_names(names: ref Vec[String], types: ref Vec[String]) -> Vec[
 	return names.iter().zip(types.iter()).map(fn((name, spelled)) {
 		if spelled == "_" { name.clone() } else { f"{name}: {spelled}" }
 	}).collect()
+}
+
+impl EmitState {
+	/// **The bound a `let`'s lambda is written under where it hands back a view
+	/// of what it is lent** (#4704), `""` for any other: a Rust closure cannot
+	/// say that its result lives as long as its argument, only the bound of a
+	/// function it is handed to can. `Fn`, since such a lambda changes nothing
+	/// it captures (`NK2101`).
+	fn emit_flow_lending[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		node: ref Expr,
+	) -> String {
+		let ty: ref Ty = self.facts.lending_let_lambdas.get(node_key(node)) ?? return ""
+		if self.facts.kept_lambdas.contains_key(node_key(node)) || ty.holds_unknown() {
+			return ""
+		}
+		let mut code = emit_type_read(world.words, ty) ?? return ""
+		match ty {
+			Ty::Fn { params, result, is_sync, can_throw, .. } => {
+				let back: ref Ty = result ?? return ""
+				code.code = Code {
+					result: emit_type_read(world.words, back) ?? return "",
+					is_sync: is_sync,
+					can_throw: can_throw,
+					param_names: [],
+					result_from: [],
+					param_keeps: params.iter().map(fn(param) { !param.is_a_view() }).collect(),
+				}
+			},
+			else => return "",
+		}
+		let inside = walk.in_parameter
+		let runs = walk.code_parameter_runs
+		walk.in_parameter = true
+		walk.code_parameter_runs = true
+		let spelled = self.emit_core_ty(
+			world,
+			walk,
+			host.crossings_are_possible(),
+			host.overlaps_user_code(),
+			code,
+			EmitLifetimes::Elided,
+		)
+		walk.in_parameter = inside
+		walk.code_parameter_runs = runs
+		return (spelled.strip_prefix("impl ") ?? "").clone()
+	}
 }

@@ -157,6 +157,77 @@ pub fn result_package(asked: ref Asked) -> ResultPackage {
 	}
 }
 
+// Whether a struct lent to the method `contract` as its argument number `at`
+// is only read or changed there: the method does not keep it, and no other
+// `mut` parameter, `self` among them, has a place for a view of it.
+fn lent_only(asked: ref Asked, contract: ref FnContract, at: i64) -> bool {
+	let signature = contract.signature?.clone() ?? return false
+	let position = at.checked_add(1) ?? return false
+	if !signature.takes_a_receiver() || position < 0 || position >= signature.params.len() {
+		return false
+	}
+	let lent = signature.params[position].0
+	if contract.keeps.contains(lent) {
+		return false
+	}
+	for (name, ty) in signature.params {
+		// `ref mut self` stands in `mutates`, not among the `mut` parameters, and
+		// is a view of its own: what the type holds is asked.
+		if name == "self" {
+			if contract.mutates && a_receiver_with_a_view(asked, ty) {
+				return false
+			}
+		} else if name != lent && signature.mutable.contains(name) {
+			if rsrc_ty_holds_view(asked, ty) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// Whether the type a method is called on holds a view, the `ref` of the
+// receiver aside.
+fn a_receiver_with_a_view(asked: ref Asked, ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { name, args, .. } => rsrc_ty_holds_view(
+			asked,
+			Ty::Named { name: name.clone(), args: args.clone(), view: false },
+		),
+		else => rsrc_ty_holds_view(asked, ty),
+	}
+}
+
+// Whether every method named `called` only reads or changes its argument
+// number `at` (#5051): for a receiver whose type the walk does not know. `std`
+// has none by the name, and a method with no signature says nothing. Asked at
+// the call that needs it: few calls hand a struct of views on.
+fn every_method_reads(asked: ref Asked, called: ref str, at: i64) -> bool {
+	let method = f"::{called}"
+	for (key, _) in asked.library.functions {
+		if key.ends_with(method) {
+			return false
+		}
+	}
+	// The receiver stands first among a signature's parameters.
+	let position = at.checked_add(1) ?? return false
+	let mut read = false
+	for (key, contract) in asked.own.functions {
+		if !key.ends_with(method) {
+			continue
+		}
+		let signature = contract.signature?.clone() ?? return false
+		if !signature.takes_a_receiver() || position >= signature.params.len() {
+			continue
+		}
+		if !lent_only(asked, contract, at) {
+			return false
+		}
+		read = true
+	}
+	return read
+}
+
 // The keys of `ResultPackage::read_by_free`.
 fn read_by_free_functions(asked: ref Asked) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
@@ -288,6 +359,10 @@ struct Here {
 	// lifetime, so it is no field destination here. Empty when the result
 	// holds a view too: one lifetime cannot serve both (#1085).
 	places: collections::BTreeSet[String],
+	// **The types of the locals the source names one for** (#5051), by the
+	// local: `let t = Three { .. }` and `let t: Three = ..`. The last `let` of
+	// a name is the one that counts.
+	made: collections::BTreeMap[String, String],
 	found: Vec[(Span, Destination)],
 }
 
@@ -906,6 +981,7 @@ fn scan(
 					places: if result_holds_view { collections::BTreeSet() } else {
 						places.clone()
 					},
+					made: collections::BTreeMap(),
 					found: [],
 				}
 				walk_block(unit, asked, body, true, own_buffer, here)
@@ -1166,7 +1242,8 @@ fn walk_block(
 			// **Every name**, because a view carried into a tuple reaches each
 			// part of it (ADR-291). **A buffer of its own carries no view of
 			// the parameter** (ADR-tether-v1).
-			Stmt::Let { names, value, .. } => {
+			Stmt::Let { names, ty, value, .. } => {
+				note_made(asked, names, ty, value, here.made)
 				if mentions(unit, asked, here, value) && !own_buffer(value) {
 					for name in names {
 						here.carriers.insert(asked.names.resolve(name).clone())
@@ -1192,7 +1269,7 @@ fn walk_block(
 					descend_items(unit, asked, value, span, own_buffer, here)
 				} else if handed > 0 && here.ours_listed != null {
 					handed_back(unit, asked, value, span, own_buffer, here)
-				} else if views_a_local_struct(unit, asked, block, i, names, value, here.ours) {
+				} else if views_a_local_struct(unit, asked, here, block, i, names, value) {
 					descend(unit, asked, value, span, own_buffer, here)
 				} else {
 					stores(unit, asked, value, span, own_buffer, here)
@@ -1234,6 +1311,9 @@ fn walk_block(
 				}
 			}
 			Stmt::For { bindings, iter, body, .. } => {
+				for binding in bindings {
+					here.made.remove(asked.names.resolve(binding))
+				}
 				if mentions(unit, asked, here, iter) {
 					for binding in bindings {
 						here.carriers.insert(asked.names.resolve(binding).clone())
@@ -1436,11 +1516,11 @@ fn descend_items(
 fn views_a_local_struct(
 	unit: ref Unit,
 	asked: ref Asked,
+	here: ref Here,
 	block: ref Block,
 	at: i64,
 	names: ref Vec[winnow_grammar::Symbol],
 	value: ref Expr,
-	ours: String?,
 ) -> bool {
 	let literal = match value {
 		Expr::StructLit { name, .. } => asked.names.resolve(name).clone(),
@@ -1449,11 +1529,13 @@ fn views_a_local_struct(
 	if names.len() != 1 {
 		return false
 	}
+	let name = asked.names.resolve(names[0])
 	let handed = struct_handed_back(
 		asked.names,
 		block,
 		at,
-		asked.names.resolve(names[0]),
+		name,
+		lent_to_methods(unit, asked, here, block, at, name),
 		literal,
 		unit.readonly,
 		unit.package.read_by_free,
@@ -1461,8 +1543,107 @@ fn views_a_local_struct(
 	if handed == 0 {
 		return true
 	}
-	let result = ours ?? return false
+	let result = here.ours ?? return false
 	return handed > 0 && result == literal
+}
+
+// What the source names as the type of the local a `let` binds, noted in
+// `made`; a `let` that names none takes an earlier local's note away.
+fn note_made(
+	asked: ref Asked,
+	names: ref Vec[winnow_grammar::Symbol],
+	ty: ref Type?,
+	value: ref Expr,
+	mut made: collections::BTreeMap[String, String],
+) {
+	for name in names {
+		made.remove(asked.names.resolve(name))
+	}
+	if names.len() != 1 {
+		return
+	}
+	let name = asked.names.resolve(names[0]).clone()
+	if ty != null {
+		let written = ty ?? return
+		if !written.is_nullable && !written.is_tuple && written.code == null {
+			made[name] = asked.names.resolve(written.name).clone()
+		}
+		return
+	}
+	match value {
+		Expr::StructLit { name: owner, .. } => {
+			made[name] = asked.names.resolve(owner).clone()
+		},
+		else => {},
+	}
+}
+
+// How many arguments of method calls after statement `at` are the local
+// `name` itself, each going to a parameter its method only reads or changes
+// (#5051), as `read_by_a_free_call` counts a free function's.
+fn lent_to_methods(
+	unit: ref Unit,
+	asked: ref Asked,
+	here: ref Here,
+	block: ref Block,
+	at: i64,
+	name: String,
+) -> i64 {
+	let mut made = here.made.clone()
+	let mut lent = 0
+	for j in (at + 1)..<block.stmts.len() {
+		match block.stmts[j].node {
+			Stmt::Let { names, ty, value, .. } => note_made(asked, names, ty, value, made),
+			else => {},
+		}
+		for each in visited_in_stmt(block.stmts[j].node) {
+			match each {
+				Expr::MethodCall { receiver, method, args, .. } => {
+					for i in 0..<args.len() {
+						if a_variable_named(asked.names, args[i], name)
+							&& read_by_the_method(unit, asked, here, made, receiver, method, i) {
+							lent = lent.checked_add(1) ?? lent
+						}
+					}
+				},
+				Expr::SafeMethod { receiver, method, args, .. } => {
+					for i in 0..<args.len() {
+						if a_variable_named(asked.names, args[i], name)
+							&& read_by_the_method(unit, asked, here, made, receiver, method, i) {
+							lent = lent.checked_add(1) ?? lent
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return lent
+}
+
+// Whether the method a call names only reads or changes its argument number
+// `at`: by the method's own ledger entry where the receiver's type is
+// written, else where every method of that name does.
+fn read_by_the_method(
+	unit: ref Unit,
+	asked: ref Asked,
+	here: ref Here,
+	made: ref collections::BTreeMap[String, String],
+	receiver: ref Expr,
+	method: winnow_grammar::Symbol,
+	at: i64,
+) -> bool {
+	let called = asked.names.resolve(method)
+	let local = match receiver {
+		Expr::Variable(n, _) => made[asked.names.resolve(n)]?.clone(),
+		else => null,
+	}
+	let owner = local ?? text_of(asked, type_of(unit, asked, here, receiver)) ?? ""
+	let contract = asked.own.functions[f"{owner}::{called}"]
+	if contract != null {
+		return lent_only(asked, contract ?? return false, at)
+	}
+	return every_method_reads(asked, called, at)
 }
 
 /// **A struct bound at statement `at` and read only through its fields, or
@@ -1475,22 +1656,24 @@ fn local_struct_handed_back(
 	name: String,
 ) -> i64 {
 	let nowhere: collections::BTreeSet[String] = collections::BTreeSet()
-	return struct_handed_back(names, block, at, name, "", nowhere, nowhere)
+	return struct_handed_back(names, block, at, name, 0, "", nowhere, nowhere)
 }
 
 // The same, where `readonly` says which positions of the owner's `ref self`
-// methods only read what they are handed (#813).
+// methods only read what they are handed (#813), and `lent` how many of the
+// uses are arguments a method only reads (`lent_to_methods`).
 fn struct_handed_back(
 	names: ref winnow_grammar::InternerContext,
 	block: ref Block,
 	at: i64,
 	name: String,
+	lent: i64,
 	owner: String,
 	readonly: ref collections::BTreeSet[String],
 	read_by_free: ref collections::BTreeSet[String],
 ) -> i64 {
 	let mut uses = 0
-	let mut through = 0
+	let mut through = lent
 	let mut handed = 0
 	for j in (at + 1)..<block.stmts.len() {
 		if returns_named(names, block.stmts[j].node, name) {
@@ -1526,11 +1709,11 @@ fn struct_handed_back(
 						}
 				},
 				// **An argument of a free function that does not keep it**
-				// (#1152): the struct is read there, as through its fields.
-				Expr::Call { func, args, config, .. } => {
-					if config.len() == 0 {
-						through += read_by_a_free_call(names, func, args, name, read_by_free)
-					}
+				// (#1152): the struct is read there, as through its fields. A
+				// name inside an option's value is a use nothing counts here.
+				Expr::Call { func, args, .. } => {
+					let read = read_by_a_free_call(names, func, args, name, read_by_free)
+					through = through.checked_add(read) ?? through
 				},
 				else => {},
 			}
@@ -2538,14 +2721,14 @@ fn descend(
 	mut here: Here,
 ) {
 	match node {
-		Expr::MethodCall { receiver, args, config, .. } => {
+		Expr::MethodCall { receiver, method, args, config, .. } => {
 			stores(unit, asked, receiver, span, own_buffer, here)
-			stores_all(unit, asked, args, span, own_buffer, here)
+			stores_lent(unit, asked, receiver, method, args, span, own_buffer, here)
 			stores_config(unit, asked, config, span, own_buffer, here)
 		}
-		Expr::SafeMethod { receiver, args, config, .. } => {
+		Expr::SafeMethod { receiver, method, args, config, .. } => {
 			stores(unit, asked, receiver, span, own_buffer, here)
-			stores_all(unit, asked, args, span, own_buffer, here)
+			stores_lent(unit, asked, receiver, method, args, span, own_buffer, here)
 			stores_config(unit, asked, config, span, own_buffer, here)
 		}
 		Expr::Call { func, args, config, .. } => {
@@ -2564,7 +2747,6 @@ fn descend(
 				}
 				if literal
 					&& callee != ""
-					&& config.len() == 0
 					&& unit.package.read_by_free.contains(f"{callee}#{i}") {
 						descend(unit, asked, args[i], span, own_buffer, here)
 					} else {
@@ -2664,6 +2846,32 @@ fn descend(
 		Expr::LitBool(_, _) => {}
 		Expr::LitNull(_) => {}
 		Expr::TypeArgument(_, _) => {},
+	}
+}
+
+// The arguments of a method call: a struct literal handed to a method that
+// only reads it dies with the call (#5051), as one handed to a free function
+// does (#1152).
+fn stores_lent(
+	unit: ref Unit,
+	asked: ref Asked,
+	receiver: ref Expr,
+	method: winnow_grammar::Symbol,
+	args: ref Vec[Expr],
+	span: ref Span,
+	own_buffer: fn(ref Expr) -> bool sync,
+	mut here: Here,
+) {
+	for i in 0..<args.len() {
+		let literal = match args[i] {
+			Expr::StructLit { .. } => true,
+			else => false,
+		}
+		if literal && read_by_the_method(unit, asked, here, here.made, receiver, method, i) {
+			descend(unit, asked, args[i], span, own_buffer, here)
+		} else {
+			stores(unit, asked, args[i], span, own_buffer, here)
+		}
 	}
 }
 
@@ -3328,6 +3536,7 @@ fn rsrc_passes_whole(node: ref Expr) -> bool {
 		Expr::If { .. } => true,
 		Expr::Match { .. } => true,
 		Expr::Coalesce { .. } => true,
+		Expr::TryCatch { .. } => true,
 		Expr::Return(_, _) => true,
 		else => false,
 	}
@@ -5149,6 +5358,7 @@ fn rsrc_function(
 				ours_listed: null,
 				backs: collections::BTreeSet(),
 				places: collections::BTreeSet(),
+				made: collections::BTreeMap(),
 				found: [],
 			}
 			let mut flow = rsrc_flow(at)
@@ -5923,6 +6133,7 @@ fn places_of(
 				ours_listed: null,
 				backs: collections::BTreeSet(),
 				places: collections::BTreeSet(),
+				made: collections::BTreeMap(),
 				found: [],
 			}
 			let mut flow = rsrc_flow(at)

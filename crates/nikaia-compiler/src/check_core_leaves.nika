@@ -636,6 +636,7 @@ fn check_core_a_kept_lambda[H: CheckHost](
 				Expr::Closure { .. } => {
 					state.facts.kept_lambdas.insert(id_of(value) as i64, (!is_sync, can_throw))
 					state.a_kept_lambdas_result(id_of(value) as i64, result, !is_sync, can_throw)
+					state.a_kept_lambdas_lent(id_of(value) as i64, params)
 					state.a_lambda_hands_back_nothing(id_of(value) as i64, result)
 					state.a_lambdas_text_is_its_own(world, inner, value)
 					state.a_kept_lambdas_hulls(world, value)
@@ -1458,10 +1459,20 @@ fn check_core_returns[H: CheckHost](
 	if closure {
 		state.flow.lambda_expected = state.expected?.clone()
 	}
+	// **A part of a place handed back is taken out of it** (#4969): the
+	// function's result owns what it hands back, unless it is a view.
+	let gives_out = state.flow.lambda_returns.len() == 0
+		&& !(state.expected?.is_a_view() ?? true)
+	if value != null && gives_out && !lending && !refused {
+		state.leaves_handed_back(world, value ?? return)
+	}
 	let mut found: Ty = Ty::Tuple([])
 	if value != null {
 		let given = value ?? return
 		found = check_core_expr(state, world, host, given, span)
+		if gives_out && !lending && !refused {
+			state.parts_handed_back(world, given, found, span)
+		}
 		// **A boxed field of a value of its own, handed back, leaves its
 		// box** (ADR-327 D16, #3855), as `??` takes it; a view lent back
 		// reads it through the box.

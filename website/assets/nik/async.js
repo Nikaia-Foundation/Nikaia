@@ -1,3 +1,5 @@
+import { flames, trodden } from "./fire.js";
+
 // Calls that run side by side, as a sketch in the valley: the program of the
 // example has none. Two calls set off with `async`, the function goes on, and
 // at the campfire, where all three values are needed, it waits for them.
@@ -9,8 +11,8 @@ export const CODE = [
 ];
 const START = [-1.2, 8.2], FIRE = [0.2, 0.4], AWAY = [1.6, -10], PACE = 3.4, SEAT = 1.75;
 
-export function together(THREE, map, field, shared, kit) {
-  const { solid, paint, ball, brick, page, sign, text, number, measured, on, pose, rainbow, band } = kit;
+export function together(THREE, map, field, shared, light, sheets, make, kit) {
+  const { page, sign, text, number, measured, on, pose, rainbow, band } = kit;
   const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), all = new THREE.Group();
   const ground = ([x, z], up = 0.06) => ({ p: V(x, field.heightAt(x, z) + up, z), up: UP });
   // A smooth way over the ground through a few places.
@@ -56,49 +58,51 @@ export function together(THREE, map, field, shared, kit) {
 
   // ---- the path, the fire and the places around it
   const bow = band(strip);
-  const place = [], face = [], path = way([[START[0] - 1, 11.5], START, [START[0] + 0.7, 5.5], seat(0, 2), FIRE, [FIRE[0] + 0.5, FIRE[1] - 4.6], AWAY]);
-  path.forEach(({ p }, i) => {
-    const a = path[Math.max(0, i - 1)].p, b = path[Math.min(path.length - 1, i + 1)].p, l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-    const w = 0.42 * Math.min(1, i / 6, (path.length - 1 - i) / 6) + 0.06 * Math.sin(i * 1.3);
-    for (const s of [-1, 1]) { const x = p.x - (s * w * (b.z - a.z)) / l, z = p.z + (s * w * (b.x - a.x)) / l; place.push(x, field.heightAt(x, z) + 0.05, z); }
-    if (i) { const k = i * 2; face.push(k - 2, k - 1, k, k - 1, k + 1, k); }
-  });
-  const trail = new THREE.BufferGeometry();
-  trail.setAttribute("position", new THREE.BufferAttribute(new Float32Array(place), 3));
-  trail.setIndex(face);
-  trail.computeVertexNormals();
-  const soil = paint("#a5814f", 1);
-  soil.side = THREE.DoubleSide;
-  all.add(bow, new THREE.Mesh(trail, soil));
-
-  const hearth = new THREE.Group(), stone = paint("#8f959c", 0.95), wood = paint("#7a4b2a", 0.9), plank = paint("#c99a62", 0.85);
+  const path = way([[START[0] - 1, 11.5], START, [START[0] + 0.7, 5.5], seat(0, 2), FIRE, [FIRE[0] + 0.5, FIRE[1] - 4.6], AWAY]);
+  const hearth = new THREE.Group(), fire = flames(THREE, shared), { WOOD, PLANK, GRANITE, CHARRED, IRON } = make.tones, M = () => new THREE.Matrix4();
   hearth.position.copy(ground(FIRE, 0).p);
-  for (let i = 0; i < 9; i++) solid(ball, stone, [0.17, 0.13, 0.15], [Math.sin(i * 0.698) * 0.62, 0.08, Math.cos(i * 0.698) * 0.62], hearth);
-  for (let i = 0; i < 3; i++) { const log = solid(brick, wood, [0.42, 0.075, 0.075], [0, 0.17, 0], hearth); log.rotation.set(0, i * 1.05, 0.22); }
-  const cone = new THREE.ConeGeometry(1, 1, 9);
-  cone.translate(0, 0.5, 0);
-  const flames = [["#ff5a1c", 0.3, 0.95], ["#ffa62b", 0.21, 0.72], ["#fff0a0", 0.11, 0.42]].map(([colour, wide, high]) => {
-    const flame = new THREE.Mesh(cone, new THREE.MeshBasicMaterial({ color: new THREE.Color(colour), transparent: true, opacity: 0.6, depthWrite: false }));
-    flame.position.y = 0.16;
-    flame.renderOrder = 3 - wide * 5;
-    hearth.add(flame);
-    return { flame, wide, high };
-  });
+  all.add(bow, trodden(THREE, field, shared, light, sheets, path, hearth.position));
+
+  const any = (n) => { const k = Math.sin(n * 127.1 + 3) * 43758.5; return k - Math.floor(k); };
+  hearth.add(make((s) => {
+    // Field stones in a ring, none like the other, each a little sunk in.
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * 2 * Math.PI + any(i) * 0.16, size = 0.85 + 0.4 * any(i + 20), cut = Array.from({ length: 9 }, (_, k) => {
+        const up = 1 - (2 * k + 1) / 9, round = k * 2.4 + any(i * 9 + k) * 1.4, flat = Math.sqrt(1 - up * up);
+        return [flat * Math.sin(round), up, flat * Math.cos(round), 0.12 + 0.045 * any(i * 7 + k)];
+      });
+      s.stone(Math.sin(a) * 0.66, 0.03 + 0.03 * any(i + 5), Math.cos(a) * 0.66, 0.17 * size, 0.13 * size, 0.15 * size, cut, GRANITE, 18, 11);
+    }
+    // Logs lean together, burnt where the flames are.
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.047 + any(i + 40) * 0.4, thick = 0.052 + 0.022 * any(i + 50), long = 0.62 + 0.14 * any(i + 60), burnt = long * 0.55;
+      s.turned(M().makeRotationY(a).multiply(M().makeTranslation(0, 0.05, 0.47)).multiply(M().makeRotationX(-0.93 - 0.12 * any(i + 70))), (t) => t.post(0, 0, 0, thick, thick * 0.95, long - burnt, WOOD, 12).post(0, long - burnt, 0, thick * 0.96, thick * 0.7, burnt, CHARRED, 12));
+    }
+    for (let i = 0; i < 3; i++) s.turned(M().makeRotationY(i * 1.3 + 0.4).multiply(M().makeTranslation(0, 0.045, -0.3)).multiply(M().makeRotationX(Math.PI / 2)), (t) => t.post(0, 0, 0, 0.045, 0.04, 0.58, CHARRED, 10));
+  }));
+  fire.mesh.position.y = 0.1;
+  hearth.add(fire.mesh);
   all.add(hearth);
   // Everybody expected has a place with the name on it.
-  for (const one of values) {
-    const a = one.angle ? one.angle - Math.sign(one.angle) * 0.45 : 0.55, post = new THREE.Group();
+  values.forEach((one, i) => {
+    const a = one.angle ? one.angle - Math.sign(one.angle) * 0.45 : 0.55, post = new THREE.Group(), lean = (any(i + 80) - 0.5) * 0.12;
     post.position.copy(ground(seat(a, one.angle ? 3.9 : 2.4), 0).p);
-    solid(brick, wood, [0.05, 0.5, 0.05], [0, 0.42, 0], post);
-    solid(brick, plank, [0.55, 0.22, 0.045], [0, 0.98, 0], post);
-    const ratio = 2.5, ink = sign(one.word, "#4a2d18", ratio);
-    for (const s of [1, -1]) {
-      const name = solid(page, ink, [0.4 * ratio, 0.4, 1], [0, 0.98, s * 0.05], post);
-      if (s < 0) name.rotation.y = Math.PI;
-    }
+    const board = make((s) => {
+      s.post(0, -0.4, -0.03, 0.062, 0.052, 1.68, WOOD, 12).post(0, 1.28, -0.03, 0.052, 0.008, 0.05, WOOD, 12);
+      // Two planks, one a little longer than the other, on four nails.
+      s.box(0.01, 1.085, 0.035, 1.12, 0.2, 0.05, PLANK).box(-0.015, 0.875, 0.035, 1.08, 0.2, 0.05, PLANK);
+      for (const y of [1.085, 0.875]) for (const e of [-1, 1]) s.ball(e * 0.505, y, 0.06, [0.014, 0.014, 0.008], IRON);
+      for (const e of [-1, 1]) s.box(e * 0.42, 0.98, 0.0, 0.05, 0.36, 0.03, WOOD);
+    });
+    const name = new THREE.Mesh(page, sign(one.word, "#2e1a0c", 2.5));
+    name.scale.set(1, 0.4, 1);
+    name.position.set(0, 0.98, 0.063);
+    board.rotation.z = name.rotation.z = lean;
+    name.position.x = -0.98 * Math.sin(lean);
+    post.add(board, name);
     one.post = post;
     all.add(post);
-  }
+  });
 
   const hide = (parts) => { for (const { part } of parts || []) part.visible = false; };
   const grow = (parts, k) => { for (const { part } of parts) part.scale.multiplyScalar(Math.max(0.001, Math.min(1, k))); };
@@ -123,11 +127,10 @@ export function together(THREE, map, field, shared, kit) {
       one.post.rotation.y = Math.atan2(camera.position.x - one.post.position.x, camera.position.z - one.post.position.z);
     }
     const cheer = Math.exp(-(((t - ready - 0.8) / 0.8) ** 2)), heat = 0.45 + here * 0.2 + cheer * 0.45;
-    flames.forEach(({ flame, wide, high }, i) => {
-      const k = 1 + 0.13 * Math.sin(t * (9 + i * 3.1) + i) + 0.08 * Math.sin(t * 17 + i * 2);
-      flame.scale.set(wide * (0.7 + heat * 0.45), high * heat * k, wide * (0.7 + heat * 0.45));
-      flame.rotation.z = 0.1 * Math.sin(t * 5 + i);
-    });
+    fire.heat.value = heat;
+    // The light flickers with the flames.
+    const flicker = 1 + 0.12 * Math.sin(t * 11.3) * Math.sin(t * 7.1 + 1) + 0.06 * Math.sin(t * 23);
+    shared.fire.value.set(hearth.position.x, hearth.position.y + 0.55, hearth.position.z, (1.5 + 3.5 * shared.stars.value) * heat * flicker);
   }
   // What the panel says at a moment.
   function said(t) {

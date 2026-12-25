@@ -57,6 +57,13 @@ pub fn emit_out_placed(mut entries: Vec[EmitMapEntry], by: i64, unit: i64) {
 	}
 }
 
+/// Where the place `at` stands once `cut` bytes before it are gone: within
+/// the `length` bytes left, and 0 for a place in what was cut.
+fn emit_after_cut(at: i64, cut: i64, length: i64) -> i64 {
+	if cut < 0 || at <= cut { return 0 }
+	return (at - cut).clamp(0, length)
+}
+
 /// The generated text so far, and the map of it.
 pub struct EmitOut {
 	pub buf: String,
@@ -332,6 +339,32 @@ impl EmitOut {
 			})
 		}
 		self.buf.push_str(text.after(at.end))
+	}
+
+	/// The same without the `lead` it begins with and the `tail` it ends
+	/// with; what the map says of those is said of what is left.
+	fn without(ref self, lead: String, tail: String) -> EmitOut {
+		let mut out = EmitOut::empty()
+		let rest = self.buf.strip_prefix(lead) ?? ""
+		out.buf.push_str(rest.strip_suffix(tail) ?? rest)
+		let cut = lead.bytes.len()
+		let length = out.buf.bytes.len()
+		for entry in self.entries {
+			out.entries.push(EmitMapEntry {
+				start: emit_after_cut(entry.start, cut, length),
+				end: emit_after_cut(entry.end, cut, length),
+				source: entry.source,
+				unit: entry.unit,
+			})
+		}
+		for check in self.checks {
+			out.checks.push(EmitCheck {
+				at: emit_after_cut(check.at, cut, length),
+				what: check.what.clone(),
+				proved: check.proved,
+			})
+		}
+		return out
 	}
 
 	/// Append a scratch buffer, moving its map entries into place. Order is

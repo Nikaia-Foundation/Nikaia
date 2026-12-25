@@ -201,6 +201,7 @@ fn check_core_call_lent(
 			f"Pass {counted(params.len() as i64, "argument")}.",
 		))
 	}
+	let mut changed: Vec[(i64, String)] = []
 	let mut i = -1
 	for given in args {
 		i += 1
@@ -209,12 +210,19 @@ fn check_core_call_lent(
 		}
 		// **A `mut` parameter of a function type is lent `mut`** (#1134), as
 		// a named function's is.
-		let changed: Ty? = lent_mut(params[i])
-		if changed != null {
-			let want: Ty = changed ?? Ty::Unknown
+		let lent: Ty? = lent_mut(params[i])
+		if lent != null {
+			let want: Ty = lent ?? Ty::Unknown
 			state.lent_to_a_mut_parameter(world, given, found[i], want, false, name, span)
+			let taken = check_core_call_taken_mut(state, given)
+			state.facts.handed_as.insert(id_of(given) as i64, taken)
+			if vc_is_a_place(given) {
+				changed.push((i, vc_path_in(given, world.words)))
+			}
 			continue
 		}
+		let taken = check_core_call_taken_by_code(state, world, params[i], found[i])
+		state.facts.handed_as.insert(id_of(given) as i64, taken)
 		if params[i].is_a_view()
 			&& !found[i].is_a_view()
 			&& !check_core_call_opaque(found[i])
@@ -233,6 +241,40 @@ fn check_core_call_lent(
 				span,
 			)
 		}
+	}
+	check_core_call_copies_ahead(state, world, changed, args, found)
+}
+
+/// How a `mut` parameter takes `given`: written `&mut`, or lent on as the
+/// `&mut` it is (`relent_args`).
+fn check_core_call_taken_mut(state: ref CheckState, given: ref Expr) -> HandedAs {
+	return if state.facts.relent_args.contains(id_of(given) as i64) {
+		HandedAs::Relent
+	} else {
+		HandedAs::Changed
+	}
+}
+
+/// How a function value takes an argument of type `found` at a parameter of
+/// type `param` that is not `mut` (#5153): code handed to code is shared, so it is lent.
+fn check_core_call_taken_by_code(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	param: ref Ty,
+	found: ref Ty,
+) -> HandedAs {
+	if param.is_a_view() {
+		return HandedAs::Lent
+	}
+	return match found {
+		Ty::Fn { .. } => HandedAs::Lent,
+		Ty::OpenInteger => HandedAs::Copied,
+		Ty::Unknown => HandedAs::Copied,
+		ty => if ty.is_a_view() || state.a_clone_that_copies(world, ty) {
+			HandedAs::Copied
+		} else {
+			HandedAs::Kept
+		},
 	}
 }
 
@@ -308,7 +350,7 @@ fn check_core_call_kept[H: CheckHost](
 	fails: bool,
 	span: ref Span,
 ) -> Ty sync {
-	state.read_at.push((name.clone(), span.start as i64))
+	state.read_at.push((name.clone(), span.start as i64, state.binding_id(name) ?? -1))
 	let found = check_core_arguments_to_code(
 		state,
 		world,
@@ -832,35 +874,44 @@ fn check_core_call_variant_parts[H: CheckHost](
 				state.facts.lent_reads.insert(node_key(arg))
 			}
 			check_core_places_give_handle(state, world, arg, found_i, span)
-			// **A view kept in a part that holds `String` is refused as a
-			// field's is**, with the field's code (`NK1106`, #1507): pushed into a list handed back,
-			// it outlived what it views, and rustc said so (`NK1343`).
-			if a_plain_str_view(found_i) && a_plain_string(parts[i]) {
-				let keeper = f"`{name}` keeps its part after this line"
-				state.expect_kept_asked(
-					world,
-					found_i,
-					parts[i],
-					arg,
-					keeper,
-					span,
-					"field",
-					fn(was, wanted) { f"`{name}` holds `{wanted}`, but you're giving it `{was}`." },
-				)
-			}
 		}
 		// **A view of a value that copies is copied out into the part**
 		// (ADR-387 D1, #3734): `Start::Maybe(set)` over a `set` bound out of a
 		// `ref Start`.
 		let copied_out = state.a_view_copied_out(world, found_i, parts[i], arg)
-		// **A part that holds code keeps it** (Part I 5.3), as a struct's
-		// field does: a lambda or a named function is the shared closure.
-		check_core_a_kept_lambda(state, world, host, parts[i], arg, span)
+		// **A literal takes the part's type**, as a field's does; a part that
+		// holds code keeps it (Part I 5.3): a lambda or a named function is
+		// the shared closure.
+		let given = check_core_literal_by_use(state, world, host, found_i, parts[i], arg, span)
+			?? found_i.clone()
+		// **A read of a container kept in a `T?` part** is copied out, or
+		// refused with the copy to write (ADR-collections-v4 D26).
+		state.a_map_read_kept(world, given, parts[i], arg, span)
 		// **A part that holds a `T?` takes a plain value as `Some`.**
-		let how = check_widened_slot(state, world, host, found_i, parts[i], arg, span)
+		let how = check_widened_slot(state, world, host, given, parts[i], arg, span)
 		if how != null {
 			state.facts.wrapped.insert(id_of(arg) as i64, how ?? continue)
+			if !check_core_places_a_view_into_an_option(state, world, given, parts[i]) {
+				continue
+			}
 		}
+		// **A part that owns its value takes what a field takes, and is
+		// refused with the field's code** (ADR-views-v5 D5, `NK1106`, #1507,
+		// #4807): nothing asked it, so a lent element reached rustc (`NK1343`).
+		// A part that views is lent to by the rules above.
+		if a_view_or_views(parts[i]) {
+			continue
+		}
+		state.expect_kept_asked(
+			world,
+			given,
+			parts[i],
+			arg,
+			f"`{name}` keeps its part after this line",
+			span,
+			"field",
+			fn(was, wanted) { f"`{name}` holds `{wanted}`, but you're giving it `{was}`." },
+		)
 	}
 	return check_core_call_named(check_core_call_owner(name))
 }
@@ -1223,7 +1274,7 @@ fn check_core_call_described[H: CheckHost](
 	state.flow.option_written = []
 	state.flow.call_written = ""
 	check_core_call_options_handed_over(state, world, contract, name, config, typed_options, span)
-	check_core_call_read_ahead(state, world, contract, null, args, found)
+	check_core_call_read_ahead(state, world, contract, key, null, Ty::Unknown, args, found)
 	check_core_call_copied_whole(state, world, key, args, found, name, span)
 	// **What the arguments tell the signature** (ADR-295 D2), and a bound
 	// (D16). A parameter named only in a bound's arguments is then read off
@@ -2049,6 +2100,11 @@ fn check_core_call_named_call[H: CheckHost](
 			span,
 		)
 	}
+	// **A grammar of another file of the package, entered** (#4977): what it
+	// is handed decides its copy, as in its own file.
+	if declared_here && args.len() > 0 && found.len() > 0 && key.contains("::") {
+		check_core_grammar_entered_beside(state, world, key, args[0], found[0], span)
+	}
 	// **A name of code handed to a `mut` parameter may be changed there**
 	// (ADR-351 D3): what it holds afterwards is not seen here.
 	let mut seen_key: String = ""
@@ -2862,31 +2918,97 @@ fn check_core_call_read_ahead(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	contract: ref FnContract,
+	key: String,
 	receiver: ref Expr?,
+	receiver_type: ref Ty,
 	args: ref Vec[Expr],
 	found: ref Vec[Ty],
 ) sync {
 	let signature = contract.signature ?? return
 	let mut changed: Vec[(i64, String)] = []
-	match receiver {
-		null => {
-			if signature.mutable.len() == 0 {
-				return
-			}
-			for i in 0..<args.len() {
-				if i < signature.params.len()
-					&& signature.mutable.contains(signature.params[i].0)
-					&& vc_is_a_place(args[i]) {
+	// A method's first parameter is the receiver, no argument.
+	let before = if receiver != null && signature.takes_a_receiver() { 1 } else { 0 }
+	let mut lends_mut = false
+	if signature.mutable.len() > 0 {
+		for i in 0..<args.len() {
+			let at = i + before
+			if at < signature.params.len()
+				&& signature.params[at].0 != "self"
+				&& signature.mutable.contains(signature.params[at].0) {
+				lends_mut = true
+				if vc_is_a_place(args[i]) {
 					changed.push((i, vc_path_in(args[i], world.words)))
 				}
 			}
-		},
-		on => {
-			if !contract.mutates {
-				return
+		}
+	}
+	// `raw::address_mut(xs[0])` makes a pointer, and what a pointer does to
+	// its place is asked apart (ADR-pointers-v1 D4).
+	if lends_mut && !key.starts_with("raw::") {
+		let own = world.own.functions.contains_key(key)
+		for i in 0..<args.len() {
+			let taken = check_core_call_taken_by(state, world, contract, i + before, own, args[i])
+			state.facts.handed_as.insert(id_of(args[i]) as i64, taken)
+		}
+		// **What it is called on is borrowed for the call** (ADR-views-v5
+		// D11), so an argument it changes is no part of it (#5153); one that
+		// copies may be taken by value.
+		if !vc_takes_self(contract) && !state.a_clone_that_copies(world, receiver_type) {
+			match receiver {
+				null => {},
+				on => {
+					state.facts.handed_as.insert(id_of(on) as i64, HandedAs::Lent)
+				},
 			}
-			changed.push((args.len(), vc_path_in(on, world.words)))
+		}
+	}
+	match receiver {
+		null => {},
+		on => {
+			if contract.mutates {
+				changed.push((args.len(), vc_path_in(on, world.words)))
+			}
 		},
+	}
+	check_core_call_copies_ahead(state, world, changed, args, found)
+}
+
+/// How a function or method takes the parameter at `at` (#5153).
+fn check_core_call_taken_by(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	contract: ref FnContract,
+	at: i64,
+	own: bool,
+	given: ref Expr,
+) -> HandedAs {
+	let signature = contract.signature ?? return HandedAs::Copied
+	if at < 0 || at >= signature.params.len() {
+		return HandedAs::Copied
+	}
+	if signature.mutable.contains(signature.params[at].0) {
+		return check_core_call_taken_mut(state, given)
+	}
+	if vc_owns(contract, at) {
+		return HandedAs::Kept
+	}
+	let lends = if own { lends_in_own(contract, at, [world.library]) } else {
+		lends_in(contract, at, [world.library])
+	}
+	return if lends { HandedAs::Lent } else { HandedAs::Copied }
+}
+
+/// The arguments copied before the call lends one of the places in `changed`
+/// `mut` (`read_ahead`), each with the position it is lent at.
+fn check_core_call_copies_ahead(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	changed: ref Vec[(i64, String)],
+	args: ref Vec[Expr],
+	found: ref Vec[Ty],
+) sync {
+	if changed.len() == 0 {
+		return
 	}
 	for j in 0..<args.len() {
 		let node = id_of(args[j]) as i64

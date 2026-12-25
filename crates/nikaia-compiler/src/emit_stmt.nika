@@ -167,6 +167,13 @@ fn emit_stmt_put_call(keep: ref KeepAt, opaque: bool) -> String {
 	return f"{emit_keep_expr(keep, false)}.{method}("
 }
 
+/// The keep a put call (`emit_stmt_put_call`) puts into, for text of either
+/// kind, which `put_either` takes apart.
+fn emit_stmt_put_into(call: ref String?) -> String? {
+	let put = call ?? return null
+	return put.strip_suffix(".put_viewed(") ?? put.strip_suffix(".put(")
+}
+
 /// What the keep plan of a function says about one `let`.
 struct EmitStmtKept {
 	/// The keep the buffer goes into, with the call that puts it there.
@@ -181,6 +188,8 @@ struct EmitStmtKept {
 	/// It is put into the keep again, and its place bound again beside it
 	/// (#2848), so the place is `mut`.
 	replaced: bool,
+	/// Its value is a call's text of either kind (`either_puts`, #5128).
+	either: bool,
 	/// The buffer is optional (#3598): the keep holds the option, and the
 	/// binding is the view in it.
 	optional: bool,
@@ -193,6 +202,7 @@ fn emit_stmt_kept_none() -> EmitStmtKept {
 		holding: null,
 		placed: false,
 		replaced: false,
+		either: false,
 		optional: false,
 	}
 }
@@ -822,6 +832,7 @@ impl EmitState {
 		emit_stmt_declare_slots(walk, out, declare, slots)
 		match node {
 			Stmt::Let { names, value, .. } => {
+				out.push(self.emit_stmt_kept_to_end(world, names, span.start as i64))
 				match value {
 					Expr::Spawn { .. } => {
 						if names.len() == 1 {
@@ -842,6 +853,24 @@ impl EmitState {
 			},
 			else => {},
 		}
+	}
+
+	/// **A name that keeps a value with something to end is read below**
+	/// (ADR-291 D26), so `rustc` does not call it unused.
+	fn emit_stmt_kept_to_end(
+		ref self,
+		world: ref EmitWorld,
+		names: ref Vec[winnow_grammar::Symbol],
+		at: i64,
+	) -> String {
+		let mut read = ""
+		for one in names {
+			let name = emit_text(world, one)
+			if self.facts.kept_to_end.contains((at, name.clone())) {
+				read += f" let _ = &{self.emit_stmt_local(name)};"
+			}
+		}
+		return read
 	}
 
 	/// A statement, and the map a `let` of `trusted_lets` makes under its fast
@@ -1370,6 +1399,7 @@ impl EmitState {
 			holding: holding,
 			placed: placed,
 			replaced: emit_stmt_replaced(plan, at),
+			either: plan.either_puts.contains(at),
 			optional: optional,
 		}
 	}
@@ -1503,11 +1533,11 @@ impl EmitState {
 		scope: ref EmitScope,
 		at: i64,
 	) -> bool sync throws {
-		let named = match target {
-			Expr::Variable(name, _) => emit_text(world, name).clone(),
+		match target {
+			Expr::Variable(_, _) => {},
 			else => return false,
 		}
-		if self.changes_in_place(scope.function, named)
+		if self.changes_in_place(world, scope.function, target)
 			|| host.given_up_rebound(at) != null
 			|| self.emit_stmt_reput(walk, scope.function, at) != null
 			|| self.facts.view_list_assigns.contains(at) {
@@ -1701,6 +1731,26 @@ impl EmitState {
 			return
 		}
 		let bound = emit_text(world, names[0])
+		// **`_` ignores the value** (ADR-291 D7, D9): Rust's own `_` binds
+		// nothing, so it takes no `mut`, and a place under it is not moved.
+		if bound == "_" {
+			mut_word = ""
+			if check_core_stmt_a_read_place(value) {
+				out.push("let _ = ")
+				self.emit_core_operand(world, walk, out, host, value, false, depth, flow, scope)
+				out.push(";")
+				return
+			}
+			// A `null` nobody typed is an option of nothing Rust could name.
+			let untyped_null = ty == null && match value {
+				Expr::LitNull(_) => true,
+				else => false,
+			}
+			if untyped_null {
+				out.push("let _ = ();")
+				return
+			}
+		}
 		let count = self.count_at(
 			host.crossings_are_possible(),
 			scope.function,
@@ -1811,14 +1861,19 @@ impl EmitState {
 			// takes the text made here and a view stays the view it is
 			// (`put_either`), so neither arm is copied
 			// (ADR-text-representation-v2 D7).
-			let either_keep = if self.facts.mixed_choices.contains(node_key(value))
+			// **So is a call's text of either kind** (#5128): the view it
+			// hands back on one path is its argument's.
+			let either_keep = if (self.facts.mixed_choices.contains(node_key(value)) || kept.either)
 				&& !kept.placed {
-				(kept.put ?? "").strip_suffix(".put_viewed(")
+				emit_stmt_put_into(kept.put)
 			} else {
 				null
 			}
 			if either_keep != null {
 				out.push(f"let {mut_word}{local} = nikaia_std::either_text::put_either(&{either_keep ?? ""}, ")
+				if kept.either {
+					out.push("nikaia_std::either_text::either(")
+				}
 			} else if kept.placed {
 				let place_mut = if kept.replaced { "mut " } else { "" }
 				out.push(f"let ({mut_word}{local}, {place_mut}__place_{at}) = {kept.put ?? ""}")
@@ -1842,6 +1897,9 @@ impl EmitState {
 				out.push(")))")
 			}
 			walk.read_into = null
+			if either_keep != null && kept.either {
+				out.push(")")
+			}
 			out.push(");")
 			// **A buffer bound to a nullable name keeps its hull** (Part I
 			// 2.3, #3405): the keep holds the text, and `let t: String? =
@@ -2030,7 +2088,8 @@ impl EmitState {
 		}
 		// **A handle bound again is duplicated** where its name is read
 		// afterwards (Part I 6.2, ADR-312 D1, D2, #1212).
-		if !self.facts.lent_lets.contains(at)
+		if bound != "_"
+			&& !self.facts.lent_lets.contains(at)
 			&& self.facts.stored_handles.contains(node_key(value)) {
 			out.push(".clone()")
 		}
@@ -2204,13 +2263,8 @@ impl EmitState {
 		}
 		// **A `mut` parameter assigned whole is written through** (ADR-views-v5 D3,
 		// #576): below it is a `&mut T`, and `n = n + 1` is `*n = *n + 1`.
-		match target {
-			Expr::Variable(name, _) => {
-				if self.changes_in_place(scope.function, emit_text(world, name)) {
-					out.push("*")
-				}
-			},
-			else => {},
+		if self.changes_in_place(world, scope.function, target) {
+			out.push("*")
 		}
 		// **Given up while a view of it is used** (ADR-views-v5 D9): the new value is
 		// a binding of its own, and the old one lives on to the end of the block.
@@ -2555,13 +2609,8 @@ impl EmitState {
 		// **A binding that is already a `&mut`** - a `mut` cut of a list or a
 		// `raw` run (ADR-views-v5 D11) - is lent on, as the proved element
 		// write's is (#3754).
-		let mut lent_on = self.facts.reborrowed_args.contains(node_key(base))
-		match base {
-			Expr::Variable(name, _) => {
-				lent_on = lent_on || self.changes_in_place(scope.function, emit_text(world, name))
-			},
-			else => {},
-		}
+		let lent_on = self.facts.reborrowed_args.contains(node_key(base))
+			|| self.changes_in_place(world, scope.function, base)
 		let own = match value {
 			Expr::Index { base: from, index: Expr::Range { .. }, .. } => copies
 				&& emit_stmt_same_place(world, base, from),
@@ -2765,13 +2814,8 @@ impl EmitState {
 		}
 		// **A `mut` parameter is already a `&mut`** (ADR-views-v5 D3), so it is lent
 		// on again rather than borrowed a second time.
-		let mut lent_on = self.facts.reborrowed_args.contains(node_key(base))
-		match base {
-			Expr::Variable(name, _) => {
-				lent_on = lent_on || self.changes_in_place(scope.function, emit_text(world, name))
-			},
-			else => {},
-		}
+		let lent_on = self.facts.reborrowed_args.contains(node_key(base))
+			|| self.changes_in_place(world, scope.function, base)
 		// **A position proved inside is written without its check** (ADR-prover-checks-v2
 		// D4), as it is read.
 		if self.proven_indices.contains(node_key(base)) && self.map_key(index, true) == null {
@@ -3063,14 +3107,8 @@ impl EmitState {
 				// **A binding that is already a `&mut`** - a `mut` cut of a
 				// list or a `raw` run (ADR-views-v5 D11) - is lent on, as
 				// the plain write's is (#3605).
-				let mut lent_on = self.facts.reborrowed_args.contains(node_key(base))
-				match base {
-					Expr::Variable(name, _) => {
-						lent_on = lent_on
-							|| self.changes_in_place(scope.function, emit_text(world, name))
-					},
-					else => {},
-				}
+				let lent_on = self.facts.reborrowed_args.contains(node_key(base))
+					|| self.changes_in_place(world, scope.function, base)
 				out.push("{ let __nikaia_stored = ")
 				self.emit_expr(world, walk, out, host, value, depth, flow, scope)
 				out.push("; let __nikaia_at = (")
@@ -3179,13 +3217,8 @@ impl EmitState {
 		}
 		// **A `mut` parameter is written through** (ADR-views-v5 D3, #3427),
 		// as an unproved assignment is: below it is a `&mut T`.
-		match target {
-			Expr::Variable(name, _) => {
-				if self.changes_in_place(scope.function, emit_text(world, name)) {
-					out.push("*")
-				}
-			},
-			else => {},
+		if self.changes_in_place(world, scope.function, target) {
+			out.push("*")
 		}
 		self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)
 		out.push(" = ")
@@ -3647,6 +3680,12 @@ impl EmitState {
 			let ends = if self.facts.resuming_loops.contains(key) { "continue" } else { "break" }
 			stepped_by = f" {{ ::core::result::Result::Ok(__nikaia_step) => __nikaia_step, ::core::result::Result::Err({name}) => {{ {written.buf} {ends} }} }}"
 			handled = "#[allow(unreachable_code)] "
+		} else if fallible && flow.breaks_to >= 0 {
+			// **A `catch` around the loop is where its step's failure goes**
+			// (Part I 7.1), as a failing call's in the guarded block does.
+			let mut leaving = EmitOut::empty()
+			self.emit_expr_break_close(leaving, flow)
+			stepped_by = leaving.buf
 		}
 		let mut each: Vec[String] = []
 		for one in bindings {
@@ -4406,6 +4445,7 @@ impl EmitState {
 				}
 			}
 		}
+		copied += self.emit_stmt_kept_to_end(world, bindings, key)
 		return copied
 	}
 

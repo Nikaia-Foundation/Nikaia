@@ -145,9 +145,9 @@ impl EmitState {
         }
         if (*ty.code).is_some() {
             let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-            #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            params.reserve_in(ty.generics.iter().size_hint().0, nikaia_std::block::place::Block); for part in ty.generics.iter() { params.push_in(a_list_read_as_a_slice(self.emit_code_part(world, walk, crossings, overlaps, part, &lifetimes, &count)), nikaia_std::block::place::Block); }
-            let mut outcome: String = String::from("()"); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+            let mut params: Vec<String> = vec![];
+            params.reserve(ty.generics.iter().size_hint().0); for part in ty.generics.iter() { params.push(a_list_read_as_a_slice(self.emit_code_part(world, walk, crossings, overlaps, part, &lifetimes, &count))); }
+            let mut outcome: String = String::from("()");
             if (*code.result).is_some() {
                 let result = match (*code.result).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
                 let inner = a_list_read_as_a_slice(self.emit_code_part(world, walk, crossings, overlaps, result, &lifetimes, &count));
@@ -186,9 +186,9 @@ impl EmitState {
             if !runs {
                 let mut crossing: &'static str = "";
                 if overlaps { crossing = " + std::marker::Send + std::marker::Sync"; }
-                let mut elided: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+                let mut elided: Vec<String> = vec![];
                 let mut lent = false;
-                elided.reserve_in(ty.generics.iter().size_hint().0, nikaia_std::block::place::Block); for part in ty.generics.iter() {
+                elided.reserve(ty.generics.iter().size_hint().0); for part in ty.generics.iter() {
                     let written = a_list_read_as_a_slice(self.emit_code_part(world, walk, crossings, overlaps, part, &EmitLifetimes::Elided, &count));
                     if lends_outside_kept(&written) { lent = true; }
                     elided.push_in(written, nikaia_std::block::place::Block);
@@ -203,15 +203,17 @@ impl EmitState {
                     let future = emit_boxed_future(overlaps);
                     outcome = format!("{}<{}>", future, outcome);
                 }
-                return format!("nikaia_std::func::Kept<dyn ::core::ops::Fn({}) -> {}{}>", nikaia_std::block::Text::from(elided.join(", ")), outcome, crossing);
+                let (written, over) = emit_code_over_one(&elided);
+                return format!("nikaia_std::func::Kept<dyn {}::core::ops::Fn({}) -> {}{}>", over, nikaia_std::block::Text::from(written.join(", ")), outcome, crossing);
             }
+            let (written, over) = emit_code_over_one(&params);
             if code.is_sync {
                 let mut shape: String = format!(" -> {}", outcome);
                 if (*code.result).is_none() && !code.can_throw { shape = String::from(""); }
-                return format!("impl ::core::ops::Fn({}){}", nikaia_std::block::Text::from(params.join(", ")), shape);
+                return format!("impl {}::core::ops::Fn({}){}", over, nikaia_std::block::Text::from(written.join(", ")), shape);
             }
-            if walk.code_parameter_runs { return format!("impl ::core::ops::AsyncFn({}) -> {}", nikaia_std::block::Text::from(params.join(", ")), outcome); }
-            return format!("impl ::core::ops::Fn({}) -> std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = {}>>>", nikaia_std::block::Text::from(params.join(", ")), outcome);
+            if walk.code_parameter_runs { return format!("impl {}::core::ops::AsyncFn({}) -> {}", over, nikaia_std::block::Text::from(written.join(", ")), outcome); }
+            return format!("impl {}::core::ops::Fn({}) -> std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = {}>>>", over, nikaia_std::block::Text::from(written.join(", ")), outcome);
         }
         if name == "Seen" && ty.generics.len() == 1 {
             let mut inner: Type = (*unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }).clone();

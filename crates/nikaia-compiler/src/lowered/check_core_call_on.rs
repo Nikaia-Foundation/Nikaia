@@ -1411,7 +1411,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         _ => false,
     };
     if seq_throws && walks && !hands_back_a_sequence {
-        state.a_walk_of_a_failing_sequence(world, method, span);
+        state.a_walk_of_a_failing_sequence(world, on, method, span);
         state.a_walked_failure(on);
     }
     let written: String = format!("{}", world.words.resolve(method));
@@ -1660,7 +1660,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     state.flow.call_written = format!("{}.{}", check_walked_written(receiver, world.words), written);
     state.flow.call_expected = expected.copy_owned();
     let result = check_crossings_arguments(state, world, host, key, &written, contract, args, &found, &passed, span);
-    check_core_call_read_ahead(state, world, contract, Some(receiver), args, &found);
+    check_core_call_read_ahead(state, world, contract, key, Some(receiver), on, args, &found);
     state.flow.call_expected = vec![];
     state.flow.option_values = vec![];
     state.flow.option_literals = vec![];

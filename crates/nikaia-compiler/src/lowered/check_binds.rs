@@ -31,6 +31,9 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_name_kept_to_its_end(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, at: i64, local: &CheckLocal) { if local.name != "_" && !local.lent && self.has_an_end(world, &local.ty) { self.facts.kept_to_end.insert((at, nikaia_std::block::Text::from(local.name.to_string()))); } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn bind_with(&mut self, name: String, ty: Ty, constant: Option<Integer>) {
         let id = self.a_new_binding();
         let mut local = CheckLocal::free(name, ty, id);
@@ -73,6 +76,7 @@ impl CheckState {
             if index == empty_name { local.empty_list = Some(at); }
             if !changeable && shape.is_empty() && check_reference_nullable(&local.ty) && self.leaves_hand_on_lent_names(world, value, index) { local.lent = true; }
             if !changeable { local.without_mut = Some(CheckImmutable { at: Span { start: span.start, end: span.end }, kind: CheckKind::Let, over: String::from("") }); }
+            self.a_name_kept_to_its_end(world, at, &local);
             self.bind_local(local);
             if check_owned_text(unsafe { nikaia_std::proven::read(&parts, (index) as usize) }) && (lent || (*unsafe { nikaia_std::proven::read(&parts, (index) as usize) }).is_a_view()) {
                 let local = match self.binding(&bound) { Some(__nikaia_value) => __nikaia_value, None => continue };

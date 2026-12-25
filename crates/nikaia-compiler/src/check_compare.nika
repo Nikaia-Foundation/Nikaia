@@ -770,6 +770,12 @@ impl CheckState {
 				}
 				at = at + 1
 			}
+			if !taken && !self.flow.parts_given_out.is_empty() {
+				let bound = self.binding(name)?.id ?? -1
+				taken = self.flow.parts_given_out.iter().any(fn(one) {
+					(one.binding ?? -2) == bound
+				})
+			}
 			at = changed_from
 			while at < self.changed.len() {
 				if self.changed[at] == name {

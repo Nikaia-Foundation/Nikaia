@@ -1,0 +1,20 @@
+// Known defect: A grammar entered with Bytes from another file is checked as over text (#4977)
+
+// `here` is a `u32` and `span(p)` a `text::Span` over a `Bytes`
+// (ADR-text-positions-v3 D7), whichever file of the package enters the
+// grammar.
+use compiler_tests
+use std::winnow_grammar
+
+grammar MarksHere {
+	rule WS = "" -> { }
+
+	entry rule marks -> Vec[String] = found:piece* eof -> { found }
+
+	rule piece -> String = at:here range:span("a"+) -> { f"{at:?} {range:?}" } | any -> { "-" }
+}
+
+fn main() throws {
+	println(f"{MarksHere::marks(Bytes("xaab".bytes().collect())):?}")
+	println(f"{compiler_tests::marks_beside("xaab"):?}")
+}

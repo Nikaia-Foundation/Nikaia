@@ -1,0 +1,32 @@
+warning[NK1430]: The parameter `word` of `main` is read nowhere.
+  --> tests/a_parameter_of_main_nothing_reads_is_warned_about.nika:9:1
+   |
+ 9 | fn main(
+   | ^^^^^^^^
+   |
+   = note: The program asks for `word` on its command line and does nothing with it (Part I 5.5).
+   = help: Read it, ignore it with `let _ = word` in `main`'s body, or remove it.
+warning[NK1430]: The parameter `rest` of `main` is read nowhere.
+  --> tests/a_parameter_of_main_nothing_reads_is_warned_about.nika:9:1
+   |
+ 9 | fn main(
+   | ^^^^^^^^
+   |
+   = note: The program asks for `rest` on its command line and does nothing with it (Part I 5.5).
+   = help: Read it, ignore it with `let _ = rest` in `main`'s body, or remove it.
+warning[NK1430]: The option `max_depth` of `main` is read nowhere.
+  --> tests/a_parameter_of_main_nothing_reads_is_warned_about.nika:9:1
+   |
+ 9 | fn main(
+   | ^^^^^^^^
+   |
+   = note: The program accepts `--max-depth` on its command line and does nothing with it (Part I 5.5).
+   = help: Read it, ignore it with `let _ = max_depth` in `main`'s body, or remove it.
+warning[NK1430]: The option `width` of `main` is read nowhere.
+  --> tests/a_parameter_of_main_nothing_reads_is_warned_about.nika:9:1
+   |
+ 9 | fn main(
+   | ^^^^^^^^
+   |
+   = note: The program accepts `--width` on its command line and does nothing with it (Part I 5.5).
+   = help: Read it, ignore it with `let _ = width` in `main`'s body, or remove it.

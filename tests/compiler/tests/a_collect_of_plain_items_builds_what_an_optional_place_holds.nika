@@ -1,0 +1,92 @@
+// Known defect: `collect()` of plain items into a declared `C[T]?` builds the `C[T]` (#4734)
+// It is never `null`, and the place takes it as any `T?` takes a `T`: a `let`,
+// a struct field, an assigned place, a function's result, for a list, a set, a
+// map and text (ADR-collections-v4 D35).
+use std::collections
+use std::time
+
+struct Bag {
+	list: Vec[i64]?,
+	seen: collections::HashSet[i64]?,
+	squares: collections::BTreeMap[i64, i64]?,
+	word: String?,
+}
+
+fn halved(x: i64) -> i64 {
+	time::sleep(0.millis())
+	return x / 2
+}
+
+fn seen_of(xs: ref Vec[i64]) -> collections::HashSet[i64]? {
+	return xs.iter().map(fn(x) { x % 2 }).collect()
+}
+
+fn sorted_of(xs: ref Vec[i64]) -> collections::BTreeSet[i64]? {
+	if xs.len() == 0 {
+		return null
+	}
+	xs.iter().map(fn(x) { x % 2 }).collect()
+}
+
+fn list_of(xs: ref Vec[i64]) -> Vec[i64]? {
+	return xs.iter().map(fn(x) { x + 1 }).collect()
+}
+
+fn squares_of(xs: ref Vec[i64]) -> collections::HashMap[i64, i64]? {
+	return xs.iter().map(fn(x) { (x, x * x) }).collect()
+}
+
+fn spelled(s: String) -> String? {
+	return s.scalars.filter(fn(c) { c != 'a' }).collect()
+}
+
+impl Bag {
+	fn fill(mut self, xs: ref Vec[i64]) {
+		self.list = xs.iter().map(fn(x) { x * 3 }).collect()
+		self.seen = xs.iter().map(fn(x) { x % 2 }).collect()
+		self.squares = xs.iter().map(fn(x) { (x, x * x) }).collect()
+	}
+
+	fn spell(mut self, s: String) {
+		self.word = s.scalars.filter(fn(c) { c != 'a' }).collect()
+	}
+}
+
+fn main() throws {
+	let xs = [1, 2, 3]
+	// A `let`.
+	let o: collections::HashSet[i64]? = xs.iter().map(fn(x) { x + 1 }).collect()
+	println(f"{o == null} {o?.len() ?? 0}")
+	let list: Vec[i64]? = xs.iter().map(fn(x) { x + 1 }).collect()
+	println(f"{list == null} {list?.len() ?? 0}")
+	let map: collections::HashMap[i64, i64]? = xs.iter().map(fn(x) { (x, x * x) }).collect()
+	println(f"{map == null} {map?.len() ?? 0}")
+	let tree: collections::BTreeMap[i64, i64]? = xs.iter().map(fn(x) { (x, x * x) }).collect()
+	println(f"{tree == null} {tree?.len() ?? 0}")
+	let word: String? = "banana".scalars.filter(fn(c) { c != 'a' }).collect()
+	println(word ?? "none")
+	let none: Vec[i64] = []
+	let empty: collections::HashSet[i64]? = none.iter().map(fn(x) { x + 1 }).collect()
+	println(f"{empty == null} {empty?.len() ?? 9}")
+	let halves: collections::HashSet[i64]? = xs.iter().map(fn(x) { halved(x) }).collect()
+	println(f"{halves == null} {halves?.len() ?? 0}")
+	// A function's result.
+	println(f"{seen_of(xs)?.len() ?? 0} {sorted_of(xs)?.len() ?? 0} {sorted_of(none) == null}")
+	println(f"{list_of(xs)?.len() ?? 0} {squares_of(xs)?.len() ?? 0} {spelled("banana") ?? "none"}")
+	// A struct field.
+	let mut b = Bag {
+		list: xs.iter().map(fn(x) { x + 1 }).collect(),
+		seen: xs.iter().map(fn(x) { x + 1 }).collect(),
+		squares: xs.iter().map(fn(x) { (x, x * x) }).collect(),
+		word: "banana".scalars.filter(fn(c) { c != 'b' }).collect(),
+	}
+	println(f"{b.list?.len() ?? 0} {b.seen?.len() ?? 0} {b.squares?.len() ?? 0} {b.word ?? "none"}")
+	// An assigned place.
+	b.fill(xs)
+	b.spell("banana")
+	println(f"{b.list?.len() ?? 0} {b.seen?.len() ?? 0} {b.squares?.len() ?? 0} {b.word ?? "none"}")
+	let mut later: collections::HashSet[i64]? = null
+	println(f"{later == null}")
+	later = xs.iter().map(fn(x) { x % 2 }).collect()
+	println(f"{later == null} {later?.len() ?? 0}")
+}

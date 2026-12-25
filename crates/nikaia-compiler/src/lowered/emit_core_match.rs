@@ -683,6 +683,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 copied.push_in(format!("let mut {} = {}; ", escaped, escaped), nikaia_std::block::place::Block);
             }
         }
+        for one in self.facts.kept_to_end.iter() { if one.0 == node_key(body) && !nikaia_std::list::contains(&read, &one.1) { copied.push_in(format!("let _ = &{}; ", escaped_name(&one.1)), nikaia_std::block::place::Block); } }
         let mut cloned: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut opened = opened; #[allow(unused_mut, clippy::redundant_locals)] let mut copied = copied;
         for one in self.facts.cloned_bindings.iter() { if one.0 == node_key(body) { cloned.push_in(escaped_name(&one.1), nikaia_std::block::place::Block); } }
         let statements = flow.arms_are_statements;
@@ -1045,7 +1046,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 let mut place = EmitOut::empty();
                 self.emit_expr(world, walk, &mut place, host, value, depth, flow, scope)?;
                 let mut place_text = nikaia_std::block::Text::from(place.buf.to_string());
-                if !emit_match_is_variable(value) { place_text = format!("&mut {}", place.buf); }
+                if !emit_match_is_variable(value) || place.buf.starts_with('*') { place_text = format!("&mut {}", place.buf); }
                 let mut bound = EmitOut::empty();
                 self.emit_core_arm_pattern_written(world, walk, &mut bound, host, arm, false, -1, boxed, depth + 1, flow, scope)?;
                 let mut taken = nikaia_std::block::Text::from(bound.buf.to_string());
