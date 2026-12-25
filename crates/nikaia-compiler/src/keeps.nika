@@ -1044,11 +1044,11 @@ fn reached_of(
 					found.insert(one.clone())
 				}
 			}
-			// **A part reached through a second `?.` is a part of what the
-			// first reached** (#4788): `c?.next?.next` handed back keeps `c`,
-			// unless it is a scalar, which copies out.
+			// **A part of a part is a part of the parameter the chain starts
+			// at** (#4788, #4867): `o.i.xs` handed back keeps `o` and
+			// `c?.next?.next` keeps `c`, unless it is a scalar, which copies out.
 			match base {
-				Expr::SafeField { .. } => {
+				Expr::Field { .. } | Expr::SafeField { .. } => {
 					if !keeps_a_copied_scalar(
 						keeps_place_type(expr, interner, context, own, library, walk.parts),
 					) {

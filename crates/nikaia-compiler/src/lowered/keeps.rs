@@ -436,7 +436,7 @@ pub(crate) fn reached_of(expr: &Expr, interner: &winnow_grammar::InternerContext
                 if one != "self" && !copies { found.insert(nikaia_std::block::Text::from(one.to_string())); }
             }
             match base {
-                Expr::SafeField { .. } => { if !keeps_a_copied_scalar(&keeps_place_type(expr, interner, context, own, library, &walk.parts)) { found.extend(reached_of(base, interner, context, own, library, walk, false)); } },
+                Expr::Field { .. } | Expr::SafeField { .. } => { if !keeps_a_copied_scalar(&keeps_place_type(expr, interner, context, own, library, &walk.parts)) { found.extend(reached_of(base, interner, context, own, library, walk, false)); } },
                 _ => { },
             }
             let parameter = match parameter_named(base, interner, context) { Some(__nikaia_value) => __nikaia_value, None => return found };

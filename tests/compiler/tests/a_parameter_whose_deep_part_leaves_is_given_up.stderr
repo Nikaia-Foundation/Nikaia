@@ -1,0 +1,10 @@
+error[NK2105]: You're using `o.i.one`, but `o` was passed to `some`, which keeps it.
+   --> tests/a_parameter_whose_deep_part_leaves_is_given_up.nika:13:2
+    |
+ 13 | 	println(o.i.one?.len() ?? 0)
+    |  ^
+    |
+    = note: `o` is an `Out`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `o.clone()`.
+

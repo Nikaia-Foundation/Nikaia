@@ -1,0 +1,14 @@
+// The caller of a function that hands back `o.i.one` has given `o` up (#4867).
+
+struct In { one: Vec[i64]? }
+struct Out { i: In }
+
+fn some(o: Out) -> Vec[i64]? {
+	return o.i.one
+}
+
+fn main() throws {
+	let o = Out { i: In { one: [2] } }
+	println(some(o)?.len() ?? 0)
+	println(o.i.one?.len() ?? 0)
+}
