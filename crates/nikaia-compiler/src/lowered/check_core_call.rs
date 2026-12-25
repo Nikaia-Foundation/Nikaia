@@ -163,7 +163,7 @@ pub(crate) fn check_core_call_kept_by_code(state: &mut CheckState, world: &Check
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_kept<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, func: &Expr, args: &[Expr], name: &str, params: &[Ty], gives: &Ty, is_sync: bool, fails: bool, span: &Span) -> Ty {
     state.read_at.push((nikaia_std::block::Text::from(name.to_string()), span.start as i64, nikaia_std::index::or(state.binding_id(name), || -1)));
-    let found = check_core_arguments_to_code(state, world, host, args, &unlent_each(params), name, span);
+    let found = check_core_arguments_to_code(state, world, host, args, params, name, span);
     check_core_call_lent(state, world, args, params, &found, name, span);
     state.kept_arguments_are_its_own(world, args, params);
     state.facts.kept_calls.insert(id_of(func) as i64, (!is_sync, fails));
@@ -1135,10 +1135,11 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
         }
     }
     let have = callee.is_some();
+    let mut code_params: Vec<Ty> = vec![];
     if !have && is_variable && state.run_code.contains(nikaia_std::index::as_text(&name)) {
         let looked: Ty = nikaia_std::index::or(state.lookup(name), || Ty::Unknown);
         match looked {
-            Ty::Fn { ref params, .. } => { expected = unlent_each(params); },
+            Ty::Fn { ref params, .. } => { code_params = params.copy_owned(); },
             _ => { },
         }
     }
@@ -1160,7 +1161,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
     let slot = check_core_slot_index(world, name);
     if slot >= 0 && slot < args.len() as i64 { check_core_type_argument(state, world, unsafe { nikaia_std::proven::read(&args, (slot) as usize) }, name, span); }
     let mut found: Vec<Ty> = vec![];
-    if !have && is_variable && state.run_code.contains(nikaia_std::index::as_text(&name)) { found = check_core_arguments_to_code(state, world, host, args, &expected, name, span); } else { found = check_core_arguments_given(state, world, host, args, &expected, declared_here, (callee).as_ref(), span); }
+    if !have && is_variable && state.run_code.contains(nikaia_std::index::as_text(&name)) { found = check_core_arguments_to_code(state, world, host, args, &code_params, name, span); } else { found = check_core_arguments_given(state, world, host, args, &expected, declared_here, (callee).as_ref(), span); }
     if declared_here && !args.is_empty() && !found.is_empty() && key.contains("::") { check_core_grammar_entered_beside(state, world, &key, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&found, (0) as usize) }, span); }
     let mut seen_key: String = String::from("");
     if declared_here { seen_key = nikaia_std::block::Text::from(key.to_string()); }
