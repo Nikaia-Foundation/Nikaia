@@ -1,0 +1,63 @@
+Gate: red short-checks
+nikaia run scripts/ledgers.nika -- --check
+examples/k-nucleotide: ledger current
+examples/n-body: ledger current
+examples/report: ledger current
+examples/sqlite: ledger current
+examples/tally: ledger current
+examples/trend: ledger current
+packages/db: ledger current
+packages/gzip: ledger current
+packages/json: ledger current
+packages/logic: ledger stale
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /tmp/nikaia-scratch-7087-0-22265612/packages/logic/src/logic_lia.nika:168:16
+     |
+ 168 | fn lg_variable(name: ref String) -> LgLin {
+     |                ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1350]: `step` is a `LgStep`, which copies by itself: `.clone()` makes nothing new.
+    --> /tmp/nikaia-scratch-7087-0-22265612/packages/logic/src/logic_search.nika:133:32
+     |
+ 133 |             else => steps.push(step.clone()),
+     |                                ^^^^^^^^^^^^
+     |
+     = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+     = help: Delete `.clone()`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /tmp/nikaia-scratch-7087-0-22265612/packages/logic/src/logic_smtlib.nika:103:14
+     |
+ 103 | fn lg_symbol(name: ref String) -> String {
+     |              ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /tmp/nikaia-scratch-7087-0-22265612/packages/logic/src/logic_smtlib.nika:123:18
+     |
+ 123 | fn lg_smt_binary(op: ref String, arena: ref TermArena, a: i64, b: i64) -> String {
+     |                  ^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /tmp/nikaia-scratch-7087-0-22265612/packages/logic/src/logic_smtlib.nika:127:16
+     |
+ 127 | fn lg_smt_list(op: ref String, arena: ref TermArena, parts: ref Vec[i64], empty: ref String) -> String {
+     |                ^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+packages/logic-sound: ledger current
+packages/logic/competition: ledger current
+packages/logic/rod: ledger current
+packages/parser-generator: ledger current
+packages/toml: ledger current
+packages/yaml: ledger current
+tests/build-time: ledger current
+tests/compiler: ledger current
+tests/language: ledger current
+tests/page-examples: ledger current
+(the work gate not run: it needs the log of a green check)
