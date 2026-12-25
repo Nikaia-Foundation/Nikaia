@@ -432,7 +432,7 @@ impl SvSat {
             degree.push(*unsafe { nikaia_std::proven::read(&self.pb.degree, (k) as usize) });
             slack.push(*unsafe { nikaia_std::proven::read(&self.pb.slack, (k) as usize) });
             most.push(*unsafe { nikaia_std::proven::read(&self.pb.most, (k) as usize) });
-            src.push((*(&self.pb.src[nikaia_std::index::at(k)])).clone());
+            src.push((*unsafe { nikaia_std::proven::read(&self.pb.src, (k) as usize) }).clone());
             sign.push(*unsafe { nikaia_std::proven::read(&self.pb.sign, (k) as usize) });
             learned_kept.push(*unsafe { nikaia_std::proven::read(&self.pb.learned, (k) as usize) });
             glue.push(*unsafe { nikaia_std::proven::read(&self.pb.glue, (k) as usize) });
@@ -495,7 +495,7 @@ impl SvSat {
     pub(crate) fn pb_clause(&mut self, k: i64, p: u32, before: i64) -> i64 {
         { let __nikaia_stored = true; (self.pb.used)[nikaia_std::index::at(k)] = __nikaia_stored; }
         let mut sources: Vec<SvSrc> = vec![(*(&self.pb.src[nikaia_std::index::at(k)])).clone()];
-        let mut mults: Vec<i64> = vec![*(&self.pb.sign[nikaia_std::index::at(k)])];
+        let mut mults: Vec<i64> = vec![*unsafe { nikaia_std::proven::read(&self.pb.sign, (k) as usize) }];
         let at = *(&self.pb.start[nikaia_std::index::at(k)]);
         let mut j: i64 = 0;
         while j < *(&self.pb.size[nikaia_std::index::at(k)]) {
@@ -697,7 +697,7 @@ impl SvSat {
         let mut form = self.pb_plan_form();
         let mut id: u32 = 0u32;
         if steps > 0 {
-            id = match self.book.combine(vec![(*(&self.pb.src[nikaia_std::index::at(k)])).clone()], vec![*(&self.pb.sign[nikaia_std::index::at(k)])]) { Some(__nikaia_value) => __nikaia_value, None => return self.pb_plan_drop() };
+            id = match self.book.combine(vec![(*(&self.pb.src[nikaia_std::index::at(k)])).clone()], vec![*unsafe { nikaia_std::proven::read(&self.pb.sign, (k) as usize) }]) { Some(__nikaia_value) => __nikaia_value, None => return self.pb_plan_drop() };
             let mut i: i64 = 0;
             while i < steps {
                 let r = *unsafe { nikaia_std::proven::read(&self.pb.plan_steps, (nikaia_std::proven::mul::<i64>(3, i)) as usize) };
@@ -948,11 +948,11 @@ impl SvSat {
         let c = self.pb_coef(r, p);
         if c == 1 {
             let m = match weight.checked_mul(*(&self.pb.sign[nikaia_std::index::at(r)])) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return self.book.combine(vec![SvSrc::Fact(id), (*(&self.pb.src[nikaia_std::index::at(r)])).clone()], vec![1, m]);
+            return self.book.combine(vec![SvSrc::Fact(id), (*unsafe { nikaia_std::proven::read(&self.pb.src, (r) as usize) }).clone()], vec![1, m]);
         }
         let at = *(&self.pb.start[nikaia_std::index::at(r)]);
         let mut sources: Vec<SvSrc> = vec![(*(&self.pb.src[nikaia_std::index::at(r)])).clone()];
-        let mut mults: Vec<i64> = vec![*(&self.pb.sign[nikaia_std::index::at(r)])];
+        let mut mults: Vec<i64> = vec![*unsafe { nikaia_std::proven::read(&self.pb.sign, (r) as usize) }];
         for j in 0..*(&self.pb.size[nikaia_std::index::at(r)]) {
             let l = *(&self.pb.lits[nikaia_std::index::at(at + j)]);
             let a = *(&self.pb.coefs[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, j) })]);
@@ -971,7 +971,7 @@ impl SvSat {
         self.book.combine(vec![SvSrc::Fact(id), SvSrc::Fact(divided)], vec![1, weight])
     }
     pub(crate) fn pb_cut_through(&mut self, k: i64) -> bool {
-        let mut id = match self.book.combine(vec![(*(&self.pb.src[nikaia_std::index::at(k)])).clone()], vec![*(&self.pb.sign[nikaia_std::index::at(k)])]) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let mut id = match self.book.combine(vec![(*(&self.pb.src[nikaia_std::index::at(k)])).clone()], vec![*unsafe { nikaia_std::proven::read(&self.pb.sign, (k) as usize) }]) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let mut resolved = false;
         let mut steps: i64 = 0;
         let mut form = SvPbForm { lits: vec![], coefs: vec![], degree: 0 };

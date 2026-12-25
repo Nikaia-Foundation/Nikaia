@@ -1,0 +1,52 @@
+// A function that rebuilds a tree hands back one no higher than the one it
+// took, found by induction over its own calls (ADR-recursion-depth-v1 D3); one
+// that adds a level, or gives another argument back, is found nothing of `t`.
+enum Tree { Leaf, Node(Tree, i64, Tree) }
+
+fn read(depth: i64) -> Tree {
+	if depth >= 100 { return Tree::Leaf }
+	return Tree::Node(read(depth + 1), depth, Tree::Leaf)
+}
+
+fn mirrored(t: ref Tree) -> Tree {
+	return match t {
+		Tree::Leaf => Tree::Leaf,
+		Tree::Node(l, v, r) => Tree::Node(mirrored(r), v, mirrored(l)),
+	}
+}
+
+fn without(t: ref Tree, v: i64) -> Tree {
+	if v < 0 { return Tree::Leaf }
+	return match t {
+		Tree::Node(l, w, r) => if w == v { without(l, v) } else {
+			Tree::Node(without(l, v), w, without(r, v))
+		},
+		else => Tree::Leaf,
+	}
+}
+
+fn topped(t: ref Tree) -> Tree {
+	return Tree::Node(mirrored(t), 7, Tree::Leaf)
+}
+
+fn other(t: ref Tree, u: ref Tree) -> Tree {
+	return match t {
+		Tree::Leaf => mirrored(u),
+		Tree::Node(l, _, _) => mirrored(l),
+	}
+}
+
+fn sum(t: ref Tree) -> i64 {
+	return match t {
+		Tree::Leaf => 0,
+		Tree::Node(l, v, r) => sum(l) % 100000 + v % 100 + sum(r) % 100000,
+	}
+}
+
+fn main() throws {
+	let t = read(0)
+	println(sum(mirrored(t)))
+	println(sum(without(t, 3)))
+	println(sum(without(mirrored(topped(t)), 7)))
+	println(sum(other(t, t)))
+}
