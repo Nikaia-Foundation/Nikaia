@@ -1709,7 +1709,8 @@ impl CheckState {
 					|| self.open_numbers_in(world, tail[0]).len() > 0 {
 					return null
 				}
-				let at = self.literals_placed(world, tail[0], body.stmts[body.stmts.len() - 1].span)
+				let last = body.stmts.last() ?? return null
+				let at = self.literals_placed(world, tail[0], last.span)
 				self.flow.open_tails.insert(node, at)
 				at
 			},

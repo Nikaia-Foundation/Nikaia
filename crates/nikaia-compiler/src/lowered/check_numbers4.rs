@@ -1144,7 +1144,8 @@ impl CheckState {
                 let number = *nikaia_std::index::get(&self.flow.open_tails, &node);
                 if number.is_some() { return Some(self.open_root(nikaia_std::index::or(number, || 0))); }
                 if !self.number_shaped(world, *unsafe { nikaia_std::proven::read(&tail, (0) as usize) }) || !self.open_numbers_in(world, *unsafe { nikaia_std::proven::read(&tail, (0) as usize) }).is_empty() { return None; }
-                let at = self.literals_placed(world, *unsafe { nikaia_std::proven::read(&tail, (0) as usize) }, &(&body.stmts[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1) })]).span);
+                let last = match body.stmts.last() { Some(__nikaia_value) => __nikaia_value, None => return None }; #[allow(clippy::redundant_locals)] let tail = tail;
+                let at = self.literals_placed(world, *unsafe { nikaia_std::proven::read(&tail, (0) as usize) }, &last.span);
                 self.flow.open_tails.insert(node, at);
                 Some(at)
             },
