@@ -1,0 +1,19 @@
+error[NK2105]: You're using `i.name`, but `i` was passed to `kind`, which keeps it.
+   --> tests/a_part_whose_enum_holds_a_list_is_given_up.nika:20:2
+    |
+ 20 | 	println(i.name)
+    |  ^
+    |
+    = note: `i` is an `In`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `i.clone()`.
+error[NK2105]: You're using `o.i.name`, but `o` was passed to `deep`, which keeps it.
+   --> tests/a_part_whose_enum_holds_a_list_is_given_up.nika:23:2
+    |
+ 23 | 	println(o.i.name)
+    |  ^
+    |
+    = note: `o` is an `Out`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `o.clone()`.
+

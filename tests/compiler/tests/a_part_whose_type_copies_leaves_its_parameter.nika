@@ -1,0 +1,54 @@
+// A part of a declared type that copies is copied out, as a number is (#4868,
+// Part I 2): an enum whose variants hold nothing, a struct of such parts,
+// either behind an option or several fields deep. The parameter stays the
+// caller's.
+
+enum Kind { A, B }
+
+struct Spot { kind: Kind, at: i64 }
+
+struct In { kind: Kind, spot: Spot, may: Kind?, name: String }
+struct Out { i: In }
+
+fn written(i: In) -> Kind {
+	return i.kind
+}
+
+fn last(i: In) -> Kind {
+	i.kind
+}
+
+fn spot(i: In) -> Spot {
+	return i.spot
+}
+
+fn may(i: In) -> Kind? {
+	return i.may
+}
+
+fn deep(o: Out) -> Kind {
+	return o.i.spot.kind
+}
+
+fn bound(i: In) -> Kind {
+	let k = i.kind
+	return k
+}
+
+fn listed(i: In) -> Vec[Kind] {
+	return [i.kind, i.spot.kind]
+}
+
+fn main() throws {
+	let i = In { kind: Kind::B, spot: Spot { kind: Kind::A, at: 3 }, may: Kind::A, name: "x" }
+	println(written(i) == Kind::B)
+	println(last(i) == Kind::B)
+	println(spot(i).at)
+	println((may(i) ?? Kind::B) == Kind::A)
+	println(bound(i) == Kind::B)
+	println(listed(i).len())
+	println(i.name)
+	let o = Out { i: i }
+	println(deep(o) == Kind::A)
+	println(o.i.name)
+}

@@ -430,17 +430,17 @@ pub(crate) fn reached_of(expr: &Expr, interner: &winnow_grammar::InternerContext
                 _ => collections::BTreeSet::new(),
             };
             let of_a_part = walk.parts.contains_key(nikaia_std::index::as_text(&(nikaia_std::index::or(field_root(base, interner), || "".into()))));
-            let copied = of_a_part && keeps_a_copied_scalar(&keeps_place_type(expr, interner, context, own, library, &walk.parts));
+            let copied = of_a_part && keeps_a_copied_value(&keeps_place_type(expr, interner, context, own, library, &walk.parts), own, library);
             for one in aliased.iter() {
-                let copies = if of_a_part { copied } else { a_field_that_copies(one, interner.resolve(name), context) };
+                let copies = if of_a_part { copied } else { a_field_that_copies(one, interner.resolve(name), context, own, library) };
                 if one != "self" && !copies { found.insert(nikaia_std::block::Text::from(one.to_string())); }
             }
             match base {
-                Expr::Field { .. } | Expr::SafeField { .. } => { if !keeps_a_copied_scalar(&keeps_place_type(expr, interner, context, own, library, &walk.parts)) { found.extend(reached_of(base, interner, context, own, library, walk, false)); } },
+                Expr::Field { .. } | Expr::SafeField { .. } => { if !keeps_a_copied_value(&keeps_place_type(expr, interner, context, own, library, &walk.parts), own, library) { found.extend(reached_of(base, interner, context, own, library, walk, false)); } },
                 _ => { },
             }
             let parameter = match parameter_named(base, interner, context) { Some(__nikaia_value) => __nikaia_value, None => return found };
-            if parameter != "self" && !a_field_that_copies(&parameter, interner.resolve(name), context) { found.insert(parameter); }
+            if parameter != "self" && !a_field_that_copies(&parameter, interner.resolve(name), context, own, library) { found.insert(parameter); }
         },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -766,8 +766,8 @@ pub(crate) fn classify(expr: &Expr, interner: &winnow_grammar::InternerContext, 
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
             if parameter_named(value, interner, context).is_none() {
-                if part_of_a_parameter(value, interner, context).is_some() && an_arm_hands_on_what_it_binds(value, arms, interner, context, own, library, &walk.parts) { keep_part(Some(value), interner, context, own, library, walk); }
-                let part = part_of_a_parameter(value, interner, context);
+                if part_of_a_parameter(value, interner, context, own, library).is_some() && an_arm_hands_on_what_it_binds(value, arms, interner, context, own, library, &walk.parts) { keep_part(Some(value), interner, context, own, library, walk); }
+                let part = part_of_a_parameter(value, interner, context, own, library);
                 if part.is_some() {
                     let parameter = nikaia_std::index::or(part, || "".into());
                     if !context.lent.contains(nikaia_std::index::as_text(&parameter)) {
@@ -1305,7 +1305,7 @@ pub(crate) fn keeps_handed_as(expr: &Expr, interner: &winnow_grammar::InternerCo
     }
     let mut names: Vec<String> = vec![];
     if viewed || !keeps_text_view_of_an_option(expr, interner, context, own, library, &walk.parts) {
-        let part = part_of_a_parameter(expr, interner, context);
+        let part = part_of_a_parameter(expr, interner, context, own, library);
         if part.is_some() { names.push(nikaia_std::index::or(part, || "".into())); }
     }
     match kept_cut_of_bytes(expr, interner, context) {
@@ -1409,16 +1409,16 @@ pub(crate) fn a_method_that_lends(method: &str, context: &KeepsBody<'_, '_, '_>,
     (ours.any || theirs.any) && !ours.hit && !theirs.hit
 }
 
-pub(crate) fn part_of_a_parameter(expr: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>) -> Option<String> {
+pub(crate) fn part_of_a_parameter(expr: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger) -> Option<String> {
     match expr {
         Expr::Field { base, name, .. } | Expr::SafeField { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             if parameter_named(base, interner, context).is_none() {
-                let deeper = match part_of_a_parameter(base, interner, context) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let deeper = match part_of_a_parameter(base, interner, context, own, library) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 return not_self(deeper);
             }
             let parameter = match parameter_named(base, interner, context) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            if a_field_that_copies(&parameter, interner.resolve(name), context) { return None; }
+            if a_field_that_copies(&parameter, interner.resolve(name), context, own, library) { return None; }
             return not_self(parameter);
         },
         _ => { return parameter_named(expr, interner, context); },
@@ -1475,10 +1475,10 @@ pub(crate) fn keeps_code_field(receiver: &Expr, method: &str, interner: &winnow_
     }
 }
 
-pub(crate) fn a_field_that_copies(parameter: &str, field: &str, context: &KeepsBody<'_, '_, '_>) -> bool {
+pub(crate) fn a_field_that_copies(parameter: &str, field: &str, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger) -> bool {
     let fields = match *nikaia_std::index::get(&context.fields, parameter) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let ty = match *nikaia_std::index::get(&fields, field) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    !moves(ty)
+    !moves(ty) || keeps_a_declared_copy(ty, own, library)
 }
 
 pub(crate) fn resolved_callee(func: &Expr, interner: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger) -> Option<String> {
@@ -1565,7 +1565,12 @@ pub(crate) fn keeps_field_type(ty: &Ty, field: &str, own: &Ledger, library: &Led
         Ty::Named { name, .. } => {
             let ours = own.types.contains_key(nikaia_std::index::as_text(&name));
             let contract = match *nikaia_std::index::get(&own.types, name) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&library.types, name) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown } };
-            for one in contract.fields.iter() { if one.name == field { return keeps_part_type(&one.ty, ours); } }
+            for one in contract.fields.iter() {
+                if one.name == field {
+                    if !ours && a_ledger_copies(&one.ty, &vec![library]) { return one.ty.clone(); }
+                    return keeps_part_type(&one.ty, ours);
+                }
+            }
             return Ty::Unknown;
         },
         _ => return Ty::Unknown,
@@ -1801,6 +1806,16 @@ pub(crate) fn keeps_a_copied_scalar(ty: &Ty) -> bool {
     match ty {
         Ty::Named { name, args, view } => { let view = *view; !view && args.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match KEEPS_SCALARS.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { ::core::convert::AsRef::<str>::as_ref(&(one)) == ::core::convert::AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); keeps_a_copied_scalar(inner) },
+        _ => false,
+    }
+}
+
+pub(crate) fn keeps_a_copied_value(ty: &Ty, own: &Ledger, library: &Ledger) -> bool { keeps_a_copied_scalar(ty) || keeps_a_declared_copy(ty, own, library) }
+
+pub(crate) fn keeps_a_declared_copy(ty: &Ty, own: &Ledger, library: &Ledger) -> bool {
+    match ty {
+        Ty::Named { name, .. } => if own.types.contains_key(nikaia_std::index::as_text(&name)) { a_ledger_copies(ty, &vec![own]) } else { a_ledger_copies(ty, &vec![library]) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); keeps_a_declared_copy(inner, own, library) },
         _ => false,
     }
 }
