@@ -525,6 +525,7 @@ export async function open(where, team = false) {
     // After a scene the camera comes back to Nik.
     if (told && !story.on) Object.assign(view, { distance: NEAR, wish: lapse ? FAR : NEAR, touched: -99 });
     if (told !== story.on) label();
+    section.classList.toggle("lapse", lapse && !story.on);
     panel();
   }
 
@@ -1105,7 +1106,7 @@ export async function open(where, team = false) {
   $("walks").hidden = $("fast").hidden = team;
   const hurry = (on) => {
     lapse = on;
-    section.classList.toggle("lapse", on);
+    section.classList.toggle("lapse", on && !story?.on);
     $("fast").textContent = on ? "Normal pace" : "Time lapse";
     workers[0].sign.show("");
   };
