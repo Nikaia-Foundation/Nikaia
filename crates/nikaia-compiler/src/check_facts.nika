@@ -1294,6 +1294,11 @@ pub struct CheckFacts {
 	/// (ADR-294 D9.1, #4745): in `use_rule(c.rules[0], c)` the element copies
 	/// by itself, so the lowering hands a copy of it, `&{ c.rules[0] }`.
 	pub read_ahead: collections::BTreeSet[i64],
+	/// **What a call reads through a view of the place it lends `mut`**
+	/// (#4925), by node: an argument, or an index of the receiver, bound
+	/// before the place is lent. The lowering's own, from the walk that
+	/// works out the give-ups (`vc_view_reads`).
+	pub view_reads: collections::BTreeSet[i64],
 	/// **A rule's value it is lent** (ADR-grammar-actions-v1 D7), by
 	/// `Grammar::rule::value`: written plain or `ref`, not `mut` or `keep`,
 	/// and not a word. The rule takes it as a reference and a call hands it
@@ -2090,6 +2095,7 @@ impl CheckFacts {
 			method_options: collections::BTreeMap(),
 			lent_args: collections::BTreeSet(),
 			read_ahead: collections::BTreeSet(),
+			view_reads: collections::BTreeSet(),
 			lent_rule_values: collections::BTreeSet(),
 			changed_rule_bindings: collections::BTreeSet(),
 			emitting_entries: collections::BTreeSet(),

@@ -468,9 +468,11 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		lent_args: lent_args,
 		read_ahead: state.facts.read_ahead,
 	}
-	// The give-ups read the state, so they are worked out before it moves.
+	// The walk reads the state, so it is done before the state moves.
+	let answer = vc_analyse(ask, fn(e) { emit_holes_literal(parsed, words, e) })
+	state.facts.view_reads = answer.view_reads
 	return EmitContractsMade {
-		give_ups: vc_analyse(ask, fn(e) { emit_holes_literal(parsed, words, e) }).give_ups,
+		give_ups: answer.give_ups,
 		state: state,
 		order_proofs: order_proofs,
 	}

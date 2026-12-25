@@ -42,6 +42,9 @@ pub struct VcGiveUps {
 pub struct VcAnswer {
 	pub findings: Vec[Finding],
 	pub give_ups: VcGiveUps,
+	/// What a call reads through a view of the place it lends `mut`, by node
+	/// (`CheckFacts::view_reads`, #4925).
+	pub view_reads: collections::BTreeSet[i64],
 }
 
 /// What the walk is asked against: the unit's words and items, both ledgers,
@@ -159,6 +162,7 @@ struct VcView {
 struct VcWalk {
 	findings: Vec[Finding],
 	give_ups: VcGiveUps,
+	view_reads: collections::BTreeSet[i64],
 	/// Each variable's `let`, by name, as the walk last met it.
 	lets: collections::BTreeMap[String, i64],
 	/// Every method both ledgers know, by its name: the keys ending in
@@ -261,6 +265,7 @@ pub fn vc_analyse(ask: ref VcAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> V
 			unmuted: collections::BTreeSet(),
 			kept: collections::BTreeMap(),
 		},
+		view_reads: collections::BTreeSet(),
 		lets: collections::BTreeMap(),
 		methods: methods,
 		params: collections::BTreeSet(),
@@ -289,7 +294,11 @@ pub fn vc_analyse(ask: ref VcAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> V
 			else => {},
 		}
 	}
-	return VcAnswer { findings: walk.findings, give_ups: walk.give_ups }
+	return VcAnswer {
+		findings: walk.findings,
+		give_ups: walk.give_ups,
+		view_reads: walk.view_reads,
+	}
 }
 
 fn vc_index(
@@ -756,17 +765,17 @@ fn vc_call_at(
 							continue
 						} else if made_in_the_call(args[j])
 							&& !(safe && vc_reads_path(args[j], path, ask.names, holes_of)) {
-							if vc_may_view(args[j], ask) {
-								made.push((j, args[j].clone()))
-							}
-						} else if (safe || !ask.read_ahead.contains(id_of(args[j]) as i64))
+								if vc_may_view(args[j], ask) {
+									made.push((j, args[j].clone()))
+								}
+							} else if (safe || !ask.read_ahead.contains(id_of(args[j]) as i64))
 							&& vc_reads_path(args[j], path, ask.names, holes_of) {
-							receiver_read.push(j)
-							// `q.scalars` is a place by its form, and a walk.
-							if vc_a_walk(args[j], ask) {
-								made.push((j, args[j].clone()))
+								receiver_read.push(j)
+								// `q.scalars` is a place by its form, and a walk.
+								if vc_a_walk(args[j], ask) {
+									made.push((j, args[j].clone()))
+								}
 							}
-						}
 					}
 				}
 				let mut handed: Vec[VcHanded] = []
@@ -1707,6 +1716,153 @@ fn vc_receiver_lent(
 	}
 }
 
+/// **What the calls at `nodes` read through a view of the place they lend
+/// `mut`** (#4925): with `let x = w[1]`, `w[0].push(x[0])` and `w[x[0]].push(1)`
+/// read `w` as `w[0].push(w[1][0])` does, so the lowering binds the argument
+/// or the index before `w` is lent, by its node (`VcAnswer::view_reads`).
+fn vc_view_reads(
+	nodes: ref Vec[ref Expr],
+	at: ref Span,
+	views: ref Vec[VcView],
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut walk: VcWalk,
+) {
+	if views.is_empty() {
+		return
+	}
+	for node in nodes {
+		match node {
+			Expr::MethodCall { receiver, args, .. } => {
+				let path = vc_element_of(receiver, ask.names)
+				if path != "" {
+					let root = root_of(ask.names, receiver) ?? continue
+					vc_view_indices(receiver, root, path, views, ask, holes_of, walk)
+					for arg in args {
+						vc_view_read(arg, root, path, views, ask, holes_of, walk)
+					}
+				}
+			}
+			Expr::Call { func, args, .. } => {
+				let callee = vc_variable(func, ask) ?? continue
+				vc_view_read_after(callee, args, at, views, ask, holes_of, walk)
+			}
+			else => {}
+		}
+		if check_visit_has_holes(node) {
+			for hole in holes_of(node) {
+				let inner = check_visit_preorder(hole)
+				vc_view_reads(inner, at, views, ask, holes_of, walk)
+			}
+		}
+	}
+}
+
+/// The arguments of a call of `callee` that read, through a view, what an
+/// earlier one lends `mut`. One made in the call is read before it; a place
+/// is read under the loan, as one read off the root itself is: `NK2305`.
+fn vc_view_read_after(
+	callee: String,
+	args: ref Vec[Expr],
+	at: ref Span,
+	views: ref Vec[VcView],
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut walk: VcWalk,
+) {
+	for i in 0..<args.len() {
+		if !vc_lent_mut(callee, i, ask) {
+			continue
+		}
+		let root = root_of(ask.names, args[i]) ?? continue
+		let element = vc_element_of(args[i], ask.names)
+		let path = if element == "" { vc_path_of(args[i], ask) } else { element }
+		for j in i + 1..<args.len() {
+			if made_in_the_call(args[j]) {
+				vc_view_read(args[j], root, path, views, ask, holes_of, walk)
+				continue
+			}
+			// A name alone is a view handed on, `vc_view_beside_mut`'s.
+			if vc_variable(args[j], ask) != null {
+				continue
+			}
+			let read = vc_captured_view(args[j], root, path, views, ask, holes_of) ?? continue
+			// A struct that holds views is no place in what they point into:
+			// its number is its own, read before the call.
+			if !views[vc_last_named(views, read)].reference {
+				walk.view_reads.insert(id_of(args[j]) as i64)
+				continue
+			}
+			let labels: Vec[CheckLabel] = [vc_label(
+				at.clone(),
+				root,
+				f"`{root}` is handed to `{callee}` to change, and a later argument reads `{read}`, a view into it",
+				true,
+			)]
+			walk.findings.push(Finding {
+				code: "NK2305",
+				span: at.clone(),
+				message: f"`{root}` is read here, but `{callee}` changes it in the same call.",
+				notes: [f"A `mut` parameter lends `{root}`, or a part of it, for the whole call, so no argument after it reads it."],
+				help: vc_read_before(callee),
+				warning: false,
+				labels: labels,
+			})
+			return
+		}
+	}
+}
+
+/// `expr` is one of them where it reads the place `path` of `root` through a
+/// view. A lambda is read while the call runs it, never before.
+fn vc_view_read(
+	expr: ref Expr,
+	root: String,
+	path: String,
+	views: ref Vec[VcView],
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut walk: VcWalk,
+) {
+	if !emit_arg_is_closure(expr)
+		&& vc_captured_view(expr, root, path, views, ask, holes_of) != null {
+		walk.view_reads.insert(id_of(expr) as i64)
+	}
+}
+
+/// The indices on the way to the place `place`, each asked the same.
+fn vc_view_indices(
+	place: ref Expr,
+	root: String,
+	path: String,
+	views: ref Vec[VcView],
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut walk: VcWalk,
+) {
+	match place {
+		Expr::Field { base, .. } => vc_view_indices(base, root, path, views, ask, holes_of, walk),
+		Expr::Index { base, index, .. } => {
+			vc_view_indices(base, root, path, views, ask, holes_of, walk)
+			vc_view_read(index, root, path, views, ask, holes_of, walk)
+		}
+		else => {},
+	}
+}
+
+/// The place Rust borrows to reach the element `expr` is, or lies in: `ps`
+/// for `ps[0].l`, `self.w` for `self.w[a][b]`; `""` where it is in none.
+fn vc_element_of(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String sync {
+	return match expr {
+		Expr::Index { base, .. } => {
+			let before = vc_element_of(base, words)
+			if before == "" { vc_path_in(base, words) } else { before }
+		},
+		Expr::Field { base, .. } => vc_element_of(base, words),
+		else => "",
+	}
+}
+
 /// The refusal of the walk `arg` that reads `root`, handed to a call that
 /// changes `root` (#4924).
 fn vc_walk_read(
@@ -2069,6 +2225,7 @@ fn vc_changes_in(
 	for call in calls {
 		vc_view_beside_mut(call, at, views, ask, holes_of, walk)
 	}
+	vc_view_reads(nodes, at, views, ask, holes_of, walk)
 	// **A writing pointer handed to a call lends its place `mut`**
 	// (ADR-pointers-v1 D5): the call may write through it, which changes the
 	// place for every view of it still used, and no other argument reads it.

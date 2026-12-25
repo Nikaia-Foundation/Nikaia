@@ -143,7 +143,9 @@ pub fn emit_contracts_state<H: EmitContractsHost, P: EmitHolesHost>(host: &H, pa
     let mut_viewed = vc_mut_viewed(&state.facts);
     let lent_args = vc_lent_args(&state.facts);
     let ask = VcAsk { names: words, items, own: &state.own_contracts.clone(), library, lent: &state.facts.lent_lets, coalesced: &coalesced, refused, viewed: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.viewed_arms, mut_viewed: &mut_viewed, receiver_views: &state.facts.receiver_views, view_holders: &state.facts.view_holders, walks: &state.facts.walks, cut_gives: &state.facts.cut_gives, positions: &state.facts.pos_views, lent_fields: &state.facts.lent_fields, lent_args: &lent_args, read_ahead: &state.facts.read_ahead };
-    Some(EmitContractsMade { give_ups: vc_analyse(&ask, &mut |e| { emit_holes_literal(parsed, words, e) }).give_ups, state, order_proofs })
+    let answer = vc_analyse(&ask, &mut |e| { emit_holes_literal(parsed, words, e) });
+    state.facts.view_reads = answer.view_reads;
+    Some(EmitContractsMade { give_ups: answer.give_ups, state, order_proofs })
 }
 
 pub(crate) fn emit_contracts_same_file(a: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, b: &ParsedView<'_, '_, '_, '_, '_, '_, '_>) -> bool {

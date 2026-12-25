@@ -285,7 +285,13 @@ fn emit_call_span_function(callee: String) -> String sync {
 fn emit_call_reached_value(callee: String) -> String sync {
 	let (named, _) = callee.split_once("::") ?? return "__nikaia_it"
 	let ty = if callee.starts_with("time::Duration::") { "::core::time::Duration" } else { named }
-	if ty == named && ty != "f64" && ty != "i32" && ty != "i64" && ty != "u8" && ty != "u32" && ty != "u64" {
+	if ty == named
+		&& ty != "f64"
+		&& ty != "i32"
+		&& ty != "i64"
+		&& ty != "u8"
+		&& ty != "u32"
+		&& ty != "u64" {
 		return "__nikaia_it"
 	}
 	return f"*::core::borrow::Borrow::<{ty}>::borrow(&__nikaia_it)"
@@ -1266,7 +1272,8 @@ impl EmitState {
 
 	/// The arguments of a call bound before it: none, unless one
 	/// after an argument lent to a `mut` parameter is made in the call and
-	/// uses the local that argument is rooted in, or one made in the call
+	/// uses the local that argument is rooted in, or a view of it
+	/// (`view_reads`, #4925), or one made in the call
 	/// names the parameter of code called. Then every argument up to
 	/// the last such one that is made in the call, is not code and is not
 	/// itself lent to a `mut` parameter.
@@ -1295,11 +1302,15 @@ impl EmitState {
 					for later in args {
 						if j > i
 							&& j > last
-							&& made_in_the_call(later)
 							&& !emit_arg_is_closure(later)
-							&& emit_mentions(world, later, name) {
-							last = j
-						}
+							&& (self.facts.view_reads.contains(node_key(later))
+									|| (made_in_the_call(later) && emit_mentions(
+										world,
+										later,
+										name,
+									))) {
+										last = j
+									}
 						j += 1
 					}
 				}
@@ -1329,7 +1340,10 @@ impl EmitState {
 		let mut hoisted: Vec[i64] = []
 		let mut k = 0
 		for arg in args {
-			if k <= last && made_in_the_call(arg) && !emit_arg_is_closure(arg) && !lent[k] {
+			if k <= last
+				&& (made_in_the_call(arg) || self.facts.view_reads.contains(node_key(arg)))
+				&& !emit_arg_is_closure(arg)
+				&& !lent[k] {
 				hoisted.push(k)
 			}
 			k += 1
@@ -2845,7 +2859,8 @@ impl EmitState {
 					|| walk.held.contains_key(key) {
 					return
 				}
-				let mut first = self.emit_reads_place(world, host, index, lent)
+				let mut first = self.facts.view_reads.contains(key)
+					|| self.emit_reads_place(world, host, index, lent)
 				if ahead && !first {
 					first = made_in_the_call(index)
 						|| self.emit_holes_names_read(world, host, index).iter().any(fn(name) {
@@ -2873,7 +2888,7 @@ impl EmitState {
 		if !self.facts.changed_elements.contains(node_key(on)) {
 			return ""
 		}
-		let lent = emit_indexed_path(world, on)
+		let lent = vc_element_of(on, world.words)
 		return if lent.starts_with(".") { "" } else { lent }
 	}
 
@@ -3096,7 +3111,8 @@ impl EmitState {
 	/// **And one that reads the list whose element the method changes**
 	/// (#1206), a place too: Rust lends `w` for `w[0]` before it reads the
 	/// argument, so `w[0].push(w[1][1])` is `({ let a = w[1][1];
-	/// w[0].push(a) })`.
+	/// w[0].push(a) })`. So is one that reads it through a view, `x[0]` with
+	/// `let x = w[1]` (`view_reads`, #4925).
 	fn emit_method_hoisted[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -3150,12 +3166,13 @@ impl EmitState {
 			for arg in args {
 				if !emit_arg_is_closure(arg)
 					&& !self.facts.mut_args.contains(node_key(arg))
-					&& self.emit_reads_place(world, host, arg, lent) {
-					reading.push(j)
-					if j > last {
-						last = j
-					}
-				}
+					&& (self.facts.view_reads.contains(node_key(arg))
+							|| self.emit_reads_place(world, host, arg, lent)) {
+								reading.push(j)
+								if j > last {
+									last = j
+								}
+							}
 				j += 1
 			}
 		}
@@ -9152,19 +9169,6 @@ impl EmitState {
 		let on = receiver ?? return false
 		let callee = self.facts.method_callees[node_key(on)] ?? return false
 		return self.own_contracts.functions.contains_key(callee)
-	}
-}
-
-/// The place the first index on the way to `expr` is written on: `self.w` for
-/// `self.w[a].l[b]`, `""` where there is none.
-fn emit_indexed_path(world: ref EmitWorld, expr: ref Expr) -> String {
-	return match expr {
-		Expr::Index { base, .. } => {
-			let before = emit_indexed_path(world, base)
-			if before == "" { vc_path_in(base, world.words) } else { before }
-		},
-		Expr::Field { base, .. } => emit_indexed_path(world, base),
-		else => "",
 	}
 }
 
