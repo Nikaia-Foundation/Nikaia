@@ -294,7 +294,7 @@ vec3 air(vec3 d){
 }
 vec3 withHaze(vec3 c,vec3 world,vec3 eye){
   vec3 d=world-eye; float l=length(d); d/=l;
-  float k=d.y/3.4, fog=.0060*exp(-max(eye.y,-2.)/3.4)*(abs(k)<1e-4?l:(1.-exp(-clamp(l*k,-9.,30.)))/k);
+  float k=d.y/3.4, fog=.0024*exp(-max(eye.y,-2.)/3.4)*(abs(k)<1e-4?l:(1.-exp(-clamp(l*k,-9.,30.)))/k);
   float f=1.-exp(-pow(l/hazeFar,1.45)-max(fog,0.));
   vec3 a=air(normalize(vec3(d.x,max(d.y,.02)*.6,d.z)));
   // Far things turn blue before they turn pale.
