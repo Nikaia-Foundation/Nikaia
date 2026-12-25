@@ -131,7 +131,7 @@ pub fn vc_analyse(ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_
 
 pub(crate) fn vc_index(methods: &mut collections::BTreeMap<String, Vec<(bool, String)>>, key: &str, own: bool) {
     if !key.contains("::") { return; }
-    let name = nikaia_std::block::Text::from(nikaia_std::index::or(key.rsplit("::").next(), || "").to_string());
+    let name = nikaia_std::block::Text::from(after_last_path(key).to_string());
     methods.entry(String::from(name)).or_insert(vec![]).push((own, nikaia_std::block::Text::from(key.to_string())));
 }
 

@@ -50,13 +50,24 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn an_empty_list_with_no_element_type(&mut self, name: &str, span: &Span) {
-        if self.flow.empty_maps.contains(&(span.start as i64)) {
-            self.findings.push(check_refusal("NK1153", span, format!("`{}` is a map, and nothing says what it holds.", name), vec![String::from("A map gets its key and value types from what is written into it, and nothing is written into it here.")], Some(format!("Write the type, `let {}: collections::HashMap[String, i64] = collections::HashMap()`, or write a first entry into it.", name))));
-            return;
-        }
+        let is_map = self.flow.empty_maps.contains(&(span.start as i64));
+        let hull: String = nikaia_std::index::or(match *nikaia_std::index::get(&self.flow.empty_hulls, &(span.start as i64)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        let is_one = if hull == "" { "is" } else { "holds" };
+        let what = if is_map { "a map" } else { "an empty list" };
+        let short = if is_map { "map" } else { "list" };
+        let bare = if is_map { "collections::HashMap[String, i64]" } else { "Vec[i64]" };
+        let empty = if is_map { "collections::HashMap()" } else { "[]" };
+        let listed = if hull == "" { nikaia_std::either_text::either(bare) } else { nikaia_std::either_text::either(format!("{}[{}]", hull, bare)) };
+        let made = if hull == "" { nikaia_std::either_text::either(empty) } else { nikaia_std::either_text::either(format!("{}({})", hull, empty)) };
+        let meant = if is_map { "the types you mean" } else { "the element type you mean" };
+        let first = if is_map { "entry" } else { "element" };
+        let note: String = if is_map { String::from("A map gets its key and value types from what is written into it, and nothing is written into it here.") } else { String::from("An empty list gets its element type from how it's used, and it isn't used here.") };
         if self.flow.taken_apart.contains(&(span.start as i64)) {
-            let what = if name == "_" { String::from("The part `_` drops") } else { format!("`{}`", name) };
-            self.findings.push(check_refusal("NK1153", span, format!("{} is an empty list, and nothing says what it holds.", what), vec![String::from("An empty list gets its element type from how it's used, and it isn't used here.")], Some(String::from("Give the list a first element, or bind the tuple to one name and write its type on that `let`, with `Vec[i64]` (or the element type you mean) for the list."))));
+            let part = if name == "_" { String::from("The part `_` drops") } else { format!("`{}`", name) };
+            self.findings.push(check_refusal("NK1153", span, format!("{} is {}, and nothing says what it holds.", part, what), vec![note], Some(format!("Give the {} a first {}, or bind the tuple to one name and write its type on that `let`, with `{}` (or {}) for the {}.", short, first, bare, meant, short))));
             return;
         }
         let whole: String = match nikaia_std::text::find_first(&name, &".") {
@@ -64,10 +75,11 @@ impl CheckState {
             Some(dot) => nikaia_std::block::Text::from(name.before(dot.start).to_string()),
         };
         if whole != "" {
-            self.findings.push(check_refusal("NK1153", span, format!("`{}` is an empty list, and nothing says what it holds.", name), vec![String::from("An empty list gets its element type from how it's used, and it isn't used here.")], Some(format!("Write the type of `{}` on its `let`, with `Vec[i64]` (or the element type you mean) for `{}`, or give the list a first element.", whole, name))));
+            self.findings.push(check_refusal("NK1153", span, format!("`{}` {} {}, and nothing says what it holds.", name, is_one, what), vec![note], Some(format!("Write the type of `{}` on its `let`, with `{}` (or {}) for `{}`, or give the {} a first {}.", whole, listed, meant, name, short, first))));
             return;
         }
-        self.findings.push(check_refusal("NK1153", span, format!("`{}` is an empty list, and nothing says what it holds.", name), vec![String::from("An empty list gets its element type from how it's used, and it isn't used here.")], Some(format!("Write the type, `let {}: Vec[i64] = []`, or give it a first element.", name))));
+        let instead = if hull != "" { format!("give the {} a first {}", short, first) } else if is_map { String::from("write a first entry into it") } else { String::from("give it a first element") };
+        self.findings.push(check_refusal("NK1153", span, format!("`{}` {} {}, and nothing says what it holds.", name, is_one, what), vec![note], Some(format!("Write the type, `let {}: {} = {}`, or {}.", name, listed, made, instead))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

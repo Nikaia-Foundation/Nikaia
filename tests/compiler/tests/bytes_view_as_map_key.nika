@@ -1,0 +1,80 @@
+// A text's `.bytes`, a name bound to them and a lent parameter look a key up
+// in a map or a set as the views they already are (#3776).
+
+use std::collections
+
+struct Named {
+	name: String,
+}
+
+fn made(text: String) -> String {
+	let mut out = String()
+	out.push_str(text)
+	return out
+}
+
+// A parameter lent to the function, keyed by name and in the brackets.
+fn by_bytes(m: ref collections::HashMap[Bytes, i64], k: Bytes) -> i64 {
+	if m.contains_key(k) { m[k] ?? 0 } else { -1 }
+}
+
+fn by_text(m: ref collections::HashMap[Bytes, i64], k: String) -> i64 {
+	if m.contains_key(k.bytes) { m[k.bytes] ?? 0 } else { -1 }
+}
+
+fn by_list(m: ref collections::HashMap[Vec[i64], i64], k: Vec[i64]) -> i64 {
+	if m.contains_key(k) { m[k] ?? 0 } else { -1 }
+}
+
+// A name bound again to bytes of its own is lent, not a view.
+fn shadowed(m: ref collections::HashMap[Bytes, i64], k: Bytes, s: String) -> bool {
+	let before = m.contains_key(k)
+	let k = s.bytes.clone()
+	return before && m.contains_key(k) && (m[k] ?? 0) == 1
+}
+
+fn main() throws {
+	let s = "ab"
+	let own = made("cd")
+	let mut m: collections::HashMap[Bytes, i64] = collections::HashMap()
+	m.insert(s.bytes.clone(), 1)
+	m.insert(own.bytes.clone(), 2)
+
+	println(f"{m[s.bytes] ?? 0} {m[own.bytes] ?? 0} {m["zz".bytes] ?? 0}")
+	println(f"{m.contains_key(s.bytes)} {m.get(own.bytes) ?? 0}")
+	let v = own.bytes
+	println(f"{m[v] ?? 0} {m.contains_key(v)}")
+	let typed: Bytes = s.bytes
+	println(m[typed] ?? 0)
+	let r = Named { name: made("ab") }
+	println(m[r.name.bytes] ?? 0)
+
+	// A choice of views, in place and through a name.
+	let first = own.bytes.len() > 5
+	println(m[if first { s.bytes } else { own.bytes }] ?? 0)
+	println(m.contains_key(match first { true => s.bytes, else => own.bytes }))
+	let chosen = if first { s.bytes } else { own.bytes }
+	println(m[chosen] ?? 0)
+	let mut kept: Vec[Bytes] = []
+	kept.push(chosen)
+	println(f"{kept.contains(if first { s.bytes } else { own.bytes })} {kept[0].len()}")
+
+	println(f"{by_bytes(m, s.bytes)} {by_text(m, own)} {shadowed(m, s.bytes, s)}")
+	m[s.bytes] = (m[s.bytes] ?? 0) + 4
+	println(m.remove(s.bytes) ?? 0)
+	println(m.remove(s.bytes) ?? 0)
+
+	let mut lists: collections::HashMap[Vec[i64], i64] = collections::HashMap()
+	lists.insert([1, 2], 3)
+	println(by_list(lists, [1, 2]))
+
+	let mut b: collections::BTreeMap[Bytes, i64] = collections::BTreeMap()
+	b.insert(s.bytes.clone(), 7)
+	println(f"{b[s.bytes] ?? 0} {b.contains_key(s.bytes)} {b.remove(s.bytes) ?? 0}")
+	let mut h: collections::HashSet[Bytes] = collections::HashSet()
+	h.insert(s.bytes.clone())
+	println(f"{h.contains(s.bytes)} {h.remove(s.bytes)} {h.contains(s.bytes)}")
+	let mut t: collections::BTreeSet[Bytes] = collections::BTreeSet()
+	t.insert(s.bytes.clone())
+	println(f"{t.contains(s.bytes)} {t.remove(s.bytes)} {t.contains(s.bytes)}")
+}

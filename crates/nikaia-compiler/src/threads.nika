@@ -392,8 +392,7 @@ fn in_one_ledger(name: String, suffix: String, ledger: ref Ledger) -> TypeContra
 
 // What stands after the last `::`.
 fn base_name(name: String) -> String {
-	let parts: Vec[ref String] = name.split("::").collect()
-	return parts[parts.len() - 1].clone()
+	return after_last_path(name).clone()
 }
 
 fn one_of(names: ref Array[ref String], name: String) -> bool {

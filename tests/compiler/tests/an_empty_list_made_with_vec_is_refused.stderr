@@ -1,0 +1,49 @@
+error[NK1153]: `a` is an empty list, and nothing says what it holds.
+  --> tests/an_empty_list_made_with_vec_is_refused.nika:5:5
+   |
+ 5 |     let a = Vec()
+   |     ^^^^^^^^^^^^^
+   |
+   = note: An empty list gets its element type from how it's used, and it isn't used here.
+   = help: Write the type, `let a: Vec[i64] = []`, or give it a first element.
+error[NK1153]: `b` is an empty list, and nothing says what it holds.
+   --> tests/an_empty_list_made_with_vec_is_refused.nika:10:5
+    |
+ 10 |     let mut b = Vec()
+    |     ^^^^^^^^^^^^^^^^^
+    |
+    = note: An empty list gets its element type from how it's used, and it isn't used here.
+    = help: Write the type, `let b: Vec[i64] = []`, or give it a first element.
+error[NK1153]: `c` is an empty list, and nothing says what it holds.
+   --> tests/an_empty_list_made_with_vec_is_refused.nika:15:5
+    |
+ 15 |     let c = Vec(capacity: 4)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: An empty list gets its element type from how it's used, and it isn't used here.
+    = help: Write the type, `let c: Vec[i64] = []`, or give it a first element.
+error[NK1153]: `d` is an empty list, and nothing says what it holds.
+   --> tests/an_empty_list_made_with_vec_is_refused.nika:20:5
+    |
+ 20 |     let d = Vec()
+    |     ^^^^^^^^^^^^^
+    |
+    = note: An empty list gets its element type from how it's used, and it isn't used here.
+    = help: Write the type, `let d: Vec[i64] = []`, or give it a first element.
+error[NK1153]: `e.0` is an empty list, and nothing says what it holds.
+   --> tests/an_empty_list_made_with_vec_is_refused.nika:27:5
+    |
+ 27 |     let e = (Vec(), 1)
+    |     ^^^^^^^^^^^^^^^^^^
+    |
+    = note: An empty list gets its element type from how it's used, and it isn't used here.
+    = help: Write the type of `e` on its `let`, with `Vec[i64]` (or the element type you mean) for `e.0`, or give the list a first element.
+error[NK1153]: `f` is an empty list, and nothing says what it holds.
+   --> tests/an_empty_list_made_with_vec_is_refused.nika:32:5
+    |
+ 32 |     let (f, g) = (Vec(), 1)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: An empty list gets its element type from how it's used, and it isn't used here.
+    = help: Give the list a first element, or bind the tuple to one name and write its type on that `let`, with `Vec[i64]` (or the element type you mean) for the list.
+6 type errors

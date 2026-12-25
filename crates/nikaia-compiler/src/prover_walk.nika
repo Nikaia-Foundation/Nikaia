@@ -246,8 +246,10 @@ fn raw_sink_publish(mut walk: ProverWalk) sync {
 		return
 	}
 	for (function, found) in walk.state.sinks {
-		if walk.state.sinks_read.contains(function)
-			&& !same_found(walk.state.known_sinks.get(function), found) {
+		if same_found(walk.state.known_sinks.get(function), found) {
+			continue
+		}
+		if walk.state.sinks_read.contains(function) {
 			walk.state.sinks_stale = true
 		}
 		walk.state.known_sinks.insert(function.clone(), found.clone())
@@ -8867,7 +8869,9 @@ fn raw_sink_through(
 	if scope.locals.contains(callee) {
 		return
 	}
-	walk.state.sinks_read.insert(callee.clone())
+	if walk.state.collecting && !walk.state.sinks_read.contains(callee) {
+		walk.state.sinks_read.insert(callee.clone())
+	}
 	let sinks = walk.state.known_sinks[callee]?.clone() ?? return
 	let function = free_function(program, words, callee) ?? return
 	let all = arguments_in_order(function, args, config, words)

@@ -3588,6 +3588,34 @@ impl EmitState {
 				return
 			}
 		}
+		// **A list of runs searched for a run that is a reference already**
+		// (`runs_in_lists`, #3776): the items compared as runs, which a
+		// `Bytes`, a list and a view of either can be.
+		if args.len() == 1 && self.facts.runs_in_lists.contains(node_key(args[0])) {
+			out.push("{ let items = &")
+			match receiver {
+				null => out.push("__nikaia_it"),
+				list => self.emit_core_postfix_base(
+					world,
+					walk,
+					out,
+					host,
+					list,
+					depth,
+					flow,
+					scope,
+				),
+			}
+			out.push("; let at: &[_] = &")
+			self.emit_core_postfix_base(world, walk, out, host, args[0], depth, flow, scope)
+			let item = "::core::convert::AsRef::<[_]>::as_ref(item)"
+			if name == "contains" {
+				out.push(f"; items.iter().any(|item| {item} == at) }}")
+			} else {
+				out.push(f"; items.binary_search_by(|item| {item}.cmp(at)) }}.ok().map(|at| at as i64)")
+			}
+			return
+		}
 		// **Formatted text appended is formatted into the text** (#2382):
 		// `s.push_str(f"…{x}…")` writes into `s`, without the `String` a
 		// `format!` would make, copy from and drop.
@@ -4507,6 +4535,12 @@ impl EmitState {
 				lent_read = self.emit_read_nested(world, walk, scope.function, on_read)
 				if lent_read {
 					self.emit_read_inner(world, walk, out, host, on_read, depth, flow, scope)
+				} else if self.facts.lent_reads.contains(node_key(on_read)) {
+					// So is a field of a lent struct (#3784).
+					lent_read = true
+					out.push("(")
+					self.emit_expr(world, walk, out, host, on_read, depth, flow, scope)
+					out.push(")")
 				}
 			}
 			if !lent_read {

@@ -1,0 +1,78 @@
+// A named variant's field built from a parameter and handed back is a view of
+// it, as a positional part and a struct's field are (ADR-views-v5 D16, #3785):
+// the argument is still the caller's afterwards.
+
+enum Tok {
+	Named { w: String },
+	Counted { w: String, n: i64 },
+	Word(String),
+	Eof,
+}
+
+struct Raw {
+	text: String,
+}
+
+fn made(a: String) -> String {
+	let mut g = String()
+	g.push_str(a)
+	g.push_str("!")
+	return g
+}
+
+fn one(n: String) -> Tok {
+	return Tok::Named { w: n }
+}
+
+fn short(w: String) -> Tok {
+	return Tok::Counted { w, n: 2 }
+}
+
+fn of_raw(r: Raw) -> Tok {
+	return Tok::Named { w: r.text }
+}
+
+fn picked(n: String, named: bool) -> Tok {
+	return if named { Tok::Named { w: n } } else { Tok::Word(n) }
+}
+
+fn all(words: Vec[String]) -> Vec[Tok] {
+	let mut out: Vec[Tok] = []
+	for w in words {
+		out.push(Tok::Named { w: w })
+	}
+	return out
+}
+
+fn show(t: Tok) throws {
+	match t {
+		Tok::Named { w } => println(f"named {w}"),
+		Tok::Counted { w, n } => println(f"counted {w} {n}"),
+		Tok::Word(w) => println(f"word {w}"),
+		Tok::Eof => println("eof"),
+	}
+}
+
+fn main() throws {
+	let x = made("a")
+	let t = one(x)
+	println(x)
+	show(t)
+	let s = short(x)
+	println(x)
+	show(s)
+	let r = Raw { text: made("b") }
+	let u = of_raw(r)
+	println(r.text)
+	show(u)
+	show(picked(x, true))
+	show(picked(x, false))
+	println(x)
+	let words = [made("c"), made("d")]
+	let toks = all(words)
+	println(words.len())
+	for tok in toks {
+		show(tok)
+	}
+	show(Tok::Eof)
+}
