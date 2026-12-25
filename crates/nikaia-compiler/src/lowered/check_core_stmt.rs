@@ -1782,6 +1782,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     }
     if declared_option && names.len() == 1 && shape.is_empty() { state.flow.declared_options.insert(local.id); }
     state.a_let_made_here(world, id, value, &local.ty);
+    if names.len() == 1 && shape.is_empty() && check_core_call_on_an_own_let(&state, world, value, &local) { state.flow.own_names.insert(id); }
     if !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() { state.a_let_of_a_place_clone(world, id, &local.name, value, &local.ty, span); }
     if !named_lent && !state.facts.lent_lets.contains(&(span.start as i64)) { state.a_lent_let_rebound(&local.name); }
     state.bind_local(local);

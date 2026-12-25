@@ -3975,13 +3975,14 @@ fn check_core_call_on_own_kept_as_a_view(
 				span,
 			)
 		}
-		if generic
-			&& contract.keeps.contains(wanted[i].0)
-			&& !check_core_call_on_a_view_given(state, world, args[i])
+		let own_text = !check_core_call_on_a_view_given(state, world, args[i])
 			&& check_core_call_on_holds_a_text_view(want)
 			&& !have.is_unknown()
 			&& !have.fits(want)
-			&& have.fits(check_core_call_on_its_own(want)) {
+			&& have.fits(check_core_call_on_its_own(want))
+		if generic
+			&& contract.keeps.contains(wanted[i].0)
+			&& (own_text || check_core_call_on_own_value(state, world, args[i], have, want)) {
 			let said = spoken_in(
 				f"This value is `{have.text()}`, but `{written}` keeps it where `{want.text()}` is declared.",
 				have,
@@ -3997,6 +3998,156 @@ fn check_core_call_on_own_kept_as_a_view(
 		}
 		i += 1
 	}
+}
+
+/// **A whole value of its own where a view is kept** (#3890, ADR-views-v5
+/// D5): a `struct`, an `enum` or a list the body made, given by its name, by
+/// the call or the literal that makes it, or as a part of a tuple literal.
+/// Text is asked by its type (`own_text`); any other value is lent under a
+/// type that says nothing of it (a `for` binding, a `let` over a place), so
+/// here only what is known to be the body's own answers `true`.
+fn check_core_call_on_own_value(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	given: ref Expr,
+	have: ref Ty,
+	want: ref Ty,
+) -> bool sync {
+	let value = check_peeled(given)
+	match value {
+		Expr::Tuple(parts, _) => {
+			let haves = match have {
+				Ty::Tuple(tys) => tys,
+				else => return false,
+			}
+			let wants = match want {
+				Ty::Tuple(tys) => tys,
+				else => return false,
+			}
+			for ((part, had), wanted) in parts.iter().zip(haves.iter()).zip(wants.iter()) {
+				if check_core_call_on_own_value(state, world, part, had, wanted) {
+					return true
+				}
+			}
+			return false
+		},
+		else => {},
+	}
+	// A number is copied at a read, and a list of views of one is `NK1257`.
+	if !want.is_a_view()
+		|| check_core_call_on_holds_a_text_view(want)
+		|| have.is_unknown()
+		|| a_copy_by_value(have)
+		|| check_core_call_on_holds_a_view(have) {
+		return false
+	}
+	return state.value_leaves(world, value).iter().any(fn(leaf) {
+		let way = check_peeled(leaf)
+		let fallen_back = match way {
+			Expr::Coalesce { fallback, .. } => {
+				check_core_call_on_made_here(state, world, check_peeled(fallback))
+			},
+			else => false,
+		}
+		fallen_back || check_core_call_on_made_here(state, world, way)
+	})
+}
+
+/// Whether an expression is a value the body owns whole: one it makes in
+/// place, or a name bound to one. A name a `let` or a `match` arm binds is one
+/// where what it is bound from is (`own_names`).
+fn check_core_call_on_made_here(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	return match value {
+		Expr::Variable(symbol, _) => {
+			let name = f"{world.words.resolve(symbol)}"
+			let made = state.binding_view(name) ?? return false
+			let bound_by_a_let = made.written_mut || match made.without_mut {
+				null => false,
+				how => match how.kind {
+					CheckKind::Let | CheckKind::Immutable => true,
+					else => false,
+				},
+			}
+			if bound_by_a_let || state.arm_bound.contains_key(made.id) {
+				return state.flow.own_names.contains(made.id)
+			}
+			name != "self"
+				&& !made.changing
+				&& made.view_of.is_empty()
+				&& !state.lent_here(name)
+				&& !state.a_tuple_a_walk_lends(name)
+				&& !check_core_call_on_a_view_given(state, world, value)
+		},
+		Expr::Coalesce { value: read, fallback, .. } => check_core_call_on_made_here(
+			state,
+			world,
+			check_peeled(read),
+		)
+			&& (state.jumps(world, fallback)
+					|| check_core_call_on_made_here(state, world, check_peeled(fallback))),
+		Expr::Call { .. } => true,
+		Expr::MethodCall { receiver, .. } => {
+			check_core_call_on_a_made_result(state, world, receiver)
+		},
+		Expr::StructLit { .. } => true,
+		Expr::With { .. } => true,
+		Expr::Path(_, _) => true,
+		Expr::ListLit { .. } => true,
+		Expr::ListRepeat { .. } => true,
+		else => false,
+	}
+}
+
+/// Whether a method's result is a value of its own where its type says so.
+/// **What a `std` method finds is a view its type does not name**: a list's
+/// `first` and `last` and a walk's `next` and `max_by_key` answer `Arm?` and
+/// hand back a view of the element, so an optional result of `std` is none.
+fn check_core_call_on_a_made_result(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	receiver: ref Expr,
+) -> bool sync {
+	let key = state.facts.method_callees.get(id_of(receiver) as i64) ?? return false
+	if world.own.functions.contains_key(key) {
+		return true
+	}
+	let contract = world.library.functions.get(key) ?? return false
+	let signature = contract.signature ?? return false
+	let result = signature.result ?? return false
+	return match result {
+		Ty::Nullable(_) => false,
+		else => true,
+	}
+}
+
+/// **A `let` bound to a value the body owns whole** (#3890): a call's result,
+/// a literal, or another such name, on every way through a choice. One whose
+/// type is a view, or that a place or a lent name gives, is none.
+fn check_core_call_on_an_own_let(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	bound: ref CheckLocal,
+) -> bool sync {
+	if bound.lent || !bound.view_of.is_empty() || check_core_call_on_holds_a_view(bound.ty) {
+		return false
+	}
+	return check_core_call_on_all_made_here(state, world, value)
+}
+
+fn check_core_call_on_all_made_here(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	let leaves = state.value_leaves(world, value)
+	return leaves.len() > 0 && leaves.iter().all(fn(leaf) {
+		check_core_call_on_made_here(state, world, check_peeled(leaf))
+	})
 }
 
 /// **A part of a value the body owns, kept as a view in a place that outlives
@@ -4061,7 +4212,7 @@ fn check_core_call_on_part_outlived(
 		check_span_at(world, given, span),
 		said,
 		[],
-		"Hand over a copy with `.clone()`, or declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4).",
+		"Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), and hand over the part itself or a copy of it with `.clone()`.",
 	))
 }
 

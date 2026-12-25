@@ -2099,8 +2099,17 @@ fn check_core_flow_arm[H: CheckHost](
 		lent_parts,
 		owned_text,
 	)
+	// **What an arm binds out of a value the body owns is the body's own**
+	// (#3890): kept where a view is declared, it is refused.
+	let own = frame.len() > 0
+		&& !lent_parts
+		&& !typed.is_a_view()
+		&& check_core_call_on_all_made_here(state, world, value)
 	for local in frame {
 		state.declared_binding(local.id, span, local.name)
+		if own {
+			state.flow.own_names.insert(local.id)
+		}
 	}
 	// **A `T?` bound out of a view is a reference to the option** (#898),
 	// unless the arm copies it out.

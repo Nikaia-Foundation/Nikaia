@@ -2187,12 +2187,101 @@ pub(crate) fn check_core_call_on_own_kept_as_a_view(state: &mut CheckState, worl
         let have = unsafe { nikaia_std::proven::read(&found, (i) as usize) };
         let generic = matches!(unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.1, Ty::Var { .. });
         if generic && nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.0) && check_core_call_on_holds_a_view(want) { check_core_call_on_part_outlived(state, world, receiver, written, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, have, want, span); }
-        if generic && nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.0) && !check_core_call_on_a_view_given(&state, world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) && check_core_call_on_holds_a_text_view(want) && !have.is_unknown() && !have.fits(want) && have.fits(&check_core_call_on_its_own(want)) {
+        let own_text = !check_core_call_on_a_view_given(&state, world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) && check_core_call_on_holds_a_text_view(want) && !have.is_unknown() && !have.fits(want) && have.fits(&check_core_call_on_its_own(want));
+        if generic && nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.0) && (own_text || check_core_call_on_own_value(&state, world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, have, want)) {
             let said = spoken_in(&format!("This value is `{}`, but `{}` keeps it where `{}` is declared.", have.text(), written, want.text()), have, Some(want));
             state.findings.push(check_refusal("NK1102", &check_span_at(world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, span), said, vec![], Some(String::from("Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them."))));
         }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_own_value(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: &Expr, have: &Ty, want: &Ty) -> bool {
+    let value = check_peeled(given);
+    match value {
+        Expr::Tuple(parts, _) => {
+            let haves = match have {
+                Ty::Tuple(tys) => tys,
+                _ => return false,
+            };
+            let wants = match want {
+                Ty::Tuple(tys) => tys,
+                _ => return false,
+            };
+            for ((part, had), wanted) in parts.iter().zip(haves.iter()).zip(wants.iter()) { if check_core_call_on_own_value(state, world, part, had, wanted) { return true; } }
+            return false;
+        },
+        _ => { },
+    }
+    if !want.is_a_view() || check_core_call_on_holds_a_text_view(want) || have.is_unknown() || a_copy_by_value(have) || check_core_call_on_holds_a_view(have) { return false; }
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match state.value_leaves(world, value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |leaf| {
+        let way = check_peeled(leaf);
+        let fallen_back = match way {
+            Expr::Coalesce { fallback, .. } => {
+                let fallback = nikaia_std::boxed::open(fallback);
+                check_core_call_on_made_here(state, world, check_peeled(fallback))
+            },
+            _ => false,
+        };
+        fallen_back || check_core_call_on_made_here(state, world, way)
+    }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_made_here(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    match value {
+        Expr::Variable(symbol, _) => {
+            let symbol = *symbol;
+            let name = format!("{}", world.words.resolve(symbol));
+            let made = match state.binding_view(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            let bound_by_a_let = made.written_mut || match &made.without_mut {
+                None => false,
+                Some(how) => matches!(how.kind, CheckKind::Let | CheckKind::Immutable),
+            };
+            if bound_by_a_let || state.arm_bound.contains_key(&made.id) { return state.flow.own_names.contains(&made.id); }
+            name != "self" && !made.changing && made.view_of.is_empty() && !state.lent_here(&name) && !state.a_tuple_a_walk_lends(&name) && !check_core_call_on_a_view_given(state, world, value)
+        },
+        Expr::Coalesce { value: read, fallback, .. } => { let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback); check_core_call_on_made_here(state, world, check_peeled(read)) && (state.jumps(world, fallback) || check_core_call_on_made_here(state, world, check_peeled(fallback))) },
+        Expr::Call { .. } => true,
+        Expr::MethodCall { receiver, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver);
+            check_core_call_on_a_made_result(state, world, receiver)
+        },
+        Expr::StructLit { .. } => true,
+        Expr::With { .. } => true,
+        Expr::Path(_, _) => true,
+        Expr::ListLit { .. } => true,
+        Expr::ListRepeat { .. } => true,
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_a_made_result(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
+    let key = match state.facts.method_callees.get(&(id_of(receiver) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if world.own.functions.contains_key(nikaia_std::index::as_text(&key)) { return true; }
+    let contract = match world.library.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    !matches!(result, Ty::Nullable(_))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_an_own_let(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, bound: &CheckLocal) -> bool {
+    if bound.lent || !bound.view_of.is_empty() || check_core_call_on_holds_a_view(&bound.ty) { return false; }
+    check_core_call_on_all_made_here(state, world, value)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_all_made_here(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    let leaves = state.value_leaves(world, value);
+    !leaves.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |leaf| { check_core_call_on_made_here(state, world, check_peeled(leaf)) }) { __nikaia_found = false; break; } } __nikaia_found } } })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -2212,7 +2301,7 @@ pub(crate) fn check_core_call_on_part_outlived(state: &mut CheckState, world: &C
     let kind: CheckKind = nikaia_std::index::or(made.without_mut.as_ref().map(|__nikaia_it| &__nikaia_it.kind), || CheckKind::Let);
     if kind != CheckKind::Let { return; }
     let said = spoken_in(&format!("This value is a part of `{}`, which this body owns, but `{}` keeps a view of it where `{}` is declared, and `{}` outlives `{}`.", root, written, want.text(), held, root), want, None);
-    state.findings.push(check_refusal("NK1102", &check_span_at(world, given, span), said, vec![], Some(String::from("Hand over a copy with `.clone()`, or declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4)."))));
+    state.findings.push(check_refusal("NK1102", &check_span_at(world, given, span), said, vec![], Some(String::from("Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), and hand over the part itself or a copy of it with `.clone()`."))));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

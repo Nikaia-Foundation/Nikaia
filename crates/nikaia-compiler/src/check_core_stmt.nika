@@ -3137,6 +3137,11 @@ fn check_core_stmt_let[H: CheckHost](
 		state.flow.declared_options.insert(local.id)
 	}
 	state.a_let_made_here(world, id, value, local.ty)
+	if names.len() == 1
+		&& shape.len() == 0
+		&& check_core_call_on_an_own_let(state, world, value, local) {
+		state.flow.own_names.insert(id)
+	}
 	// **A `let` over a clone of a field or an element** (`NK1350`, #1988).
 	if !mutable && ty == null && names.len() == 1 && shape.len() == 0 {
 		state.a_let_of_a_place_clone(world, id, local.name, value, local.ty, span)

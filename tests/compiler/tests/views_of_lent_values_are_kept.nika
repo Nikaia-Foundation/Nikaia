@@ -1,0 +1,105 @@
+// Beside #3890's refusal, a name that is a view of something lent stays
+// accepted where a view is kept: a parameter and another name for it, what
+// `for` and `match` bind out of one, and what a `std` method finds in a list.
+
+struct Arm {
+	name: String,
+	size: i64,
+}
+
+enum Tree {
+	Leaf(Arm),
+	Two(Arm, Arm),
+}
+
+struct Holder {
+	arm: Arm,
+}
+
+impl Holder {
+	fn held(self) -> Arm from self {
+		return self.arm
+	}
+}
+
+fn make(size: i64) -> Arm {
+	let mut s = String()
+	s.push_str("x")
+	return Arm { name: s, size: size }
+}
+
+fn names(a: Arm, b: Arm, pair: (Arm, Arm), mut out: Vec[ref Arm]) {
+	out.push(a)
+	let renamed = b
+	out.push(renamed)
+	let (left, right) = pair
+	out.push(left)
+	out.push(right)
+}
+
+fn arms(tree: Tree, holder: Holder, mut out: Vec[ref Arm]) {
+	let one = match tree {
+		Tree::Leaf(arm) => arm,
+		Tree::Two(arm, _) => arm,
+	}
+	out.push(one)
+	match tree {
+		Tree::Leaf(arm) => out.push(arm),
+		Tree::Two(_, arm) => out.push(arm),
+	}
+	match holder {
+		Holder { arm } => out.push(arm),
+	}
+	out.push(holder.held())
+	let held = holder.held()
+	out.push(held)
+}
+
+fn found(list: Vec[Arm], mut out: Vec[ref Arm]) {
+	for a in list {
+		out.push(a)
+	}
+	let first = list.first() ?? return
+	out.push(first)
+	out.push(list.last() ?? return)
+	match list.last() {
+		null => {},
+		a => out.push(a),
+	}
+	let largest = list.iter().max_by_key(fn(a) { a.size }) ?? return
+	out.push(largest)
+	let last = list.last()
+	if last != null {
+		out.push(last)
+	}
+}
+
+fn options(list: Vec[Arm], words: Vec[String], mut out: Vec[(ref Arm)?]) -> i64 {
+	out.push(list.first())
+	out.push(null)
+	let mut texts: Vec[(ref String)?] = []
+	texts.push(words.first())
+	texts.push("x")
+	return texts.len() as i64
+}
+
+fn main() throws {
+	let one = make(1)
+	let pair = (make(2), make(3))
+	let leaf = Tree::Leaf(make(10))
+	let mut out: Vec[ref Arm] = []
+	names(one, make(1), pair, out)
+	let tree = Tree::Two(make(4), make(5))
+	let holder = Holder { arm: make(6) }
+	arms(tree, holder, out)
+	arms(leaf, holder, out)
+	let list = [make(7), make(9), make(8)]
+	found(list, out)
+	for a in out {
+		print(f"{a.size} ")
+	}
+	println("")
+	let mut some: Vec[(ref Arm)?] = []
+	let texts = options(list, ["a"], some)
+	println(some.len() as i64 + texts)
+}
