@@ -1280,8 +1280,9 @@ pub struct CheckState {
 	/// away, by their index in `changed` (#905): lowered to `into_iter()`,
 	/// such a change asks no `mut` of the binding.
 	pub drained: collections::BTreeSet[i64],
-	/// The bindings (by where they are declared) already said to need `mut`.
-	pub said_mut: collections::BTreeSet[i64],
+	/// The bindings already said to need `mut`: by where they are declared,
+	/// a receiver (`true`), which has no place of its own, by its binding.
+	pub said_mut: collections::BTreeSet[(bool, i64)],
 	/// What the emitter reads (`check_facts.nika`).
 	pub facts: CheckFacts,
 	/// **The names that may hold what an open function was handed**

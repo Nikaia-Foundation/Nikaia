@@ -112,7 +112,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_change_refused(&mut self, name: &str, id: i64, without_mut: &CheckImmutable, through: Option<&CheckReadOnlyView>, how: &str, changed_at: Span) {
         let receiver = without_mut.kind == CheckKind::Receiver;
-        let declared = if receiver { -1 - id } else { without_mut.at.start as i64 };
+        let declared = (receiver, if receiver { id } else { without_mut.at.start as i64 });
         if self.said_mut.contains(&declared) { return; }
         let mut code: String = String::from("NK1139");
         let mut message: String = format!("You're changing `{}`, but it wasn't declared as mutable.", name);
