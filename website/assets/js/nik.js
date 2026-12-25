@@ -2,7 +2,7 @@
 // page; the 3D part (assets/nik/) comes when the reader gets near it. Until
 // then, and wherever it cannot run, a still picture stands there.
 
-const PARTS = ["land", "async", "bridges", "grow", "guard", "landmarks", "nik-parts", "route", "run", "sound", "terrain", "weight"];
+const PARTS = ["land", "async", "bridges", "grow", "guard", "journey", "landmarks", "nik-parts", "route", "run", "sound", "terrain", "weight"];
 const at = (path) => new URL(path, import.meta.url).href;
 
 const section = document.getElementById("nik");

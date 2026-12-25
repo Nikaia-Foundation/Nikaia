@@ -13,6 +13,7 @@ import { bridges } from "./bridges.js";
 import { together, CODE } from "./async.js";
 import { gates, guards } from "./guard.js";
 import { run, BOUND } from "./run.js";
+import { journey } from "./journey.js";
 
 // The section the landscape lives in, and its canvas; `open` sets both.
 let section, canvas;
@@ -328,7 +329,7 @@ export async function open(where, team = false) {
   section = where;
   canvas = section.querySelector("canvas");
   const closing = new AbortController(), { signal } = closing;
-  const [{ data, map, field, shape, noise }, model, proof] = await Promise.all([read(team ? "route-files.json" : "route.json").then((tree) => raise(tree, small ? 300 : 380)), fetchModel(), team ? null : read("rounds.json")]);
+  const [{ data, map, field, shape, noise }, model, proof, crab] = await Promise.all([read(team ? "route-files.json" : "route.json").then((tree) => raise(tree, small ? 300 : 380)), fetchModel(), team ? null : read("rounds.json"), team ? null : read("crab.json")]);
   section.classList.toggle("team", team);
   $("both").hidden = team;
   $("cores").textContent = team ? "One checker" : "Three checkers";
@@ -397,15 +398,15 @@ export async function open(where, team = false) {
     }
   }
   let turnNow = 0, lapse = false;
-  const stage = () => stages[turnNow], proving = () => !team && stage().walk !== undefined;
+  const stage = () => stages[turnNow], proving = () => !team && stage().walk !== undefined, guarded = stages.at(-1);
   const wool = team ? [] : scarf(workers[0].nik, PROVER);
   // A guard post goes up in the last walk, when the prover comes to its loop.
   const posted = new Map();
   if (!team) for (const post of watch.posts) {
     const { fn, line } = post.ring.node;
-    posted.set(post, stages.at(-1).order.findIndex((node) => node.fn === fn && node.line >= line));
+    posted.set(post, guarded.order.findIndex((node) => node.fn === fn && node.line >= line));
   }
-  const stands = team ? undefined : (post) => turnNow === stages.length - 1 && workers[0].at.station >= posted.get(post);
+  const stands = team ? undefined : (post) => stage() === guarded && workers[0].at.station >= posted.get(post);
   // The one the camera stays with: at first the one with the most to do.
   let me = workers.reduce((a, b) => (b.size > a.size ? b : a));
 
@@ -438,10 +439,11 @@ export async function open(where, team = false) {
 
   let audio = null, music = null;
   // The prover walks through a land that the checker has lit already.
-  const reach = (one, value) => shared.reached.value.setComponent(one.i, proving() ? map.order.length : value);
+  const reach = (one, value) => shared.reached.value.setComponent(one.i, proving() || (!team && stage().lit) ? map.order.length : value);
   const nodeOf = (one) => (team ? map.order : stage().order)[Math.max(one.first, one.at.station)];
   // The panel tells about the one the camera is with.
   function panel() {
+    if (story?.on) return story.panel($);
     const node = nodeOf(me), foot = map.feet[node.fn], i = Math.max(0, me.at.station - me.first);
     const known = node.type && node.type !== "not known yet";
     $("fn").textContent = `${foot.word} ${foot.name}, line ${node.line}`;
@@ -452,7 +454,7 @@ export async function open(where, team = false) {
     $("sum").textContent = $("sum").title = sum(node);
     if (proving()) {
       const [asked, proved] = stage().asks[i];
-      $("type").textContent = asked ? `${asked} ${asked === 1 ? "question" : "questions"} to the solver, ${proved} proved` : stands && turnNow === stages.length - 1 && [...posted.values()].includes(me.at.station) ? "This loop has an end: the guard post goes up" : "Nothing to prove here";
+      $("type").textContent = asked ? `${asked} ${asked === 1 ? "question" : "questions"} to the solver, ${proved} proved` : stage() === guarded && [...posted.values()].includes(me.at.station) ? "This loop has an end: the guard post goes up" : "Nothing to prove here";
       $("sum").textContent = $("sum").title = asked > proved ? "What stays open is checked when the program runs" : "";
     }
     $("done").style.transform = `scaleX(${(i + 1) / me.size})`;
@@ -466,6 +468,7 @@ export async function open(where, team = false) {
     for (const ring of wool) ring.visible = proving();
   }
   function tell(one, node) {
+    if (story?.on) return panel();
     const asks = proving() && stage().asks[Math.max(0, one.at.station)];
     one.sign.show(lapse ? "" : asks ? (asks[0] ? `${asks[1]} of ${asks[0]} proved` : "") : node.type && node.type !== "not known yet" ? node.type : "?", tops[number.get(node)]);
     if (!asks) shared.since.value.setComponent(one.i, 0);
@@ -506,6 +509,7 @@ export async function open(where, team = false) {
   }
 
   function enter(next) {
+    const told = story.on;
     turnNow = next;
     const [one] = workers;
     Object.assign(one, { legs: stage().legs, size: stage().order.length, done: false });
@@ -513,6 +517,10 @@ export async function open(where, team = false) {
     one.sign.show("");
     reach(one, 0);
     heading();
+    story.enter(stage(), playing);
+    // After a scene the camera comes back to Nik.
+    if (told && !story.on) Object.assign(view, { distance: NEAR, wish: lapse ? FAR : NEAR, touched: -99 });
+    if (told !== story.on) label();
     panel();
   }
 
@@ -546,7 +554,7 @@ export async function open(where, team = false) {
         // With sound he stays until the check is worked out; the others wait with him.
         if (one === me && audio?.state === "running" && !lapse && (!proving() || stage().asks[at.station][0])) hush = Math.max(0, music.play(leg.to) + 0.35 - 0.55);
         // He waits for the guard post that his check brings up.
-        if (team ? watch.posts.some((post) => post.order === at.station) : turnNow === stages.length - 1 && [...posted.values()].includes(at.station)) at.rest = Math.max(at.rest, 1.5);
+        if (team ? watch.posts.some((post) => post.order === at.station) : stage() === guarded && [...posted.values()].includes(at.station)) at.rest = Math.max(at.rest, 1.5);
       }
       at.leg = (at.leg + 1) % legs.length;
       at.gone = 0;
@@ -620,6 +628,10 @@ export async function open(where, team = false) {
     const overview = ease((view.distance - 25) / (FAR - 60));
     if (aside) return beside(dt, now, jump);
     const being = chase && calls.where(chase.trip, chase.gone);
+    if (story?.on && !being) {
+      flakes.visible = story.look(dt, now, jump, camera, target) < 60;
+      return;
+    }
     if (being) chase.trip.fixed = chase.gone;
     if (jump || (playing && now - view.touched > 3.5 && view.wish < 30 && me.greeting <= 0)) {
       const angle = being ? 0.95 : me.legs[me.at.leg].kind === "glide" ? 1.95 : 1.15, to = being ? being.heading : me.heading;
@@ -770,7 +782,10 @@ export async function open(where, team = false) {
     if (chase && playing) chase.gone += dt;
     if (aside && playing) aside.gone = (aside.gone + dt) % camp.round;
     if (chase && chase.gone > chase.end) { follow(chase.number + 1); jump = true; }
-    if (playing && !chase && !aside) {
+    if (story?.on) {
+      if (story.step(playing && !chase && !aside && me.greeting <= 0 ? dt : 0, playing, !!(chase || aside))) { newRound(); jump = true; }
+      else if (!chase && !aside) panel();
+    } else if (playing && !chase && !aside) {
       if (hush > 0) hush = Math.max(0, hush - dt);
       else for (const one of workers) if (one.greeting <= 0) {
         // Small steps, so that no station is jumped over in the time lapse.
@@ -1040,6 +1055,13 @@ export async function open(where, team = false) {
     label();
     wanted = true;
   }, { signal });
+  // What comes before the first walk and after the last one (journey.js).
+  const story = team ? null : journey(THREE, { data: crab, map, field, scene, ground, shared, view, one: me, small, keep: [sky, ground, flakes, hemi, sun, me.nik.body], second: () => wake(model.slice(0), scene), limbs: { size: SIZE, feet: FEET, aspect: () => camera.aspect, canvas: () => canvas } });
+  if (story) {
+    stages.unshift(...story.before);
+    stages.push(...story.after);
+    story.wake = () => { wanted = true; };
+  }
   const themed = new MutationObserver(dress);
   themed.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", dress, { signal });
@@ -1060,9 +1082,10 @@ export async function open(where, team = false) {
     }
   };
   if (!team) {
-    for (const [group, name] of [["Nik the checker", "checker"], ["Nik the prover", "prover"]]) {
+    const groupOf = (one) => one.group ?? (one.walk === undefined ? "Nik the checker" : "Nik the prover");
+    for (const group of new Set(stages.map(groupOf))) {
       const box = Object.assign(document.createElement("optgroup"), { label: group });
-      for (const [i, one] of stages.entries()) if ((one.walk === undefined) === (name === "checker")) box.append(new Option(one.name, i));
+      for (const [i, one] of stages.entries()) if (groupOf(one) === group) box.append(new Option(one.name, i));
       $("stage").append(box);
     }
     $("steps").append(...stages.map(() => document.createElement("i")));
@@ -1118,6 +1141,7 @@ export async function open(where, team = false) {
     for (const one of [seenAt, sized, themed]) one.disconnect();
     closing.abort();
     audio?.close();
+    story?.close();
     $("sound").setAttribute("aria-pressed", false);
     $("sound").textContent = "Sound on";
     hurry(false);
