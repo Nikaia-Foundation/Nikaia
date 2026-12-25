@@ -64,6 +64,39 @@ fn emit_stmt_indexes_by(
 	return false
 }
 
+/// Whether `body` reads or writes a list whose index is not `proven` at a place
+/// computed from `binding` (`rows[k - 1]`). `index::at` is generic, so
+/// rustc knows no type for such a read while the binding's is open.
+fn emit_stmt_indexes_from(
+	world: ref EmitWorld,
+	binding: ref winnow_grammar::Symbol,
+	body: ref Block,
+	proven: ref collections::BTreeSet[i64],
+) -> bool {
+	let counter = emit_text(world, binding)
+	for each in visited_in_block(body) {
+		match each {
+			Expr::Index { base, index, .. } => {
+				if proven.contains(node_key(base)) {
+					continue
+				}
+				for part in visited_in_expr(index) {
+					match part {
+						Expr::Variable(v, _) => {
+							if emit_text(world, v) == counter {
+								return true
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
 /// Where `what` first occurs in `buf` from `from`, or a number past any end.
 fn emit_stmt_first(buf: String, what: String, from: i64) -> i64 {
 	let tail = buf.bytes[from..].text() catch { return 9223372036854775807 }
@@ -4072,7 +4105,11 @@ impl EmitState {
 		// literal; **a name holding a sequence is not a place that lends**
 		// (ADR-collections-v4 D30): the checker says which loops walk by value.
 		let lends = is_a_place(iter) && !self.facts.owned_loops.contains(at) && !timed
-		let indexed = self.emit_stmt_for_iter_indexed(world, bindings, body)
+		let indexed = if is_a_range(iter) {
+			self.emit_stmt_for_range_indexed(world, bindings, body, at)
+		} else {
+			self.emit_stmt_for_iter_indexed(world, bindings, body)
+		}
 		self.emit_stmt_for_iter(world, walk, out, host, iter, lends, indexed, depth, flow, scope)
 		if timed {
 			out.push(")?")
@@ -4510,6 +4547,20 @@ impl EmitState {
 		return emit_stmt_indexes_by(world, bindings, body)
 	}
 
+	/// Whether the `for` over a range computes an unproved index from its
+	/// binding, and the binding's uses made it an `i64` (ADR-285 D27).
+	fn emit_stmt_for_range_indexed(
+		ref self,
+		world: ref EmitWorld,
+		bindings: ref Vec[winnow_grammar::Symbol],
+		body: ref Block,
+		at: i64,
+	) -> bool {
+		return bindings.len() == 1
+			&& (self.facts.number_lets.get(at) ?? "") == "i64"
+			&& emit_stmt_indexes_from(world, bindings[0], body, self.proven_indices)
+	}
+
 	/// What a `for` iterates over, written.
 	fn emit_stmt_for_iter[H: EmitHost](
 		ref self,
@@ -4527,8 +4578,13 @@ impl EmitState {
 		match iter {
 			// **A range written into the `for` stays the language below's own**
 			// (ADR-collections-v4 D29): it is walked once, where it stands.
-			Expr::Range { .. } => {
-				self.emit_core_bare_range(world, walk, out, host, iter, depth, flow, scope)
+			// **Between literals it carries its `i64`** (ADR-285 D27) where
+			// the body computes an unproved index from the binding, for the
+			// reason a list of literals does below.
+			Expr::Range { start, end, .. } => {
+				let typed = indexed && only_literals(start) && only_literals(end)
+				let each = if typed { flow.widened() } else { flow }
+				self.emit_core_bare_range(world, walk, out, host, iter, depth, each, scope)
 				return
 			},
 			// **So does a list written into it**: walked once and dropped, it is
