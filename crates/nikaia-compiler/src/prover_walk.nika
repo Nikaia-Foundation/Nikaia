@@ -11256,23 +11256,23 @@ fn raw_sink_option_list(
 					} else if words.resolve(method) == "extend"
 						&& args.len() == 1
 						&& raw_sink_proved_list(walk, args[0], words) {
-							// Every value of the other list starts proved, or
-							// with a parameter that goes along to the sink.
-							let from = raw_sink_name(args[0], words) ?? ""
-							let added = walk.state.option_carried[from]?.clone() ?? []
-							if !added.is_empty() {
-								let mut kept = walk.state.option_carried.remove(name) ?? []
-								kept.extend(added)
-								walk.state.option_carried.insert(name, kept)
-							}
-						} else if any_from_outside(args,
-							scope.tainted,
-							words,
-							library,
-							walk.state,
-							holes_of) {
-								walk.state.option_lists.insert(name, 2)
-							}
+						// Every value of the other list starts proved, or
+						// with a parameter that goes along to the sink.
+						let from = raw_sink_name(args[0], words) ?? ""
+						let added = walk.state.option_carried[from]?.clone() ?? []
+						if !added.is_empty() {
+							let mut kept = walk.state.option_carried.remove(name) ?? []
+							kept.extend(added)
+							walk.state.option_carried.insert(name, kept)
+						}
+					} else if any_from_outside(args,
+						scope.tainted,
+						words,
+						library,
+						walk.state,
+						holes_of) {
+							walk.state.option_lists.insert(name, 2)
+						}
 				},
 				else => {},
 			}
