@@ -1,0 +1,22 @@
+Result: done
+Files: crates/nikaia-std/src/rt/worker.rs crates/nikaia-std/src/rt/mod.rs crates/nikaia-std/src/rt/exec.rs crates/nikaia-std/src/block.rs crates/unsafe/task-block/src/lib.rs crates/unsafe/task-block/README.md crates/nikaia-std/src/compiler/emit_entry.nika crates/nikaia-std/src/compiler/lowered/emit_entry.rs crates/nikaia-std/src/compiler/lowered.rs crates/nikaia/tests/it/runtime.rs docs/specification/adr/adr-303.md docs/specification/adr/adr-327.md tests/compiler/tests/rt_the_runtime_starts_on_first_need.nika tests/compiler/tests/rt_the_runtime_starts_on_first_need.stdin tests/compiler/tests/rt_the_runtime_starts_on_first_need.stdout
+Commit: Start the runtime and decide main's budget on first need, not before main
+Body: Every emitted main now calls rt::on_demand (emit_entry.nika; libraries keep rt::start). Runtime::build starts no I/O thread: Workers spawns them at the first send, and drain drops the queue and joins only the threads that started. pool_size (available_parallelism, cgroup reads) is a OnceLock, worked out on first use. block_on reads the cleanup deadline only once draining begins, and the pool through rt::started(). main's block is Block::deciding: task_block settles the budget in next/whole/within/budget_of_running, under outside(). block.rs decides before the first task if nobody has. ADR-303 D4 and ADR-327 D15 amended (supervisor, 2026-12-06). Rust touched for #557/#125: rt/worker.rs, rt/mod.rs, rt/exec.rs, block.rs, task-block lib.rs (new unsafe listed in its README).
+Fixes: #3337
+Pushed: local f14e7ecd69350fc71f17e7a6d1fc686cf35f72bc
+Tests: events small 672,354 -> 621,975 Ir (-50,379); load small 795,346 -> 740,423 Ir (-54,923); output the same, callgrind, checks off, base a4eb0bd22, 2026-12-07. benches/taskblock 20000 tasks: segments short 10,781 / long 10,750 per task; its bench mirrors task-block in its own source and does not link the crate, so this change cannot move it. New rt_the_runtime_starts_on_first_need prints 1 I/O thread before input with HEAD's worker.rs (fails), 0 with the fix. Also green: rt_one_worker, main_keeps_a_list_larger_than_a_block, a_tree_built_in_main_is_built_in_its_block, the_default_strategy_shares_the_reported_memory, rt_the_runtime_config_is_read, a_package_strategy_with_a_small_budget, drain (15), all --both-settings; it runtime:: + lowering_costs (12 ok); task-block lib 29 ok; clippy, fmt, pre-push green; lower-std fixpoint holds.
+Gate: green
+Deviation: the startup the issue estimated at about 55k is 50,379 on events small because the first file read still builds the runtime (config::load, Ring::open: 5.6k inside rt::io::reading); load small saves 54,923. one_user_thread in task.rs still calls handle(), which is only reached from on_pool, so it already runs on first need.
+Found: binding the dynamic symbols at start costs 111k Ir of events small's 622k (_dl_lookup_symbol_x, from _dl_relocate_object 154.5k). Traced with `readelf -rW` on the bench binary: 86 R_X86_64_GLOB_DAT, 2 R_X86_64_JUMP_SLOT, 664 R_X86_64_RELATIVE; `readelf -d` gives FLAGS BIND_NOW, FLAGS_1 NOW PIE. So dropping BIND_NOW or full RELRO would make only 2 of the 88 bindings lazy. The 86 GLOB_DAT come from rustc's default -Z plt=no (each libc call goes through the GOT). Removing the cost needs plt=yes with lazy binding (nightly flag, less RELRO) or a static or static-pie link. no decision yet
+Needs: none
+Changelog: The runtime starts on first need: a program that queues no I/O starts no thread, and main's memory budget is decided only when its block outgrows one segment (about 50k fewer instructions per run, 7.5 % of a small YAML parse)
+Issue: wrong I5: the issue's "about 55k" is an estimate; what this change removes is 50.4k on events and 54.9k on load. Also, the bench input must be the Nikaia string unescaped: a retyped small.yaml with `\\"` measures a parse error (5.28M Ir)
+Owner: none
+Comment: none
+Friction: building the load small base needed HEAD's std sources put back for 4 minutes (nikaia build compiles std from the checkout, even with the old binary at target/bins/a4eb0bd22b68)
+Disk freed: scratch ev/ld build dirs and taskblock work dir removed; target/nikaia-project-tests 2.9G, no new entry over 100 MB; 3.9G free on / after
+Reviewed: 0cb766899a7212a672504c36bcd4ce12022342b4b2331a906c2e484023f625db
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDukWgopUzVU2M1TjK7
+Supervisor: 2026-12-07: auto-accepted (Result/Deviation as written)
