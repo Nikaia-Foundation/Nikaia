@@ -1170,6 +1170,25 @@ fn check_core_call_on_plain_array_of(on: ref Ty, given: ref Ty) -> bool {
 	}
 }
 
+/// Whether `given` is a `Bytes`, a cut of one or a mapped file, and `on` a container whose
+/// elements are bytes or not typed yet.
+fn check_core_call_on_bytes_into(on: ref Ty, given: ref Ty) -> bool {
+	let takes_bytes = match on {
+		Ty::Named { args: held, .. } => held.len() == 1
+			&& (held[0].text() == "u8" || match held[0] {
+				Ty::Unknown => true,
+				Ty::OpenInteger => true,
+				else => false,
+			}),
+		else => false,
+	}
+	return takes_bytes && match given {
+		Ty::Named { name, args, .. } => args.len() == 0
+			&& (name == "Bytes" || name == "Mapped" || name == "fs::Mapped"),
+		else => false,
+	}
+}
+
 fn check_core_call_on_unfailing_fn(ty: ref Ty) -> Ty {
 	return match ty {
 		Ty::Fn { params, result, is_sync, spelled, .. } => Ty::Fn {
@@ -2584,7 +2603,8 @@ fn check_core_call_on_described[H: CheckHost](
 	}
 	// **`retain` takes out an item that copies** (ADR-231 D2): its lambda's
 	// parameter is the item the pattern `&a` copies out, not a view of it.
-	if key == "Vec::retain"
+	let set_retain = key == "collections::HashSet::retain" || key == "collections::BTreeSet::retain"
+	if (key == "Vec::retain" || set_retain)
 		&& args.len() == 1
 		&& expected.len() == 1
 		&& check_core_call_on_item_copies(on, args[0], 1) {
@@ -2724,6 +2744,18 @@ fn check_core_call_on_described[H: CheckHost](
 		state.facts.slice_extends.insert(id_of(args[0]) as i64)
 		check_core_places_array_length(state, id_of(args[0]) as i64, found[0])
 		state.facts.list_indices.insert(id_of(receiver) as i64)
+	}
+	// **A whole `Bytes` for `extend` is its bytes** (#4743, #4749), a name's,
+	// a call's or a field's, as its cut `b[0..<b.len()]` is: one run into a
+	// list, byte by byte into a set. rustc walks no `Bytes` by value.
+	if found.len() == 1
+		&& args.len() == 1
+		&& check_core_call_on_bytes_into(on, value_of_a_copy(found[0].unseen())) {
+		if key == "Vec::extend" {
+			state.facts.slice_extends.insert(id_of(args[0]) as i64)
+		} else if key == "collections::HashSet::extend" || key == "collections::BTreeSet::extend" {
+			state.facts.byte_extends.insert(id_of(args[0]) as i64)
+		}
 	}
 	state.call_keepers.clear()
 	let mut failed_through = false
@@ -2905,6 +2937,7 @@ fn check_core_call_on_described[H: CheckHost](
 		passed,
 		span,
 	)
+	check_core_call_read_ahead(state, world, contract, receiver, args, found)
 	state.flow.call_expected = []
 	state.flow.option_values = []
 	state.flow.option_literals = []

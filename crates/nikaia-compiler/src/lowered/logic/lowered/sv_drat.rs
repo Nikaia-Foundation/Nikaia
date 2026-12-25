@@ -17,7 +17,7 @@ pub struct SvCnfRun {
     pub(crate) steps: SvSteps,
 }
 
-pub(crate) fn sv_cnf_unknown(why: String) -> SvCnfRun { SvCnfRun { answer: String::from("unknown"), why, model: vec![], conflicts: 0, rounds: 0, eliminated: 0, query: SvQuery { atoms: vec![], clauses: vec![], columns: 0, reals: vec![], xors: vec![], apps: vec![] }, steps: sv_steps() } }
+pub(crate) fn sv_cnf_unknown(why: String) -> SvCnfRun { SvCnfRun { answer: String::from("unknown"), why, model: vec![], conflicts: 0, rounds: 0, eliminated: 0, query: SvQuery { atoms: vec![], clauses: vec![], columns: 0u32, reals: vec![], xors: vec![], apps: vec![] }, steps: sv_steps() } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

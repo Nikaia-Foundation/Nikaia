@@ -42,7 +42,7 @@ pub(crate) struct RereadCalls {
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_collect_only_reread(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block) {
+    pub(crate) fn a_collect_only_reread(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block) {
         if self.reading_only || !self.task_bindings.is_empty() { return; }
         let mut at: i64 = 0;
         for stmt in block.stmts.iter() {
@@ -51,7 +51,7 @@ impl CheckState {
                     let mutable = *mutable;
                     if !mutable && names.len() == 1 {
                         let chain = a_collect_of_a_chain(world, value);
-                        if chain.is_some() && self.flow.listed_collects.contains(&(id_of(value) as i64)) { self.a_collect_only_reread_at(world, block, at, &nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), match chain { Some(__nikaia_value) => __nikaia_value, None => return }, &stmt.span); }
+                        if chain.is_some() && !self.facts.unbuilt_lets.contains_key(&(stmt.span.start as i64)) && self.flow.listed_collects.contains(&(id_of(value) as i64)) { self.a_collect_only_reread_at(world, block, at, &nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), match chain { Some(__nikaia_value) => __nikaia_value, None => return }, &stmt.span); }
                     }
                 },
                 _ => { },
@@ -62,7 +62,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub(crate) fn a_collect_only_reread_at(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, list: &str, chain: &Expr, span: &Span) {
+    pub(crate) fn a_collect_only_reread_at(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, list: &str, chain: &Expr, span: &Span) {
         for said in self.findings.iter() { if said.code == "NK1372" && said.span.start == span.start { return; } }
         let words = world.words;
         let root = reread_root(words, chain);
@@ -507,7 +507,7 @@ pub(crate) fn reread_walk_item(words: &winnow_grammar::InternerContext, stmt: &S
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_walk_edit(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, walk: i64, text: Option<&str>) -> Option<CheckEdit> {
+pub(crate) fn reread_walk_edit(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, walk: i64, text: Option<&str>) -> Option<CheckEdit> {
     let chain = match text { Some(__nikaia_value) => __nikaia_value, None => return None };
     let iter = match &(&block.stmts[(walk) as usize]).node {
         Stmt::For { iter, .. } => iter,
@@ -659,7 +659,7 @@ pub(crate) fn reread_expr_continues(words: &winnow_grammar::InternerContext, exp
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn reread_function_at(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, span: &Span) -> Option<RereadFunction> {
+pub(crate) fn reread_function_at(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, span: &Span) -> Option<RereadFunction> {
     for item in world.here.items.iter() {
         if item.span.start <= span.start && span.end <= item.span.end {
             match &item.node {
@@ -965,7 +965,7 @@ pub(crate) fn reread_index_expr(words: &winnow_grammar::InternerContext, expr: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn reread_callers_answer(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, function: &RereadFunction, starts: &collections::BTreeSet<String>, root: &str) -> bool {
+pub(crate) fn reread_callers_answer(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &RereadFunction, starts: &collections::BTreeSet<String>, root: &str) -> bool {
     let mut source: i64 = -1;
     let mut at: i64 = 0;
     for name in function.names.iter() {

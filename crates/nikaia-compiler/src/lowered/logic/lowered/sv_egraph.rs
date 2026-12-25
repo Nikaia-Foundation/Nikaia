@@ -183,7 +183,7 @@ impl SvEgraph {
         { let __nikaia_stored = r; (self.pf_reason)[nikaia_std::index::at(a0)] = __nikaia_stored; }
         let mut ra = *(&self.rep[nikaia_std::index::at(a0)]);
         let mut rb = *(&self.rep[nikaia_std::index::at(b0)]);
-        if *(&self.size[nikaia_std::index::at(ra)]) > *(&self.size[nikaia_std::index::at(rb)]) {
+        if *unsafe { nikaia_std::proven::read(&self.size, (ra) as usize) } > *unsafe { nikaia_std::proven::read(&self.size, (rb) as usize) } {
             let t = ra;
             ra = rb;
             rb = t;
@@ -256,8 +256,8 @@ impl SvEgraph {
                 self.uses[nikaia_std::index::at(rb)].truncate(nikaia_std::count::of(*(&self.tr_d[nikaia_std::index::at(k)])));
                 (*unsafe { nikaia_std::proven::slot(&mut self.eqs, (rb) as usize) }).truncate(nikaia_std::count::of(*(&self.tr_e[nikaia_std::index::at(k)])));
                 (*unsafe { nikaia_std::proven::slot(&mut self.neqs, (rb) as usize) }).truncate(nikaia_std::count::of(*(&self.tr_f[nikaia_std::index::at(k)])));
-                self.size[nikaia_std::index::at(rb)] -= *(&self.size[nikaia_std::index::at(ra)]);
-                let t = *(&self.next[nikaia_std::index::at(ra)]);
+                { let __nikaia_stored = *(&self.size[nikaia_std::index::at(ra)]); let __nikaia_at = (rb) as usize; let __nikaia_stored = *unsafe { nikaia_std::proven::read(&self.size, __nikaia_at) } - __nikaia_stored; unsafe { nikaia_std::proven::write(&mut self.size, __nikaia_at, __nikaia_stored) }; }
+                let t = *unsafe { nikaia_std::proven::read(&self.next, (ra) as usize) };
                 { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&self.next, (rb) as usize) }; unsafe { nikaia_std::proven::write(&mut self.next, (ra) as usize, __nikaia_stored) }; }
                 { let __nikaia_stored = t; unsafe { nikaia_std::proven::write(&mut self.next, (rb) as usize, __nikaia_stored) }; }
                 let mut m = ra;

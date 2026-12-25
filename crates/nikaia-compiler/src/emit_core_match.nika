@@ -375,20 +375,22 @@ impl EmitState {
 			return "_"
 		}
 		let text = emit_text(world, name)
+		// A name that is a Rust keyword (`loop`) is written as Rust takes it.
+		let written = escaped_name(text)
 		if lent_key >= 0 && self.facts.in_place_bindings.contains_key(lent_key) {
-			let kept = self.facts.in_place_bindings.get(lent_key) ?? return text
+			let kept = self.facts.in_place_bindings.get(lent_key) ?? return written
 			if kept.contains(text) {
-				return f"ref mut {text}"
+				return f"ref mut {written}"
 			}
 		}
 		if lent_key < 0 || !self.facts.lent_bindings.contains_key(lent_key) {
-			return text
+			return written
 		}
-		let lent = self.facts.lent_bindings.get(lent_key) ?? return text
+		let lent = self.facts.lent_bindings.get(lent_key) ?? return written
 		if lent.contains(text) {
-			return f"ref {text}"
+			return f"ref {written}"
 		}
-		return text
+		return written
 	}
 
 	/// The pattern as written. `wild` writes `_` for every name (and leaves the
@@ -422,7 +424,7 @@ impl EmitState {
 				if wild {
 					out.push("..")
 				} else {
-					out.push(f"{emit_text(world, name)} @ ..")
+					out.push(f"{escaped_name(emit_text(world, name))} @ ..")
 				}
 			},
 			// A slice pattern, over the subject as a slice (ADR-355 D5).
@@ -526,7 +528,8 @@ impl EmitState {
 			MatchPattern::Named { path, fields, rest } => {
 				out.push(f"{emit_match_path(world, path)} {{ ")
 				let mut first = true
-				let mut open = rest
+				// A hidden field of a parameter no field names is never matched (#3723).
+				let mut open = rest || self.phantoms.contains_key(emit_match_path(world, path))
 				for field in fields {
 					let shorthand = emit_match_shorthand(world, field)
 					if shorthand && wild {
@@ -543,10 +546,10 @@ impl EmitState {
 						path,
 						field.name) && !binds_a_part(field.pat) {
 							// A boxed field looked into, as a boxed part (#3075).
-							out.push(f"{emit_text(world, field.name)}: __nikaia_box{n}")
+							out.push(f"{escaped_name(emit_text(world, field.name))}: __nikaia_box{n}")
 							n += 1
 						} else {
-							out.push(f"{emit_text(world, field.name)}: ")
+							out.push(f"{escaped_name(emit_text(world, field.name))}: ")
 							n = self.emit_core_pattern_written(
 								world,
 								walk,
@@ -785,7 +788,8 @@ impl EmitState {
 				out.push(f"{emit_match_path(world, path)} {{ ")
 				let mut n = before
 				let mut first = true
-				let mut open = rest
+				// A hidden field of a parameter no field names is never matched (#3723).
+				let mut open = rest || self.phantoms.contains_key(emit_match_path(world, path))
 				let mut i: i64 = 0
 				for field in fields {
 					let some = set.contains(i)
@@ -807,11 +811,11 @@ impl EmitState {
 						&& collect
 						&& self.boxed_field(world, path, field.name)
 						&& !binds_a_part(field.pat) {
-						out.push(f"{emit_text(world, field.name)}: __nikaia_box{n}")
+						out.push(f"{escaped_name(emit_text(world, field.name))}: __nikaia_box{n}")
 						n += 1
 						continue
 					}
-					out.push(f"{emit_text(world, field.name)}: ")
+					out.push(f"{escaped_name(emit_text(world, field.name))}: ")
 					if some {
 						out.push("Some(")
 					}
@@ -1297,7 +1301,7 @@ impl EmitState {
 			// (#4763): the part takes it as it is.
 			if !guard_only.contains(name)
 				&& !self.facts.boxes_passed.contains((node_key(body), name.clone())) {
-				opened.push(name.clone())
+				opened.push(escaped_name(name))
 			}
 		}
 		// **And a number bound out of a lent value is copied out** (0.0.236,
@@ -1307,17 +1311,19 @@ impl EmitState {
 		let read = read_by_body
 		let mut copied: Vec[String] = []
 		for name in self.emit_copied_bindings(node_key(body)) {
+			let escaped = escaped_name(name)
 			if read.contains(name)
 				&& self.facts.changed_copies.contains((node_key(body), name.clone())) {
-				copied.push(f"let mut {name} = *{name}; ")
+				copied.push(f"let mut {escaped} = *{escaped}; ")
 			} else if read.contains(name) {
-				copied.push(f"let {name} = *{name}; ")
+				copied.push(f"let {escaped} = *{escaped}; ")
 			}
 		}
 		// **A part the arm took and changes is opened `mut`** (#734).
 		for one in self.facts.changed_bindings {
 			if one.0 == node_key(body) {
-				copied.push(f"let mut {one.1} = {one.1}; ")
+				let escaped = escaped_name(one.1)
+				copied.push(f"let mut {escaped} = {escaped}; ")
 			}
 		}
 		// **And an element a list pattern keeps is cloned out of the slice**
@@ -1325,7 +1331,7 @@ impl EmitState {
 		let mut cloned: Vec[String] = []
 		for one in self.facts.cloned_bindings {
 			if one.0 == node_key(body) {
-				cloned.push(one.1.clone())
+				cloned.push(escaped_name(one.1))
 			}
 		}
 		// Only the arm's own block is a statement; what it holds is emitted as it
@@ -2069,6 +2075,10 @@ impl EmitState {
 			out.push(if self.facts.changed_scrutinees.contains(node_key(value)) { "&mut " } else {
 				"&"
 			})
+		} else if self.emit_owned_subject(world, walk, value) {
+			// An owned version looks at its tree, as the lent one does, and an arm
+			// that works in its boxes takes it apart (ADR-views-v5 D36, #577).
+			out.push("&")
 		}
 		let subject_flow = flow with { subject_copies: emit_match_is_match(value) }
 		emit_match_subject(
@@ -2107,6 +2117,13 @@ impl EmitState {
 				out.push("#[allow(unreachable_patterns)] ")
 			}
 			let key = node_key(arm.body)
+			// **An arm of an owned version that works in the boxes of its tree**
+			// (ADR-views-v5 D36, #577).
+			if self.facts.tree_arms.contains_key(key)
+				&& self.emit_owned_subject(world, walk, value) {
+				self.emit_owned_arm(world, walk, out, host, value, arm, depth.wrapping_add(1), flow, scope)
+				continue
+			}
 			// **An arm that takes a part out of a `mut` parameter works on the value
 			// taken out of the place** (ADR-views-v5 D33, #576): the place holds a
 			// stand-in meanwhile, the arm binds the parts by value, and writes the

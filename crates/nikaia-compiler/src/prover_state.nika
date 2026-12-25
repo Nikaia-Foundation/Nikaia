@@ -39,6 +39,11 @@ pub struct ProverState {
 	/// the caller's parameters and pass 2 asks at each call: the pass
 	/// repeats until they stop changing.
 	pub known_sinks: collections::BTreeMap[String, Vec[ParamSink]],
+	/// **The functions whose sinks a call asked for in this pass**, and
+	/// whether one of them was published with others after that: the pass
+	/// read what no longer holds, and is walked again.
+	pub sinks_read: collections::BTreeSet[String],
+	pub sinks_stale: bool,
 	/// Which function calls which, by name: a call inside a cycle is not
 	/// carried back, so that recursion cannot grow a precondition forever.
 	pub edges: collections::BTreeSet[(String, String)],
@@ -118,13 +123,24 @@ pub struct ProverState {
 	/// value from outside pushed into one starts with a part that is not
 	/// outside or is proved `process::is_operand`, 2 where one that is not
 	/// was pushed (a literal `"--"` before it proves nothing, D18 item 6). A
-	/// list bound otherwise is not here, and is judged as a whole.
+	/// `let` to a list that is here takes its entry over; a list bound
+	/// otherwise is not here, and is judged as a whole.
 	pub option_lists: collections::BTreeMap[String, i64],
 	/// **The values put into a followed list that start with a parameter
 	/// of the function walked** (ADR-raw-sinks-1 D18 item 3, #3131), by the
 	/// list's name: judged at `process::command` as the items of a list literal
 	/// there are, so the parameter carries the sink to the callers.
 	pub option_carried: collections::BTreeMap[String, Vec[Expr]],
+	/// **The parameter each start of such a value reads**, by the start's
+	/// node (#3612): an element a `for` binds from a list parameter is out of
+	/// scope at `process::run` after the loop, so `carried_param` takes the
+	/// parameter it read where it was put in.
+	pub option_carried_from: collections::BTreeMap[i64, String],
+	/// **The starts of such values that are an element a `for` binds from a
+	/// list parameter**, by node (#3612): every element of the list goes in,
+	/// so the parameter carries the sink of the whole list handed to
+	/// `process::run`, judged at the call item by item (`options`).
+	pub option_carried_each: collections::BTreeSet[i64],
 	/// **How many `catch`es guard the expression walked**
 	/// (ADR-raw-sinks-1 D7, D18): an argument of `process::command` checked
 	/// where it runs fails with the call's own error, which the `catch`
@@ -157,6 +173,11 @@ pub struct ProverState {
 	/// (`prover_mut_params`), built when a body first needs it.
 	pub mut_params: collections::BTreeMap[String, Vec[bool]],
 	pub mut_params_built: bool,
+	/// Whether each method of the program's own `impl`s, by `T::m`, takes its
+	/// receiver without `mut` (`prover_lends_ready`), built when a body first
+	/// follows a path.
+	pub lends: collections::BTreeMap[String, bool],
+	pub lends_built: bool,
 	/// **Which parameters of each code parameter of the body walked now
 	/// are `mut`** (`fn(mut S)`, #1134), by its name: a call of
 	/// `hasher(self.mask)` changes what it is handed whole only there
@@ -236,6 +257,8 @@ impl ProverState {
 			unstated: collections::BTreeMap(),
 			sinks: collections::BTreeMap(),
 			known_sinks: collections::BTreeMap(),
+			sinks_read: collections::BTreeSet(),
+			sinks_stale: false,
 			edges: collections::BTreeSet(),
 			candidates: collections::BTreeMap(),
 			postconditions: collections::BTreeMap(),
@@ -262,6 +285,8 @@ impl ProverState {
 			method_callees: collections::BTreeMap(),
 			option_lists: collections::BTreeMap(),
 			option_carried: collections::BTreeMap(),
+			option_carried_from: collections::BTreeMap(),
+			option_carried_each: collections::BTreeSet(),
 			caught: 0,
 			mut_starts: collections::BTreeMap(),
 			mut_proved: collections::BTreeSet(),
@@ -271,6 +296,8 @@ impl ProverState {
 			mut_judge_at: -1,
 			mut_params: collections::BTreeMap(),
 			mut_params_built: false,
+			lends: collections::BTreeMap(),
+			lends_built: false,
 			code_params: collections::BTreeMap(),
 			std_properties: collections::BTreeSet(),
 			std_ensured: collections::BTreeMap(),
@@ -1368,6 +1395,8 @@ impl ProverState {
 			stated: true,
 			within: "",
 			site: -1,
+			base: -1,
+			by_ranges: false,
 		}
 		if is_proved(ask(arena, scope.facts, goal))
 			|| (scope.history_reads(

@@ -1,0 +1,30 @@
+// ADR-views-v5 D37 (#4773): a function whose only change of its `mut` list is
+// one push of the value at its end says so to its callers, itself, through
+// another function that makes that push, or as a method. The list is one longer
+// after the call, so `team[team.len() - 1]` is proved. Not for a function that
+// pushes twice or on one path only.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let program = "struct Person {\n    name: String,\n}\n\nstruct Desk {\n    open: bool,\n}\n\nimpl Desk {\n    fn sign(self, mut team: Vec[Person], keep p: Person) throws {\n        if !self.open {\n            println(\"closed\")\n        }\n        team.push(p)\n    }\n}\n\nfn enrol(mut team: Vec[Person], keep p: Person) {\n    team.push(p)\n}\n\nfn enrol_through(mut team: Vec[Person], keep p: Person) throws {\n    println(team.len())\n    enrol(team, p)\n}\n\nfn enrol_twice(mut team: Vec[Person], keep p: Person) {\n    team.push(Person { name: \"first\" })\n    team.push(p)\n}\n\nfn enrol_some(mut team: Vec[Person], keep p: Person) {\n    if p.name != \"\" {\n        team.push(p)\n    }\n}\n\nfn direct() throws {\n    let mut team: Vec[Person] = []\n    enrol(team, Person { name: \"Ada1\" })\n    println(team[team.len() - 1].name)\n}\n\nfn through() throws {\n    let mut team: Vec[Person] = []\n    enrol_through(team, Person { name: \"Ada2\" })\n    println(team[team.len() - 1].name)\n}\n\nfn method() throws {\n    let desk = Desk { open: true }\n    let mut team: Vec[Person] = []\n    desk.sign(team, Person { name: \"Ada3\" })\n    println(team[team.len() - 1].name)\n}\n\nfn twice() throws {\n    let mut team: Vec[Person] = []\n    enrol_twice(team, Person { name: \"Ada4\" })\n    println(team[team.len() - 1].name)\n}\n\nfn some() throws {\n    let mut team: Vec[Person] = []\n    enrol_some(team, Person { name: \"Ada5\" })\n    println(team[team.len() - 1].name)\n}\n\nfn main() throws {\n    direct()\n    through()\n    method()\n    twice()\n    some()\n}\n"
+	fs::write("main.nika", tmp, program)
+	let out = process::command(toolchain(), ["check", "--bounds", "main.nika"])
+		.dir(tmp.path().to_text())
+		.run()
+	for line in out.stdout.lines() {
+		if line.contains("team[team.len() - 1]") {
+			println(line.trim())
+		}
+	}
+	println(f"exit {out.code}")
+	print(out.stderr)
+}

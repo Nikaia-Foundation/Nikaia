@@ -1027,7 +1027,7 @@ impl SvSat {
             c = unsafe { nikaia_std::proven::add::<i64>(c, nikaia_std::proven::add::<i64>(size as i64, 3)) };
         }
         for l in 0..long.len() as i64 { { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&long, (l) as usize) } / 2u32; let __nikaia_at = (l) as usize; let __nikaia_stored = *unsafe { nikaia_std::proven::read(&long, __nikaia_at) } + __nikaia_stored; unsafe { nikaia_std::proven::write(&mut long, __nikaia_at, __nikaia_stored) }; } }
-        let none = SvWatch { clause: 0, blocker: 0 };
+        let none = SvWatch { clause: 0u32, blocker: 0u32 };
         self.watches.lay(&long, &none);
         self.binaries.lay(&two, &none);
         c = 0;
@@ -1126,7 +1126,7 @@ pub(crate) fn sv_sat_test_query(vars: u32, clauses: Vec<Vec<u32>>) -> SvQuery {
         atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le });
         v = unsafe { nikaia_std::proven::add::<u32>(v, 1) };
     }
-    SvQuery { atoms, clauses, columns: 0, reals: vec![], xors: vec![], apps: vec![] }
+    SvQuery { atoms, clauses, columns: 0u32, reals: vec![], xors: vec![], apps: vec![] }
 }
 
 pub(crate) fn sv_sat_test_pos(v: u32) -> u32 { sv_lit(v, false) }
@@ -1371,7 +1371,7 @@ pub(crate) fn sv_sat_test_rephase(s: &mut SvSat, n: i64) -> String {
     for _ in 0..n {
         s.rephase();
         let mut text = String::from("");
-        for v in 0..4 {
+        for v in 0i64..4i64 {
             let p = *(&s.phase[(v) as usize]);
             text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, if *(&s.target[(v) as usize]) != p { "?" } else if p { "1" } else { "0" }));
         }

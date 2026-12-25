@@ -135,6 +135,17 @@ mod bounds_frame_lowered {
 pub use bounds_frame_lowered::*;
 
 #[allow(unsafe_code)]
+mod bounds_height_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/bounds_height.rs");
+}
+#[allow(unused_imports)]
+pub use bounds_height_lowered::*;
+
+#[allow(unsafe_code)]
 mod bounds_interval_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -1024,6 +1035,17 @@ mod check_name_in_text_lowered {
 }
 #[allow(unused_imports)]
 pub use check_name_in_text_lowered::*;
+
+#[allow(unsafe_code)]
+mod check_named_walk_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_named_walk.rs");
+}
+#[allow(unused_imports)]
+pub use check_named_walk_lowered::*;
 
 #[allow(unsafe_code)]
 mod check_names_lowered {
@@ -2269,6 +2291,17 @@ mod keeps_lowered {
 pub use keeps_lowered::*;
 
 #[allow(unsafe_code)]
+mod landed_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/landed.rs");
+}
+#[allow(unused_imports)]
+pub use landed_lowered::*;
+
+#[allow(unsafe_code)]
 mod leaves_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -2588,6 +2621,17 @@ mod parsed_view_lowered {
 pub use parsed_view_lowered::*;
 
 #[allow(unsafe_code)]
+mod parser_compare_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/parser_compare.rs");
+}
+#[allow(unused_imports)]
+pub use parser_compare_lowered::*;
+
+#[allow(unsafe_code)]
 mod parser_grammar_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -2894,6 +2938,17 @@ mod prover_walk_lowered {
 }
 #[allow(unused_imports)]
 pub use prover_walk_lowered::*;
+
+#[allow(unsafe_code)]
+mod rebuild_trees_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/rebuild_trees.rs");
+}
+#[allow(unused_imports)]
+pub use rebuild_trees_lowered::*;
 
 #[allow(unsafe_code)]
 mod rebuilds_lowered {
@@ -3299,11 +3354,15 @@ pub mod bounds_body {
 }
 pub mod bounds_derived {
     #[allow(unused_imports)]
-    pub use super::{DerivedClaim, DerivedFunction, DerivedGrowth, Derived, bounds_offered, derived_standing, derived_asks, derived_floored_params, DerivedCount, DerivedCounted};
+    pub use super::{DerivedClaim, DerivedFunction, DerivedGrowth, Derived, BoundsMentions, bounds_mentions, bounds_offered, derived_standing, derived_asks, derived_floored_params, DerivedCount, DerivedCounted};
 }
 pub mod bounds_frame {
     #[allow(unused_imports)]
     pub use super::{FieldsSeen, BoundsBeside, bounds_beside};
+}
+pub mod bounds_height {
+    #[allow(unused_imports)]
+    pub use super::{TallPart, TallTypes, height_of};
 }
 pub mod bounds_interval {
     #[allow(unused_imports)]
@@ -3315,7 +3374,7 @@ pub mod bounds_matched {
 }
 pub mod bounds_proven {
     #[allow(unused_imports)]
-    pub use super::{WALK_VERSION, bounds_walk_recorded, bounds_walk_record_ours, RUN_WALKS, bounds_walks_read, bounds_walks_own, bounds_walk_record_read, BoundsAllProven, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, WORK_LOG, bounds_work_again, bp_comptimes_read};
+    pub use super::{WALK_VERSION, bounds_walk_recorded, bounds_walk_record_ours, RUN_WALKS, bounds_walks_read, bounds_walks_own, bounds_walk_record_read, BoundsAllProven, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, bp_facts_text, WORK_LOG, bounds_work_again};
 }
 pub mod bounds_reasons {
     #[allow(unused_imports)]
@@ -3327,7 +3386,7 @@ pub mod bounds_report {
 }
 pub mod bounds_rules {
     #[allow(unused_imports)]
-    pub use super::{BoundsRule, RulesWhy, rules_report, rules_seen_parts};
+    pub use super::{BoundsRule, RulesWhy, rules_report, rules_plain_fields, rules_seen_parts};
 }
 pub mod bounds_shape {
     #[allow(unused_imports)]
@@ -3409,7 +3468,7 @@ pub mod check_buildtime {}
 pub mod check_buildtime2 {}
 pub mod check_calls {
     #[allow(unused_imports)]
-    pub use super::{check_callees};
+    pub use super::{check_callees, check_package_callees};
 }
 pub mod check_claims {
     #[allow(unused_imports)]
@@ -3521,6 +3580,7 @@ pub mod check_main {}
 pub mod check_may_fail {}
 pub mod check_members {}
 pub mod check_name_in_text {}
+pub mod check_named_walk {}
 pub mod check_names {}
 pub mod check_narrow {
     #[allow(unused_imports)]
@@ -3823,7 +3883,7 @@ pub mod grammar_run {
 }
 pub mod grammar_types {
     #[allow(unused_imports)]
-    pub use super::{GrammarTypesCall, GrammarTypesRefusal, GrammarTypesExpanded, GrammarTypesStruct, GrammarTypesField, GrammarTypesShared, GrammarTypesPackage, grammar_types_package, grammar_types_needed, grammar_types_beside, grammar_types_read, grammar_types_call, grammar_types_asked_of_package, grammar_types_copy, grammar_types_asked_words, GrammarTypesAsked};
+    pub use super::{GrammarTypesCall, GrammarTypesRefusal, GrammarTypesExpanded, GrammarTypesStruct, GrammarTypesField, GrammarTypesShared, GrammarTypesPackage, grammar_types_package, grammar_types_needed, grammar_types_walks, grammar_types_beside, grammar_types_forwards_beside, grammar_types_read, grammar_types_forwards, grammar_types_functions, grammar_types_call, grammar_types_asked_of_package, grammar_types_copy, grammar_types_asked_words, GrammarTypesAsked};
 }
 pub mod integers {
     #[allow(unused_imports)]
@@ -3840,6 +3900,10 @@ pub mod keep {
 pub mod keeps {
     #[allow(unused_imports)]
     pub use super::{KeepsBody, uses_in, KeepsColumn, KeepsKeeper, KeepsImplRow, KeepsIndexes, KeepsFound, keeps_infer};
+}
+pub mod landed {
+    #[allow(unused_imports)]
+    pub use super::{keeps_lands, lands_places, Landing, LandedEnd};
 }
 pub mod leaves {}
 pub mod ledger {
@@ -3908,7 +3972,7 @@ pub mod names {
 }
 pub mod node_numbers {
     #[allow(unused_imports)]
-    pub use super::{NodeNumbersItems, NodeNumbersExpr, NodeNumbersAgain, node_numbers_items, node_numbers_expr, node_numbers_alts_again};
+    pub use super::{NodeNumbersItems, NodeNumbersExpr, NodeNumbersAgain, node_numbers_items, node_numbers_expr, node_numbers_alts_again, NodeNumbersItemAgain, node_numbers_item_again};
 }
 pub mod one_variant {
     #[allow(unused_imports)]
@@ -3928,7 +3992,7 @@ pub mod package_plan {
 }
 pub mod panics {
     #[allow(unused_imports)]
-    pub use super::{PanicFacts, PanicReach, PanicsGraph, unit_panics, panics_callees_first, panics_settle, panics_worth, panics_of_task, places_of_task};
+    pub use super::{PanicFacts, PanicReach, PanicsGraph, unit_panics, panics_callees_first, panics_settle, panics_worth, panics_of_task, places_of_task, only_requires_changed, outside_alike_where_named};
 }
 pub mod parse_errors {
     #[allow(unused_imports)]
@@ -3936,7 +4000,7 @@ pub mod parse_errors {
 }
 pub mod parse_findings {
     #[allow(unused_imports)]
-    pub use super::{ParseFindingsRefusal, parse_findings_too_long, parse_findings_char_of, parse_findings_at, parse_findings_parse_error, parse_findings_failure, parse_findings_mut_name_in_a_tuple, parse_findings_misplaced_async, parse_findings_one_task_limit, parse_findings_refusal, parse_findings_types_refusal};
+    pub use super::{ParseFindingsRefusal, parse_findings_too_long, parse_findings_char_of, parse_findings_at, parse_findings_parse_error, parse_findings_failure, parse_findings_of, parse_findings_mut_name_in_a_tuple, parse_findings_misplaced_async, parse_findings_one_task_limit, parse_findings_refusal, parse_findings_types_refusal};
 }
 pub mod parse_notes {}
 pub mod parse_numbers {
@@ -3951,9 +4015,13 @@ pub mod parsed_view {
     #[allow(unused_imports)]
     pub use super::{ParsedView};
 }
+pub mod parser_compare {
+    #[allow(unused_imports)]
+    pub use super::{ParserCompareRust, parser_compare_files, parser_compare_piece};
+}
 pub mod parser_grammar {
     #[allow(unused_imports)]
-    pub use super::{PgToken, PgKind, ParserGrammar, pg_render, pg_count, pg_head};
+    pub use super::{PgToken, PgKind, ParserGrammar, ParserComments, pg_render, pg_count, pg_head};
 }
 pub mod parser_leaves {
     #[allow(unused_imports)]
@@ -4063,6 +4131,10 @@ pub mod prover_walk {
     #[allow(unused_imports)]
     pub use super::{ProverWalk, RawCarriedSite, RawCarriedCall, RawCarriedRelay, raw_check_markup, raw_check_sql, raw_check_option, raw_check_options, raw_sink_unchecked_note, raw_sink_unchecked_option_note, raw_sink_stated_note, raw_sink_unchecked_notes, prover_rule_after_key, prover_rule_reach_key};
 }
+pub mod rebuild_trees {
+    #[allow(unused_imports)]
+    pub use super::{CheckTreeCall};
+}
 pub mod rebuilds {
     #[allow(unused_imports)]
     pub use super::{keeps_rebuilds, rebuilds_parameter, CheckRebuildCall};
@@ -4126,7 +4198,7 @@ pub mod tether {
 }
 pub mod text_tiers {
     #[allow(unused_imports)]
-    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, tier_beside_lists, tier_beside_views, tier_beside_calls, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills};
+    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, tier_beside_members, tier_beside_lists, tier_beside_views, tier_beside_calls, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills};
 }
 pub mod text_tiers_write {
     #[allow(unused_imports)]
@@ -4163,7 +4235,7 @@ pub mod trust {
 }
 pub mod ty {
     #[allow(unused_imports)]
-    pub use super::{Ty, CodeNames, Shape, ENDS, SIZED, REPLAYS, SEQ, PAR, PAUSES, ARRAY, TEXT, TEXT_VIEW, text, HANDLE_SET, a_handle_name, handle_carrying, handle_set, handle_said_set, spoken, parse, split_args, Provenance, Sync, Lock, Panics, Crosses, Threads, Touch, State, Held, Count, Class, FieldContract, VariantContract, ConfigContract, Signature, FnContract, TypeContract, Ledger, Notes, SEEN, a_named_ty, a_view_ty, a_seen_ty, bind, substitute, qualify, renamed, MethodIndex, method_index};
+    pub use super::{Ty, CodeNames, Shape, ENDS, SIZED, REPLAYS, SEQ, PAR, PAUSES, ARRAY, TEXT, TEXT_VIEW, text, HANDLE_SET, a_handle_name, handle_carrying, handle_set, handle_said_set, spoken, parse, split_args, Provenance, Sync, Lock, Panics, Crosses, Threads, Touch, State, Held, Count, Class, FieldContract, VariantContract, ConfigContract, Signature, FnContract, TypeContract, Ledger, Notes, SEEN, a_named_ty, a_view_ty, a_seen_ty, bind, substitute, qualify, renamed, after_last_path, MethodIndex, method_index};
 }
 pub mod type_rules {
     #[allow(unused_imports)]
@@ -4179,7 +4251,7 @@ pub mod view_changes {
 }
 pub mod views {
     #[allow(unused_imports)]
-    pub use super::{Stored, Destination, Asked, ResultPackage, result_package, views_stored, views_checked, views_checked_in, FieldsHeld, carrying, ResultSource, result_sources, result_sources_in, result_sources_inferred, result_sources_inferred_in, PlacesStored, places_stored, places_stored_in};
+    pub use super::{Stored, Destination, Asked, ResultPackage, result_package, views_stored, views_stored_in, views_checked, views_checked_in, FieldsHeld, carrying, ResultSource, result_sources, result_sources_in, result_sources_inferred, result_sources_inferred_in, PlacesStored, places_stored, places_stored_in};
 }
 pub mod wait_order {}
 pub mod walker_digest {
@@ -4188,7 +4260,7 @@ pub mod walker_digest {
 }
 pub mod walker_kept {
     #[allow(unused_imports)]
-    pub use super::{walker_own_key, walker_kept_text, walker_keeps, walker_words, walker_ids};
+    pub use super::{walker_own_key, walker_item, walker_kept_text, walker_keeps, walker_words, walker_ids};
 }
 pub mod written {
     #[allow(unused_imports)]
@@ -4211,6 +4283,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
     all.extend(ast_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(bounds_proven_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(bounds_rules_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(crossing_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(emit_sums_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(keeps_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -4273,4 +4346,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "b3074652a4c4c955336fedfb0707f631c157bf77baea996d1a698589cdf2d5b2";
+pub const LOWERED_DIGEST: &str = "22685ac5ade53894565c3d5d65712309e0c61b79529b46c68be43a47e241c832";

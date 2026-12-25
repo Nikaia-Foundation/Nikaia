@@ -1,0 +1,69 @@
+// A `Bytes` handed whole to `extend` is its bytes, as its cut
+// `b[0..<b.len()]` is (#4743): into a list, a field that is one, a list
+// whose element nothing named yet, and a set. So is a mapped file.
+use std::collections
+use std::fs
+
+struct Held {
+	out: Vec[u8],
+	piece: Bytes,
+}
+
+impl Held {
+	fn add(mut self, piece: Bytes) {
+		self.out.extend(piece)
+	}
+}
+
+fn add(mut into: Vec[u8], piece: Bytes) {
+	into.extend(piece)
+}
+
+fn add_lent(mut into: Vec[u8], piece: ref Bytes) {
+	into.extend(piece)
+}
+
+fn add_hashed(mut into: collections::HashSet[u8], piece: Bytes) {
+	into.extend(piece)
+}
+
+fn main() throws {
+	let mut v: Vec[u8] = []
+	add(v, "abc".bytes)
+	println(v.len())
+	let lent = "de".bytes
+	add_lent(v, lent)
+	v.extend("f".bytes)
+	v.extend(lent.clone())
+	for piece in ["g".bytes, "hi".bytes] {
+		v.extend(piece)
+	}
+	println(v.iter().join(" "))
+
+	let mut held = Held { out: [], piece: "xy".bytes.clone() }
+	held.add("z".bytes)
+	println(held.out.iter().join(" "))
+	v.extend(held.piece)
+	println(v.len())
+
+	let mut open = []
+	open.extend("abc".bytes)
+	println(open.iter().join(" "))
+
+	let mut hashed: collections::HashSet[u8] = collections::HashSet()
+	add_hashed(hashed, "abca".bytes)
+	println(hashed.len())
+	let mut sorted: collections::BTreeSet[u8] = collections::BTreeSet()
+	sorted.extend("cab".bytes)
+	sorted.extend(lent[0..<1])
+	println(sorted.iter().join(" "))
+
+	let root = fs::scratch()
+	fs::write("bytes", root, "mmap")
+	let mapped = fs::map("bytes", root)
+	let mut read: Vec[u8] = []
+	read.extend(mapped)
+	println(read.iter().join(" "))
+	sorted.extend(fs::map("bytes", root))
+	println(sorted.len())
+}

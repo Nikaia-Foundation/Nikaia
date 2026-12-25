@@ -1,0 +1,9 @@
+native build: exit 0
+gzip -dc: the same text
+native: 5002 lines, 202241 bytes
+native, damaged: 5002 lines, 202241 bytes, then the text does not match its CRC-32 (at byte 66021)
+wasm build: exit 0
+wasm, chunks of 66057: 202241 bytes, the same text
+wasm, chunks of 4096: 202241 bytes, the same text
+wasm, chunks of 7: 202241 bytes, the same text
+wasm, damaged: 202241 bytes, then the text does not match its CRC-32 (at byte 66021)

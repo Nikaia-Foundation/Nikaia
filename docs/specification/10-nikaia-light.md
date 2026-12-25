@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1807 (Draft)
-**Date:** 2026-12-24
+**Version:** 0.0.1821 (Draft)
+**Date:** 2026-12-25
 
 ---
 
@@ -2071,6 +2071,9 @@ The standard library provides types for groups of values.
     and an overflow may stop the chain after its last element instead of at its
     own; it stops only for a reason a step has on a value the chain computes as
     written, and the message names the line that overflowed.
+    A list a `let` names and one full walk reads, and nothing else does, is
+    not built either: its elements are computed in that walk, where nothing the
+    chain reads changes in between.
     A map has no order, so a program that prints one says which.
 * **Tuple:** a fixed number of values of *different* types, with no name for
     the group and no names for the parts. It is written and read by position:
@@ -2140,7 +2143,8 @@ in number literals are one number without a type, decided as a `let`'s is
 not fit an `i32`. An item a walk of the list hands a lambda is that number too, and a use of it inside the lambda is a use of the list's number: `xs.iter().filter(fn(v) { byte(v) })` makes `xs` a `Vec[u8]`. `[]` is the empty
 list and **takes its element type from the first use that says one**:
 `let xs: Vec[i64] = []`, or a `push`. Where nothing ever says the type, `[]` is
-refused with `NK1153`, asking for the type. A `[` at the **start of a line**
+refused with `NK1153`, asking for the type, and so are `Vec()` and
+`Shared([])`. A `[` at the **start of a line**
 begins a literal and never an index of the line above it, so an index is always
 written where its subject is. The list *type* is written `Vec[T]`; there is no
 second spelling `[User]`.
@@ -3331,7 +3335,10 @@ A parameter the function changes in place says `mut` in the declaration,
 `fn fill(mut out: Vec[i64])` (D3); the call, `fill(xs)`, shows nothing, as
 `xs.push(1)` shows nothing. A parameter the body changes without `mut` is
 refused with `NK1138`. A `mut` parameter handed to another `mut` parameter is
-passed straight on. A `mut` parameter given away whole is `NK1131`: it stays
+passed straight on. While it is lent, no other argument of the call is a view
+into it (`NK2305`): `rename(c.name, c)` hands a copy, `c.name.clone()`, where
+`count(c.total, c)` needs none, since a value that copies by itself is read
+before the call. A `mut` parameter given away whole is `NK1131`: it stays
 the caller's, so the way out is `.clone()` or taking it `keep`. A callee that
 wants a changeable copy writes `let mut v = x` inside. **A `mut` parameter may
 receive views of another lent parameter**, `out.push(Event { value: n })`, as a

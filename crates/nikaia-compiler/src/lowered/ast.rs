@@ -8,7 +8,7 @@ pub struct Span {
 }
 
 impl Span {
-    pub fn nowhere() -> Span { Span { start: 0, end: 0 } }
+    pub fn nowhere() -> Span { Span { start: 0u32, end: 0u32 } }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -173,6 +173,18 @@ pub fn id_of(expr: &Expr) -> u32 {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn node_key(expr: &Expr) -> i64 { id_of(expr) as i64 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn field_key(literal: &Expr, fields: &[FieldInit], init: &FieldInit) -> i64 {
+    if init.value.is_some() { return node_key(match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return 0 }); }
+    let mut at: i64 = 0;
+    for field in fields.iter() {
+        if field.name == init.name { break; }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+    node_key(literal).wrapping_mul(65536).wrapping_add(at).wrapping_neg().wrapping_sub(1)
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

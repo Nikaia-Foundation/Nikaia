@@ -1,0 +1,58 @@
+// **An `assert` past a loop knows that the `catch` at its end may have run**
+// (ADR-loop-failure-v2 D8): `held` was proved and handed back 5. One inside the
+// handler is proved from what holds there.
+enum Hiccup {
+	Again,
+}
+
+impl Error for Hiccup {
+	fn message(ref self) -> String {
+		return "hiccup"
+	}
+}
+
+struct Ticks {
+	n: i64,
+}
+
+impl Iterator for Ticks {
+	fn next(mut self) -> i64? throws {
+		self.n = 2
+		throw Hiccup::Again
+	}
+}
+
+fn held() -> i64 {
+	let mut n = 1
+	let ticks = Ticks { n: 0 }
+	for t in ticks {
+		if t > 90 {
+			return 0
+		}
+	} catch {
+		else => { n = 5 }
+	}
+	assert(n == 1)
+	return n
+}
+
+fn within(xs: ref Vec[i64]) -> i64 {
+	let ticks = Ticks { n: 0 }
+	for t in ticks {
+		if t > 90 {
+			return 0
+		}
+	} catch {
+		else => {
+			let n = xs.len()
+			assert(n >= 0)
+			return n
+		}
+	}
+	return 1
+}
+
+fn main() throws {
+	println(held())
+	println(within([1, 2]))
+}

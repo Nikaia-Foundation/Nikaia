@@ -69,7 +69,7 @@ pub struct EmitContractsMade {
 }
 
 /// What the state asks of the parsed file and the analyses only Rust holds;
-/// `own` is the program's own ledger, before it moves into the state.
+/// `own` is the program's own ledger, as the caller lent it.
 pub trait EmitContractsHost {
 	/// The check's facts with every `comptime` and default left alone
 	/// (`check::propagation_leaving_values`).
@@ -84,9 +84,16 @@ pub trait EmitContractsHost {
 		own: ref Ledger,
 		own_methods: ref MethodIndex,
 	) -> CheckFacts sync
-	/// What the prover proves of `facts`' sites against `published` and
-	/// `std`'s ledger (`bounds::proven`); the host keeps the rest.
-	fn proven(ref self, facts: ref CheckFacts, published: ref Ledger) -> EmitContractsProven sync
+	/// What the prover proves of `facts`' sites against `own` and `std`'s
+	/// ledger (`bounds::proven`), `published` read before both: the functions
+	/// of `own` the prover published something of (`published_only`). The host
+	/// keeps the rest.
+	fn proven(
+		ref self,
+		facts: ref CheckFacts,
+		published: ref Ledger,
+		own: ref Ledger,
+	) -> EmitContractsProven sync
 	/// Which count each `Shared` value gets, and the functions written once
 	/// per representation (`sharing::analyse_program`, ADR-threads-v3 D4),
 	/// with the check's `facts`: which child tasks may run on the pool
@@ -128,8 +135,8 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	units: ref Vec[ParsedView],
 	beside: ref Vec[ParsedView],
 	program: ref Program,
-	own_contracts: Ledger,
-	described: ref Ledger,
+	own_contracts: Shared[Ledger],
+	described: Shared[Ledger],
 	library: ref Ledger,
 	// **The two ledgers' method indexes** (#4388): `own_contracts`' and
 	// `library`'s, which the caller makes once for a package's files.
@@ -164,11 +171,11 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		true => host.propagation_leaving_values(own_contracts, own_methods),
 		false => checked ?? host.propagation_against(own_contracts, own_methods),
 	}
-	let published_contracts = prove_with_published(own_contracts, propagation.published)
+	let published_contracts = published_only(own_contracts, propagation.published)
 	// **Proved at every build, written without the check only where the
 	// build says so** (ADR-prover-checks-v2 D9): what is proved does not depend on
 	// `proven-bounds-checks` or `proven-overflow-checks`.
-	let proven = host.proven(propagation, published_contracts)
+	let proven = host.proven(propagation, published_contracts, own_contracts)
 
 	// **Which checks a statement holds and which are proved**, whatever
 	// the build writes of them: the order of a block's statements reads
@@ -187,7 +194,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	// class may reach into another function.
 	let shared = host.shared(own_contracts, propagation)
 
-	// ADR-055 D6, before `own_contracts` is moved into place.
+	// ADR-055 D6.
 	let made_graphs = graphs ?? emit_contracts_package_graphs(units, own_contracts)
 
 	// **The classes of the file's maps** (ADR-010 D9, #581): where the
@@ -304,13 +311,17 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		kani_weaken = env::var("NIKAIA_KANI_WEAKEN") ?? ""
 		// **The ensures the prover published** (#2725): the program's own
 		// ledger gets them only after it is lowered.
-		for (name, function) in published_contracts.functions.iter() {
+		// `published_contracts` holds the functions it changed, whole, so
+		// what it says of a name replaces what `own_contracts` says.
+		for (name, function) in own_contracts.functions
+			.iter()
+			.chain(published_contracts.functions.iter()) {
 			let ensures = function.ensures
 			if !ensures.is_empty() { kani_ensures.insert(name.clone(), ensures.clone()) }
 		}
 	}
 	let mut state = EmitState {
-		described: described.clone(),
+		described: described,
 		// **A dependency's type keeps its places where it is written**
 		// (ADR-views-v5 D10, #1037): the program's own ledger holds the types
 		// of the packages it reads under their written path
@@ -344,6 +355,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		keep_plans: keep_plans,
 		structs: tables.structs,
 		structs_beside: emit_tables_structs_beside(beside),
+		phantoms: emit_tables_phantoms(units, beside),
 		prelude_taken: emit_tables_prelude_taken(units),
 		template_holes: collections::BTreeMap(),
 		template_errors: collections::BTreeMap(),
@@ -437,6 +449,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	state.sums_written = emit_sums_written(state.sums, units, state.sums_used_here(world))
 	let coalesced = vc_coalesced(state.facts)
 	let mut_viewed = vc_mut_viewed(state.facts)
+	let lent_args = vc_lent_args(state.facts)
 	let ask = VcAsk {
 		names: words,
 		items: items,
@@ -451,6 +464,8 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		cut_gives: state.facts.cut_gives,
 		positions: state.facts.pos_views,
 		lent_fields: state.facts.lent_fields,
+		lent_args: lent_args,
+		read_ahead: state.facts.read_ahead,
 	}
 	// The give-ups read the state, so they are worked out before it moves.
 	return EmitContractsMade {
@@ -489,12 +504,13 @@ fn emit_contracts_same_file(a: ref ParsedView, b: ref ParsedView) -> bool {
 
 /// **The two call graphs of a package's functions** (ADR-055 D6, ADR-277
 /// D11): the same for every file of it, so a package lowered file by file
-/// works them out once (#1279).
+/// works them out once (#1279), and its files share them: no state holds a
+/// copy.
 pub struct EmitReachGraphs {
 	/// A pausing function to the pausing functions it reaches.
-	pub pausing_reach: collections::BTreeMap[String, collections::BTreeSet[String]],
+	pub pausing_reach: Shared[collections::BTreeMap[String, collections::BTreeSet[String]]],
 	/// A function that runs a `sync` code parameter to those it calls.
-	pub code_cycle_graph: collections::BTreeMap[String, collections::BTreeSet[String]],
+	pub code_cycle_graph: Shared[collections::BTreeMap[String, collections::BTreeSet[String]]],
 }
 
 /// Both graphs over `units`, a file and the files `beside` it, or every file
@@ -504,8 +520,8 @@ pub fn emit_contracts_package_graphs(
 	contracts: ref Ledger,
 ) -> EmitReachGraphs {
 	return EmitReachGraphs {
-		pausing_reach: emit_contracts_pausing_reach(units, contracts),
-		code_cycle_graph: emit_contracts_code_cycle_graph(units, contracts),
+		pausing_reach: Shared(emit_contracts_pausing_reach(units, contracts)),
+		code_cycle_graph: Shared(emit_contracts_code_cycle_graph(units, contracts)),
 	}
 }
 

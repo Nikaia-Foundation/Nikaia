@@ -176,7 +176,7 @@ impl SvSteps {
     }
     pub(crate) fn got(&self, at: i64) -> (Vec<u32>, i64) {
         let n = *(&self.words[nikaia_std::index::at(at)]) as i64;
-        (nikaia_std::index::get(&self.words, nikaia_std::index::at(at + 1..at + 1 + n)).copy_owned(), at + 1 + n)
+        (nikaia_std::index::get(&self.words, nikaia_std::index::part(at + 1..at + 1 + n)).copy_owned(), at + 1 + n)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -230,7 +230,7 @@ impl SvSteps {
     // this was written - see `contracts::sync`.
     pub fn at(&self, i: i64) -> SvStep {
         let s = *(&self.starts[nikaia_std::index::at(i)]);
-        let k = *(&self.kinds[nikaia_std::index::at(i)]);
+        let k = *unsafe { nikaia_std::proven::read(&self.kinds, (i) as usize) };
         if k == 0 { return SvStep::Input(*(&self.words[nikaia_std::index::at(s)])); }
         if k == 1 {
             let (lits, next) = self.got(s);
@@ -261,7 +261,7 @@ impl SvSteps {
     }
     pub(crate) fn rich_at(&self, i: i64) -> i64 {
         if *(&self.kinds[nikaia_std::index::at(i)]) != 7 { return -1; }
-        *(&self.words[nikaia_std::index::at(*(&self.starts[nikaia_std::index::at(i)]))]) as i64
+        *(&self.words[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&self.starts, (i) as usize) })]) as i64
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -311,7 +311,7 @@ pub struct SvLog {
 
 pub(crate) fn sv_log(query: &SvQuery) -> Option<SvLog> {
     let atoms = match u32::try_from(query.atoms.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(SvLog { steps: sv_steps(), entries: 0, atoms, columns: query.columns, limit: 0, walk: sv_assumes(), stream: sv_stream() })
+    Some(SvLog { steps: sv_steps(), entries: 0u32, atoms, columns: query.columns, limit: 0, walk: sv_assumes(), stream: sv_stream() })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

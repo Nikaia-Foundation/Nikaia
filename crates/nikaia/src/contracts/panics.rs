@@ -25,7 +25,8 @@ use nikaia_compiler::throws::MethodsCalled;
 /// names is lowered as that parse, which takes the unit's proof
 /// (ADR-prover-loops-v1 D18); a unit `walked_as` names is proved as that
 /// parse, which hands it its proof (`nikaia test`, D18).
-pub fn infer(
+#[allow(clippy::too_many_arguments)]
+pub(super) fn infer(
     ledger: &mut Ledger,
     units: &[&Parsed],
     proved_as: &[Option<&Parsed>],
@@ -33,6 +34,7 @@ pub fn infer(
     library: &Ledger,
     resolved: &BTreeMap<String, MethodCalls>,
     checked: &[Checked],
+    kept: &KeptSummaries,
 ) {
     let mut graph = PanicsGraph {
         methods: resolved
@@ -101,7 +103,7 @@ pub fn infer(
     // **The package's ledger hashed once** for every unit's questions
     // (#4224): it does not change while the package is proved.
     let own_hashed = std::sync::OnceLock::new();
-    let hashed = || own_hashed.get_or_init(|| crate::bounds::Hashed::of(own, &walking));
+    let hashed = || own_hashed.get_or_init(|| crate::bounds::Hashed::of(own, library, &walking));
     // Read here: the workers below do not see this thread's build.
     let book_written = crate::project::proofs_written();
     let beside_of = |at: usize| -> Vec<&Parsed> {
@@ -117,11 +119,16 @@ pub fn infer(
     let summed_facts: Vec<std::sync::OnceLock<crate::check::CheckFacts>> = (0..walking.len())
         .map(|_| std::sync::OnceLock::new())
         .collect();
+    let alike = LedgersAlike::default();
     let summed_of = |at: usize| -> &crate::check::CheckFacts {
         summed_facts[at].get_or_init(|| {
             let empty = crate::check::CheckFacts::empty();
             let facts = checked.get(at).map(|c| &c.facts).unwrap_or(&empty);
-            with_summaries(walking[at], facts, own, library)
+            // The parse `requires` proved, or another one walked in its place.
+            let kept = std::ptr::eq(walking[at], units[at])
+                .then(|| kept.of(at, walking[at], own, facts, &alike))
+                .flatten();
+            with_summaries(walking[at], facts, own, library, kept)
         })
     };
     // **Only what the unit published, read before the package's ledger**
@@ -169,17 +176,13 @@ pub fn infer(
     use nikaia_compiler::package_plan as plan_of;
     let besides: Vec<&nikaia_compiler::bounds_frame::BoundsBeside> =
         walking.iter().map(|p| p.bounds_beside()).collect();
+    let mentions = nikaia_compiler::bounds_derived::bounds_mentions(&besides);
     let offered: Vec<Vec<nikaia_compiler::bounds_derived::DerivedFunction>> = (0..walking.len())
         .map(|at| {
-            let others: Vec<&nikaia_compiler::bounds_frame::BoundsBeside> = besides
-                .iter()
-                .enumerate()
-                .filter(|(other, _)| *other != at)
-                .map(|(_, b)| *b)
-                .collect();
             nikaia_compiler::bounds_derived::bounds_offered(
                 &walking[at].program,
-                &others,
+                besides[at],
+                &mentions,
                 &walking[at].interner,
             )
         })
@@ -322,18 +325,117 @@ pub fn infer(
     nika::panics_settle(&graph, ledger);
 }
 
-/// **The unit proved as the build proves it, from the ledger's check**
-/// (ADR-269 D5, D18, #3272): what it publishes, before any unit of the
-/// package is proved for the build.
-pub(super) fn proved_for_the_ledger(
+/// **What the ledger's proof of each unit found for its result summaries**
+/// (ADR-359 D14), kept from the last round of `requires`: `panics` asks the
+/// same proof of the same parse again, and takes it from here where nothing
+/// the proof reads has changed since.
+#[derive(Default)]
+pub(super) struct KeptSummaries {
+    of: BTreeMap<usize, KeptProof>,
+}
+
+struct KeptProof {
+    /// The package's ledger as this proof read it, shared by its round.
+    ledger: std::sync::Arc<Ledger>,
+    claims: BTreeSet<(i64, i64)>,
+    comptimes: crate::prove::Comptimes,
+    asked: BTreeSet<String>,
+    summaries: Summaries,
+}
+
+type Summaries = BTreeMap<String, nikaia_compiler::bounds_walk::Ensured>;
+
+/// Each kept round's ledger against the one `panics` reads, compared once:
+/// the functions whose precondition alone changed, or `None` where more did.
+#[derive(Default)]
+struct LedgersAlike {
+    of: std::sync::Mutex<BTreeMap<usize, Option<std::sync::Arc<BTreeSet<String>>>>>,
+}
+
+impl LedgersAlike {
+    fn changed(
+        &self,
+        before: &std::sync::Arc<Ledger>,
+        now: &Ledger,
+    ) -> Option<std::sync::Arc<BTreeSet<String>>> {
+        let round = std::sync::Arc::as_ptr(before) as usize;
+        let mut of = self
+            .of
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        of.entry(round)
+            .or_insert_with(|| nika::only_requires_changed(before, now).map(std::sync::Arc::new))
+            .clone()
+    }
+}
+
+impl KeptSummaries {
+    /// Unit `at` proved for its preconditions against `ledger`.
+    pub(super) fn keep(
+        &mut self,
+        at: usize,
+        facts: Option<&crate::check::CheckFacts>,
+        ledger: &std::sync::Arc<Ledger>,
+        asked: BTreeSet<String>,
+        summaries: Summaries,
+        parsed: &Parsed,
+    ) {
+        let empty = crate::check::CheckFacts::empty();
+        let (claims, comptimes) = asked_with(parsed, facts.unwrap_or(&empty));
+        let proof = KeptProof {
+            ledger: ledger.clone(),
+            claims,
+            comptimes,
+            asked,
+            summaries,
+        };
+        self.of.insert(at, proof);
+    }
+
+    /// The summaries of unit `at`, where its proof against `own` with
+    /// `facts` would read what the kept one read.
+    fn of(
+        &self,
+        at: usize,
+        parsed: &Parsed,
+        own: &Ledger,
+        facts: &crate::check::CheckFacts,
+        alike: &LedgersAlike,
+    ) -> Option<&Summaries> {
+        let kept = self.of.get(&at)?;
+        let changed = alike.changed(&kept.ledger, own)?;
+        if !changed.is_disjoint(&kept.asked) {
+            return None;
+        }
+        let (claims, mut comptimes) = asked_with(parsed, facts);
+        let before = &kept.comptimes.outside.results;
+        let after = &comptimes.outside.results;
+        let methods = &comptimes.method_callees;
+        if nika::outside_alike_where_named(before, after, methods, &mut || words_of(parsed)) {
+            comptimes.outside.results.clone_from(before);
+        }
+        (claims == kept.claims && comptimes == kept.comptimes).then_some(&kept.summaries)
+    }
+}
+
+/// Every word of the unit, a path by its parts.
+fn words_of(parsed: &Parsed) -> BTreeSet<String> {
+    let words = &parsed.interner;
+    (0..words.len())
+        .flat_map(|at| {
+            words
+                .resolve(winnow_grammar::Symbol::from_index(at as u32))
+                .split("::")
+        })
+        .map(|word| word.into())
+        .collect()
+}
+
+/// What the ledger's proof of a unit is asked with, from its check.
+fn asked_with(
     parsed: &Parsed,
-    facts: Option<&crate::check::CheckFacts>,
-    own: &Ledger,
-    library: &Ledger,
-) -> crate::prove::Proved {
-    let empty = crate::check::CheckFacts::empty();
-    let facts = facts.unwrap_or(&empty);
-    let claims: BTreeSet<(i64, i64)> = facts.claims.keys().cloned().collect();
+    facts: &crate::check::CheckFacts,
+) -> (BTreeSet<(i64, i64)>, crate::prove::Comptimes) {
     let comptimes = crate::prove::comptimes_of(
         parsed,
         &facts.comptime_values,
@@ -347,21 +449,47 @@ pub(super) fn proved_for_the_ledger(
         &facts.unfit_numbers,
         &facts.map_indices,
     );
-    crate::prove::prove(parsed, own, library, &claims, &comptimes, None)
+    (facts.claims.keys().cloned().collect(), comptimes)
+}
+
+/// **The unit proved as the build proves it, from the ledger's check**
+/// (ADR-269 D5, D18, #3272): what it publishes, before any unit of the
+/// package is proved for the build.
+pub(super) fn proved_for_the_ledger(
+    parsed: &Parsed,
+    facts: Option<&crate::check::CheckFacts>,
+    own: &Ledger,
+    library: &Ledger,
+) -> crate::prove::Proved {
+    let empty = crate::check::CheckFacts::empty();
+    let (claims, comptimes) = asked_with(parsed, facts.unwrap_or(&empty));
+    crate::prove::prove(
+        parsed,
+        own,
+        library,
+        &claims,
+        &comptimes,
+        None,
+        &BTreeMap::new,
+    )
 }
 
 /// **The unit's facts with the result summaries its check proves** (ADR-359
 /// D14, #2684): the ledger's check proves nothing (#727), so the private
 /// functions' summaries the program's check hands its lowering are proved
 /// here, by the same prover, and the lowering's question matches the
-/// ledger's.
+/// ledger's. `kept` is that proof's answer, where `requires` had it already.
 fn with_summaries(
     parsed: &Parsed,
     facts: &crate::check::CheckFacts,
     own: &Ledger,
     library: &Ledger,
+    kept: Option<&Summaries>,
 ) -> crate::check::CheckFacts {
     let mut summed = facts.clone();
-    summed.summaries = proved_for_the_ledger(parsed, Some(facts), own, library).summaries;
+    summed.summaries = match kept {
+        Some(kept) => kept.clone(),
+        None => proved_for_the_ledger(parsed, Some(facts), own, library).summaries,
+    };
     summed
 }

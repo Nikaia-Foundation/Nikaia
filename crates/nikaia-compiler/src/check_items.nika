@@ -205,13 +205,21 @@ fn item_impl_takes_either(
 	return false
 }
 
-/// Whether a struct's field is text both kinds of which flow into (ADR-text-representation-v2 D14).
-fn either_field(view: ref ParsedView, owner: String, field: String) -> bool {
-	let owner = item_last_segment(owner)
+/// Whether a field of a struct, or of a named variant (`Tok::Named`), is text
+/// both kinds of which flow into (ADR-text-representation-v2 D14).
+fn either_field(view: ref ParsedView, written: String, field: String) -> bool {
+	let owner = item_last_segment(written)
 	for item in view.items {
 		let found = match item.node {
 			Item::Struct { name, fields, .. } => view.text(name) == owner
 				&& item_has_either_field(view, fields, field),
+			Item::Enum { name, variants, .. } => variants.iter().any(fn(variant) {
+				f"{view.text(name)}::{view.text(variant.name)}" == written
+					&& match variant.fields {
+					VariantFields::Named(named) => item_has_either_field(view, named, field),
+					else => false,
+				}
+			}),
 			else => false,
 		}
 		if found {
@@ -480,7 +488,8 @@ fn item_ledger_has(ledger: ref Ledger, prefix: String) -> bool {
 }
 
 /// **The fields of every type in `own` and `library`, by the type's own name**:
-/// built once per walk, `own`'s before `library`'s and each in key order.
+/// built once per package, else once per walk, `own`'s before `library`'s and
+/// each in key order.
 pub fn fields_by_base(
 	own: ref Ledger,
 	library: ref Ledger,
@@ -494,17 +503,12 @@ pub fn fields_by_base(
 fn item_fields_of(ledger: ref Ledger, mut index: collections::BTreeMap[String, Vec[Ty]]) {
 	for (key, contract) in ledger.types {
 		let base = item_last_segment(key)
-		let mut held = item_held(index, base)
+		let mut held = index.remove(base) ?? []
 		for f in contract.fields {
 			held.push(f.ty.clone())
 		}
 		index.insert(base, held)
 	}
-}
-
-fn item_held(index: ref collections::BTreeMap[String, Vec[Ty]], base: String) -> Vec[Ty] {
-	let found = index.get(base) ?? return []
-	return found.clone()
 }
 
 /// Whether the language below can make a value of this type from nothing,

@@ -203,6 +203,9 @@ pub(crate) fn add_thread_counts(counted: (usize, usize)) {
     SECOND_QUERIES.with(|n| n.set(n.get() + counted.1));
 }
 
+/// What the bounds walk found of each function's result, by its name (#4841).
+pub type Related = BTreeMap<String, nikaia_compiler::bounds_walk::BoundsReturns>;
+
 /// The runner `prove_rounds` is lent, counting each run (#1117).
 type CountedRun<'a> = std::sync::Arc<dyn Fn(&Expr, &str, &[i64]) -> ClaimRun + 'a>;
 
@@ -210,7 +213,8 @@ type CountedRun<'a> = std::sync::Arc<dyn Fn(&Expr, &str, &[i64]) -> ClaimRun + '
 /// are the checker's: a call is an `assert` exactly where the checker
 /// recognised the prelude's. `run`, where the build can compile and run code,
 /// runs a call an open claim reads (ADR-359 D11-D13): only then is the walk
-/// repeated, with its value.
+/// repeated, with its value. `related` walks the file for what its functions'
+/// results are found to be, asked only where a claim stays open.
 pub fn prove(
     parsed: &Parsed,
     own: &Ledger,
@@ -218,6 +222,7 @@ pub fn prove(
     claims: &BTreeSet<(i64, i64)>,
     comptimes: &Comptimes,
     run: Option<ClaimRunner<'_>>,
+    related: &dyn Fn() -> Related,
 ) -> Proved {
     use std::sync::atomic::Ordering::Relaxed;
     // A build that cannot run code gives no runner, and `prove_rounds` asks
@@ -273,6 +278,7 @@ pub fn prove(
         &mut |name| parsed.unaliased(name),
         &mut |e| crate::check::written(parsed, e),
         &mut condition_nodes,
+        &mut || related(),
     );
     finished(walked)
 }

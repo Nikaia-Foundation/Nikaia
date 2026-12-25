@@ -120,10 +120,16 @@
 //! **And `unused_unsafe`**: a proven sum whose operand is a proven read
 //! (`start += lines[line].len()` once the walk bounds an inner list's length,
 //! `lsp.nika`, #3285) lowers as an `unsafe` block inside another.
+//!
+//! **And `unit_arg`**: `self.stream?.take(self.steps)` calls a method that
+//! returns nothing and lowers as `Some(…)` around that call (`sv_proof.nika`).
 
 // **No `unsafe` here** (ADR-218): each lowered file's module takes
 // `#[allow(unsafe_code)]` for the emitter's `nikaia_std::proven` calls at a
 // proved site (ADR-218 D5); hand-written Rust here stays under the `deny`.
+// The rules of `parser_grammar.nika` call one another deeper than the default
+// 128 instantiations, as the Rust grammar's do in `nikaia` (#4032).
+#![recursion_limit = "512"]
 #![deny(unsafe_code)]
 #![allow(
     unused_unsafe,
@@ -192,14 +198,13 @@
     clippy::while_let_loop,
     clippy::iter_cloned_collect,
     clippy::len_without_is_empty,
+    clippy::unit_arg,
     // A `catch` that only jumps lowers to `if let Ok(_) = … {} else`.
     clippy::redundant_pattern_matching,
     clippy::manual_swap,
     clippy::while_immutable_condition,
     clippy::unneeded_wildcard_pattern,
     clippy::let_unit_value,
-    // `x?.f()` of a method without a result lowers to `Some(it) => Some(it.f())`.
-    clippy::unit_arg,
     clippy::identity_op,
     clippy::unnecessary_cast,
     clippy::vec_init_then_push,
@@ -240,6 +245,10 @@ use nikaia_std::text::TextQuoted;
 /// lowering writes `.shown()`, and a tool has no prelude to bring it.
 #[allow(unused_imports)]
 use nikaia_std::abort::{ShownByDebug as _, ShownByNothing as _};
+/// What a function that calls a grammar's entry throws, by the bare name the
+/// lowering writes: a program's prelude brings it.
+#[allow(unused_imports)]
+use nikaia_std::grammar::{Expected, ParseError};
 
 // --- ast.nika ---
 
@@ -334,5 +343,5 @@ pub fn file(
     };
     Rust::parse_file()
         .parse_next(&mut stream)
-        .map_err(|error| nikaia_std::grammar::ParseError::of(error.render(text)))
+        .map_err(|error| nikaia_std::grammar::failed(error.render(text), error))
 }

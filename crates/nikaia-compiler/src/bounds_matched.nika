@@ -451,6 +451,9 @@ fn bm_each(
 fn bm_changing_params(ledgers: ref Vec[ref Ledger]) -> collections::BTreeMap[String, Vec[bool]] {
 	let mut out: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
 	for ledger in ledgers {
+		for (name, params) in bm_changing_fields(ledger) {
+			changing_params_join(out, name.clone(), params.clone())
+		}
 		for (key, contract) in ledger.functions {
 			let signature = contract.signature ?? continue
 			let mut method = false
@@ -466,6 +469,30 @@ fn bm_changing_params(ledgers: ref Vec[ref Ledger]) -> collections::BTreeMap[Str
 				continue
 			}
 			changing_params_join(out, (key.rsplit("::").next() ?? "").clone(), params)
+		}
+	}
+	return out
+}
+
+/// **The function fields of the types `ledger` describes that change what
+/// they are handed**, by name, with `true` at each `mut` parameter (#4775).
+fn bm_changing_fields(ledger: ref Ledger) -> Vec[(String, Vec[bool])] {
+	let mut out: Vec[(String, Vec[bool])] = []
+	for (_, contract) in ledger.types {
+		for field in contract.fields {
+			let changes: Vec[bool] = match field.ty {
+				Ty::Fn { params, .. } => params.iter().map(fn(p) { lent_mut(p) != null }).collect(),
+				Ty::Nullable(inner) => match inner {
+					Ty::Fn { params, .. } => params.iter().map(fn(p) {
+						lent_mut(p) != null
+					}).collect(),
+					else => [],
+				},
+				else => [],
+			}
+			if changes.iter().any(fn(c) { c }) {
+				out.push((field.name.clone(), changes))
+			}
 		}
 	}
 	return out
@@ -495,6 +522,9 @@ fn changing_params_join(
 fn bm_changing_methods(ledgers: ref Vec[ref Ledger]) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	for ledger in ledgers {
+		for (name, _) in bm_changing_fields(ledger) {
+			out.insert(name.clone())
+		}
 		for (key, contract) in ledger.functions {
 			let signature = contract.signature ?? continue
 			let mut method = false
@@ -606,11 +636,45 @@ fn bm_free_functions(ledgers: ref Vec[ref Ledger]) -> collections::BTreeMap[Stri
 	return out
 }
 
+/// **The arguments a call of each function makes one longer** (ADR-views-v5
+/// D37): the lists its body pushes one value onto and changes no further
+/// (`FnContract.lands`). The first ledger that has the function answers.
+fn bm_lands(ledgers: ref Vec[ref Ledger]) -> collections::BTreeMap[String, Vec[i64]] {
+	let mut out: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	for ledger in ledgers {
+		for (key, contract) in ledger.functions {
+			if !seen.insert(key.clone()) {
+				continue
+			}
+			let lists = bm_lists_landed_on(contract)
+			if !lists.is_empty() {
+				out.insert(key.clone(), lists)
+			}
+		}
+	}
+	return out
+}
+
+/// The arguments of one function's call that end one longer.
+fn bm_lists_landed_on(contract: ref FnContract) -> Vec[i64] {
+	if contract.lands.is_empty() {
+		return []
+	}
+	let signature = contract.signature ?? return []
+	let before = if signature.takes_a_receiver() { 1 } else { 0 }
+	return lands_places(contract, signature.params.len() as i64 - before)
+		.iter()
+		.map(fn(place) { place.0 })
+		.collect()
+}
+
 /// **What the readers above read of one function** (#4276), as text:
 /// `entries` are the function `key`'s entries in the ledgers the walk is
 /// handed, one per ledger that has it, in their order, and the text holds
 /// what `bm_ensured`, `bm_collected`, `bm_required`, `bm_each`,
-/// `bm_changing_params`, `bm_changing_methods` and `bm_free_functions` read
+/// `bm_changing_params`, `bm_changing_methods`, `bm_free_functions` and
+/// `bm_lands` (the first entry) read
 /// of them: an entry a reader passes over is left out, and so is one whose
 /// `ensures` (or `ensures_each`) an earlier entry over the same parameters
 /// holds all of, since where that one reads back nothing this one does not
@@ -624,7 +688,7 @@ pub fn bm_key_reads(key: String, entries: ref Vec[ref FnContract]) -> String {
 	let mut required = false
 	let mut free = String()
 	let mut shared: collections::BTreeSet[String] = collections::BTreeSet()
-	let last = key.rsplit("::").next() ?? ""
+	let last = after_last_path(key)
 	for at in 0..<entries.len() {
 		let contract = entries[at]
 		// `bm_required` stops at the first entry with a `requires`, even one
@@ -676,6 +740,11 @@ pub fn bm_key_reads(key: String, entries: ref Vec[ref FnContract]) -> String {
 		} else if !key.contains("::") {
 			// `bm_free_functions`: the last entry answers.
 			free = flags
+		}
+	}
+	if !entries.is_empty() {
+		for at in bm_lists_landed_on(entries[0]) {
+			out.push_str(f"d{at};")
 		}
 	}
 	if !free.is_empty() {

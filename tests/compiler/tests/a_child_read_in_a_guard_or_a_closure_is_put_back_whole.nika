@@ -1,0 +1,64 @@
+// #4763 (ADR-246 D2, D3): a child read in a guard, in a closure, or through a
+// borrow kept to a later statement, then put back into the rebuilt node,
+// keeps its value: each read goes through the box once, and the box goes
+// back whole. Each weighted sum shows every child in its place.
+
+enum Tree { Leaf, Node(Tree, i64, Tree) }
+
+fn deep(t: Tree) -> i64 {
+	return match t {
+		Tree::Leaf => 0,
+		Tree::Node(l, _, r) => 1 + deep(l).max(deep(r)),
+	}
+}
+
+fn first(t: ref Tree) -> ref Tree {
+	return t
+}
+
+fn b(t: Tree) -> Tree {
+	return match t {
+		Tree::Node(l, x, r) => {
+			let n = [1, 2].iter().map(fn(i) { i + deep(l) }).sum()
+			Tree::Node(l, x + n, r)
+		},
+		Tree::Leaf => Tree::Leaf,
+	}
+}
+
+fn c(t: Tree) -> Tree {
+	return match t {
+		Tree::Node(l, x, r) if deep(l) > 0 => Tree::Node(l, x + 1000, r),
+		Tree::Node(l, x, r) => Tree::Node(l, x, r),
+		Tree::Leaf => Tree::Leaf,
+	}
+}
+
+fn d(t: Tree) -> Tree {
+	return match t {
+		Tree::Node(l, x, r) => {
+			let f = first(l)
+			let y = deep(f)
+			Tree::Node(l, x + y, r)
+		},
+		Tree::Leaf => Tree::Leaf,
+	}
+}
+
+fn sum(t: Tree) -> i64 {
+	return match t {
+		Tree::Node(l, x, r) => sum(l) * 3 + x + sum(r) * 7,
+		Tree::Leaf => 0,
+	}
+}
+
+fn leaf(k: i64) -> Tree { return Tree::Node(Tree::Leaf, k, Tree::Leaf) }
+
+fn main() throws {
+	let t = Tree::Node(Tree::Node(leaf(1), 2, leaf(3)), 4, leaf(5))
+	println(f"b {sum(b(t))}")
+	let t = Tree::Node(Tree::Node(leaf(1), 2, leaf(3)), 4, leaf(5))
+	println(f"c {sum(c(t))}")
+	let t = Tree::Node(Tree::Node(leaf(1), 2, leaf(3)), 4, leaf(5))
+	println(f"d {sum(d(t))}")
+}

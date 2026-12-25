@@ -137,12 +137,17 @@ pub struct CodeNames {
 	/// The parameters the result's views point into, as `from a | b` names
 	/// them; empty where the declaration does not say.
 	pub from: Vec[String],
+	/// One per parameter, in order: whether it is kept, written `keep` in a
+	/// function type or inferred for a named function (ADR-views-v5 D2,
+	/// #2428); empty where nothing is known. A message writes it, and a
+	/// fit and a lambda's check read it.
+	pub keeps: Vec[bool],
 }
 
 impl CodeNames {
 	/// No names known: a message says a view result in words.
 	pub fn none() -> CodeNames {
-		return CodeNames { params: [], from: [] }
+		return CodeNames { params: [], from: [], keeps: [] }
 	}
 }
 
@@ -650,7 +655,16 @@ fn shown_code(
 		if !listed.is_empty() {
 			listed.push_str(", ")
 		}
-		let (mark, written) = shown_param(part)
+		let (shown_mark, written) = shown_param(part)
+		let mut mark = shown_mark
+		// **Code says `keep` only where it is written or kept** (ADR-views-v5
+		// D2, #2428): its type cannot.
+		if mark.is_empty()
+			&& spelled.keeps.len() == params.len()
+			&& spelled.keeps[at]
+			&& a_code_part(part) {
+			mark = "keep "
+		}
 		listed.push_str(ref mark)
 		if named {
 			listed.push_str(ref f"{spelled.params[at]}: ")
@@ -935,6 +949,11 @@ fn spoken_in(message: String, first: ref Ty, second: ref Ty?) -> String {
 	let parts: Vec[ref String] = message.split("`").collect()
 	let mut out: String = ""
 	let mut at: i64 = 0
+	// **Two types that read the same** (ADR-views-v5 D2, #2428): code that
+	// keeps a code parameter has the text of the code that lends it, so the
+	// first such text is `first` and the next `second`.
+	let alike = second != null && first_text == second_text
+	let mut met_first = false
 	while at < parts.len() {
 		let part = parts[at]
 		if at % 2 == 1 {
@@ -942,7 +961,14 @@ fn spoken_in(message: String, first: ref Ty, second: ref Ty?) -> String {
 				out.push_str("`")
 				out.push_str(part)
 			} else {
-				let said = said_for(part, first, first_text, second, second_text)
+				let mut said = said_for(part, first, first_text, second, second_text)
+				if alike && part == first_text {
+					let which = if met_first { second?.clone() ?? Ty::Unknown } else {
+						first.clone()
+					}
+					said = f"`{ty_shown(which)}`"
+					met_first = true
+				}
 				if said != null {
 					out.push_str(ref said ?? "")
 				} else {
@@ -1592,8 +1618,9 @@ pub struct Touch {
 	/// (ADR-races-v1 D1, D3): `line` where every piece is a line and its
 	/// newline, put out at once, as `println` does (a ledger says `stdout
 	/// line`); `add`, `max`, `min` or `insert` where it is an `update` of a
-	/// lock of that commuting family (`lock(n) add`, #3676); empty for any
-	/// other access. `write` is true with any of them.
+	/// lock of that commuting family (`lock(n) add`, #3676); `wait` for the
+	/// read of a `wait_until` (`lock(n) wait`, ADR-281 D39), the one that is
+	/// no write; empty for any other access. `write` is true with the others.
 	pub how: String,
 }
 
@@ -2067,9 +2094,18 @@ pub struct FnContract {
 	/// one element for each of its own, by a `for` that pushes or by
 	/// `xs.iter().map(…).collect()`. Such a function has an owned version
 	/// beside the lent one, which a call at the argument's last use takes
-	/// (`rebuilds_parameter`). Worked out from the body for this unit's own
+	/// (`rebuilds_parameter`). **Or the tree** (#577): `t` where the body is one
+	/// `match` over `t` that builds a node of `t`'s own enum. Worked out from the body for this unit's own
 	/// functions, with `keeps`; not spelled.
 	pub rebuilds: Vec[String],
+	/// **The one push at a list's end its body makes** (ADR-views-v5 D37,
+	/// #4773): `team:p` where the only change of the `mut` parameter `team` is
+	/// one push of the kept parameter `p`, on every path that returns. After
+	/// the call the list is one longer and `p` its last element, so a caller
+	/// reads `p` there (`landed.nika`), and the bounds walk knows the length.
+	/// Worked out from the body for this unit's own functions, with `keeps`;
+	/// not spelled.
+	pub lands: Vec[String],
 	/// **The kept parameters only a value built in the body holds while it
 	/// stays there** (ADR-views-v5 D5, #3940): a struct, list or tuple
 	/// literal that never leaves the call. The Rust takes the value whole,
@@ -2220,6 +2256,7 @@ impl FnContract {
 			copies_whole: [],
 			copies_run: [],
 			rebuilds: [],
+			lands: [],
 			held_whole: [],
 			at_once: [],
 			par_iter: [],
@@ -2720,9 +2757,10 @@ impl Ty {
 			else => {}
 		}
 		match self {
-			Ty::Fn { params, result, is_sync, can_throw, .. } => {
+			Ty::Fn { params, result, is_sync, can_throw, spelled } => {
 				if a_function_type(expected) {
 					return function_fits(params, result, is_sync, can_throw, expected)
+						&& code_keeps_fit(params, spelled, expected)
 				}
 			}
 			Ty::Seq { item, is_sync, pauses, fails, parallel, shape, .. } => {
@@ -2997,6 +3035,42 @@ fn function_fits(
 			&& results_fit(found_result, result)
 			&& (never_pauses || !is_sync)
 			&& (!fails || can_throw),
+		else => false,
+	}
+}
+
+/// **A function that keeps a code parameter does not fit a type that lends
+/// it** (ADR-views-v5 D2, #2428): where the expected type's parameter is
+/// code and it does not write `keep`, the found one may not keep it. Other
+/// parameters say it in their types (a lent one is a view); a side whose
+/// keeps are not known claims nothing.
+fn code_keeps_fit(found: ref Array[Ty], found_spelled: ref CodeNames, expected: ref Ty) -> bool {
+	return match expected {
+		Ty::Fn { params, spelled, .. } => {
+			if found_spelled.keeps.len() != found.len() || spelled.keeps.len() != params.len() {
+				return true
+			}
+			let mut at = 0
+			for part in params {
+				if at < found.len()
+					&& found_spelled.keeps[at]
+					&& !spelled.keeps[at]
+					&& a_code_part(part) {
+					return false
+				}
+				at += 1
+			}
+			true
+		},
+		else => true,
+	}
+}
+
+/// Whether a parameter is code, or an option of it (ADR-views-v5 D2).
+fn a_code_part(part: ref Ty) -> bool {
+	return match part {
+		Ty::Fn { .. } => true,
+		Ty::Nullable(inner) => a_code_part(inner),
 		else => false,
 	}
 }
@@ -3495,6 +3569,18 @@ fn renamed_each(
 
 fn renamed_result(result: ref Ty?, renames: ref collections::BTreeMap[String, String]) -> Ty? {
 	return result?.renamed_by(renames)
+}
+
+/// **What stands after the last `::` of a name**, the whole name without
+/// one. A search for the one `:` reads the name from its end; a search for
+/// the pair prepares itself for a longer text than a name is, at several
+/// times the cost, and this is asked for every key of every ledger.
+pub fn after_last_path(name: String) -> String {
+	let (before, last) = name.rsplit_once(":") ?? return name
+	if before.ends_with(":") {
+		return last
+	}
+	return name.rsplit("::").next() ?? ""
 }
 
 /// **A ledger's functions by a method's name** (#727): the key's last `::`

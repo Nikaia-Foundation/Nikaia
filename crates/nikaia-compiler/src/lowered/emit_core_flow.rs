@@ -519,7 +519,7 @@ impl EmitState {
             out.push("nikaia_std::num::value(");
             self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)?;
             out.push(&format!(") {} ", symbol));
-            self.emit_core_nested(world, walk, out, host, rhs, here + 1, depth, wide, scope)?;
+            self.emit_core_nested(world, walk, out, host, rhs, unsafe { nikaia_std::proven::add::<i64>(here, 1) }, depth, wide, scope)?;
             return Ok(());
         }
         if number_right {
@@ -556,7 +556,7 @@ impl EmitState {
         let deref_right = self.facts.compared_views.contains(&(site, String::from("rhs")));
         if deref_right { out.push("*"); }
         if equality && !deref_right { walk.compared_receiver = emit_flow_called_on(rhs); }
-        self.emit_core_nested(world, walk, out, host, rhs, here + 1, depth, wide, scope)?;
+        self.emit_core_nested(world, walk, out, host, rhs, unsafe { nikaia_std::proven::add::<i64>(here, 1) }, depth, wide, scope)?;
         walk.compared_receiver = around;
         Ok(())
     }
@@ -662,7 +662,7 @@ impl EmitState {
             return Ok(());
         }
         let slotted = self.facts.slot_fallbacks.contains_key(&node_key(node)) && walk.statements_open > 0 && !flow.in_lambda;
-        let fails = !slotted && (self.branch_can_fail(world, node_key(node), fallback) || self.task_pauses(world, fallback));
+        let fails = !slotted && (self.branch_can_fail(world, node_key(node), fallback) || self.task_pauses(world, fallback) || jumps_within(fallback));
         if jumps_at_the_end(fallback) || emit_flow_never_returns(world, &self.facts, fallback) || fails {
             if self.facts.mut_view_reads.contains_key(&node_key(node)) {
                 match value {

@@ -1,0 +1,12 @@
+// Known defect: `with` does not lend a value into a `ref` field, the struct literal does (#4865)
+
+struct Tree { n: i64 }
+struct V { t: ref Tree, n: i64 }
+
+fn main() throws {
+	let a = Tree { n: 1 }
+	let v = V { t: a, n: 1 }
+	let t = Tree { n: 2 }
+	let u = v with { t: t }
+	println(u.t.n)
+}

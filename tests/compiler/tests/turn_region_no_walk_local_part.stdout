@@ -1,0 +1,4 @@
+whole: 15040, held after the loop: 0
+from outside: 880, held after the loop: 0
+as before: 720, held after the loop: 0
+failing: 2170, held after the loop: 0

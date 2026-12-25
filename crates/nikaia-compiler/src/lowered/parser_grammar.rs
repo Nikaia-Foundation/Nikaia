@@ -31,14 +31,14 @@ grammar! {
 
         rule WS -> () =
           w:text(NIKAIA_OWN_WS) @ at
-            -> { _state.user().ran(at.start as i64, at.end as i64, w.contains('\n')) }
+            -> { _state.user().ran(at.start as i64, at.end as i64, w.contains('\n')); let from = _state.origin as i64; _state.user().skipped(at.start as i64, at.end as i64, from) }
 
         pub rule tokens -> Vec<PgToken> =
             ts:token* eof
             -> { ts }
 
         rule token -> PgToken =
-            b:BREAK at:__nikaia_here k:kind
+            b:BREAK at:NIKAIA_HERE k:kind
             -> { PgToken { kind: k, start: at, broke: b } }
 
         rule BREAK -> bool =
@@ -76,9 +76,11 @@ grammar! {
             -> { }
 
         rule COMMENT =
-            "////" until(line_ending)
+            "//" not(THIRD_SLASH) until(line_ending)
             -> { }
-          | "//" not("/") until(line_ending)
+
+        rule THIRD_SLASH =
+            "/" not("/")
             -> { }
 
         rule BLOCK_COMMENT # "block comment" =
@@ -196,6 +198,12 @@ grammar! {
             -> { }
           | KW_BY
             -> { }
+          | KW_OF
+            -> { }
+          | KW_LEN
+            -> { }
+          | KW_GROWN
+            -> { }
           | KW_LIBRARY
             -> { }
           | KW_USE
@@ -397,6 +405,18 @@ grammar! {
             "by" not(ident)
             -> { }
 
+        rule KW_OF =
+            "of" not(ident)
+            -> { }
+
+        rule KW_LEN =
+            "len" not(ident)
+            -> { }
+
+        rule KW_GROWN =
+            "grown" not(ident)
+            -> { }
+
         rule KW_LIBRARY =
             "library" not(ident)
             -> { }
@@ -498,6 +518,8 @@ grammar! {
             -> { 0 }
           | KW_ASYNC
             -> { 0 }
+          | KW_IMMUTABLE
+            -> { 0 }
 
         rule NAME -> winnow_grammar::Symbol =
             not(digit) not(RESERVED) not(UNDERSCORE) n:ident
@@ -540,26 +562,38 @@ grammar! {
             -> { format!("{}", c) }
 
         rule DIGITS -> String =
-            head:digit+ rest:DIGIT_GROUP*
+            head:DIGIT_RUN rest:DIGIT_GROUP*
             -> { format!("{}{}", head, nikaia_std::block::Text::from(rest.join(""))) }
 
         rule DIGIT_GROUP -> String =
-            "_" d:digit+
+            "_" d:DIGIT_RUN
+            -> { d }
+
+        rule DIGIT_RUN -> String =
+            d:text(digit*) if(!d.is_empty(), "digits")
             -> { nikaia_std::block::Text::from(d.to_string()) }
 
         rule EXPONENT -> String =
-            "e" "-" d:digit+
+            "e" "-" d:DIGIT_RUN
             -> { format!("e-{}", d) }
-          | "e" "+" d:digit+
+          | "e" "+" d:DIGIT_RUN
             -> { format!("e+{}", d) }
-          | "e" d:digit+
+          | "e" d:DIGIT_RUN
             -> { format!("e{}", d) }
 
         rule FLOAT -> String =
-            w:DIGITS "." f:DIGITS e:EXPONENT? FLOAT_END
-            -> { format!("{}.{}{}", w, f, nikaia_std::index::or(e.as_deref(), || "")) }
-          | w:DIGITS e:EXPONENT FLOAT_END
-            -> { format!("{}{}", w, e) }
+            w:FLOAT_WHOLE rest:FLOAT_REST FLOAT_END
+            -> { format!("{}{}", w, rest) }
+
+        rule FLOAT_REST -> String =
+            "." f:DIGITS e:EXPONENT?
+            -> { format!(".{}{}", f, nikaia_std::index::or(e.as_deref(), || "")) }
+          | e:EXPONENT
+            -> { e }
+
+        rule FLOAT_WHOLE -> String =
+            w:DIGITS p:peek(text(NUMBER_PREFIX)) if(pg_float_may_be(&w, p), "digits")
+            -> { w }
 
         rule FLOAT_END =
             p:peek(text(NUMBER_PREFIX))
@@ -621,9 +655,9 @@ grammar! {
             KW_MUT
             -> { }
 
-        rule async_before_fn -> u32 =
-            at:__nikaia_here KW_ASYNC peek(KW_FN)
-            -> { at }
+        rule async_before_fn =
+            peek((KW_ASYNC KW_FN)) => fail("NK2115: `async` before `fn`")
+            -> { }
 
         rule promise_after_the_type -> (bool, Vec<winnow_grammar::Symbol>, bool) =
             kw_throws kw_sync fail("`sync` comes before `throws`. Write `sync throws`.")
@@ -704,32 +738,24 @@ grammar! {
             -> { p }
 
         rule generic_param -> GenericParam =
-            name:NAME bounds:generic_bound?
-            -> {
-                let mut names: Vec<winnow_grammar::Symbol> = vec![];
-                let mut args: Vec<Vec<Type>> = vec![];
-                for (bound, of) in nikaia_std::index::or(bounds, || vec![].into()) {
-                    names.push(bound);
-                    args.push(of);
-                }
-                GenericParam { name, bounds: names, bound_args: args, fixes: vec![] }
-            }
+            name:text(NAME) proj:type_projection? bounds:generic_bound?
+            -> { pg_generic_param(_state.intern(::core::convert::AsRef::<str>::as_ref(&(format!("{}{}", name, nikaia_std::index::or(proj.as_deref(), || ""))))), bounds) }
 
-        rule generic_bound -> Vec<(winnow_grammar::Symbol, Vec<Type>)> =
+        rule generic_bound -> PgBounds =
             ":" head:generic_bound_one tail:generic_bound_tail*
-            -> { pg_cons(head, tail) }
+            -> { pg_bounds(pg_cons(head, tail)) }
 
-        rule generic_bound_one -> (winnow_grammar::Symbol, Vec<Type>) =
-            n:type_name args:generic_type_args?
+        rule generic_bound_one -> (winnow_grammar::Symbol, Vec<(Option<Type>, Option<FixedType>)>) =
+            n:type_name args:bound_type_args?
             -> { (n, nikaia_std::index::or(args, || vec![].into())) }
 
-        rule generic_bound_tail -> (winnow_grammar::Symbol, Vec<Type>) =
+        rule generic_bound_tail -> (winnow_grammar::Symbol, Vec<(Option<Type>, Option<FixedType>)>) =
             "+" b:generic_bound_one
             -> { b }
 
         rule type_ref -> Type # "type" =
-            view:amp? name:type_name generics:generic_type_args? nullable:question?
-            -> { Type { name, generics: nikaia_std::index::or(generics, || vec![].into()), is_view: view.is_some(), is_tuple: false, is_nullable: nullable.is_some(), code: nikaia_std::block::Boxed::new(None), count: None, is_mut: nikaia_std::index::or(view, || false), is_slice: false, either: false, lasting: false } }
+            view:amp? name:type_path proj:type_projection? generics:generic_type_args? nullable:question?
+            -> { Type { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(format!("{}{}", name, nikaia_std::index::or(proj.as_deref(), || ""))))), generics: nikaia_std::index::or(generics, || vec![].into()), is_view: view.is_some(), is_tuple: false, is_nullable: nullable.is_some(), code: nikaia_std::block::Boxed::new(None), count: None, is_mut: nikaia_std::index::or(view, || false), is_slice: false, either: false, lasting: false } }
           | n:number_lit
             -> { pg_count_type(_state.intern(::core::convert::AsRef::<str>::as_ref(&(format!("{}", n.0)))), i64::try_from(n.0).ok()) }
           | "(" parts:type_refs ","? ")" nullable:question?
@@ -750,8 +776,12 @@ grammar! {
             -> { nikaia_std::index::or(args, || vec![].into()) }
 
         rule type_name -> winnow_grammar::Symbol =
+            path:type_path
+            -> { _state.intern(::core::convert::AsRef::<str>::as_ref(&(path))) }
+
+        rule type_path -> String =
             head:text(NAME) tail:path_segment*
-            -> { _state.intern(::core::convert::AsRef::<str>::as_ref(&(format!("{}{}", head, nikaia_std::block::Text::from(tail.join("")))))) }
+            -> { format!("{}{}", head, nikaia_std::block::Text::from(tail.join(""))) }
 
         rule path_segment -> String =
             "::" n:text(SEGMENT)
@@ -782,6 +812,2598 @@ grammar! {
         rule code_param_name -> winnow_grammar::Symbol =
             n:NAME ":" not(":")
             -> { n }
+
+        pub rule trivia =
+            docs* eof
+            -> { }
+
+        pub rule program -> Program =
+            items:item* eof
+            -> { Program { items, set_aside: vec![] } }
+
+        rule item -> Spanned<Item> # "item" =
+            d:docs? (a:attribute*) @ __nikaia_range_from (i:item_kind) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                Spanned::attributed(i, pg_span(range), d, a)
+            }
+
+        rule item_kind -> Item =
+            g:grammar_item
+            -> { g }
+          | s:struct_item
+            -> { s }
+          | e:enum_item
+            -> { e }
+          | i:impl_item
+            -> { i }
+          | t:trait_item
+            -> { t }
+          | u:use_item
+            -> { u }
+          | c:comptime_item
+            -> { c }
+          | i:immutable_item
+            -> { i }
+          | e:extern_item
+            -> { e }
+          | f:fn_item
+            -> { f }
+          | t:test_item
+            -> { t }
+
+        rule attribute -> Attribute =
+            ("@") @ __nikaia_range_from name:type_name (args:attribute_args?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                let (args, config) = nikaia_std::index::or(args, || (vec![].into(), vec![].into()));
+                Attribute { name, args, config, span: pg_span(range) }
+            }
+
+        rule attribute_args -> (Vec<Expr>, Vec<ConfigArg>) =
+            "(" args:attribute_values? config:config_args? ")"
+            -> { (nikaia_std::index::or(args, || vec![].into()), nikaia_std::index::or(config, || vec![].into())) }
+
+        rule attribute_values -> Vec<Expr> =
+            head:attribute_value tail:attribute_value_tail*
+            -> { pg_cons(head, tail) }
+
+        rule attribute_value_tail -> Expr =
+            "," e:attribute_value
+            -> { e }
+
+        rule attribute_value -> Expr =
+            KW_STRUCT
+            -> { Expr::Variable(_state.intern(::core::convert::AsRef::<str>::as_ref(&("struct"))), node_id::NodeId::parsed()) }
+          | KW_ENUM
+            -> { Expr::Variable(_state.intern(::core::convert::AsRef::<str>::as_ref(&("enum"))), node_id::NodeId::parsed()) }
+          | KW_FN
+            -> { Expr::Variable(_state.intern(::core::convert::AsRef::<str>::as_ref(&("fn"))), node_id::NodeId::parsed()) }
+          | KW_TRAIT
+            -> { Expr::Variable(_state.intern(::core::convert::AsRef::<str>::as_ref(&("trait"))), node_id::NodeId::parsed()) }
+          | KW_IMPL
+            -> { Expr::Variable(_state.intern(::core::convert::AsRef::<str>::as_ref(&("impl"))), node_id::NodeId::parsed()) }
+          | e:expr
+            -> { e }
+
+        rule test_item -> Item =
+            KW_TEST title:STRING body:block
+            -> { Item::Test { name: title, body } }
+
+        rule extern_item -> Item =
+            KW_EXTERN abi:STRING? library:extern_library? "{" members:extern_member* "}"
+            -> {
+                let mut declarations: Vec<Spanned<TraitMethod>> = vec![];
+                let mut opaque: Vec<Spanned<OpaqueType>> = vec![];
+                for member in members.into_iter() {
+                    match member {
+                        ExternMember::Declared(d) => { declarations.push(d); },
+                        ExternMember::Opaque(o) => { opaque.push(o); },
+                    }
+                }
+                Item::Extern { abi, library, declarations, opaque }
+            }
+
+        rule extern_library -> String =
+            "(" KW_LIBRARY ":" name:STRING ")"
+            -> { name }
+
+        rule extern_member -> ExternMember =
+            o:opaque_item
+            -> { ExternMember::Opaque(o) }
+          | d:trait_method of:extern_result_of? released:extern_result_released? grown:extern_result_grown? length:extern_result_len?
+            -> {
+                let mut d = d; 
+                d.node.ret_of = of;
+                d.node.ret_released = released;
+                d.node.ret_grown = grown;
+                d.node.ret_len = length;
+                ExternMember::Declared(d)
+            }
+
+        rule extern_result_of -> winnow_grammar::Symbol =
+            KW_OF name:NAME
+            -> { name }
+
+        rule extern_result_released -> winnow_grammar::Symbol =
+            KW_RELEASED KW_BY name:NAME
+            -> { name }
+
+        rule extern_result_grown -> winnow_grammar::Symbol =
+            KW_GROWN KW_BY name:NAME
+            -> { name }
+
+        rule extern_result_len -> Expr =
+            KW_LEN source:expr
+            -> { source }
+
+        rule opaque_item -> Spanned<OpaqueType> =
+            (KW_OPAQUE) @ __nikaia_range_from KW_TYPE name:NAME KW_RELEASED KW_BY (released_by:NAME) @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                Spanned::new(OpaqueType { name, released_by }, pg_span(range))
+            }
+
+        rule impl_item -> Item =
+            KW_IMPL generics:generic_list? first:impl_type rest:impl_for_target? words:impl_word* "{" entries:impl_entry* "}"
+            -> {
+                let mut methods: Vec<Spanned<Item>> = vec![];
+                let mut types: Vec<FixedType> = vec![];
+                for entry in entries.into_iter() {
+                    match entry {
+                        PgImplEntry::Method(m) => { methods.push(m); },
+                        PgImplEntry::Fixed(t) => { types.push(t); },
+                    }
+                }
+                let (trait_name, trait_args, (target, bounds)) = pg_impl_types(first, rest);
+                Item::Impl { trait_name, target, methods, words, bounds, trait_args, generics: nikaia_std::index::or(generics, || vec![].into()), types }
+            }
+
+        rule impl_entry -> PgImplEntry =
+            KW_TYPE name:NAME "=" ty:type_ref
+            -> { PgImplEntry::Fixed(FixedType { name, ty }) }
+          | m:impl_method
+            -> { PgImplEntry::Method(m) }
+
+        rule impl_for_target -> (Type, Vec<GenericParam>) =
+            KW_FOR t:impl_type
+            -> { t }
+
+        rule impl_type -> (Type, Vec<GenericParam>) =
+            name:type_name "[" head:impl_slot tail:impl_slot_tail* "]" not("?")
+            -> { pg_impl_type(name, head, tail) }
+          | t:type_ref
+            -> { (t, vec![]) }
+
+        rule impl_slot -> (Type, PgBounds) =
+            t:type_ref bound:generic_bound?
+            -> { (t, nikaia_std::index::or(bound, || PgBounds::none())) }
+
+        rule impl_slot_tail -> (Type, PgBounds) =
+            "," s:impl_slot
+            -> { s }
+
+        rule impl_word -> String =
+            "replays" not(ident)
+            -> { String::from("replays") }
+          | "ends" not(ident)
+            -> { String::from("ends") }
+          | "sized" not(ident)
+            -> { String::from("sized") }
+          | "resumes" not(ident) "(" head:type_path tail:impl_resumed_tail* ","? ")"
+            -> { format!("resumes({})", nikaia_std::block::Text::from(pg_cons(head, tail).join(", "))) }
+
+        rule impl_resumed_tail -> String =
+            "," n:type_path
+            -> { n }
+
+        rule trait_item -> Item =
+            vis:kw_pub? KW_TRAIT name:NAME generics:generic_list? "{" entries:trait_entry* "}"
+            -> {
+                let mut methods: Vec<Spanned<TraitMethod>> = vec![];
+                let mut types: Vec<GenericParam> = vec![];
+                for entry in entries.into_iter() {
+                    match entry {
+                        PgTraitEntry::Method(m) => { methods.push(m); },
+                        PgTraitEntry::Declared(t) => { types.push(t); },
+                    }
+                }
+                Item::Trait { name, methods, is_public: vis.is_some(), generics: nikaia_std::index::or(generics, || vec![].into()), types }
+            }
+
+        rule trait_entry -> PgTraitEntry =
+            KW_TYPE name:NAME bounds:generic_bound?
+            -> { PgTraitEntry::Declared(pg_generic_param(name, bounds)) }
+          | m:trait_method
+            -> { PgTraitEntry::Method(m) }
+
+        rule trait_method -> Spanned<TraitMethod> =
+            d:docs? (a:attribute*) @ __nikaia_range_from async_before_fn? KW_FN name:NAME generics:generic_list? params:fn_params? promise_before_the_arrow? ret:result_with_from? (promise:promise_after_the_type) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                let (ret, ret_from) = nikaia_std::index::or(ret, || (None.into(), vec![].into()));
+                let (is_sync, _, can_throw) = promise;
+                let params = nikaia_std::index::or(params, || FnParams::none());
+                Spanned::attributed(TraitMethod { name, generics: nikaia_std::index::or(generics, || vec![].into()), receiver: params.receiver, args: params.args, config: params.config, ret_type: ret, ret_from, is_sync, can_throw, ret_of: None, ret_released: None, ret_grown: None, ret_len: None }, pg_span(range), d, a)
+            }
+
+        rule impl_method -> Spanned<Item> =
+            d:docs? (a:attribute*) @ __nikaia_range_from (f:fn_item) @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                Spanned::attributed(f, pg_span(range), d, a)
+            }
+
+        rule kw_pub =
+            KW_PUB
+            -> { }
+
+        rule kw_entry =
+            KW_ENTRY
+            -> { }
+
+        rule fn_item -> Item =
+            vis:kw_pub? exported:kw_extern? async_before_fn? KW_FN head:fn_head promise_before_the_arrow? ret:result_with_from? promise:promise_after_the_type body:block
+            -> {
+                let (name, generics, params) = head;
+                let (ret, ret_from) = nikaia_std::index::or(ret, || (None.into(), vec![].into()));
+                let (is_sync, sync_by, can_throw) = promise;
+                Item::Fn { name, generics, receiver: params.receiver, args: params.args, config: params.config, spread: params.spread, ret_type: ret, body, is_sync, sync_by, is_public: vis.is_some(), can_throw, is_extern: exported.is_some(), ret_from }
+            }
+
+        rule kw_extern =
+            KW_EXTERN
+            -> { }
+
+        rule fn_head -> (Option<winnow_grammar::Symbol>, Vec<GenericParam>, FnParams) =
+            name:NAME generics:generic_list? params:fn_params?
+            -> { (Some(name), nikaia_std::index::or(generics, || vec![].into()), nikaia_std::index::or(params, || FnParams::none())) }
+          | generics:generic_list? params:fn_params
+            -> { (None, nikaia_std::index::or(generics, || vec![].into()), params) }
+
+        rule fn_params -> FnParams =
+            "(" body:fn_params_body? ")"
+            -> { nikaia_std::index::or(body, || FnParams::none()) }
+
+        rule fn_params_body -> FnParams =
+            r:receiver args:fn_arg_def_tail* ","? config:config_zone?
+            -> { params_of(Some(r), args, config) }
+          | config:bare_config_params
+            -> { params_of(None, vec![], Some(ConfigZone::Options(config))) }
+          | head:fn_arg_def tail:fn_arg_def_tail* ","? config:config_zone?
+            -> {
+                let args = pg_cons(head, tail);
+                params_of(None, args, config)
+            }
+          | ";" => fail("This `;` has nothing before it. The `;` separates the main parameters from the options, so with only options, leave it out: `fn execute(target_age: i64 = 0)`.")
+            -> { params_of(None, vec![], None) }
+
+        rule config_zone -> ConfigZone =
+            ";" "..." name:NAME ":" "Self::dsl"
+            -> { ConfigZone::Spread(name) }
+          | ";" "..." name:NAME ":" fail("A spread parameter is written `...name: Self::dsl`. `Self::dsl` is the only type it can have.")
+            -> { ConfigZone::Spread(name) }
+          | ";" head:config_param tail:config_param_tail* ","?
+            -> {
+                let params = pg_cons(head, tail);
+                ConfigZone::Options(params)
+            }
+
+        rule config_param_tail -> ConfigParam =
+            "," p:config_param
+            -> { p }
+
+        rule bare_config_params -> Vec<ConfigParam> =
+            head:bare_config_param tail:bare_config_param_tail* ","?
+            -> { pg_cons(head, tail) }
+
+        rule bare_config_param_tail -> ConfigParam =
+            "," p:bare_config_param
+            -> { p }
+
+        rule bare_config_param -> ConfigParam =
+            name:NAME ":" ty:type_ref "=" default:option_default
+            -> {
+                let (default, default_span) = default;
+                ConfigParam { name, ty, default, default_span }
+            }
+
+        rule option_default -> (Expr, Span) =
+            (default:expr) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (default, pg_span(range))
+            }
+
+        rule config_param -> ConfigParam =
+            name:NAME ":" ty:type_ref "=" default:option_default
+            -> {
+                let (default, default_span) = default;
+                ConfigParam { name, ty, default, default_span }
+            }
+          | (name:NAME) @ __nikaia_range_from ":" ty:type_ref fail("An option after the `;` needs a default value. Write `name: T = value`, or move the parameter before the `;` if it always has to be passed.") empty @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                ConfigParam { name, ty, default: Expr::LitBool(false, node_id::NodeId::parsed()), default_span: pg_span(range) }
+            }
+
+        rule literal_expr -> Expr =
+            b:bool_lit
+            -> { b }
+          | s:str_lit
+            -> { s }
+          | c:char_lit
+            -> { c }
+          | "-" f:float_lit
+            -> { Expr::Unary { op: UnaryOp::Neg, expr: nikaia_std::block::Boxed::new(f), id: node_id::NodeId::parsed() } }
+          | f:float_lit
+            -> { f }
+          | "-" i:int_lit
+            -> { Expr::Unary { op: UnaryOp::Neg, expr: nikaia_std::block::Boxed::new(i), id: node_id::NodeId::parsed() } }
+          | i:int_lit
+            -> { i }
+
+        rule use_item -> Item =
+            KW_USE NAME "::" peek("{") fail("`use` can't bring in single names. Write `use http`, and `http::Request` where you need it, or `use http as h` for a shorter prefix.")
+            -> { Item::Import { path: vec![], alias: None } }
+          | KW_USE NAME "::" peek("*") fail("`use` can't bring in every name at once. Write `use http`, and `http::Request` where you need it.")
+            -> { Item::Import { path: vec![], alias: None } }
+          | KW_USE path:pattern_path alias:use_alias?
+            -> { Item::Import { path, alias } }
+
+        rule use_alias -> winnow_grammar::Symbol =
+            KW_AS n:NAME
+            -> { n }
+
+        rule struct_item -> Item =
+            vis:kw_pub? laid_out:kw_extern? KW_STRUCT name:NAME generics:generic_list? "{" fields:field_defs? rules:struct_rule* "}"
+            -> { Item::Struct { name, generics: nikaia_std::index::or(generics, || vec![].into()), fields: nikaia_std::index::or(fields, || vec![].into()), is_public: vis.is_some(), is_extern: laid_out.is_some(), rules } }
+
+        rule struct_rule -> Spanned<Expr> =
+            (not((NAME ":"))) @ __nikaia_range_from not((NAME KW_REF)) not((NAME NAME)) e:expr (","?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                Spanned::new(e, pg_span(range))
+            }
+
+        rule enum_item -> Item =
+            vis:kw_pub? laid_out:kw_extern? KW_ENUM name:NAME "{" variants:enum_variants "}"
+            -> { Item::Enum { name, variants, is_public: vis.is_some(), is_extern: laid_out.is_some() } }
+
+        rule enum_variants -> Vec<EnumVariant> =
+            head:enum_variant tail:enum_variant_tail* ","?
+            -> { pg_cons(head, tail) }
+
+        rule enum_variant_tail -> EnumVariant =
+            "," v:enum_variant
+            -> { v }
+
+        rule enum_variant -> EnumVariant =
+            docs? (attributes:attribute*) @ __nikaia_range_from name:NAME "(" types:type_refs (")") @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                EnumVariant { name, fields: VariantFields::Tuple(types), attributes, span: pg_span(range) }
+            }
+          | docs? (attributes:attribute*) @ __nikaia_range_from name:NAME "{" fields:variant_field_defs ("}") @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                EnumVariant { name, fields: VariantFields::Named(fields), attributes, span: pg_span(range) }
+            }
+          | docs? (attributes:attribute*) @ __nikaia_range_from (name:NAME) @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                EnumVariant { name, fields: VariantFields::Unit, attributes, span: pg_span(range) }
+            }
+
+        rule field_defs -> Vec<FieldDef> =
+            head:field_def tail:field_def_tail* ","?
+            -> { pg_cons(head, tail) }
+
+        rule field_def_tail -> FieldDef =
+            "," f:field_def
+            -> { f }
+
+        rule field_def -> FieldDef =
+            doc:docs? (attributes:attribute*) @ __nikaia_range_from vis:kw_pub? name:NAME ":" ty:type_ref (default:field_default?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                FieldDef { name, ty, is_public: vis.is_some(), span: pg_span(range), default, attributes, doc }
+            }
+
+        rule field_default -> FieldDefault =
+            "=" default:option_default
+            -> { FieldDefault { value: default.0, span: default.1 } }
+
+        rule variant_field_defs -> Vec<FieldDef> =
+            head:variant_field_def tail:variant_field_def_tail* ","?
+            -> { pg_cons(head, tail) }
+
+        rule variant_field_def_tail -> FieldDef =
+            "," f:variant_field_def
+            -> { f }
+
+        rule variant_field_def -> FieldDef =
+            docs? (attribute*) @ __nikaia_range_from name:NAME ":" ty:type_ref "=" fail("A variant's field has no default; only a struct's field may have one (Part I 4.1). Remove the `= …`.") empty @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                FieldDef { name, ty, is_public: false, span: pg_span(range), default: None, attributes: vec![], doc: None }
+            }
+          | docs? (attributes:attribute*) @ __nikaia_range_from vis:kw_pub? name:NAME ":" (ty:type_ref) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                FieldDef { name, ty, is_public: vis.is_some(), span: pg_span(range), default: None, attributes, doc: None }
+            }
+
+        rule fn_arg_list -> Vec<FnArg> =
+            "(" args:fn_arg_defs? ")"
+            -> { nikaia_std::index::or(args, || vec![].into()) }
+
+        rule fn_arg_defs -> Vec<FnArg> =
+            head:fn_arg_def tail:fn_arg_def_tail* ","?
+            -> { pg_cons(head, tail) }
+
+        rule fn_arg_def_tail -> FnArg =
+            "," arg:fn_arg_def
+            -> { arg }
+
+        rule fn_arg_def -> FnArg =
+            (attributes:attribute*) @ __nikaia_range_from KW_KEEP name:NAME ":" (ty:type_ref) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                FnArg { name, ty, mutable: false, is_ref: false, keep: true, is_comptime: false, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
+            }
+          | (attributes:attribute*) @ __nikaia_range_from KW_COMPTIME "?" name:NAME ":" (ty:type_ref) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                FnArg { name, ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: true, from_param: None, span: pg_span(range), attributes }
+            }
+          | (attributes:attribute*) @ __nikaia_range_from KW_COMPTIME name:NAME ":" (ty:type_ref) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                FnArg { name, ty, mutable: false, is_ref: false, keep: false, is_comptime: true, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
+            }
+          | (attributes:attribute*) @ __nikaia_range_from KW_REF name:NAME ":" (ty:type_ref) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                FnArg { name, ty, mutable: false, is_ref: true, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
+            }
+          | (attributes:attribute*) @ __nikaia_range_from mutable:kw_mut? name:NAME ":" ty:type_ref (from_param:param_from?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let mut ty = ty; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                if mutable.is_some() && ty.is_view && !ty.is_mut { ty.is_view = false; }
+                FnArg { name, ty, mutable: mutable.is_some(), is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param, span: pg_span(range), attributes }
+            }
+          | (attributes:attribute*) @ __nikaia_range_from UNDERSCORE ":" (ty:type_ref) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                FnArg { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&("_"))), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
+            }
+          | (attributes:attribute*) @ __nikaia_range_from ty:type_ref (peek(",")) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                FnArg { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(""))), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
+            }
+          | (attributes:attribute*) @ __nikaia_range_from ty:type_ref (peek(")")) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                FnArg { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(""))), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
+            }
+
+        rule type_projection -> String =
+            "." n:text(SEGMENT)
+            -> { format!(".{}", n) }
+
+        rule bound_type_args -> Vec<(Option<Type>, Option<FixedType>)> =
+            "[" head:bound_arg tail:bound_arg_tail* ","? "]"
+            -> { pg_cons(head, tail) }
+
+        rule bound_arg_tail -> (Option<Type>, Option<FixedType>) =
+            "," a:bound_arg
+            -> { a }
+
+        rule bound_arg -> (Option<Type>, Option<FixedType>) =
+            name:NAME "=" not("=") ty:type_ref
+            -> { (None, Some(FixedType { name, ty })) }
+          | ty:type_ref
+            -> { (Some(ty), None) }
+
+        rule grammar_item -> Item =
+            KW_PUB KW_GRAMMAR name:NAME "{" rules:grammar_rule* "}"
+            -> { Item::Grammar(GrammarDef { name, rules, public: true }) }
+          | KW_GRAMMAR name:NAME "{" rules:grammar_rule* "}"
+            -> { Item::Grammar(GrammarDef { name, rules, public: false }) }
+
+        rule grammar_rule -> GrammarRule =
+            (stream_attr?) @ __nikaia_range_from frame_attr? KW_PUB KW_RULE fail("A rule isn't `pub` on its own. Write `entry rule` for a rule the program calls; a grammar's entries are offered to other packages together, by `pub grammar`.") empty @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                GrammarRule { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(""))), is_entry: false, stream: false, frame: None, ret_type: None, label: None, alts: vec![], span: pg_span(range), args: vec![], config: vec![], generics: vec![], copied_for: vec![] }
+            }
+          | (stream_attr) @ __nikaia_range_from frame_attr? KW_RULE fail("Only an entry can be `@stream`: its items are handed to the program's `for`, and only an entry is called by the program. Write `@stream entry rule`.") empty @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                GrammarRule { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(""))), is_entry: false, stream: false, frame: None, ret_type: None, label: None, alts: vec![], span: pg_span(range), args: vec![], config: vec![], generics: vec![], copied_for: vec![] }
+            }
+          | (stream_attr) @ __nikaia_range_from frame:frame_attr? kw_entry KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" (alts:g_stream_alts) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                let values = nikaia_std::index::or(values, || FnParams::none());
+                GrammarRule { name, is_entry: true, stream: true, frame, ret_type: ret, label, alts, span: pg_span(range), args: values.args, config: values.config, generics: nikaia_std::index::or(generics, || vec![].into()), copied_for: vec![] }
+            }
+          | (frame:frame_attr?) @ __nikaia_range_from entered:kw_entry? KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" (alts:g_alts) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                let values = nikaia_std::index::or(values, || FnParams::none());
+                GrammarRule { name, is_entry: entered.is_some(), stream: false, frame, ret_type: ret, label, alts, span: pg_span(range), args: values.args, config: values.config, generics: nikaia_std::index::or(generics, || vec![].into()), copied_for: vec![] }
+            }
+
+        rule rule_label -> String =
+            "#" text:STRING
+            -> { text }
+
+        rule stream_attr =
+            "@stream"
+            -> { }
+
+        rule g_stream_alts -> Vec<GrammarAlt> =
+            head:g_stream_alt tail:g_stream_alt_tail*
+            -> { pg_cons(head, tail) }
+
+        rule g_stream_alt_tail -> GrammarAlt =
+            "|" a:g_stream_alt
+            -> { a }
+
+        rule g_stream_alt -> GrammarAlt =
+            pattern:g_stream_seq action:g_stream_action?
+            -> { GrammarAlt { pattern, action } }
+
+        rule g_stream_action -> Block =
+            "->" b:block
+            -> { b }
+
+        rule g_stream_seq -> Spanned<Pattern> =
+            (head:g_stream_elem) @ __nikaia_range_from (tail:g_stream_elem*) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_seq(head, tail, pg_span(range))
+            }
+
+        rule g_stream_elem -> Spanned<Pattern> =
+            not(g_rule_starts) e:g_elem
+            -> { e }
+
+        rule g_rule_starts -> u8 =
+            KW_RULE
+            -> { 0 }
+          | KW_ENTRY
+            -> { 0 }
+          | KW_PUB
+            -> { 0 }
+          | "@frame"
+            -> { 0 }
+          | "@stream"
+            -> { 0 }
+
+        rule frame_attr -> FrameAttr =
+            "@frame" args:frame_args?
+            -> { nikaia_std::index::or(args, || FrameAttr::bare()) }
+
+        rule frame_args -> FrameAttr =
+            "(" head:frame_arg tail:frame_arg_tail* ")"
+            -> {
+                let mut attr = head;
+                for a in tail.iter() {
+                    if a.boundary.is_some() { attr.boundary = Some(nikaia_std::block::Text::from(a.boundary.as_deref().unwrap().to_string())); }
+                    attr.unchecked = attr.unchecked || a.unchecked;
+                }
+                attr
+            }
+
+        rule frame_arg_tail -> FrameAttr =
+            "," a:frame_arg
+            -> { a }
+
+        rule frame_arg -> FrameAttr =
+            KW_BOUNDARY ":" b:STRING
+            -> { FrameAttr { boundary: Some(b), unchecked: false } }
+          | KW_UNCHECKED
+            -> { FrameAttr { boundary: None, unchecked: true } }
+
+        rule g_alts -> Vec<GrammarAlt> =
+            head:g_alt tail:g_alt_tail*
+            -> { pg_cons(head, tail) }
+
+        rule g_alt_tail -> GrammarAlt =
+            "|" a:g_alt
+            -> { a }
+
+        rule g_alt -> GrammarAlt =
+            c:g_choose
+            -> { GrammarAlt { pattern: c, action: None } }
+          | f:g_fold
+            -> { GrammarAlt { pattern: f, action: None } }
+          | p:g_seq "->" action:block
+            -> { GrammarAlt { pattern: p, action: Some(action) } }
+          | p:g_seq "->" fail("A pattern can't contain `->` except in front of its action. To commit to this alternative once what comes before has matched, write `=>`.")
+            -> { GrammarAlt { pattern: p, action: None } }
+          | p:g_seq peek(g_body_ends) fail("This rule's body ends without an action: write `pattern -> { action }`. Only an `@stream` entry or a `par_fold` goes without one.")
+            -> { GrammarAlt { pattern: p, action: None } }
+          | p:g_seq peek("{") fail("An action stands after an arrow: write `pattern -> { action }`.")
+            -> { GrammarAlt { pattern: p, action: None } }
+
+        rule g_choose -> Spanned<Pattern> =
+            (KW_MATCH) @ __nikaia_range_from value:head_expr "{" arms:g_arm+ ("}") @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                Spanned::new(Pattern::Choose { value, arms }, pg_span(range))
+            }
+
+        rule g_arm -> GrammarArm =
+            (pattern:match_pattern) @ __nikaia_range_from "=>" alts:g_arm_alts (","?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                GrammarArm { pattern, alts, span: pg_span(range) }
+            }
+
+        rule g_arm_alts -> Vec<GrammarAlt> =
+            head:g_arm_alt tail:g_arm_alt_tail*
+            -> { pg_cons(head, tail) }
+
+        rule g_arm_alt_tail -> GrammarAlt =
+            "|" a:g_arm_alt
+            -> { a }
+
+        rule g_arm_alt -> GrammarAlt =
+            c:g_choose
+            -> { GrammarAlt { pattern: c, action: None } }
+          | p:g_arm_seq "->" action:block
+            -> { GrammarAlt { pattern: p, action: Some(action) } }
+          | p:g_arm_seq
+            -> { GrammarAlt { pattern: p, action: None } }
+
+        rule g_arm_seq -> Spanned<Pattern> =
+            (head:g_elem) @ __nikaia_range_from (tail:g_arm_elem_tail*) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_seq(head, tail, pg_span(range))
+            }
+
+        rule g_arm_elem_tail -> Spanned<Pattern> =
+            not(g_arm_head) e:g_elem
+            -> { e }
+
+        rule g_arm_head =
+            KW_ELSE "=>"
+            -> { }
+          | UNDERSCORE "=>"
+            -> { }
+          | NAME g_arm_head_path* g_arm_head_parts? "=>"
+            -> { }
+
+        rule g_arm_head_path =
+            "::" NAME
+            -> { }
+
+        rule g_arm_head_parts =
+            "(" g_arm_head_part g_arm_head_part_tail* ")"
+            -> { }
+
+        rule g_arm_head_part_tail =
+            "," g_arm_head_part
+            -> { }
+
+        rule g_arm_head_part =
+            UNDERSCORE
+            -> { }
+          | NAME
+            -> { }
+
+        rule g_seq -> Spanned<Pattern> =
+            (head:g_elem) @ __nikaia_range_from (tail:g_elem_tail*) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_seq(head, tail, pg_span(range))
+            }
+
+        rule g_elem_tail -> Spanned<Pattern> =
+            not(g_rule_starts) e:g_elem
+            -> { e }
+
+        rule g_body_ends -> u8 =
+            r:g_rule_starts
+            -> { r }
+          | "}"
+            -> { 0 }
+
+        rule g_elem -> Spanned<Pattern> =
+            c:g_cut
+            -> { c }
+          | b:g_bind
+            -> { b }
+          | p:g_postfix
+            -> { p }
+
+        rule g_cut -> Spanned<Pattern> =
+            ("=>") @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                Spanned::new(Pattern::Cut, pg_span(range))
+            }
+
+        rule g_bind -> Spanned<Pattern> =
+            (name:NAME) @ __nikaia_range_from ":" d:g_delimited not(g_repeat) (not("{")) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                let (open, p, close) = d;
+                delimited_pattern(nikaia_std::block::Text::from(open.to_string()), p, nikaia_std::block::Text::from(close.to_string()), Some(name), pg_span(range))
+            }
+          | (name:NAME) @ __nikaia_range_from ":" (p:g_postfix) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                Spanned::new(Pattern::Bind { name, pat: nikaia_std::block::Boxed::new(p) }, pg_span(range))
+            }
+
+        rule g_postfix -> Spanned<Pattern> =
+            (a:g_atom) @ __nikaia_range_from "{" low:expr high:g_bound_high? ("}") @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let (comma, high) = match high {
+                    None => (false, None),
+                    Some(h) => (true, h.end),
+                };
+                counted_pattern(a, low, comma, high, pg_span(range))
+            }
+          | (a:g_atom) @ __nikaia_range_from (rep:g_repeat?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                match rep {
+                    None => a,
+                    Some(r) => Spanned::new(Pattern::Repeat { pat: nikaia_std::block::Boxed::new(a), rep: r }, pg_span(range)),
+                }
+            }
+
+        rule g_repeat -> Repeat =
+            "*"
+            -> { Repeat::Star }
+          | "+"
+            -> { Repeat::Plus }
+          | "?"
+            -> { Repeat::Optional }
+
+        rule g_bound_high -> PgBoundEnd =
+            "," not("{") high:expr?
+            -> { PgBoundEnd { end: high } }
+          | ","
+            -> { PgBoundEnd { end: None } }
+
+        rule g_atom -> Spanned<Pattern> =
+            f:g_fold
+            -> { f }
+          | g:g_guard
+            -> { g }
+          | (s:STRING) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                Spanned::new(Pattern::Literal(s), pg_span(range))
+            }
+          | g:g_group
+            -> { g }
+          | (d:g_delimited) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                let (open, p, close) = d;
+                delimited_pattern(nikaia_std::block::Text::from(open.to_string()), p, nikaia_std::block::Text::from(close.to_string()), None, pg_span(range))
+            }
+          | m:g_members
+            -> { m }
+          | r:g_ref
+            -> { r }
+
+        rule g_delimited -> (&'static str, Spanned<Pattern>, &'static str) =
+            "[" p:g_choice "]"
+            -> { ("[", p, "]") }
+          | "paren" not(ident) "(" p:g_choice ")"
+            -> { ("(", p, ")") }
+
+        rule g_members -> Spanned<Pattern> =
+            ("members") @ __nikaia_range_from not(ident) "[" => ty:type_ref "]" "(" key:g_choice "," value:NAME "[" UNDERSCORE "]" "," sep:g_choice options:g_members_options? ","? (")") @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let mut on_null: Option<winnow_grammar::Symbol> = None;
+                let mut on_unknown: Option<winnow_grammar::Symbol> = None;
+                let mut on_name: Option<winnow_grammar::Symbol> = None;
+                for (which, r) in nikaia_std::index::or(options, || vec![].into()) {
+                    match which {
+                        PgMembersOption::Null => { on_null = Some(r); },
+                        PgMembersOption::Unknown => { on_unknown = Some(r); },
+                        PgMembersOption::Name => { on_name = Some(r); },
+                    }
+                }
+                Spanned::new(Pattern::Members { ty, key: nikaia_std::block::Boxed::new(key), value, sep: nikaia_std::block::Boxed::new(sep), on_null, on_unknown, on_name, fields: vec![] }, pg_span(range))
+            }
+
+        rule g_members_options -> Vec<(PgMembersOption, winnow_grammar::Symbol)> =
+            ";" head:g_members_option tail:g_members_option_tail*
+            -> { pg_cons(head, tail) }
+
+        rule g_members_option_tail -> (PgMembersOption, winnow_grammar::Symbol) =
+            "," o:g_members_option
+            -> { o }
+
+        rule g_members_option -> (PgMembersOption, winnow_grammar::Symbol) =
+            KW_NULL ":" r:NAME
+            -> { (PgMembersOption::Null, r) }
+          | "unknown" not(ident) ":" r:NAME
+            -> { (PgMembersOption::Unknown, r) }
+          | "name" not(ident) ":" r:NAME
+            -> { (PgMembersOption::Name, r) }
+
+        rule g_group -> Spanned<Pattern> =
+            ("(") @ __nikaia_range_from p:g_choice (")") @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                Spanned::new(Pattern::Group(nikaia_std::block::Boxed::new(p)), pg_span(range))
+            }
+
+        rule g_guard -> Spanned<Pattern> =
+            (KW_IF) @ __nikaia_range_from "(" => cond:expr expected:g_guard_expected? (")") @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                Spanned::new(Pattern::Guard { cond, expected }, pg_span(range))
+            }
+
+        rule g_guard_expected -> String =
+            "," text:STRING
+            -> { text }
+
+        rule g_ref -> Spanned<Pattern> =
+            (name:G_BUILTIN) @ __nikaia_range_from generics:generic_type_args? (args:g_args?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                let (args, config) = nikaia_std::index::or(args, || (vec![].into(), vec![].into()));
+                Spanned::new(Pattern::Ref { name, generics: nikaia_std::index::or(generics, || vec![].into()), args, config }, pg_span(range))
+            }
+          | (name:G_PLAIN_BUILTIN) @ __nikaia_range_from (values:called) @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let (args, config) = values;
+                Spanned::new(Pattern::Call { name, generics: vec![], args, config }, pg_span(range))
+            }
+          | (name:G_PLAIN_BUILTIN) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                Spanned::new(Pattern::Ref { name, generics: vec![], args: vec![], config: vec![] }, pg_span(range))
+            }
+          | (name:NAME) @ __nikaia_range_from generics:generic_type_args? (values:called) @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let (args, config) = values;
+                Spanned::new(Pattern::Call { name, generics: nikaia_std::index::or(generics, || vec![].into()), args, config }, pg_span(range))
+            }
+          | (name:NAME) @ __nikaia_range_from (generics:generic_type_args?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                Spanned::new(Pattern::Ref { name, generics: nikaia_std::index::or(generics, || vec![].into()), args: vec![], config: vec![] }, pg_span(range))
+            }
+
+        rule G_PLAIN_BUILTIN -> winnow_grammar::Symbol =
+            peek(G_PLAIN_BUILTIN_WORD) n:NAME
+            -> { n }
+
+        rule G_PLAIN_BUILTIN_WORD =
+            ("here" | "same_line" | "ident" | "raw_ident" | "string" | "char" | "any" | "digit" | "alpha1" | "hex_digit" | "multispace0" | "multispace1" | "line_ending" | "empty" | "eof" | "frame_end" | "refuse" | "byte" | "WS" | "i32" | "i64" | "u8" | "u32" | "u64" | "f32" | "f64") not(ident)
+            -> { }
+
+        rule g_args -> (Vec<Spanned<Pattern>>, Vec<ConfigArg>) =
+            "(" head:g_choice tail:g_arg_tail* ","? config:config_args? ")"
+            -> {
+                let args = pg_cons(head, tail);
+                (args, nikaia_std::index::or(config, || vec![].into()))
+            }
+
+        rule g_arg_tail -> Spanned<Pattern> =
+            "," p:g_choice
+            -> { p }
+
+        rule g_choice -> Spanned<Pattern> =
+            (head:g_seq) @ __nikaia_range_from (tail:g_choice_tail*) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_choice(head, tail, pg_span(range))
+            }
+
+        rule g_choice_tail -> Spanned<Pattern> =
+            "|" p:g_seq
+            -> { p }
+
+        rule g_fold -> Spanned<Pattern> =
+            (KW_PAR_FOLD) @ __nikaia_range_from "(" => (spec:par_fold_args) @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                Spanned::new(spec, pg_span(range))
+            }
+          | (KW_FOLD) @ __nikaia_range_from "(" => (spec:fold_args) @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                Spanned::new(spec, pg_span(range))
+            }
+
+        rule par_fold_args -> Pattern =
+            r:NAME values:called? "," init:expr "," step:expr "," merge:expr config:config_args? ")"
+            -> {
+                let (args, options) = nikaia_std::index::or(values, || (vec![].into(), vec![].into()));
+                Pattern::Fold(FoldSpec { parallel: true, rule: r, args, options, init, step, merge: Some(merge), config: nikaia_std::index::or(config, || vec![].into()) })
+            }
+          | until(")") fail("`par_fold` takes four arguments. Write `par_fold(Rule, init, step, merge)`: the rule each chunk is read with, the starting value, how one item joins it, and how two chunks' results join.")
+            -> { Pattern::Literal(String::new()) }
+
+        rule fold_args -> Pattern =
+            r:NAME values:called? "," init:expr "," step:expr ")"
+            -> {
+                let (args, options) = nikaia_std::index::or(values, || (vec![].into(), vec![].into()));
+                Pattern::Fold(FoldSpec { parallel: false, rule: r, args, options, init, step, merge: None, config: vec![] })
+            }
+          | until(")") fail("`fold` takes three arguments. Write `fold(Rule, init, step)`: the rule each item is read with, the starting value, and how one item joins it.")
+            -> { Pattern::Literal(String::new()) }
+
+        rule block -> Block =
+            "{" stmts:stmt_list "}"
+            -> { Block { stmts } }
+
+        rule semi =
+            ";"
+            -> { }
+
+        rule stmt_list -> Vec<Spanned<Stmt>> =
+            first:stmt rest:next_stmt* last:semi_at?
+            -> { pg_stmts(first, rest, (last).as_ref()) }
+          | empty
+            -> { vec![] }
+
+        rule next_stmt -> (Option<Span>, ((Stmt, Option<Expr>), Span)) =
+            end:semi_at s:stmt
+            -> { (Some(end), s) }
+          | not(__nikaia_same_line) s:stmt
+            -> { (None, s) }
+
+        rule semi_at -> Span =
+            (";") @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                pg_span(range)
+            }
+
+        rule stmt -> ((Stmt, Option<Expr>), Span) # "statement" =
+            async_before_stmt
+            -> { ((Stmt::Break, None), Span::nowhere()) }
+          | (s:comptime_stmt) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
+            }
+          | (s:let_stmt) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
+            }
+          | (s:immutable_stmt) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
+            }
+          | (j:return_stmt) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (j, pg_span(range))
+            }
+          | (j:throw_stmt) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (j, pg_span(range))
+            }
+          | (s:while_stmt) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                ((s, None), pg_span(range))
+            }
+          | (s:for_stmt) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
+            }
+          | (s:emit_stmt) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
+            }
+          | (s:assign_stmt) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
+            }
+          | (j:expr_stmt) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (j, pg_span(range))
+            }
+          | (s:break_stmt) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                ((s, None), pg_span(range))
+            }
+          | (s:continue_stmt) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                ((s, None), pg_span(range))
+            }
+
+        rule return_stmt -> (Stmt, Option<Expr>) =
+            KW_RETURN cond:exit_guard
+            -> { (Stmt::Return(None), Some(cond)) }
+          | KW_RETURN value:expr? cond:exit_guard?
+            -> { (Stmt::Return(value), cond) }
+
+        rule exit_guard -> Expr =
+            __nikaia_same_line KW_IF cond:head_expr not("{")
+            -> { cond }
+
+        rule break_stmt -> Stmt =
+            KW_BREAK
+            -> { Stmt::Break }
+
+        rule continue_stmt -> Stmt =
+            KW_CONTINUE
+            -> { Stmt::Continue }
+
+        rule emit_stmt -> Stmt =
+            KW_EMIT __nikaia_same_line not("(") not("[") not(".") not("=") not("?") not("{") value:expr
+            -> { Stmt::Emit(value) }
+
+        rule throw_stmt -> (Stmt, Option<Expr>) =
+            KW_THROW value:expr cond:exit_guard?
+            -> { (Stmt::Expr(Expr::Throw(nikaia_std::block::Boxed::new(value), node_id::NodeId::parsed())), cond) }
+
+        rule comptime_stmt -> Stmt =
+            KW_COMPTIME bounds:comptime_bounds? name:NAME ty:type_annotation? "=" val:expr
+            -> { Stmt::Comptime { name, ty, value: val, bounds: nikaia_std::index::or(bounds, || vec![].into()) } }
+
+        rule comptime_bounds -> Vec<ConfigArg> =
+            "(" bounds:bare_config_args ")"
+            -> { bounds }
+
+        rule comptime_item -> Item =
+            vis:kw_pub? KW_COMPTIME bounds:comptime_bounds? name:NAME ty:type_annotation? "=" val:expr semi?
+            -> { Item::Comptime { name, ty, value: val, public: vis.is_some(), bounds: nikaia_std::index::or(bounds, || vec![].into()) } }
+
+        rule immutable_stmt -> Stmt =
+            KW_IMMUTABLE KW_MUT fail("`immutable mut` doesn't exist: `immutable` promises that nothing reachable from the value ever changes. Write `let mut` for a binding that changes.")
+            -> { Stmt::Break }
+          | KW_IMMUTABLE name:NAME ty:type_annotation? "=" val:expr
+            -> { Stmt::Let { names: vec![name], shape: vec![], mutable: false, mut_names: vec![], deep: true, ty, value: val } }
+
+        rule immutable_item -> Item =
+            kw_pub? KW_IMMUTABLE fail("An `immutable` where an item stands isn't built yet. Bind it inside the function that reads it, or write `comptime` for a value known at build time.")
+            -> { Item::Import { path: vec![], alias: None } }
+
+        rule let_stmt -> Stmt =
+            KW_LET mutable:kw_mut? head:let_names ty:type_annotation? "=" val:expr
+            -> {
+                let (names, shape, marks) = head;
+                let (mutable, mut_names) = marked_names(mutable.is_some(), marks);
+                Stmt::Let { names, shape, mutable, mut_names, deep: false, ty, value: val }
+            }
+
+        rule let_names -> (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>) =
+            v:variant_head
+            -> { v }
+          | p:tuple_pattern
+            -> {
+                let (names, shape, marks) = p;
+                let (names, shape) = flat_shape((names, shape));
+                (names, shape, marks)
+            }
+
+        rule variant_head -> (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>) =
+            pattern_path "(" first:tuple_pattern rest:tuple_pattern_tail* ")"
+            -> {
+                let (names, _, marks) = pg_tuple_names(first, rest);
+                (names, vec![-1], ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match marks.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |m| { false }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }))
+            }
+
+        rule tuple_pattern -> (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>) =
+            n:let_name
+            -> { (vec![n], vec![0], vec![false]) }
+          | "(" first:tuple_name_part rest:tuple_pattern_tail* ")"
+            -> { pg_tuple_names(first, rest) }
+
+        rule tuple_name_part -> (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>) =
+            p:tuple_pattern
+            -> { p }
+          | KW_MUT n:let_name
+            -> { (vec![n], vec![0], vec![true]) }
+
+        rule tuple_pattern_tail -> (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>) =
+            "," p:tuple_name_part
+            -> { p }
+
+        rule let_name -> winnow_grammar::Symbol =
+            n:NAME
+            -> { n }
+          | UNDERSCORE
+            -> { _state.intern(::core::convert::AsRef::<str>::as_ref(&("_"))) }
+
+        rule type_annotation -> Type =
+            ":" ty:type_ref
+            -> { ty }
+
+        rule while_stmt -> Stmt =
+            KW_WHILE cond:head_expr body:block
+            -> { Stmt::While { cond, body } }
+
+        rule for_stmt -> Stmt =
+            KW_FOR mutable:kw_mut? head:let_names KW_IN iter:head_expr body:block handled:loop_catch?
+            -> {
+                let (bindings, shape, marks) = head;
+                let (mutable, mut_names) = marked_names(mutable.is_some(), marks);
+                let caught = nikaia_std::index::or(handled, || PgLoopCatch { caught: None, handler: None, armed: false });
+                Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler: caught.handler, caught: caught.caught, armed: caught.armed }
+            }
+
+        rule loop_catch -> PgLoopCatch =
+            KW_CATCH handler:catch_arms
+            -> { PgLoopCatch { caught: None, handler: Some(handler), armed: true } }
+          | KW_CATCH caught:NAME? handler:block
+            -> { PgLoopCatch { caught, handler: Some(handler), armed: false } }
+
+        rule catch_arms -> Block =
+            ("{") @ __nikaia_range_from arms:match_arm+ ("}") @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let value = pg_at(Expr::Variable(_state.intern(::core::convert::AsRef::<str>::as_ref(&("error"))), node_id::NodeId::parsed()), range);
+                let matched = pg_at(Expr::Match { value: nikaia_std::block::Boxed::new(value), arms, id: node_id::NodeId::parsed() }, range);
+                Block { stmts: vec![Spanned::new(Stmt::Expr(matched), pg_span(range))] }
+            }
+
+        rule ident_tail -> winnow_grammar::Symbol =
+            "," n:NAME
+            -> { n }
+
+        rule assign_stmt -> Stmt =
+            target:postfix_expr op:assign_op value:expr
+            -> { Stmt::Assign { target, op, value } }
+
+        rule assign_op -> Option<BinaryOp> =
+            "+="
+            -> { Some(BinaryOp::Add) }
+          | "-="
+            -> { Some(BinaryOp::Sub) }
+          | "*="
+            -> { Some(BinaryOp::Mul) }
+          | "/="
+            -> { Some(BinaryOp::Div) }
+          | "%="
+            -> { Some(BinaryOp::Rem) }
+          | "&="
+            -> { Some(BinaryOp::BitAnd) }
+          | "|="
+            -> { Some(BinaryOp::BitOr) }
+          | "^="
+            -> { Some(BinaryOp::BitXor) }
+          | "<<="
+            -> { Some(BinaryOp::Shl) }
+          | ">>="
+            -> { Some(BinaryOp::Shr) }
+          | "="
+            -> { None }
+
+        rule expr_stmt -> (Stmt, Option<Expr>) =
+            KW_BREAK cond:exit_guard
+            -> { (Stmt::Break, Some(cond)) }
+          | KW_CONTINUE cond:exit_guard
+            -> { (Stmt::Continue, Some(cond)) }
+          | e:expr
+            -> {
+                (match e {
+                    Expr::Break(_) => Stmt::Break,
+                    Expr::Continue(_) => Stmt::Continue,
+                    Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); Stmt::Return(value) },
+                    e => Stmt::Expr(e),
+                }, None)
+            }
+
+        pub rule expr -> Expr # "expression" =
+            (e:expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule expr_bare -> Expr =
+            c:closure_expr
+            -> { c }
+          | e:catch_expr
+            -> { e }
+
+        rule catch_expr -> Expr =
+            (e:catch_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule catch_expr_bare -> Expr =
+            value:coalesce_expr handler:catch_tail?
+            -> {
+                match handler {
+                    None => value,
+                    Some(handler) => Expr::TryCatch { expr: nikaia_std::block::Boxed::new(value), handler, id: node_id::NodeId::parsed() },
+                }
+            }
+
+        rule catch_tail -> Block =
+            KW_CATCH b:catch_arms
+            -> { b }
+          | KW_CATCH b:block
+            -> { b }
+
+        rule coalesce_expr -> Expr =
+            (e:coalesce_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule coalesce_expr_bare -> Expr =
+            value:range_expr fallback:coalesce_tail?
+            -> {
+                match fallback {
+                    None => value,
+                    Some(fallback) => Expr::Coalesce { value: nikaia_std::block::Boxed::new(value), fallback: nikaia_std::block::Boxed::new(fallback), id: node_id::NodeId::parsed() },
+                }
+            }
+
+        rule coalesce_tail -> Expr =
+            "??" e:coalesce_fallback
+            -> { e }
+          | "??" fail("`??` needs a fallback after it. Write `a ?? b` for a default value, `a ?? throw NotFound` or `a ?? return r` to leave, or `a ?? panic(\"...\")` if the value must be there.") e:coalesce_fallback
+            -> { e }
+
+        rule coalesce_fallback -> Expr # "one value, or an expression in brackets" =
+            head:unary_expr tail:coalesce_tail? not(subtract_minus)
+            -> {
+                match tail {
+                    None => head,
+                    Some(fallback) => Expr::Coalesce { value: nikaia_std::block::Boxed::new(head), fallback: nikaia_std::block::Boxed::new(fallback), id: node_id::NodeId::parsed() },
+                }
+            }
+          | unary_expr coalesce_tail? subtract_minus fail("The fallback after `??` is a single value unless you use brackets. Put brackets around the part you mean: `(a ?? 0) - 1`, or `a ?? (0 - 1)`.") e:unary_expr
+            -> { e }
+
+        rule closure_expr -> Expr =
+            KW_FN "(" params:closure_params? ")" body:block
+            -> { lambda(&nikaia_std::index::or(params, || vec![].into()), body) }
+          | KW_FN body:block
+            -> { Expr::Closure { params: vec![], types: vec![], mutable: vec![], body, id: node_id::NodeId::parsed() } }
+
+        rule closure_params -> Vec<(bool, winnow_grammar::Symbol, Option<((Vec<winnow_grammar::Symbol>, Vec<i64>), Span)>, Option<Type>)> =
+            head:closure_param tail:closure_param_tail*
+            -> { pg_cons(head, tail) }
+
+        rule closure_param -> (bool, winnow_grammar::Symbol, Option<((Vec<winnow_grammar::Symbol>, Vec<i64>), Span)>, Option<Type>) =
+            mutable:kw_mut? name:NAME ty:closure_param_type?
+            -> { (mutable.is_some(), name, None, ty) }
+          | UNDERSCORE ty:closure_param_type?
+            -> { (false, _state.intern(::core::convert::AsRef::<str>::as_ref(&("_"))), None, ty) }
+          | (peek("(")) @ __nikaia_range_from pattern:closure_pattern (ty:closure_param_type?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                let (names, shape, _) = pattern;
+                let hidden = _state.intern(::core::convert::AsRef::<str>::as_ref(&(format!("__nikaia_tuple{}", range.start))));
+                (false, hidden, Some((flat_shape((names, shape)), pg_span(range))), ty)
+            }
+
+        rule closure_param_type -> Type =
+            ":" ty:type_ref
+            -> { ty }
+
+        rule closure_pattern -> (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>) =
+            n:let_name
+            -> { (vec![n], vec![0], vec![false]) }
+          | "(" first:closure_pattern rest:closure_pattern_tail* ")"
+            -> { pg_tuple_names(first, rest) }
+          | peek((KW_MUT let_name)) => fail("NK1307: `mut` before one name")
+            -> { (vec![], vec![], vec![]) }
+
+        rule closure_pattern_tail -> (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>) =
+            "," p:closure_pattern
+            -> { p }
+
+        rule closure_param_tail -> (bool, winnow_grammar::Symbol, Option<((Vec<winnow_grammar::Symbol>, Vec<i64>), Span)>, Option<Type>) =
+            "," p:closure_param
+            -> { p }
+
+        rule range_expr -> Expr =
+            (e:range_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule range_expr_bare -> Expr =
+            start:or_expr end:range_tail?
+            -> {
+                match end {
+                    None => start,
+                    Some((inclusive, end)) => Expr::Range { start: nikaia_std::block::Boxed::new(start), end: nikaia_std::block::Boxed::new(end), inclusive, id: node_id::NodeId::parsed() },
+                }
+            }
+
+        rule range_tail -> (bool, Expr) =
+            "..<" e:or_expr
+            -> { (false, e) }
+          | "..=" fail("Nikaia has no `..=`. `0..n` already includes `n`; write `0..<n` for a range that stops before it.")
+            -> { (true, Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
+          | ".." e:or_expr
+            -> { (true, e) }
+
+        rule or_expr -> Expr =
+            (e:or_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule or_expr_bare -> Expr =
+            head:and_expr tail:or_tail*
+            -> { fold_binary(head, tail) }
+
+        rule or_tail -> (BinaryOp, Expr, Span) =
+            ("||") @ __nikaia_range_from (e:and_expr) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (BinaryOp::Or, e, pg_span(range))
+            }
+
+        rule and_expr -> Expr =
+            (e:and_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule and_expr_bare -> Expr =
+            head:cmp_expr tail:and_tail*
+            -> { fold_binary(head, tail) }
+
+        rule and_tail -> (BinaryOp, Expr, Span) =
+            ("&&") @ __nikaia_range_from (e:cmp_expr) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (BinaryOp::And, e, pg_span(range))
+            }
+
+        rule cmp_expr -> Expr =
+            (e:cmp_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule cmp_expr_bare -> Expr =
+            head:bit_or_expr tail:cmp_tail?
+            -> { pg_one_binary(head, tail) }
+
+        rule cmp_tail -> (BinaryOp, Expr, Span) =
+            (op:cmp_op) @ __nikaia_range_from (e:bit_or_expr) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (op, e, pg_span(range))
+            }
+
+        rule bit_or_expr -> Expr =
+            (e:bit_or_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule bit_or_expr_bare -> Expr =
+            head:bit_xor_expr tail:bit_or_tail*
+            -> { fold_binary(head, tail) }
+
+        rule bit_or_tail -> (BinaryOp, Expr, Span) =
+            ("|") @ __nikaia_range_from not("|") not("=") (e:bit_xor_expr) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (BinaryOp::BitOr, e, pg_span(range))
+            }
+
+        rule bit_xor_expr -> Expr =
+            (e:bit_xor_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule bit_xor_expr_bare -> Expr =
+            head:bit_and_expr tail:bit_xor_tail*
+            -> { fold_binary(head, tail) }
+
+        rule bit_xor_tail -> (BinaryOp, Expr, Span) =
+            ("^") @ __nikaia_range_from not("=") (e:bit_and_expr) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (BinaryOp::BitXor, e, pg_span(range))
+            }
+
+        rule bit_and_expr -> Expr =
+            (e:bit_and_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule bit_and_expr_bare -> Expr =
+            head:shift_expr tail:bit_and_tail*
+            -> { fold_binary(head, tail) }
+
+        rule bit_and_tail -> (BinaryOp, Expr, Span) =
+            ("&") @ __nikaia_range_from not("&") not("=") (e:shift_expr) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (BinaryOp::BitAnd, e, pg_span(range))
+            }
+
+        rule shift_expr -> Expr =
+            (e:shift_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule shift_expr_bare -> Expr =
+            head:add_expr tail:shift_tail*
+            -> { fold_binary(head, tail) }
+
+        rule shift_tail -> (BinaryOp, Expr, Span) =
+            (op:shift_op) @ __nikaia_range_from (e:add_expr) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (op, e, pg_span(range))
+            }
+
+        rule shift_op -> BinaryOp =
+            "<<" not("=")
+            -> { BinaryOp::Shl }
+          | ">>" not("=")
+            -> { BinaryOp::Shr }
+
+        rule cmp_op -> BinaryOp =
+            "=="
+            -> { BinaryOp::Eq }
+          | "!="
+            -> { BinaryOp::Ne }
+          | "<="
+            -> { BinaryOp::Le }
+          | ">="
+            -> { BinaryOp::Ge }
+          | "<"
+            -> { BinaryOp::Lt }
+          | ">"
+            -> { BinaryOp::Gt }
+
+        rule add_expr -> Expr =
+            (e:add_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule add_expr_bare -> Expr =
+            head:mul_expr tail:add_tail*
+            -> { fold_binary(head, tail) }
+
+        rule add_tail -> (BinaryOp, Expr, Span) =
+            (op:add_op) @ __nikaia_range_from (e:mul_expr) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (op, e, pg_span(range))
+            }
+
+        rule add_op -> BinaryOp =
+            "+"
+            -> { BinaryOp::Add }
+          | subtract_minus
+            -> { BinaryOp::Sub }
+
+        rule subtract_minus =
+            __nikaia_same_line "-"
+            -> { }
+
+        rule mul_expr -> Expr =
+            (e:mul_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule mul_expr_bare -> Expr =
+            head:cast_expr tail:mul_tail*
+            -> { fold_binary(head, tail) }
+
+        rule mul_tail -> (BinaryOp, Expr, Span) =
+            (op:mul_op) @ __nikaia_range_from (e:cast_expr) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (op, e, pg_span(range))
+            }
+
+        rule cast_expr -> Expr =
+            (e:cast_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule cast_expr_bare -> Expr =
+            head:unary_expr casts:cast_tail*
+            -> { pg_casts(head, casts) }
+
+        rule cast_tail -> Type =
+            KW_AS ty:type_ref
+            -> { ty }
+
+        rule mul_op -> BinaryOp =
+            "*"
+            -> { BinaryOp::Mul }
+          | "/"
+            -> { BinaryOp::Div }
+          | "%"
+            -> { BinaryOp::Rem }
+
+        rule unary_expr -> Expr # "expression" =
+            (e:unary_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule unary_expr_bare -> Expr =
+            n:negative_number_lit
+            -> { pg_int(n) }
+          | op:unary_op e:unary_expr
+            -> { Expr::Unary { op, expr: nikaia_std::block::Boxed::new(e), id: node_id::NodeId::parsed() } }
+          | e:postfix_expr
+            -> { e }
+
+        rule unary_op -> UnaryOp =
+            "-"
+            -> { UnaryOp::Neg }
+          | "!"
+            -> { UnaryOp::Not }
+          | KW_REF
+            -> { UnaryOp::Ref }
+
+        rule postfix_expr -> Expr =
+            (base:primary_expr) @ __nikaia_range_from (tail:postfix_tail*) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                fold_postfix(base, range.start, tail)
+            }
+
+        rule postfix_tail -> (Postfix, u32) =
+            (p:postfix_step) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (p, range.end)
+            }
+
+        rule postfix_step -> Postfix =
+            "." name:SEGMENT args:called lambda:trailing_lambda
+            -> {
+                let (positional, config) = args;
+                Postfix::Method(name, pg_and(positional, Some(lambda)), config)
+            }
+          | "." name:SEGMENT lambda:trailing_lambda
+            -> { Postfix::Method(name, vec![lambda], vec![]) }
+          | "." name:SEGMENT __nikaia_same_line "[" types:type_refs "]" args:called lambda:trailing_lambda?
+            -> {
+                let (positional, config) = args;
+                Postfix::TypedMethod(name, types, pg_and(positional, lambda), config)
+            }
+          | "." name:text(SEGMENT) "::" member:text(SEGMENT) not("(")
+            -> { Postfix::Field(_state.intern(::core::convert::AsRef::<str>::as_ref(&(format!("{}::{}", name, member))))) }
+          | "." name:SEGMENT args:called?
+            -> {
+                match args {
+                    None => Postfix::Field(name),
+                    Some((args, config)) => Postfix::Method(name, args, config),
+                }
+            }
+          | "?." name:SEGMENT args:called lambda:trailing_lambda
+            -> {
+                let (positional, config) = args;
+                Postfix::SafeMethod(name, pg_and(positional, Some(lambda)), config)
+            }
+          | "?." name:SEGMENT lambda:trailing_lambda
+            -> { Postfix::SafeMethod(name, vec![lambda], vec![]) }
+          | "?." name:SEGMENT args:called
+            -> {
+                let (args, config) = args;
+                Postfix::SafeMethod(name, args, config)
+            }
+          | "?." name:SEGMENT
+            -> { Postfix::SafeField(name) }
+          | __nikaia_same_line "[" "..<" end:or_expr "]"
+            -> { Postfix::Index(pg_from_zero(end, false)) }
+          | __nikaia_same_line "[" ".." end:or_expr "]"
+            -> { Postfix::Index(pg_from_zero(end, true)) }
+          | __nikaia_same_line "[" start:or_expr ".." "]"
+            -> { Postfix::IndexFrom(start, _state.intern(::core::convert::AsRef::<str>::as_ref(&("len")))) }
+          | __nikaia_same_line "[" index:expr "]"
+            -> { Postfix::Index(index) }
+          | "." index:digits
+            -> { Postfix::Field(_state.intern(::core::convert::AsRef::<str>::as_ref(&(index)))) }
+          | "?." index:digits
+            -> { Postfix::SafeField(_state.intern(::core::convert::AsRef::<str>::as_ref(&(index)))) }
+          | t:with_tail
+            -> { t }
+
+        rule with_tail -> Postfix =
+            (KW_WITH) @ __nikaia_range_from "{" fields:field_inits? ("}") @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                Postfix::With(nikaia_std::index::or(fields, || vec![].into()), range.start)
+            }
+
+        rule trailing_lambda -> Expr =
+            KW_FN "(" params:closure_params? ")" body:block
+            -> { lambda(&nikaia_std::index::or(params, || vec![].into()), body) }
+          | KW_FN body:block
+            -> { Expr::Closure { params: vec![], types: vec![], mutable: vec![], body, id: node_id::NodeId::parsed() } }
+          | KW_FN ":" fail("`fn: …` is no longer supported. Write `fn { … }`: with `fn:`, a `.method()` after the lambda silently became part of its body.")
+            -> { Expr::Closure { params: vec![], types: vec![], mutable: vec![], body: Block { stmts: vec![] }, id: node_id::NodeId::parsed() } }
+
+        rule called -> (Vec<Expr>, Vec<ConfigArg>) =
+            __nikaia_same_line args:call_arg_list
+            -> { args }
+
+        rule call_arg_list -> (Vec<Expr>, Vec<ConfigArg>) =
+            "(" config:bare_config_args ")"
+            -> { (vec![], config) }
+          | "(" ";" => fail("This `;` has nothing before it. The `;` separates the main arguments from the options, so with only options, leave it out: `execute(target_age: 30)`.")
+            -> { (vec![], vec![]) }
+          | "(" args:call_args? config:config_args? ")"
+            -> { (nikaia_std::index::or(args, || vec![].into()), nikaia_std::index::or(config, || vec![].into())) }
+
+        rule bare_config_args -> Vec<ConfigArg> =
+            head:config_arg tail:config_arg_tail* ","?
+            -> { pg_cons(head, tail) }
+
+        rule call_args -> Vec<Expr> =
+            head:expr tail:call_args_tail* ","?
+            -> { pg_cons(head, tail) }
+
+        rule call_args_tail -> Expr =
+            "," e:expr
+            -> { e }
+
+        rule config_args -> Vec<ConfigArg> =
+            ";" head:config_arg tail:config_arg_tail* ","?
+            -> { pg_cons(head, tail) }
+
+        rule config_arg_tail -> ConfigArg =
+            "," a:config_arg
+            -> { a }
+
+        rule config_arg -> ConfigArg =
+            name:NAME ":" value:expr
+            -> { ConfigArg { name, value } }
+
+        rule primary_expr -> Expr =
+            (e:primary_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule primary_expr_bare -> Expr =
+            a:async_expr
+            -> { a }
+          | d:dsl_block_expr
+            -> { d }
+          | d:dsl_from_expr
+            -> { d }
+          | i:if_expr
+            -> { i }
+          | m:match_expr
+            -> { m }
+          | s:select_expr
+            -> { s }
+          | u:unsafe_expr
+            -> { u }
+          | s:struct_lit
+            -> { s }
+          | b:bool_lit
+            -> { b }
+          | n:null_lit
+            -> { n }
+          | s:f_str_lit
+            -> { s }
+          | p:path_expr
+            -> { p }
+          | s:str_lit
+            -> { s }
+          | c:char_lit
+            -> { c }
+          | f:float_lit
+            -> { f }
+          | i:int_lit
+            -> { i }
+          | b:block_expr
+            -> { b }
+          | g:parenthesised_expr
+            -> { g }
+          | l:list_lit
+            -> { l }
+          | j:jump_expr
+            -> { j }
+          | w:weight_expr
+            -> { w }
+
+        rule weight_expr -> Expr =
+            "@likely" "(" e:expr ")"
+            -> { Expr::Call { func: nikaia_std::block::Boxed::new(Expr::Variable(_state.intern(::core::convert::AsRef::<str>::as_ref(&("@likely"))), node_id::NodeId::parsed())), args: vec![e], config: vec![], id: node_id::NodeId::parsed() } }
+          | "@unlikely" "(" e:expr ")"
+            -> { Expr::Call { func: nikaia_std::block::Boxed::new(Expr::Variable(_state.intern(::core::convert::AsRef::<str>::as_ref(&("@unlikely"))), node_id::NodeId::parsed())), args: vec![e], config: vec![], id: node_id::NodeId::parsed() } }
+
+        rule jump_expr -> Expr =
+            KW_THROW e:expr
+            -> { Expr::Throw(nikaia_std::block::Boxed::new(e), node_id::NodeId::parsed()) }
+          | KW_RETURN e:returned?
+            -> { Expr::Return(nikaia_std::block::Boxed::new(e), node_id::NodeId::parsed()) }
+          | KW_BREAK
+            -> { Expr::Break(node_id::NodeId::parsed()) }
+          | KW_CONTINUE
+            -> { Expr::Continue(node_id::NodeId::parsed()) }
+
+        rule returned -> Expr =
+            __nikaia_same_line e:expr
+            -> { e }
+
+        rule float_lit -> Expr =
+            f:FLOAT
+            -> { Expr::LitFloat(f, node_id::NodeId::parsed()) }
+
+        rule head_expr -> Expr =
+            (e:head_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_expr_bare -> Expr =
+            value:head_coalesce handler:catch_tail?
+            -> {
+                match handler {
+                    None => value,
+                    Some(handler) => Expr::TryCatch { expr: nikaia_std::block::Boxed::new(value), handler, id: node_id::NodeId::parsed() },
+                }
+            }
+
+        rule head_coalesce -> Expr =
+            (e:head_coalesce_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_coalesce_bare -> Expr =
+            value:head_range fallback:head_coalesce_tail?
+            -> {
+                match fallback {
+                    None => value,
+                    Some(fallback) => Expr::Coalesce { value: nikaia_std::block::Boxed::new(value), fallback: nikaia_std::block::Boxed::new(fallback), id: node_id::NodeId::parsed() },
+                }
+            }
+
+        rule head_coalesce_tail -> Expr =
+            "??" e:head_coalesce_fallback
+            -> { e }
+          | "??" fail("`??` needs a fallback after it. Write `a ?? b` for a default value, `a ?? throw NotFound` or `a ?? return r` to leave, or `a ?? panic(\"...\")` if the value must be there.") e:head_coalesce_fallback
+            -> { e }
+
+        rule head_coalesce_fallback -> Expr # "one value, or an expression in brackets" =
+            head:head_unary tail:head_coalesce_tail?
+            -> {
+                match tail {
+                    None => head,
+                    Some(fallback) => Expr::Coalesce { value: nikaia_std::block::Boxed::new(head), fallback: nikaia_std::block::Boxed::new(fallback), id: node_id::NodeId::parsed() },
+                }
+            }
+
+        rule head_range -> Expr =
+            (e:head_range_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_range_bare -> Expr =
+            start:head_or end:head_range_tail?
+            -> {
+                match end {
+                    None => start,
+                    Some((inclusive, end)) => Expr::Range { start: nikaia_std::block::Boxed::new(start), end: nikaia_std::block::Boxed::new(end), inclusive, id: node_id::NodeId::parsed() },
+                }
+            }
+
+        rule head_range_tail -> (bool, Expr) =
+            "..<" e:head_or
+            -> { (false, e) }
+          | "..=" fail("Nikaia has no `..=`. `0..n` already includes `n`; write `0..<n` for a range that stops before it.")
+            -> { (true, Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
+          | ".." e:head_or
+            -> { (true, e) }
+
+        rule head_or -> Expr =
+            (e:head_or_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_or_bare -> Expr =
+            head:head_and tail:head_or_tail*
+            -> { fold_binary(head, tail) }
+
+        rule head_or_tail -> (BinaryOp, Expr, Span) =
+            ("||") @ __nikaia_range_from (e:head_and) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (BinaryOp::Or, e, pg_span(range))
+            }
+
+        rule head_and -> Expr =
+            (e:head_and_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_and_bare -> Expr =
+            head:head_cmp tail:head_and_tail*
+            -> { fold_binary(head, tail) }
+
+        rule head_and_tail -> (BinaryOp, Expr, Span) =
+            ("&&") @ __nikaia_range_from (e:head_cmp) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (BinaryOp::And, e, pg_span(range))
+            }
+
+        rule head_cmp -> Expr =
+            (e:head_cmp_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_cmp_bare -> Expr =
+            head:head_bit_or tail:cmp_head_tail?
+            -> { pg_one_binary(head, tail) }
+
+        rule cmp_head_tail -> (BinaryOp, Expr, Span) =
+            (op:cmp_op) @ __nikaia_range_from (e:head_bit_or) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (op, e, pg_span(range))
+            }
+
+        rule head_bit_or -> Expr =
+            (e:head_bit_or_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_bit_or_bare -> Expr =
+            head:head_bit_xor tail:head_bit_or_tail*
+            -> { fold_binary(head, tail) }
+
+        rule head_bit_or_tail -> (BinaryOp, Expr, Span) =
+            ("|") @ __nikaia_range_from not("|") not("=") (e:head_bit_xor) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (BinaryOp::BitOr, e, pg_span(range))
+            }
+
+        rule head_bit_xor -> Expr =
+            (e:head_bit_xor_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_bit_xor_bare -> Expr =
+            head:head_bit_and tail:head_bit_xor_tail*
+            -> { fold_binary(head, tail) }
+
+        rule head_bit_xor_tail -> (BinaryOp, Expr, Span) =
+            ("^") @ __nikaia_range_from not("=") (e:head_bit_and) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (BinaryOp::BitXor, e, pg_span(range))
+            }
+
+        rule head_bit_and -> Expr =
+            (e:head_bit_and_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_bit_and_bare -> Expr =
+            head:head_shift tail:head_bit_and_tail*
+            -> { fold_binary(head, tail) }
+
+        rule head_bit_and_tail -> (BinaryOp, Expr, Span) =
+            ("&") @ __nikaia_range_from not("&") not("=") (e:head_shift) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (BinaryOp::BitAnd, e, pg_span(range))
+            }
+
+        rule head_shift -> Expr =
+            (e:head_shift_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_shift_bare -> Expr =
+            head:head_add tail:head_shift_tail*
+            -> { fold_binary(head, tail) }
+
+        rule head_shift_tail -> (BinaryOp, Expr, Span) =
+            (op:shift_op) @ __nikaia_range_from (e:head_add) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (op, e, pg_span(range))
+            }
+
+        rule head_add -> Expr =
+            (e:head_add_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_add_bare -> Expr =
+            head:head_mul tail:head_add_tail*
+            -> { fold_binary(head, tail) }
+
+        rule head_add_tail -> (BinaryOp, Expr, Span) =
+            (op:add_op) @ __nikaia_range_from (e:head_mul) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (op, e, pg_span(range))
+            }
+
+        rule head_mul -> Expr =
+            (e:head_mul_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_mul_bare -> Expr =
+            head:head_cast tail:head_mul_tail*
+            -> { fold_binary(head, tail) }
+
+        rule head_mul_tail -> (BinaryOp, Expr, Span) =
+            (op:mul_op) @ __nikaia_range_from (e:head_cast) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (op, e, pg_span(range))
+            }
+
+        rule head_cast -> Expr =
+            (e:head_cast_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_cast_bare -> Expr =
+            head:head_unary casts:cast_tail*
+            -> { pg_casts(head, casts) }
+
+        rule head_unary -> Expr =
+            (e:head_unary_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_unary_bare -> Expr =
+            op:unary_op e:head_unary
+            -> { Expr::Unary { op, expr: nikaia_std::block::Boxed::new(e), id: node_id::NodeId::parsed() } }
+          | e:head_postfix
+            -> { e }
+
+        rule head_postfix -> Expr =
+            (base:head_primary) @ __nikaia_range_from (tail:postfix_tail*) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                fold_postfix(base, range.start, tail)
+            }
+
+        rule head_primary -> Expr =
+            (e:head_primary_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_primary_bare -> Expr =
+            b:bool_lit
+            -> { b }
+          | s:f_str_lit
+            -> { s }
+          | p:path_expr
+            -> { p }
+          | s:str_lit
+            -> { s }
+          | c:char_lit
+            -> { c }
+          | f:float_lit
+            -> { f }
+          | i:int_lit
+            -> { i }
+          | n:null_lit
+            -> { n }
+          | t:tuple_expr
+            -> { t }
+          | p:paren_expr
+            -> { p }
+          | l:list_lit
+            -> { l }
+          | d:dsl_from_expr
+            -> { d }
+          | w:weight_expr
+            -> { w }
+          | KW_MATCH fail("A `match` in a condition or a guard is written in parentheses: `if (match x { .. }) => ..` or `if (match x { .. }) { .. }`.") e:head_primary_bare
+            -> { e }
+
+        rule tuple_expr -> Expr =
+            "(" head:expr tail:call_args_tail+ ","? ")"
+            -> {
+                let parts = pg_cons(head, tail);
+                Expr::Tuple(parts, node_id::NodeId::parsed())
+            }
+
+        rule paren_expr -> Expr =
+            "(" e:expr ")"
+            -> { grouped(e) }
+
+        rule parenthesised_expr -> Expr =
+            t:tuple_expr
+            -> { t }
+          | p:paren_expr
+            -> { p }
+
+        rule list_lit -> Expr =
+            "[" head:expr rest:list_rest "]"
+            -> {
+                match rest {
+                    PgListRest::Count(count) => Expr::ListRepeat { value: nikaia_std::block::Boxed::new(head), count: nikaia_std::block::Boxed::new(count), id: node_id::NodeId::parsed() },
+                    PgListRest::Items(tail) => Expr::ListLit { items: pg_cons(head, tail), id: node_id::NodeId::parsed() },
+                }
+            }
+          | "[" "]"
+            -> { Expr::ListLit { items: vec![], id: node_id::NodeId::parsed() } }
+
+        rule list_rest -> PgListRest =
+            ";" count:expr
+            -> { PgListRest::Count(count) }
+          | tail:call_args_tail* ","?
+            -> { PgListRest::Items(tail) }
+
+        rule async_expr -> Expr =
+            KW_ASYNC "(" h:async_task_head* OPT_DETACHED "," m:async_task_head* OPT_DEFERRED t:async_task_tail* ")" body:trailing_lambda
+            -> { pg_spawn(body, false, true, pg_all(pg_all(h, m), t)) }
+          | KW_ASYNC "(" h:async_task_head* OPT_DEFERRED "," m:async_task_head* OPT_DETACHED t:async_task_tail* ")" body:trailing_lambda
+            -> { pg_spawn(body, false, true, pg_all(pg_all(h, m), t)) }
+          | KW_ASYNC "(" h:async_task_head* OPT_DEFERRED t:async_task_tail* ")" body:trailing_lambda
+            -> { pg_spawn(body, true, true, pg_all(h, t)) }
+          | KW_ASYNC "(" h:async_task_head* OPT_DETACHED t:async_task_tail* ")" body:trailing_lambda
+            -> { pg_spawn(body, false, false, pg_all(h, t)) }
+          | KW_ASYNC "(" h:async_task_head* OPT_HANDLE t:async_task_tail* ")" body:trailing_lambda
+            -> { pg_spawn(body, true, false, pg_all(h, t)) }
+          | KW_ASYNC "(" h:async_race_head* race:async_race_word t:async_race_tail* ")" peek("{") b:block
+            -> {
+                let options = pg_options(pg_all(h, t));
+                Expr::Select(pg_race_arms(b), node_id::NodeId::parsed(), nikaia_std::block::Boxed::new(race), nikaia_std::block::Boxed::new(options.first), nikaia_std::block::Boxed::new(options.second), true)
+            }
+          | KW_ASYNC "(" head:async_group_option tail:async_group_option_tail* ")" peek("{") b:block
+            -> {
+                let options = pg_options(pg_cons(head, tail));
+                Expr::AsyncGroup(b, node_id::NodeId::parsed(), nikaia_std::block::Boxed::new(options.first), nikaia_std::block::Boxed::new(options.second), nikaia_std::block::Boxed::new(options.third))
+            }
+          | KW_ASYNC "(" async_built_options l:async_one_task_limit
+            -> { l }
+          | KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" not(KW_FN) not(KW_LET) not(KW_FOR) not(KW_WHILE) not("(") not("{") e:unary_expr
+            -> { pg_async(e, pg_cons(head, t)) }
+          | KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" peek(KW_FN) l:trailing_lambda
+            -> { pg_async(l, pg_cons(head, t)) }
+          | KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" peek("{") body:block
+            -> { pg_async(Expr::Closure { params: vec![], types: vec![], mutable: vec![], body, id: node_id::NodeId::parsed() }, pg_cons(head, t)) }
+          | KW_ASYNC "(" OPT_HANDLE ")" fail("`async(handle)` takes a lambda. Write `async(handle) fn { … }`.")
+            -> { Expr::ListLit { items: vec![], id: node_id::NodeId::parsed() } }
+          | KW_ASYNC "(" async_built_options u:async_unbuilt_option
+            -> { u }
+          | KW_ASYNC "(" OPT_DETACHED ")" fail("`async(detached)` takes a lambda. Write `async(detached) fn { … }`.")
+            -> { Expr::ListLit { items: vec![], id: node_id::NodeId::parsed() } }
+          | KW_ASYNC "(" async_built_options fail("An `async` option is `handle`, `deferred`, `detached`, `race`, `limit:`, `within:`, `admission:` or `on:`.")
+            -> { Expr::ListLit { items: vec![], id: node_id::NodeId::parsed() } }
+          | KW_ASYNC peek("{") b:block
+            -> { Expr::AsyncGroup(b, node_id::NodeId::parsed(), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None)) }
+          | KW_ASYNC not(KW_FN) not(KW_LET) not(KW_FOR) not(KW_WHILE) not("(") e:unary_expr
+            -> { Expr::Async(nikaia_std::block::Boxed::new(e), node_id::NodeId::parsed(), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None)) }
+          | KW_ASYNC peek(KW_FN) not(async_named_fn) l:trailing_lambda
+            -> { Expr::Async(nikaia_std::block::Boxed::new(l), node_id::NodeId::parsed(), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None)) }
+
+        rule async_named_fn =
+            KW_FN NAME
+            -> { }
+
+        rule async_before_stmt =
+            peek((KW_ASYNC KW_LET)) => fail("NK2115: `async` before `let`")
+            -> { }
+          | peek((KW_ASYNC KW_FOR)) => fail("NK2115: `async` before `for`")
+            -> { }
+          | peek((KW_ASYNC KW_WHILE)) => fail("NK2115: `async` before `while`")
+            -> { }
+
+        rule async_built_options =
+            ((OPT_DETACHED | OPT_HANDLE | async_task_option_read) ",")*
+            -> { }
+
+        rule async_task_option_read =
+            async_one_option
+            -> { }
+
+        rule async_task_option -> (i64, Expr) =
+            OPT_WITHIN ":" d:expr
+            -> { (0, d) }
+          | OPT_ADMISSION ":" s:expr
+            -> { (1, s) }
+
+        rule async_task_head -> (i64, Expr) =
+            o:async_task_option ","
+            -> { o }
+
+        rule async_task_tail -> (i64, Expr) =
+            "," o:async_task_option
+            -> { o }
+
+        rule async_one_option -> (i64, Expr) =
+            o:async_task_option
+            -> { o }
+          | OPT_ON ":" s:expr
+            -> { (2, s) }
+
+        rule async_one_tail -> (i64, Expr) =
+            "," o:async_one_option
+            -> { o }
+
+        rule async_group_option -> (i64, Expr) =
+            OPT_WITHIN ":" d:expr
+            -> { (0, d) }
+          | OPT_LIMIT ":" d:expr
+            -> { (1, d) }
+          | OPT_ADMISSION ":" d:expr
+            -> { (2, d) }
+
+        rule async_group_option_tail -> (i64, Expr) =
+            "," o:async_group_option
+            -> { o }
+
+        rule async_race_word -> Option<Expr> =
+            OPT_RACE ":" p:expr
+            -> { Some(p) }
+          | OPT_RACE
+            -> { None }
+
+        rule async_race_option -> (i64, Expr) =
+            OPT_WITHIN ":" d:expr
+            -> { (0, d) }
+          | OPT_LIMIT ":" d:expr
+            -> { (1, d) }
+
+        rule async_race_head -> (i64, Expr) =
+            o:async_race_option ","
+            -> { o }
+
+        rule async_race_tail -> (i64, Expr) =
+            "," o:async_race_option
+            -> { o }
+
+        rule async_one_task_limit -> Expr =
+            peek(async_one_task_limited) => fail("NK2112: `limit:` on one task")
+            -> { Expr::ListLit { items: vec![], id: node_id::NodeId::parsed() } }
+
+        rule async_one_task_limited =
+            OPT_LIMIT ":" expr async_group_option_tail* ")" not("{") async_one_task_body
+            -> { }
+
+        rule async_one_task_body -> Expr =
+            l:trailing_lambda
+            -> { l }
+          | e:unary_expr
+            -> { e }
+
+        rule async_unbuilt_option -> Expr =
+            peek(OPT_DEFERRED) fail("`deferred` takes a lambda and implies `handle`, beside `detached` and the task's options. Write `async(deferred) fn { … }` or `async(detached, deferred) fn { … }`.")
+            -> { Expr::ListLit { items: vec![], id: node_id::NodeId::parsed() } }
+
+        rule OPT_HANDLE =
+            "handle" not(ident)
+            -> { }
+
+        rule OPT_DEFERRED =
+            "deferred" not(ident)
+            -> { }
+
+        rule OPT_DETACHED =
+            "detached" not(ident)
+            -> { }
+
+        rule OPT_LIMIT =
+            "limit" not(ident)
+            -> { }
+
+        rule OPT_WITHIN =
+            "within" not(ident)
+            -> { }
+
+        rule OPT_RACE =
+            "race" not(ident)
+            -> { }
+
+        rule OPT_ADMISSION =
+            "admission" not(ident)
+            -> { }
+
+        rule OPT_ON =
+            "on" not(ident)
+            -> { }
+
+        rule dsl_block_expr -> Expr =
+            KW_DSL first:NAME rest:dsl_grammar? "{" body:until("} eod") "} eod"
+            -> {
+                match rest {
+                    None => Expr::Dsl { target: first, package: None, context: None, content: nikaia_std::block::Text::from(body.to_string()), id: node_id::NodeId::parsed() },
+                    Some(named) => Expr::Dsl { target: named, package: Some(first), context: None, content: nikaia_std::block::Text::from(body.to_string()), id: node_id::NodeId::parsed() },
+                }
+            }
+
+        rule dsl_grammar -> winnow_grammar::Symbol =
+            "::" name:NAME
+            -> { name }
+
+        rule dsl_from_expr -> Expr =
+            KW_DSL name:NAME KW_FROM fail("`dsl X from e` is no longer supported. Write `X::rule(e)`, naming the rule you want to start from.")
+            -> { Expr::Variable(name, node_id::NodeId::parsed()) }
+
+        rule match_expr -> Expr =
+            KW_MATCH value:head_expr "{" arms:match_arm+ "}"
+            -> { Expr::Match { value: nikaia_std::block::Boxed::new(value), arms, id: node_id::NodeId::parsed() } }
+
+        rule match_arm -> MatchArm =
+            pattern:match_pattern guard:match_guard? "=>" body:match_arm_body ","?
+            -> { MatchArm { pattern, guard, body } }
+
+        rule match_guard -> Expr =
+            KW_IF e:head_expr
+            -> { e }
+
+        rule match_arm_body -> Expr =
+            (b:block) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                pg_at(Expr::Block(b, node_id::NodeId::parsed()), range)
+            }
+          | a:assigned_arm
+            -> { a }
+          | e:expr
+            -> { e }
+
+        rule assigned_arm -> Expr =
+            (a:assign_stmt) @ __nikaia_range_from (semi?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                Expr::Block(Block { stmts: vec![Spanned::new(a, pg_span(range))] }, node_id::NodeId::parsed())
+            }
+
+        rule match_pattern -> MatchPattern =
+            head:match_alternative tail:match_or_tail+
+            -> {
+                let all = pg_cons(head, tail);
+                MatchPattern::Or(all)
+            }
+          | p:match_alternative
+            -> { p }
+
+        rule match_or_tail -> MatchPattern =
+            "|" p:match_alternative
+            -> { p }
+
+        rule match_alternative -> MatchPattern =
+            KW_ELSE
+            -> { MatchPattern::Otherwise }
+          | UNDERSCORE fail("The catch-all arm of a `match` is written `else`. Write `else => \"other\"`: `_` ignores a part of a value, like a tuple element, and isn't used for the whole arm.")
+            -> { MatchPattern::Otherwise }
+          | start:pattern_lit ".." end:pattern_lit
+            -> { MatchPattern::Range { start, end } }
+          | pattern_lit "..<" fail("A pattern can't use `..<`. Pattern ranges include both ends, so move the end instead: `200..299`.")
+            -> { MatchPattern::Literal(Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
+          | KW_NULL
+            -> { MatchPattern::Literal(Expr::LitNull(node_id::NodeId::parsed())) }
+          | l:pattern_lit
+            -> { MatchPattern::Literal(l) }
+          | "[" "]"
+            -> { MatchPattern::List(vec![]) }
+          | "[" head:list_part tail:list_part_tail* ","? "]"
+            -> {
+                let parts = pg_cons(head, tail);
+                MatchPattern::List(parts)
+            }
+          | "(" parts:match_part_list ")"
+            -> { MatchPattern::Tuple { path: vec![], parts } }
+          | path:pattern_path "(" parts:match_part_list ")"
+            -> { MatchPattern::Tuple { path, parts } }
+          | path:pattern_path "{" fields:pattern_fields rest:named_rest? ","? "}"
+            -> { MatchPattern::Named { path, fields, rest: rest.is_some() } }
+          | path:pattern_path "{" ".." "}"
+            -> { MatchPattern::Named { path, fields: vec![], rest: true } }
+          | path:pattern_path
+            -> { MatchPattern::Path(path) }
+
+        rule pattern_fields -> Vec<PatternField> =
+            head:pattern_field tail:pattern_field_tail*
+            -> { pg_cons(head, tail) }
+
+        rule pattern_field_tail -> PatternField =
+            "," f:pattern_field
+            -> { f }
+
+        rule pattern_field -> PatternField =
+            name:NAME ":" pat:match_part
+            -> { PatternField { name, pat } }
+          | name:NAME
+            -> { PatternField { name, pat: MatchPattern::Path(vec![name]) } }
+
+        rule named_rest =
+            "," ".."
+            -> { }
+
+        rule match_part_list -> Vec<MatchPattern> =
+            head:tuple_part tail:match_part_tail* ","?
+            -> { pg_cons(head, tail) }
+
+        rule match_part_tail -> MatchPattern =
+            "," p:tuple_part
+            -> { p }
+
+        rule list_part_tail -> MatchPattern =
+            "," p:list_part
+            -> { p }
+
+        rule list_part -> MatchPattern =
+            ".." name:NAME
+            -> { MatchPattern::RestNamed(name) }
+          | p:tuple_part
+            -> { p }
+
+        rule tuple_part -> MatchPattern =
+            ".."
+            -> { MatchPattern::Rest }
+          | p:match_part
+            -> { p }
+
+        rule match_part -> MatchPattern =
+            UNDERSCORE
+            -> { MatchPattern::Otherwise }
+          | p:match_pattern
+            -> { p }
+
+        rule pattern_lit -> Expr =
+            b:bool_lit
+            -> { b }
+          | s:str_lit
+            -> { s }
+          | c:char_lit
+            -> { c }
+          | n:int_lit
+            -> { n }
+
+        rule pattern_path -> Vec<winnow_grammar::Symbol> =
+            head:NAME tail:path_member*
+            -> { pg_cons(head, tail) }
+
+        rule path_member -> winnow_grammar::Symbol =
+            "::" n:SEGMENT
+            -> { n }
+
+        rule ident_list -> Vec<winnow_grammar::Symbol> =
+            head:NAME tail:ident_tail*
+            -> { pg_cons(head, tail) }
+
+        rule if_expr -> Expr =
+            KW_IF cond:head_expr then_branch:block otherwise:else_branch?
+            -> { Expr::If { cond: nikaia_std::block::Boxed::new(cond), then_branch, else_branch: otherwise, id: node_id::NodeId::parsed() } }
+
+        rule else_branch -> Block =
+            KW_ELSE b:block
+            -> { b }
+          | (KW_ELSE) @ __nikaia_range_from (i:if_expr) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                Block { stmts: vec![Spanned::new(Stmt::Expr(i), pg_span(range))] }
+            }
+
+        rule block_expr -> Expr =
+            b:block
+            -> { Expr::Block(b, node_id::NodeId::parsed()) }
+
+        rule select_expr -> Expr =
+            KW_SELECT "{" arms:select_arm+ "}"
+            -> { Expr::Select(arms, node_id::NodeId::parsed(), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None), false) }
+
+        rule select_arm -> SelectArm =
+            (binding:select_binding) @ __nikaia_range_from "=" value:head_expr "=>" body:block (","?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                SelectArm { binding, value, body, at: range.start, end: range.end }
+            }
+
+        rule select_binding -> Option<winnow_grammar::Symbol> =
+            UNDERSCORE
+            -> { None }
+          | n:NAME
+            -> { Some(n) }
+
+        rule unsafe_expr -> Expr =
+            KW_UNSAFE b:block
+            -> { Expr::Unsafe(b, node_id::NodeId::parsed()) }
+
+        rule struct_lit -> Expr =
+            name:type_name "{" fields:field_inits "}"
+            -> { Expr::StructLit { name, fields, id: node_id::NodeId::parsed() } }
+          | name:type_name __nikaia_same_line "{" "}"
+            -> { Expr::StructLit { name, fields: vec![], id: node_id::NodeId::parsed() } }
+
+        rule field_inits -> Vec<FieldInit> =
+            head:field_init tail:field_init_tail* ","?
+            -> { pg_cons(head, tail) }
+
+        rule field_init_tail -> FieldInit =
+            "," f:field_init
+            -> { f }
+
+        rule field_init -> FieldInit =
+            name:NAME ":" value:expr
+            -> { FieldInit { name, value: Some(value) } }
+          | name:NAME
+            -> { FieldInit { name, value: None } }
+
+        rule path_expr -> Expr =
+            path:pattern_path types:type_arguments? args:called? lambda:trailing_lambda?
+            -> { pg_path(path, types, args, lambda) }
+
+        rule type_arguments -> Expr =
+            __nikaia_same_line "[" head:type_argument tail:type_argument_tail* ","? "]" peek("(")
+            -> { pg_one_or_tuple(pg_cons(head, tail)) }
+          | __nikaia_same_line "[" tys:type_refs "]" peek("(")
+            -> { pg_type_arguments(tys) }
+
+        rule type_argument_tail -> Expr =
+            "," a:type_argument
+            -> { a }
+
+        rule type_argument -> Expr =
+            t:typed_part peek(PART_END)
+            -> { t }
+          | e:expr
+            -> { e }
+
+        rule PART_END =
+            ","
+            -> { }
+          | "]"
+            -> { }
+
+        rule typed_part -> Expr # "expression" =
+            (t:part_with_parts) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                pg_at(Expr::TypeArgument(t, node_id::NodeId::parsed()), range)
+            }
+          | "(" t:typed_part ")"
+            -> { t }
+
+        rule part_with_parts -> Type =
+            name:type_name __nikaia_same_line "[" inner:spelled_type "]"
+            -> { pg_type(name, vec![inner], false) }
+          | "(" head:spelled_type tail:spelled_type_tail+ ","? ")"
+            -> { pg_type(_state.intern(::core::convert::AsRef::<str>::as_ref(&("tuple"))), pg_cons(head, tail), true) }
+
+        rule spelled_type -> Type =
+            t:part_with_parts
+            -> { t }
+          | name:type_name
+            -> { pg_type(name, vec![], false) }
+          | "(" t:spelled_type ")"
+            -> { t }
+
+        rule spelled_type_tail -> Type =
+            "," t:spelled_type
+            -> { t }
+
+        rule bool_lit -> Expr =
+            KW_TRUE
+            -> { Expr::LitBool(true, node_id::NodeId::parsed()) }
+          | KW_FALSE
+            -> { Expr::LitBool(false, node_id::NodeId::parsed()) }
+
+        rule null_lit -> Expr =
+            KW_NULL
+            -> { Expr::LitNull(node_id::NodeId::parsed()) }
+
+        rule F_STRING -> Expr =
+            "f\"" parts:F_PART* "\""
+            -> { Expr::LitInterpolated { parts, id: node_id::NodeId::parsed() } }
+
+        rule F_PART -> FPart =
+            t:F_TEXT
+            -> { FPart::Text(t) }
+          | h:F_HOLE
+            -> { h }
+
+        rule F_HOLE -> FPart =
+            ("{") @ __nikaia_range_from e:expr WS spec:F_SPEC? ("}") @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                FPart::Hole { expr: e, spec, at: range.start }
+            }
+          | "{" peek(((not("}") not("\\\"") not("\"") any)* "\\\"")) (not("}") not("\\\"") not("\"") any)* => fail("A hole in an `f\"…\"` is code, so a string inside it is written with plain quotes: `f\"{greet(\"Ada\")}\"`, not `\\\"`.")
+            -> { FPart::Text(String::new()) }
+          | peek("}") => fail("This `}` has no `{` before it. Write `}}` for a literal brace.")
+            -> { FPart::Text(String::new()) }
+          | "{" peek(((not("}") not("\"") any)* "\"")) (not("}") not("\"") any)* => fail("A `{` in this string is never closed. Close the hole with `}`, or write `{{` for a literal brace.")
+            -> { FPart::Text(String::new()) }
+
+        rule str_lit -> Expr =
+            s:STRING
+            -> { Expr::LitStr { text: s, id: node_id::NodeId::parsed() } }
+
+        rule f_str_lit -> Expr =
+            s:F_STRING
+            -> { s }
+
+        rule char_lit -> Expr =
+            c:CHAR
+            -> { Expr::LitChar(c, node_id::NodeId::parsed()) }
+
+        rule int_lit -> Expr =
+            n:number_lit
+            -> { pg_int(n) }
+
+        rule digits -> String =
+            d:DIGIT_RUN
+            -> { d }
 
         pub rule exponent -> String =
             e:EXPONENT eof
@@ -835,11 +3457,15 @@ grammar! {
             promise_before_the_arrow? r:result_with_from? p:promise_after_the_type eof
             -> { (r, p) }
 
-        pub rule fn_word -> Option<u32> =
-            a:async_before_fn? KW_FN eof
-            -> { a }
+        pub rule fn_word =
+            async_before_fn? KW_FN eof
+            -> { }
 
-        rule __nikaia_here -> u32 =
+        rule __nikaia_span<T>(p: Rule<T>) -> ::nikaia_std::text::Span =
+          p @ at
+            -> { ::nikaia_std::text::Span::of(at) }
+
+        rule NIKAIA_HERE -> u32 =
           empty @ at
             -> { ::nikaia_std::text::Span::of(at).start }
     }
@@ -867,14 +3493,14 @@ grammar! {
 
         rule WS -> () =
           w:bytes(NIKAIA_OWN_WS) @ at
-            -> { _state.user().ran(at.start as i64, at.end as i64, w.contains(&b'\n')) }
+            -> { _state.user().ran(at.start as i64, at.end as i64, w.contains(&b'\n')); let from = _state.origin as i64; _state.user().skipped(at.start as i64, at.end as i64, from) }
 
         pub rule tokens -> Vec<PgToken> =
             ts:token* eof
             -> { ts }
 
         rule token -> PgToken =
-            b:BREAK at:__nikaia_here k:kind
+            b:BREAK at:NIKAIA_HERE k:kind
             -> { PgToken { kind: k, start: at, broke: b } }
 
         rule BREAK -> bool =
@@ -912,9 +3538,11 @@ grammar! {
             -> { }
 
         rule COMMENT =
-            "////" until(line_ending)
+            "//" not(THIRD_SLASH) until(line_ending)
             -> { }
-          | "//" not("/") until(line_ending)
+
+        rule THIRD_SLASH =
+            "/" not("/")
             -> { }
 
         rule BLOCK_COMMENT # "block comment" =
@@ -1032,6 +3660,12 @@ grammar! {
             -> { }
           | KW_BY
             -> { }
+          | KW_OF
+            -> { }
+          | KW_LEN
+            -> { }
+          | KW_GROWN
+            -> { }
           | KW_LIBRARY
             -> { }
           | KW_USE
@@ -1233,6 +3867,18 @@ grammar! {
             "by" not(ident)
             -> { }
 
+        rule KW_OF =
+            "of" not(ident)
+            -> { }
+
+        rule KW_LEN =
+            "len" not(ident)
+            -> { }
+
+        rule KW_GROWN =
+            "grown" not(ident)
+            -> { }
+
         rule KW_LIBRARY =
             "library" not(ident)
             -> { }
@@ -1334,6 +3980,8 @@ grammar! {
             -> { 0 }
           | KW_ASYNC
             -> { 0 }
+          | KW_IMMUTABLE
+            -> { 0 }
 
         rule NAME -> winnow_grammar::Symbol =
             not(digit) not(RESERVED) not(UNDERSCORE) n:ident
@@ -1376,26 +4024,38 @@ grammar! {
             -> { format!("{}", c) }
 
         rule DIGITS -> String =
-            head:digit+ rest:DIGIT_GROUP*
+            head:DIGIT_RUN rest:DIGIT_GROUP*
             -> { format!("{}{}", head, nikaia_std::block::Text::from(rest.join(""))) }
 
         rule DIGIT_GROUP -> String =
-            "_" d:digit+
+            "_" d:DIGIT_RUN
+            -> { d }
+
+        rule DIGIT_RUN -> String =
+            d:text(digit*) if(!d.is_empty(), "digits")
             -> { nikaia_std::block::Text::from(d.to_string()) }
 
         rule EXPONENT -> String =
-            "e" "-" d:digit+
+            "e" "-" d:DIGIT_RUN
             -> { format!("e-{}", d) }
-          | "e" "+" d:digit+
+          | "e" "+" d:DIGIT_RUN
             -> { format!("e+{}", d) }
-          | "e" d:digit+
+          | "e" d:DIGIT_RUN
             -> { format!("e{}", d) }
 
         rule FLOAT -> String =
-            w:DIGITS "." f:DIGITS e:EXPONENT? FLOAT_END
-            -> { format!("{}.{}{}", w, f, nikaia_std::index::or(e.as_deref(), || "")) }
-          | w:DIGITS e:EXPONENT FLOAT_END
-            -> { format!("{}{}", w, e) }
+            w:FLOAT_WHOLE rest:FLOAT_REST FLOAT_END
+            -> { format!("{}{}", w, rest) }
+
+        rule FLOAT_REST -> String =
+            "." f:DIGITS e:EXPONENT?
+            -> { format!(".{}{}", f, nikaia_std::index::or(e.as_deref(), || "")) }
+          | e:EXPONENT
+            -> { e }
+
+        rule FLOAT_WHOLE -> String =
+            w:DIGITS p:peek(text(NUMBER_PREFIX)) if(pg_float_may_be(&w, p), "digits")
+            -> { w }
 
         rule FLOAT_END =
             p:peek(text(NUMBER_PREFIX))
@@ -1457,9 +4117,9 @@ grammar! {
             KW_MUT
             -> { }
 
-        rule async_before_fn -> u32 =
-            at:__nikaia_here KW_ASYNC peek(KW_FN)
-            -> { at }
+        rule async_before_fn =
+            peek((KW_ASYNC KW_FN)) => fail("NK2115: `async` before `fn`")
+            -> { }
 
         rule promise_after_the_type -> (bool, Vec<winnow_grammar::Symbol>, bool) =
             kw_throws kw_sync fail("`sync` comes before `throws`. Write `sync throws`.")
@@ -1540,32 +4200,24 @@ grammar! {
             -> { p }
 
         rule generic_param -> GenericParam =
-            name:NAME bounds:generic_bound?
-            -> {
-                let mut names: Vec<winnow_grammar::Symbol> = vec![];
-                let mut args: Vec<Vec<Type>> = vec![];
-                for (bound, of) in nikaia_std::index::or(bounds, || vec![].into()) {
-                    names.push(bound);
-                    args.push(of);
-                }
-                GenericParam { name, bounds: names, bound_args: args, fixes: vec![] }
-            }
+            name:text(NAME) proj:type_projection? bounds:generic_bound?
+            -> { pg_generic_param(_state.intern(::core::convert::AsRef::<str>::as_ref(&(format!("{}{}", name, nikaia_std::index::or(proj.as_deref(), || ""))))), bounds) }
 
-        rule generic_bound -> Vec<(winnow_grammar::Symbol, Vec<Type>)> =
+        rule generic_bound -> PgBounds =
             ":" head:generic_bound_one tail:generic_bound_tail*
-            -> { pg_cons(head, tail) }
+            -> { pg_bounds(pg_cons(head, tail)) }
 
-        rule generic_bound_one -> (winnow_grammar::Symbol, Vec<Type>) =
-            n:type_name args:generic_type_args?
+        rule generic_bound_one -> (winnow_grammar::Symbol, Vec<(Option<Type>, Option<FixedType>)>) =
+            n:type_name args:bound_type_args?
             -> { (n, nikaia_std::index::or(args, || vec![].into())) }
 
-        rule generic_bound_tail -> (winnow_grammar::Symbol, Vec<Type>) =
+        rule generic_bound_tail -> (winnow_grammar::Symbol, Vec<(Option<Type>, Option<FixedType>)>) =
             "+" b:generic_bound_one
             -> { b }
 
         rule type_ref -> Type # "type" =
-            view:amp? name:type_name generics:generic_type_args? nullable:question?
-            -> { Type { name, generics: nikaia_std::index::or(generics, || vec![].into()), is_view: view.is_some(), is_tuple: false, is_nullable: nullable.is_some(), code: nikaia_std::block::Boxed::new(None), count: None, is_mut: nikaia_std::index::or(view, || false), is_slice: false, either: false, lasting: false } }
+            view:amp? name:type_path proj:type_projection? generics:generic_type_args? nullable:question?
+            -> { Type { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(format!("{}{}", name, nikaia_std::index::or(proj.as_deref(), || ""))))), generics: nikaia_std::index::or(generics, || vec![].into()), is_view: view.is_some(), is_tuple: false, is_nullable: nullable.is_some(), code: nikaia_std::block::Boxed::new(None), count: None, is_mut: nikaia_std::index::or(view, || false), is_slice: false, either: false, lasting: false } }
           | n:number_lit
             -> { pg_count_type(_state.intern(::core::convert::AsRef::<str>::as_ref(&(format!("{}", n.0)))), i64::try_from(n.0).ok()) }
           | "(" parts:type_refs ","? ")" nullable:question?
@@ -1586,8 +4238,12 @@ grammar! {
             -> { nikaia_std::index::or(args, || vec![].into()) }
 
         rule type_name -> winnow_grammar::Symbol =
+            path:type_path
+            -> { _state.intern(::core::convert::AsRef::<str>::as_ref(&(path))) }
+
+        rule type_path -> String =
             head:text(NAME) tail:path_segment*
-            -> { _state.intern(::core::convert::AsRef::<str>::as_ref(&(format!("{}{}", head, nikaia_std::block::Text::from(tail.join("")))))) }
+            -> { format!("{}{}", head, nikaia_std::block::Text::from(tail.join(""))) }
 
         rule path_segment -> String =
             "::" n:text(SEGMENT)
@@ -1618,6 +4274,2598 @@ grammar! {
         rule code_param_name -> winnow_grammar::Symbol =
             n:NAME ":" not(":")
             -> { n }
+
+        pub rule trivia =
+            docs* eof
+            -> { }
+
+        pub rule program -> Program =
+            items:item* eof
+            -> { Program { items, set_aside: vec![] } }
+
+        rule item -> Spanned<Item> # "item" =
+            d:docs? (a:attribute*) @ __nikaia_range_from (i:item_kind) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                Spanned::attributed(i, pg_span(range), d, a)
+            }
+
+        rule item_kind -> Item =
+            g:grammar_item
+            -> { g }
+          | s:struct_item
+            -> { s }
+          | e:enum_item
+            -> { e }
+          | i:impl_item
+            -> { i }
+          | t:trait_item
+            -> { t }
+          | u:use_item
+            -> { u }
+          | c:comptime_item
+            -> { c }
+          | i:immutable_item
+            -> { i }
+          | e:extern_item
+            -> { e }
+          | f:fn_item
+            -> { f }
+          | t:test_item
+            -> { t }
+
+        rule attribute -> Attribute =
+            ("@") @ __nikaia_range_from name:type_name (args:attribute_args?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                let (args, config) = nikaia_std::index::or(args, || (vec![].into(), vec![].into()));
+                Attribute { name, args, config, span: pg_span(range) }
+            }
+
+        rule attribute_args -> (Vec<Expr>, Vec<ConfigArg>) =
+            "(" args:attribute_values? config:config_args? ")"
+            -> { (nikaia_std::index::or(args, || vec![].into()), nikaia_std::index::or(config, || vec![].into())) }
+
+        rule attribute_values -> Vec<Expr> =
+            head:attribute_value tail:attribute_value_tail*
+            -> { pg_cons(head, tail) }
+
+        rule attribute_value_tail -> Expr =
+            "," e:attribute_value
+            -> { e }
+
+        rule attribute_value -> Expr =
+            KW_STRUCT
+            -> { Expr::Variable(_state.intern(::core::convert::AsRef::<str>::as_ref(&("struct"))), node_id::NodeId::parsed()) }
+          | KW_ENUM
+            -> { Expr::Variable(_state.intern(::core::convert::AsRef::<str>::as_ref(&("enum"))), node_id::NodeId::parsed()) }
+          | KW_FN
+            -> { Expr::Variable(_state.intern(::core::convert::AsRef::<str>::as_ref(&("fn"))), node_id::NodeId::parsed()) }
+          | KW_TRAIT
+            -> { Expr::Variable(_state.intern(::core::convert::AsRef::<str>::as_ref(&("trait"))), node_id::NodeId::parsed()) }
+          | KW_IMPL
+            -> { Expr::Variable(_state.intern(::core::convert::AsRef::<str>::as_ref(&("impl"))), node_id::NodeId::parsed()) }
+          | e:expr
+            -> { e }
+
+        rule test_item -> Item =
+            KW_TEST title:STRING body:block
+            -> { Item::Test { name: title, body } }
+
+        rule extern_item -> Item =
+            KW_EXTERN abi:STRING? library:extern_library? "{" members:extern_member* "}"
+            -> {
+                let mut declarations: Vec<Spanned<TraitMethod>> = vec![];
+                let mut opaque: Vec<Spanned<OpaqueType>> = vec![];
+                for member in members.into_iter() {
+                    match member {
+                        ExternMember::Declared(d) => { declarations.push(d); },
+                        ExternMember::Opaque(o) => { opaque.push(o); },
+                    }
+                }
+                Item::Extern { abi, library, declarations, opaque }
+            }
+
+        rule extern_library -> String =
+            "(" KW_LIBRARY ":" name:STRING ")"
+            -> { name }
+
+        rule extern_member -> ExternMember =
+            o:opaque_item
+            -> { ExternMember::Opaque(o) }
+          | d:trait_method of:extern_result_of? released:extern_result_released? grown:extern_result_grown? length:extern_result_len?
+            -> {
+                let mut d = d; 
+                d.node.ret_of = of;
+                d.node.ret_released = released;
+                d.node.ret_grown = grown;
+                d.node.ret_len = length;
+                ExternMember::Declared(d)
+            }
+
+        rule extern_result_of -> winnow_grammar::Symbol =
+            KW_OF name:NAME
+            -> { name }
+
+        rule extern_result_released -> winnow_grammar::Symbol =
+            KW_RELEASED KW_BY name:NAME
+            -> { name }
+
+        rule extern_result_grown -> winnow_grammar::Symbol =
+            KW_GROWN KW_BY name:NAME
+            -> { name }
+
+        rule extern_result_len -> Expr =
+            KW_LEN source:expr
+            -> { source }
+
+        rule opaque_item -> Spanned<OpaqueType> =
+            (KW_OPAQUE) @ __nikaia_range_from KW_TYPE name:NAME KW_RELEASED KW_BY (released_by:NAME) @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                Spanned::new(OpaqueType { name, released_by }, pg_span(range))
+            }
+
+        rule impl_item -> Item =
+            KW_IMPL generics:generic_list? first:impl_type rest:impl_for_target? words:impl_word* "{" entries:impl_entry* "}"
+            -> {
+                let mut methods: Vec<Spanned<Item>> = vec![];
+                let mut types: Vec<FixedType> = vec![];
+                for entry in entries.into_iter() {
+                    match entry {
+                        PgImplEntry::Method(m) => { methods.push(m); },
+                        PgImplEntry::Fixed(t) => { types.push(t); },
+                    }
+                }
+                let (trait_name, trait_args, (target, bounds)) = pg_impl_types(first, rest);
+                Item::Impl { trait_name, target, methods, words, bounds, trait_args, generics: nikaia_std::index::or(generics, || vec![].into()), types }
+            }
+
+        rule impl_entry -> PgImplEntry =
+            KW_TYPE name:NAME "=" ty:type_ref
+            -> { PgImplEntry::Fixed(FixedType { name, ty }) }
+          | m:impl_method
+            -> { PgImplEntry::Method(m) }
+
+        rule impl_for_target -> (Type, Vec<GenericParam>) =
+            KW_FOR t:impl_type
+            -> { t }
+
+        rule impl_type -> (Type, Vec<GenericParam>) =
+            name:type_name "[" head:impl_slot tail:impl_slot_tail* "]" not("?")
+            -> { pg_impl_type(name, head, tail) }
+          | t:type_ref
+            -> { (t, vec![]) }
+
+        rule impl_slot -> (Type, PgBounds) =
+            t:type_ref bound:generic_bound?
+            -> { (t, nikaia_std::index::or(bound, || PgBounds::none())) }
+
+        rule impl_slot_tail -> (Type, PgBounds) =
+            "," s:impl_slot
+            -> { s }
+
+        rule impl_word -> String =
+            "replays" not(ident)
+            -> { String::from("replays") }
+          | "ends" not(ident)
+            -> { String::from("ends") }
+          | "sized" not(ident)
+            -> { String::from("sized") }
+          | "resumes" not(ident) "(" head:type_path tail:impl_resumed_tail* ","? ")"
+            -> { format!("resumes({})", nikaia_std::block::Text::from(pg_cons(head, tail).join(", "))) }
+
+        rule impl_resumed_tail -> String =
+            "," n:type_path
+            -> { n }
+
+        rule trait_item -> Item =
+            vis:kw_pub? KW_TRAIT name:NAME generics:generic_list? "{" entries:trait_entry* "}"
+            -> {
+                let mut methods: Vec<Spanned<TraitMethod>> = vec![];
+                let mut types: Vec<GenericParam> = vec![];
+                for entry in entries.into_iter() {
+                    match entry {
+                        PgTraitEntry::Method(m) => { methods.push(m); },
+                        PgTraitEntry::Declared(t) => { types.push(t); },
+                    }
+                }
+                Item::Trait { name, methods, is_public: vis.is_some(), generics: nikaia_std::index::or(generics, || vec![].into()), types }
+            }
+
+        rule trait_entry -> PgTraitEntry =
+            KW_TYPE name:NAME bounds:generic_bound?
+            -> { PgTraitEntry::Declared(pg_generic_param(name, bounds)) }
+          | m:trait_method
+            -> { PgTraitEntry::Method(m) }
+
+        rule trait_method -> Spanned<TraitMethod> =
+            d:docs? (a:attribute*) @ __nikaia_range_from async_before_fn? KW_FN name:NAME generics:generic_list? params:fn_params? promise_before_the_arrow? ret:result_with_from? (promise:promise_after_the_type) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                let (ret, ret_from) = nikaia_std::index::or(ret, || (None.into(), vec![].into()));
+                let (is_sync, _, can_throw) = promise;
+                let params = nikaia_std::index::or(params, || FnParams::none());
+                Spanned::attributed(TraitMethod { name, generics: nikaia_std::index::or(generics, || vec![].into()), receiver: params.receiver, args: params.args, config: params.config, ret_type: ret, ret_from, is_sync, can_throw, ret_of: None, ret_released: None, ret_grown: None, ret_len: None }, pg_span(range), d, a)
+            }
+
+        rule impl_method -> Spanned<Item> =
+            d:docs? (a:attribute*) @ __nikaia_range_from (f:fn_item) @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                Spanned::attributed(f, pg_span(range), d, a)
+            }
+
+        rule kw_pub =
+            KW_PUB
+            -> { }
+
+        rule kw_entry =
+            KW_ENTRY
+            -> { }
+
+        rule fn_item -> Item =
+            vis:kw_pub? exported:kw_extern? async_before_fn? KW_FN head:fn_head promise_before_the_arrow? ret:result_with_from? promise:promise_after_the_type body:block
+            -> {
+                let (name, generics, params) = head;
+                let (ret, ret_from) = nikaia_std::index::or(ret, || (None.into(), vec![].into()));
+                let (is_sync, sync_by, can_throw) = promise;
+                Item::Fn { name, generics, receiver: params.receiver, args: params.args, config: params.config, spread: params.spread, ret_type: ret, body, is_sync, sync_by, is_public: vis.is_some(), can_throw, is_extern: exported.is_some(), ret_from }
+            }
+
+        rule kw_extern =
+            KW_EXTERN
+            -> { }
+
+        rule fn_head -> (Option<winnow_grammar::Symbol>, Vec<GenericParam>, FnParams) =
+            name:NAME generics:generic_list? params:fn_params?
+            -> { (Some(name), nikaia_std::index::or(generics, || vec![].into()), nikaia_std::index::or(params, || FnParams::none())) }
+          | generics:generic_list? params:fn_params
+            -> { (None, nikaia_std::index::or(generics, || vec![].into()), params) }
+
+        rule fn_params -> FnParams =
+            "(" body:fn_params_body? ")"
+            -> { nikaia_std::index::or(body, || FnParams::none()) }
+
+        rule fn_params_body -> FnParams =
+            r:receiver args:fn_arg_def_tail* ","? config:config_zone?
+            -> { params_of(Some(r), args, config) }
+          | config:bare_config_params
+            -> { params_of(None, vec![], Some(ConfigZone::Options(config))) }
+          | head:fn_arg_def tail:fn_arg_def_tail* ","? config:config_zone?
+            -> {
+                let args = pg_cons(head, tail);
+                params_of(None, args, config)
+            }
+          | ";" => fail("This `;` has nothing before it. The `;` separates the main parameters from the options, so with only options, leave it out: `fn execute(target_age: i64 = 0)`.")
+            -> { params_of(None, vec![], None) }
+
+        rule config_zone -> ConfigZone =
+            ";" "..." name:NAME ":" "Self::dsl"
+            -> { ConfigZone::Spread(name) }
+          | ";" "..." name:NAME ":" fail("A spread parameter is written `...name: Self::dsl`. `Self::dsl` is the only type it can have.")
+            -> { ConfigZone::Spread(name) }
+          | ";" head:config_param tail:config_param_tail* ","?
+            -> {
+                let params = pg_cons(head, tail);
+                ConfigZone::Options(params)
+            }
+
+        rule config_param_tail -> ConfigParam =
+            "," p:config_param
+            -> { p }
+
+        rule bare_config_params -> Vec<ConfigParam> =
+            head:bare_config_param tail:bare_config_param_tail* ","?
+            -> { pg_cons(head, tail) }
+
+        rule bare_config_param_tail -> ConfigParam =
+            "," p:bare_config_param
+            -> { p }
+
+        rule bare_config_param -> ConfigParam =
+            name:NAME ":" ty:type_ref "=" default:option_default
+            -> {
+                let (default, default_span) = default;
+                ConfigParam { name, ty, default, default_span }
+            }
+
+        rule option_default -> (Expr, Span) =
+            (default:expr) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (default, pg_span(range))
+            }
+
+        rule config_param -> ConfigParam =
+            name:NAME ":" ty:type_ref "=" default:option_default
+            -> {
+                let (default, default_span) = default;
+                ConfigParam { name, ty, default, default_span }
+            }
+          | (name:NAME) @ __nikaia_range_from ":" ty:type_ref fail("An option after the `;` needs a default value. Write `name: T = value`, or move the parameter before the `;` if it always has to be passed.") empty @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                ConfigParam { name, ty, default: Expr::LitBool(false, node_id::NodeId::parsed()), default_span: pg_span(range) }
+            }
+
+        rule literal_expr -> Expr =
+            b:bool_lit
+            -> { b }
+          | s:str_lit
+            -> { s }
+          | c:char_lit
+            -> { c }
+          | "-" f:float_lit
+            -> { Expr::Unary { op: UnaryOp::Neg, expr: nikaia_std::block::Boxed::new(f), id: node_id::NodeId::parsed() } }
+          | f:float_lit
+            -> { f }
+          | "-" i:int_lit
+            -> { Expr::Unary { op: UnaryOp::Neg, expr: nikaia_std::block::Boxed::new(i), id: node_id::NodeId::parsed() } }
+          | i:int_lit
+            -> { i }
+
+        rule use_item -> Item =
+            KW_USE NAME "::" peek("{") fail("`use` can't bring in single names. Write `use http`, and `http::Request` where you need it, or `use http as h` for a shorter prefix.")
+            -> { Item::Import { path: vec![], alias: None } }
+          | KW_USE NAME "::" peek("*") fail("`use` can't bring in every name at once. Write `use http`, and `http::Request` where you need it.")
+            -> { Item::Import { path: vec![], alias: None } }
+          | KW_USE path:pattern_path alias:use_alias?
+            -> { Item::Import { path, alias } }
+
+        rule use_alias -> winnow_grammar::Symbol =
+            KW_AS n:NAME
+            -> { n }
+
+        rule struct_item -> Item =
+            vis:kw_pub? laid_out:kw_extern? KW_STRUCT name:NAME generics:generic_list? "{" fields:field_defs? rules:struct_rule* "}"
+            -> { Item::Struct { name, generics: nikaia_std::index::or(generics, || vec![].into()), fields: nikaia_std::index::or(fields, || vec![].into()), is_public: vis.is_some(), is_extern: laid_out.is_some(), rules } }
+
+        rule struct_rule -> Spanned<Expr> =
+            (not((NAME ":"))) @ __nikaia_range_from not((NAME KW_REF)) not((NAME NAME)) e:expr (","?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                Spanned::new(e, pg_span(range))
+            }
+
+        rule enum_item -> Item =
+            vis:kw_pub? laid_out:kw_extern? KW_ENUM name:NAME "{" variants:enum_variants "}"
+            -> { Item::Enum { name, variants, is_public: vis.is_some(), is_extern: laid_out.is_some() } }
+
+        rule enum_variants -> Vec<EnumVariant> =
+            head:enum_variant tail:enum_variant_tail* ","?
+            -> { pg_cons(head, tail) }
+
+        rule enum_variant_tail -> EnumVariant =
+            "," v:enum_variant
+            -> { v }
+
+        rule enum_variant -> EnumVariant =
+            docs? (attributes:attribute*) @ __nikaia_range_from name:NAME "(" types:type_refs (")") @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                EnumVariant { name, fields: VariantFields::Tuple(types), attributes, span: pg_span(range) }
+            }
+          | docs? (attributes:attribute*) @ __nikaia_range_from name:NAME "{" fields:variant_field_defs ("}") @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                EnumVariant { name, fields: VariantFields::Named(fields), attributes, span: pg_span(range) }
+            }
+          | docs? (attributes:attribute*) @ __nikaia_range_from (name:NAME) @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                EnumVariant { name, fields: VariantFields::Unit, attributes, span: pg_span(range) }
+            }
+
+        rule field_defs -> Vec<FieldDef> =
+            head:field_def tail:field_def_tail* ","?
+            -> { pg_cons(head, tail) }
+
+        rule field_def_tail -> FieldDef =
+            "," f:field_def
+            -> { f }
+
+        rule field_def -> FieldDef =
+            doc:docs? (attributes:attribute*) @ __nikaia_range_from vis:kw_pub? name:NAME ":" ty:type_ref (default:field_default?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                FieldDef { name, ty, is_public: vis.is_some(), span: pg_span(range), default, attributes, doc }
+            }
+
+        rule field_default -> FieldDefault =
+            "=" default:option_default
+            -> { FieldDefault { value: default.0, span: default.1 } }
+
+        rule variant_field_defs -> Vec<FieldDef> =
+            head:variant_field_def tail:variant_field_def_tail* ","?
+            -> { pg_cons(head, tail) }
+
+        rule variant_field_def_tail -> FieldDef =
+            "," f:variant_field_def
+            -> { f }
+
+        rule variant_field_def -> FieldDef =
+            docs? (attribute*) @ __nikaia_range_from name:NAME ":" ty:type_ref "=" fail("A variant's field has no default; only a struct's field may have one (Part I 4.1). Remove the `= …`.") empty @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                FieldDef { name, ty, is_public: false, span: pg_span(range), default: None, attributes: vec![], doc: None }
+            }
+          | docs? (attributes:attribute*) @ __nikaia_range_from vis:kw_pub? name:NAME ":" (ty:type_ref) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                FieldDef { name, ty, is_public: vis.is_some(), span: pg_span(range), default: None, attributes, doc: None }
+            }
+
+        rule fn_arg_list -> Vec<FnArg> =
+            "(" args:fn_arg_defs? ")"
+            -> { nikaia_std::index::or(args, || vec![].into()) }
+
+        rule fn_arg_defs -> Vec<FnArg> =
+            head:fn_arg_def tail:fn_arg_def_tail* ","?
+            -> { pg_cons(head, tail) }
+
+        rule fn_arg_def_tail -> FnArg =
+            "," arg:fn_arg_def
+            -> { arg }
+
+        rule fn_arg_def -> FnArg =
+            (attributes:attribute*) @ __nikaia_range_from KW_KEEP name:NAME ":" (ty:type_ref) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                FnArg { name, ty, mutable: false, is_ref: false, keep: true, is_comptime: false, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
+            }
+          | (attributes:attribute*) @ __nikaia_range_from KW_COMPTIME "?" name:NAME ":" (ty:type_ref) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                FnArg { name, ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: true, from_param: None, span: pg_span(range), attributes }
+            }
+          | (attributes:attribute*) @ __nikaia_range_from KW_COMPTIME name:NAME ":" (ty:type_ref) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                FnArg { name, ty, mutable: false, is_ref: false, keep: false, is_comptime: true, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
+            }
+          | (attributes:attribute*) @ __nikaia_range_from KW_REF name:NAME ":" (ty:type_ref) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                FnArg { name, ty, mutable: false, is_ref: true, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
+            }
+          | (attributes:attribute*) @ __nikaia_range_from mutable:kw_mut? name:NAME ":" ty:type_ref (from_param:param_from?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let mut ty = ty; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                if mutable.is_some() && ty.is_view && !ty.is_mut { ty.is_view = false; }
+                FnArg { name, ty, mutable: mutable.is_some(), is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param, span: pg_span(range), attributes }
+            }
+          | (attributes:attribute*) @ __nikaia_range_from UNDERSCORE ":" (ty:type_ref) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                FnArg { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&("_"))), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
+            }
+          | (attributes:attribute*) @ __nikaia_range_from ty:type_ref (peek(",")) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                FnArg { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(""))), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
+            }
+          | (attributes:attribute*) @ __nikaia_range_from ty:type_ref (peek(")")) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                FnArg { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(""))), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
+            }
+
+        rule type_projection -> String =
+            "." n:text(SEGMENT)
+            -> { format!(".{}", n) }
+
+        rule bound_type_args -> Vec<(Option<Type>, Option<FixedType>)> =
+            "[" head:bound_arg tail:bound_arg_tail* ","? "]"
+            -> { pg_cons(head, tail) }
+
+        rule bound_arg_tail -> (Option<Type>, Option<FixedType>) =
+            "," a:bound_arg
+            -> { a }
+
+        rule bound_arg -> (Option<Type>, Option<FixedType>) =
+            name:NAME "=" not("=") ty:type_ref
+            -> { (None, Some(FixedType { name, ty })) }
+          | ty:type_ref
+            -> { (Some(ty), None) }
+
+        rule grammar_item -> Item =
+            KW_PUB KW_GRAMMAR name:NAME "{" rules:grammar_rule* "}"
+            -> { Item::Grammar(GrammarDef { name, rules, public: true }) }
+          | KW_GRAMMAR name:NAME "{" rules:grammar_rule* "}"
+            -> { Item::Grammar(GrammarDef { name, rules, public: false }) }
+
+        rule grammar_rule -> GrammarRule =
+            (stream_attr?) @ __nikaia_range_from frame_attr? KW_PUB KW_RULE fail("A rule isn't `pub` on its own. Write `entry rule` for a rule the program calls; a grammar's entries are offered to other packages together, by `pub grammar`.") empty @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                GrammarRule { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(""))), is_entry: false, stream: false, frame: None, ret_type: None, label: None, alts: vec![], span: pg_span(range), args: vec![], config: vec![], generics: vec![], copied_for: vec![] }
+            }
+          | (stream_attr) @ __nikaia_range_from frame_attr? KW_RULE fail("Only an entry can be `@stream`: its items are handed to the program's `for`, and only an entry is called by the program. Write `@stream entry rule`.") empty @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                GrammarRule { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(""))), is_entry: false, stream: false, frame: None, ret_type: None, label: None, alts: vec![], span: pg_span(range), args: vec![], config: vec![], generics: vec![], copied_for: vec![] }
+            }
+          | (stream_attr) @ __nikaia_range_from frame:frame_attr? kw_entry KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" (alts:g_stream_alts) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                let values = nikaia_std::index::or(values, || FnParams::none());
+                GrammarRule { name, is_entry: true, stream: true, frame, ret_type: ret, label, alts, span: pg_span(range), args: values.args, config: values.config, generics: nikaia_std::index::or(generics, || vec![].into()), copied_for: vec![] }
+            }
+          | (frame:frame_attr?) @ __nikaia_range_from entered:kw_entry? KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" (alts:g_alts) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                let values = nikaia_std::index::or(values, || FnParams::none());
+                GrammarRule { name, is_entry: entered.is_some(), stream: false, frame, ret_type: ret, label, alts, span: pg_span(range), args: values.args, config: values.config, generics: nikaia_std::index::or(generics, || vec![].into()), copied_for: vec![] }
+            }
+
+        rule rule_label -> String =
+            "#" text:STRING
+            -> { text }
+
+        rule stream_attr =
+            "@stream"
+            -> { }
+
+        rule g_stream_alts -> Vec<GrammarAlt> =
+            head:g_stream_alt tail:g_stream_alt_tail*
+            -> { pg_cons(head, tail) }
+
+        rule g_stream_alt_tail -> GrammarAlt =
+            "|" a:g_stream_alt
+            -> { a }
+
+        rule g_stream_alt -> GrammarAlt =
+            pattern:g_stream_seq action:g_stream_action?
+            -> { GrammarAlt { pattern, action } }
+
+        rule g_stream_action -> Block =
+            "->" b:block
+            -> { b }
+
+        rule g_stream_seq -> Spanned<Pattern> =
+            (head:g_stream_elem) @ __nikaia_range_from (tail:g_stream_elem*) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_seq(head, tail, pg_span(range))
+            }
+
+        rule g_stream_elem -> Spanned<Pattern> =
+            not(g_rule_starts) e:g_elem
+            -> { e }
+
+        rule g_rule_starts -> u8 =
+            KW_RULE
+            -> { 0 }
+          | KW_ENTRY
+            -> { 0 }
+          | KW_PUB
+            -> { 0 }
+          | "@frame"
+            -> { 0 }
+          | "@stream"
+            -> { 0 }
+
+        rule frame_attr -> FrameAttr =
+            "@frame" args:frame_args?
+            -> { nikaia_std::index::or(args, || FrameAttr::bare()) }
+
+        rule frame_args -> FrameAttr =
+            "(" head:frame_arg tail:frame_arg_tail* ")"
+            -> {
+                let mut attr = head;
+                for a in tail.iter() {
+                    if a.boundary.is_some() { attr.boundary = Some(nikaia_std::block::Text::from(a.boundary.as_deref().unwrap().to_string())); }
+                    attr.unchecked = attr.unchecked || a.unchecked;
+                }
+                attr
+            }
+
+        rule frame_arg_tail -> FrameAttr =
+            "," a:frame_arg
+            -> { a }
+
+        rule frame_arg -> FrameAttr =
+            KW_BOUNDARY ":" b:STRING
+            -> { FrameAttr { boundary: Some(b), unchecked: false } }
+          | KW_UNCHECKED
+            -> { FrameAttr { boundary: None, unchecked: true } }
+
+        rule g_alts -> Vec<GrammarAlt> =
+            head:g_alt tail:g_alt_tail*
+            -> { pg_cons(head, tail) }
+
+        rule g_alt_tail -> GrammarAlt =
+            "|" a:g_alt
+            -> { a }
+
+        rule g_alt -> GrammarAlt =
+            c:g_choose
+            -> { GrammarAlt { pattern: c, action: None } }
+          | f:g_fold
+            -> { GrammarAlt { pattern: f, action: None } }
+          | p:g_seq "->" action:block
+            -> { GrammarAlt { pattern: p, action: Some(action) } }
+          | p:g_seq "->" fail("A pattern can't contain `->` except in front of its action. To commit to this alternative once what comes before has matched, write `=>`.")
+            -> { GrammarAlt { pattern: p, action: None } }
+          | p:g_seq peek(g_body_ends) fail("This rule's body ends without an action: write `pattern -> { action }`. Only an `@stream` entry or a `par_fold` goes without one.")
+            -> { GrammarAlt { pattern: p, action: None } }
+          | p:g_seq peek("{") fail("An action stands after an arrow: write `pattern -> { action }`.")
+            -> { GrammarAlt { pattern: p, action: None } }
+
+        rule g_choose -> Spanned<Pattern> =
+            (KW_MATCH) @ __nikaia_range_from value:head_expr "{" arms:g_arm+ ("}") @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                Spanned::new(Pattern::Choose { value, arms }, pg_span(range))
+            }
+
+        rule g_arm -> GrammarArm =
+            (pattern:match_pattern) @ __nikaia_range_from "=>" alts:g_arm_alts (","?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                GrammarArm { pattern, alts, span: pg_span(range) }
+            }
+
+        rule g_arm_alts -> Vec<GrammarAlt> =
+            head:g_arm_alt tail:g_arm_alt_tail*
+            -> { pg_cons(head, tail) }
+
+        rule g_arm_alt_tail -> GrammarAlt =
+            "|" a:g_arm_alt
+            -> { a }
+
+        rule g_arm_alt -> GrammarAlt =
+            c:g_choose
+            -> { GrammarAlt { pattern: c, action: None } }
+          | p:g_arm_seq "->" action:block
+            -> { GrammarAlt { pattern: p, action: Some(action) } }
+          | p:g_arm_seq
+            -> { GrammarAlt { pattern: p, action: None } }
+
+        rule g_arm_seq -> Spanned<Pattern> =
+            (head:g_elem) @ __nikaia_range_from (tail:g_arm_elem_tail*) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_seq(head, tail, pg_span(range))
+            }
+
+        rule g_arm_elem_tail -> Spanned<Pattern> =
+            not(g_arm_head) e:g_elem
+            -> { e }
+
+        rule g_arm_head =
+            KW_ELSE "=>"
+            -> { }
+          | UNDERSCORE "=>"
+            -> { }
+          | NAME g_arm_head_path* g_arm_head_parts? "=>"
+            -> { }
+
+        rule g_arm_head_path =
+            "::" NAME
+            -> { }
+
+        rule g_arm_head_parts =
+            "(" g_arm_head_part g_arm_head_part_tail* ")"
+            -> { }
+
+        rule g_arm_head_part_tail =
+            "," g_arm_head_part
+            -> { }
+
+        rule g_arm_head_part =
+            UNDERSCORE
+            -> { }
+          | NAME
+            -> { }
+
+        rule g_seq -> Spanned<Pattern> =
+            (head:g_elem) @ __nikaia_range_from (tail:g_elem_tail*) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_seq(head, tail, pg_span(range))
+            }
+
+        rule g_elem_tail -> Spanned<Pattern> =
+            not(g_rule_starts) e:g_elem
+            -> { e }
+
+        rule g_body_ends -> u8 =
+            r:g_rule_starts
+            -> { r }
+          | "}"
+            -> { 0 }
+
+        rule g_elem -> Spanned<Pattern> =
+            c:g_cut
+            -> { c }
+          | b:g_bind
+            -> { b }
+          | p:g_postfix
+            -> { p }
+
+        rule g_cut -> Spanned<Pattern> =
+            ("=>") @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                Spanned::new(Pattern::Cut, pg_span(range))
+            }
+
+        rule g_bind -> Spanned<Pattern> =
+            (name:NAME) @ __nikaia_range_from ":" d:g_delimited not(g_repeat) (not("{")) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                let (open, p, close) = d;
+                delimited_pattern(nikaia_std::block::Text::from(open.to_string()), p, nikaia_std::block::Text::from(close.to_string()), Some(name), pg_span(range))
+            }
+          | (name:NAME) @ __nikaia_range_from ":" (p:g_postfix) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                Spanned::new(Pattern::Bind { name, pat: nikaia_std::block::Boxed::new(p) }, pg_span(range))
+            }
+
+        rule g_postfix -> Spanned<Pattern> =
+            (a:g_atom) @ __nikaia_range_from "{" low:expr high:g_bound_high? ("}") @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let (comma, high) = match high {
+                    None => (false, None),
+                    Some(h) => (true, h.end),
+                };
+                counted_pattern(a, low, comma, high, pg_span(range))
+            }
+          | (a:g_atom) @ __nikaia_range_from (rep:g_repeat?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                match rep {
+                    None => a,
+                    Some(r) => Spanned::new(Pattern::Repeat { pat: nikaia_std::block::Boxed::new(a), rep: r }, pg_span(range)),
+                }
+            }
+
+        rule g_repeat -> Repeat =
+            "*"
+            -> { Repeat::Star }
+          | "+"
+            -> { Repeat::Plus }
+          | "?"
+            -> { Repeat::Optional }
+
+        rule g_bound_high -> PgBoundEnd =
+            "," not("{") high:expr?
+            -> { PgBoundEnd { end: high } }
+          | ","
+            -> { PgBoundEnd { end: None } }
+
+        rule g_atom -> Spanned<Pattern> =
+            f:g_fold
+            -> { f }
+          | g:g_guard
+            -> { g }
+          | (s:STRING) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                Spanned::new(Pattern::Literal(s), pg_span(range))
+            }
+          | g:g_group
+            -> { g }
+          | (d:g_delimited) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                let (open, p, close) = d;
+                delimited_pattern(nikaia_std::block::Text::from(open.to_string()), p, nikaia_std::block::Text::from(close.to_string()), None, pg_span(range))
+            }
+          | m:g_members
+            -> { m }
+          | r:g_ref
+            -> { r }
+
+        rule g_delimited -> (&'static str, Spanned<Pattern>, &'static str) =
+            "[" p:g_choice "]"
+            -> { ("[", p, "]") }
+          | "paren" not(ident) "(" p:g_choice ")"
+            -> { ("(", p, ")") }
+
+        rule g_members -> Spanned<Pattern> =
+            ("members") @ __nikaia_range_from not(ident) "[" => ty:type_ref "]" "(" key:g_choice "," value:NAME "[" UNDERSCORE "]" "," sep:g_choice options:g_members_options? ","? (")") @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let mut on_null: Option<winnow_grammar::Symbol> = None;
+                let mut on_unknown: Option<winnow_grammar::Symbol> = None;
+                let mut on_name: Option<winnow_grammar::Symbol> = None;
+                for (which, r) in nikaia_std::index::or(options, || vec![].into()) {
+                    match which {
+                        PgMembersOption::Null => { on_null = Some(r); },
+                        PgMembersOption::Unknown => { on_unknown = Some(r); },
+                        PgMembersOption::Name => { on_name = Some(r); },
+                    }
+                }
+                Spanned::new(Pattern::Members { ty, key: nikaia_std::block::Boxed::new(key), value, sep: nikaia_std::block::Boxed::new(sep), on_null, on_unknown, on_name, fields: vec![] }, pg_span(range))
+            }
+
+        rule g_members_options -> Vec<(PgMembersOption, winnow_grammar::Symbol)> =
+            ";" head:g_members_option tail:g_members_option_tail*
+            -> { pg_cons(head, tail) }
+
+        rule g_members_option_tail -> (PgMembersOption, winnow_grammar::Symbol) =
+            "," o:g_members_option
+            -> { o }
+
+        rule g_members_option -> (PgMembersOption, winnow_grammar::Symbol) =
+            KW_NULL ":" r:NAME
+            -> { (PgMembersOption::Null, r) }
+          | "unknown" not(ident) ":" r:NAME
+            -> { (PgMembersOption::Unknown, r) }
+          | "name" not(ident) ":" r:NAME
+            -> { (PgMembersOption::Name, r) }
+
+        rule g_group -> Spanned<Pattern> =
+            ("(") @ __nikaia_range_from p:g_choice (")") @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                Spanned::new(Pattern::Group(nikaia_std::block::Boxed::new(p)), pg_span(range))
+            }
+
+        rule g_guard -> Spanned<Pattern> =
+            (KW_IF) @ __nikaia_range_from "(" => cond:expr expected:g_guard_expected? (")") @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                Spanned::new(Pattern::Guard { cond, expected }, pg_span(range))
+            }
+
+        rule g_guard_expected -> String =
+            "," text:STRING
+            -> { text }
+
+        rule g_ref -> Spanned<Pattern> =
+            (name:G_BUILTIN) @ __nikaia_range_from generics:generic_type_args? (args:g_args?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                let (args, config) = nikaia_std::index::or(args, || (vec![].into(), vec![].into()));
+                Spanned::new(Pattern::Ref { name, generics: nikaia_std::index::or(generics, || vec![].into()), args, config }, pg_span(range))
+            }
+          | (name:G_PLAIN_BUILTIN) @ __nikaia_range_from (values:called) @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let (args, config) = values;
+                Spanned::new(Pattern::Call { name, generics: vec![], args, config }, pg_span(range))
+            }
+          | (name:G_PLAIN_BUILTIN) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                Spanned::new(Pattern::Ref { name, generics: vec![], args: vec![], config: vec![] }, pg_span(range))
+            }
+          | (name:NAME) @ __nikaia_range_from generics:generic_type_args? (values:called) @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let (args, config) = values;
+                Spanned::new(Pattern::Call { name, generics: nikaia_std::index::or(generics, || vec![].into()), args, config }, pg_span(range))
+            }
+          | (name:NAME) @ __nikaia_range_from (generics:generic_type_args?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                Spanned::new(Pattern::Ref { name, generics: nikaia_std::index::or(generics, || vec![].into()), args: vec![], config: vec![] }, pg_span(range))
+            }
+
+        rule G_PLAIN_BUILTIN -> winnow_grammar::Symbol =
+            peek(G_PLAIN_BUILTIN_WORD) n:NAME
+            -> { n }
+
+        rule G_PLAIN_BUILTIN_WORD =
+            ("here" | "same_line" | "ident" | "raw_ident" | "string" | "char" | "any" | "digit" | "alpha1" | "hex_digit" | "multispace0" | "multispace1" | "line_ending" | "empty" | "eof" | "frame_end" | "refuse" | "byte" | "WS" | "i32" | "i64" | "u8" | "u32" | "u64" | "f32" | "f64") not(ident)
+            -> { }
+
+        rule g_args -> (Vec<Spanned<Pattern>>, Vec<ConfigArg>) =
+            "(" head:g_choice tail:g_arg_tail* ","? config:config_args? ")"
+            -> {
+                let args = pg_cons(head, tail);
+                (args, nikaia_std::index::or(config, || vec![].into()))
+            }
+
+        rule g_arg_tail -> Spanned<Pattern> =
+            "," p:g_choice
+            -> { p }
+
+        rule g_choice -> Spanned<Pattern> =
+            (head:g_seq) @ __nikaia_range_from (tail:g_choice_tail*) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_choice(head, tail, pg_span(range))
+            }
+
+        rule g_choice_tail -> Spanned<Pattern> =
+            "|" p:g_seq
+            -> { p }
+
+        rule g_fold -> Spanned<Pattern> =
+            (KW_PAR_FOLD) @ __nikaia_range_from "(" => (spec:par_fold_args) @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                Spanned::new(spec, pg_span(range))
+            }
+          | (KW_FOLD) @ __nikaia_range_from "(" => (spec:fold_args) @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                Spanned::new(spec, pg_span(range))
+            }
+
+        rule par_fold_args -> Pattern =
+            r:NAME values:called? "," init:expr "," step:expr "," merge:expr config:config_args? ")"
+            -> {
+                let (args, options) = nikaia_std::index::or(values, || (vec![].into(), vec![].into()));
+                Pattern::Fold(FoldSpec { parallel: true, rule: r, args, options, init, step, merge: Some(merge), config: nikaia_std::index::or(config, || vec![].into()) })
+            }
+          | until(")") fail("`par_fold` takes four arguments. Write `par_fold(Rule, init, step, merge)`: the rule each chunk is read with, the starting value, how one item joins it, and how two chunks' results join.")
+            -> { Pattern::Literal(String::new()) }
+
+        rule fold_args -> Pattern =
+            r:NAME values:called? "," init:expr "," step:expr ")"
+            -> {
+                let (args, options) = nikaia_std::index::or(values, || (vec![].into(), vec![].into()));
+                Pattern::Fold(FoldSpec { parallel: false, rule: r, args, options, init, step, merge: None, config: vec![] })
+            }
+          | until(")") fail("`fold` takes three arguments. Write `fold(Rule, init, step)`: the rule each item is read with, the starting value, and how one item joins it.")
+            -> { Pattern::Literal(String::new()) }
+
+        rule block -> Block =
+            "{" stmts:stmt_list "}"
+            -> { Block { stmts } }
+
+        rule semi =
+            ";"
+            -> { }
+
+        rule stmt_list -> Vec<Spanned<Stmt>> =
+            first:stmt rest:next_stmt* last:semi_at?
+            -> { pg_stmts(first, rest, (last).as_ref()) }
+          | empty
+            -> { vec![] }
+
+        rule next_stmt -> (Option<Span>, ((Stmt, Option<Expr>), Span)) =
+            end:semi_at s:stmt
+            -> { (Some(end), s) }
+          | not(__nikaia_same_line) s:stmt
+            -> { (None, s) }
+
+        rule semi_at -> Span =
+            (";") @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                pg_span(range)
+            }
+
+        rule stmt -> ((Stmt, Option<Expr>), Span) # "statement" =
+            async_before_stmt
+            -> { ((Stmt::Break, None), Span::nowhere()) }
+          | (s:comptime_stmt) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
+            }
+          | (s:let_stmt) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
+            }
+          | (s:immutable_stmt) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
+            }
+          | (j:return_stmt) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (j, pg_span(range))
+            }
+          | (j:throw_stmt) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (j, pg_span(range))
+            }
+          | (s:while_stmt) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                ((s, None), pg_span(range))
+            }
+          | (s:for_stmt) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
+            }
+          | (s:emit_stmt) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
+            }
+          | (s:assign_stmt) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
+            }
+          | (j:expr_stmt) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (j, pg_span(range))
+            }
+          | (s:break_stmt) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                ((s, None), pg_span(range))
+            }
+          | (s:continue_stmt) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                ((s, None), pg_span(range))
+            }
+
+        rule return_stmt -> (Stmt, Option<Expr>) =
+            KW_RETURN cond:exit_guard
+            -> { (Stmt::Return(None), Some(cond)) }
+          | KW_RETURN value:expr? cond:exit_guard?
+            -> { (Stmt::Return(value), cond) }
+
+        rule exit_guard -> Expr =
+            __nikaia_same_line KW_IF cond:head_expr not("{")
+            -> { cond }
+
+        rule break_stmt -> Stmt =
+            KW_BREAK
+            -> { Stmt::Break }
+
+        rule continue_stmt -> Stmt =
+            KW_CONTINUE
+            -> { Stmt::Continue }
+
+        rule emit_stmt -> Stmt =
+            KW_EMIT __nikaia_same_line not("(") not("[") not(".") not("=") not("?") not("{") value:expr
+            -> { Stmt::Emit(value) }
+
+        rule throw_stmt -> (Stmt, Option<Expr>) =
+            KW_THROW value:expr cond:exit_guard?
+            -> { (Stmt::Expr(Expr::Throw(nikaia_std::block::Boxed::new(value), node_id::NodeId::parsed())), cond) }
+
+        rule comptime_stmt -> Stmt =
+            KW_COMPTIME bounds:comptime_bounds? name:NAME ty:type_annotation? "=" val:expr
+            -> { Stmt::Comptime { name, ty, value: val, bounds: nikaia_std::index::or(bounds, || vec![].into()) } }
+
+        rule comptime_bounds -> Vec<ConfigArg> =
+            "(" bounds:bare_config_args ")"
+            -> { bounds }
+
+        rule comptime_item -> Item =
+            vis:kw_pub? KW_COMPTIME bounds:comptime_bounds? name:NAME ty:type_annotation? "=" val:expr semi?
+            -> { Item::Comptime { name, ty, value: val, public: vis.is_some(), bounds: nikaia_std::index::or(bounds, || vec![].into()) } }
+
+        rule immutable_stmt -> Stmt =
+            KW_IMMUTABLE KW_MUT fail("`immutable mut` doesn't exist: `immutable` promises that nothing reachable from the value ever changes. Write `let mut` for a binding that changes.")
+            -> { Stmt::Break }
+          | KW_IMMUTABLE name:NAME ty:type_annotation? "=" val:expr
+            -> { Stmt::Let { names: vec![name], shape: vec![], mutable: false, mut_names: vec![], deep: true, ty, value: val } }
+
+        rule immutable_item -> Item =
+            kw_pub? KW_IMMUTABLE fail("An `immutable` where an item stands isn't built yet. Bind it inside the function that reads it, or write `comptime` for a value known at build time.")
+            -> { Item::Import { path: vec![], alias: None } }
+
+        rule let_stmt -> Stmt =
+            KW_LET mutable:kw_mut? head:let_names ty:type_annotation? "=" val:expr
+            -> {
+                let (names, shape, marks) = head;
+                let (mutable, mut_names) = marked_names(mutable.is_some(), marks);
+                Stmt::Let { names, shape, mutable, mut_names, deep: false, ty, value: val }
+            }
+
+        rule let_names -> (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>) =
+            v:variant_head
+            -> { v }
+          | p:tuple_pattern
+            -> {
+                let (names, shape, marks) = p;
+                let (names, shape) = flat_shape((names, shape));
+                (names, shape, marks)
+            }
+
+        rule variant_head -> (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>) =
+            pattern_path "(" first:tuple_pattern rest:tuple_pattern_tail* ")"
+            -> {
+                let (names, _, marks) = pg_tuple_names(first, rest);
+                (names, vec![-1], ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match marks.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |m| { false }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }))
+            }
+
+        rule tuple_pattern -> (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>) =
+            n:let_name
+            -> { (vec![n], vec![0], vec![false]) }
+          | "(" first:tuple_name_part rest:tuple_pattern_tail* ")"
+            -> { pg_tuple_names(first, rest) }
+
+        rule tuple_name_part -> (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>) =
+            p:tuple_pattern
+            -> { p }
+          | KW_MUT n:let_name
+            -> { (vec![n], vec![0], vec![true]) }
+
+        rule tuple_pattern_tail -> (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>) =
+            "," p:tuple_name_part
+            -> { p }
+
+        rule let_name -> winnow_grammar::Symbol =
+            n:NAME
+            -> { n }
+          | UNDERSCORE
+            -> { _state.intern(::core::convert::AsRef::<str>::as_ref(&("_"))) }
+
+        rule type_annotation -> Type =
+            ":" ty:type_ref
+            -> { ty }
+
+        rule while_stmt -> Stmt =
+            KW_WHILE cond:head_expr body:block
+            -> { Stmt::While { cond, body } }
+
+        rule for_stmt -> Stmt =
+            KW_FOR mutable:kw_mut? head:let_names KW_IN iter:head_expr body:block handled:loop_catch?
+            -> {
+                let (bindings, shape, marks) = head;
+                let (mutable, mut_names) = marked_names(mutable.is_some(), marks);
+                let caught = nikaia_std::index::or(handled, || PgLoopCatch { caught: None, handler: None, armed: false });
+                Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler: caught.handler, caught: caught.caught, armed: caught.armed }
+            }
+
+        rule loop_catch -> PgLoopCatch =
+            KW_CATCH handler:catch_arms
+            -> { PgLoopCatch { caught: None, handler: Some(handler), armed: true } }
+          | KW_CATCH caught:NAME? handler:block
+            -> { PgLoopCatch { caught, handler: Some(handler), armed: false } }
+
+        rule catch_arms -> Block =
+            ("{") @ __nikaia_range_from arms:match_arm+ ("}") @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let value = pg_at(Expr::Variable(_state.intern(::core::convert::AsRef::<str>::as_ref(&("error"))), node_id::NodeId::parsed()), range);
+                let matched = pg_at(Expr::Match { value: nikaia_std::block::Boxed::new(value), arms, id: node_id::NodeId::parsed() }, range);
+                Block { stmts: vec![Spanned::new(Stmt::Expr(matched), pg_span(range))] }
+            }
+
+        rule ident_tail -> winnow_grammar::Symbol =
+            "," n:NAME
+            -> { n }
+
+        rule assign_stmt -> Stmt =
+            target:postfix_expr op:assign_op value:expr
+            -> { Stmt::Assign { target, op, value } }
+
+        rule assign_op -> Option<BinaryOp> =
+            "+="
+            -> { Some(BinaryOp::Add) }
+          | "-="
+            -> { Some(BinaryOp::Sub) }
+          | "*="
+            -> { Some(BinaryOp::Mul) }
+          | "/="
+            -> { Some(BinaryOp::Div) }
+          | "%="
+            -> { Some(BinaryOp::Rem) }
+          | "&="
+            -> { Some(BinaryOp::BitAnd) }
+          | "|="
+            -> { Some(BinaryOp::BitOr) }
+          | "^="
+            -> { Some(BinaryOp::BitXor) }
+          | "<<="
+            -> { Some(BinaryOp::Shl) }
+          | ">>="
+            -> { Some(BinaryOp::Shr) }
+          | "="
+            -> { None }
+
+        rule expr_stmt -> (Stmt, Option<Expr>) =
+            KW_BREAK cond:exit_guard
+            -> { (Stmt::Break, Some(cond)) }
+          | KW_CONTINUE cond:exit_guard
+            -> { (Stmt::Continue, Some(cond)) }
+          | e:expr
+            -> {
+                (match e {
+                    Expr::Break(_) => Stmt::Break,
+                    Expr::Continue(_) => Stmt::Continue,
+                    Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); Stmt::Return(value) },
+                    e => Stmt::Expr(e),
+                }, None)
+            }
+
+        pub rule expr -> Expr # "expression" =
+            (e:expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule expr_bare -> Expr =
+            c:closure_expr
+            -> { c }
+          | e:catch_expr
+            -> { e }
+
+        rule catch_expr -> Expr =
+            (e:catch_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule catch_expr_bare -> Expr =
+            value:coalesce_expr handler:catch_tail?
+            -> {
+                match handler {
+                    None => value,
+                    Some(handler) => Expr::TryCatch { expr: nikaia_std::block::Boxed::new(value), handler, id: node_id::NodeId::parsed() },
+                }
+            }
+
+        rule catch_tail -> Block =
+            KW_CATCH b:catch_arms
+            -> { b }
+          | KW_CATCH b:block
+            -> { b }
+
+        rule coalesce_expr -> Expr =
+            (e:coalesce_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule coalesce_expr_bare -> Expr =
+            value:range_expr fallback:coalesce_tail?
+            -> {
+                match fallback {
+                    None => value,
+                    Some(fallback) => Expr::Coalesce { value: nikaia_std::block::Boxed::new(value), fallback: nikaia_std::block::Boxed::new(fallback), id: node_id::NodeId::parsed() },
+                }
+            }
+
+        rule coalesce_tail -> Expr =
+            "??" e:coalesce_fallback
+            -> { e }
+          | "??" fail("`??` needs a fallback after it. Write `a ?? b` for a default value, `a ?? throw NotFound` or `a ?? return r` to leave, or `a ?? panic(\"...\")` if the value must be there.") e:coalesce_fallback
+            -> { e }
+
+        rule coalesce_fallback -> Expr # "one value, or an expression in brackets" =
+            head:unary_expr tail:coalesce_tail? not(subtract_minus)
+            -> {
+                match tail {
+                    None => head,
+                    Some(fallback) => Expr::Coalesce { value: nikaia_std::block::Boxed::new(head), fallback: nikaia_std::block::Boxed::new(fallback), id: node_id::NodeId::parsed() },
+                }
+            }
+          | unary_expr coalesce_tail? subtract_minus fail("The fallback after `??` is a single value unless you use brackets. Put brackets around the part you mean: `(a ?? 0) - 1`, or `a ?? (0 - 1)`.") e:unary_expr
+            -> { e }
+
+        rule closure_expr -> Expr =
+            KW_FN "(" params:closure_params? ")" body:block
+            -> { lambda(&nikaia_std::index::or(params, || vec![].into()), body) }
+          | KW_FN body:block
+            -> { Expr::Closure { params: vec![], types: vec![], mutable: vec![], body, id: node_id::NodeId::parsed() } }
+
+        rule closure_params -> Vec<(bool, winnow_grammar::Symbol, Option<((Vec<winnow_grammar::Symbol>, Vec<i64>), Span)>, Option<Type>)> =
+            head:closure_param tail:closure_param_tail*
+            -> { pg_cons(head, tail) }
+
+        rule closure_param -> (bool, winnow_grammar::Symbol, Option<((Vec<winnow_grammar::Symbol>, Vec<i64>), Span)>, Option<Type>) =
+            mutable:kw_mut? name:NAME ty:closure_param_type?
+            -> { (mutable.is_some(), name, None, ty) }
+          | UNDERSCORE ty:closure_param_type?
+            -> { (false, _state.intern(::core::convert::AsRef::<str>::as_ref(&("_"))), None, ty) }
+          | (peek("(")) @ __nikaia_range_from pattern:closure_pattern (ty:closure_param_type?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                let (names, shape, _) = pattern;
+                let hidden = _state.intern(::core::convert::AsRef::<str>::as_ref(&(format!("__nikaia_tuple{}", range.start))));
+                (false, hidden, Some((flat_shape((names, shape)), pg_span(range))), ty)
+            }
+
+        rule closure_param_type -> Type =
+            ":" ty:type_ref
+            -> { ty }
+
+        rule closure_pattern -> (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>) =
+            n:let_name
+            -> { (vec![n], vec![0], vec![false]) }
+          | "(" first:closure_pattern rest:closure_pattern_tail* ")"
+            -> { pg_tuple_names(first, rest) }
+          | peek((KW_MUT let_name)) => fail("NK1307: `mut` before one name")
+            -> { (vec![], vec![], vec![]) }
+
+        rule closure_pattern_tail -> (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>) =
+            "," p:closure_pattern
+            -> { p }
+
+        rule closure_param_tail -> (bool, winnow_grammar::Symbol, Option<((Vec<winnow_grammar::Symbol>, Vec<i64>), Span)>, Option<Type>) =
+            "," p:closure_param
+            -> { p }
+
+        rule range_expr -> Expr =
+            (e:range_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule range_expr_bare -> Expr =
+            start:or_expr end:range_tail?
+            -> {
+                match end {
+                    None => start,
+                    Some((inclusive, end)) => Expr::Range { start: nikaia_std::block::Boxed::new(start), end: nikaia_std::block::Boxed::new(end), inclusive, id: node_id::NodeId::parsed() },
+                }
+            }
+
+        rule range_tail -> (bool, Expr) =
+            "..<" e:or_expr
+            -> { (false, e) }
+          | "..=" fail("Nikaia has no `..=`. `0..n` already includes `n`; write `0..<n` for a range that stops before it.")
+            -> { (true, Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
+          | ".." e:or_expr
+            -> { (true, e) }
+
+        rule or_expr -> Expr =
+            (e:or_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule or_expr_bare -> Expr =
+            head:and_expr tail:or_tail*
+            -> { fold_binary(head, tail) }
+
+        rule or_tail -> (BinaryOp, Expr, Span) =
+            ("||") @ __nikaia_range_from (e:and_expr) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (BinaryOp::Or, e, pg_span(range))
+            }
+
+        rule and_expr -> Expr =
+            (e:and_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule and_expr_bare -> Expr =
+            head:cmp_expr tail:and_tail*
+            -> { fold_binary(head, tail) }
+
+        rule and_tail -> (BinaryOp, Expr, Span) =
+            ("&&") @ __nikaia_range_from (e:cmp_expr) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (BinaryOp::And, e, pg_span(range))
+            }
+
+        rule cmp_expr -> Expr =
+            (e:cmp_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule cmp_expr_bare -> Expr =
+            head:bit_or_expr tail:cmp_tail?
+            -> { pg_one_binary(head, tail) }
+
+        rule cmp_tail -> (BinaryOp, Expr, Span) =
+            (op:cmp_op) @ __nikaia_range_from (e:bit_or_expr) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (op, e, pg_span(range))
+            }
+
+        rule bit_or_expr -> Expr =
+            (e:bit_or_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule bit_or_expr_bare -> Expr =
+            head:bit_xor_expr tail:bit_or_tail*
+            -> { fold_binary(head, tail) }
+
+        rule bit_or_tail -> (BinaryOp, Expr, Span) =
+            ("|") @ __nikaia_range_from not("|") not("=") (e:bit_xor_expr) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (BinaryOp::BitOr, e, pg_span(range))
+            }
+
+        rule bit_xor_expr -> Expr =
+            (e:bit_xor_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule bit_xor_expr_bare -> Expr =
+            head:bit_and_expr tail:bit_xor_tail*
+            -> { fold_binary(head, tail) }
+
+        rule bit_xor_tail -> (BinaryOp, Expr, Span) =
+            ("^") @ __nikaia_range_from not("=") (e:bit_and_expr) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (BinaryOp::BitXor, e, pg_span(range))
+            }
+
+        rule bit_and_expr -> Expr =
+            (e:bit_and_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule bit_and_expr_bare -> Expr =
+            head:shift_expr tail:bit_and_tail*
+            -> { fold_binary(head, tail) }
+
+        rule bit_and_tail -> (BinaryOp, Expr, Span) =
+            ("&") @ __nikaia_range_from not("&") not("=") (e:shift_expr) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (BinaryOp::BitAnd, e, pg_span(range))
+            }
+
+        rule shift_expr -> Expr =
+            (e:shift_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule shift_expr_bare -> Expr =
+            head:add_expr tail:shift_tail*
+            -> { fold_binary(head, tail) }
+
+        rule shift_tail -> (BinaryOp, Expr, Span) =
+            (op:shift_op) @ __nikaia_range_from (e:add_expr) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (op, e, pg_span(range))
+            }
+
+        rule shift_op -> BinaryOp =
+            "<<" not("=")
+            -> { BinaryOp::Shl }
+          | ">>" not("=")
+            -> { BinaryOp::Shr }
+
+        rule cmp_op -> BinaryOp =
+            "=="
+            -> { BinaryOp::Eq }
+          | "!="
+            -> { BinaryOp::Ne }
+          | "<="
+            -> { BinaryOp::Le }
+          | ">="
+            -> { BinaryOp::Ge }
+          | "<"
+            -> { BinaryOp::Lt }
+          | ">"
+            -> { BinaryOp::Gt }
+
+        rule add_expr -> Expr =
+            (e:add_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule add_expr_bare -> Expr =
+            head:mul_expr tail:add_tail*
+            -> { fold_binary(head, tail) }
+
+        rule add_tail -> (BinaryOp, Expr, Span) =
+            (op:add_op) @ __nikaia_range_from (e:mul_expr) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (op, e, pg_span(range))
+            }
+
+        rule add_op -> BinaryOp =
+            "+"
+            -> { BinaryOp::Add }
+          | subtract_minus
+            -> { BinaryOp::Sub }
+
+        rule subtract_minus =
+            __nikaia_same_line "-"
+            -> { }
+
+        rule mul_expr -> Expr =
+            (e:mul_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule mul_expr_bare -> Expr =
+            head:cast_expr tail:mul_tail*
+            -> { fold_binary(head, tail) }
+
+        rule mul_tail -> (BinaryOp, Expr, Span) =
+            (op:mul_op) @ __nikaia_range_from (e:cast_expr) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (op, e, pg_span(range))
+            }
+
+        rule cast_expr -> Expr =
+            (e:cast_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule cast_expr_bare -> Expr =
+            head:unary_expr casts:cast_tail*
+            -> { pg_casts(head, casts) }
+
+        rule cast_tail -> Type =
+            KW_AS ty:type_ref
+            -> { ty }
+
+        rule mul_op -> BinaryOp =
+            "*"
+            -> { BinaryOp::Mul }
+          | "/"
+            -> { BinaryOp::Div }
+          | "%"
+            -> { BinaryOp::Rem }
+
+        rule unary_expr -> Expr # "expression" =
+            (e:unary_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule unary_expr_bare -> Expr =
+            n:negative_number_lit
+            -> { pg_int(n) }
+          | op:unary_op e:unary_expr
+            -> { Expr::Unary { op, expr: nikaia_std::block::Boxed::new(e), id: node_id::NodeId::parsed() } }
+          | e:postfix_expr
+            -> { e }
+
+        rule unary_op -> UnaryOp =
+            "-"
+            -> { UnaryOp::Neg }
+          | "!"
+            -> { UnaryOp::Not }
+          | KW_REF
+            -> { UnaryOp::Ref }
+
+        rule postfix_expr -> Expr =
+            (base:primary_expr) @ __nikaia_range_from (tail:postfix_tail*) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                fold_postfix(base, range.start, tail)
+            }
+
+        rule postfix_tail -> (Postfix, u32) =
+            (p:postfix_step) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (p, range.end)
+            }
+
+        rule postfix_step -> Postfix =
+            "." name:SEGMENT args:called lambda:trailing_lambda
+            -> {
+                let (positional, config) = args;
+                Postfix::Method(name, pg_and(positional, Some(lambda)), config)
+            }
+          | "." name:SEGMENT lambda:trailing_lambda
+            -> { Postfix::Method(name, vec![lambda], vec![]) }
+          | "." name:SEGMENT __nikaia_same_line "[" types:type_refs "]" args:called lambda:trailing_lambda?
+            -> {
+                let (positional, config) = args;
+                Postfix::TypedMethod(name, types, pg_and(positional, lambda), config)
+            }
+          | "." name:text(SEGMENT) "::" member:text(SEGMENT) not("(")
+            -> { Postfix::Field(_state.intern(::core::convert::AsRef::<str>::as_ref(&(format!("{}::{}", name, member))))) }
+          | "." name:SEGMENT args:called?
+            -> {
+                match args {
+                    None => Postfix::Field(name),
+                    Some((args, config)) => Postfix::Method(name, args, config),
+                }
+            }
+          | "?." name:SEGMENT args:called lambda:trailing_lambda
+            -> {
+                let (positional, config) = args;
+                Postfix::SafeMethod(name, pg_and(positional, Some(lambda)), config)
+            }
+          | "?." name:SEGMENT lambda:trailing_lambda
+            -> { Postfix::SafeMethod(name, vec![lambda], vec![]) }
+          | "?." name:SEGMENT args:called
+            -> {
+                let (args, config) = args;
+                Postfix::SafeMethod(name, args, config)
+            }
+          | "?." name:SEGMENT
+            -> { Postfix::SafeField(name) }
+          | __nikaia_same_line "[" "..<" end:or_expr "]"
+            -> { Postfix::Index(pg_from_zero(end, false)) }
+          | __nikaia_same_line "[" ".." end:or_expr "]"
+            -> { Postfix::Index(pg_from_zero(end, true)) }
+          | __nikaia_same_line "[" start:or_expr ".." "]"
+            -> { Postfix::IndexFrom(start, _state.intern(::core::convert::AsRef::<str>::as_ref(&("len")))) }
+          | __nikaia_same_line "[" index:expr "]"
+            -> { Postfix::Index(index) }
+          | "." index:digits
+            -> { Postfix::Field(_state.intern(::core::convert::AsRef::<str>::as_ref(&(index)))) }
+          | "?." index:digits
+            -> { Postfix::SafeField(_state.intern(::core::convert::AsRef::<str>::as_ref(&(index)))) }
+          | t:with_tail
+            -> { t }
+
+        rule with_tail -> Postfix =
+            (KW_WITH) @ __nikaia_range_from "{" fields:field_inits? ("}") @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                Postfix::With(nikaia_std::index::or(fields, || vec![].into()), range.start)
+            }
+
+        rule trailing_lambda -> Expr =
+            KW_FN "(" params:closure_params? ")" body:block
+            -> { lambda(&nikaia_std::index::or(params, || vec![].into()), body) }
+          | KW_FN body:block
+            -> { Expr::Closure { params: vec![], types: vec![], mutable: vec![], body, id: node_id::NodeId::parsed() } }
+          | KW_FN ":" fail("`fn: …` is no longer supported. Write `fn { … }`: with `fn:`, a `.method()` after the lambda silently became part of its body.")
+            -> { Expr::Closure { params: vec![], types: vec![], mutable: vec![], body: Block { stmts: vec![] }, id: node_id::NodeId::parsed() } }
+
+        rule called -> (Vec<Expr>, Vec<ConfigArg>) =
+            __nikaia_same_line args:call_arg_list
+            -> { args }
+
+        rule call_arg_list -> (Vec<Expr>, Vec<ConfigArg>) =
+            "(" config:bare_config_args ")"
+            -> { (vec![], config) }
+          | "(" ";" => fail("This `;` has nothing before it. The `;` separates the main arguments from the options, so with only options, leave it out: `execute(target_age: 30)`.")
+            -> { (vec![], vec![]) }
+          | "(" args:call_args? config:config_args? ")"
+            -> { (nikaia_std::index::or(args, || vec![].into()), nikaia_std::index::or(config, || vec![].into())) }
+
+        rule bare_config_args -> Vec<ConfigArg> =
+            head:config_arg tail:config_arg_tail* ","?
+            -> { pg_cons(head, tail) }
+
+        rule call_args -> Vec<Expr> =
+            head:expr tail:call_args_tail* ","?
+            -> { pg_cons(head, tail) }
+
+        rule call_args_tail -> Expr =
+            "," e:expr
+            -> { e }
+
+        rule config_args -> Vec<ConfigArg> =
+            ";" head:config_arg tail:config_arg_tail* ","?
+            -> { pg_cons(head, tail) }
+
+        rule config_arg_tail -> ConfigArg =
+            "," a:config_arg
+            -> { a }
+
+        rule config_arg -> ConfigArg =
+            name:NAME ":" value:expr
+            -> { ConfigArg { name, value } }
+
+        rule primary_expr -> Expr =
+            (e:primary_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule primary_expr_bare -> Expr =
+            a:async_expr
+            -> { a }
+          | d:dsl_block_expr
+            -> { d }
+          | d:dsl_from_expr
+            -> { d }
+          | i:if_expr
+            -> { i }
+          | m:match_expr
+            -> { m }
+          | s:select_expr
+            -> { s }
+          | u:unsafe_expr
+            -> { u }
+          | s:struct_lit
+            -> { s }
+          | b:bool_lit
+            -> { b }
+          | n:null_lit
+            -> { n }
+          | s:f_str_lit
+            -> { s }
+          | p:path_expr
+            -> { p }
+          | s:str_lit
+            -> { s }
+          | c:char_lit
+            -> { c }
+          | f:float_lit
+            -> { f }
+          | i:int_lit
+            -> { i }
+          | b:block_expr
+            -> { b }
+          | g:parenthesised_expr
+            -> { g }
+          | l:list_lit
+            -> { l }
+          | j:jump_expr
+            -> { j }
+          | w:weight_expr
+            -> { w }
+
+        rule weight_expr -> Expr =
+            "@likely" "(" e:expr ")"
+            -> { Expr::Call { func: nikaia_std::block::Boxed::new(Expr::Variable(_state.intern(::core::convert::AsRef::<str>::as_ref(&("@likely"))), node_id::NodeId::parsed())), args: vec![e], config: vec![], id: node_id::NodeId::parsed() } }
+          | "@unlikely" "(" e:expr ")"
+            -> { Expr::Call { func: nikaia_std::block::Boxed::new(Expr::Variable(_state.intern(::core::convert::AsRef::<str>::as_ref(&("@unlikely"))), node_id::NodeId::parsed())), args: vec![e], config: vec![], id: node_id::NodeId::parsed() } }
+
+        rule jump_expr -> Expr =
+            KW_THROW e:expr
+            -> { Expr::Throw(nikaia_std::block::Boxed::new(e), node_id::NodeId::parsed()) }
+          | KW_RETURN e:returned?
+            -> { Expr::Return(nikaia_std::block::Boxed::new(e), node_id::NodeId::parsed()) }
+          | KW_BREAK
+            -> { Expr::Break(node_id::NodeId::parsed()) }
+          | KW_CONTINUE
+            -> { Expr::Continue(node_id::NodeId::parsed()) }
+
+        rule returned -> Expr =
+            __nikaia_same_line e:expr
+            -> { e }
+
+        rule float_lit -> Expr =
+            f:FLOAT
+            -> { Expr::LitFloat(f, node_id::NodeId::parsed()) }
+
+        rule head_expr -> Expr =
+            (e:head_expr_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_expr_bare -> Expr =
+            value:head_coalesce handler:catch_tail?
+            -> {
+                match handler {
+                    None => value,
+                    Some(handler) => Expr::TryCatch { expr: nikaia_std::block::Boxed::new(value), handler, id: node_id::NodeId::parsed() },
+                }
+            }
+
+        rule head_coalesce -> Expr =
+            (e:head_coalesce_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_coalesce_bare -> Expr =
+            value:head_range fallback:head_coalesce_tail?
+            -> {
+                match fallback {
+                    None => value,
+                    Some(fallback) => Expr::Coalesce { value: nikaia_std::block::Boxed::new(value), fallback: nikaia_std::block::Boxed::new(fallback), id: node_id::NodeId::parsed() },
+                }
+            }
+
+        rule head_coalesce_tail -> Expr =
+            "??" e:head_coalesce_fallback
+            -> { e }
+          | "??" fail("`??` needs a fallback after it. Write `a ?? b` for a default value, `a ?? throw NotFound` or `a ?? return r` to leave, or `a ?? panic(\"...\")` if the value must be there.") e:head_coalesce_fallback
+            -> { e }
+
+        rule head_coalesce_fallback -> Expr # "one value, or an expression in brackets" =
+            head:head_unary tail:head_coalesce_tail?
+            -> {
+                match tail {
+                    None => head,
+                    Some(fallback) => Expr::Coalesce { value: nikaia_std::block::Boxed::new(head), fallback: nikaia_std::block::Boxed::new(fallback), id: node_id::NodeId::parsed() },
+                }
+            }
+
+        rule head_range -> Expr =
+            (e:head_range_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_range_bare -> Expr =
+            start:head_or end:head_range_tail?
+            -> {
+                match end {
+                    None => start,
+                    Some((inclusive, end)) => Expr::Range { start: nikaia_std::block::Boxed::new(start), end: nikaia_std::block::Boxed::new(end), inclusive, id: node_id::NodeId::parsed() },
+                }
+            }
+
+        rule head_range_tail -> (bool, Expr) =
+            "..<" e:head_or
+            -> { (false, e) }
+          | "..=" fail("Nikaia has no `..=`. `0..n` already includes `n`; write `0..<n` for a range that stops before it.")
+            -> { (true, Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
+          | ".." e:head_or
+            -> { (true, e) }
+
+        rule head_or -> Expr =
+            (e:head_or_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_or_bare -> Expr =
+            head:head_and tail:head_or_tail*
+            -> { fold_binary(head, tail) }
+
+        rule head_or_tail -> (BinaryOp, Expr, Span) =
+            ("||") @ __nikaia_range_from (e:head_and) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (BinaryOp::Or, e, pg_span(range))
+            }
+
+        rule head_and -> Expr =
+            (e:head_and_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_and_bare -> Expr =
+            head:head_cmp tail:head_and_tail*
+            -> { fold_binary(head, tail) }
+
+        rule head_and_tail -> (BinaryOp, Expr, Span) =
+            ("&&") @ __nikaia_range_from (e:head_cmp) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (BinaryOp::And, e, pg_span(range))
+            }
+
+        rule head_cmp -> Expr =
+            (e:head_cmp_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_cmp_bare -> Expr =
+            head:head_bit_or tail:cmp_head_tail?
+            -> { pg_one_binary(head, tail) }
+
+        rule cmp_head_tail -> (BinaryOp, Expr, Span) =
+            (op:cmp_op) @ __nikaia_range_from (e:head_bit_or) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (op, e, pg_span(range))
+            }
+
+        rule head_bit_or -> Expr =
+            (e:head_bit_or_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_bit_or_bare -> Expr =
+            head:head_bit_xor tail:head_bit_or_tail*
+            -> { fold_binary(head, tail) }
+
+        rule head_bit_or_tail -> (BinaryOp, Expr, Span) =
+            ("|") @ __nikaia_range_from not("|") not("=") (e:head_bit_xor) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (BinaryOp::BitOr, e, pg_span(range))
+            }
+
+        rule head_bit_xor -> Expr =
+            (e:head_bit_xor_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_bit_xor_bare -> Expr =
+            head:head_bit_and tail:head_bit_xor_tail*
+            -> { fold_binary(head, tail) }
+
+        rule head_bit_xor_tail -> (BinaryOp, Expr, Span) =
+            ("^") @ __nikaia_range_from not("=") (e:head_bit_and) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (BinaryOp::BitXor, e, pg_span(range))
+            }
+
+        rule head_bit_and -> Expr =
+            (e:head_bit_and_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_bit_and_bare -> Expr =
+            head:head_shift tail:head_bit_and_tail*
+            -> { fold_binary(head, tail) }
+
+        rule head_bit_and_tail -> (BinaryOp, Expr, Span) =
+            ("&") @ __nikaia_range_from not("&") not("=") (e:head_shift) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (BinaryOp::BitAnd, e, pg_span(range))
+            }
+
+        rule head_shift -> Expr =
+            (e:head_shift_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_shift_bare -> Expr =
+            head:head_add tail:head_shift_tail*
+            -> { fold_binary(head, tail) }
+
+        rule head_shift_tail -> (BinaryOp, Expr, Span) =
+            (op:shift_op) @ __nikaia_range_from (e:head_add) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (op, e, pg_span(range))
+            }
+
+        rule head_add -> Expr =
+            (e:head_add_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_add_bare -> Expr =
+            head:head_mul tail:head_add_tail*
+            -> { fold_binary(head, tail) }
+
+        rule head_add_tail -> (BinaryOp, Expr, Span) =
+            (op:add_op) @ __nikaia_range_from (e:head_mul) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (op, e, pg_span(range))
+            }
+
+        rule head_mul -> Expr =
+            (e:head_mul_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_mul_bare -> Expr =
+            head:head_cast tail:head_mul_tail*
+            -> { fold_binary(head, tail) }
+
+        rule head_mul_tail -> (BinaryOp, Expr, Span) =
+            (op:mul_op) @ __nikaia_range_from (e:head_cast) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (op, e, pg_span(range))
+            }
+
+        rule head_cast -> Expr =
+            (e:head_cast_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_cast_bare -> Expr =
+            head:head_unary casts:cast_tail*
+            -> { pg_casts(head, casts) }
+
+        rule head_unary -> Expr =
+            (e:head_unary_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_unary_bare -> Expr =
+            op:unary_op e:head_unary
+            -> { Expr::Unary { op, expr: nikaia_std::block::Boxed::new(e), id: node_id::NodeId::parsed() } }
+          | e:head_postfix
+            -> { e }
+
+        rule head_postfix -> Expr =
+            (base:head_primary) @ __nikaia_range_from (tail:postfix_tail*) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                fold_postfix(base, range.start, tail)
+            }
+
+        rule head_primary -> Expr =
+            (e:head_primary_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_primary_bare -> Expr =
+            b:bool_lit
+            -> { b }
+          | s:f_str_lit
+            -> { s }
+          | p:path_expr
+            -> { p }
+          | s:str_lit
+            -> { s }
+          | c:char_lit
+            -> { c }
+          | f:float_lit
+            -> { f }
+          | i:int_lit
+            -> { i }
+          | n:null_lit
+            -> { n }
+          | t:tuple_expr
+            -> { t }
+          | p:paren_expr
+            -> { p }
+          | l:list_lit
+            -> { l }
+          | d:dsl_from_expr
+            -> { d }
+          | w:weight_expr
+            -> { w }
+          | KW_MATCH fail("A `match` in a condition or a guard is written in parentheses: `if (match x { .. }) => ..` or `if (match x { .. }) { .. }`.") e:head_primary_bare
+            -> { e }
+
+        rule tuple_expr -> Expr =
+            "(" head:expr tail:call_args_tail+ ","? ")"
+            -> {
+                let parts = pg_cons(head, tail);
+                Expr::Tuple(parts, node_id::NodeId::parsed())
+            }
+
+        rule paren_expr -> Expr =
+            "(" e:expr ")"
+            -> { grouped(e) }
+
+        rule parenthesised_expr -> Expr =
+            t:tuple_expr
+            -> { t }
+          | p:paren_expr
+            -> { p }
+
+        rule list_lit -> Expr =
+            "[" head:expr rest:list_rest "]"
+            -> {
+                match rest {
+                    PgListRest::Count(count) => Expr::ListRepeat { value: nikaia_std::block::Boxed::new(head), count: nikaia_std::block::Boxed::new(count), id: node_id::NodeId::parsed() },
+                    PgListRest::Items(tail) => Expr::ListLit { items: pg_cons(head, tail), id: node_id::NodeId::parsed() },
+                }
+            }
+          | "[" "]"
+            -> { Expr::ListLit { items: vec![], id: node_id::NodeId::parsed() } }
+
+        rule list_rest -> PgListRest =
+            ";" count:expr
+            -> { PgListRest::Count(count) }
+          | tail:call_args_tail* ","?
+            -> { PgListRest::Items(tail) }
+
+        rule async_expr -> Expr =
+            KW_ASYNC "(" h:async_task_head* OPT_DETACHED "," m:async_task_head* OPT_DEFERRED t:async_task_tail* ")" body:trailing_lambda
+            -> { pg_spawn(body, false, true, pg_all(pg_all(h, m), t)) }
+          | KW_ASYNC "(" h:async_task_head* OPT_DEFERRED "," m:async_task_head* OPT_DETACHED t:async_task_tail* ")" body:trailing_lambda
+            -> { pg_spawn(body, false, true, pg_all(pg_all(h, m), t)) }
+          | KW_ASYNC "(" h:async_task_head* OPT_DEFERRED t:async_task_tail* ")" body:trailing_lambda
+            -> { pg_spawn(body, true, true, pg_all(h, t)) }
+          | KW_ASYNC "(" h:async_task_head* OPT_DETACHED t:async_task_tail* ")" body:trailing_lambda
+            -> { pg_spawn(body, false, false, pg_all(h, t)) }
+          | KW_ASYNC "(" h:async_task_head* OPT_HANDLE t:async_task_tail* ")" body:trailing_lambda
+            -> { pg_spawn(body, true, false, pg_all(h, t)) }
+          | KW_ASYNC "(" h:async_race_head* race:async_race_word t:async_race_tail* ")" peek("{") b:block
+            -> {
+                let options = pg_options(pg_all(h, t));
+                Expr::Select(pg_race_arms(b), node_id::NodeId::parsed(), nikaia_std::block::Boxed::new(race), nikaia_std::block::Boxed::new(options.first), nikaia_std::block::Boxed::new(options.second), true)
+            }
+          | KW_ASYNC "(" head:async_group_option tail:async_group_option_tail* ")" peek("{") b:block
+            -> {
+                let options = pg_options(pg_cons(head, tail));
+                Expr::AsyncGroup(b, node_id::NodeId::parsed(), nikaia_std::block::Boxed::new(options.first), nikaia_std::block::Boxed::new(options.second), nikaia_std::block::Boxed::new(options.third))
+            }
+          | KW_ASYNC "(" async_built_options l:async_one_task_limit
+            -> { l }
+          | KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" not(KW_FN) not(KW_LET) not(KW_FOR) not(KW_WHILE) not("(") not("{") e:unary_expr
+            -> { pg_async(e, pg_cons(head, t)) }
+          | KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" peek(KW_FN) l:trailing_lambda
+            -> { pg_async(l, pg_cons(head, t)) }
+          | KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" peek("{") body:block
+            -> { pg_async(Expr::Closure { params: vec![], types: vec![], mutable: vec![], body, id: node_id::NodeId::parsed() }, pg_cons(head, t)) }
+          | KW_ASYNC "(" OPT_HANDLE ")" fail("`async(handle)` takes a lambda. Write `async(handle) fn { … }`.")
+            -> { Expr::ListLit { items: vec![], id: node_id::NodeId::parsed() } }
+          | KW_ASYNC "(" async_built_options u:async_unbuilt_option
+            -> { u }
+          | KW_ASYNC "(" OPT_DETACHED ")" fail("`async(detached)` takes a lambda. Write `async(detached) fn { … }`.")
+            -> { Expr::ListLit { items: vec![], id: node_id::NodeId::parsed() } }
+          | KW_ASYNC "(" async_built_options fail("An `async` option is `handle`, `deferred`, `detached`, `race`, `limit:`, `within:`, `admission:` or `on:`.")
+            -> { Expr::ListLit { items: vec![], id: node_id::NodeId::parsed() } }
+          | KW_ASYNC peek("{") b:block
+            -> { Expr::AsyncGroup(b, node_id::NodeId::parsed(), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None)) }
+          | KW_ASYNC not(KW_FN) not(KW_LET) not(KW_FOR) not(KW_WHILE) not("(") e:unary_expr
+            -> { Expr::Async(nikaia_std::block::Boxed::new(e), node_id::NodeId::parsed(), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None)) }
+          | KW_ASYNC peek(KW_FN) not(async_named_fn) l:trailing_lambda
+            -> { Expr::Async(nikaia_std::block::Boxed::new(l), node_id::NodeId::parsed(), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None)) }
+
+        rule async_named_fn =
+            KW_FN NAME
+            -> { }
+
+        rule async_before_stmt =
+            peek((KW_ASYNC KW_LET)) => fail("NK2115: `async` before `let`")
+            -> { }
+          | peek((KW_ASYNC KW_FOR)) => fail("NK2115: `async` before `for`")
+            -> { }
+          | peek((KW_ASYNC KW_WHILE)) => fail("NK2115: `async` before `while`")
+            -> { }
+
+        rule async_built_options =
+            ((OPT_DETACHED | OPT_HANDLE | async_task_option_read) ",")*
+            -> { }
+
+        rule async_task_option_read =
+            async_one_option
+            -> { }
+
+        rule async_task_option -> (i64, Expr) =
+            OPT_WITHIN ":" d:expr
+            -> { (0, d) }
+          | OPT_ADMISSION ":" s:expr
+            -> { (1, s) }
+
+        rule async_task_head -> (i64, Expr) =
+            o:async_task_option ","
+            -> { o }
+
+        rule async_task_tail -> (i64, Expr) =
+            "," o:async_task_option
+            -> { o }
+
+        rule async_one_option -> (i64, Expr) =
+            o:async_task_option
+            -> { o }
+          | OPT_ON ":" s:expr
+            -> { (2, s) }
+
+        rule async_one_tail -> (i64, Expr) =
+            "," o:async_one_option
+            -> { o }
+
+        rule async_group_option -> (i64, Expr) =
+            OPT_WITHIN ":" d:expr
+            -> { (0, d) }
+          | OPT_LIMIT ":" d:expr
+            -> { (1, d) }
+          | OPT_ADMISSION ":" d:expr
+            -> { (2, d) }
+
+        rule async_group_option_tail -> (i64, Expr) =
+            "," o:async_group_option
+            -> { o }
+
+        rule async_race_word -> Option<Expr> =
+            OPT_RACE ":" p:expr
+            -> { Some(p) }
+          | OPT_RACE
+            -> { None }
+
+        rule async_race_option -> (i64, Expr) =
+            OPT_WITHIN ":" d:expr
+            -> { (0, d) }
+          | OPT_LIMIT ":" d:expr
+            -> { (1, d) }
+
+        rule async_race_head -> (i64, Expr) =
+            o:async_race_option ","
+            -> { o }
+
+        rule async_race_tail -> (i64, Expr) =
+            "," o:async_race_option
+            -> { o }
+
+        rule async_one_task_limit -> Expr =
+            peek(async_one_task_limited) => fail("NK2112: `limit:` on one task")
+            -> { Expr::ListLit { items: vec![], id: node_id::NodeId::parsed() } }
+
+        rule async_one_task_limited =
+            OPT_LIMIT ":" expr async_group_option_tail* ")" not("{") async_one_task_body
+            -> { }
+
+        rule async_one_task_body -> Expr =
+            l:trailing_lambda
+            -> { l }
+          | e:unary_expr
+            -> { e }
+
+        rule async_unbuilt_option -> Expr =
+            peek(OPT_DEFERRED) fail("`deferred` takes a lambda and implies `handle`, beside `detached` and the task's options. Write `async(deferred) fn { … }` or `async(detached, deferred) fn { … }`.")
+            -> { Expr::ListLit { items: vec![], id: node_id::NodeId::parsed() } }
+
+        rule OPT_HANDLE =
+            "handle" not(ident)
+            -> { }
+
+        rule OPT_DEFERRED =
+            "deferred" not(ident)
+            -> { }
+
+        rule OPT_DETACHED =
+            "detached" not(ident)
+            -> { }
+
+        rule OPT_LIMIT =
+            "limit" not(ident)
+            -> { }
+
+        rule OPT_WITHIN =
+            "within" not(ident)
+            -> { }
+
+        rule OPT_RACE =
+            "race" not(ident)
+            -> { }
+
+        rule OPT_ADMISSION =
+            "admission" not(ident)
+            -> { }
+
+        rule OPT_ON =
+            "on" not(ident)
+            -> { }
+
+        rule dsl_block_expr -> Expr =
+            KW_DSL first:NAME rest:dsl_grammar? "{" body:text(until("} eod")) "} eod"
+            -> {
+                match rest {
+                    None => Expr::Dsl { target: first, package: None, context: None, content: nikaia_std::block::Text::from(body.to_string()), id: node_id::NodeId::parsed() },
+                    Some(named) => Expr::Dsl { target: named, package: Some(first), context: None, content: nikaia_std::block::Text::from(body.to_string()), id: node_id::NodeId::parsed() },
+                }
+            }
+
+        rule dsl_grammar -> winnow_grammar::Symbol =
+            "::" name:NAME
+            -> { name }
+
+        rule dsl_from_expr -> Expr =
+            KW_DSL name:NAME KW_FROM fail("`dsl X from e` is no longer supported. Write `X::rule(e)`, naming the rule you want to start from.")
+            -> { Expr::Variable(name, node_id::NodeId::parsed()) }
+
+        rule match_expr -> Expr =
+            KW_MATCH value:head_expr "{" arms:match_arm+ "}"
+            -> { Expr::Match { value: nikaia_std::block::Boxed::new(value), arms, id: node_id::NodeId::parsed() } }
+
+        rule match_arm -> MatchArm =
+            pattern:match_pattern guard:match_guard? "=>" body:match_arm_body ","?
+            -> { MatchArm { pattern, guard, body } }
+
+        rule match_guard -> Expr =
+            KW_IF e:head_expr
+            -> { e }
+
+        rule match_arm_body -> Expr =
+            (b:block) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                pg_at(Expr::Block(b, node_id::NodeId::parsed()), range)
+            }
+          | a:assigned_arm
+            -> { a }
+          | e:expr
+            -> { e }
+
+        rule assigned_arm -> Expr =
+            (a:assign_stmt) @ __nikaia_range_from (semi?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                Expr::Block(Block { stmts: vec![Spanned::new(a, pg_span(range))] }, node_id::NodeId::parsed())
+            }
+
+        rule match_pattern -> MatchPattern =
+            head:match_alternative tail:match_or_tail+
+            -> {
+                let all = pg_cons(head, tail);
+                MatchPattern::Or(all)
+            }
+          | p:match_alternative
+            -> { p }
+
+        rule match_or_tail -> MatchPattern =
+            "|" p:match_alternative
+            -> { p }
+
+        rule match_alternative -> MatchPattern =
+            KW_ELSE
+            -> { MatchPattern::Otherwise }
+          | UNDERSCORE fail("The catch-all arm of a `match` is written `else`. Write `else => \"other\"`: `_` ignores a part of a value, like a tuple element, and isn't used for the whole arm.")
+            -> { MatchPattern::Otherwise }
+          | start:pattern_lit ".." end:pattern_lit
+            -> { MatchPattern::Range { start, end } }
+          | pattern_lit "..<" fail("A pattern can't use `..<`. Pattern ranges include both ends, so move the end instead: `200..299`.")
+            -> { MatchPattern::Literal(Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
+          | KW_NULL
+            -> { MatchPattern::Literal(Expr::LitNull(node_id::NodeId::parsed())) }
+          | l:pattern_lit
+            -> { MatchPattern::Literal(l) }
+          | "[" "]"
+            -> { MatchPattern::List(vec![]) }
+          | "[" head:list_part tail:list_part_tail* ","? "]"
+            -> {
+                let parts = pg_cons(head, tail);
+                MatchPattern::List(parts)
+            }
+          | "(" parts:match_part_list ")"
+            -> { MatchPattern::Tuple { path: vec![], parts } }
+          | path:pattern_path "(" parts:match_part_list ")"
+            -> { MatchPattern::Tuple { path, parts } }
+          | path:pattern_path "{" fields:pattern_fields rest:named_rest? ","? "}"
+            -> { MatchPattern::Named { path, fields, rest: rest.is_some() } }
+          | path:pattern_path "{" ".." "}"
+            -> { MatchPattern::Named { path, fields: vec![], rest: true } }
+          | path:pattern_path
+            -> { MatchPattern::Path(path) }
+
+        rule pattern_fields -> Vec<PatternField> =
+            head:pattern_field tail:pattern_field_tail*
+            -> { pg_cons(head, tail) }
+
+        rule pattern_field_tail -> PatternField =
+            "," f:pattern_field
+            -> { f }
+
+        rule pattern_field -> PatternField =
+            name:NAME ":" pat:match_part
+            -> { PatternField { name, pat } }
+          | name:NAME
+            -> { PatternField { name, pat: MatchPattern::Path(vec![name]) } }
+
+        rule named_rest =
+            "," ".."
+            -> { }
+
+        rule match_part_list -> Vec<MatchPattern> =
+            head:tuple_part tail:match_part_tail* ","?
+            -> { pg_cons(head, tail) }
+
+        rule match_part_tail -> MatchPattern =
+            "," p:tuple_part
+            -> { p }
+
+        rule list_part_tail -> MatchPattern =
+            "," p:list_part
+            -> { p }
+
+        rule list_part -> MatchPattern =
+            ".." name:NAME
+            -> { MatchPattern::RestNamed(name) }
+          | p:tuple_part
+            -> { p }
+
+        rule tuple_part -> MatchPattern =
+            ".."
+            -> { MatchPattern::Rest }
+          | p:match_part
+            -> { p }
+
+        rule match_part -> MatchPattern =
+            UNDERSCORE
+            -> { MatchPattern::Otherwise }
+          | p:match_pattern
+            -> { p }
+
+        rule pattern_lit -> Expr =
+            b:bool_lit
+            -> { b }
+          | s:str_lit
+            -> { s }
+          | c:char_lit
+            -> { c }
+          | n:int_lit
+            -> { n }
+
+        rule pattern_path -> Vec<winnow_grammar::Symbol> =
+            head:NAME tail:path_member*
+            -> { pg_cons(head, tail) }
+
+        rule path_member -> winnow_grammar::Symbol =
+            "::" n:SEGMENT
+            -> { n }
+
+        rule ident_list -> Vec<winnow_grammar::Symbol> =
+            head:NAME tail:ident_tail*
+            -> { pg_cons(head, tail) }
+
+        rule if_expr -> Expr =
+            KW_IF cond:head_expr then_branch:block otherwise:else_branch?
+            -> { Expr::If { cond: nikaia_std::block::Boxed::new(cond), then_branch, else_branch: otherwise, id: node_id::NodeId::parsed() } }
+
+        rule else_branch -> Block =
+            KW_ELSE b:block
+            -> { b }
+          | (KW_ELSE) @ __nikaia_range_from (i:if_expr) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                Block { stmts: vec![Spanned::new(Stmt::Expr(i), pg_span(range))] }
+            }
+
+        rule block_expr -> Expr =
+            b:block
+            -> { Expr::Block(b, node_id::NodeId::parsed()) }
+
+        rule select_expr -> Expr =
+            KW_SELECT "{" arms:select_arm+ "}"
+            -> { Expr::Select(arms, node_id::NodeId::parsed(), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None), false) }
+
+        rule select_arm -> SelectArm =
+            (binding:select_binding) @ __nikaia_range_from "=" value:head_expr "=>" body:block (","?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                SelectArm { binding, value, body, at: range.start, end: range.end }
+            }
+
+        rule select_binding -> Option<winnow_grammar::Symbol> =
+            UNDERSCORE
+            -> { None }
+          | n:NAME
+            -> { Some(n) }
+
+        rule unsafe_expr -> Expr =
+            KW_UNSAFE b:block
+            -> { Expr::Unsafe(b, node_id::NodeId::parsed()) }
+
+        rule struct_lit -> Expr =
+            name:type_name "{" fields:field_inits "}"
+            -> { Expr::StructLit { name, fields, id: node_id::NodeId::parsed() } }
+          | name:type_name __nikaia_same_line "{" "}"
+            -> { Expr::StructLit { name, fields: vec![], id: node_id::NodeId::parsed() } }
+
+        rule field_inits -> Vec<FieldInit> =
+            head:field_init tail:field_init_tail* ","?
+            -> { pg_cons(head, tail) }
+
+        rule field_init_tail -> FieldInit =
+            "," f:field_init
+            -> { f }
+
+        rule field_init -> FieldInit =
+            name:NAME ":" value:expr
+            -> { FieldInit { name, value: Some(value) } }
+          | name:NAME
+            -> { FieldInit { name, value: None } }
+
+        rule path_expr -> Expr =
+            path:pattern_path types:type_arguments? args:called? lambda:trailing_lambda?
+            -> { pg_path(path, types, args, lambda) }
+
+        rule type_arguments -> Expr =
+            __nikaia_same_line "[" head:type_argument tail:type_argument_tail* ","? "]" peek("(")
+            -> { pg_one_or_tuple(pg_cons(head, tail)) }
+          | __nikaia_same_line "[" tys:type_refs "]" peek("(")
+            -> { pg_type_arguments(tys) }
+
+        rule type_argument_tail -> Expr =
+            "," a:type_argument
+            -> { a }
+
+        rule type_argument -> Expr =
+            t:typed_part peek(PART_END)
+            -> { t }
+          | e:expr
+            -> { e }
+
+        rule PART_END =
+            ","
+            -> { }
+          | "]"
+            -> { }
+
+        rule typed_part -> Expr # "expression" =
+            (t:part_with_parts) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                pg_at(Expr::TypeArgument(t, node_id::NodeId::parsed()), range)
+            }
+          | "(" t:typed_part ")"
+            -> { t }
+
+        rule part_with_parts -> Type =
+            name:type_name __nikaia_same_line "[" inner:spelled_type "]"
+            -> { pg_type(name, vec![inner], false) }
+          | "(" head:spelled_type tail:spelled_type_tail+ ","? ")"
+            -> { pg_type(_state.intern(::core::convert::AsRef::<str>::as_ref(&("tuple"))), pg_cons(head, tail), true) }
+
+        rule spelled_type -> Type =
+            t:part_with_parts
+            -> { t }
+          | name:type_name
+            -> { pg_type(name, vec![], false) }
+          | "(" t:spelled_type ")"
+            -> { t }
+
+        rule spelled_type_tail -> Type =
+            "," t:spelled_type
+            -> { t }
+
+        rule bool_lit -> Expr =
+            KW_TRUE
+            -> { Expr::LitBool(true, node_id::NodeId::parsed()) }
+          | KW_FALSE
+            -> { Expr::LitBool(false, node_id::NodeId::parsed()) }
+
+        rule null_lit -> Expr =
+            KW_NULL
+            -> { Expr::LitNull(node_id::NodeId::parsed()) }
+
+        rule F_STRING -> Expr =
+            "f\"" parts:F_PART* "\""
+            -> { Expr::LitInterpolated { parts, id: node_id::NodeId::parsed() } }
+
+        rule F_PART -> FPart =
+            t:F_TEXT
+            -> { FPart::Text(t) }
+          | h:F_HOLE
+            -> { h }
+
+        rule F_HOLE -> FPart =
+            ("{") @ __nikaia_range_from e:expr WS spec:F_SPEC? ("}") @ __nikaia_range_to
+            -> {
+                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                FPart::Hole { expr: e, spec, at: range.start }
+            }
+          | "{" peek(((not("}") not("\\\"") not("\"") any)* "\\\"")) (not("}") not("\\\"") not("\"") any)* => fail("A hole in an `f\"…\"` is code, so a string inside it is written with plain quotes: `f\"{greet(\"Ada\")}\"`, not `\\\"`.")
+            -> { FPart::Text(String::new()) }
+          | peek("}") => fail("This `}` has no `{` before it. Write `}}` for a literal brace.")
+            -> { FPart::Text(String::new()) }
+          | "{" peek(((not("}") not("\"") any)* "\"")) (not("}") not("\"") any)* => fail("A `{` in this string is never closed. Close the hole with `}`, or write `{{` for a literal brace.")
+            -> { FPart::Text(String::new()) }
+
+        rule str_lit -> Expr =
+            s:STRING
+            -> { Expr::LitStr { text: s, id: node_id::NodeId::parsed() } }
+
+        rule f_str_lit -> Expr =
+            s:F_STRING
+            -> { s }
+
+        rule char_lit -> Expr =
+            c:CHAR
+            -> { Expr::LitChar(c, node_id::NodeId::parsed()) }
+
+        rule int_lit -> Expr =
+            n:number_lit
+            -> { pg_int(n) }
+
+        rule digits -> String =
+            d:DIGIT_RUN
+            -> { d }
 
         pub rule exponent -> String =
             e:EXPONENT eof
@@ -1671,11 +6919,15 @@ grammar! {
             promise_before_the_arrow? r:result_with_from? p:promise_after_the_type eof
             -> { (r, p) }
 
-        pub rule fn_word -> Option<u32> =
-            a:async_before_fn? KW_FN eof
-            -> { a }
+        pub rule fn_word =
+            async_before_fn? KW_FN eof
+            -> { }
 
-        rule __nikaia_here -> u32 =
+        rule __nikaia_span<T>(p: Rule<T>) -> ::nikaia_std::text::Span =
+          p @ at
+            -> { ::nikaia_std::text::Span::of(at) }
+
+        rule NIKAIA_HERE -> u32 =
           empty @ at
             -> { ::nikaia_std::text::Span::of(at).start }
     }
@@ -1691,6 +6943,183 @@ where
         return Err(::winnow_grammar::ParseError::from_input(i));
     }
     Ok(())
+}
+
+grammar! {
+    grammar ParserComments {
+        collect nikaia_std::block::List;
+        use nikaia_std::block::names::{format, vec};
+
+        rule WS =
+            ""
+            -> { }
+
+        pub rule comments -> Vec<Span> =
+            found:piece* eof
+            -> { pg_joined(&found) }
+
+        rule piece -> Vec<Span> =
+            ("//" until(line_ending)) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                vec![pg_span(range)]
+            }
+          | (block_comment) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                vec![pg_span(range)]
+            }
+          | "f\"" found:f_part* "\""
+            -> { pg_joined(&found) }
+          | "\"" string_char* "\""
+            -> { vec![] }
+          | "'" char_char+ "'"
+            -> { vec![] }
+          | "dsl" not(ident) (not("{") any)* "{" until("} eod") "} eod"
+            -> { vec![] }
+          | ident
+            -> { vec![] }
+          | any
+            -> { vec![] }
+
+        rule block_comment =
+            "/*" block_inner* "*/"
+            -> { }
+
+        rule block_inner =
+            block_comment
+            -> { }
+          | not("*/") any
+            -> { }
+
+        rule string_char =
+            "\\" any
+            -> { }
+          | not("\"") any
+            -> { }
+
+        rule char_char =
+            "\\" any
+            -> { }
+          | not("'") not("\n") any
+            -> { }
+
+        rule f_part -> Vec<Span> =
+            "\\u{" (not("}") any)* "}"
+            -> { vec![] }
+          | "{{"
+            -> { vec![] }
+          | "{" found:in_braces* f_fill? "}"
+            -> { pg_joined(&found) }
+          | string_char
+            -> { vec![] }
+
+        rule in_braces -> Vec<Span> =
+            "{" found:in_braces* "}"
+            -> { pg_joined(&found) }
+          | not("}") not(f_fill) found:piece
+            -> { found }
+
+        rule f_fill =
+            ":" any ("<" | ">" | "^") (not("}") not("\"") any)* peek("}")
+            -> { }
+
+        rule __nikaia_span<T>(p: Rule<T>) -> ::nikaia_std::text::Span =
+          p @ at
+            -> { ::nikaia_std::text::Span::of(at) }
+    }
+}
+grammar! {
+    grammar ParserCommentsOverBytes {
+        input bytes;
+        collect nikaia_std::block::List;
+        use nikaia_std::block::names::{format, vec};
+
+        rule WS =
+            ""
+            -> { }
+
+        pub rule comments -> Vec<Span> =
+            found:piece* eof
+            -> { pg_joined(&found) }
+
+        rule piece -> Vec<Span> =
+            ("//" text(until(line_ending))) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                vec![pg_span(range)]
+            }
+          | (block_comment) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                vec![pg_span(range)]
+            }
+          | "f\"" found:f_part* "\""
+            -> { pg_joined(&found) }
+          | "\"" string_char* "\""
+            -> { vec![] }
+          | "'" char_char+ "'"
+            -> { vec![] }
+          | "dsl" not(ident) (not("{") any)* "{" until("} eod") "} eod"
+            -> { vec![] }
+          | ident
+            -> { vec![] }
+          | any
+            -> { vec![] }
+
+        rule block_comment =
+            "/*" block_inner* "*/"
+            -> { }
+
+        rule block_inner =
+            block_comment
+            -> { }
+          | not("*/") any
+            -> { }
+
+        rule string_char =
+            "\\" any
+            -> { }
+          | not("\"") any
+            -> { }
+
+        rule char_char =
+            "\\" any
+            -> { }
+          | not("'") not("\n") any
+            -> { }
+
+        rule f_part -> Vec<Span> =
+            "\\u{" (not("}") any)* "}"
+            -> { vec![] }
+          | "{{"
+            -> { vec![] }
+          | "{" found:in_braces* f_fill? "}"
+            -> { pg_joined(&found) }
+          | string_char
+            -> { vec![] }
+
+        rule in_braces -> Vec<Span> =
+            "{" found:in_braces* "}"
+            -> { pg_joined(&found) }
+          | not("}") not(f_fill) found:piece
+            -> { found }
+
+        rule f_fill =
+            ":" any ("<" | ">" | "^") (not("}") not("\"") any)* peek("}")
+            -> { }
+
+        rule __nikaia_span<T>(p: Rule<T>) -> ::nikaia_std::text::Span =
+          p @ at
+            -> { ::nikaia_std::text::Span::of(at) }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_comments(source: &str) -> Result<Vec<Span>, nikaia_std::error::Thrown<ParseError>> {
+    let __nikaia_value = nikaia_std::grammar::parse_bytes(&*Bytes(source.bytes().collect::<Vec<_>>()), ParserCommentsOverBytes::parse_comments())?;
+    Ok(__nikaia_value)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1727,6 +7156,14 @@ pub(crate) fn pg_number_consumed(n: &Number) -> i64 {
         Number::Refused { consumed, .. } => { let consumed = *consumed; consumed },
         Number::Taken { consumed, .. } => { let consumed = *consumed; consumed },
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_float_may_be(digits: &str, rest: &str) -> bool {
+    if rest.starts_with('.') || rest.starts_with('e') { return true; }
+    if rest.is_empty() && digits.as_bytes().len() <= 18 { return true; }
+    !matches!(number_at(&format!("{}{}", digits, rest), false), Number::Refused { .. })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1910,14 +7347,11 @@ pub fn pg_head(kind: &str, source: &str) -> String {
         let (ret, from) = nikaia_std::index::or(r, || (None.into(), vec![].into()));
         return format!("{}{}", pg_result_text((ret).as_ref(), &from, &words), pg_promise_text(p.0, &p.1, p.2, &words));
     }
-    let a = match nikaia_std::grammar::parse_bytes_in(&*input, &words, ParserGrammarOverBytes::parse_fn_word()) {
-        Ok(value) => value,
+    match nikaia_std::grammar::parse_bytes_in(&*input, &words, ParserGrammarOverBytes::parse_fn_word()) {
+        Ok(_) => {},
         Err(error) => { return pg_refused(&format!("{}", error)); },
     };
-    match a {
-        None => String::from("fn"),
-        Some(at) => format!("fn, async before it at {}", at),
-    }
+    String::from("fn")
 }
 
 pub(crate) fn pg_receiver_text(r: &Receiver) -> String {
@@ -1987,5 +7421,396 @@ pub(crate) fn pg_plain_type_text(t: &Type, args: &[String], words: &winnow_gramm
 pub(crate) fn pg_refused(message: &str) -> String {
     let at = match nikaia_std::text::find_first(&message, &"\n") { Some(__nikaia_value) => __nikaia_value, None => return format!("refused: {}", message) };
     format!("refused: {}", { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&message, 0, __nikaia_at) } })
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum PgImplEntry {
+    Method(Spanned<Item>),
+    Fixed(FixedType),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum PgTraitEntry {
+    Method(Spanned<TraitMethod>),
+    Declared(GenericParam),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct PgBounds {
+    pub(crate) names: Vec<winnow_grammar::Symbol>,
+    pub(crate) args: Vec<Vec<Type>>,
+    pub(crate) fixes: Vec<Vec<FixedType>>,
+}
+
+impl PgBounds {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn none() -> PgBounds { PgBounds { names: vec![], args: vec![], fixes: vec![] } }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum PgMembersOption {
+    Null,
+    Unknown,
+    Name,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PgBoundEnd {
+    pub(crate) end: Option<Expr>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PgLoopCatch {
+    pub(crate) caught: Option<winnow_grammar::Symbol>,
+    pub(crate) handler: Option<Block>,
+    pub(crate) armed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum PgListRest {
+    Count(Expr),
+    Items(Vec<Expr>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PgOptions {
+    pub(crate) first: Option<Expr>,
+    pub(crate) second: Option<Expr>,
+    pub(crate) third: Option<Expr>,
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_joined(lists: &[Vec<Span>]) -> Vec<Span> { lists.iter().flat_map(|l| { l.iter() }).map(|s| { s.clone() }).collect::<Vec<_>>() }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_span(range: text::Span) -> Span { Span { start: range.start, end: range.end } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_at(e: Expr, range: text::Span) -> Expr {
+    if pg_has_span(&e) { return e; }
+    match e {
+        Expr::LitInt { value, negative, id } => Expr::LitInt { value, negative, id: id.at(range.start, range.end) },
+        Expr::Match { value, arms, id } => Expr::Match { value, arms, id: id.at(range.start, range.end) },
+        Expr::Range { start, end, inclusive, id } => Expr::Range { start, end, inclusive, id: id.at(range.start, range.end) },
+        Expr::Tuple(a, id) => Expr::Tuple(a, id.at(range.start, range.end)),
+        Expr::ListLit { items, id } => Expr::ListLit { items, id: id.at(range.start, range.end) },
+        Expr::ListRepeat { value, count, id } => Expr::ListRepeat { value, count, id: id.at(range.start, range.end) },
+        Expr::LitStr { text, id } => Expr::LitStr { text, id: id.at(range.start, range.end) },
+        Expr::LitInterpolated { parts, id } => Expr::LitInterpolated { parts, id: id.at(range.start, range.end) },
+        Expr::LitChar(a, id) => Expr::LitChar(a, id.at(range.start, range.end)),
+        Expr::LitBool(a, id) => Expr::LitBool(a, id.at(range.start, range.end)),
+        Expr::LitNull(id) => Expr::LitNull(id.at(range.start, range.end)),
+        Expr::Variable(a, id) => Expr::Variable(a, id.at(range.start, range.end)),
+        Expr::Block(a, id) => Expr::Block(a, id.at(range.start, range.end)),
+        Expr::Select(a, id, c, d, e, f) => { let c = nikaia_std::boxed::open(c); let d = nikaia_std::boxed::open(d); let e = nikaia_std::boxed::open(e); Expr::Select(a, id.at(range.start, range.end), nikaia_std::block::Boxed::new(c), nikaia_std::block::Boxed::new(d), nikaia_std::block::Boxed::new(e), f) },
+        Expr::If { cond, then_branch, else_branch, id } => Expr::If { cond, then_branch, else_branch, id: id.at(range.start, range.end) },
+        Expr::Call { func, args, config, id } => Expr::Call { func, args, config, id: id.at(range.start, range.end) },
+        Expr::Spawn { body, written_async, child, deferred, within, admission, id } => { let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); Expr::Spawn { body, written_async, child, deferred, within: nikaia_std::block::Boxed::new(within), admission: nikaia_std::block::Boxed::new(admission), id: id.at(range.start, range.end) } },
+        Expr::Async(a, id, c, d, e) => { let c = nikaia_std::boxed::open(c); let d = nikaia_std::boxed::open(d); let e = nikaia_std::boxed::open(e); Expr::Async(a, id.at(range.start, range.end), nikaia_std::block::Boxed::new(c), nikaia_std::block::Boxed::new(d), nikaia_std::block::Boxed::new(e)) },
+        Expr::AsyncGroup(a, id, c, d, e) => { let c = nikaia_std::boxed::open(c); let d = nikaia_std::boxed::open(d); let e = nikaia_std::boxed::open(e); Expr::AsyncGroup(a, id.at(range.start, range.end), nikaia_std::block::Boxed::new(c), nikaia_std::block::Boxed::new(d), nikaia_std::block::Boxed::new(e)) },
+        Expr::Dsl { target, package, context, content, id } => Expr::Dsl { target, package, context, content, id: id.at(range.start, range.end) },
+        Expr::Path(a, id) => Expr::Path(a, id.at(range.start, range.end)),
+        Expr::MethodCall { receiver, method, types, args, config, id } => Expr::MethodCall { receiver, method, types, args, config, id: id.at(range.start, range.end) },
+        Expr::Field { base, name, id } => Expr::Field { base, name, id: id.at(range.start, range.end) },
+        Expr::StructLit { name, fields, id } => Expr::StructLit { name, fields, id: id.at(range.start, range.end) },
+        Expr::With { base, fields, at, id } => Expr::With { base, fields, at, id: id.at(range.start, range.end) },
+        Expr::Closure { params, types, mutable, body, id } => Expr::Closure { params, types, mutable, body, id: id.at(range.start, range.end) },
+        Expr::Unary { op, expr, id } => Expr::Unary { op, expr, id: id.at(range.start, range.end) },
+        Expr::Binary { op, lhs, rhs, span, grouped, id } => Expr::Binary { op, lhs, rhs, span, grouped, id: id.at(range.start, range.end) },
+        Expr::SafeField { base, name, id } => Expr::SafeField { base, name, id: id.at(range.start, range.end) },
+        Expr::SafeMethod { receiver, method, args, config, id } => Expr::SafeMethod { receiver, method, args, config, id: id.at(range.start, range.end) },
+        Expr::Try(a, id) => Expr::Try(a, id.at(range.start, range.end)),
+        Expr::Throw(a, id) => Expr::Throw(a, id.at(range.start, range.end)),
+        Expr::Return(a, id) => { let a = nikaia_std::boxed::open(a); Expr::Return(nikaia_std::block::Boxed::new(a), id.at(range.start, range.end)) },
+        Expr::Break(id) => Expr::Break(id.at(range.start, range.end)),
+        Expr::Continue(id) => Expr::Continue(id.at(range.start, range.end)),
+        Expr::LitFloat(a, id) => Expr::LitFloat(a, id.at(range.start, range.end)),
+        Expr::Index { base, index, id } => Expr::Index { base, index, id: id.at(range.start, range.end) },
+        Expr::TypeArgument(a, id) => Expr::TypeArgument(a, id.at(range.start, range.end)),
+        Expr::Cast { expr, ty, id } => Expr::Cast { expr, ty, id: id.at(range.start, range.end) },
+        Expr::Coalesce { value, fallback, id } => Expr::Coalesce { value, fallback, id: id.at(range.start, range.end) },
+        Expr::Asm { bindings, code, id } => Expr::Asm { bindings, code, id: id.at(range.start, range.end) },
+        Expr::Unsafe(a, id) => Expr::Unsafe(a, id.at(range.start, range.end)),
+        Expr::TryCatch { expr, handler, id } => Expr::TryCatch { expr, handler, id: id.at(range.start, range.end) },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_has_span(e: &Expr) -> bool {
+    match e {
+        Expr::LitInt { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::Match { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::Range { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::Tuple(_, id) => { let id = *id; id.span().is_some() },
+        Expr::ListLit { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::ListRepeat { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::LitStr { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::LitInterpolated { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::LitChar(_, id) => { let id = *id; id.span().is_some() },
+        Expr::LitBool(_, id) => { let id = *id; id.span().is_some() },
+        Expr::LitNull(id) => { let id = *id; id.span().is_some() },
+        Expr::Variable(_, id) => { let id = *id; id.span().is_some() },
+        Expr::Block(_, id) => { let id = *id; id.span().is_some() },
+        Expr::Select(_, id, _, _, _, _) => { let id = *id; id.span().is_some() },
+        Expr::If { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::Call { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::Spawn { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::Async(_, id, _, _, _) => { let id = *id; id.span().is_some() },
+        Expr::AsyncGroup(_, id, _, _, _) => { let id = *id; id.span().is_some() },
+        Expr::Dsl { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::Path(_, id) => { let id = *id; id.span().is_some() },
+        Expr::MethodCall { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::Field { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::StructLit { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::With { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::Closure { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::Unary { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::Binary { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::SafeField { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::SafeMethod { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::Try(_, id) => { let id = *id; id.span().is_some() },
+        Expr::Throw(_, id) => { let id = *id; id.span().is_some() },
+        Expr::Return(_, id) => { let id = *id; id.span().is_some() },
+        Expr::Break(id) => { let id = *id; id.span().is_some() },
+        Expr::Continue(id) => { let id = *id; id.span().is_some() },
+        Expr::LitFloat(_, id) => { let id = *id; id.span().is_some() },
+        Expr::Index { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::TypeArgument(_, id) => { let id = *id; id.span().is_some() },
+        Expr::Cast { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::Coalesce { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::Asm { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::Unsafe(_, id) => { let id = *id; id.span().is_some() },
+        Expr::TryCatch { id, .. } => { let id = *id; id.span().is_some() },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_int(n: (u64, bool)) -> Expr { Expr::LitInt { value: n.0, negative: n.1, id: node_id::NodeId::parsed() } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_all<T>(head: Vec<T>, tail: Vec<T>) -> Vec<T> {
+    let mut all = head;
+    all.extend(tail);
+    all
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_and(args: Vec<Expr>, lambda: Option<Expr>) -> Vec<Expr> {
+    let mut all = args;
+    all.push(match lambda { Some(__nikaia_value) => __nikaia_value, None => return all });
+    all
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_seq(head: Spanned<Pattern>, tail: Vec<Spanned<Pattern>>, span: Span) -> Spanned<Pattern> {
+    if tail.is_empty() { return head; }
+    Spanned::new(Pattern::Seq(pg_cons(head, tail)), span)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_choice(head: Spanned<Pattern>, tail: Vec<Spanned<Pattern>>, span: Span) -> Spanned<Pattern> {
+    if tail.is_empty() { return head; }
+    Spanned::new(Pattern::Choice(pg_cons(head, tail)), span)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_generic_param(name: winnow_grammar::Symbol, bounds: Option<PgBounds>) -> GenericParam {
+    let of = nikaia_std::index::or(bounds, || PgBounds::none());
+    GenericParam { name, bounds: of.names, bound_args: of.args, fixes: of.fixes }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_bounds(all: Vec<(winnow_grammar::Symbol, Vec<(Option<Type>, Option<FixedType>)>)>) -> PgBounds {
+    let mut bounds = PgBounds::none();
+    for (name, of) in all.into_iter() {
+        bounds.names.push(name);
+        let mut args: Vec<Type> = vec![];
+        let mut fixes: Vec<FixedType> = vec![];
+        for (ty, fixed) in of.into_iter() {
+            match ty {
+                None => { },
+                Some(t) => { args.push(t); },
+            }
+            match fixed {
+                None => { },
+                Some(f) => { fixes.push(f); },
+            }
+        }
+        bounds.args.push(args);
+        bounds.fixes.push(fixes);
+    }
+    bounds
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_type(name: winnow_grammar::Symbol, generics: Vec<Type>, tuple: bool) -> Type { Type { name, generics, is_view: false, is_tuple: tuple, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_impl_type(name: winnow_grammar::Symbol, head: (Type, PgBounds), tail: Vec<(Type, PgBounds)>) -> (Type, Vec<GenericParam>) {
+    let mut generics: Vec<Type> = vec![];
+    let mut bounds: Vec<GenericParam> = vec![];
+    for (ty, bound) in pg_cons(head, tail).into_iter() {
+        if !bound.names.is_empty() { bounds.push(pg_generic_param(ty.name, Some(bound))); }
+        generics.push(ty);
+    }
+    (pg_type(name, generics, false), bounds)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_impl_types(first: (Type, Vec<GenericParam>), rest: Option<(Type, Vec<GenericParam>)>) -> (Option<winnow_grammar::Symbol>, Vec<Type>, (Type, Vec<GenericParam>)) {
+    let target = match rest { Some(__nikaia_value) => __nikaia_value, None => return (None, vec![], first) };
+    (Some(first.0.name), first.0.generics, target)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_stmts(first: ((Stmt, Option<Expr>), Span), rest: Vec<(Option<Span>, ((Stmt, Option<Expr>), Span))>, last: Option<&Span>) -> Vec<Spanned<Stmt>> {
+    let mut stmts: Vec<Spanned<Stmt>> = vec![];
+    #[allow(unused_mut)] let (mut jump, mut at) = first;
+    for (end, (next, next_at)) in rest.into_iter() {
+        stmts.push(pg_jump(jump, pg_up_to(&at, (end).as_ref())));
+        jump = next;
+        at = next_at;
+    }
+    stmts.push(pg_jump(jump, pg_up_to(&at, last)));
+    stmts
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_up_to(at: &Span, semi: Option<&Span>) -> Span { Span { start: at.start, end: nikaia_std::index::or(semi.as_ref().map(|__nikaia_it| __nikaia_it.end), || at.end.into()) } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_jump(jump: (Stmt, Option<Expr>), span: Span) -> Spanned<Stmt> {
+    let (jump, cond) = jump;
+    Spanned::new(match cond {
+        None => jump,
+        Some(c) => guarded(jump, c, span),
+    }, span)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_tuple_names(first: (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>), rest: Vec<(Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>)>) -> (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>) {
+    if rest.is_empty() { return first; }
+    let mut names: Vec<winnow_grammar::Symbol> = vec![];
+    let mut shape: Vec<i64> = vec![unsafe { nikaia_std::proven::add::<i64>(1, rest.len() as i64) }];
+    let mut marks: Vec<bool> = vec![];
+    for (n, s, m) in pg_cons(first, rest).into_iter() {
+        names.extend(n);
+        shape.extend(s);
+        marks.extend(m);
+    }
+    (names, shape, marks)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_one_binary(head: Expr, tail: Option<(BinaryOp, Expr, Span)>) -> Expr {
+    match tail {
+        None => head,
+        Some(one) => fold_binary(head, vec![one]),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_casts(head: Expr, casts: Vec<Type>) -> Expr {
+    let mut e = head;
+    for ty in casts.into_iter() { e = Expr::Cast { expr: nikaia_std::block::Boxed::new(e), ty, id: node_id::NodeId::parsed() }; }
+    e
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_from_zero(end: Expr, inclusive: bool) -> Expr { Expr::Range { start: nikaia_std::block::Boxed::new(pg_int((0u64, false))), end: nikaia_std::block::Boxed::new(end), inclusive, id: node_id::NodeId::parsed() } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_options(given: Vec<(i64, Expr)>) -> PgOptions {
+    let mut options = PgOptions { first: None, second: None, third: None };
+    for (which, value) in given.into_iter() {
+        match which {
+            0 => { options.first = Some(value); },
+            1 => { options.second = Some(value); },
+            _ => { options.third = Some(value); },
+        }
+    }
+    options
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_spawn(body: Expr, child: bool, deferred: bool, given: Vec<(i64, Expr)>) -> Expr {
+    let options = pg_options(given);
+    Expr::Spawn { body: nikaia_std::block::Boxed::new(body), written_async: true, child, deferred, within: nikaia_std::block::Boxed::new(options.first), admission: nikaia_std::block::Boxed::new(options.second), id: node_id::NodeId::parsed() }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_async(body: Expr, given: Vec<(i64, Expr)>) -> Expr {
+    let options = pg_options(given);
+    Expr::Async(nikaia_std::block::Boxed::new(body), node_id::NodeId::parsed(), nikaia_std::block::Boxed::new(options.first), nikaia_std::block::Boxed::new(options.second), nikaia_std::block::Boxed::new(options.third))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_race_arms(block: Block) -> Vec<SelectArm> {
+    let mut arms: Vec<SelectArm> = vec![];
+    for stmt in block.stmts.into_iter() {
+        let at = stmt.span.start;
+        let end = stmt.span.end;
+        let value = match stmt.node {
+            Stmt::Expr(e) => e,
+            other => Expr::Block(Block { stmts: vec![Spanned { node: other, span: stmt.span, doc: stmt.doc, attributes: stmt.attributes }] }, node_id::NodeId::parsed()),
+        };
+        arms.push(SelectArm { binding: None, value, body: Block { stmts: vec![] }, at, end });
+    }
+    arms
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_type_arguments(types: Vec<Type>) -> Expr {
+    let mut parts: Vec<Expr> = vec![];
+    for ty in types.into_iter() { parts.push(Expr::TypeArgument(ty, node_id::NodeId::parsed())); }
+    pg_one_or_tuple(parts)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_one_or_tuple(parts: Vec<Expr>) -> Expr {
+    let mut parts = parts;
+    if parts.len() == 1 { return parts.remove(0); }
+    Expr::Tuple(parts, node_id::NodeId::parsed())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_path(path: Vec<winnow_grammar::Symbol>, types: Option<Expr>, args: Option<(Vec<Expr>, Vec<ConfigArg>)>, lambda: Option<Expr>) -> Expr {
+    let name = if path.len() == 1 { Expr::Variable(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }, node_id::NodeId::parsed()) } else { Expr::Path(path, node_id::NodeId::parsed()) };
+    let func = match types {
+        None => name,
+        Some(index) => Expr::Index { base: nikaia_std::block::Boxed::new(name), index: nikaia_std::block::Boxed::new(index), id: node_id::NodeId::parsed() },
+    };
+    if args.is_none() && lambda.is_none() { return func; }
+    let (positional, config) = nikaia_std::index::or(args, || (vec![].into(), vec![].into()));
+    Expr::Call { func: nikaia_std::block::Boxed::new(func), args: pg_and(positional, lambda), config, id: node_id::NodeId::parsed() }
 }
 

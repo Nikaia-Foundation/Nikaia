@@ -151,7 +151,7 @@ impl SvVeriPb {
         let mut at: i64 = 0;
         while at < flat.len() as i64 {
             let n = *unsafe { nikaia_std::proven::read(&flat, (at) as usize) } as i64;
-            let lits = nikaia_std::index::get(&flat, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) }..unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(at, 1), n) }));
+            let lits = nikaia_std::index::get(&flat, nikaia_std::index::part(unsafe { nikaia_std::proven::add::<i64>(at, 1) }..unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(at, 1), n) }));
             let value = if lits.contains(&(2u32 * atom)) { 1 } else { 0 };
             let id = self.rule(out, &format!("red {} : x{} -> {}", sv_veripb_clause(lits), atom + 1u32, value));
             self.made(id, 0);

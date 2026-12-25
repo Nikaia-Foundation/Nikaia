@@ -1,0 +1,21 @@
+// A function field may have the name of a method of a list (#4775): `s.push(at)`
+// changes `at`, and the index is checked.
+fn jump(mut a: i64) sync {
+	a = 1000000
+}
+
+struct Step {
+	push: fn(mut i64) -> i64 sync,
+}
+
+fn main() throws {
+	let v = [10, 20, 30]
+	let s = Step { push: fn(a) {
+		jump(a)
+		return 1
+	} }
+	let mut at = 0
+	let got = s.push(at)
+	println(f"{got} {at}")
+	println(f"{v[at]}")
+}

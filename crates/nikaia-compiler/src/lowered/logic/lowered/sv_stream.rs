@@ -128,7 +128,7 @@ impl SvStream {
             }
             let from = unsafe { nikaia_std::proven::sub::<i64>(*nikaia_std::proven::read(&self.place, (at) as usize) as i64, 1) };
             let head = *(&self.words[nikaia_std::index::at(from)]);
-            let items = nikaia_std::index::get(&self.words, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(from, 2) }..unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(from, 2), (head >> 2) as i64) })).copy_owned();
+            let items = nikaia_std::index::get(&self.words, nikaia_std::index::part(unsafe { nikaia_std::proven::add::<i64>(from, 2) }..unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(from, 2), (head >> 2) as i64) })).copy_owned();
             if head & 2u32 != 0u32 { out.push(SvEntry::Xor(items, head & 1u32 != 0u32)); } else { out.push(SvEntry::Clause(items)); }
         }
         out
@@ -161,7 +161,7 @@ impl SvStream {
     pub(crate) fn drop_entry(&mut self, id: i64) {
         let from = unsafe { nikaia_std::proven::sub::<i64>(*(&self.place[(id) as usize]) as i64, 1) };
         self.dead += unsafe { nikaia_std::proven::add::<i64>((*(&self.words[nikaia_std::index::at(from)]) >> 2) as i64, 2) };
-        { let __nikaia_stored = 0; unsafe { nikaia_std::proven::write(&mut self.place, (id) as usize, __nikaia_stored) }; }
+        { let __nikaia_stored = 0u32; unsafe { nikaia_std::proven::write(&mut self.place, (id) as usize, __nikaia_stored) }; }
         if 4 * self.dead > self.words.len() as i64 { self.close(); }
     }
     pub(crate) fn close(&mut self) {
@@ -250,9 +250,9 @@ pub(crate) fn sv_stream_test_report(query: &SvQuery, steps: &[SvStep], chunk: i6
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let query = sv_check_test_clauses();
     let p = sv_check_test_pos(0u32);
-    let inputs: Vec<SvStep> = vec![SvStep::Input(0), SvStep::Input(1), SvStep::Input(2), SvStep::Input(3)];
-    let good: Vec<SvStep> = vec![SvStep::Learn(vec![p], vec![0, 1]), SvStep::Delete(0), SvStep::Delete(1), SvStep::Learn(vec![], vec![4, 2, 3])];
-    let broken: Vec<Vec<SvStep>> = nikaia_std::block::List::from_array_in([good, vec![SvStep::Learn(vec![p], vec![0])], vec![SvStep::Delete(0), SvStep::Learn(vec![p], vec![0, 1])], vec![SvStep::Learn(vec![p], vec![0, 9])], vec![SvStep::Delete(0), SvStep::Delete(0)], vec![SvStep::Input(4)], vec![SvStep::Learn(vec![p], vec![0, 1])], vec![SvStep::Split(sv_check_test_le(&vec![1], 0).row, sv_check_test_le(&vec![-1], 1).row)]], nikaia_std::block::place::Block);
+    let inputs: Vec<SvStep> = vec![SvStep::Input(0u32), SvStep::Input(1u32), SvStep::Input(2u32), SvStep::Input(3u32)];
+    let good: Vec<SvStep> = vec![SvStep::Learn(vec![p], vec![0u32, 1u32]), SvStep::Delete(0u32), SvStep::Delete(1u32), SvStep::Learn(vec![], vec![4u32, 2u32, 3u32])];
+    let broken: Vec<Vec<SvStep>> = nikaia_std::block::List::from_array_in([good, vec![SvStep::Learn(vec![p], vec![0u32])], vec![SvStep::Delete(0u32), SvStep::Learn(vec![p], vec![0u32, 1u32])], vec![SvStep::Learn(vec![p], vec![0u32, 9u32])], vec![SvStep::Delete(0u32), SvStep::Delete(0u32)], vec![SvStep::Input(4u32)], vec![SvStep::Learn(vec![p], vec![0u32, 1u32])], vec![SvStep::Split(sv_check_test_le(&vec![1], 0).row, sv_check_test_le(&vec![-1], 1).row)]], nikaia_std::block::place::Block);
     let mut out = String::from("");
     for tail in broken.iter() {
         let mut steps = inputs.copy_owned();

@@ -1,0 +1,108 @@
+// A step's lambda over a lent list builds views of its elements (#3786).
+//
+// A struct or a variant's value a lambda builds from an element of
+// `words.iter()` holds a view of it, as one a `for` builds does, so the list
+// stays lent and the caller reads it again (ADR-views-v5 D5, D16). A list's
+// own `map` takes the list and is not meant here.
+
+struct W { w: String }
+
+struct M { w: String }
+
+enum Tok { Word(String), End }
+
+struct N { raw: String, k: i64 }
+
+struct Book { words: Vec[String] }
+
+impl Book {
+	fn all(self) -> Vec[W] {
+		return self.words.iter().map(fn(w) { W { w: w } }).collect()
+	}
+}
+
+fn made(s: String) -> String {
+	let mut g = String()
+	g.push_str(s)
+	return g
+}
+
+fn structs(words: Vec[String]) -> Vec[W] {
+	return words.iter().map(fn(w) { W { w: w } }).collect()
+}
+
+fn short(words: Vec[String]) -> Vec[W] {
+	let r = words.iter().filter(fn(w) { w != "b" }).map(fn(w) { return W { w } }).collect()
+	return r
+}
+
+fn some(words: Vec[String]) -> Vec[W] {
+	return words.iter().filter_map(fn(w) { if w == "a" { null } else { W { w: w } } }).collect()
+}
+
+fn toks(words: Vec[String]) -> Vec[Tok] {
+	return words.iter().map(fn(w) { Tok::Word(w) }).collect()
+}
+
+fn fields(ns: Vec[N]) -> Vec[W] {
+	return ns.iter().map(fn(n) { W { w: n.raw } }).collect()
+}
+
+fn field_toks(ns: Vec[N]) -> Vec[Tok] {
+	return ns.iter().rev().map(fn(n) { Tok::Word(n.raw) }).collect()
+}
+
+// Stored by the lambda into a list handed back.
+fn each(words: Vec[String]) -> Vec[W] {
+	let mut r = []
+	words.iter().for_each(fn(w) { r.push(W { w: w }) })
+	return r
+}
+
+// Stored by the lambda into a `mut` parameter (D32).
+fn into(mut out: Vec[W], words: Vec[String]) {
+	words.iter().for_each(fn(w) { out.push(W { w: w }) })
+}
+
+// Beside text of its own.
+fn mixed(words: Vec[String]) -> Vec[M] {
+	let mut r = words.iter().map(fn(w) { M { w: w } }).collect()
+	r.push(M { w: made("own") })
+	return r
+}
+
+fn show(name: String, ws: Vec[W]) throws {
+	for x in ws {
+		println(f"{name} {x.w}")
+	}
+}
+
+fn show_toks(name: String, ts: Vec[Tok]) throws {
+	for t in ts {
+		match t {
+			Tok::Word(w) => println(f"{name} {w}"),
+			Tok::End => println("end"),
+		}
+	}
+}
+
+fn main() throws {
+	let ws = [made("a"), made("b")]
+	let ns = [N { raw: made("x"), k: 1 }, N { raw: made("y"), k: 2 }]
+	let book = Book { words: [made("c")] }
+	show("structs", structs(ws))
+	show("short", short(ws))
+	show("some", some(ws))
+	show_toks("toks", toks(ws))
+	show("fields", fields(ns))
+	show_toks("field_toks", field_toks(ns))
+	show("each", each(ws))
+	let mut out = []
+	into(out, ws)
+	show("into", out)
+	for x in mixed(ws) {
+		println(f"mixed {x.w}")
+	}
+	show("all", book.all())
+	println(f"{ws.len()} {ns.len()} {ns[0].k} {book.words.len()}")
+}

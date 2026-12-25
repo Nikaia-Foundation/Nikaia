@@ -649,7 +649,7 @@ pub fn found(
 }
 
 /// [`found`]'s walks.
-fn found_walked(
+pub(crate) fn found_walked(
     parsed: &Parsed,
     beside: &[&Parsed],
     facts: &crate::check::CheckFacts,
@@ -865,8 +865,14 @@ fn asked_of(
     ledgers: &[&crate::contracts::Ledger],
     hashed: Option<&Hashed>,
 ) -> Asked {
+    use nikaia_compiler::bounds_proven::bp_facts_text;
     Asked {
-        read: hashed_thrice(|out| write_read(out, facts, ledgers)),
+        // The facts the walks are handed, and no other (#4776).
+        read: hashed_thrice(|out| {
+            use std::fmt::Write as _;
+            let alike = text_twins_alike(ledgers);
+            let _ = out.write_str(&bp_facts_text(facts, alike));
+        }),
         // **The ledgers before the last read as one** (#4174): a unit's
         // published contracts before the package's ledger ask what the
         // package's ledger with them added asks, as the lowering hands it.
@@ -895,64 +901,6 @@ fn hashed_thrice(write: impl FnOnce(&mut Digest)) -> [u64; 3] {
     [out.0.finish(), salted(b"one"), salted(b"two")]
 }
 
-/// What [`question_of`] reads of the checker's facts, written to `out`.
-fn write_read(
-    out: &mut impl std::fmt::Write,
-    facts: &crate::check::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
-) {
-    // **A `String` receiver asks as a `str` one where every ledger reads the
-    // two alike** (#3114): the ledger's check types a `String` parameter
-    // before `keeps` is inferred, a view there and owned in the lowering's.
-    let alike = text_twins_alike(ledgers);
-    let comptimes = nikaia_compiler::bounds_proven::bp_comptimes_read(&facts.comptime_values);
-    let receivers: Vec<(&i64, &str)> = facts
-        .std_receivers
-        .iter()
-        .map(|(at, ty)| {
-            (
-                at,
-                if alike && ty == "String" {
-                    "str"
-                } else {
-                    ty.as_str()
-                },
-            )
-        })
-        .collect();
-    let _ = write!(
-        out,
-        "{:?}",
-        (
-            (
-                &facts.std_lengths,
-                &facts.sized_lengths,
-                &facts.char_codes,
-                &receivers,
-                &facts.simd_loads,
-                &facts.shifts,
-                &facts.divisions,
-                &facts.arithmetic,
-                &facts.negations,
-                &facts.whole_fields,
-            ),
-            (
-                &facts.whole_types,
-                &facts.whole_loops,
-                &facts.whole_parts,
-                &facts.whole_arms,
-                &facts.array_lengths,
-                &comptimes,
-                &facts.list_indices,
-                &facts.text_bytes,
-                &facts.text_scalars,
-                &facts.summaries,
-                &facts.wide_calls,
-            ),
-        )
-    );
-}
-
 /// Whether the walk reads a `String` method of `ledgers` as its `str` twin:
 /// the last ledger's twins agree (`bm_text_twins_agree`; `std`'s worked out
 /// once), and no ledger before it, which would answer first, names either.
@@ -979,13 +927,19 @@ fn text_twins_alike(ledgers: &[&crate::contracts::Ledger]) -> bool {
 /// every layer are those it reads of the first, and `[published, own]` asks
 /// what the lowering's one ledger of both asks. A layer `hashed` holds is
 /// not read again, only the functions a layer before it shadows (#4224);
-/// `std`'s, the same in every question, worked out once.
+/// `std`'s, the same in every question, worked out once, and the library a
+/// package is proved against once for the package (#727).
 fn ledger_hashes(layers: &[&crate::contracts::Ledger], hashed: Option<&Hashed>) -> [u64; 3] {
     static STD: std::sync::OnceLock<[u64; 3]> = std::sync::OnceLock::new();
     if let [ledger] = layers
         && std::ptr::eq(*ledger, crate::contracts::std_ledger())
     {
         return *STD.get_or_init(|| ledger_sums(ledger));
+    }
+    if let ([ledger], Some(known)) = (layers, hashed)
+        && std::ptr::eq(*ledger, known.library)
+    {
+        return *known.library_sums.get_or_init(|| ledger_sums(ledger));
     }
     let mut sums = [0; 3];
     for (at, layer) in layers.iter().enumerate() {
@@ -1026,6 +980,11 @@ fn ledger_hashes(layers: &[&crate::contracts::Ledger], hashed: Option<&Hashed>) 
 pub struct Hashed<'a> {
     ledger: &'a crate::contracts::Ledger,
     sums: [u64; 3],
+    /// The library the package is proved against, `std`'s ledger with what
+    /// the build knows beside it, and its hashes: every unit's questions
+    /// read it too, and it is no smaller than `std` (#727).
+    library: &'a crate::contracts::Ledger,
+    library_sums: std::sync::OnceLock<[u64; 3]>,
     /// What the walk reads of the layers from `ledger` on, by their
     /// addresses: each key's part and the sum ([`ledger_reads`]).
     reads: std::sync::OnceLock<ReadsHeld>,
@@ -1038,11 +997,18 @@ pub struct Hashed<'a> {
 type ReadsHeld = (Vec<usize>, HashMap<String, u64>, u64);
 
 impl<'a> Hashed<'a> {
-    /// The hashes of `ledger`, the package's of `units`.
-    pub fn of(ledger: &'a crate::contracts::Ledger, units: &'a [&'a Parsed]) -> Self {
+    /// The hashes of `ledger`, the package's of `units`, proved against
+    /// `library`.
+    pub fn of(
+        ledger: &'a crate::contracts::Ledger,
+        library: &'a crate::contracts::Ledger,
+        units: &'a [&'a Parsed],
+    ) -> Self {
         Hashed {
             ledger,
             sums: ledger_sums(ledger),
+            library,
+            library_sums: std::sync::OnceLock::new(),
             reads: std::sync::OnceLock::new(),
             units,
             trees: std::sync::OnceLock::new(),

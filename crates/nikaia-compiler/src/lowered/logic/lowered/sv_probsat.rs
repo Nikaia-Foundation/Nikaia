@@ -71,13 +71,13 @@ impl SvProbsat {
         }
     }
     pub(crate) fn fail(&mut self, c: u32) {
-        { let __nikaia_stored = u32::try_from(self.broken.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")); (self.place)[nikaia_std::index::at(c as i64)] = __nikaia_stored; }
+        { let __nikaia_stored = u32::try_from(self.broken.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")); unsafe { nikaia_std::proven::write(&mut self.place, (c as i64) as usize, __nikaia_stored) }; }
         self.broken.push(c);
     }
     pub(crate) fn mend(&mut self, c: u32) {
         let last = match self.broken.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
         if last != c {
-            let at = *(&self.place[nikaia_std::index::at(c as i64)]);
+            let at = *unsafe { nikaia_std::proven::read(&self.place, (c as i64) as usize) };
             { let __nikaia_stored = at; (self.place)[nikaia_std::index::at(last as i64)] = __nikaia_stored; }
             { let __nikaia_stored = last; (self.broken)[nikaia_std::index::at(at as i64)] = __nikaia_stored; }
         }
@@ -108,7 +108,7 @@ impl SvProbsat {
         let r = random.below(536870912);
         let mut left = sum / 536870912 * r + sum % 536870912 * r / 536870912;
         for k in from..to {
-            left -= *(&weights[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(k, from) })]);
+            left -= *unsafe { nikaia_std::proven::read(&weights, (nikaia_std::proven::sub::<i64>(k, from)) as usize) };
             if left < 0 { return *(&self.lits[nikaia_std::index::at(k)]); }
         }
         *(&self.lits[nikaia_std::index::at(from)])
@@ -141,7 +141,7 @@ impl SvProbsat {
             let l = *(&self.trail[(k) as usize]);
             { let __nikaia_stored = l & 1u32 == 0u32; (self.best)[nikaia_std::index::at(sv_sat_var(l))] = __nikaia_stored; }
         }
-        self.trail = nikaia_std::index::get(&self.trail, nikaia_std::index::at(self.kept..)).copy_owned();
+        self.trail = nikaia_std::index::get(&self.trail, nikaia_std::index::part_from(self.kept..)).copy_owned();
         self.kept = 0;
     }
     pub(crate) fn note(&mut self, l: u32) {

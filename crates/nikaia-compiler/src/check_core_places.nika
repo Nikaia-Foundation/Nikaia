@@ -376,8 +376,8 @@ fn check_core_field_walked[H: CheckHost](
 		&& !safe
 		&& check_core_method_text_receiver(unviewed_type(on))
 		&& (field == "bytes" || field == "scalars" || field == "graphemes") {
-			state.a_pending_coalesce_is_lent(base)
-		}
+		state.a_pending_coalesce_is_lent(base)
+	}
 	// **A field of a call's owned result is moved out, not lent** (#1191).
 	let owned_result = match on {
 		Ty::Named { view, .. } => !view,
@@ -756,6 +756,7 @@ fn check_core_places_a_declared_field[H: CheckHost](
 	name: String,
 	declared: ref Vec[FieldContract],
 	value: ref Expr?,
+	key: i64,
 	field: String,
 	given: Ty,
 	mut bound: collections::BTreeMap[String, Ty],
@@ -785,9 +786,9 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		let v: ref Expr = value ?? return true
 		if a_text_literal_expr(v)
 			&& check_arguments_a_bound_wants_string(state, world, f"{name} {{}}", var ?? "") {
-				state.facts.owned_texts.insert(id_of(v) as i64)
-				binding = string_ty()
-			}
+			state.facts.owned_texts.insert(id_of(v) as i64)
+			binding = string_ty()
+		}
 	}
 	bind(want, binding, bound)
 	// **A shorthand over a lambda an untyped `let` bound keeps it** before
@@ -810,7 +811,16 @@ fn check_core_places_a_declared_field[H: CheckHost](
 			state.hands_over_name(world, field, to, span)
 		} else {
 			let v: ref Expr = value ?? return true
-			state.hands_over(world, v, given, to, span)
+			if given == a_string_type()
+				&& either_field(world.here, name, field)
+				&& state.a_place_of_a_lent_parameter(world, v) {
+				// **Text read off a lent parameter goes into a field both kinds
+				// flow into as a view** (ADR-text-representation-v2 D14,
+				// ADR-views-v5 D16, #3784): the lender keeps it.
+				state.facts.lent_reads.insert(node_key(v))
+			} else {
+				state.hands_over(world, v, given, to, span)
+			}
 			// **A name put whole into a boxed field may keep its box** (#4763).
 			state.a_box_moved_in(world, name, -1, field, v, given, want)
 		}
@@ -833,6 +843,9 @@ fn check_core_places_a_declared_field[H: CheckHost](
 	let mut found: Ty = given.clone()
 	if value != null {
 		let v: ref Expr = value ?? return true
+		// **A number written into it is of its type** (ADR-285 D24, #4749): one
+		// that does not fit is `NK1116`, as after a `let` that says the type.
+		state.constant_fits(world, v, want, check_span_at(world, v, span))
 		found = check_core_literal_by_use(state, world, host, found, want, v, span) ?? found
 	}
 	// **A run this body owns, in a field that views one** (ADR-179 D2):
@@ -864,22 +877,23 @@ fn check_core_places_a_declared_field[H: CheckHost](
 			&& (name == TEXT_VIEW || type_last_segment(name) == "String"),
 		else => false,
 	}
-	if value != null && text_view && owned_text {
-		let v: ref Expr = value ?? return true
-		if state.facts.lent_fields.contains(id_of(v) as i64) {
-			found = want.clone()
-		}
+	if text_view && owned_text && state.facts.lent_fields.contains(key) {
+		found = want.clone()
 	}
 	// **A local lent to a `ref T` field is a view of it** (#1152), as it is
 	// lent to a `ref T` parameter: `W { own: l }` is `W { own: ref l }`. Where
-	// the struct goes past the local is the keeps rules' question.
-	if value != null && !owned_text {
-		let v: ref Expr = value ?? return true
-		if state.facts.lent_fields.contains(id_of(v) as i64)
-			&& check_core_places_a_local_lent(state, world, v)
+	// the struct goes past the local is the keeps rules' question. The
+	// shorthand names a local, so `W { own }` lends it as `W { own: own }`.
+	if !owned_text {
+		let local = match value {
+			null => state.binding(field) != null,
+			v => check_core_places_a_local_lent(state, world, v),
+		}
+		if state.facts.lent_fields.contains(key)
+			&& local
 			&& check_core_places_viewed_as(found, want) {
-				found = want.clone()
-			}
+			found = want.clone()
+		}
 		// **An element or a field read off a place is a view of it**
 		// (ADR-views-v5 D5, #1274), as under a `let` that declares a view:
 		// `W { own: xs[0] }` is `W { own: ref xs[0] }`. A `ref T?` field
@@ -888,20 +902,24 @@ fn check_core_places_a_declared_field[H: CheckHost](
 			Ty::Nullable(_) => false,
 			else => true,
 		}
-		if plain
-			&& state.facts.lent_fields.contains(id_of(v) as i64)
-			&& check_core_stmt_element_view(state, world, v, found, want) == 1 {
-				found = want.clone()
-			}
+		let read = match value {
+			null => false,
+			v => plain && check_core_stmt_element_view(state, world, v, found, want) == 1,
+		}
+		if read && state.facts.lent_fields.contains(key) {
+			found = want.clone()
+		}
 		// **A `T?` of its own read off a place into a `ref T?` field is lent
 		// inside its option** (Part I 2.3, ADR-views-v5 D5, #4290), as a `T`
 		// is into a `ref T` field: `V { p: o.p }` is `V { p: o.p.as_deref() }`.
 		let opening = check_core_places_opening(found, want)
-		let placed = check_core_places_a_local_lent(state, world, v)
-			|| check_core_stmt_a_place(state, v)
+		let placed = match value {
+			null => local,
+			v => local || check_core_stmt_a_place(state, v),
+		}
 		if !opening.is_empty() && placed {
-			state.facts.lent_fields.insert(id_of(v) as i64)
-			state.facts.opened_fields.insert(id_of(v) as i64, opening)
+			state.facts.lent_fields.insert(key)
+			state.facts.opened_fields.insert(key, opening)
 			found = want.clone()
 		}
 	}
@@ -911,6 +929,12 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		found = want.clone()
 	}
 	let keeper = f"`{name}` keeps its `{field}` after this line"
+	// **A field keeps a `T?` of its own** (ADR-collections-v4 D26, #4586): a
+	// map's or a list's read is copied out where `T` copies, else refused.
+	if value != null {
+		let read: ref Expr = value ?? return true
+		state.a_map_read_kept(world, found, want, read, span)
+	}
 	let how: FactWrap? = check_widened_slot(state, world, host, found, want, value, span)
 	if how != null {
 		let wrap: FactWrap = how ?? return true
@@ -959,6 +983,7 @@ fn check_core_places_a_literal_field[H: CheckHost](
 	name: String,
 	declared: ref Vec[FieldContract]?,
 	init: ref FieldInit,
+	key: i64,
 	mut bound: collections::BTreeMap[String, Ty],
 	mut seen: collections::BTreeSet[String],
 	span: ref Span,
@@ -1008,9 +1033,8 @@ fn check_core_places_a_literal_field[H: CheckHost](
 	let given = check_core_places_given(state, world, host, init.value, field, span)
 	state.flow.lambda_expected = null
 	// **What a `ref` field takes is lent to it** (D37), as a call's argument is.
-	if init.value != null && check_core_places_lent_field(field_ty, given) {
-		let v: ref Expr = init.value ?? return true
-		state.facts.lent_fields.insert(id_of(v) as i64)
+	if check_core_places_lent_field(field_ty, given) {
+		state.facts.lent_fields.insert(key)
 	}
 	if code_field {
 		check_core_places_stored(state, world, host, init.value, f"{name}.{field}")
@@ -1027,6 +1051,7 @@ fn check_core_places_a_literal_field[H: CheckHost](
 		name,
 		d,
 		init.value,
+		key,
 		field,
 		given,
 		bound,
@@ -1128,6 +1153,7 @@ fn check_core_struct_literal[H: CheckHost](
 			name,
 			declared,
 			init,
+			field_key(expr, fields, init),
 			bound,
 			seen,
 			span,
@@ -1277,6 +1303,7 @@ fn check_core_places_a_with_field[H: CheckHost](
 	if init.value != null {
 		let v: ref Expr = init.value ?? return
 		said = check_span_at(world, v, span)
+		state.constant_fits(world, v, want, said)
 		given = check_core_literal_by_use(state, world, host, given, want, v, span) ?? given
 	}
 	let pushed = state.findings.len() as i64
@@ -1290,6 +1317,11 @@ fn check_core_places_a_with_field[H: CheckHost](
 		fn(was, wanted) { f"`{name}.{field}` holds `{wanted}`, but you're giving it `{was}`." },
 	)
 	state.findings_moved(span, said, pushed, waiting)
+	// **A read kept in the copy's field is judged as in a literal's** (#4586).
+	if init.value != null {
+		let read: ref Expr = init.value ?? return
+		state.a_map_read_kept(world, given, want, read, said)
+	}
 	// Part I 2.3: a plain value in a field the struct declares nullable, as
 	// in a literal, by the `with`'s id (#1515).
 	let how: FactWrap? = check_widened_slot(state, world, host, given, want, init.value, span)
@@ -1505,8 +1537,8 @@ fn check_core_places_text_cut(
 					if world.words.resolve(method) == "len"
 						&& args.len() == 0
 						&& written_expression(world.words, receiver) == shown {
-							cut = f"{written_expression(world.words, start)}.."
-						}
+						cut = f"{written_expression(world.words, start)}.."
+					}
 				},
 				else => {},
 			}
@@ -1648,8 +1680,8 @@ fn check_pos_text_of(
 				|| key == "str::end"
 				|| key == "str::find"
 				|| key == "str::rfind" {
-					return check_pos_text_placed(state, world, receiver)
-				}
+				return check_pos_text_placed(state, world, receiver)
+			}
 			// **A regex match, and the groups of one, are of the text
 			// searched** (ADR-regex-v2 D3, #673): a group's positions are the
 			// captures', which are its argument's.
@@ -1737,8 +1769,8 @@ fn check_pos_text_of(
 			if check_core_places_leaves(fallback)
 				|| state.exits(world, fallback)
 				|| check_pos_none(fallback) {
-					return found
-				}
+				return found
+			}
 			let other: CheckPosText = check_pos_text_of(state, world, fallback) ?? return null
 			return check_pos_texts_either(found, other)
 		},
@@ -1887,18 +1919,18 @@ fn check_pos_used_with(
 				|| called == "after"
 				|| called == "between"
 				|| called == "split_at" {
-					for arg in args {
-						if check_pos_of_parameter(words, position, arg) {
-							return text
-						}
+				for arg in args {
+					if check_pos_of_parameter(words, position, arg) {
+						return text
 					}
 				}
+			}
 			if called == "find" || called == "rfind" {
 				for option in config {
 					if words.resolve(option.name) == "from"
 						&& check_pos_of_parameter(words, position, option.value) {
-							return text
-						}
+						return text
+					}
 				}
 			}
 			return null
@@ -2406,18 +2438,18 @@ fn check_pos_call(
 		|| key == "str::after"
 		|| key == "str::between"
 		|| key == "str::split_at" {
-			// **A cut at positions of its own text is the slice alone** (D8,
-			// #2523): every one followed there, the text unchanged since (D9).
-			let mut proven = args.len() > 0
-			for arg in args {
-				if !check_pos_in_text(state, world, receiver, arg, "cut", span) {
-					proven = false
-				}
-			}
-			if proven {
-				state.facts.pos_cuts.insert(id_of(expr) as i64)
+		// **A cut at positions of its own text is the slice alone** (D8,
+		// #2523): every one followed there, the text unchanged since (D9).
+		let mut proven = args.len() > 0
+		for arg in args {
+			if !check_pos_in_text(state, world, receiver, arg, "cut", span) {
+				proven = false
 			}
 		}
+		if proven {
+			state.facts.pos_cuts.insert(id_of(expr) as i64)
+		}
+	}
 	// **A cursor goes only to a position of its text** (D6).
 	if key == "text::Cursor::go" && args.len() == 1 {
 		check_pos_gone(state, world, receiver, args[0], span)

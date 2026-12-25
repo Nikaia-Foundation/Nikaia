@@ -14,7 +14,7 @@ pub fn parse_findings_too_long(length: i64, longest: i64) -> Option<String> {
 
 pub fn parse_findings_char_of(source: &str, byte: i64) -> i64 {
     let end = byte.min(source.as_bytes().len() as i64);
-    nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::at(0..end)).iter().copied().filter(|&b| { b & 192 != 128 }).count() as i64
+    nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::part(0..end)).iter().copied().filter(|&b| { b & 192 != 128 }).count() as i64
 }
 
 pub(crate) fn parse_findings_byte_of(source: &str, at: i64) -> i64 {
@@ -37,6 +37,47 @@ pub fn parse_findings_parse_error(error: &Failure, source: &str, stops_at: &mut 
 pub fn parse_findings_failure(error: &Failure, source: &str, stops_at: &mut impl ::core::ops::FnMut(&str) -> i64) -> Finding {
     let unclosed = match unclosed_block_comment(error, source) { Some(__nikaia_value) => __nikaia_value, None => return parse_findings_parse_error(error, source, &mut *stops_at) };
     parse_findings_reading(unclosed, source)
+}
+
+pub fn parse_findings_of(error: &ParseError, source: &str) -> Finding {
+    let coded = match parse_findings_coded(&nikaia_std::index::or(error.reason(), || "".into()), error.offset()) { Some(__nikaia_value) => __nikaia_value, None => return parse_findings_failure(&parse_findings_reported(error, source), source, &mut |__nikaia_a0| parse_findings_stops_at(__nikaia_a0)) };
+    coded
+}
+
+pub(crate) fn parse_findings_coded(reason: &str, at: i64) -> Option<Finding> {
+    match reason {
+        "NK1307: `mut` before one name" => Some(parse_findings_mut_name_in_a_tuple(at)),
+        "NK2112: `limit:` on one task" => Some(parse_findings_one_task_limit(at)),
+        "NK2115: `async` before `fn`" => Some(parse_findings_misplaced_async(at, "fn")),
+        "NK2115: `async` before `let`" => Some(parse_findings_misplaced_async(at, "let")),
+        "NK2115: `async` before `for`" => Some(parse_findings_misplaced_async(at, "for")),
+        "NK2115: `async` before `while`" => Some(parse_findings_misplaced_async(at, "while")),
+        _ => None,
+    }
+}
+
+pub(crate) fn parse_findings_reported(error: &ParseError, source: &str) -> Failure {
+    let found = error.found();
+    let reason = error.reason();
+    Failure { offset: parse_findings_char_of(source, error.offset()), expected: error.expected().iter().map(|e| { parse_findings_said(e) }).collect::<Vec<_>>(), also: error.also().iter().map(|e| { parse_findings_said(e) }).collect::<Vec<_>>(), has_found: found.is_some(), found: nikaia_std::index::or(found, || "".into()), has_message: reason.is_some(), message: nikaia_std::index::or(reason, || "".into()) }
+}
+
+pub(crate) fn parse_findings_said(what: &Expected) -> String {
+    match what {
+        Expected::Literal(text) => format!("`{}`", text),
+        Expected::Rule(name) => nikaia_std::block::Text::from(name.to_string()),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn parse_findings_stops_at(source: &str) -> i64 {
+    let words = winnow_grammar::InternerContext::new();
+    match nikaia_std::grammar::parse_in(&*Bytes(source.bytes().collect::<Vec<_>>()), &words, ParserGrammar::parse_program()) {
+        Ok(_) => {},
+        Err(error) => { return parse_findings_char_of(source, error.offset()); },
+    };
+    -1
 }
 
 pub fn parse_findings_mut_name_in_a_tuple(at: i64) -> Finding {
@@ -64,7 +105,7 @@ pub fn parse_findings_refusal(finding: Finding, source: &str) -> ParseFindingsRe
     let end = (finding.span.start as i64).min(source.as_bytes().len() as i64);
     let mut from = end;
     while from > 0 && *unsafe { nikaia_std::proven::read(&source.as_bytes(), (nikaia_std::proven::sub::<i64>(from, 1)) as usize) } != 10 { from = unsafe { nikaia_std::proven::sub::<i64>(from, 1) }; }
-    let line = nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::at(0..from)).iter().copied().filter(|&b| { b == 10 }).count() as i64 + 1;
+    let line = nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::part(0..from)).iter().copied().filter(|&b| { b == 10 }).count() as i64 + 1;
     let column = parse_findings_char_of(source, end) - parse_findings_char_of(source, from) + 1;
     let said_message = said(&finding.message);
     ParseFindingsRefusal { finding, line: format!("{} (line {}, column {})", said_message, line, column) }

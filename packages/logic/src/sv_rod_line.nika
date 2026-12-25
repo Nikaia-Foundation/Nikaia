@@ -33,11 +33,9 @@ fn sv_fm_check(
 	}
 	let indexed = read
 		?? return SvRun { answer: LgAnswer::Unknown { why: LgUnknown::NoContradiction }, work: 0 }
-	let mut state = LgBranch { held_atoms: [], held_why: [], open_ors: [], open_why: [] }
-	let none: collections::BTreeSet[i64] = collections::BTreeSet()
-	state.absorb(indexed.top, none)
+	let mut query = lg_undeferred(indexed)
 	let mut work = LgWork { n: 0 }
-	let found = lg_search(indexed, state, budget, work)
+	let found = lg_search(query, lg_first_branch(query), budget, work)
 	let answer = match found {
 		LgSearched::Done { certificate, .. } => LgAnswer::Proved {
 			certificate: certificate.clone()

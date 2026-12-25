@@ -20,8 +20,7 @@ pub struct CheckCleanup {
 
 /// What stands after the last `::` of a name.
 fn check_base(name: String) -> String {
-	let parts: Vec[ref String] = name.split("::").collect()
-	return parts[parts.len() - 1].clone()
+	return after_last_path(name).clone()
 }
 
 /// Whether a ledger has an `impl <teardown>` for a type whose base is `base`.
@@ -158,6 +157,7 @@ impl CheckState {
 		method: winnow_grammar::Symbol,
 		span: ref Span,
 	) sync {
+		self.a_failure_leaves()
 		// **A `catch` around it has something to handle** (#2692): it was
 		// `NK1134`, "Nothing here can fail". The sequence's type says that a
 		// step fails and not with what, so the set is unanswered.

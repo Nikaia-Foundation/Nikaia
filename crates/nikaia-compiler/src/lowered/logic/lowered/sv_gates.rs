@@ -9,7 +9,7 @@ impl SvSat {
         for l in p..p + 2 {
             for i in 0..self.inproc.occurs.len(l) {
                 let c = self.inproc.occurs.at(l, i) as i64;
-                for m in nikaia_std::index::get(&self.arena, nikaia_std::index::at(c + 3..c + 3 + *(&self.arena[nikaia_std::index::at(c)]) as i64)).iter() {
+                for m in nikaia_std::index::get(&self.arena, nikaia_std::index::part(c + 3..c + 3 + *(&self.arena[nikaia_std::index::at(c)]) as i64)).iter() {
                     let m = *m;
                     if (m as i64) != l && self.lit_value(m) == 0 { self.inproc.rest.words.push(m); }
                 }
@@ -33,7 +33,7 @@ impl SvSat {
         let mut i = from;
         while base < 0 && i < to {
             let mut all = self.inproc.rest.size(i) > 0;
-            for l in nikaia_std::index::get(&self.inproc.rest.words, nikaia_std::index::at(self.inproc.rest.from(i)..self.inproc.rest.from(unsafe { nikaia_std::proven::add::<i64>(i, 1) }))).iter() {
+            for l in nikaia_std::index::get(&self.inproc.rest.words, nikaia_std::index::part(self.inproc.rest.from(i)..self.inproc.rest.from(unsafe { nikaia_std::proven::add::<i64>(i, 1) }))).iter() {
                 let l = *l;
                 if !*(&self.inproc.marked[nikaia_std::index::at((l ^ 1u32) as i64)]) {
                     all = false;

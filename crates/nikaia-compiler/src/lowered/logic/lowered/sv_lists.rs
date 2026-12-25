@@ -20,7 +20,7 @@ impl<T: Clone> SvLists<T> {
     pub fn count(&self) -> i64 { self.spans.len() as i64 }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn add(&mut self) { self.spans.push(SvSpan { from: 0, size: 0, room: 0 }); }
+    pub fn add(&mut self) { self.spans.push(SvSpan { from: 0u32, size: 0u32, room: 0u32 }); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn len(&self, l: i64) -> i64 { (&self.spans[nikaia_std::index::at(l)]).size as i64 }
@@ -57,7 +57,7 @@ impl<T: Clone> SvLists<T> {
         }
         while i < room {
             self.items.push(x.clone());
-            i += 1;
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
         { let __nikaia_stored = SvSpan { from: u32::try_from(to).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), size: s.size + 1u32, room: u32::try_from(room).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }; unsafe { nikaia_std::proven::write(&mut self.spans, (l) as usize, __nikaia_stored) }; }
     }
@@ -70,7 +70,7 @@ impl<T: Clone> SvLists<T> {
         let mut to: i64 = 0;
         for l in 0..self.spans.len() as i64 {
             let room = *(&rooms[(l) as usize]);
-            { let __nikaia_stored = SvSpan { from: u32::try_from(to).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), size: 0, room }; unsafe { nikaia_std::proven::write(&mut self.spans, (l) as usize, __nikaia_stored) }; }
+            { let __nikaia_stored = SvSpan { from: u32::try_from(to).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), size: 0u32, room }; unsafe { nikaia_std::proven::write(&mut self.spans, (l) as usize, __nikaia_stored) }; }
             to += room as i64;
         }
         self.items.truncate(nikaia_std::count::of(to));
@@ -80,7 +80,7 @@ impl<T: Clone> SvLists<T> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn release(&mut self) {
-        for l in 0..self.spans.len() as i64 { { let __nikaia_stored = SvSpan { from: 0, size: 0, room: 0 }; unsafe { nikaia_std::proven::write(&mut self.spans, (l) as usize, __nikaia_stored) }; } }
+        for l in 0..self.spans.len() as i64 { { let __nikaia_stored = SvSpan { from: 0u32, size: 0u32, room: 0u32 }; unsafe { nikaia_std::proven::write(&mut self.spans, (l) as usize, __nikaia_stored) }; } }
         self.items = vec![];
     }
 }
@@ -117,7 +117,7 @@ impl SvClauses {
     pub(crate) fn from(&self, c: i64) -> i64 { if c == 0 { 0 } else { *(&self.ends[nikaia_std::index::at(c - 1)]) as i64 } }
     pub(crate) fn size(&self, c: i64) -> i64 { self.from(c + 1) - self.from(c) }
     pub(crate) fn lit(&self, c: i64, i: i64) -> u32 { *(&self.words[nikaia_std::index::at(self.from(c) + i)]) }
-    pub(crate) fn clause(&self, c: i64) -> Vec<u32> { nikaia_std::index::get(&self.words, nikaia_std::index::at(self.from(c)..self.from(c + 1))).copy_owned() }
+    pub(crate) fn clause(&self, c: i64) -> Vec<u32> { nikaia_std::index::get(&self.words, nikaia_std::index::part(self.from(c)..self.from(c + 1))).copy_owned() }
     pub(crate) fn list(&self) -> Vec<Vec<u32>> {
         let mut out: Vec<Vec<u32>> = vec![];
         for c in 0..self.len() as i64 { out.push(self.clause(c)); }

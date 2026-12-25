@@ -1,0 +1,2002 @@
+// crates/nikaia-compiler/src/bounds_height.nika
+//
+// **The height of a value of a type that reaches itself**
+// (ADR-recursion-depth-v1 D2, D3, #4792, #4793): 0 where it holds no further
+// value of its type, else one more than the greatest height among those it
+// holds, directly, in a list or through another type. The walk holds it of a
+// path as `t.height()`, a name no binding can spell, beside `length_of`'s
+// `t.len()`:
+//
+// * **One measure for every value** (ADR-prover-found-facts-v1 D8): what is not
+//   of the type but holds values of it (a list, a map, a tuple, an option, a
+//   struct between) is as high as the highest it holds, and `-1` where it holds
+//   none. So `null` and an empty list are `-1`, and a node over them 0.
+// * a part a `match`, a field, an index or a `for` hands out is at least one
+//   lower than a value of the type, and no higher than what else holds it;
+// * a constructor's height is one more than the greatest of its parts';
+// * a call's result is no higher than what D8 and D11 of
+//   ADR-prover-found-facts-v1 found of the callee, whose entry stands under
+//   `callee#height()`, as one field of a struct result does.
+//
+// **Types that reach each other are one class.** Of `Value` and `Member`, where
+// every way round goes through `Value`, only `Value` counts; where no single
+// type is on every way round, each counts.
+//
+// **Only of a value whose every change the walk sees**: a parameter not taken
+// `mut`, a `let` without `mut`, a pattern's binding, and a `let mut` the body
+// changes only whole (`t = ...`) or by a method on the name itself
+// (`tall_lost`). A type that may hold a shared place, a function or a type this
+// file does not declare has none: what it holds may change behind an unchanged
+// path.
+
+use std::collections
+use logic
+
+/// The class of a type that may hold what nothing is known of, or values of
+/// two classes.
+comptime TALL_UNKNOWN: ref String = "?"
+/// In `BoundsWalk.tall_lost`: no `let mut` of the body has a height.
+comptime TALL_EVERY: ref String = "*"
+
+/// **One part of a variant or a struct**: its field, or its place in a
+/// tuple's, its type, and whether that holds values of the whole's class.
+pub struct TallPart {
+	pub field: String,
+	pub ty: Type,
+	pub holds: bool,
+}
+
+/// **The types of the file whose values have a height**: the class of each
+/// (`""` for one that holds no value of any), the types that count, the parts
+/// of each one's variants (of a struct under `""`), and what the free functions
+/// that hand back one hand back.
+pub struct TallTypes {
+	pub classes: collections::BTreeMap[String, String],
+	pub counted: collections::BTreeSet[String],
+	pub parts: collections::BTreeMap[String, collections::BTreeMap[String, Vec[TallPart]]],
+	pub gives: collections::BTreeMap[String, Type],
+}
+
+fn no_tall_types() -> TallTypes {
+	return TallTypes {
+		classes: collections::BTreeMap(),
+		counted: collections::BTreeSet(),
+		parts: collections::BTreeMap(),
+		gives: collections::BTreeMap(),
+	}
+}
+
+/// The name the walk holds a path's height under.
+pub fn height_of(path: String) -> String {
+	return f"{path}.height()"
+}
+
+/// The fields of `item`'s variants, those of a struct under `""`; none of
+/// a type with parameters or of anything else.
+fn tall_declared(
+	item: ref Item,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, Vec[(String, Type)]]? {
+	let mut out: collections::BTreeMap[String, Vec[(String, Type)]] = collections::BTreeMap()
+	match item {
+		Item::Struct { generics, fields, is_extern, .. } => {
+			if !generics.is_empty() || is_extern {
+				return null
+			}
+			let mut parts: Vec[(String, Type)] = []
+			for field in fields {
+				parts.push((words.resolve(field.name).clone(), field.ty.clone()))
+			}
+			out.insert("", parts)
+		},
+		Item::Enum { variants, is_extern, .. } => {
+			if is_extern {
+				return null
+			}
+			for variant in variants {
+				let mut parts: Vec[(String, Type)] = []
+				match variant.fields {
+					VariantFields::Unit => {},
+					VariantFields::Tuple(types) => {
+						for (at, ty) in types.iter().enumerate() {
+							parts.push((f"{at}", ty.clone()))
+						}
+					},
+					VariantFields::Named(fields) => {
+						for field in fields {
+							parts.push((words.resolve(field.name).clone(), field.ty.clone()))
+						}
+					},
+				}
+				out.insert(words.resolve(variant.name).clone(), parts)
+			}
+		},
+		else => return null,
+	}
+	return out
+}
+
+/// **The class of the values `ty` holds**: `""` of none, `?` where it may
+/// hold what nothing is known of, or values of two.
+fn tall_class(
+	classes: ref collections::BTreeMap[String, String],
+	ty: ref Type,
+	words: ref winnow_grammar::InternerContext,
+) -> String {
+	if ty.code != null {
+		return TALL_UNKNOWN.clone()
+	}
+	let name = words.resolve(ty.name)
+	if !ty.is_tuple && !ty.is_slice && !tall_holds(name) {
+		if !ty.generics.is_empty() {
+			return TALL_UNKNOWN.clone()
+		}
+		if is_whole_number(name) || tall_plain(name) {
+			return ""
+		}
+		return classes.get(name)?.clone() ?? TALL_UNKNOWN.clone()
+	}
+	let mut found: String = ""
+	for inner in ty.generics {
+		let held = tall_class(classes, inner, words)
+		if held == TALL_UNKNOWN || (held != "" && found != "" && held != found) {
+			return TALL_UNKNOWN.clone()
+		}
+		if held != "" {
+			found = held
+		}
+	}
+	return found
+}
+
+/// The declared types `ty` names, into `out`; whether nothing in it is
+/// unknown.
+fn tall_names(
+	ty: ref Type,
+	declared: ref collections::BTreeMap[String, collections::BTreeMap[String, Vec[(String, Type)]]],
+	mut out: collections::BTreeSet[String],
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	if ty.code != null {
+		return false
+	}
+	let name = words.resolve(ty.name)
+	if !ty.is_tuple && !ty.is_slice && !tall_holds(name) {
+		if !ty.generics.is_empty() {
+			return false
+		}
+		if is_whole_number(name) || tall_plain(name) {
+			return true
+		}
+		if !declared.contains_key(name) {
+			return false
+		}
+		out.insert(name.clone())
+		return true
+	}
+	for inner in ty.generics {
+		if !tall_names(inner, declared, out, words) {
+			return false
+		}
+	}
+	return true
+}
+
+/// The types `from` reaches over `direct`, itself only where a way leads
+/// back.
+fn tall_reached(
+	direct: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	from: String,
+) -> collections::BTreeSet[String] {
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut open: Vec[String] = [from]
+	while !open.is_empty() {
+		let mut next: Vec[String] = []
+		for name in open {
+			let named = direct.get(name) ?? continue
+			for to in named {
+				if seen.insert(to.clone()) {
+					next.push(to.clone())
+				}
+			}
+		}
+		open = next
+	}
+	return seen
+}
+
+/// Whether a way round is left among `members` without `without`.
+fn tall_round_without(
+	direct: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	members: ref Vec[String],
+	without: String,
+) -> bool {
+	let mut left: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	for name in members {
+		if name == without {
+			continue
+		}
+		let mut to: collections::BTreeSet[String] = collections::BTreeSet()
+		let named = direct.get(name) ?? continue
+		for other in named {
+			if other != without && members.contains(other) {
+				to.insert(other.clone())
+			}
+		}
+		left.insert(name.clone(), to)
+	}
+	return members.iter().any(fn(name) {
+		name != without && tall_reached(left, name.clone()).contains(name)
+	})
+}
+
+/// A type that holds no other value.
+fn tall_plain(name: String) -> bool {
+	return match name {
+		"bool" => true, "f32" => true, "f64" => true, "char" => true, "String" => true,
+		"Bytes" => true, else => false,
+	}
+}
+
+/// A type that holds the values of its arguments and changes only where
+/// it is written.
+fn tall_holds(name: String) -> bool {
+	return match name {
+		"Vec" => true, "Array" => true,
+		"collections::BTreeSet" => true, "collections::HashSet" => true,
+		else => tall_maps(name),
+	}
+}
+
+/// Whether `name` is `std`'s type of a map. A bare `Map` or `Set` is a type of
+/// the program, which holds what it declares.
+fn tall_maps(name: String) -> bool {
+	return name == "collections::BTreeMap" || name == "collections::HashMap"
+}
+
+/// **The types of `program` whose values have a height**: those that reach
+/// themselves, and those that hold values of one class of them. One that may
+/// reach a value that changes behind an unchanged path has none, nor has a name
+/// two items declare.
+fn tall_types(program: ref Program, words: ref winnow_grammar::InternerContext) -> TallTypes {
+	let mut out = no_tall_types()
+	let mut declared: collections::BTreeMap[String, collections::BTreeMap[String, Vec[(String, Type)]]] = collections::BTreeMap()
+	let mut twice: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in program.items {
+		let symbol = match item.node {
+			Item::Struct { name, .. } => name,
+			Item::Enum { name, .. } => name,
+			else => continue,
+		}
+		let named = words.resolve(symbol).clone()
+		if named == "Vec" || named == "Array" {
+			return out
+		}
+		let parts = tall_declared(item.node, words) ?? continue
+		if declared.contains_key(named) {
+			twice.insert(named)
+		} else {
+			declared.insert(named, parts)
+		}
+	}
+	for name in twice {
+		declared.remove(name)
+	}
+	// What each names, of those that reach nothing unknown.
+	let mut direct: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	for (name, variants) in declared {
+		let mut to: collections::BTreeSet[String] = collections::BTreeSet()
+		let mut known = true
+		for (_, parts) in variants {
+			for (_, ty) in parts {
+				known = known && tall_names(ty, declared, to, words)
+			}
+		}
+		if known {
+			direct.insert(name.clone(), to)
+		}
+	}
+	while true {
+		let mut gone: Vec[String] = []
+		for (name, to) in direct {
+			if to.iter().any(fn(other) { !direct.contains_key(other) }) {
+				gone.push(name.clone())
+			}
+		}
+		if gone.is_empty() {
+			break
+		}
+		for name in gone {
+			direct.remove(name)
+		}
+	}
+	let mut reached: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	let mut round: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	for (name, _) in direct {
+		let to = tall_reached(direct, name.clone())
+		if to.contains(name) {
+			round.insert(name.clone(), [])
+		}
+		reached.insert(name.clone(), to)
+	}
+	if round.is_empty() {
+		return out
+	}
+	// A class goes by the first of its types.
+	for (name, to) in reached {
+		if !to.contains(name) {
+			continue
+		}
+		let mut first = name.clone()
+		for other in to {
+			if other < first && (reached.get(other)?.contains(name) ?? false) {
+				first = other.clone()
+			}
+		}
+		out.classes.insert(name.clone(), first)
+	}
+	for (name, class) in out.classes {
+		let mut members = round.remove(class) ?? []
+		members.push(name.clone())
+		round.insert(class.clone(), members)
+	}
+	for (_, members) in round {
+		if members.is_empty() {
+			continue
+		}
+		let mut alone: String? = null
+		for name in members {
+			if alone == null && !tall_round_without(direct, members, name) {
+				alone = name.clone()
+			}
+		}
+		if alone != null {
+			out.counted.insert(alone ?? "")
+		} else {
+			for name in members {
+				out.counted.insert(name.clone())
+			}
+		}
+	}
+	for (name, to) in reached {
+		if to.contains(name) {
+			continue
+		}
+		let mut held: collections::BTreeSet[String] = collections::BTreeSet()
+		for other in to {
+			held.insert((out.classes.get(other) ?? continue).clone())
+		}
+		held.remove("")
+		if held.is_empty() {
+			out.classes.insert(name.clone(), "")
+		} else if held.len() == 1 {
+			for class in held {
+				out.classes.insert(name.clone(), class.clone())
+			}
+		}
+	}
+	// A type with a part that holds two classes at once has none, nor what
+	// holds such a type.
+	while true {
+		let mut gone: Vec[String] = []
+		for (name, _) in out.classes {
+			let known = declared.get(name) ?? continue
+			for (_, parts) in known {
+				for (_, ty) in parts {
+					if tall_class(out.classes, ty, words) == TALL_UNKNOWN {
+						gone.push(name.clone())
+					}
+				}
+			}
+		}
+		if gone.is_empty() {
+			break
+		}
+		for name in gone {
+			out.classes.remove(name)
+		}
+	}
+	for (name, class) in out.classes {
+		if class == "" {
+			continue
+		}
+		let mut variants: collections::BTreeMap[String, Vec[TallPart]] = collections::BTreeMap()
+		let known = declared.get(name) ?? continue
+		for (variant, parts) in known {
+			let mut held: Vec[TallPart] = []
+			for (field, ty) in parts {
+				held.push(TallPart {
+					field: field.clone(),
+					ty: ty.clone(),
+					holds: tall_class(out.classes, ty, words) == class,
+				})
+			}
+			variants.insert(variant.clone(), held)
+		}
+		out.parts.insert(name.clone(), variants)
+	}
+	if out.parts.is_empty() {
+		return out
+	}
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, receiver, ret_type, .. } => {
+				let symbol = name ?? continue
+				let ret = ret_type ?? continue
+				let ty = tall_type_named(out, ret, words) ?? continue
+				if receiver == null {
+					out.gives.insert(words.resolve(symbol).clone(), ty)
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// `ty`, where its values have a height.
+fn tall_type_named(
+	types: ref TallTypes,
+	ty: ref Type,
+	words: ref winnow_grammar::InternerContext,
+) -> Type? {
+	if types.parts.is_empty() {
+		return null
+	}
+	let class = tall_class(types.classes, ty, words)
+	if class == "" || class == TALL_UNKNOWN {
+		return null
+	}
+	return ty.clone()
+}
+
+/// The declared type `ty` is, with no list, option or tuple around it.
+fn tall_named(
+	types: ref TallTypes,
+	ty: ref Type,
+	words: ref winnow_grammar::InternerContext,
+) -> String? {
+	if ty.is_tuple || ty.is_slice || ty.is_nullable || ty.code != null || !ty.generics.is_empty() {
+		return null
+	}
+	let name = words.resolve(ty.name)
+	if !types.parts.contains_key(name) {
+		return null
+	}
+	return name.clone()
+}
+
+/// **What a value of `ty` adds to the greatest height it holds**: one where
+/// its type counts.
+fn tall_step(
+	types: ref TallTypes,
+	ty: ref Type,
+	words: ref winnow_grammar::InternerContext,
+) -> i64 {
+	let name = tall_named(types, ty, words) ?? return 0
+	return if types.counted.contains(name) { 1 } else { 0 }
+}
+
+/// What a value of the type `name` adds, as [`tall_step`].
+fn tall_step_of(types: ref TallTypes, name: String) -> i64 {
+	return if types.counted.contains(name) { 1 } else { 0 }
+}
+
+/// The least height of a value of `ty`: `-1` where it may hold none.
+fn tall_least(
+	types: ref TallTypes,
+	ty: ref Type,
+	words: ref winnow_grammar::InternerContext,
+) -> i64 {
+	return tall_step(types, ty, words) - 1
+}
+
+/// The type `name` names, as a value of its own.
+fn tall_plainly(name: winnow_grammar::Symbol) -> Type {
+	return Type {
+		name: name,
+		generics: [],
+		is_view: false,
+		is_tuple: false,
+		is_nullable: false,
+		code: null,
+		count: null,
+		is_mut: false,
+		is_slice: false,
+		either: false,
+		lasting: false,
+	}
+}
+
+/// `ty` as an option, or as the value in one.
+fn tall_optional(ty: ref Type, maybe: bool) -> Type {
+	let mut out = ty.clone()
+	out.is_nullable = maybe
+	return out
+}
+
+/// The type of what a list, a set or a map of `ty` holds under an index; a
+/// map's keys where `keys`.
+fn tall_element(
+	ty: ref Type,
+	keys: bool,
+	words: ref winnow_grammar::InternerContext,
+) -> Type? {
+	if ty.is_tuple || ty.is_nullable || ty.code != null {
+		return null
+	}
+	let name = words.resolve(ty.name)
+	if !ty.is_slice && !tall_holds(name) {
+		return null
+	}
+	let map = tall_maps(name)
+	if keys && !map {
+		return null
+	}
+	return ty.generics.get(if map && !keys { 1 } else { 0 })?.clone()
+}
+
+/// **The numbers a function that hands back a value of such a type stops
+/// at** (#4792): what a caller may know of a height, so what a claim on a
+/// parameter's height is offered with (`derived_heights`), at most four.
+fn tall_limits(
+	program: ref Program,
+	types: ref TallTypes,
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[i64] {
+	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
+	if types.gives.is_empty() {
+		return []
+	}
+	let mut computed: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for item in program.items {
+		match item.node {
+			Item::Comptime { name, value, .. } => {
+				let n = rules_literal_int(value) ?? continue
+				computed.insert(words.resolve(name).clone(), n)
+			},
+			else => {},
+		}
+	}
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, args, body, .. } => {
+				let symbol = name ?? continue
+				if !types.gives.contains_key(words.resolve(symbol)) {
+					continue
+				}
+				let read = visited_in_block(body)
+				for arg in args {
+					if !arg.ty.generics.is_empty() || !is_whole_number(words.resolve(arg.ty.name)) {
+						continue
+					}
+					for expr in read {
+						let n = bounding_limit_of(expr, words.resolve(arg.name), computed, words)
+							?? continue
+						if n >= 1 && n <= (1 << 40) && out.len() < 4 {
+							out.insert(n)
+						}
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return out.iter().collect()
+}
+
+/// **The height of a path, as a number of the walk**; where it is a part of a
+/// value `whole` high, `step` lower than that.
+///
+/// **An axiom holds on every path** the walk takes, so this one says only what
+/// is true of any value a path of this name may hold: nothing is lower than
+/// `-1`, and a part is `step` below its whole, however low that is. What holds where the
+/// value was bound is a fact there (`bounding_height_held`).
+fn bounding_height_var(mut walk: BoundsWalk, path: String, step: i64, whole: i64?) -> i64 {
+	let name = height_of(path)
+	let n = walk.arena.var(name)
+	let held = if whole == null {
+		let least = walk.arena.int(-1)
+		walk.arena.ge(n, least)
+	} else {
+		bounding_height_below(walk, n, step, whole ?? 0)
+	}
+	walk.axioms.insert(name, [held])
+	return n
+}
+
+/// `n` is `step` lower than `whole`, or more.
+fn bounding_height_below(mut walk: BoundsWalk, n: i64, step: i64, whole: i64) -> i64 {
+	let one = walk.arena.int(step)
+	let above = walk.arena.add(n, one)
+	return walk.arena.le(above, whole)
+}
+
+/// A height of its own, at least `least`.
+fn bounding_height_fresh(mut walk: BoundsWalk, least: i64) -> (String, i64) {
+	let name = f"height#{walk.codes}"
+	walk.codes = walk.codes.saturating_add(1)
+	let n = walk.arena.var(name)
+	let low = walk.arena.int(least)
+	walk.axioms.insert(name.clone(), [walk.arena.ge(n, low)])
+	return (name, n)
+}
+
+/// **A height that is another by its definition alone**: it is as low as that
+/// one may be on any path, so nothing else is said of it.
+fn bounding_height_same(mut walk: BoundsWalk, term: i64) -> i64 {
+	let name = f"height#{walk.codes}"
+	walk.codes = walk.codes.saturating_add(1)
+	let n = walk.arena.var(name)
+	let same = walk.arena.equal(n, term)
+	walk.axioms.insert(name, [same])
+	return n
+}
+
+/// **The names a body gives no height**: a `mut` parameter, a `for mut`'s
+/// names, and a `let mut` that is bound twice, used in a lambda, a task or
+/// a `dsl` block, written through a field or an index, handed to a `mut`
+/// parameter, or changed by a method of the program or by one that writes its
+/// items. What is left changes whole or by `push` and its like, where the
+/// walk sees it (`bounding_height_method`, `bounding_height_let`).
+fn tall_lost(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut lost: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut twice: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut muts: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut moved: collections::BTreeSet[String] = collections::BTreeSet()
+	for arg in args {
+		let name = words.resolve(arg.name)
+		seen.insert(name.clone())
+		if arg.mutable {
+			lost.insert(name.clone())
+		}
+	}
+	tall_lost_block(body, context, words, lost, seen, twice, muts, moved)
+	for name in muts {
+		if twice.contains(name) || moved.contains(name) || lost.contains(TALL_EVERY) {
+			lost.insert(name.clone())
+		}
+	}
+	return lost
+}
+
+/// Notes a binding of `name`.
+fn tall_bound(
+	name: String,
+	mut seen: collections::BTreeSet[String],
+	mut twice: collections::BTreeSet[String],
+) {
+	if !seen.insert(name.clone()) {
+		twice.insert(name)
+	}
+}
+
+/// [`tall_lost`] of a block and every block it holds.
+fn tall_lost_block(
+	block: ref Block,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+	mut lost: collections::BTreeSet[String],
+	mut seen: collections::BTreeSet[String],
+	mut twice: collections::BTreeSet[String],
+	mut muts: collections::BTreeSet[String],
+	mut moved: collections::BTreeSet[String],
+) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, mutable, mut_names, .. } => {
+				for symbol in names {
+					let name = words.resolve(symbol).clone()
+					tall_bound(name.clone(), seen, twice)
+					if mutable || mut_names.contains(true) {
+						muts.insert(name.clone())
+						if names.len() != 1 {
+							lost.insert(name)
+						}
+					}
+				}
+			},
+			Stmt::Comptime { name, .. } => tall_bound(words.resolve(name).clone(), seen, twice),
+			Stmt::For { bindings, mutable, mut_names, iter, caught, .. } => {
+				for symbol in bindings {
+					let name = words.resolve(symbol).clone()
+					tall_bound(name.clone(), seen, twice)
+					if mutable || mut_names.contains(true) {
+						lost.insert(name)
+					}
+				}
+				if mutable || mut_names.contains(true) {
+					tall_lost_in(iter, words, lost)
+				}
+				if caught != null {
+					tall_bound(words.resolve(caught ?? continue).clone(), seen, twice)
+				}
+				for inner in blocks_of_expr(iter) {
+					tall_lost_block(inner, context, words, lost, seen, twice, muts, moved)
+				}
+			},
+			Stmt::While { cond, .. } => {
+				for inner in blocks_of_expr(cond) {
+					tall_lost_block(inner, context, words, lost, seen, twice, muts, moved)
+				}
+			},
+			Stmt::Assign { target, op, .. } => {
+				let whole = match target {
+					Expr::Variable(_, _) => op == null,
+					else => false,
+				}
+				if !whole {
+					tall_lost_root(target, words, lost)
+				}
+			},
+			else => {},
+		}
+		for node in check_visit_stmt(stmt.node) {
+			tall_lost_node(node, context, words, lost, seen, twice, moved)
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			tall_lost_block(inner, context, words, lost, seen, twice, muts, moved)
+		}
+	}
+}
+
+/// [`tall_lost`] of one expression, not of those in it.
+fn tall_lost_node(
+	node: ref Expr,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+	mut lost: collections::BTreeSet[String],
+	mut seen: collections::BTreeSet[String],
+	mut twice: collections::BTreeSet[String],
+	mut moved: collections::BTreeSet[String],
+) {
+	tall_moved(node, words, moved)
+	match node {
+		Expr::Closure { params, body, .. } => {
+			for symbol in params {
+				tall_bound(words.resolve(symbol).clone(), seen, twice)
+			}
+			for inner in visited_in_block(body) {
+				tall_lost_name(inner, words, lost)
+			}
+		},
+		Expr::Spawn { body, .. } => tall_lost_in(body, words, lost),
+		Expr::Async(body, _, _, _, _) => tall_lost_in(body, words, lost),
+		Expr::AsyncGroup(body, _, _, _, _) => {
+			for inner in visited_in_block(body) {
+				tall_lost_name(inner, words, lost)
+			}
+		},
+		Expr::Dsl { .. } => { lost.insert(TALL_EVERY.clone()) },
+		Expr::Asm { .. } => { lost.insert(TALL_EVERY.clone()) },
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				let mut names: Vec[String] = []
+				frame_pattern_names(arm.pattern, words, names)
+				for name in names {
+					tall_bound(name.clone(), seen, twice)
+				}
+			}
+		},
+		Expr::Call { func, args, .. } => {
+			let callee = callee_params(func, context.around, words)
+			for at in 0..<args.len() {
+				if hands_on(callee, at) {
+					tall_lost_root(args[at], words, lost)
+				}
+			}
+		},
+		Expr::MethodCall { receiver, method, args, .. } => tall_lost_method(
+			receiver,
+			words.resolve(method),
+			args,
+			context,
+			words,
+			lost,
+		),
+		Expr::SafeMethod { receiver, method, args, .. } => tall_lost_method(
+			receiver,
+			words.resolve(method),
+			args,
+			context,
+			words,
+			lost,
+		),
+		else => {},
+	}
+}
+
+/// **The names that may change while the parts of a value are read**: those a
+/// block in an argument names, and those a method in one may change. What the
+/// walk reads of the parts is read once, after them all.
+fn tall_moved(
+	node: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut moved: collections::BTreeSet[String],
+) {
+	let mut parts: Vec[ref Expr] = []
+	match node {
+		Expr::Call { args, .. } => {
+			for arg in args {
+				parts.push(arg)
+			}
+		},
+		Expr::MethodCall { args, .. } => {
+			for arg in args {
+				parts.push(arg)
+			}
+		},
+		Expr::SafeMethod { args, .. } => {
+			for arg in args {
+				parts.push(arg)
+			}
+		},
+		Expr::ListLit { items, .. } => {
+			for item in items {
+				parts.push(item)
+			}
+		},
+		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				match field.value {
+					null => {},
+					value => parts.push(value),
+				}
+			}
+		},
+		else => return,
+	}
+	for part in parts {
+		match part {
+			Expr::MethodCall { receiver, method, .. } => {
+				if !keeps_length(words.resolve(method)) {
+					tall_lost_root(receiver, words, moved)
+				}
+			},
+			else => {},
+		}
+		for inner in blocks_of_expr(part) {
+			for read in visited_in_block(inner) {
+				tall_lost_name(read, words, moved)
+			}
+		}
+	}
+}
+
+/// [`tall_lost`] of a method call.
+fn tall_lost_method(
+	receiver: ref Expr,
+	method: String,
+	args: ref Vec[Expr],
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+	mut lost: collections::BTreeSet[String],
+) {
+	let own = match receiver {
+		Expr::Variable(_, _) => true,
+		else => false,
+	}
+	let writes = method == "fill" || method.ends_with("_mut") || (!own && !keeps_items(method))
+	if writes || context.around.changing_receivers.contains(method) {
+		tall_lost_root(receiver, words, lost)
+	}
+	if context.around.changing_methods.contains(method) {
+		for at in 0..<args.len() {
+			if changes_argument(context.around, method, at) {
+				tall_lost_root(args[at], words, lost)
+			}
+		}
+	}
+}
+
+/// The name a place starts at.
+fn tall_lost_root(
+	place: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut lost: collections::BTreeSet[String],
+) {
+	match place {
+		Expr::Variable(name, _) => { lost.insert(words.resolve(name).clone()) },
+		Expr::Field { base, .. } => tall_lost_root(base, words, lost),
+		Expr::SafeField { base, .. } => tall_lost_root(base, words, lost),
+		Expr::Index { base, .. } => tall_lost_root(base, words, lost),
+		else => tall_lost_in(place, words, lost),
+	}
+}
+
+/// Every name read in `expr`.
+fn tall_lost_in(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut lost: collections::BTreeSet[String],
+) {
+	for inner in visited_in_expr(expr) {
+		tall_lost_name(inner, words, lost)
+	}
+}
+
+fn tall_lost_name(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut lost: collections::BTreeSet[String],
+) {
+	match expr {
+		Expr::Variable(name, _) => { lost.insert(words.resolve(name).clone()) },
+		else => {},
+	}
+}
+
+/// The names `args` hands in with a height, at a body's start.
+fn bounding_heights_given(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) {
+	walk.tall = collections::BTreeMap()
+	walk.tall_lost = collections::BTreeSet()
+	if context.tall.parts.is_empty() {
+		return
+	}
+	walk.tall_lost = tall_lost(args, body, context, words)
+	for arg in args {
+		let ty = tall_type_named(context.tall, arg.ty, words) ?? continue
+		bounding_height_held(walk, facts, words.resolve(arg.name).clone(), ty, context, words)
+	}
+}
+
+/// **`name` holds a value of `ty` with a height** from here on, a fact of
+/// `facts`: its height, or nothing where the walk may not see its changes.
+fn bounding_height_held(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	name: String,
+	ty: Type,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	if walk.tall_lost.contains(name) {
+		walk.tall.remove(name)
+		return null
+	}
+	let n = bounding_height_var(walk, name, 0, null)
+	let least = walk.arena.int(tall_least(context.tall, ty, words))
+	let stands = walk.arena.ge(n, least)
+	bounding_push(walk, facts, stands)
+	walk.tall.insert(name, ty)
+	return n
+}
+
+/// **A path whose height the walk holds**: a name of `walk.tall`, or a
+/// field of one that is a struct; with its type.
+fn bounding_height_path(
+	mut walk: BoundsWalk,
+	expr: ref Expr,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) -> (String, Type)? {
+	return match expr {
+		Expr::Variable(name, _) => {
+			let text = words.resolve(name).clone()
+			let ty = walk.tall.get(text)?.clone() ?? return null
+			(text, ty)
+		},
+		Expr::Field { base, name, .. } => {
+			let (path, ty) = bounding_height_path(walk, base, context, words) ?? return null
+			let part = bounding_height_field(ty, words.resolve(name), context, words) ?? return null
+			(f"{path}.{words.resolve(name)}", part)
+		},
+		else => null,
+	}
+}
+
+/// The type of the field `name` of a struct of `ty`, where it holds values
+/// of the class.
+fn bounding_height_field(
+	ty: ref Type,
+	name: String,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) -> Type? {
+	let of = tall_named(context.tall, ty, words) ?? return null
+	let known = context.tall.parts.get(of)?.get("") ?? return null
+	for part in known {
+		if part.field == name && part.holds {
+			return part.ty.clone()
+		}
+	}
+	return null
+}
+
+/// **The type a value has a height of**: a path's, an element's, a
+/// constructor's, or what a function of the file hands back.
+fn bounding_height_type(
+	mut walk: BoundsWalk,
+	value: ref Expr,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) -> Type? {
+	return match value {
+		Expr::Variable(_, _) => {
+			let (_, ty) = bounding_height_path(walk, value, context, words) ?? return null
+			ty
+		},
+		Expr::Field { base, name, .. } => {
+			let ty = bounding_height_type(walk, base, context, words) ?? return null
+			bounding_height_field(ty, words.resolve(name), context, words)
+		},
+		Expr::Index { base, index, .. } => {
+			// A cut (`xs[1..<3]`) is a list as its whole is.
+			match index {
+				Expr::Range { .. } => return bounding_height_type(walk, base, context, words),
+				else => {},
+			}
+			let ty = bounding_height_type(walk, base, context, words) ?? return null
+			let element = tall_element(ty, false, words) ?? return null
+			tall_type_named(context.tall, element, words)
+		},
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let ty = bounding_height_type(walk, receiver, context, words) ?? return null
+			match words.resolve(method) {
+				"clone" if args.is_empty() => ty,
+				"iter" if args.is_empty() => ty,
+				"get" if args.len() == 1 => bounding_height_picked(ty, context, words),
+				"first" if args.is_empty() => bounding_height_picked(ty, context, words),
+				"last" if args.is_empty() => bounding_height_picked(ty, context, words),
+				else => null,
+			}
+		},
+		Expr::StructLit { name, .. } => {
+			tall_type_named(context.tall, tall_plainly(name), words)
+		},
+		Expr::Path(parts, _) => {
+			bounding_height_variant(parts, context, words) ?? return null
+			tall_plainly(parts.get(0) ?? return null)
+		},
+		Expr::Call { func, .. } => match func {
+			Expr::Path(parts, _) => {
+				bounding_height_variant(parts, context, words) ?? return null
+				tall_plainly(parts.get(0) ?? return null)
+			},
+			Expr::Variable(name, _) => {
+				let called = words.resolve(name)
+				if walk.shape.bound.contains(called) {
+					return null
+				}
+				context.tall.gives.get(called)?.clone()
+			},
+			else => null,
+		},
+		Expr::Coalesce { value: held, fallback, .. } => {
+			let ty = bounding_height_type(walk, held, context, words) ?? return null
+			let other = bounding_height_type(walk, fallback, context, words) ?? return null
+			tall_optional(ty, other.is_nullable)
+		},
+		// A list written out, of what its items are: one is an option where
+		// any of them is, so each must be known.
+		Expr::ListLit { items, .. } => {
+			let mut of: Type? = null
+			for item in items {
+				let ty = bounding_height_type(walk, item, context, words) ?? return null
+				if of == null || ty.is_nullable {
+					of = ty
+				}
+			}
+			let element = of ?? return null
+			let mut list = tall_plainly(element.name)
+			list.is_slice = true
+			list.generics = [element]
+			list
+		},
+		else => null,
+	}
+}
+
+/// The element a list of `ty` hands out, or `null`.
+fn bounding_height_picked(
+	ty: ref Type,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) -> Type? {
+	let element = tall_element(ty, false, words) ?? return null
+	return tall_type_named(context.tall, tall_optional(element, true), words)
+}
+
+/// The type and the variant `Tree::Node` names.
+fn bounding_height_variant(
+	parts: ref Vec[winnow_grammar::Symbol],
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) -> (String, String)? {
+	if parts.len() != 2 {
+		return null
+	}
+	let ty = words.resolve(parts[0])
+	let variant = words.resolve(parts[1])
+	let variants = context.tall.parts.get(ty) ?? return null
+	if !variants.contains_key(variant) {
+		return null
+	}
+	return (ty.clone(), variant.clone())
+}
+
+/// The value a `let` binds: past a `?`, and past a `??` or a `catch` whose
+/// other side leaves.
+fn bounding_height_unwrapped(value: ref Expr) -> ref Expr {
+	return match bounding_unwrapped(value) {
+		Expr::Try(inner, _) => bounding_height_unwrapped(inner),
+		Expr::TryCatch { expr: inner, handler, .. } => {
+			if !bounding_handler_leaves(handler) {
+				return value
+			}
+			bounding_height_unwrapped(inner)
+		},
+		plain => plain,
+	}
+}
+
+/// **The height of a value, as a term** (ADR-recursion-depth-v1 D2): of a
+/// path its name, of a constructor one more than the greatest of its parts',
+/// of a list written out the greatest of its items', of a call a number of its
+/// own that holds what the callee is found to hand back. Nothing of any other
+/// value.
+fn bounding_height(
+	mut walk: BoundsWalk,
+	value: ref Expr,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	if context.tall.parts.is_empty() {
+		return null
+	}
+	match value {
+		Expr::LitNull(_) => return walk.arena.int(-1),
+		Expr::Variable(_, _) => return bounding_height_named(walk, value, context, words),
+		Expr::Field { base, .. } => {
+			let named = bounding_height_named(walk, value, context, words)
+			if named != null {
+				return named
+			}
+			let of = bounding_height_type(walk, base, context, words) ?? return null
+			let ty = bounding_height_type(walk, value, context, words) ?? return null
+			let whole = bounding_height(walk, base, facts, context, program, words) ?? return null
+			return bounding_height_out(walk, tall_step(context.tall, of, words), whole)
+		},
+		Expr::Index { base, .. } => {
+			let ty = bounding_height_type(walk, value, context, words) ?? return null
+			let whole = bounding_height(walk, base, facts, context, program, words) ?? return null
+			return bounding_height_out(walk, 0, whole)
+		},
+		Expr::MethodCall { receiver, method, .. } => {
+			let ty = bounding_height_type(walk, value, context, words) ?? return null
+			let whole = bounding_height(walk, receiver, facts, context, program, words)
+				?? return null
+			let named = words.resolve(method)
+			if named == "clone" || named == "iter" {
+				return whole
+			}
+			return bounding_height_out(walk, 0, whole)
+		},
+		Expr::ListLit { items, .. } => {
+			let mut terms: Vec[i64] = []
+			for item in items {
+				terms.push(
+					bounding_height(walk, item, facts, context, program, words) ?? return null,
+				)
+			}
+			return bounding_height_over(walk, terms, 0)
+		},
+		Expr::Coalesce { value: held, fallback, .. } => {
+			let ty = bounding_height_type(walk, value, context, words) ?? return null
+			let one = bounding_height(walk, held, facts, context, program, words) ?? return null
+			let other = bounding_height(walk, fallback, facts, context, program, words)
+				?? return null
+			let name = f"height#{walk.codes}"
+			walk.codes = walk.codes.saturating_add(1)
+			let n = walk.arena.var(name)
+			let first = walk.arena.equal(n, one)
+			let second = walk.arena.equal(n, other)
+			let either = walk.arena.or([first, second])
+			walk.axioms.insert(name, [either])
+			return n
+		},
+		Expr::Path(parts, _) => {
+			let (ty, variant) = bounding_height_variant(parts, context, words) ?? return null
+			let held = context.tall.parts.get(ty)?.get(variant) ?? return null
+			if !held.is_empty() {
+				return null
+			}
+			return bounding_height_over(
+				walk,
+				[],
+				tall_step_of(context.tall, ty),
+			)
+		},
+		Expr::StructLit { name, .. } => {
+			let held = context.tall.parts.get(words.resolve(name))?.get("") ?? return null
+			let mut terms: Vec[i64] = []
+			for part in held {
+				if !part.holds {
+					continue
+				}
+				let given = bounding_field_built(value, part.field, words) ?? return null
+				terms.push(
+					bounding_height(walk, given, facts, context, program, words) ?? return null,
+				)
+			}
+			return bounding_height_over(
+				walk,
+				terms,
+				tall_step(context.tall, tall_plainly(name), words),
+			)
+		},
+		Expr::Call { func, args, .. } => {
+			match func {
+				Expr::Path(parts, _) => {
+					let (ty, variant) = bounding_height_variant(parts, context, words)
+						?? return null
+					let held = context.tall.parts.get(ty)?.get(variant) ?? return null
+					if held.len() != args.len() {
+						return null
+					}
+					let mut terms: Vec[i64] = []
+					for (part, given) in held.iter().zip(args.iter()) {
+						if !part.holds {
+							continue
+						}
+						terms.push(
+							bounding_height(walk, given, facts, context, program, words)
+								?? return null,
+						)
+					}
+					return bounding_height_over(
+						walk,
+						terms,
+						tall_step_of(context.tall, ty),
+					)
+				},
+				else => {},
+			}
+			let ty = bounding_height_type(walk, value, context, words) ?? return null
+			let least = tall_least(context.tall, ty, words)
+			return bounding_height_called(walk, value, least, facts, context, program, words)
+		},
+		else => return null,
+	}
+}
+
+/// **The height of a value that something `whole` high hands out.** Its
+/// axioms hold whatever `whole` is, also where nothing was handed out.
+fn bounding_height_out(mut walk: BoundsWalk, step: i64, whole: i64) -> i64 {
+	let name = f"height#{walk.codes}"
+	walk.codes = walk.codes.saturating_add(1)
+	let n = walk.arena.var(name)
+	let below = bounding_height_below(walk, n, step, whole)
+	walk.axioms.insert(name, [below])
+	return n
+}
+
+/// The height of an argument a found relation reads. `null` has none here:
+/// it may stand for a number.
+fn bounding_height_handed(
+	mut walk: BoundsWalk,
+	arg: ref Expr,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	return match arg {
+		Expr::LitNull(_) => null,
+		else => bounding_height(walk, arg, facts, context, program, words),
+	}
+}
+
+/// The height of a path, below that of the value it is a field of.
+fn bounding_height_named(
+	mut walk: BoundsWalk,
+	value: ref Expr,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	let (path, _) = bounding_height_path(walk, value, context, words) ?? return null
+	let mut whole: i64? = null
+	let mut step = 0
+	match value {
+		Expr::Field { base, .. } => {
+			whole = bounding_height_named(walk, base, context, words)
+			let (_, of) = bounding_height_path(walk, base, context, words) ?? return null
+			step = tall_step(context.tall, of, words)
+		},
+		else => {},
+	}
+	return bounding_height_var(walk, path, step, whole)
+}
+
+/// **`step` more than the greatest of `terms`**, which is `-1` of none.
+fn bounding_height_over(mut walk: BoundsWalk, terms: ref Vec[i64], step: i64) -> i64 {
+	// The known heights are one number, and a part that is `null` adds nothing.
+	let mut open: Vec[i64] = []
+	let mut known = -1
+	for term in terms {
+		let number = walk.arena.constant(term)
+		if number != null {
+			known = known.max(number ?? -1)
+		} else if !open.contains(term) {
+			open.push(term)
+		}
+	}
+	if open.is_empty() {
+		return walk.arena.int(known.saturating_add(step))
+	}
+	if known >= 0 {
+		open.push(walk.arena.int(known))
+	}
+	let mut most = open[0]
+	for at in 1..<open.len() {
+		let name = f"height#{walk.codes}"
+		walk.codes = walk.codes.saturating_add(1)
+		let greater = walk.arena.var(name)
+		let held = min_max_facts(walk.arena, "max", greater, most, open[at])
+		walk.axioms.insert(name, held)
+		most = greater
+	}
+	if step == 0 {
+		return most
+	}
+	let more = walk.arena.int(step)
+	return walk.arena.add(most, more)
+}
+
+/// **The height of a call's result** (ADR-recursion-depth-v1 D3), under a
+/// name of its own with what the callee is found to hand back.
+fn bounding_height_called(
+	mut walk: BoundsWalk,
+	value: ref Expr,
+	least: i64,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	let node = node_key(value)
+	let (at, field) = (walk.found_at, walk.found_field.clone())
+	walk.found_at = node
+	walk.found_field = "height()"
+	let mut told = BoundsFacts { ints: facts.ints.clone(), facts: [], evicted: 0, ran: [] }
+	bounding_name_call(walk, told, value, [node], context, program, words)
+	let key = bounding_found_key(walk, value, context, words)
+	walk.found_at = at
+	walk.found_field = field
+	let named = walk.call_names.get(node)?.clone()
+	walk.call_names.remove(node)
+	let name = named ?? {
+		let fresh = f"height#{walk.codes}"
+		walk.codes = walk.codes.saturating_add(1)
+		fresh
+	}
+	let n = walk.arena.var(name)
+	let lowest = walk.arena.int(-1)
+	walk.axioms.insert(name, [walk.arena.ge(n, lowest)])
+	let low = walk.arena.int(least)
+	let mut held = told.facts.clone()
+	held.push(walk.arena.ge(n, low))
+	if key != null {
+		let found = context.returns.get(key ?? "")
+		if found != null && !(found?.pending ?? true) {
+			let most = found?.range?.hi
+			if most != null {
+				let top = walk.arena.int(most ?? 0)
+				held.push(walk.arena.le(n, top))
+			}
+		}
+	}
+	// **What the callee is found to hand back speaks of its arguments too**
+	// (`height + depth <= 3` says `depth <= 3`), so it holds where the call has
+	// returned and nowhere else (#4790).
+	let found = f"found#{walk.codes}"
+	walk.codes = walk.codes.saturating_add(1)
+	walk.called.insert(found.clone(), node)
+	walk.axioms.insert(found, held)
+	return n
+}
+
+/// **The height a `let` or an assignment gives a name**, read before the
+/// names move and held under a name of its own, with its type: the one `ty`
+/// says, else the value's.
+fn bounding_height_kept(
+	mut walk: BoundsWalk,
+	ty: ref Type?,
+	value: ref Expr,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> (i64, Type)? {
+	if context.tall.parts.is_empty() {
+		return null
+	}
+	let given = bounding_height_unwrapped(value)
+	let mut of: Type? = null
+	if ty != null {
+		of = tall_type_named(context.tall, ty ?? return null, words)
+	} else {
+		// Past a `?? return` it is a value.
+		let read = bounding_height_type(walk, given, context, words) ?? return null
+		of = tall_optional(read, read.is_nullable && node_key(given) == node_key(value))
+	}
+	let kind = of ?? return null
+	let term = bounding_height(walk, given, facts, context, program, words) ?? return null
+	let n = bounding_height_same(walk, term)
+	return (n, kind)
+}
+
+/// The height [`bounding_height_kept`] read, of the name bound to it; a
+/// name bound to any other value has none.
+fn bounding_height_let(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	names: ref Vec[winnow_grammar::Symbol],
+	kept: (i64, Type)?,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) {
+	for symbol in names {
+		walk.tall.remove(words.resolve(symbol))
+	}
+	let (term, ty) = kept ?? return
+	if names.len() != 1 {
+		return
+	}
+	let n = bounding_height_held(walk, facts, words.resolve(names[0]).clone(), ty, context, words)
+		?? return
+	let same = walk.arena.equal(n, term)
+	bounding_push(walk, facts, same)
+}
+
+/// The height of what is assigned to a name that has one, read before the
+/// name moves.
+fn bounding_height_given(
+	mut walk: BoundsWalk,
+	target: ref Expr,
+	value: ref Expr,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	if walk.tall.is_empty() {
+		return null
+	}
+	let ty = match target {
+		Expr::Variable(name, _) => walk.tall.get(words.resolve(name))?.clone(),
+		else => null,
+	}
+	let (term, _) = bounding_height_kept(
+		walk,
+		ty ?? return null,
+		value,
+		facts,
+		context,
+		program,
+		words,
+	)
+		?? return null
+	return term
+}
+
+/// [`bounding_height_given`], of the name past the assignment.
+fn bounding_height_assigned(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	target: ref Expr,
+	given: i64?,
+	words: ref winnow_grammar::InternerContext,
+) {
+	match target {
+		Expr::Variable(name, _) => {
+			let n = walk.arena.var(height_of(words.resolve(name)))
+			let same = walk.arena.equal(n, given ?? return)
+			bounding_push(walk, facts, same)
+		},
+		else => {},
+	}
+}
+
+/// **What a method leaves of the height of the list `name`** (#4793), read
+/// before it runs: `push` and `insert` the greater of what it was and what is
+/// put in, `extend` of it and the other list's, one that only takes out no
+/// more than it was. The height moves here, so nothing that spoke of the old
+/// one speaks of the new. What it is afterwards is handed back, as facts.
+fn bounding_height_method(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	name: String,
+	method: String,
+	args: ref Vec[Expr],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	let ty = walk.tall.get(name)?.clone() ?? return out
+	if keeps_length(method) {
+		return out
+	}
+	let mut added: Vec[i64] = []
+	let mut known = true
+	if method == "push" || method == "insert" || method == "extend" {
+		let last = args.len().saturating_sub(1)
+		for (at, arg) in args.iter().enumerate() {
+			let holds = if method == "extend" {
+				true
+			} else if at == last {
+				tall_element(ty, false, words) != null
+			} else {
+				let key = tall_element(ty, true, words)
+				key != null && tall_type_named(context.tall, key ?? return out, words) != null
+			}
+			if !holds {
+				continue
+			}
+			let of = tall_element(ty, false, words)
+			let plain = method != "extend"
+				&& at == last
+				&& of != null
+				&& tall_type_named(context.tall, of ?? return out, words) == null
+			if plain {
+				continue
+			}
+			let given = bounding_height_unwrapped(arg)
+			let term = bounding_height(walk, given, facts, context, program, words)
+			if term == null {
+				known = false
+			} else {
+				added.push(term ?? 0)
+			}
+		}
+	} else {
+		known = method == "clear" || method == "truncate" || method == "pop" || method == "remove"
+			|| method == "swap_remove"
+	}
+	// What stood of the height stands of a name for the old one.
+	let height = height_of(name)
+	let (_, was) = bounding_height_fresh(walk, -1)
+	let mut moved: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	moved.insert(height.clone(), was)
+	let mut kept: Vec[i64] = []
+	for fact in facts.facts {
+		kept.push(
+			if walk.arena.mentions(fact, height) {
+				walk.arena.substitute(fact, moved)
+			} else {
+				fact
+			},
+		)
+	}
+	facts.facts = kept
+	for (key, axiom) in walk.axioms.clone() {
+		if key == height || !axiom.iter().any(fn(fact) { walk.arena.mentions(fact, height) }) {
+			continue
+		}
+		let mut held: Vec[i64] = []
+		for fact in axiom {
+			held.push(walk.arena.substitute(fact, moved))
+		}
+		walk.axioms.insert(key.clone(), held)
+	}
+	if !known {
+		return out
+	}
+	let n = walk.arena.var(height)
+	if added.is_empty() {
+		out.push(walk.arena.le(n, was))
+		return out
+	}
+	let mut most = walk.arena.substitute(added[0], moved)
+	for k in 1..<added.len() {
+		let next = walk.arena.substitute(added[k], moved)
+		most = bounding_height_over(walk, [most, next], 0)
+	}
+	for fact in min_max_facts(walk.arena, "max", n, was, most) {
+		out.push(fact)
+	}
+	return out
+}
+
+/// **What a `for` binds of a list with a height** (#4793): the list's
+/// height, read where the loop is reached, and of each binding that is a value
+/// with one its place and its type.
+fn bounding_height_walked(
+	mut walk: BoundsWalk,
+	bindings: ref Vec[winnow_grammar::Symbol],
+	iter: ref Expr,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> (i64, Vec[(i64, Type)])? {
+	if context.tall.parts.is_empty() {
+		return null
+	}
+	// `xs.iter().enumerate()` counts beside the element.
+	let mut list = iter
+	let mut counted = false
+	match iter {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if words.resolve(method) == "enumerate" && args.is_empty() {
+				list = receiver
+				counted = true
+			}
+		},
+		else => {},
+	}
+	let ty = bounding_height_type(walk, list, context, words) ?? return null
+	let mut out: Vec[(i64, Type)] = []
+	let value = tall_element(ty, false, words) ?? return null
+	let key = tall_element(ty, true, words)
+	if counted {
+		if bindings.len() != 2 || key != null {
+			return null
+		}
+		out.push((1, tall_type_named(context.tall, value, words) ?? return null))
+	} else if key != null {
+		if bindings.len() != 2 {
+			return null
+		}
+		for (at, of) in [(0, key ?? return null), (1, value)] {
+			out.push((at, tall_type_named(context.tall, of, words) ?? continue))
+		}
+	} else if bindings.len() == 1 {
+		out.push((0, tall_type_named(context.tall, value, words) ?? return null))
+	} else {
+		return null
+	}
+	let term = bounding_height(walk, list, facts, context, program, words) ?? return null
+	let n = bounding_height_same(walk, term)
+	return (n, out)
+}
+
+/// The bindings of a turn, each no higher than the list walked.
+fn bounding_height_turn(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	bindings: ref Vec[winnow_grammar::Symbol],
+	walked: (i64, Vec[(i64, Type)])?,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) {
+	let (whole, held) = walked ?? return
+	for (at, ty) in held {
+		let name = words.resolve(bindings.get(at) ?? continue).clone()
+		let n = bounding_height_held(walk, facts, name, ty.clone(), context, words) ?? continue
+		let below = bounding_height_below(walk, n, 0, whole)
+		bounding_push(walk, facts, below)
+	}
+}
+
+/// **What an arm's pattern says of the heights** (ADR-recursion-depth-v1
+/// D2): each part it binds is lower than the value matched, and a variant
+/// without such a part is 0 high. `facts` are the arm's, `hidden` the names
+/// the pattern binds, which hide the outer ones.
+fn bounding_height_arm(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	whole: (i64, Type)?,
+	pattern: ref MatchPattern,
+	hidden: ref Vec[String],
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) {
+	for name in hidden {
+		walk.tall.remove(name)
+	}
+	let (term, ty) = whole ?? return
+	bounding_height_pattern(walk, facts, term, ty, pattern, context, words)
+}
+
+/// The parts `pattern` binds of a value of `ty` that is `whole` high.
+fn bounding_height_pattern(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	whole: i64,
+	ty: ref Type,
+	pattern: ref MatchPattern,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) {
+	// A variant names its type past an option too: it matched a value.
+	let plain = tall_optional(ty, false)
+	let of = tall_named(context.tall, plain, words)
+	let step = tall_step(context.tall, plain, words)
+	match pattern {
+		MatchPattern::Path(segments) => {
+			if segments.len() == 1 {
+				// The value itself, which is one past a `null` arm.
+				let name = words.resolve(segments[0]).clone()
+				let variants = context.tall.parts.get(of ?? "")
+				if variants?.contains_key(name) ?? false {
+					return
+				}
+				let n = bounding_height_held(walk, facts, name, ty.clone(), context, words)
+					?? return
+				let same = walk.arena.equal(n, whole)
+				bounding_push(walk, facts, same)
+				return
+			}
+			let (_, variant) = bounding_height_variant(segments, context, words) ?? return
+			let held = context.tall.parts.get(of ?? return)?.get(variant) ?? return
+			bounding_height_leaf(walk, facts, whole, step, held)
+		},
+		MatchPattern::Tuple { path, parts } => {
+			let (_, variant) = bounding_height_variant(path, context, words) ?? return
+			let held = context.tall.parts.get(of ?? return)?.get(variant) ?? return
+			bounding_height_leaf(walk, facts, whole, step, held)
+			if held.len() != parts.len() {
+				return
+			}
+			for (part, bound) in held.iter().zip(parts.iter()) {
+				bounding_height_bound(walk, facts, whole, step, part, bound, context, words)
+			}
+		},
+		MatchPattern::Named { path, fields, .. } => {
+			let mut variant: String = ""
+			if path.len() == 2 {
+				let (_, named) = bounding_height_variant(path, context, words) ?? return
+				variant = named
+			}
+			let held = context.tall.parts.get(of ?? return)?.get(variant) ?? return
+			bounding_height_leaf(walk, facts, whole, step, held)
+			for field in fields {
+				for part in held {
+					if part.field == words.resolve(field.name) {
+						bounding_height_bound(
+							walk,
+							facts,
+							whole,
+							step,
+							part,
+							field.pat,
+							context,
+							words,
+						)
+					}
+				}
+			}
+		},
+		else => {},
+	}
+}
+
+/// A variant that holds no value of the class is as high as one can be that
+/// holds none.
+fn bounding_height_leaf(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	whole: i64,
+	step: i64,
+	held: ref Vec[TallPart],
+) {
+	for part in held {
+		if part.holds {
+			return
+		}
+	}
+	let least = walk.arena.int(step - 1)
+	let same = walk.arena.equal(whole, least)
+	bounding_push(walk, facts, same)
+}
+
+/// One part of a value `whole` high, bound by a name or taken apart again.
+fn bounding_height_bound(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	whole: i64,
+	step: i64,
+	part: ref TallPart,
+	bound: ref MatchPattern,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) {
+	if !part.holds {
+		return
+	}
+	let n = bounding_height_out(walk, step, whole)
+	bounding_height_pattern(walk, facts, n, part.ty, bound, context, words)
+}
+
+/// The height of the value a `match` takes apart, with its type.
+fn bounding_height_matched(
+	mut walk: BoundsWalk,
+	value: ref Expr,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> (i64, Type)? {
+	if context.tall.parts.is_empty() {
+		return null
+	}
+	let ty = bounding_height_type(walk, value, context, words) ?? return null
+	let term = bounding_height(walk, value, facts, context, program, words) ?? return null
+	return (term, ty)
+}
+
+/// The value matched past `arm`: one, where `arm` took `null`.
+fn bounding_height_past(whole: (i64, Type)?, arm: ref MatchArm) -> (i64, Type)? {
+	let (term, ty) = whole ?? return null
+	let took = match arm.pattern {
+		MatchPattern::Literal(Expr::LitNull(_)) => arm.guard == null,
+		else => false,
+	}
+	return (term, if took { tall_optional(ty, false) } else { ty })
+}
+
+/// **What the height of a value handed back is asked** (ADR-recursion-depth-v1
+/// D3): at most that of the arguments at `tops`, and the relations with an
+/// argument and a constant (`BoundsReturns.ties`, #4791).
+fn bounding_height_asked(
+	tops: collections::BTreeSet[i64],
+	ties: collections::BTreeSet[(i64, i64, i64)],
+) -> BoundsReturns {
+	return BoundsReturns {
+		each: false,
+		below: collections::BTreeSet(),
+		sized: collections::BTreeSet(),
+		range: null,
+		pending: true,
+		at_least: collections::BTreeSet(),
+		within: collections::BTreeSet(),
+		under: collections::BTreeSet(),
+		scale: 0,
+		scaled: collections::BTreeSet(),
+		at_most: tops,
+		wholes: [],
+		ties: ties,
+		fields: [],
+		plain: true,
+		measures: [],
+		lengths: collections::BTreeMap(),
+		reaches: collections::BTreeMap(),
+		listed: collections::BTreeSet(),
+		alike: collections::BTreeSet(),
+		filled: collections::BTreeSet(),
+		fixed: collections::BTreeMap(),
+		guards: collections::BTreeSet(),
+		projected: "height()",
+	}
+}
+
+/// **A return, against the height looked for**: its range joined with that
+/// of the returns before, and its relations to the arguments; a value the walk
+/// has no height of loses both.
+fn bounding_height_returned(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	built: ref Expr,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
+	let given = bounding_height_unwrapped(built)
+	// Where the value is handed back, the calls in it have returned.
+	let mut known = facts.clone()
+	bounding_calls_returned(given, known.ran)
+	let term = bounding_height(walk, given, known, context, program, words) ?? {
+		walk.return_lost = true
+		walk.return_unranged = true
+		return
+	}
+	if !walk.return_unranged {
+		let range = bounding_term(walk, term, known, ask)
+		if range.is_bounded() {
+			walk.return_range = match walk.return_range {
+				null => range,
+				before => before.join(range),
+			}
+		} else {
+			walk.return_unranged = true
+		}
+	}
+	bounding_return_relations_with(walk, known, term, built, context, program, words, ask)
+}
+
+/// **What the heights handed back are found to hold**, one row each for
+/// `--bounds`: `read: result.height <= 512 - depth`.
+fn bounding_height_rows(
+	program: ref Program,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[String] {
+	let mut rows: Vec[String] = []
+	if context.tall.gives.is_empty() {
+		return rows
+	}
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, args, .. } => {
+				let symbol = name ?? continue
+				let key = bounding_projected_key(words.resolve(symbol).clone(), "height()")
+				let found = context.returns.get(key) ?? continue
+				if found.pending {
+					continue
+				}
+				let mut claims: Vec[String] = []
+				let most = found.range?.hi
+				if most != null {
+					claims.push(f"result.height <= {most ?? 0}")
+				}
+				for k in found.at_most {
+					let arg = args.get(k) ?? continue
+					claims.push(f"result.height <= {words.resolve(arg.name)}.height")
+				}
+				for (k, limit, c) in found.ties {
+					let param = words.resolve((args.get(k) ?? continue).name)
+					if limit == TIE_ALWAYS {
+						claims.push(f"result.height <= {c} - {param}")
+					} else if limit < 0 {
+						claims.push(f"result.height <= {param} + {c} where 0 <= {param}")
+					} else {
+						claims.push(f"result.height <= {c} - {param} where {param} <= {limit}")
+					}
+				}
+				if !claims.is_empty() {
+					rows.push(f"{words.resolve(symbol)}\t{claims.join(", ")}\tfound")
+				}
+			},
+			else => {},
+		}
+	}
+	return rows
+}
+
+/// **The claims on a parameter's height** (ADR-prover-found-facts-v1 D11 with
+/// ADR-recursion-depth-v1 D3): at most each of `limits`, the numbers the
+/// file's readers stop at.
+fn derived_heights(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	types: ref TallTypes,
+	limits: ref Vec[i64],
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[DerivedClaim] {
+	let mut out: Vec[DerivedClaim] = []
+	for arg in args {
+		if arg.mutable || arg.ty.is_nullable || tall_type_named(types, arg.ty, words) == null {
+			continue
+		}
+		let name = words.resolve(arg.name).clone()
+		if rebinds(body, name, words) {
+			continue
+		}
+		for limit in limits {
+			out.push(DerivedClaim {
+				left: height_of(name),
+				strict: false,
+				right: "",
+				length: false,
+				each: false,
+				fixed: limit,
+				scale: 1,
+				offset: 0,
+				apart: false,
+				room: false,
+				at: "",
+				flipped: false,
+				measured: false,
+			})
+		}
+	}
+	return out
+}

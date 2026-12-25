@@ -114,10 +114,22 @@ fn check_core_expr[H: CheckHost](
 	state.flow.reached = reaching
 	check_narrow_reads_of_the_maybe(state, expr)
 	let said_before = state.flow.unknown_said
+	let around = state.flow.expression
+	let failures = state.flow.failures
+	state.flow.expression = id_of(expr) as i64
 	let walked = match expr {
 		Expr::Async(_, _, _, _, _) => check_core_task_walked(state, world, host, expr, span),
 		else => check_core_value_of(state, world, host, expr, span),
 	}
+	// **What fails in a hole of a text fails the text**: the walks over a body
+	// see the literal, not the holes' own nodes.
+	match expr {
+		Expr::LitInterpolated { .. } => if state.flow.failures > failures {
+			state.a_failure_leaves()
+		},
+		else => {},
+	}
+	state.flow.expression = around
 	let said_inside = state.flow.unknown_said > said_before
 	let opened = check_core_expr_open_receiver(state, expr, walked)
 	let flat = check_core_expr_flat_get(state, world, expr, opened)
@@ -132,6 +144,14 @@ fn check_core_expr[H: CheckHost](
 		narrowed = state.a_kind_read_again(flat, expr)
 	}
 	let ty = narrowed ?? flat
+	match ty {
+		Ty::Nullable(_) => {
+			if check_core_stmt_a_call(expr) {
+				state.facts.null_calls.insert(id_of(expr) as i64)
+			}
+		},
+		else => {},
+	}
 	if state.flow.read_a_map && check_core_expr_a_map_read(world, expr) {
 		state.flow.map_read_sites.insert(id_of(expr) as i64)
 		// **A read of a map whose element is a view** (#996), through the
@@ -615,8 +635,8 @@ fn check_core_value_of[H: CheckHost](
 			if world.here.given_pushes.contains(node_key(expr))
 				&& read.is_a_view()
 				&& check_core_expr_pushed_cut(state, world, expr, span) {
-					return a_string_type()
-				}
+				return a_string_type()
+			}
 			// A method declared `-> never` is a jump as a function is
 			// (ADR-never-v1 D4). A method whose answer is only found to be
 			// never, a `join` of a task that panics, hands back its own type.
@@ -946,8 +966,8 @@ fn check_core_value_of[H: CheckHost](
 			if world.here.given_pushes.contains(node_key(expr))
 				&& read.is_a_view()
 				&& check_core_expr_pushed_cut(state, world, expr, span) {
-					return a_string_type()
-				}
+				return a_string_type()
+			}
 			if state.an_element_of_a_made_list(world, expr) {
 				state.flow.made_element_reads.insert(node_key(expr))
 			}
@@ -1199,8 +1219,8 @@ fn check_core_expr_variable[H: CheckHost](
 		if state.facts.comptime_names.contains(name)
 			&& state.frame_holding(name) > 0
 			&& state.binding(name)?.built == null {
-				state.facts.shadowing_reads.insert(node_key(expr))
-			}
+			state.facts.shadowing_reads.insert(node_key(expr))
+		}
 		check_core_expr_an_open_char_read(state, expr, name, span)
 		state.a_sequence_is_taken(name, ty, span)
 		// **An arm that is a name still read later is a view of it**, lent
@@ -1381,8 +1401,8 @@ fn check_core_expr_path(
 		let owner = world.here.unaliased(f"{names[0]}::{names[1]}")
 		if check_core_expr_a_bare_case(world.library, owner, names[2])
 			|| check_core_expr_a_bare_case(world.own, owner, names[2]) {
-				return check_core_expr_named(owner)
-			}
+			return check_core_expr_named(owner)
+		}
 	}
 	return Ty::Unknown
 }
@@ -1477,6 +1497,9 @@ fn check_core_expr_throw[H: CheckHost](
 	span: ref Span,
 ) -> Ty sync {
 	let thrown = check_core_expr(state, world, host, inner, span)
+	// **A proved error is thrown whole** (ADR-382, #4749), as `return` hands
+	// one back: `if failed != null { throw failed }`.
+	state.narrowed_reads_given_back(inner)
 	state.a_thrown_value_that_is_not_an_error(inner, thrown, span)
 	state.a_thrown_type_with_no_error(world, thrown, span)
 	// **The type it raises, for the error sets** (Part I 7.1, #3478): a
@@ -1999,15 +2022,15 @@ fn check_core_shares_freely(state: ref CheckState, world: ref CheckWorld, ty: re
 	return match ty {
 		Ty::Named { name, args, view } => if (name == "Shared" || name == "SharedMut" || name == "Locked")
 			&& args.len() == 1 {
-				check_core_shares_freely(state, world, args[0])
-			} else if view { name == "str"
-					|| check_core_crosses_freely(
-						state,
-						world,
-						Ty::Named { name: name.clone(), args: args.clone(), view: false },
-					) } else {
-						check_core_crosses_freely(state, world, ty)
-					},
+			check_core_shares_freely(state, world, args[0])
+		} else if view { name == "str"
+				|| check_core_crosses_freely(
+					state,
+					world,
+					Ty::Named { name: name.clone(), args: args.clone(), view: false },
+				) } else {
+					check_core_crosses_freely(state, world, ty)
+				},
 		else => check_core_crosses_freely(state, world, ty),
 	}
 }
@@ -2156,6 +2179,7 @@ fn check_core_async_fails(
 	help: String,
 ) sync {
 	let fails: Vec[String] = [error.clone()]
+	state.a_failure_leaves()
 	if state.flow.guarded != null {
 		let held: CheckGuarded? = state.flow.guarded?.clone()
 		let mut guarded = held ?? CheckGuarded::nothing()
@@ -2206,8 +2230,8 @@ fn check_core_expr_pushed_cut(
 	if held.lent
 		|| held.ty.is_a_view()
 		|| state.a_lent_let(world, check_core_stmt_given_source(cut) ?? return false) {
-			return false
-		}
+		return false
+	}
 	state.facts.pushed_cuts.insert(node_key(cut))
 	state.facts.cut_gives.insert(node_key(cut))
 	state.hands_over_name(world, source, "given to the list it is pushed into", span)
