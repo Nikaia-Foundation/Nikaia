@@ -1,0 +1,74 @@
+Gate: red short-checks
+2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
+
+cargo test --test it
+running 2829 tests
+i...................................................................................... 87/2829
+........................................................................test build_time_dependencies::a_grammar_action_calls_a_dependency_at_build_time has been running for over 60 seconds
+test build_time_dependencies::a_grammar_action_calls_another_file_of_its_package has been running for over 60 seconds
+test build_time_dependencies::the_build_time_program_links_no_c_library has been running for over 60 seconds
+test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+............... 174/2829
+....................................................................................... 261/2829
+....................................................................................... 348/2829
+....................................................................................... 435/2829
+....................................................................................... 522/2829
+....................................................................................... 609/2829
+....................................................................................... 696/2829
+.................................................................................iii... 783/2829
+..................................................................ii................... 870/2829
+....................................................................................... 957/2829
+....................................................................................... 1044/2829
+....................................................................................... 1131/2829
+.......................................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+................................................ 1218/2829
+................................................................test hash_crc32c::crc32c_at_every_cpu_level has been running for over 60 seconds
+....................... 1305/2829
+....................................................................................... 1392/2829
+................iiiii.................................................................. 1479/2829
+....................................................................................... 1566/2829
+....................................................................................... 1653/2829
+....i.................................................................................. 1740/2829
+..................................................................test number_methods::low_bits_at_every_cpu_level has been running for over 60 seconds
+.................... 1826/2829
+project::a_second_project_links_the_std_the_first_one_built --- FAILED
+....................................................................................... 1914/2829
+....................................................................................... 2001/2829
+....................................................................................... 2088/2829
+....................................................................................... 2175/2829
+....................................................................................... 2262/2829
+....................................................................................... 2349/2829
+....................................................................................... 2436/2829
+....................................................................................... 2523/2829
+....................................................................................... 2610/2829
+....................................................................................... 2697/2829
+....................................................................................... 2784/2829
+............................................test target_has::has_answers_for_the_level_built_for has been running for over 60 seconds
+.
+failures:
+
+---- project::a_second_project_links_the_std_the_first_one_built stdout ----
+
+thread 'project::a_second_project_links_the_std_the_first_one_built' (3276) panicked at crates/nikaia/tests/it/project.rs:815:9:
+assertion `left == right` failed: the second project linked the compiled std the first one left and did not write over /home/user/Nikaia/crates/nikaia/../../target/nikaia-project-tests/rlib/e0a2677149d065df5ecab6c48515789da828a3f59e7e273b152fda9c1bff01f6/x86_64-unknown-linux-gnu/debug/build/nikaia-std/7819ec8a29fb20f6/out/libnikaia_std-7819ec8a29fb20f6.rlib
+  left: None
+ right: Some(Some(SystemTime { tv_sec: 1798149568, tv_nsec: 187140507 }))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    project::a_second_project_links_the_std_the_first_one_built
+
+test result: FAILED. 2816 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 489.33s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 63, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 974 (ledger 973)
+  check_core_args.nika index 15 (ledger 14)
+  comptime_tree.nika index 12 (ledger 11)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
