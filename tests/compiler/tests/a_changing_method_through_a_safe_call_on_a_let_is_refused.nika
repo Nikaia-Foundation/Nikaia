@@ -1,0 +1,8 @@
+// A method that changes its receiver needs a receiver declared `mut` through
+// `?.` as through `.` (#4764): a `let` here.
+
+fn main() throws {
+	let v: Vec[String]? = ["a"]
+	v?.push("x")
+	println(f"{v?.len() ?? 0}")
+}

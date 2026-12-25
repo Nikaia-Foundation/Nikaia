@@ -34,8 +34,8 @@ pub(crate) struct NodeNumbersState {
     pub(crate) owner: Option<winnow_grammar::Symbol>,
 }
 
-pub fn node_numbers_items(items: Vec<Spanned<Item>>, first: u32, weight_words: Vec<winnow_grammar::Symbol>, self_word: winnow_grammar::Symbol) -> NodeNumbersItems {
-    let mut st = NodeNumbersState { next: first, spans: vec![], again: false, pairs: vec![], weight_words, weights: vec![], self_word: Some(self_word), owner: None };
+pub fn node_numbers_items(items: Vec<Spanned<Item>>, first: u32, weight_words: Vec<winnow_grammar::Symbol>, self_word: Option<winnow_grammar::Symbol>) -> NodeNumbersItems {
+    let mut st = NodeNumbersState { next: first, spans: vec![], again: false, pairs: vec![], weight_words, weights: vec![], self_word, owner: None };
     let numbered = numbers_items(items, &mut st);
     NodeNumbersItems { items: numbered, spans: st.spans, next: st.next, weights: st.weights }
 }

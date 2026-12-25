@@ -372,7 +372,9 @@ fn check_core_grammar_call[H: CheckHost](
 		state.flow.guarded = guarded
 	}
 	let signature = contract.signature ?? return Ty::Unknown
-	return signature.result ?? Ty::Unknown
+	// An entry that declares no type hands back nothing, as a function's call
+	// does (#4032).
+	return signature.result ?? Ty::Tuple([])
 }
 
 /// **Whether a value of `ty` can hold a `winnow_grammar::Symbol`** (ADR-grammar-input-v1

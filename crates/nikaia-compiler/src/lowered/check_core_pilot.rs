@@ -181,7 +181,7 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
         state.flow.guarded = Some(guarded);
     }
     let signature = match contract.signature { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-    nikaia_std::index::or(signature.result, || Ty::Unknown)
+    nikaia_std::index::or(signature.result, || Ty::Tuple(vec![]))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

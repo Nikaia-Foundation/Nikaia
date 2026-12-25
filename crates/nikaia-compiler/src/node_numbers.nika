@@ -76,11 +76,12 @@ struct NodeNumbersState {
 /// `weight_words` are `@likely` and `@unlikely` as the file's interner has
 /// them: the conditions they weigh come off the tree. `self_word` is `Self`,
 /// which a path in an `impl` starts with for the impl's own type.
+/// `null` leaves such a path as written.
 pub fn node_numbers_items(
 	items: Vec[Spanned[Item]],
 	first: u32,
 	weight_words: Vec[winnow_grammar::Symbol],
-	self_word: winnow_grammar::Symbol,
+	self_word: winnow_grammar::Symbol?,
 ) -> NodeNumbersItems {
 	let mut st = NodeNumbersState {
 		next: first,
