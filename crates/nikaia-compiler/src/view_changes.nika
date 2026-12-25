@@ -2616,9 +2616,18 @@ fn vc_moved_parts(name: String, value: ref Expr, ask: ref VcAsk) -> Vec[(String,
 			for field in fields {
 				let label = ask.names.resolve(field.name).clone()
 				match field.value {
-					null => out.push((label.clone(), f"{name}.{label}", -1)),
+					null => {
+						if !ask.lent_fields.contains(field_key(value, fields, field)) {
+							out.push((label.clone(), f"{name}.{label}", -1))
+						}
+					},
 					given => {
 						let item = given
+						// **A name lent into a `ref` field is not moved there**:
+						// the literal views it (`vc_stored_views`).
+						if ask.lent_fields.contains(node_key(item)) {
+							continue
+						}
 						out.push((
 							vc_variable(item, ask) ?? continue,
 							f"{name}.{label}",

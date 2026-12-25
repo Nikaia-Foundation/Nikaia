@@ -1431,9 +1431,10 @@ pub(crate) fn vc_moved_parts(name: &str, value: &Expr, ask: &VcAsk<'_, '_, '_, '
             for field in fields.iter() {
                 let label = nikaia_std::block::Text::from(ask.names.resolve(field.name).to_string());
                 match &field.value {
-                    None => { out.push((nikaia_std::block::Text::from(label.to_string()), format!("{}.{}", name, label), -1)); },
+                    None => { if !ask.lent_fields.contains(&field_key(value, fields, field)) { out.push((nikaia_std::block::Text::from(label.to_string()), format!("{}.{}", name, label), -1)); } },
                     Some(given) => {
                         let item = given;
+                        if ask.lent_fields.contains(&node_key(item)) { continue; }
                         out.push((match vc_variable(item, ask) { Some(__nikaia_value) => __nikaia_value, None => continue }, format!("{}.{}", name, label), node_key(item)));
                     },
                 }

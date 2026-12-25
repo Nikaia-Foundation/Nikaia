@@ -1,0 +1,39 @@
+// A name given to a `ref` field of a struct literal is lent there, not moved:
+// the struct views it, so giving the field another view changes the struct
+// alone, whatever else still views the name (#5070). It drew NK2305.
+
+struct Walk {
+	names: ref Vec[String],
+}
+
+struct Holder {
+	names: ref Vec[String],
+}
+
+fn take(mut h: Holder, names: ref Vec[String]) {
+	h.names = names
+}
+
+fn written_out(other: Holder) -> i64 {
+	let a = ["a", "b", "c"]
+	let mut h = Holder { names: other.names }
+	take(h, a)
+	let mut again = Walk { names: a }
+	again.names = other.names
+	return h.names.len() * 10 + again.names.len()
+}
+
+fn by_its_name(other: Holder) -> i64 {
+	let names = ["a", "b", "c"]
+	let mut h = Holder { names: other.names }
+	take(h, names)
+	let mut again = Walk { names }
+	again.names = other.names
+	return h.names.len() * 10 + again.names.len()
+}
+
+fn main() throws {
+	let b = ["b", "c"]
+	println(written_out(Holder { names: b }))
+	println(by_its_name(Holder { names: b }))
+}
