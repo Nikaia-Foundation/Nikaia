@@ -1,0 +1,11 @@
+// Known defect: A whole local pushed into a list of views counts as given away (NK2105, or NK1343 with a new value) (#5294)
+
+struct P { n: String }
+
+fn main() throws {
+	let own = P { n: "a" }
+	let mut views: Vec[ref P] = []
+	views.push(own)
+	println(views[0].n)
+	println(own.n)
+}

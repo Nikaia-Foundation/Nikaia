@@ -1,0 +1,14 @@
+// Known defect: A `let mut` that views an element is used after it was pushed into a list of views, and this is refused (NK2105) (#5297)
+
+struct P { n: String }
+
+fn main() throws {
+	let own = [P { n: "a" }, P { n: "b" }]
+	let mut views: Vec[ref P] = []
+	let mut q = own[0]
+	views.push(q)
+	q = own[1]
+	views.push(q)
+	println(views[0].n)
+	println(q.n)
+}
