@@ -5,7 +5,10 @@
 // eight have escaped only every fourth step, and not at all while the byte
 // before it on the row had a pixel inside the set; so the image is the same
 // byte for byte. Each pixel inside is a 1 bit, the row's first pixel the
-// byte's highest bit, and the image is printed as a binary PBM.
+// byte's highest bit, and the image is printed as a binary PBM. The lanes
+// hold the pixels backwards, the row's first in the last lane, so lane `k`
+// is bit `k`: the byte is then one compare of all lanes and one move of
+// their sign bits, where the order of the row would reverse the bits.
 //
 //     nikaia run speed.nika -- 200 | md5sum
 //
@@ -43,7 +46,7 @@ fn mand8(cr: simd::Fixed[f64, 8], ci: f64, last: u8) -> u8 sync {
 	let mut byte: u8 = 0
 	for k in 0..<8 {
 		if absz.lane(k) <= 4.0 {
-			byte = byte | (128 as u8 >> k)
+			byte = byte | (1 as u8 << k)
 		}
 	}
 	return byte
@@ -57,14 +60,14 @@ fn main() throws {
 	for i in 0..<size / 8 {
 		let x = (i * 8) as f64
 		let lanes: simd::Fixed[f64, 8] = simd::Fixed::from([
-			x,
-			x + 1.0,
-			x + 2.0,
-			x + 3.0,
-			x + 4.0,
-			x + 5.0,
-			x + 6.0,
 			x + 7.0,
+			x + 6.0,
+			x + 5.0,
+			x + 4.0,
+			x + 3.0,
+			x + 2.0,
+			x + 1.0,
+			x,
 		])
 		xloc.push(lanes * simd::splat(inv) - simd::splat(1.5))
 	}
