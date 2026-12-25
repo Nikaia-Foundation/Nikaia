@@ -345,6 +345,31 @@ pub(crate) fn check_walked_prove<P: CheckWalkedPasses>(state: &mut CheckState, p
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_walked_outside_ranges<P: CheckWalkedPasses>(state: &mut CheckState, passes: &P) {
+    let mut open: Vec<(i64, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for (key, found) in state.facts.outside_indices.iter() { if !found.proved && !found.operation && found.base >= 0 { open.push_in(key.clone(), nikaia_std::block::place::Block); } }
+    if open.is_empty() { return; }
+    let walked = passes.indices(&state.facts);
+    let mut cleared: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    for key in open.iter() {
+        let found = match state.facts.outside_indices.get_mut(key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if walked.contains(&found.base) {
+            found.proved = true;
+            found.by_ranges = true;
+            cleared.insert(found.at);
+        }
+    }
+    if cleared.is_empty() { return; }
+    let mut kept: Vec<CheckFinding> = vec![];
+    for f in state.findings.copy_owned() {
+        if f.code == "NK1302" && cleared.contains(&(f.span.start as i64)) { continue; }
+        kept.push(f);
+    }
+    state.findings = kept;
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_walked_entries_kept(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
     for (key, span) in state.facts.functions_as_values.iter() {
         let span = *span;
