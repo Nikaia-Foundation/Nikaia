@@ -445,6 +445,7 @@ impl EmitState {
             let ty = emit_field_type((self.field_contract(world, &name, &field)).as_ref());
             fields.push_in(format!("{}: {}", escaped_name(&field), held_literal(&value, &ty)), nikaia_std::block::place::Block);
         }
+        fields.extend_in(self.phantom_inits(&name), nikaia_std::block::place::Block);
         format!("{} {{ {} }}", name, nikaia_std::block::Text::from(fields.join(", ")))
     }
 }

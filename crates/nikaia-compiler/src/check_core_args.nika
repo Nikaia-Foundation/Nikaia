@@ -355,6 +355,12 @@ fn check_core_args_lambda[H: CheckHost](
 					}
 					state.flow.lambda_tails.insert(id, came_to.clone())
 					state.flow.lambda_firsts.insert(id, state.flow.last_lambda_first)
+					// **A plain end under the parameter's nullable result is
+					// `Some`** (Part I 2.3, #2665), as under a `let`'s type.
+					if declared_here {
+						let place: Ty? = code.clone()
+						check_core_ops_lambda_tail_wrapped(state, world, host, place, came_to, body)
+					}
 					// **Code of this program whose result owns its text**
 					// takes none the lambda does not own (#1264); `std`'s
 					// callees run theirs in place.

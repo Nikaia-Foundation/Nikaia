@@ -2467,7 +2467,8 @@ impl EmitState {
 
 	fn emit_call_awaits_a_parameter(ref self, func: ref Expr, scope: ref EmitScope) -> bool {
 		return match func {
-			Expr::Variable(name, _) => scope.awaited.contains(name),
+			Expr::Variable(name, _) => scope.awaited.contains(name)
+				|| self.facts.run_lambda_calls.contains(node_key(func)),
 			else => false,
 		}
 	}

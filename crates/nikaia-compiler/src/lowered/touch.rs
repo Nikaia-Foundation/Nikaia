@@ -26,6 +26,7 @@ impl Reached {
     }
     pub(crate) fn conflicts_with(&self, other: &Reached) -> bool { (self.write || other.write) && self.might_be_same(other) }
     pub fn in_any_order(&self, other: &Reached) -> bool { self.write && other.write && !self.how.is_empty() && self.how == other.how && self.kind == other.kind }
+    pub fn waits_beside(&self, other: &Reached) -> bool { self.kind == "lock" && !self.write && self.how == "wait" || other.kind == "lock" && !other.write && other.how == "wait" }
 }
 
 pub(crate) fn family(kind: &str) -> String {
@@ -569,7 +570,7 @@ pub(crate) fn door_at(expr: &Expr, names: &winnow_grammar::InternerContext, hole
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || "".into());
-                    let how: String = if door == "update" && args.len() == 1 && !held.is_empty() { check_walks_update_family(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &held, names) } else { String::from("") };
+                    let how: String = if door == "update" && args.len() == 1 && !held.is_empty() { check_walks_update_family(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &held, names) } else if door == "wait_until" { String::from("wait") } else { String::from("") };
                     let touch = Touch { kind: String::from("lock"), parameter: Some(on), named: None, write, how };
                     if !holds_touch(&doors.named, &touch) { doors.named.push(touch); }
                 } else if !doors.values.contains(nikaia_std::index::as_text(&on)) { doors.other = true; }

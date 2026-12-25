@@ -361,6 +361,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		keep_plans: keep_plans,
 		structs: tables.structs,
 		structs_beside: emit_tables_structs_beside(beside),
+		phantoms: emit_tables_phantoms(units, beside),
 		prelude_taken: emit_tables_prelude_taken(units),
 		template_holes: collections::BTreeMap(),
 		template_errors: collections::BTreeMap(),

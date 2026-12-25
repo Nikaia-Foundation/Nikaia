@@ -499,7 +499,7 @@ export async function open(where, team = false) {
         for (let k = 0; k < steps; k++) one.nominal += leg.length / steps / pace(leg, ((k + 0.5) * leg.length) / steps, a, b);
         if (leg.to) one.nominal += 0.55;
       }
-      one.took = one.file.ended - one.file.began;
+      one.took = one.file.steps;
     }
     const round = Math.max(...workers.map((one) => one.took)), slowest = workers.find((one) => one.took === round);
     for (const one of workers) one.pace = one.nominal / ((slowest.nominal * one.took) / round);
