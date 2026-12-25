@@ -3,7 +3,7 @@
 // its place in the tree and the type found. terrain.js turns the tree into
 // mountains, route.js the order into a way, and here Nik goes along it.
 import * as THREE from "../js/vendor/three-0.187.0.min.js";
-import { FUR_VERTEX, FUR_FRAGMENT, EYE_VERTEX, EYE_FRAGMENT, hairTexture } from "./nik-parts.js";
+import { FUR_VERTEX, furFragment, EYE_VERTEX, EYE_FRAGMENT, hairTexture } from "./nik-parts.js";
 import { forest, plant } from "./trees.js";
 import { heightsOf, mesh, GRAIN_SIZE, HAZE, NOISE, GROUND_VERTEX, GROUND_FRAGMENT, SKY_VERTEX, SKY_FRAGMENT } from "./terrain.js";
 import { plan } from "./route.js";
@@ -217,6 +217,7 @@ async function wake(model, scene) {
   const hairs = { value: hairTexture(THREE) }, pixel = { value: 0.002 }, shells = small ? 18 : 28;
   const body = new THREE.Group(), poses = {}, mixers = {}, rest = {}, bones = {}, eyes = [];
   body.scale.setScalar(SIZE);
+  body.userData.casts = true;
   scene.add(body);
   for (const name of ["sit", "run", "glide"]) {
     const root = gltf.scene.getObjectByName(name), holder = new THREE.Group();
@@ -243,7 +244,7 @@ async function wake(model, scene) {
         geometry.setAttribute("shell", new THREE.InstancedBufferAttribute(Float32Array.from({ length: shells }, (_, i) => i / (shells - 1)), 1));
         geometry.instanceCount = shells;
         part.geometry = geometry;
-        part.material = new THREE.ShaderMaterial({ transparent: true, depthWrite: true, vertexColors: true, uniforms: { time: shared.time, hairs, pixel, tint: shared.tint }, vertexShader: FUR_VERTEX, fragmentShader: FUR_FRAGMENT });
+        part.material = new THREE.ShaderMaterial({ transparent: true, depthWrite: true, vertexColors: true, uniforms: { ...shared, hairs, pixel }, vertexShader: FUR_VERTEX, fragmentShader: furFragment(LIT) });
         part.renderOrder = 2;
       } else if (part.name.includes("_auge")) {
         part.material = new THREE.ShaderMaterial({ uniforms: { gaze: { value: new THREE.Vector3(0, 0, 1) }, closed: { value: 0 }, lid: { value: new THREE.Color(0xa08a7e) }, tint: shared.tint }, vertexShader: EYE_VERTEX, fragmentShader: EYE_FRAGMENT });
