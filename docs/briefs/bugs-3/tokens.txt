@@ -1,0 +1,15 @@
+/home/user/Nikaia/docs/briefs/bugs-3/issue-4600.md 690468 4 684272 4632 1556
+/home/user/Nikaia/docs/briefs/bugs-3/issue-2623.md 1078069 4 1067797 7334 2930
+/home/user/Nikaia/docs/briefs/bugs-3/qa/qa-task.md 4816388 53 4657986 128349 29955
+/home/user/Nikaia/docs/briefs/bugs-3/issue-1215.md 3961816 29 3905714 42294 13780
+/home/user/Nikaia/docs/briefs/bugs-3/issue-1113.md 5871073 49 5617485 210950 42560
+/home/user/Nikaia/docs/briefs/bugs-3/qa/qa-task.md 458563 4 450975 4990 2590
+/home/user/Nikaia/docs/briefs/bugs-3/issue-4204.md 502253 3 492513 6499 3235
+/home/user/Nikaia/docs/briefs/bugs-3/issue-1258.md 372898 3 370417 2051 424
+/home/user/Nikaia/docs/briefs/bugs-3/issue-3017.md 512990 3 503124 6695 3165
+/home/user/Nikaia/docs/briefs/bugs-3/issue-1206.md 779329 3 767047 8716 3560
+/home/user/Nikaia/docs/briefs/bugs-3/issue-1138.md 767330 3 761398 5418 508
+/home/user/Nikaia/docs/briefs/bugs-3/issue-4921.md 11392037 79 11045693 271128 75094
+/home/user/Nikaia/docs/briefs/bugs-3/issue-4922.md 541804 3 534267 5177 2354
+/home/user/Nikaia/docs/briefs/bugs-3/qa/qa-task.md 241179 7 200561 38209 2395
+/home/user/Nikaia/docs/briefs/bugs-3/issue-4924.md 1647231 5 1323661 321540 2020
