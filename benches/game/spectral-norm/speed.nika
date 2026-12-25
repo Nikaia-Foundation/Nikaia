@@ -2,7 +2,9 @@
 // with two neighbouring entries of a vector in one `simd::Fixed[f64, 2]`, as
 // the fastest Rust entry holds them, so each step of the inner loop divides
 // two lanes at once for each of two rows. The matrix entry is kept as its
-// denominator and divided by, which saves the reciprocal.
+// denominator and divided by, which saves the reciprocal, and the denominator
+// is worked out in `f64`: its integers stay below 2^53, so every step is
+// exact, and floating-point sums have no overflow to check.
 //
 //     nikaia run speed.nika -- 100
 //     1.274219991
@@ -14,7 +16,9 @@ use std::text
 
 // The denominator of A's entry at row `i`, column `j`, counted from 0.
 fn den(i: i64, j: i64) -> f64 sync {
-	return ((i + j) * (i + j + 1) / 2 + i + 1) as f64
+	let a = i as f64
+	let s = a + j as f64
+	return s * (s + 1.0) * 0.5 + a + 1.0
 }
 
 // `out = A v`, both held in pairs: rows `2k` and `2k + 1` go to `out[k]`.
