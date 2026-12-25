@@ -41,6 +41,10 @@ pub struct EmitSeedsTables {
 	/// #3752): a map flowing into them keeps the seed of the `pub` function
 	/// it came from, so they take the parameter too.
 	pub reached: collections::BTreeSet[String],
+	/// **The arguments a function's body joins** (#4929), by its name, a
+	/// method's after `::`: pairs of ordinals (-1 is `self`), the first an
+	/// argument all of whose maps have the hashers of the second's.
+	pub joins: collections::BTreeMap[String, Vec[(i64, i64)]],
 }
 
 pub fn emit_seeds_tables() -> EmitSeedsTables {
@@ -56,6 +60,7 @@ pub fn emit_seeds_tables() -> EmitSeedsTables {
 		reached: collections::BTreeSet(),
 		method_fields: collections::BTreeMap(),
 		field_starts: collections::BTreeMap(),
+		joins: collections::BTreeMap(),
 	}
 }
 
@@ -1369,6 +1374,9 @@ pub fn emit_seeds_flowing(
 ) {
 	for _ in 0..<4 {
 		let before = returned.len()
+		for value in emit_seeds_joined(tables, words, visited_in_block(body), returned) {
+			emit_seeds_handed(tables, flows, words, value, returned)
+		}
 		emit_seeds_flowing_in(tables, flows, words, body, returned)
 		if returned.len() == before {
 			break
@@ -1409,6 +1417,126 @@ fn emit_seeds_flowing_in(
 		}
 		for inner in check_visit_stmt_blocks(stmt.node) {
 			emit_seeds_flowing_in(tables, flows, words, inner, returned)
+		}
+	}
+}
+
+/// **The arguments a call joins with a value whose hashers are fixed**
+/// (#4929): `one` of `newest(walk, one)`, where the body of `newest` puts it
+/// into a list of `walk`, and of `walk.rounds.push(one)`. `fixed` holds the names whose hashers the body does not
+/// choose: its parameters' and its result's.
+pub fn emit_seeds_joined(
+	tables: ref EmitSeedsTables,
+	words: ref winnow_grammar::InternerContext,
+	exprs: ref Vec[ref Expr],
+	fixed: ref collections::BTreeSet[String],
+) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	if fixed.is_empty() {
+		return out
+	}
+	for e in exprs {
+		match e {
+			Expr::Call { func, args, .. } => {
+				let callee: String = match func {
+					Expr::Variable(n, _) => words.resolve(n).clone(),
+					Expr::Path(segments, _) => if segments.len() == 0 { "" } else {
+						words.resolve(segments[segments.len() - 1]).clone()
+					},
+					else => "",
+				}
+				let pairs = tables.joins[callee] ?? continue
+				for (put, held) in pairs {
+					if put >= 0 && put < args.len() && held >= 0 && held < args.len()
+						&& fixed.contains(emit_seeds_first_name(words, args[held])) {
+						out.push(args[put])
+					}
+				}
+			},
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let name = words.resolve(method).clone()
+				let own = emit_seeds_first_name(words, receiver)
+				match tables.joins[f"::{name}"] {
+					pairs => {
+						for (put, held) in pairs {
+							if put >= 0 && put < args.len() && held < args.len() {
+								let root = if held < 0 { own.clone() } else {
+									emit_seeds_first_name(words, args[held])
+								}
+								if fixed.contains(root) {
+									out.push(args[put])
+								}
+							}
+						}
+					},
+					// What is put into a list or a map has its element type.
+					null => if emit_seeds_puts(name) && !args.is_empty() && fixed.contains(own) {
+						out.push(args[args.len() - 1])
+					},
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// The methods of a collection that put their last argument into it.
+fn emit_seeds_puts(name: String) -> bool {
+	return match name {
+		"push" | "insert" | "extend" | "append" | "push_back" | "push_front" => true,
+		else => false,
+	}
+}
+
+/// The name a chain of fields starts at, or the empty text.
+fn emit_seeds_first_name(words: ref winnow_grammar::InternerContext, value: ref Expr) -> String {
+	return match value {
+		Expr::Variable(name, _) => words.resolve(name).clone(),
+		Expr::Field { base, .. } => emit_seeds_first_name(words, base),
+		else => "",
+	}
+}
+
+/// **The parameters that hold maps** (#4929): their hashers are the
+/// caller's. One a `let` of the body shadows is left out.
+pub fn emit_seeds_held(
+	tables: ref EmitSeedsTables,
+	words: ref winnow_grammar::InternerContext,
+	args: ref Vec[FnArg],
+	own: bool,
+	body: ref Block,
+	mut out: collections::BTreeSet[String],
+) {
+	if own {
+		out.insert("self")
+	}
+	for a in args {
+		if tables.count(words, a.ty) > 0 {
+			out.insert(words.resolve(a.name).clone())
+		}
+	}
+	if !out.is_empty() {
+		emit_seeds_unshadowed(words, body, out)
+	}
+}
+
+fn emit_seeds_unshadowed(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	mut out: collections::BTreeSet[String],
+) {
+	for stmt in body.stmts {
+		match stmt.node {
+			Stmt::Let { names, .. } => {
+				for n in names {
+					out.remove(words.resolve(n))
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			emit_seeds_unshadowed(words, inner, out)
 		}
 	}
 }

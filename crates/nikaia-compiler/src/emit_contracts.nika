@@ -456,6 +456,8 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		items: items,
 		own: state.own_contracts,
 		library: library,
+		own_methods: own_methods,
+		library_methods: library_methods,
 		lent: state.facts.lent_lets,
 		coalesced: coalesced,
 		refused: refused,

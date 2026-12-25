@@ -341,12 +341,30 @@ impl CheckState {
 
 	/// **A tuple a `std` list's or map's `get` hands back past a jump is the
 	/// element's view** (`Option<&T>` below, #1181), so its parts are lent.
-	fn a_tuple_got_past_a_jump(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
-		return match value {
-			Expr::Coalesce { value: read, fallback, .. } => self.flow.std_gets.contains(id_of(read) as i64)
-				&& self.jumps(world, fallback),
-			else => false,
+	/// So is one the arms of an `if` or a `match` hand on (#5120); a tuple
+	/// written beside such an arm is lent where it stands, so every arm is the
+	/// view, as a `let`'s made arms are (#4427).
+	fn a_tuple_got_past_a_jump(ref mut self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		let mut got = 0
+		let mut made: Vec[i64] = []
+		for leaf in self.value_leaves(world, value) {
+			match leaf {
+				Expr::Coalesce { value: read, fallback, .. } => {
+					if !self.flow.std_gets.contains(id_of(read) as i64)
+						|| !self.jumps(world, fallback) {
+						return false
+					}
+					got += 1
+				},
+				Expr::Tuple(_, _) => made.push(node_key(leaf)),
+				else => return false,
+			}
 		}
+		if got == 0 {
+			return false
+		}
+		self.facts.lent_reads.extend(made)
+		return true
 	}
 
 	fn a_tuple_part_is_lent(

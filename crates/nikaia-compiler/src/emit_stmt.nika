@@ -904,6 +904,18 @@ impl EmitState {
 		// What the statement around it opened stays open: the ends of the
 		// `if` or the `match` it writes (#3815).
 		let mut out = walk.open_fills.clone()
+		// **A seeded call written as an argument its callee joins with a
+		// parameter's maps** (#4929): filled from those.
+		if walk.unpinned && !walk.returned_names.is_empty() {
+			for value in emit_seeds_joined(
+				self.seeds,
+				world.words,
+				check_visit_stmt(node),
+				walk.returned_names,
+			) {
+				self.emit_stmt_open_calls(world, value, out)
+			}
+		}
 		match node {
 			Stmt::Let { names, ty, value, .. } => {
 				let one = names.len() == 1
