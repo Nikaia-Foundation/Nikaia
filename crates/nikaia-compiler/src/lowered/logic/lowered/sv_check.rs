@@ -1034,24 +1034,28 @@ pub(crate) fn sv_unit_chain(entries: &[SvEntry], value: &mut Vec<i64>, lits: &[u
         touched.push(l);
     }
     touched.reserve(hints.iter().size_hint().0); for h in hints.iter() {
-        let _nikaia_turn = nikaia_std::block::Turn::start(); let h = *h;
+        let h = *h;
         let at = h as i64;
         if at >= entries.len() as i64 { return format!("hint {} is no earlier entry", h); }
         let clause = match unsafe { nikaia_std::proven::read(&entries, (at) as usize) } {
             SvEntry::Clause(c) => c,
             _ => return format!("hint {} is no clause", h),
         };
-        let mut open: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+        let mut open = 0;
+        let mut unit: u32 = 0u32;
         for l in clause.iter() {
             let l = *l;
             let v = sv_value(&value, l);
             if v > 0 { return format!("hint {} is already true", h); }
-            if v == 0 { open.push_in(l, nikaia_std::block::place::Block); }
+            if v == 0 {
+                open += 1;
+                unit = l;
+            }
         }
-        if open.is_empty() { return String::from(""); }
-        if open.len() > 1 { return format!("hint {} is not unit: {} literals open", h, open.len() as i64); }
-        sv_assign(value, *unsafe { nikaia_std::proven::read(&open, (0) as usize) });
-        touched.push(*unsafe { nikaia_std::proven::read(&open, (0) as usize) });
+        if open == 0 { return String::from(""); }
+        if open > 1 { return format!("hint {} is not unit: {} literals open", h, open); }
+        sv_assign(value, unit);
+        touched.push(unit);
     }
     String::from("the hints end without a conflict")
 }

@@ -488,6 +488,8 @@ pub struct SvLog {
 	/// Per entry, the step that made it, which a Farkas lemma walks for
 	/// what it assumes.
 	walk: SvAssumes,
+	/// The replay beside the search, where it is on (`sv_stream.nika`).
+	stream: SvStream,
 }
 
 /// An empty log over `query`.
@@ -500,6 +502,7 @@ fn sv_log(query: ref SvQuery) -> SvLog? {
 		columns: query.columns,
 		limit: 0,
 		walk: sv_assumes(),
+		stream: sv_stream(),
 	}
 }
 
@@ -814,14 +817,21 @@ impl SvLog {
 
 	/// Whether the log holds more steps than its `limit` allows.
 	fn over(ref self) -> bool {
-		return self.limit > 0 && self.steps.len() > self.limit
+		return self.limit > 0 && self.step_count() > self.limit
 	}
 
 	/// Appends `step`, which makes `made` entries; the id of the first.
 	fn add(ref mut self, step: SvStep, made: u32) -> u32 {
 		let id = self.entries
-		let at = self.steps.len().checked_u32() ?? 0
-		self.walk.made(at, made)
+		if self.stream.on {
+			// Nothing a replay beside the search reads needs `walk`.
+			if self.stream_due() {
+				self.stream_take(SvInputs { clauses: sv_clauses(), xors: [] })
+			}
+		} else {
+			let at = self.steps.len().checked_u32() ?? 0
+			self.walk.made(at, made)
+		}
 		self.steps.push(step)
 		self.entries += made
 		return id

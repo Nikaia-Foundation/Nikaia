@@ -1,0 +1,219 @@
+// packages/logic/src/sv_lists.nika
+//
+// **Many lists in one** (#4432): the SAT core's watch lists, the
+// elimination's occurrence lists and the clauses of a DIMACS file, each tens
+// of thousands of short lists. A `Vec` per list costs its three words and an
+// allocation of its own that grows by doubling, and what a round frees lies
+// between lists that stay: a file of 304 026 clauses held 118 MiB where 60
+// were in use. Here one `Vec` holds the items of all of them.
+
+/// Where one list of an `SvLists` lies: `size` items from `from`, with room
+/// for `room`.
+pub struct SvSpan {
+	from: u32,
+	size: u32,
+	room: u32,
+}
+
+/// Lists numbered from 0, their items in one `Vec`. A list that outgrows its
+/// room moves to the end with twice the room; what it leaves is a hole until
+/// the lists are laid out again (`lay`).
+pub struct SvLists[T] {
+	items: Vec[T],
+	spans: Vec[SvSpan],
+}
+
+impl SvLists[T: Clone] {
+	/// How many lists there are.
+	pub fn count(ref self) -> i64 sync {
+		return self.spans.len()
+	}
+
+	/// One more list, empty.
+	pub fn add(ref mut self) sync {
+		self.spans.push(SvSpan { from: 0, size: 0, room: 0 })
+	}
+
+	/// The length of list `l`.
+	pub fn len(ref self, l: i64) -> i64 sync {
+		return self.spans[l].size as i64
+	}
+
+	/// Where the items of list `l` start in `items`, until the next `push`
+	/// to it or `lay`.
+	pub fn start(ref self, l: i64) -> i64 sync {
+		return self.spans[l].from as i64
+	}
+
+	/// Item `i` of list `l`.
+	pub fn at(ref self, l: i64, i: i64) -> T sync {
+		return self.items[self.spans[l].from as i64 + i].clone()
+	}
+
+	/// Makes `x` item `i` of list `l`.
+	pub fn set(ref mut self, l: i64, i: i64, x: T) sync {
+		self.items[self.spans[l].from as i64 + i] = x
+	}
+
+	/// Appends `x` to list `l`.
+	pub fn push(ref mut self, l: i64, x: T) sync {
+		let s = self.spans[l]
+		let from = s.from as i64
+		let size = s.size as i64
+		if s.size < s.room {
+			self.items[from + size] = x
+			self.spans[l].size += 1
+			return
+		}
+		let room = if size < 2 { 4 } else { 2 * size }
+		let to = self.items.len()
+		let mut i = 0
+		while i < size {
+			let moved = self.items[from + i].clone()
+			self.items.push(moved)
+			i += 1
+		}
+		// The room is filled with `x`, so that it is there to be written.
+		while i < room {
+			self.items.push(x.clone())
+			i += 1
+		}
+		self.spans[l] = SvSpan { from: to as u32, size: s.size + 1, room: room as u32 }
+	}
+
+	/// Keeps the first `n` items of list `l`.
+	pub fn truncate(ref mut self, l: i64, n: i64) sync {
+		if n < self.spans[l].size as i64 {
+			self.spans[l].size = n as u32
+		}
+	}
+
+	/// Empties every list and lays them out anew without holes, list `l`
+	/// with room for `rooms[l]` items; `x` fills the room.
+	pub fn lay(ref mut self, rooms: ref Vec[u32], x: T) sync {
+		let mut to: i64 = 0
+		for l in 0..<self.spans.len() {
+			let room = rooms[l]
+			self.spans[l] = SvSpan { from: to as u32, size: 0, room: room }
+			to += room as i64
+		}
+		self.items.truncate(to)
+		if self.items.len() < to {
+			self.items.reserve(to - self.items.len())
+		}
+		while self.items.len() < to {
+			self.items.push(x.clone())
+		}
+	}
+
+	/// Empties every list and gives the memory of the items back.
+	pub fn release(ref mut self) sync {
+		for l in 0..<self.spans.len() {
+			self.spans[l] = SvSpan { from: 0, size: 0, room: 0 }
+		}
+		self.items = []
+	}
+}
+
+/// Clauses in one `Vec`: clause `c` is `words[ends[c - 1]..<ends[c]]`.
+pub struct SvClauses {
+	words: Vec[u32],
+	ends: Vec[u32],
+}
+
+pub fn sv_clauses() -> SvClauses sync {
+	return SvClauses { words: [], ends: [] }
+}
+
+/// The clauses of `list`.
+pub fn sv_clauses_of(list: ref Vec[Vec[u32]]) -> SvClauses sync {
+	let mut out = sv_clauses()
+	for clause in list {
+		for l in clause {
+			out.words.push(l)
+		}
+		out.end()
+	}
+	return out
+}
+
+impl SvClauses {
+	/// How many clauses there are.
+	pub fn len(ref self) -> i64 sync {
+		return self.ends.len()
+	}
+
+	/// Ends the clause whose literals were pushed to `words`.
+	fn end(ref mut self) {
+		self.ends.push(self.words.len() as u32)
+	}
+
+	/// Where clause `c` starts in `words`; it ends where `c + 1` starts.
+	fn from(ref self, c: i64) -> i64 {
+		return if c == 0 { 0 } else { self.ends[c - 1] as i64 }
+	}
+
+	/// The number of literals of clause `c`.
+	fn size(ref self, c: i64) -> i64 {
+		return self.from(c + 1) - self.from(c)
+	}
+
+	/// Literal `i` of clause `c`.
+	fn lit(ref self, c: i64, i: i64) -> u32 {
+		return self.words[self.from(c) + i]
+	}
+
+	/// The literals of clause `c`.
+	fn clause(ref self, c: i64) -> Vec[u32] {
+		return self.words[self.from(c)..<self.from(c + 1)].clone()
+	}
+
+	/// The clauses as lists.
+	fn list(ref self) -> Vec[Vec[u32]] {
+		let mut out: Vec[Vec[u32]] = []
+		for c in 0..<self.len() {
+			out.push(self.clause(c))
+		}
+		return out
+	}
+}
+
+test "a list keeps its items when it moves, and a laid out one starts empty" {
+	let mut lists: SvLists[u32] = SvLists { items: [], spans: [] }
+	for _ in 0..<3 {
+		lists.add()
+	}
+	// The lists grow in turn, so each has to move past the others.
+	for i in 0..<20 {
+		for l in 0..<3 {
+			lists.push(l, (100 * l + i) as u32)
+		}
+	}
+	for l in 0..<3 {
+		assert(lists.len(l) == 20)
+		for i in 0..<20 {
+			assert(lists.at(l, i) == (100 * l + i) as u32)
+		}
+	}
+	lists.truncate(1, 2)
+	lists.set(1, 1, 7)
+	lists.push(1, 9)
+	assert(lists.len(1) == 3)
+	assert(lists.at(1, 0) == 100)
+	assert(lists.at(1, 1) == 7)
+	assert(lists.at(1, 2) == 9)
+	assert(lists.at(0, 2) == 2)
+	assert(lists.at(2, 0) == 200)
+
+	lists.lay([1, 0, 2], 0)
+	assert(lists.items.len() == 3)
+	for l in 0..<3 {
+		assert(lists.len(l) == 0)
+		lists.push(l, l as u32 + 1)
+		lists.push(l, l as u32 + 11)
+	}
+	for l in 0..<3 {
+		assert(lists.at(l, 0) == l as u32 + 1)
+		assert(lists.at(l, 1) == l as u32 + 11)
+	}
+}

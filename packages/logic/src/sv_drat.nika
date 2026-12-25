@@ -67,7 +67,8 @@ pub fn sv_cnf_run(source: String, budget: i64, xor: bool, sym: i64) -> SvCnfRun 
 		?? return sv_cnf_unknown("overflow")
 	return match s.solve(budget) {
 		SvSatAnswer::Sat => {
-			if !sv_dimacs_model_holds(query, s) {
+			let inputs = SvInputs { clauses: sv_clauses_of(query.clauses), xors: [] }
+			if !sv_dimacs_model_holds(inputs, s) {
 				return sv_cnf_unknown("the model breaks a clause")
 			}
 			SvCnfRun { answer: "sat", why: "", model: s.model(), query: query, steps: sv_steps() }

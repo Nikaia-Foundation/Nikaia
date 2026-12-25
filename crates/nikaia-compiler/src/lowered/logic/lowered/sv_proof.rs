@@ -306,11 +306,12 @@ pub struct SvLog {
     pub(crate) columns: u32,
     pub(crate) limit: i64,
     pub(crate) walk: SvAssumes,
+    pub(crate) stream: SvStream,
 }
 
 pub(crate) fn sv_log(query: &SvQuery) -> Option<SvLog> {
     let atoms = match u32::try_from(query.atoms.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(SvLog { steps: sv_steps(), entries: 0, atoms, columns: query.columns, limit: 0, walk: sv_assumes() })
+    Some(SvLog { steps: sv_steps(), entries: 0, atoms, columns: query.columns, limit: 0, walk: sv_assumes(), stream: sv_stream() })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -504,11 +505,13 @@ impl SvLog {
         self.entries = mark.entries;
         self.columns = mark.columns;
     }
-    pub(crate) fn over(&self) -> bool { self.limit > 0 && (self.steps.len() as i64) > self.limit }
+    pub(crate) fn over(&self) -> bool { self.limit > 0 && self.step_count() > self.limit }
     pub(crate) fn add(&mut self, step: SvStep, made: u32) -> u32 {
         let id = self.entries;
-        let at = nikaia_std::index::or(u32::try_from(self.steps.len() as i64).ok(), || 0u32);
-        self.walk.made(at, made);
+        if self.stream.on { if self.stream_due() { self.stream_take(&SvInputs { clauses: sv_clauses(), xors: vec![] }); } } else {
+            let at = nikaia_std::index::or(u32::try_from(self.steps.len() as i64).ok(), || 0u32);
+            self.walk.made(at, made);
+        }
         self.steps.push(step);
         self.entries += made;
         id

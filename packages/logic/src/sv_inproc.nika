@@ -69,15 +69,19 @@ pub struct SvInproc {
 	/// Per literal, while a round runs: the irredundant clauses it is in
 	/// (deleted ones among them), and whether the clause resolved now holds
 	/// it.
-	occurs: Vec[Vec[u32]],
+	occurs: SvLists[u32],
 	marked: Vec[bool],
 	/// The resolvents of the variable tried now: their literals, and for
 	/// each its two clauses and where its literals end.
 	made: Vec[u32],
 	made_of: Vec[(u32, u32, i64)],
-	/// Where the variable tried now has a gate: per clause of its positive
-	/// and of its negated literal, whether it is part of the definition.
-	gate: Vec[Vec[bool]],
+	/// The open literals of the clause resolved now, without the variable's.
+	side: Vec[u32],
+	/// Where the variable tried now has a gate: per clause of its positive,
+	/// then of its negated literal, whether it is part of the definition.
+	gate: Vec[bool],
+	/// The open literals of those clauses, without the variable's.
+	rest: SvClauses,
 	/// The reconstruction stack: the literals, and where each clause starts.
 	stack: Vec[u32],
 	stack_at: Vec[i64],
@@ -108,11 +112,13 @@ fn sv_inproc() -> SvInproc {
 		ticks: 0,
 		gone: [],
 		tried: [],
-		occurs: [],
+		occurs: SvLists { items: [], spans: [] },
 		marked: [],
 		made: [],
 		made_of: [],
+		side: [],
 		gate: [],
+		rest: sv_clauses(),
 		stack: [],
 		stack_at: [],
 		eliminated: 0,
@@ -245,9 +251,7 @@ impl SvSat {
 				self.inproc.tried[v] = false
 			}
 		}
-		for l in 0..<self.inproc.occurs.len() {
-			self.inproc.occurs[l].truncate(0)
-		}
+		self.inproc.occurs.release()
 		if self.inproc.eliminated > before {
 			self.inproc_forget_learned()
 			let gone = self.inproc.gone.clone()
@@ -260,8 +264,8 @@ impl SvSat {
 		while self.inproc.gone.len() < nvars {
 			self.inproc.gone.push(false)
 			self.inproc.tried.push(false)
-			self.inproc.occurs.push([])
-			self.inproc.occurs.push([])
+			self.inproc.occurs.add()
+			self.inproc.occurs.add()
 			self.inproc.marked.push(false)
 			self.inproc.marked.push(false)
 		}
@@ -287,13 +291,28 @@ impl SvSat {
 
 	/// Fills `occurs` from the irredundant clauses.
 	fn inproc_connect(ref mut self) {
+		let mut rooms: Vec[u32] = []
+		for _ in 0..<self.inproc.occurs.count() {
+			rooms.push(0)
+		}
 		let mut c: i64 = 0
+		while c < self.arena.len() {
+			let size = self.arena[c] as i64
+			if (self.arena[c + 1] & 3) == 0 {
+				for k in 0..<size {
+					rooms[self.arena[c + 3 + k] as i64] += 1
+				}
+			}
+			c += size + 3
+		}
+		self.inproc.occurs.lay(rooms, 0)
+		c = 0
 		while c < self.arena.len() {
 			let size = self.arena[c] as i64
 			if (self.arena[c + 1] & 3) == 0 {
 				self.inproc.ticks += 1
 				for k in 0..<size {
-					self.inproc.occurs[self.arena[c + 3 + k] as i64].push(c as u32)
+					self.inproc.occurs.push(self.arena[c + 3 + k] as i64, c as u32)
 				}
 			}
 			c += size + 3
@@ -308,8 +327,8 @@ impl SvSat {
 			if self.inproc.tried[v] || self.inproc.gone[v] || frozen[v] || !self.is_open(v) {
 				continue
 			}
-			let p = self.inproc.occurs[v * 2].len()
-			let n = self.inproc.occurs[v * 2 + 1].len()
+			let p = self.inproc.occurs.len(v * 2)
+			let n = self.inproc.occurs.len(v * 2 + 1)
 			if p + n == 0 || (p > 0 && n > 0 && p + n > self.inproc.occ_limit) {
 				continue
 			}
@@ -329,8 +348,8 @@ impl SvSat {
 		let mut short = true
 		let mut kept = 0
 		let mut i = 0
-		while i < self.inproc.occurs[l].len() {
-			let at = self.inproc.occurs[l][i]
+		while i < self.inproc.occurs.len(l) {
+			let at = self.inproc.occurs.at(l, i)
 			let c = at as i64
 			i += 1
 			if (self.arena[c + 1] & 2) != 0 {
@@ -338,9 +357,10 @@ impl SvSat {
 			}
 			self.inproc.ticks += 1
 			let mut holds = false
-			for k in 0..<(self.arena[c] as i64) {
-				if self.lit_value(self.arena[c + 3 + k]) > 0 {
+			for l in self.arena[c + 3..<c + 3 + self.arena[c] as i64] {
+				if self.lit_value(l) > 0 {
 					holds = true
+					break
 				}
 			}
 			if holds {
@@ -351,10 +371,10 @@ impl SvSat {
 			if self.arena[c] as i64 > self.inproc.size_limit {
 				short = false
 			}
-			self.inproc.occurs[l][kept] = at
+			self.inproc.occurs.set(l, kept, at)
 			kept += 1
 		}
-		self.inproc.occurs[l].truncate(kept)
+		self.inproc.occurs.truncate(l, kept)
 		return short
 	}
 
@@ -367,8 +387,8 @@ impl SvSat {
 		let p = v * 2
 		let short_p = self.inproc_live(p)
 		let short_n = self.inproc_live(p + 1)
-		let np = self.inproc.occurs[p].len()
-		let nn = self.inproc.occurs[p + 1].len()
+		let np = self.inproc.occurs.len(p)
+		let nn = self.inproc.occurs.len(p + 1)
 		if np + nn == 0 {
 			return
 		}
@@ -387,15 +407,15 @@ impl SvSat {
 		self.inproc_keep(if np <= nn { p } else { p + 1 })
 		self.inproc_learn_made(p as u32)
 		for l in p..<(p + 2) {
-			for i in 0..<self.inproc.occurs[l].len() {
-				let c = self.inproc.occurs[l][i] as i64
+			for i in 0..<self.inproc.occurs.len(l) {
+				let c = self.inproc.occurs.at(l, i) as i64
 				for k in 0..<(self.arena[c] as i64) {
 					self.inproc.tried[sv_sat_var(self.arena[c + 3 + k])] = false
 				}
 				self.inproc_delete(c)
 				self.inproc.removed += 1
 			}
-			self.inproc.occurs[l].truncate(0)
+			self.inproc.occurs.truncate(l, 0)
 		}
 		self.inproc.gone[v] = true
 		self.inproc.eliminated += 1
@@ -409,18 +429,25 @@ impl SvSat {
 	/// none too long. Where the variable is `gated`, one of the two clauses
 	/// is of its definition.
 	fn inproc_resolve(ref mut self, p: i64, limit: i64, gated: bool) -> bool {
+		let split = self.inproc.occurs.len(p)
 		let mut few = true
 		let mut i = 0
-		while few && i < self.inproc.occurs[p].len() {
-			let c = self.inproc.occurs[p][i] as i64
-			let defines = !gated || self.inproc.gate[0][i]
+		while few && i < self.inproc.occurs.len(p) {
+			let c = self.inproc.occurs.at(p, i) as i64
+			let defines = !gated || self.inproc.gate[i]
 			i += 1
 			self.inproc_mark(c, true)
+			self.inproc.side.truncate(0)
+			for l in self.arena[c + 3..<c + 3 + self.arena[c] as i64] {
+				if l as i64 != p && self.lit_value(l) == 0 {
+					self.inproc.side.push(l)
+				}
+			}
 			let mut j = 0
-			while few && j < self.inproc.occurs[p + 1].len() {
-				let d = self.inproc.occurs[p + 1][j] as i64
+			while few && j < self.inproc.occurs.len(p + 1) {
+				let d = self.inproc.occurs.at(p + 1, j) as i64
 				j += 1
-				if !defines && !self.inproc.gate[1][j - 1] {
+				if !defines && !self.inproc.gate[split + j - 1] {
 					continue
 				}
 				self.inproc.ticks += 1
@@ -428,14 +455,10 @@ impl SvSat {
 					continue
 				}
 				let from = self.inproc.made.len()
-				for k in 0..<(self.arena[c] as i64) {
-					let l = self.arena[c + 3 + k]
-					if l as i64 != p && self.lit_value(l) == 0 {
-						self.inproc.made.push(l)
-					}
+				for l in self.inproc.side {
+					self.inproc.made.push(l)
 				}
-				for k in 0..<(self.arena[d] as i64) {
-					let l = self.arena[d + 3 + k]
+				for l in self.arena[d + 3..<d + 3 + self.arena[d] as i64] {
 					if l as i64 != p + 1 && self.lit_value(l) == 0
 						&& !self.inproc.marked[l as i64] {
 						self.inproc.made.push(l)
@@ -462,14 +485,10 @@ impl SvSat {
 	/// Whether clause `d` holds the negation of a marked literal, beside
 	/// `n`, the one resolved on.
 	fn inproc_clashes(ref self, d: i64, n: u32) -> bool {
-		let mut k = 0
-		let size = self.arena[d] as i64
-		while k < size {
-			let l = self.arena[d + 3 + k]
+		for l in self.arena[d + 3..<d + 3 + self.arena[d] as i64] {
 			if l != n && self.inproc.marked[(l ^ 1) as i64] {
 				return true
 			}
-			k += 1
 		}
 		return false
 	}
@@ -522,7 +541,7 @@ impl SvSat {
 			} else {
 				let e = self.attach(kept.clone(), id, 0, false)
 				for l in kept {
-					self.inproc.occurs[l as i64].push(e)
+					self.inproc.occurs.push(l as i64, e)
 				}
 			}
 		}
@@ -531,8 +550,8 @@ impl SvSat {
 	/// Puts the clauses of literal `w` on the reconstruction stack, `w`
 	/// first in each, then the unit of its negation.
 	fn inproc_keep(ref mut self, w: i64) {
-		for i in 0..<self.inproc.occurs[w].len() {
-			let c = self.inproc.occurs[w][i] as i64
+		for i in 0..<self.inproc.occurs.len(w) {
+			let c = self.inproc.occurs.at(w, i) as i64
 			self.inproc.stack_at.push(self.inproc.stack.len())
 			self.inproc.stack.push(w as u32)
 			for k in 0..<(self.arena[c] as i64) {

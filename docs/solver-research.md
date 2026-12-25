@@ -1260,6 +1260,64 @@ XORs and pseudo-Boolean rows, and kissat's warm-up, which propagates the
 phases before a walk, was left out. The record is
 `target/research/issue-4496-walk50.rec`, not committed.
 
+### 7.10 A leaner core: the proof is checked beside the search (#4432)
+
+Measured 2026-12-24 on the commit that adds this section, on the three files
+of §7.2 and then on the 128 files of §7. The proof log caused over 90 % of the
+peak on each of the three files. A checker now replays it in chunks while the
+search runs, by the rules it applied at the end before, and drops the steps it
+has checked (`sv_stream.nika`). Watch and occurrence lists lie in flat
+arrays, and so do the file's clauses (`sv_lists.nika`).
+
+Peak memory in MiB, before and after, at the same number of conflicts:
+
+| file | after reading | 200,000 conflicts | 450,000 conflicts | kissat at its answer | ours at 450,000 to kissat |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| bitvector | 17.5 → 12.8 | 372.1 → 24.3 | 1114.9 → 33.3 | 15.7 | 2.1 |
+| hardware-verification | 103.3 → 42.6 | 324.2 → 74.4 | 565.2 → 78.9 | 28.2 | 2.8 |
+| termination-analysis | 12.7 → 12.7 | 98.2 → 15.5 | 199.3 → 19.4 | 8.0 | 2.4 |
+
+"After reading" is a run stopped at its first conflict, so it includes the
+setup. The parent process that measures puts a floor of about 12.7 MiB under
+every figure of ours. kissat's figures are those of §7.2. The
+search is the same before and after: decisions, propagations, conflicts and
+log steps agree on all three files.
+
+Propagations per second of user time, ours to 450,000 conflicts and kissat to
+its answer, one run at a time, the two alternating:
+
+| file | runs of each | ours | kissat | kissat to ours |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector | 2 | 2.87 M | 3.71 M | 1.3 |
+| hardware-verification | 7 | 5.97 M | 12.4 M | 2.1 |
+| termination-analysis | 2 | 3.02 M | 4.55 M | 1.5 |
+
+These are times, so they carry this machine's noise: single runs of the same
+program differ by up to half. The rate is the propagations divided by the mean
+time.
+
+On the sample, 60 s, three at once, ours only:
+
+| run | solved | wrong | PAR-2 | peak memory |
+| :--- | ---: | ---: | ---: | ---: |
+| before (fd37532e1e, §7.8) | 23 | 0 | 101.2 s | 1851 MiB |
+| before, repeated | 22 | 0 | 102.1 s | 1574 MiB |
+| after | 22 | 0 | 101.8 s | 656 MiB |
+
+* **Memory is within three times kissat's on all three files.**
+* **Speed misses its goal on one file.** The goal was half of kissat's rate;
+  hardware-verification is just short of it. No single function explains
+  that: over its first 30,000 conflicts, 21 % of the instructions are in
+  variable elimination and 15 % in clause propagation.
+* **Checking during the run has a price.** purdom/e318e2ac took 45.8 s before
+  and takes 52.5 s now for the same search, alone on the machine; under the
+  sample's load it passes 60 s. A run that stops without an answer now also
+  pays for the checker, which it skipped before.
+* **Two settings keep the whole log.** With symmetry breaking (`sym`) or
+  bounded variable addition (`bva`) on, the proof is still checked at the end.
+
+The record is `target/research/issue-4432.rec`, not committed.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`

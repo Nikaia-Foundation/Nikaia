@@ -204,11 +204,11 @@ pub fn sv_sat_xor_bva(query: &SvQuery, max_rows: i64, gather: i64, concat: i64, 
     let fresh = match u32::try_from(plan.defs.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let atoms = match log.atoms.checked_add(fresh) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut s = sv_sat(atoms, log);
-    let mut clause_entry: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut clause_entry: Vec<u32> = vec![];
     let mut c: u32 = 0u32;
-    clause_entry.reserve_in(query.clauses.iter().size_hint().0, nikaia_std::block::place::Block); for clause in query.clauses.iter() {
+    clause_entry.reserve(query.clauses.iter().size_hint().0); for clause in query.clauses.iter() {
         let id = s.book.log.input(c);
-        clause_entry.push_in(id, nikaia_std::block::place::Block);
+        clause_entry.push(id);
         if fresh == 0u32 { s.add_input(clause, id); }
         c += 1;
     }
@@ -222,24 +222,8 @@ pub fn sv_sat_xor_bva(query: &SvQuery, max_rows: i64, gather: i64, concat: i64, 
     s.gauss.max_rows = max_rows;
     let mut xors: Vec<SvXor> = vec![];
     let mut entries: Vec<u32> = vec![];
-    let mut k: u32 = 0u32;
-    for x in query.xors.iter() {
-        s.gauss.spelled.push(false);
-        entries.push(s.book.log.xor_input(k));
-        xors.push(SvXor { vars: x.vars.copy_owned(), odd: x.odd });
-        k += 1;
-    }
-    for g in sv_xor_gather(&query.clauses, gather) {
-        let mut ids: Vec<u32> = vec![];
-        ids.reserve(g.clauses.iter().size_hint().0); for at in g.clauses.iter() {
-            let at = *at;
-            ids.push(*(&clause_entry[nikaia_std::index::at(at as i64)]));
-        }
-        entries.push(s.book.log.xor_gather(g.vars.copy_owned(), g.odd, ids));
-        xors.push(SvXor { vars: g.vars, odd: g.odd });
-        s.gauss.spelled.push(true);
-        s.gauss.stats.gathered += 1;
-    }
+    let inputs = SvInputs { clauses: sv_clauses_of(&query.clauses), xors: query.xors.copy_owned() };
+    s.xor_inputs(&inputs, &clause_entry, gather, &mut xors, &mut entries);
     if fresh > 0u32 {
         for def in plan.defs.iter() {
             let mut hints: Vec<u32> = vec![];
@@ -250,7 +234,7 @@ pub fn sv_sat_xor_bva(query: &SvQuery, max_rows: i64, gather: i64, concat: i64, 
             let first = s.book.log.define(def.atom, def.flat.copy_owned(), hints, def.made);
             let mut k: u32 = 0u32;
             while k < def.made {
-                clause_entry.push_in(first + k, nikaia_std::block::place::Block);
+                clause_entry.push(first + k);
                 k = unsafe { nikaia_std::proven::add::<u32>(k, 1) };
             }
             s.stats.defined += 1;
@@ -262,16 +246,38 @@ pub fn sv_sat_xor_bva(query: &SvQuery, max_rows: i64, gather: i64, concat: i64, 
             }
         }
         let mut at: i64 = 0;
-        while at < plan.clauses.len() as i64 {
-            if *(&plan.alive[nikaia_std::index::at(at)]) { s.add_input(unsafe { nikaia_std::proven::read(&plan.clauses, (at) as usize) }, *(&clause_entry[nikaia_std::index::at(at)])); }
+        while ((at) as usize) < plan.clauses.len() {
+            if *(&plan.alive[(at) as usize]) { s.add_input(unsafe { nikaia_std::proven::read(&plan.clauses, (at) as usize) }, *(&clause_entry[(at) as usize])); }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
     }
-    if concat > 0 {
-        s.gauss.concat = concat;
-        s.xor_concat(&mut xors, &mut entries, &query.clauses);
+    s.xor_start(&mut xors, &mut entries, &inputs.clauses, concat);
+    if !s.gauss.later.is_empty() { s.gauss.later_xors = xors; }
+    Some(s)
+}
+
+pub(crate) fn sv_sat_xor_stream(inputs: &SvInputs, atoms: i64, max_rows: i64, gather: i64, concat: i64) -> Option<SvSat> {
+    let vars = match u32::try_from(atoms).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let mut log = match sv_log(&sv_stream_query(vec![], vec![])) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    log.atoms = vars;
+    log.stream_on();
+    let mut s = sv_sat(vars, log);
+    let mut clause_entry: Vec<u32> = vec![];
+    s.loading = true;
+    s.arena.reserve(nikaia_std::count::of(inputs.clauses.words.len() as i64 + 3 * inputs.clauses.len() as i64));
+    for c in 0..inputs.clauses.len() as i64 {
+        if s.book.log.stream_due() { s.book.log.stream_take(inputs); }
+        let id = s.book.log.input(u32::try_from(c).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
+        clause_entry.push(id);
+        s.add_input(&inputs.clauses.clause(c), id);
     }
-    s.xor_setup(&xors, &entries);
+    s.loading = false;
+    s.rewatch();
+    s.gauss.max_rows = max_rows;
+    let mut xors: Vec<SvXor> = vec![];
+    let mut entries: Vec<u32> = vec![];
+    s.xor_inputs(inputs, &clause_entry, gather, &mut xors, &mut entries);
+    s.xor_start(&mut xors, &mut entries, &inputs.clauses, concat);
     if !s.gauss.later.is_empty() { s.gauss.later_xors = xors; }
     Some(s)
 }
@@ -283,29 +289,29 @@ pub(crate) struct SvGathered {
     pub(crate) clauses: Vec<u32>,
 }
 
-pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathered> {
+pub(crate) fn sv_xor_gather(clauses: &SvClauses, max_len: i64) -> Vec<SvGathered> {
     let mut out: Vec<SvGathered> = vec![];
     let limit = if max_len > 20 { 20 } else { max_len };
     if limit < 3 { return out; }
     let missing: u32 = 4294967295u32;
     let n = clauses.len() as i64;
     let mut size: i64 = 1;
-    while size < unsafe { nikaia_std::proven::mul::<i64>(2, n) } { size = unsafe { nikaia_std::proven::mul::<i64>(2, size) }; }
+    while size < 2 * n { size = 2 * size; }
     let mut count: Vec<u8> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for _ in 0..size { count.push_in(0, nikaia_std::block::place::Block); }
     let mut hash_of: Vec<u64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut c: i64 = 0;
     while c < n {
-        let k = (*unsafe { nikaia_std::proven::read(&clauses, (c) as usize) }).len() as i64;
+        let k = clauses.size(c);
         let mut h: u64 = 0u64;
         if k >= 3 && k <= limit {
             let mut ok = true;
             let mut i: i64 = 0;
             while i < k {
-                let a = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&clauses, (c) as usize), (i) as usize) } / 2u32;
+                let a = clauses.lit(c, i) / 2u32;
                 let mut j: i64 = 0;
                 while j < i {
-                    if *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&clauses, (c) as usize), (j) as usize) } / 2u32 == a {
+                    if clauses.lit(c, j) / 2u32 == a {
                         ok = false;
                         break;
                     }
@@ -332,19 +338,19 @@ pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathere
     while c < n {
         let h = *(&hash_of[(c) as usize]);
         if h != 0u64 {
-            let k = (*unsafe { nikaia_std::proven::read(&clauses, (c) as usize) }).len() as i64;
-            let need: i64 = if k == 3 { 2 } else { 1 << unsafe { nikaia_std::proven::sub::<i64>(k, 2) } };
-            if (*(&count[nikaia_std::index::at(i64::try_from(h % count.len() as i64 as u64).unwrap_or_else(|_| panic!("the value does not fit in an `i64`")))]) as i64) >= need {
+            let k = clauses.size(c);
+            let need: i64 = if k == 3 { 2 } else { 1 << k - 2 };
+            if (*unsafe { nikaia_std::proven::read(&count, ((h % count.len() as i64 as u64) as i64) as usize) } as i64) >= need {
                 let head: u32 = nikaia_std::index::or(group_of.get(&h), || missing);
                 let mut g = head;
                 while g != missing {
                     let other = *(&(&groups[nikaia_std::index::at(g as i64)])[0]) as i64;
-                    let mut same = ((*(&clauses[nikaia_std::index::at(other)])).len() as i64) == k;
+                    let mut same = clauses.size(other) == k;
                     if same {
-                        for l in (*unsafe { nikaia_std::proven::read(&clauses, (c) as usize) }).iter() {
+                        for l in nikaia_std::index::get(&clauses.words, nikaia_std::index::at(clauses.from(c)..clauses.from(unsafe { nikaia_std::proven::add::<i64>(c, 1) }))).iter() {
                             let l = *l;
                             let mut found = false;
-                            for m in (*unsafe { nikaia_std::proven::read(&clauses, (other) as usize) }).iter() {
+                            for m in nikaia_std::index::get(&clauses.words, nikaia_std::index::at(clauses.from(other)..clauses.from(unsafe { nikaia_std::proven::add::<i64>(other, 1) }))).iter() {
                                 let m = *m;
                                 if m / 2u32 == l / 2u32 {
                                     found = true;
@@ -375,10 +381,10 @@ pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathere
     while g < groups.len() as i64 {
         let group = unsafe { nikaia_std::proven::read(&groups, (g) as usize) };
         g = unsafe { nikaia_std::proven::add::<i64>(g, 1) };
-        let k = (*(&clauses[nikaia_std::index::at(*(&group[0]) as i64)])).len() as i64;
-        let half: i64 = 1 << unsafe { nikaia_std::proven::sub::<i64>(k, 1) };
+        let k = clauses.size(*(&group[0]) as i64);
+        let half: i64 = 1 << k - 1;
         if group.len() < 2 || (unsafe { nikaia_std::proven::mul::<i64>(2, group.len() as i64) }) < half { continue; }
-        for l in (*unsafe { nikaia_std::proven::read(&clauses, (*nikaia_std::proven::read(&group, (0) as usize) as i64) as usize) }).iter() {
+        for l in nikaia_std::index::get(&clauses.words, nikaia_std::index::at(clauses.from(*unsafe { nikaia_std::proven::read(&group, (0) as usize) } as i64)..clauses.from(unsafe { nikaia_std::proven::add::<i64>(*nikaia_std::proven::read(&group, (0) as usize) as i64, 1) }))).iter() {
             let l = *l;
             if ((l / 2u32) as i64) >= atoms { atoms = unsafe { nikaia_std::proven::add::<i64>((l / 2u32) as i64, 1) }; }
         }
@@ -389,7 +395,7 @@ pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathere
     for _ in 0..atoms { in_group.push_in(false, nikaia_std::block::place::Block); }
     for gi in kept.iter() {
         let gi = *gi;
-        for l in (*(&clauses[nikaia_std::index::at(*(&unsafe { nikaia_std::proven::read(&groups, (gi as i64) as usize) }[0]) as i64)])).iter() {
+        for l in nikaia_std::index::get(&clauses.words, nikaia_std::index::at(clauses.from(*(&unsafe { nikaia_std::proven::read(&groups, (gi as i64) as usize) }[0]) as i64)..clauses.from(unsafe { nikaia_std::proven::add::<i64>(*(&nikaia_std::proven::read(&groups, (gi as i64) as usize)[0]) as i64, 1) }))).iter() {
             let l = *l;
             { let __nikaia_stored = true; (in_group)[nikaia_std::index::at((l / 2u32) as i64)] = __nikaia_stored; }
         }
@@ -399,13 +405,13 @@ pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathere
     let mut short_next: Vec<u32> = vec![];
     c = 0;
     while c < n {
-        let k = (*unsafe { nikaia_std::proven::read(&clauses, (c) as usize) }).len() as i64;
+        let k = clauses.size(c);
         if k >= 1 && k < limit {
             let mut h: u64 = 0u64;
             let mut ok = true;
             let mut i: i64 = 0;
             while i < k {
-                let l = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&clauses, (c) as usize), (i) as usize) };
+                let l = clauses.lit(c, i);
                 let a = (l / 2u32) as i64;
                 if a >= atoms || !*(&in_group[nikaia_std::index::at(a)]) {
                     ok = false;
@@ -413,7 +419,7 @@ pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathere
                 }
                 let mut j: i64 = 0;
                 while j < i {
-                    if *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&clauses, (c) as usize), (j) as usize) } / 2u32 == l / 2u32 {
+                    if clauses.lit(c, j) / 2u32 == l / 2u32 {
                         ok = false;
                         break;
                     }
@@ -429,12 +435,12 @@ pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathere
                 let mut e = head;
                 while e != missing {
                     let other = *(&short_clause[nikaia_std::index::at(e as i64)]) as i64;
-                    let mut same = ((*(&clauses[nikaia_std::index::at(other)])).len() as i64) == k;
+                    let mut same = clauses.size(other) == k;
                     if same {
-                        for l in (*unsafe { nikaia_std::proven::read(&clauses, (c) as usize) }).iter() {
+                        for l in nikaia_std::index::get(&clauses.words, nikaia_std::index::at(clauses.from(c)..clauses.from(unsafe { nikaia_std::proven::add::<i64>(c, 1) }))).iter() {
                             let l = *l;
                             let mut found = false;
-                            for m in (*unsafe { nikaia_std::proven::read(&clauses, (other) as usize) }).iter() {
+                            for m in nikaia_std::index::get(&clauses.words, nikaia_std::index::at(clauses.from(other)..clauses.from(unsafe { nikaia_std::proven::add::<i64>(other, 1) }))).iter() {
                                 let m = *m;
                                 if m == l {
                                     found = true;
@@ -469,7 +475,7 @@ pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathere
         let gi = *gi;
         let group = unsafe { nikaia_std::proven::read(&groups, (gi as i64) as usize) };
         vars.clear();
-        vars.reserve((*(&clauses[nikaia_std::index::at(*(&group[0]) as i64)])).iter().size_hint().0); for l in (*(&clauses[nikaia_std::index::at(*(&group[0]) as i64)])).iter() {
+        vars.reserve(nikaia_std::index::get(&clauses.words, nikaia_std::index::at(clauses.from(*(&group[0]) as i64)..clauses.from(unsafe { nikaia_std::proven::add::<i64>(*(&group[0]) as i64, 1) }))).iter().size_hint().0); for l in nikaia_std::index::get(&clauses.words, nikaia_std::index::at(clauses.from(*(&group[0]) as i64)..clauses.from(unsafe { nikaia_std::proven::add::<i64>(*(&group[0]) as i64, 1) }))).iter() {
             let l = *l;
             vars.push(l / 2u32);
         }
@@ -481,7 +487,7 @@ pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathere
         for at in group.iter() {
             let at = *at;
             lits.clear();
-            lits.reserve_in((*(&clauses[nikaia_std::index::at(at as i64)])).iter().size_hint().0, nikaia_std::block::place::Block); for l in (*(&clauses[nikaia_std::index::at(at as i64)])).iter() {
+            lits.reserve_in(nikaia_std::index::get(&clauses.words, nikaia_std::index::at(clauses.from(at as i64)..clauses.from(unsafe { nikaia_std::proven::add::<i64>(at as i64, 1) }))).iter().size_hint().0, nikaia_std::block::place::Block); for l in nikaia_std::index::get(&clauses.words, nikaia_std::index::at(clauses.from(at as i64)..clauses.from(unsafe { nikaia_std::proven::add::<i64>(at as i64, 1) }))).iter() {
                 let l = *l;
                 lits.push_in(l, nikaia_std::block::place::Block);
             }
@@ -548,7 +554,7 @@ pub(crate) fn sv_xor_odd(mask: i64) -> bool {
     parity
 }
 
-pub(crate) fn sv_xor_subsumer<__S0: nikaia_std::hash::Seed>(clauses: &[Vec<u32>], short_of: &collections::HashMap<u64, u32, __S0>, short_clause: &[u32], short_next: &[u32], vars: &[u32], mask: i64) -> Vec<i64> {
+pub(crate) fn sv_xor_subsumer<__S0: nikaia_std::hash::Seed>(clauses: &SvClauses, short_of: &collections::HashMap<u64, u32, __S0>, short_clause: &[u32], short_next: &[u32], vars: &[u32], mask: i64) -> Vec<i64> {
     let missing: u32 = 4294967295u32;
     let k = vars.len() as i64;
     let all: i64 = (1 << k) - 1;
@@ -570,9 +576,9 @@ pub(crate) fn sv_xor_subsumer<__S0: nikaia_std::hash::Seed>(clauses: &[Vec<u32>]
                 let mut e: u32 = nikaia_std::index::or(short_of.get(&h), || missing);
                 while e != missing {
                     let at = *(&short_clause[nikaia_std::index::at(e as i64)]);
-                    let mut same = (*(&clauses[nikaia_std::index::at(at as i64)])).len() == ((size) as usize);
+                    let mut same = clauses.size(at as i64) == size;
                     if same {
-                        for l in (*unsafe { nikaia_std::proven::read(&clauses, (at as i64) as usize) }).iter() {
+                        for l in nikaia_std::index::get(&clauses.words, nikaia_std::index::at(clauses.from(at as i64)..clauses.from(unsafe { nikaia_std::proven::add::<i64>(at as i64, 1) }))).iter() {
                             let l = *l;
                             let mut found = false;
                             j = 0;
@@ -1512,7 +1518,36 @@ impl SvSat {
         }
         self.gauss.reasons.truncate(0);
     }
-    pub(crate) fn xor_concat(&mut self, xors: &mut Vec<SvXor>, entries: &mut Vec<u32>, clauses: &[Vec<u32>]) {
+    pub(crate) fn xor_inputs(&mut self, inputs: &SvInputs, clause_entry: &[u32], gather: i64, xors: &mut Vec<SvXor>, entries: &mut Vec<u32>) {
+        let mut k: u32 = 0u32;
+        for x in inputs.xors.iter() {
+            if self.book.log.stream_due() { self.book.log.stream_take(inputs); }
+            self.gauss.spelled.push(false);
+            entries.push(self.book.log.xor_input(k));
+            xors.push(SvXor { vars: x.vars.copy_owned(), odd: x.odd });
+            k += 1;
+        }
+        if self.book.log.stream.on { self.book.log.stream_take(inputs); }
+        for g in sv_xor_gather(&inputs.clauses, gather) {
+            let mut ids: Vec<u32> = vec![];
+            ids.reserve(g.clauses.iter().size_hint().0); for at in g.clauses.iter() {
+                let at = *at;
+                ids.push(*(&clause_entry[nikaia_std::index::at(at as i64)]));
+            }
+            entries.push(self.book.log.xor_gather(g.vars.copy_owned(), g.odd, ids));
+            xors.push(SvXor { vars: g.vars, odd: g.odd });
+            self.gauss.spelled.push(true);
+            self.gauss.stats.gathered += 1;
+        }
+    }
+    pub(crate) fn xor_start(&mut self, xors: &mut Vec<SvXor>, entries: &mut Vec<u32>, clauses: &SvClauses, concat: i64) {
+        if concat > 0 {
+            self.gauss.concat = concat;
+            self.xor_concat(xors, entries, clauses);
+        }
+        self.xor_setup(&xors, &entries);
+    }
+    pub(crate) fn xor_concat(&mut self, xors: &mut Vec<SvXor>, entries: &mut Vec<u32>, clauses: &SvClauses) {
         let limit = self.gauss.concat;
         let nvars = self.var_count();
         let mut held: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -1525,11 +1560,9 @@ impl SvSat {
             out.push(false);
             occurs.push_in(vec![], nikaia_std::block::place::Block);
         }
-        for clause in clauses.iter() {
-            for l in clause.iter() {
-                let l = *l;
-                { let __nikaia_stored = false; (held)[nikaia_std::index::at((l >> 1) as i64)] = __nikaia_stored; }
-            }
+        for l in clauses.words.iter() {
+            let l = *l;
+            { let __nikaia_stored = false; (held)[nikaia_std::index::at((l >> 1) as i64)] = __nikaia_stored; }
         }
         let mut active: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut x: u32 = 0u32;
@@ -1600,7 +1633,7 @@ impl SvSat {
             }
             if (sum.len() as i64) > limit { continue; }
             let odd = unsafe { nikaia_std::proven::read(&xors, (a) as usize) }.odd != unsafe { nikaia_std::proven::read(&xors, (b) as usize) }.odd;
-            let e = self.book.log.xor_sum(vec![*unsafe { nikaia_std::proven::read(&entries, (a) as usize) }, *unsafe { nikaia_std::proven::read(&entries, (b) as usize) }]);
+            let e = self.book.log.xor_sum(vec![*(&entries[nikaia_std::index::at(a)]), *(&entries[nikaia_std::index::at(b)])]);
             self.gauss.elim_var.push(v);
             self.gauss.elim.push(SvXor { vars: unsafe { nikaia_std::proven::read(&xors, (a) as usize) }.vars.copy_owned(), odd: unsafe { nikaia_std::proven::read(&xors, (a) as usize) }.odd });
             { let __nikaia_stored = false; unsafe { nikaia_std::proven::write(&mut active, (a) as usize, __nikaia_stored) }; }
@@ -1640,7 +1673,7 @@ impl SvSat {
         while ((k) as usize) < xors.len() {
             if *unsafe { nikaia_std::proven::read(&active, (k) as usize) } {
                 kept.push_in(SvXor { vars: unsafe { nikaia_std::proven::read(&xors, (k) as usize) }.vars.copy_owned(), odd: unsafe { nikaia_std::proven::read(&xors, (k) as usize) }.odd }, nikaia_std::block::place::Block);
-                kept_entries.push_in(*unsafe { nikaia_std::proven::read(&entries, (k) as usize) }, nikaia_std::block::place::Block);
+                kept_entries.push_in(*(&entries[(k) as usize]), nikaia_std::block::place::Block);
                 kept_spelled.push(((k) as usize) < self.gauss.spelled.len() && *unsafe { nikaia_std::proven::read(&self.gauss.spelled, (k) as usize) });
             }
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };

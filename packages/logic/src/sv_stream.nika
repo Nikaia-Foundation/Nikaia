@@ -1,0 +1,380 @@
+// packages/logic/src/sv_stream.nika
+//
+// **The checker beside the search** (#4432): a log of clauses and XORs is
+// replayed while the search writes it, a chunk of steps at a time, and the
+// steps replayed are dropped. What stays is what the checker holds, the
+// clauses not deleted yet; the log of 200 000 conflicts was 290 MB of a
+// search of 32. It is the same check as `sv_check`: every step is judged by
+// the same `sv_rule_*` (ADR-270 D30), here over the entries the step names,
+// numbered from 0, read out of one flat `Vec`. A step of any other kind (a
+// bound, a definition, a witness) is refused: a search that writes one keeps
+// its log whole.
+
+/// The numbers of steps the log holds before they are replayed.
+comptime SV_STREAM_WORDS: i64 = 262144
+
+/// The steps the log holds before they are replayed.
+comptime SV_STREAM_STEPS: i64 = 32768
+
+/// A replay of the steps written so far.
+pub struct SvStream {
+	/// Whether the log is replayed as it is written.
+	on: bool,
+	/// The steps replayed.
+	done: i64,
+	atoms: i64,
+	/// Per entry, one past where it starts in `words`; `0` for a deleted one.
+	place: Vec[u32],
+	/// The live entries and holes: per entry a header, `items << 2`, plus `2`
+	/// for an XOR and `1` for an odd one, its id, then its literals or atoms.
+	words: Vec[u32],
+	/// The words of deleted entries.
+	dead: i64,
+	/// The rules' scratch, as in `SvReplay`.
+	value: Vec[i64],
+	odd_in: Vec[bool],
+	refuted: bool,
+	/// The first step refused, `-1` while all hold, and why.
+	failed: i64,
+	why: String,
+}
+
+/// No replay: the log is kept.
+fn sv_stream() -> SvStream {
+	return SvStream {
+		on: false,
+		done: 0,
+		atoms: 0,
+		place: [],
+		words: [],
+		dead: 0,
+		value: [],
+		odd_in: [],
+		refuted: false,
+		failed: -1,
+		why: "",
+	}
+}
+
+/// What a log's input steps are read from: the clauses and XORs of a file.
+pub struct SvInputs {
+	clauses: SvClauses,
+	xors: Vec[SvXor],
+}
+
+/// A query of `clauses` and `xors` alone, for the input rules.
+fn sv_stream_query(clauses: Vec[Vec[u32]], xors: Vec[SvXor]) -> SvQuery {
+	let columns: u32 = 0
+	return SvQuery {
+		atoms: [],
+		clauses: clauses,
+		columns: columns,
+		reals: [],
+		xors: xors,
+		apps: [],
+	}
+}
+
+impl SvStream {
+	/// Starts a replay over `atoms` atoms.
+	fn start(ref mut self, atoms: i64) {
+		self.on = true
+		self.atoms = atoms
+		for _ in 0..<atoms {
+			self.value.push(0)
+			self.odd_in.push(false)
+		}
+	}
+
+	/// Replays every step of `steps`, the inputs read from `inputs`.
+	fn replay(ref mut self, inputs: ref SvInputs, steps: ref SvSteps) {
+		let mut at = 0
+		while at < steps.len() && self.failed < 0 {
+			let step = steps.at(at)
+			let why = self.step(inputs, step)
+			if why != "" {
+				self.failed = self.done + at
+				self.why = f"{sv_step_kind(step)}: {why}"
+			}
+			at += 1
+		}
+		self.done += steps.len()
+	}
+
+	/// Replays one step; `""` where it holds, else why not.
+	fn step(ref mut self, inputs: ref SvInputs, step: ref SvStep) -> String {
+		return match step {
+			SvStep::Input(c) => {
+				if c as i64 >= inputs.clauses.len() {
+					return f"there is no clause {c}"
+				}
+				let one = sv_stream_query([inputs.clauses.clause(c as i64)], [])
+				self.keep(sv_rule_input(one, 0, self.atoms))
+			},
+			SvStep::XorInput(k) => {
+				if k as i64 >= inputs.xors.len() {
+					return f"there is no XOR {k}"
+				}
+				let one = sv_stream_query([], [inputs.xors[k as i64].clone()])
+				self.keep(sv_rule_xor_input(one, 0, self.atoms))
+			},
+			SvStep::Learn(lits, hints) => {
+				let named = self.named(hints)
+				let ids = sv_stream_ids(named)
+				self.keep(sv_rule_learn(named, self.value, self.atoms, lits, ids))
+			},
+			SvStep::Delete(id) => {
+				let ruled = sv_rule_delete(self.named([id]), 0)
+				if ruled.why != "" {
+					return f"entry {id}: {ruled.why}"
+				}
+				self.drop_entry(id as i64)
+				""
+			},
+			SvStep::XorSum(ids) => {
+				let named = self.named(ids)
+				let at = sv_stream_ids(named)
+				self.keep(sv_rule_xor_sum(named, self.odd_in, at))
+			},
+			SvStep::XorClause(lits, ids) => {
+				let named = self.named(ids)
+				let at = sv_stream_ids(named)
+				self.keep(
+					sv_rule_xor_clause(named, self.odd_in, self.value, self.atoms, lits, at),
+				)
+			},
+			SvStep::XorGather(vars, odd, ids) => {
+				let named = self.named(ids)
+				let at = sv_stream_ids(named)
+				self.keep(sv_rule_xor_gather(named, self.atoms, vars, odd, at))
+			},
+			else => "no step of clauses and XORs",
+		}
+	}
+
+	/// The entries `ids`, in their order; one that is deleted or does not
+	/// exist is `Gone`, which every rule refuses.
+	fn named(ref self, ids: ref Vec[u32]) -> Vec[SvEntry] {
+		let mut out: Vec[SvEntry] = []
+		out.reserve(ids.len())
+		for id in ids {
+			let at = id as i64
+			if at >= self.place.len() || self.place[at] == 0 {
+				out.push(SvEntry::Gone)
+				continue
+			}
+			let from = self.place[at] as i64 - 1
+			let head = self.words[from]
+			let items = self.words[from + 2..<from + 2 + (head >> 2) as i64].clone()
+			if (head & 2) != 0 {
+				out.push(SvEntry::Xor(items, (head & 1) != 0))
+			} else {
+				out.push(SvEntry::Clause(items))
+			}
+		}
+		return out
+	}
+
+	/// Keeps what a rule derived: `""`, or why it refused. The empty clause
+	/// refutes the query.
+	fn keep(ref mut self, ruled: SvRuled) -> String {
+		if ruled.why != "" {
+			return ruled.why
+		}
+		for e in ruled.got {
+			match e {
+				SvEntry::Clause(lits) => {
+					if lits.len() == 0 {
+						self.refuted = true
+					}
+					self.put(lits, 0)
+				},
+				SvEntry::Xor(vars, odd) => self.put(vars, if odd { 3 } else { 2 }),
+				else => return "it derives no clause and no XOR",
+			}
+		}
+		return ""
+	}
+
+	/// Appends an entry of `items`, `kind` the low bits of its header.
+	fn put(ref mut self, items: ref Vec[u32], kind: u32) {
+		let id = self.place.len() as u32
+		self.place.push(self.words.len() as u32 + 1)
+		self.words.push(((items.len() as u32) << 2) | kind)
+		self.words.push(id)
+		for x in items {
+			self.words.push(x)
+		}
+	}
+
+	/// Drops entry `id`; the holes are closed once they are a quarter of
+	/// `words`.
+	fn drop_entry(ref mut self, id: i64) {
+		let from = self.place[id] as i64 - 1
+		self.dead += (self.words[from] >> 2) as i64 + 2
+		self.place[id] = 0
+		if 4 * self.dead > self.words.len() {
+			self.close()
+		}
+	}
+
+	/// Moves the live entries together.
+	fn close(ref mut self) {
+		let mut to = 0
+		let mut at = 0
+		while at < self.words.len() {
+			let n = (self.words[at] >> 2) as i64 + 2
+			let id = self.words[at + 1] as i64
+			if self.place[id] != 0 {
+				self.place[id] = to as u32 + 1
+				let mut k = 0
+				while k < n {
+					self.words[to + k] = self.words[at + k]
+					k += 1
+				}
+				to += n
+			}
+			at += n
+		}
+		self.words.truncate(to)
+		self.dead = 0
+	}
+}
+
+/// The numbers of the entries `named`: `0`, `1`, ...
+fn sv_stream_ids(named: ref Vec[SvEntry]) -> Vec[u32] {
+	let mut out: Vec[u32] = []
+	out.reserve(named.len())
+	for i in 0..<named.len() {
+		out.push(i as u32)
+	}
+	return out
+}
+
+impl SvLog {
+	/// Replays the log as it is written from here on (`SvStream`): nothing
+	/// may be logged yet. The steps are gone once they are replayed, so what
+	/// reads the log afterwards, an export or a trim, does not start it.
+	fn stream_on(ref mut self) {
+		self.stream.start(self.atoms as i64)
+	}
+
+	/// Whether the log is replayed as it is written, and long enough.
+	fn stream_due(ref self) -> bool {
+		return self.stream.on
+			&& (self.steps.words.len() >= SV_STREAM_WORDS || self.steps.len() >= SV_STREAM_STEPS)
+	}
+
+	/// Replays the steps held, the inputs among them read from `inputs`, and
+	/// drops them.
+	fn stream_take(ref mut self, inputs: ref SvInputs) {
+		self.stream.replay(inputs, self.steps)
+		self.steps.truncate(0)
+	}
+
+	/// The verdict on the whole log, once the search has ended.
+	fn stream_verdict(ref mut self) -> SvVerdict {
+		self.stream_take(SvInputs { clauses: sv_clauses(), xors: [] })
+		if self.stream.failed >= 0 {
+			return SvVerdict {
+				ok: false,
+				step: self.stream.failed,
+				reason: self.stream.why.clone(),
+			}
+		}
+		if !self.stream.refuted {
+			return SvVerdict {
+				ok: false,
+				step: self.stream.done,
+				reason: "the log ends without the empty clause",
+			}
+		}
+		return SvVerdict { ok: true, step: self.stream.done, reason: "" }
+	}
+
+	/// How many steps were logged, those replayed and dropped among them.
+	fn step_count(ref self) -> i64 {
+		return self.stream.done + self.steps.len()
+	}
+}
+
+/// The verdicts of the replay beside the search and of `sv_check` on the
+/// same log, one line each; `chunk` steps are replayed at a time.
+fn sv_stream_test_report(query: ref SvQuery, steps: ref Vec[SvStep], chunk: i64) -> String {
+	let mut whole = sv_steps()
+	let mut part = sv_steps()
+	let inputs = SvInputs { clauses: sv_clauses_of(query.clauses), xors: query.xors.clone() }
+	let mut stream = sv_stream()
+	stream.start(query.atoms.len())
+	for s in steps {
+		whole.push(s.clone())
+		part.push(s.clone())
+		if part.len() >= chunk {
+			stream.replay(inputs, part)
+			part.truncate(0)
+		}
+	}
+	stream.replay(inputs, part)
+	let said = if stream.failed >= 0 {
+		f"step {stream.failed}: {stream.why}"
+	} else if stream.refuted {
+		"accepted"
+	} else {
+		"no empty clause"
+	}
+	let v = sv_check(query, whole)
+	let checked = if v.ok { "accepted" } else { f"step {v.step}: {v.reason}" }
+	return f"{said} | {checked}"
+}
+
+test "the replay beside the search refuses what the checker refuses" {
+	let query = sv_check_test_clauses()
+	let p = sv_check_test_pos(0)
+	let inputs: Vec[SvStep] = [
+		SvStep::Input(0),
+		SvStep::Input(1),
+		SvStep::Input(2),
+		SvStep::Input(3),
+	]
+	let good: Vec[SvStep] = [
+		SvStep::Learn([p], [0, 1]),
+		SvStep::Delete(0),
+		SvStep::Delete(1),
+		SvStep::Learn([], [4, 2, 3]),
+	]
+	let broken: Vec[Vec[SvStep]] = [
+		good,
+		// A hint too few, a deleted one, one that does not exist.
+		[SvStep::Learn([p], [0])],
+		[SvStep::Delete(0), SvStep::Learn([p], [0, 1])],
+		[SvStep::Learn([p], [0, 9])],
+		// Deleted twice, an input the query lacks, no refutation.
+		[SvStep::Delete(0), SvStep::Delete(0)],
+		[SvStep::Input(4)],
+		[SvStep::Learn([p], [0, 1])],
+		// No step of clauses and XORs.
+		[SvStep::Split(sv_check_test_le([1], 0).row, sv_check_test_le([-1], 1).row)],
+	]
+	let mut out = ""
+	for tail in broken {
+		let mut steps = inputs.clone()
+		for s in tail {
+			steps.push(s.clone())
+		}
+		let one = sv_stream_test_report(query, steps, 1)
+		let chunked = sv_stream_test_report(query, steps, 3)
+		assert(one == chunked)
+		out = out + one + "\n"
+	}
+	let expected = [
+		"accepted | accepted",
+		"step 4: learn: the hints end without a conflict | step 4: learn: the hints end without a conflict",
+		"step 5: learn: hint 0 is no clause | step 5: learn: hint 0 is no clause",
+		"step 4: learn: hint 1 is no clause | step 4: learn: hint 9 is no earlier entry",
+		"step 5: delete: entry 0: entry 0 is already deleted | step 5: delete: entry 0 is already deleted",
+		"step 4: input: there is no clause 4 | step 4: input: the query has no clause 4",
+		"no empty clause | step 5: the log ends without the empty clause",
+		"step 4: split: no step of clauses and XORs | step 5: the log ends without the empty clause",
+	]
+	assert(out == expected.join("\n") + "\n")
+}

@@ -485,23 +485,8 @@ pub fn sv_sat_xor_bva(
 	s.gauss.max_rows = max_rows
 	let mut xors: Vec[SvXor] = []
 	let mut entries: Vec[u32] = []
-	let mut k: u32 = 0
-	for x in query.xors {
-		s.gauss.spelled.push(false)
-		entries.push(s.book.log.xor_input(k))
-		xors.push(SvXor { vars: x.vars.clone(), odd: x.odd })
-		k += 1
-	}
-	for g in sv_xor_gather(query.clauses, gather) {
-		let mut ids: Vec[u32] = []
-		for at in g.clauses {
-			ids.push(clause_entry[at as i64])
-		}
-		entries.push(s.book.log.xor_gather(g.vars.clone(), g.odd, ids))
-		xors.push(SvXor { vars: g.vars, odd: g.odd })
-		s.gauss.spelled.push(true)
-		s.gauss.stats.gathered += 1
-	}
+	let inputs = SvInputs { clauses: sv_clauses_of(query.clauses), xors: query.xors.clone() }
+	s.xor_inputs(inputs, clause_entry, gather, xors, entries)
 	if fresh > 0 {
 		for def in plan.defs {
 			let mut hints: Vec[u32] = []
@@ -529,11 +514,46 @@ pub fn sv_sat_xor_bva(
 			at += 1
 		}
 	}
-	if concat > 0 {
-		s.gauss.concat = concat
-		s.xor_concat(xors, entries, query.clauses)
+	s.xor_start(xors, entries, inputs.clauses, concat)
+	if s.gauss.later.len() > 0 {
+		s.gauss.later_xors = xors
 	}
-	s.xor_setup(xors, entries)
+	return s
+}
+
+/// `sv_sat_xor_tuned` over the clauses and XORs of a file, `atoms` atoms,
+/// the log checked as it is written (`SvStream`, #4432): the answer `Unsat`
+/// is `stream_verdict`'s to confirm.
+fn sv_sat_xor_stream(
+	inputs: ref SvInputs,
+	atoms: i64,
+	max_rows: i64,
+	gather: i64,
+	concat: i64,
+) -> SvSat? {
+	let vars = atoms.checked_u32() ?? return null
+	let mut log = sv_log(sv_stream_query([], [])) ?? return null
+	log.atoms = vars
+	log.stream_on()
+	let mut s = sv_sat(vars, log)
+	let mut clause_entry: Vec[u32] = []
+	s.loading = true
+	s.arena.reserve(inputs.clauses.words.len() + 3 * inputs.clauses.len())
+	for c in 0..<inputs.clauses.len() {
+		if s.book.log.stream_due() {
+			s.book.log.stream_take(inputs)
+		}
+		let id = s.book.log.input(c as u32)
+		clause_entry.push(id)
+		s.add_input(inputs.clauses.clause(c), id)
+	}
+	s.loading = false
+	s.rewatch()
+	s.gauss.max_rows = max_rows
+	let mut xors: Vec[SvXor] = []
+	let mut entries: Vec[u32] = []
+	s.xor_inputs(inputs, clause_entry, gather, xors, entries)
+	s.xor_start(xors, entries, inputs.clauses, concat)
 	if s.gauss.later.len() > 0 {
 		s.gauss.later_xors = xors
 	}
@@ -557,7 +577,7 @@ struct SvGathered {
 /// clause over some of its atoms forbids its assignment, as a simplifier
 /// leaves an XOR that one of its clauses was strengthened in. A clause
 /// naming an atom twice takes no part.
-fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
+fn sv_xor_gather(clauses: ref SvClauses, max_len: i64) -> Vec[SvGathered] {
 	let mut out: Vec[SvGathered] = []
 	let limit = if max_len > 20 { 20 } else { max_len }
 	if limit < 3 {
@@ -582,19 +602,19 @@ fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
 	let mut hash_of: Vec[u64] = []
 	let mut c = 0
 	while c < n {
-		let k = clauses[c].len()
+		let k = clauses.size(c)
 		let mut h: u64 = 0
 		if k >= 3 && k <= limit {
 			let mut ok = true
 			let mut i = 0
 			while i < k {
-				let a = clauses[c][i] / 2
+				let a = clauses.lit(c, i) / 2
 				let mut j = 0
 				while j < i {
-					if clauses[c][j] / 2 == a {
-					ok = false
-					break
-				}
+					if clauses.lit(c, j) / 2 == a {
+						ok = false
+						break
+					}
 					j += 1
 				}
 				if !ok {
@@ -609,13 +629,13 @@ fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
 				h = 0
 			} else if h == 0 {
 				h = 1
-		}
+			}
 			if h != 0 {
 				let at = (h % (count.len() as u64)) as i64
 				if count[at] < 255 {
 					count[at] += 1
+				}
 			}
-		}
 		}
 		hash_of.push(h)
 		c += 1
@@ -630,18 +650,18 @@ fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
 	while c < n {
 		let h = hash_of[c]
 		if h != 0 {
-			let k = clauses[c].len()
+			let k = clauses.size(c)
 			let need: i64 = if k == 3 { 2 } else { 1 << (k - 2) }
 			if count[(h % (count.len() as u64)) as i64] as i64 >= need {
 				let head: u32 = group_of.get(h) ?? missing
 				let mut g = head
 				while g != missing {
 					let other = groups[g as i64][0] as i64
-					let mut same = clauses[other].len() == k
+					let mut same = clauses.size(other) == k
 					if same {
-						for l in clauses[c] {
+						for l in clauses.words[clauses.from(c)..<clauses.from(c + 1)] {
 							let mut found = false
-							for m in clauses[other] {
+							for m in clauses.words[clauses.from(other)..<clauses.from(other + 1)] {
 								if m / 2 == l / 2 {
 									found = true
 									break
@@ -675,12 +695,12 @@ fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
 	while g < groups.len() {
 		let group = groups[g]
 		g += 1
-		let k = clauses[group[0] as i64].len()
+		let k = clauses.size(group[0] as i64)
 		let half: i64 = 1 << (k - 1)
 		if group.len() < 2 || 2 * group.len() < half {
 			continue
 		}
-		for l in clauses[group[0] as i64] {
+		for l in clauses.words[clauses.from(group[0] as i64)..<clauses.from(group[0] as i64 + 1)] {
 			if (l / 2) as i64 >= atoms {
 				atoms = (l / 2) as i64 + 1
 			}
@@ -699,7 +719,7 @@ fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
 		in_group.push(false)
 	}
 	for gi in kept {
-		for l in clauses[groups[gi as i64][0] as i64] {
+		for l in clauses.words[clauses.from(groups[gi as i64][0] as i64)..<clauses.from(groups[gi as i64][0] as i64 + 1)] {
 			in_group[(l / 2) as i64] = true
 		}
 	}
@@ -708,13 +728,13 @@ fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
 	let mut short_next: Vec[u32] = []
 	c = 0
 	while c < n {
-		let k = clauses[c].len()
+		let k = clauses.size(c)
 		if k >= 1 && k < limit {
 			let mut h: u64 = 0
 			let mut ok = true
 			let mut i = 0
 			while i < k {
-				let l = clauses[c][i]
+				let l = clauses.lit(c, i)
 				let a = (l / 2) as i64
 				if a >= atoms || !in_group[a] {
 					ok = false
@@ -722,7 +742,7 @@ fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
 				}
 				let mut j = 0
 				while j < i {
-					if clauses[c][j] / 2 == l / 2 {
+					if clauses.lit(c, j) / 2 == l / 2 {
 						ok = false
 						break
 					}
@@ -740,11 +760,11 @@ fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
 				let mut e = head
 				while e != missing {
 					let other = short_clause[e as i64] as i64
-					let mut same = clauses[other].len() == k
+					let mut same = clauses.size(other) == k
 					if same {
-						for l in clauses[c] {
+						for l in clauses.words[clauses.from(c)..<clauses.from(c + 1)] {
 							let mut found = false
-							for m in clauses[other] {
+							for m in clauses.words[clauses.from(other)..<clauses.from(other + 1)] {
 								if m == l {
 									found = true
 									break
@@ -779,7 +799,7 @@ fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
 	for gi in kept {
 		let group = groups[gi as i64]
 		vars.clear()
-		for l in clauses[group[0] as i64] {
+		for l in clauses.words[clauses.from(group[0] as i64)..<clauses.from(group[0] as i64 + 1)] {
 			vars.push(l / 2)
 		}
 		vars.sort()
@@ -794,7 +814,7 @@ fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
 		}
 		for at in group {
 			lits.clear()
-			for l in clauses[at as i64] {
+			for l in clauses.words[clauses.from(at as i64)..<clauses.from(at as i64 + 1)] {
 				lits.push(l)
 			}
 			lits.sort()
@@ -885,7 +905,14 @@ fn sv_xor_odd(mask: i64) -> bool {
 /// atoms it names as a mask]`, or `[]` where there is none. The clause that
 /// assignment falsifies negates exactly its true atoms; one of its
 /// sub-clauses is looked up by the hash of its literals, the shortest first.
-fn sv_xor_subsumer(clauses: ref Vec[Vec[u32]], short_of: ref collections::HashMap[u64, u32], short_clause: ref Vec[u32], short_next: ref Vec[u32], vars: ref Vec[u32], mask: i64) -> Vec[i64] {
+fn sv_xor_subsumer(
+	clauses: ref SvClauses,
+	short_of: ref collections::HashMap[u64, u32],
+	short_clause: ref Vec[u32],
+	short_next: ref Vec[u32],
+	vars: ref Vec[u32],
+	mask: i64,
+) -> Vec[i64] {
 	let missing: u32 = 4294967295
 	let k = vars.len()
 	let all: i64 = (1 << k) - 1
@@ -907,9 +934,9 @@ fn sv_xor_subsumer(clauses: ref Vec[Vec[u32]], short_of: ref collections::HashMa
 				let mut e: u32 = short_of.get(h) ?? missing
 				while e != missing {
 					let at = short_clause[e as i64]
-					let mut same = clauses[at as i64].len() == size
+					let mut same = clauses.size(at as i64) == size
 					if same {
-						for l in clauses[at as i64] {
+						for l in clauses.words[clauses.from(at as i64)..<clauses.from(at as i64 + 1)] {
 							let mut found = false
 							j = 0
 							while j < k {
@@ -929,8 +956,8 @@ fn sv_xor_subsumer(clauses: ref Vec[Vec[u32]], short_of: ref collections::HashMa
 						}
 					}
 					if same {
-					return [at as i64, named]
-				}
+						return [at as i64, named]
+					}
 					e = short_next[e as i64]
 				}
 			}
@@ -2167,6 +2194,59 @@ impl SvSat {
 		self.gauss.reasons.truncate(0)
 	}
 
+	/// Logs the XORs of `inputs` and those of up to `gather` atoms its
+	/// clauses spell out, clause `c` entry `clause_entry[c]`, into `xors`
+	/// and, their entries, `entries`. A log replayed as it is written has
+	/// read every input when this returns.
+	fn xor_inputs(
+		ref mut self,
+		inputs: ref SvInputs,
+		clause_entry: ref Vec[u32],
+		gather: i64,
+		mut xors: Vec[SvXor],
+		mut entries: Vec[u32],
+	) {
+		let mut k: u32 = 0
+		for x in inputs.xors {
+			if self.book.log.stream_due() {
+				self.book.log.stream_take(inputs)
+			}
+			self.gauss.spelled.push(false)
+			entries.push(self.book.log.xor_input(k))
+			xors.push(SvXor { vars: x.vars.clone(), odd: x.odd })
+			k += 1
+		}
+		if self.book.log.stream.on {
+			self.book.log.stream_take(inputs)
+		}
+		for g in sv_xor_gather(inputs.clauses, gather) {
+			let mut ids: Vec[u32] = []
+			for at in g.clauses {
+				ids.push(clause_entry[at as i64])
+			}
+			entries.push(self.book.log.xor_gather(g.vars.clone(), g.odd, ids))
+			xors.push(SvXor { vars: g.vars, odd: g.odd })
+			self.gauss.spelled.push(true)
+			self.gauss.stats.gathered += 1
+		}
+	}
+
+	/// Concatenates the XORs `xors`, entries `entries`, up to `concat`
+	/// variables and makes the search eliminate them.
+	fn xor_start(
+		ref mut self,
+		mut xors: Vec[SvXor],
+		mut entries: Vec[u32],
+		clauses: ref SvClauses,
+		concat: i64,
+	) {
+		if concat > 0 {
+			self.gauss.concat = concat
+			self.xor_concat(xors, entries, clauses)
+		}
+		self.xor_setup(xors, entries)
+	}
+
 	/// Takes out each variable that no clause of `clauses` names and that
 	/// occurs in one XOR of `xors`, or in two whose concatenation has at
 	/// most `gauss.concat` variables (ADR-solver-xor-v1, *Concatenation*):
@@ -2178,7 +2258,7 @@ impl SvSat {
 		ref mut self,
 		mut xors: Vec[SvXor],
 		mut entries: Vec[u32],
-		clauses: ref Vec[Vec[u32]],
+		clauses: ref SvClauses,
 	) {
 		let limit = self.gauss.concat
 		let nvars = self.var_count()
@@ -2192,10 +2272,8 @@ impl SvSat {
 			out.push(false)
 			occurs.push([])
 		}
-		for clause in clauses {
-			for l in clause {
-				held[(l >> 1) as i64] = false
-			}
+		for l in clauses.words {
+			held[(l >> 1) as i64] = false
 		}
 		let mut active: Vec[bool] = []
 		let mut x: u32 = 0

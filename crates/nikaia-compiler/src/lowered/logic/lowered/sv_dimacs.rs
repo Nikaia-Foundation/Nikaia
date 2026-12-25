@@ -9,13 +9,22 @@ pub enum SvDimacsRead {
 
 pub(crate) fn sv_dimacs_lit(n: i64) -> u32 { if n > 0 { u32::try_from((unsafe { nikaia_std::proven::sub::<i64>(n, 1) }) * 2).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } else { u32::try_from((unsafe { nikaia_std::proven::sub::<i64>(-n, 1) }) * 2 + 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } }
 
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub fn sv_dimacs_read(source: &str) -> SvDimacsRead {
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct SvDimacsFile {
+    pub(crate) vars: i64,
+    pub(crate) inputs: SvInputs,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) enum SvDimacsParsed {
+    File(SvDimacsFile),
+    Failed(String),
+}
+
+pub(crate) fn sv_dimacs_parse(source: &str) -> SvDimacsParsed {
     let mut vars: i64 = 0;
-    let mut clauses: Vec<Vec<u32>> = vec![];
+    let mut clauses = sv_clauses();
     let mut xors: Vec<SvXor> = vec![];
-    let mut clause: Vec<u32> = vec![];
     let mut line_no = 0;
     for raw in nikaia_std::text::text_lines(&source) {
         let _nikaia_turn = nikaia_std::block::Turn::start();
@@ -26,8 +35,8 @@ pub fn sv_dimacs_read(source: &str) -> SvDimacsRead {
         if line.starts_with('p') {
             let mut fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             for f in line.split(' ') { if !f.is_empty() { fields.push_in(nikaia_std::block::Text::from(f.to_string()), nikaia_std::block::place::Block); } }
-            if fields.len() != 4 || *unsafe { nikaia_std::proven::read(&fields, (1) as usize) } != "cnf" { return SvDimacsRead::Failed(format!("line {}: the header is not `p cnf VARS CLAUSES`", line_no)); }
-            vars = match text::parse_i64(unsafe { nikaia_std::proven::read(&fields, (2) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return SvDimacsRead::Failed(format!("line {}: no variable count", line_no)) };
+            if fields.len() != 4 || *unsafe { nikaia_std::proven::read(&fields, (1) as usize) } != "cnf" { return SvDimacsParsed::Failed(format!("line {}: the header is not `p cnf VARS CLAUSES`", line_no)); }
+            vars = match text::parse_i64(unsafe { nikaia_std::proven::read(&fields, (2) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return SvDimacsParsed::Failed(format!("line {}: no variable count", line_no)) };
             continue;
         }
         let is_xor = line.starts_with('x');
@@ -36,33 +45,45 @@ pub fn sv_dimacs_read(source: &str) -> SvDimacsRead {
         let mut ended = false;
         for word in body.split(' ') {
             if word.is_empty() { continue; }
-            let n = match text::parse_i64(word) { Some(__nikaia_value) => __nikaia_value, None => return SvDimacsRead::Failed(format!("line {}: `{}` is no literal", line_no, word)) };
+            let n = match text::parse_i64(word) { Some(__nikaia_value) => __nikaia_value, None => return SvDimacsParsed::Failed(format!("line {}: `{}` is no literal", line_no, word)) };
             if n == 0 {
                 ended = true;
                 if is_xor { break; }
-                clauses.push(clause.copy_owned());
-                clause.truncate(0);
+                clauses.end();
                 continue;
             }
-            if n > 2147483647 || n < -2147483647 { return SvDimacsRead::Failed(format!("line {}: variable {} is out of range", line_no, n)); }
+            if n > 2147483647 || n < -2147483647 { return SvDimacsParsed::Failed(format!("line {}: variable {} is out of range", line_no, n)); }
             let v = if n > 0 { n } else { unsafe { nikaia_std::proven::neg::<i64>(n) } };
             if v > vars { vars = v; }
-            if is_xor { lits.push(sv_dimacs_lit(n)); } else { clause.push(sv_dimacs_lit(n)); }
+            if is_xor { lits.push(sv_dimacs_lit(n)); } else { clauses.words.push(sv_dimacs_lit(n)); }
         }
         if is_xor {
-            if !ended { return SvDimacsRead::Failed(format!("line {}: the XOR does not end with 0", line_no)); }
+            if !ended { return SvDimacsParsed::Failed(format!("line {}: the XOR does not end with 0", line_no)); }
             xors.push(sv_xor_of_lits(&lits));
         }
     }
-    if !clause.is_empty() { clauses.push(clause); }
+    if (clauses.words.len() as i64) > clauses.from(clauses.len() as i64) { clauses.end(); }
+    SvDimacsParsed::File(SvDimacsFile { vars, inputs: SvInputs { clauses, xors } })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_dimacs_read(source: &str) -> SvDimacsRead {
+    match sv_dimacs_parse(source) {
+        SvDimacsParsed::File(ref cnf) => SvDimacsRead::Query(sv_dimacs_query(cnf)),
+        SvDimacsParsed::Failed(why) => SvDimacsRead::Failed(why),
+    }
+}
+
+pub(crate) fn sv_dimacs_query(cnf: &SvDimacsFile) -> SvQuery {
     let mut atoms: Vec<SvAtom> = vec![];
     let mut v: i64 = 0;
-    while v < vars {
+    while v < cnf.vars {
         atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le });
-        v += 1;
+        v = unsafe { nikaia_std::proven::add::<i64>(v, 1) };
     }
     let columns: u32 = 0u32;
-    SvDimacsRead::Query(SvQuery { atoms, clauses, columns, reals: vec![], xors, apps: vec![] })
+    SvQuery { atoms, clauses: cnf.inputs.clauses.list(), columns, reals: vec![], xors: cnf.inputs.xors.copy_owned(), apps: vec![] }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -79,25 +100,28 @@ pub fn sv_dimacs_line_tuned(source: &str, budget: i64, max_rows: i64, gather: i6
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_dimacs_line_limited(source: &str, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, stats: bool) -> String { sv_dimacs_line_set(source, budget, max_rows, gather, concat, steps, true, 0, 0, 1, stats) }
+pub fn sv_dimacs_line_limited(source: &str, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, stats: bool) -> String { sv_dimacs_line_set(source, budget, max_rows, gather, concat, steps, true, 0, 0, 2, 0, stats) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub fn sv_dimacs_line_set(source: &str, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, elim: i64, stats: bool) -> String {
-    let query = match sv_dimacs_read(source) {
-        SvDimacsRead::Query(q) => q,
-        SvDimacsRead::Failed(ref why) => return format!("malformed ({})", why),
+pub fn sv_dimacs_line_set(source: &str, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, elim: i64, walk: i64, stats: bool) -> String {
+    let cnf = match sv_dimacs_parse(source) {
+        SvDimacsParsed::File(c) => c,
+        SvDimacsParsed::Failed(ref why) => return format!("malformed ({})", why),
     };
-    let mut s = match sv_sat_xor_bva(&query, max_rows, gather, concat, sym, bva) { Some(__nikaia_value) => __nikaia_value, None => return String::from("unknown (overflow)") };
+    let whole = sym > 0 || bva > 0;
+    let query = if whole { sv_dimacs_query(&cnf) } else { sv_stream_query(vec![], vec![]) };
+    let mut s = if whole { match sv_sat_xor_bva(&query, max_rows, gather, concat, sym, bva) { Some(__nikaia_value) => __nikaia_value, None => return String::from("unknown (overflow)") } } else { match sv_sat_xor_stream(&cnf.inputs, cnf.vars, max_rows, gather, concat) { Some(__nikaia_value) => __nikaia_value, None => return String::from("unknown (overflow)") } };
     s.book.log.limit = steps;
     s.minimize = minimize;
     s.inproc.elim = elim;
+    s.walk.effort = walk;
     let answer = s.solve(budget);
     let mut out = match answer {
-        SvSatAnswer::Sat => { if sv_dimacs_model_holds(&query, &s) { String::from("sat") } else { String::from("wrong (the model breaks a clause or an XOR)") } },
+        SvSatAnswer::Sat => { if sv_dimacs_model_holds(&cnf.inputs, &s) { String::from("sat") } else { String::from("wrong (the model breaks a clause or an XOR)") } },
         SvSatAnswer::Unsat => {
-            let v = sv_check(&query, &s.book.log.steps);
+            let v = if whole { sv_check(&query, &s.book.log.steps) } else { s.book.log.stream_verdict() };
             if v.ok { String::from("unsat") } else { format!("wrong (the log is rejected at step {}: {})", v.step, v.reason) }
         },
         SvSatAnswer::Unknown => if s.book.log.over() { String::from("unknown (steps)") } else { String::from("unknown") },
@@ -105,11 +129,12 @@ pub fn sv_dimacs_line_set(source: &str, budget: i64, max_rows: i64, gather: i64,
     if stats {
         let a = s.stats;
         let g = s.gauss.stats;
-        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("\nstats: decisions {}, propagations {}, conflicts {}, restarts {}, mode switches {}, stable restarts {}, rephases {}, reductions {}; xor: gathered {}, eliminated {}, dense rows {}, plain rows {}, pivots {}, row additions {}, implied {}, conflicts {}; log steps {}; learned {}, learned literals {}, minimized literals {}, shrinkable literals {}, shrunken literals {}", a.decisions, a.propagations, a.conflicts, a.restarts, a.mode_switches, a.stable_restarts, a.rephases, a.reductions, g.gathered, g.eliminated, g.dense, g.plain, g.pivots, g.row_ops, g.propagations, g.conflicts, s.book.log.steps.len() as i64, a.learned, a.learned_lits, a.minimized, a.shrinkable, a.shrunk)));
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("\nstats: decisions {}, propagations {}, conflicts {}, restarts {}, mode switches {}, stable restarts {}, rephases {}, reductions {}; xor: gathered {}, eliminated {}, dense rows {}, plain rows {}, pivots {}, row additions {}, implied {}, conflicts {}; log steps {}; learned {}, learned literals {}, minimized literals {}, shrinkable literals {}, shrunken literals {}", a.decisions, a.propagations, a.conflicts, a.restarts, a.mode_switches, a.stable_restarts, a.rephases, a.reductions, g.gathered, g.eliminated, g.dense, g.plain, g.pivots, g.row_ops, g.propagations, g.conflicts, s.book.log.step_count(), a.learned, a.learned_lits, a.minimized, a.shrinkable, a.shrunk)));
         if a.breaks > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; symmetry breaks {}", a.breaks))); }
         if a.defined > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; bva definitions {}, clauses replaced {}, clauses added {}", a.defined, a.replaced, a.added))); }
         if s.inproc.rounds > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; inprocessing rounds {}, satisfied clauses dropped {}", s.inproc.rounds, s.inproc.satisfied))); }
-        if s.inproc.eliminated > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; variables eliminated {}, clauses removed {}, resolvents {}", s.inproc.eliminated, s.inproc.removed, s.inproc.resolvents))); }
+        if s.inproc.eliminated > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; variables eliminated {}, by a gate {}, clauses removed {}, resolvents {}", s.inproc.eliminated, s.inproc.gates, s.inproc.removed, s.inproc.resolvents))); }
+        if s.walk.walks > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; walks {}, improved {}, flips {}, steps {}, false clauses left {}", s.walk.walks, s.walk.improved, s.walk.flips, s.walk.steps, s.walk.least))); }
         if g.switched_off > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; xor switched off: {} of {} dense components, {} checks, {} propagated or conflicted", g.switched_off, s.xor_dense_components(), g.checks, g.hits))); }
     }
     out
@@ -128,18 +153,18 @@ pub fn sv_dimacs_check(source: &str, log: &str) -> String {
     format!("rejected at step {}: {}", v.step, v.reason)
 }
 
-pub(crate) fn sv_dimacs_model_holds(query: &SvQuery, s: &SvSat) -> bool {
-    for clause in query.clauses.iter() {
+pub(crate) fn sv_dimacs_model_holds(inputs: &SvInputs, s: &SvSat) -> bool {
+    let clauses = &inputs.clauses;
+    for c in 0..clauses.len() as i64 {
         let mut ok = false;
-        for l in clause.iter() {
-            let l = *l;
-            if s.holds(l) {
+        for i in 0..clauses.size(c) {
+            if s.holds(clauses.lit(c, i)) {
                 ok = true;
                 break;
             }
         }
         if !ok { return false; }
     }
-    s.xor_model_holds(&query.xors)
+    s.xor_model_holds(&inputs.xors)
 }
 

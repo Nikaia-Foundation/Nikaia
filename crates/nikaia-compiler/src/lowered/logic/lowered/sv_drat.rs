@@ -30,7 +30,8 @@ pub fn sv_cnf_run(source: &str, budget: i64, xor: bool, sym: i64) -> SvCnfRun {
     let mut s = match sv_sat_xor_sym(&query, rows, gather, concat, sym) { Some(__nikaia_value) => __nikaia_value, None => return sv_cnf_unknown(String::from("overflow")) };
     match s.solve(budget) {
         SvSatAnswer::Sat => {
-            if !sv_dimacs_model_holds(&query, &s) { return sv_cnf_unknown(String::from("the model breaks a clause")); }
+            let inputs = SvInputs { clauses: sv_clauses_of(&query.clauses), xors: vec![] };
+            if !sv_dimacs_model_holds(&inputs, &s) { return sv_cnf_unknown(String::from("the model breaks a clause")); }
             SvCnfRun { answer: String::from("sat"), why: String::from(""), model: s.model(), query, steps: sv_steps() }
         },
         SvSatAnswer::Unsat => {

@@ -154,8 +154,11 @@ pub struct SvSat {
 	/// Per literal: the clauses of three or more literals watching it, each
 	/// with its blocking literal, and the binary clauses holding it, each
 	/// with its other literal.
-	watches: Vec[Vec[SvWatch]],
-	binaries: Vec[Vec[SvWatch]],
+	watches: SvLists[SvWatch],
+	/// While the inputs are read, no clause is watched: `rewatch` then builds
+	/// every list at its size.
+	loading: bool,
+	binaries: SvLists[SvWatch],
 	/// Per literal, one byte: `2` true, `0` false, `1` open, so that
 	/// `lit_value(l)` is one load less one (a `u8`: Part I has no `i8`).
 	/// Read and written only through `lit_value`, `var_value`, `is_open`,
@@ -194,6 +197,10 @@ pub struct SvSat {
 	/// Per variable: a minimization walk found its literal not implied by
 	/// the clause being learned (#4436); cleared after each analysis.
 	poison: Vec[bool],
+	/// The path of a minimization walk, and per variable on it the next
+	/// literal of its reason to look at: kept for their room.
+	path: Vec[i64],
+	next: Vec[i64],
 	/// Per variable: on the level shrinking works on and met there
 	/// (#4487); cleared after each level.
 	block: Vec[bool],
@@ -308,8 +315,9 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		arena: [],
 		wasted: 0,
 		learnts: [],
-		watches: [],
-		binaries: [],
+		watches: SvLists { items: [], spans: [] },
+		loading: false,
+		binaries: SvLists { items: [], spans: [] },
 		value: [],
 		level: [],
 		reason: [],
@@ -329,6 +337,8 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		best_len: 0,
 		seen: [],
 		poison: [],
+		path: [],
+		next: [],
 		block: [],
 		next_reduce: 2000,
 		gauss: sv_gauss(),
@@ -338,10 +348,10 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 	}
 	let mut v: u32 = 0
 	while v < vars {
-		s.watches.push([])
-		s.binaries.push([])
-		s.watches.push([])
-		s.binaries.push([])
+		s.watches.add()
+		s.binaries.add()
+		s.watches.add()
+		s.binaries.add()
 		s.value.push(1)
 		s.value.push(1)
 		s.level.push(0)
@@ -492,7 +502,9 @@ impl SvSat {
 		if learned {
 			self.learnts.push(c)
 		}
-		self.watch(c)
+		if !self.loading {
+			self.watch(c)
+		}
 		return c
 	}
 
@@ -503,12 +515,12 @@ impl SvSat {
 		let a = self.arena[at + 3]
 		let b = self.arena[at + 4]
 		if self.arena[at] == 2 {
-			self.binaries[a as i64].push(SvWatch { clause: c, blocker: b })
-			self.binaries[b as i64].push(SvWatch { clause: c, blocker: a })
+			self.binaries.push(a as i64, SvWatch { clause: c, blocker: b })
+			self.binaries.push(b as i64, SvWatch { clause: c, blocker: a })
 			return
 		}
-		self.watches[a as i64].push(SvWatch { clause: c, blocker: b })
-		self.watches[b as i64].push(SvWatch { clause: c, blocker: a })
+		self.watches.push(a as i64, SvWatch { clause: c, blocker: b })
+		self.watches.push(b as i64, SvWatch { clause: c, blocker: a })
 	}
 
 	/// The log entry of clause `c`.
@@ -607,10 +619,10 @@ impl SvSat {
 			let f = p ^ 1
 			let fl = f as i64
 			// The binary clauses: the other literal, never the arena.
-			let m = self.binaries[fl].len()
-			let mut b = 0
+			let mut b = self.binaries.start(fl)
+			let m = b + self.binaries.len(fl)
 			while b < m {
-				let w = self.binaries[fl][b]
+				let w = self.binaries.items[b]
 				b += 1
 				let other = self.lit_value(w.blocker)
 				if other > 0 {
@@ -622,15 +634,18 @@ impl SvSat {
 				}
 				self.assign(w.blocker, w.clause as i64)
 			}
-			let n = self.watches[fl].len()
-			let mut i = 0
-			let mut j = 0
+			// The list is read and rewritten in place: a watch added below goes
+			// to the list of another literal, so this one stays where it is.
+			let start = self.watches.start(fl)
+			let n = start + self.watches.len(fl)
+			let mut i = start
+			let mut j = start
 			let mut conflict: i64 = -1
 			while i < n {
-				let w = self.watches[fl][i]
+				let w = self.watches.items[i]
 				i += 1
 				if self.lit_value(w.blocker) > 0 {
-					self.watches[fl][j] = w
+					self.watches.items[j] = w
 					j += 1
 					continue
 				}
@@ -642,7 +657,7 @@ impl SvSat {
 				}
 				let first = self.arena[at]
 				if first != w.blocker && self.lit_value(first) > 0 {
-					self.watches[fl][j] = SvWatch { clause: w.clause, blocker: first }
+					self.watches.items[j] = SvWatch { clause: w.clause, blocker: first }
 					j += 1
 					continue
 				}
@@ -654,7 +669,7 @@ impl SvSat {
 					if self.lit_value(l) >= 0 {
 						self.arena[at + 1] = l
 						self.arena[at + k] = f
-						self.watches[l as i64].push(SvWatch { clause: w.clause, blocker: first })
+						self.watches.push(l as i64, SvWatch { clause: w.clause, blocker: first })
 						moved = true
 						break
 					}
@@ -663,7 +678,7 @@ impl SvSat {
 				if moved {
 					continue
 				}
-				self.watches[fl][j] = SvWatch { clause: w.clause, blocker: first }
+				self.watches.items[j] = SvWatch { clause: w.clause, blocker: first }
 				j += 1
 				if self.lit_value(first) < 0 {
 					conflict = c
@@ -672,11 +687,11 @@ impl SvSat {
 				self.assign(first, c)
 			}
 			while i < n {
-				self.watches[fl][j] = self.watches[fl][i]
+				self.watches.items[j] = self.watches.items[i]
 				i += 1
 				j += 1
 			}
-			self.watches[fl].truncate(j)
+			self.watches.truncate(fl, j - start)
 			if conflict >= 0 {
 				self.head = self.trail.len()
 				return conflict
@@ -847,14 +862,16 @@ impl SvSat {
 	) -> bool {
 		let current = self.decision_level()
 		// The path: each variable and the next literal of its reason to look at.
-		let mut path: Vec[i64] = [v]
-		let mut next: Vec[i64] = [0]
-		while path.len() > 0 {
-			let top = path.len() - 1
-			let u = path[top]
+		self.path.truncate(0)
+		self.next.truncate(0)
+		self.path.push(v)
+		self.next.push(0)
+		while self.path.len() > 0 {
+			let top = self.path.len() - 1
+			let u = self.path[top]
 			let c = self.reason[u]
 			let size = self.arena[c] as i64
-			let mut k = next[top]
+			let mut k = self.next[top]
 			let mut deeper = -1
 			while k < size {
 				let w = sv_sat_var(self.arena[c + 3 + k])
@@ -871,8 +888,8 @@ impl SvSat {
 					|| self.reason[w] < 0
 					|| self.level[w] >= current
 					|| (levels & (1 << (self.level[w] % 63))) == 0
-					|| path.len() >= sv_sat_minimize_depth() {
-					for a in path {
+					|| self.path.len() >= sv_sat_minimize_depth() {
+					for a in self.path {
 						if !self.poison[a] {
 							self.poison[a] = true
 							poisoned.push(a)
@@ -884,12 +901,12 @@ impl SvSat {
 				break
 			}
 			if deeper >= 0 {
-				next[top] = k
-				path.push(deeper)
-				next.push(0)
+				self.next[top] = k
+				self.path.push(deeper)
+				self.next.push(0)
 			} else {
-				path.truncate(top)
-				next.truncate(top)
+				self.path.truncate(top)
+				self.next.truncate(top)
 				if u != v {
 					self.seen[u] = true
 					removed.push(u)
@@ -991,37 +1008,12 @@ impl SvSat {
 				failed = true
 				break
 			}
-			let size = self.arena[c] as i64
-			let mut k = 0
-			while k < size && !failed {
-				let w = sv_sat_var(self.arena[c + 3 + k])
-				k += 1
-				if self.block[w] {
-					continue
-				}
-				if self.level[w] == level {
-					self.block[w] = true
-					met.push(w)
-					open += 1
-				} else if self.seen[w] {
-					continue
-				} else if self.level[w] == 0 {
-					self.seen[w] = true
-					zero.push(w)
-				} else if self.poison[w]
-					|| self.reason[w] < 0
-					|| (levels & (1 << (self.level[w] % 63))) == 0
-					|| !self.redundant(w, levels, zero, removed, poisoned) {
-					failed = true
-				} else {
-					self.seen[w] = true
-					removed.push(w)
-				}
-			}
-			if failed {
+			let more = self.shrink_reason(c, level, levels, met, zero, removed, poisoned)
+			if more < 0 {
+				failed = true
 				break
 			}
-			open -= 1
+			open += more - 1
 		}
 		for v in met {
 			self.block[v] = false
@@ -1054,6 +1046,47 @@ impl SvSat {
 			i += 1
 		}
 		return out
+	}
+
+	/// Resolves the reason `c` into the block of `level`: how many of its
+	/// variables the block takes in, or -1 where one from a level below is
+	/// neither in the clause nor redundant.
+	fn shrink_reason(
+		ref mut self,
+		c: i64,
+		level: i64,
+		levels: i64,
+		mut met: Vec[i64],
+		mut zero: Vec[i64],
+		mut removed: Vec[i64],
+		mut poisoned: Vec[i64],
+	) -> i64 {
+		let size = self.arena[c] as i64
+		let before = met.len()
+		for k in 0..<size {
+			let w = sv_sat_var(self.arena[c + 3 + k])
+			if self.block[w] {
+				continue
+			}
+			if self.level[w] == level {
+				self.block[w] = true
+				met.push(w)
+			} else if self.seen[w] {
+				continue
+			} else if self.level[w] == 0 {
+				self.seen[w] = true
+				zero.push(w)
+			} else if self.poison[w]
+				|| self.reason[w] < 0
+				|| (levels & (1 << (self.level[w] % 63))) == 0
+				|| !self.redundant(w, levels, zero, removed, poisoned) {
+					return -1
+				} else {
+					self.seen[w] = true
+					removed.push(w)
+				}
+		}
+		return met.len() - before
 	}
 
 	/// Undoes every level above `target`, saving the phases.
@@ -1544,30 +1577,30 @@ impl SvSat {
 		self.rewatch()
 	}
 
-	/// Copies the live clauses into a fresh arena. The reasons of level
-	/// zero, all there are when it runs, are not read again.
+	/// Moves the live clauses together at the front of the arena. The
+	/// reasons of level zero, all there are when it runs, are not read again.
 	fn compact(ref mut self) {
 		self.stats.compactions += 1
-		let mut fresh: Vec[u32] = []
-		let mut learnts: Vec[u32] = []
+		self.learnts.truncate(0)
+		let mut to: i64 = 0
 		let mut c: i64 = 0
 		while c < self.arena.len() {
 			let words = self.arena[c] as i64 + 3
 			let info = self.arena[c + 1]
 			if (info & 2) == 0 {
 				if (info & 1) == 1 {
-					learnts.push(fresh.len() as u32)
+					self.learnts.push(to as u32)
 				}
 				let mut k = 0
 				while k < words {
-					fresh.push(self.arena[c + k])
+					self.arena[to + k] = self.arena[c + k]
 					k += 1
 				}
+				to += words
 			}
 			c += words
 		}
-		self.arena = fresh
-		self.learnts = learnts
+		self.arena.truncate(to)
 		self.wasted = 0
 		let mut v = 0
 		while v < self.reason.len() {
@@ -1576,15 +1609,38 @@ impl SvSat {
 		}
 	}
 
-	/// Builds every watch list again from the live clauses.
+	/// Builds every watch list again from the live clauses, each with room
+	/// for half as many again.
 	fn rewatch(ref mut self) {
-		let mut l = 0
-		while l < self.watches.len() {
-			self.watches[l].truncate(0)
-			self.binaries[l].truncate(0)
-			l += 1
+		let mut long: Vec[u32] = []
+		let mut two: Vec[u32] = []
+		for _ in 0..<self.watches.count() {
+			long.push(0)
+			two.push(0)
 		}
 		let mut c: i64 = 0
+		while c < self.arena.len() {
+			let size = self.arena[c]
+			if (self.arena[c + 1] & 2) == 0 {
+				let a = self.arena[c + 3] as i64
+				let b = self.arena[c + 4] as i64
+				if size == 2 {
+					two[a] += 1
+					two[b] += 1
+				} else {
+					long[a] += 1
+					long[b] += 1
+				}
+			}
+			c += size as i64 + 3
+		}
+		for l in 0..<long.len() {
+			long[l] += long[l] / 2
+		}
+		let none = SvWatch { clause: 0, blocker: 0 }
+		self.watches.lay(long, none)
+		self.binaries.lay(two, none)
+		c = 0
 		while c < self.arena.len() {
 			let words = self.arena[c] as i64 + 3
 			if (self.arena[c + 1] & 2) == 0 {

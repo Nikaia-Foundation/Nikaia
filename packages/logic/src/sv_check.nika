@@ -1561,24 +1561,26 @@ fn sv_unit_chain(
 			SvEntry::Clause(c) => c,
 			else => return f"hint {h} is no clause",
 		}
-		let mut open: Vec[u32] = []
+		let mut open = 0
+		let mut unit: u32 = 0
 		for l in clause {
 			let v = sv_value(value, l)
 			if v > 0 {
 				return f"hint {h} is already true"
 			}
 			if v == 0 {
-				open.push(l)
+				open += 1
+				unit = l
 			}
 		}
-		if open.len() == 0 {
+		if open == 0 {
 			return ""
 		}
-		if open.len() > 1 {
-			return f"hint {h} is not unit: {open.len()} literals open"
+		if open > 1 {
+			return f"hint {h} is not unit: {open} literals open"
 		}
-		sv_assign(value, open[0])
-		touched.push(open[0])
+		sv_assign(value, unit)
+		touched.push(unit)
 	}
 	return "the hints end without a conflict"
 }
