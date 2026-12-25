@@ -1,0 +1,12 @@
+1. **Cost:** one new call in `scripts/drive.nika` drew NK2105 at six untouched lines. Finding the cause took a bisect and two automatic reductions (about 15 min), then the `flow_args` fix with one build cycle. Shaping its test took five tries, because small changes to a helper changed which kind of text it returned.
+2. **Looked up:** how the text pass decides a view or own text (`text_tiers.nika`, ADR-text-representation-v2 D5, D13-D15), and that `std.contracts` is parsed only when the compiler runs, so an unknown key shows at the first lowering, not at its build.
+3. **Checks:** build cycle, `drive_relower`, `drive_pin`, 336 neighbouring tests in both settings (8 min), pre-push, `unproved`, clippy. Wasted: one `--bless` of `drive_relower` with a faulty stub `cargo`, which recorded wrong output and had to be redone. After the `drive_repin` edit I reran only `warnings`, `unproved` and the two driver tests, not all of pre-push.
+4. **One change:** have the brief run `scripts/warnings.nika` on the files the issue names and state the result: `drive.nika` was already 3 over the census on HEAD, which I saw only at the end.
+5. **Issue:** `complete`; its cause and both fallbacks held. `knowledge: Scripts | A compiler built with a std.contracts it cannot read still builds and fails only when it runs, so a fallback must also watch the first lower-std.`
+6. **Traps:**
+   - Fact: Probes | NK2105 at lines you did not touch can come from a new call elsewhere in the file that changes a shared helper's text kind; `nikaia check --tethers F.nika` before and after shows which result or parameter changed.
+   - Fact: Scripts | Text from a program's output passed to `process::command` adds an NK1308 to the census; check it with `drive_operand` or write the constant (`100644`) instead.
+   - Fact: Core | After `nikaia test --bless` on an existing test, read the removed lines of the `.stdout` diff first: a broken stub gets recorded as the expectation.
+7. **Same area (driver merges):**
+   - Fact: Driver merges | The code is `drive_merge_regenerate`, `drive_tree_with_staged` and `drive_tree_exe` in `scripts/drive.nika`; the test is `nikaia test --filter drive_relower` in `tests/compiler`, 15 s before the three new cases (2026-12-25, 8e21170a34).
+   - Fact: Driver merges | `drive_relower` uses stubs for BUILD, LOWER and `cargo`, so the third attempt with merged declarations had not run with real compilers as of 016019c9 (2026-12-25); read the log of the first real one.
