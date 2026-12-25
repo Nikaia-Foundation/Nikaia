@@ -1,0 +1,57 @@
+error[NK2305]: `c` is read here, but `use_rule` changes it in the same call.
+   --> tests/a_part_that_moves_beside_its_root_lent_mut_is_refused.nika:48:11
+    |
+ 48 | 	use_rule(c.rules[0], c)
+    |           ^ `use_rule` changes `c` and is handed a view into it
+    |
+    = note: A `mut` parameter lends `c` for the whole call, so no argument it borrows is a view into `c`.
+    = help: Read what `use_rule` needs into a name before the call, with `.clone()` where its type does not copy by itself, and hand that.
+error[NK2305]: `c` is read here, but `use_text` changes it in the same call.
+   --> tests/a_part_that_moves_beside_its_root_lent_mut_is_refused.nika:49:11
+    |
+ 49 | 	use_text(c.name, c)
+    |           ^ `use_text` changes `c` and is handed a view into it
+    |
+    = note: A `mut` parameter lends `c` for the whole call, so no argument it borrows is a view into `c`.
+    = help: Read what `use_text` needs into a name before the call, with `.clone()` where its type does not copy by itself, and hand that.
+error[NK2305]: `c` is read here, but `use_whole` changes it in the same call.
+   --> tests/a_part_that_moves_beside_its_root_lent_mut_is_refused.nika:50:12
+    |
+ 50 | 	use_whole(c, c)
+    |            ^ `use_whole` changes `c` and is handed a view into it
+    |
+    = note: A `mut` parameter lends `c` for the whole call, so no argument it borrows is a view into `c`.
+    = help: Read what `use_whole` needs into a name before the call, with `.clone()` where its type does not copy by itself, and hand that.
+error[NK2305]: `c` is read here, but `use_text` changes it in the same call.
+   --> tests/a_part_that_moves_beside_its_root_lent_mut_is_refused.nika:51:21
+    |
+ 51 | 	use_text(if long { c.name } else { "x" }, c)
+    |                     ^ `use_text` changes `c` and is handed a view into it
+    |
+    = note: A `mut` parameter lends `c` for the whole call, so no argument it borrows is a view into `c`.
+    = help: Read what `use_text` needs into a name before the call, with `.clone()` where its type does not copy by itself, and hand that.
+error[NK2305]: `c` is read here, but `use_text` changes it in the same call.
+   --> tests/a_part_that_moves_beside_its_root_lent_mut_is_refused.nika:52:17
+    |
+ 52 | 	use_text(match c.hits { 0 => c.name, else => "x" }, c)
+    |                 ^ `use_text` changes `c` and is handed a view into it
+    |
+    = note: A `mut` parameter lends `c` for the whole call, so no argument it borrows is a view into `c`.
+    = help: Read what `use_text` needs into a name before the call, with `.clone()` where its type does not copy by itself, and hand that.
+error[NK2305]: `c` is read here, but `use_code` changes it in the same call.
+   --> tests/a_part_that_moves_beside_its_root_lent_mut_is_refused.nika:53:18
+    |
+ 53 | 	use_code(fn() { c.hits }, c)
+    |                  ^ `use_code` changes `c` and is handed a view into it
+    |
+    = note: A `mut` parameter lends `c` for the whole call, so no argument it borrows is a view into `c`.
+    = help: Read what `use_code` needs into a name before the call, with `.clone()` where its type does not copy by itself, and hand that.
+error[NK2305]: `c` is read here, but `use_text` changes it in the same call.
+   --> tests/a_part_that_moves_beside_its_root_lent_mut_is_refused.nika:56:23
+    |
+ 56 | 	use_text(first.name, c)
+    |                       ^ `use_text` changes `c` and is handed a view into it
+    |
+    = note: A `mut` parameter lends `c` for the whole call, so no argument it borrows is a view into `c`.
+    = help: Read what `use_text` needs into a name before the call, with `.clone()` where its type does not copy by itself, and hand that.
+7 changes to data a view still to be used may point into
