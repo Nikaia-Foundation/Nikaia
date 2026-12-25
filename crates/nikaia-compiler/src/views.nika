@@ -3329,6 +3329,7 @@ fn rsrc_passes_whole(node: ref Expr) -> bool {
 		Expr::Match { .. } => true,
 		Expr::Coalesce { .. } => true,
 		Expr::Return(_, _) => true,
+		Expr::TryCatch { .. } => true,
 		else => false,
 	}
 }
@@ -5443,6 +5444,9 @@ fn rsrc_an_owned_bytes_slot(asked: ref Asked, ty: ref Type?, at: i64, given: i64
 		return false
 	}
 	let slot = if count == given && at < count { at } else { count - 1 }
+	if slot < 0 || slot >= holder.generics.len() {
+		return false
+	}
 	return !holder.generics[slot].is_view && rsrc_plain_bytes(asked, holder.generics[slot])
 }
 

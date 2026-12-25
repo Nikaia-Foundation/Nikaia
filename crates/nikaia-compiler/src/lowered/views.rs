@@ -1861,7 +1861,7 @@ pub(crate) fn rsrc_eval(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here,
 
 pub(crate) fn rsrc_a_field(node: &Expr) -> bool { matches!(node, Expr::Field { .. } | Expr::SafeField { .. } | Expr::StructLit { .. } | Expr::ListLit { .. } | Expr::Tuple(_, _)) }
 
-pub(crate) fn rsrc_passes_whole(node: &Expr) -> bool { matches!(node, Expr::Variable(_, _) | Expr::Block(_, _) | Expr::AsyncGroup(_, _, _, _, _) | Expr::Unsafe(_, _) | Expr::If { .. } | Expr::Match { .. } | Expr::Coalesce { .. } | Expr::Return(_, _)) }
+pub(crate) fn rsrc_passes_whole(node: &Expr) -> bool { matches!(node, Expr::Variable(_, _) | Expr::Block(_, _) | Expr::AsyncGroup(_, _, _, _, _) | Expr::Unsafe(_, _) | Expr::If { .. } | Expr::Match { .. } | Expr::Coalesce { .. } | Expr::Return(_, _) | Expr::TryCatch { .. }) }
 
 #[inline(always)]
 pub(crate) fn rsrc_derived(reach: &collections::BTreeSet<String>, a_field: bool) -> collections::BTreeSet<String> {
@@ -3032,7 +3032,8 @@ pub(crate) fn rsrc_an_owned_bytes_slot(asked: &Asked<'_, '_, '_>, ty: Option<&Ty
     let count = holder.generics.len() as i64;
     if count == 0 || at < 0 { return false; }
     let slot = if count == given && at < count { at } else { unsafe { nikaia_std::proven::sub::<i64>(count, 1) } };
-    !(&holder.generics[nikaia_std::index::at(slot)]).is_view && rsrc_plain_bytes(asked, unsafe { nikaia_std::proven::read(&holder.generics, (slot) as usize) })
+    if slot < 0 || slot >= holder.generics.len() as i64 { return false; }
+    !unsafe { nikaia_std::proven::read(&holder.generics, (slot) as usize) }.is_view && rsrc_plain_bytes(asked, unsafe { nikaia_std::proven::read(&holder.generics, (slot) as usize) })
 }
 
 pub(crate) fn rsrc_tail(body: &Block, tail: &collections::BTreeSet<String>, flow: &mut ResultSrcFlow) {
