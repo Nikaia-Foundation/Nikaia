@@ -554,6 +554,7 @@ impl ProverState {
                 let ignored = self.outside_call(arena, callee, check, goal, &at_call, span, scope, &mut *ask, &mut *model, outside);
                 continue;
             }
+            if check.left { continue; }
             let mut stands = format!("`{}` in `{}`", check.written, callee);
             let mut holds = nikaia_std::block::Text::from(check.holds.to_string());
             if check.within != "" {
@@ -634,16 +635,16 @@ impl ProverState {
         let term = match carried { Some(__nikaia_value) => __nikaia_value, None => {
             let claim = match scope.claim_at_entry(arena, check.term, &at.params) { Some(__nikaia_value) => __nikaia_value, None => return };
             let mut open = nikaia_std::index::or(self.unstated.remove(nikaia_std::index::as_text(&owner)), || vec![].into());
-            open.push(UnwrittenCheck { term: claim, written: check.written, fails: check.fails, holds: check.holds, index: check.index, within: check.within, site: check.site });
+            open.push(UnwrittenCheck { term: claim, written: check.written, fails: check.fails, holds: check.holds, index: check.index, within: check.within, site: check.site, left: check.left });
             self.unstated.insert(owner, open);
             return;
         } };
         let mut found = nikaia_std::index::or(self.unwritten.remove(nikaia_std::index::as_text(&owner)), || vec![].into());
-        found.push(UnwrittenCheck { term, written: check.written, fails: check.fails, holds: check.holds, index: check.index, within: check.within, site: check.site });
+        found.push(UnwrittenCheck { term, written: check.written, fails: check.fails, holds: check.holds, index: check.index, within: check.within, site: check.site, left: check.left });
         self.unwritten.insert(owner, found);
     }
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn carry_unwritten(&mut self, arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, callee: &str, params: &[String], args: &[Expr], span: Span, scope: &ProverScope, at: &ProverWhere, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) {
+    pub(crate) fn carry_unwritten(&mut self, arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, callee: &str, params: &[String], args: &[Expr], span: Span, scope: &ProverScope, at: &ProverWhere, left: bool, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) {
         let owner = match carrying_function((at.function).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return };
         if self.in_test || self.reaches(callee, &owner) { return; }
         let checks = match match *nikaia_std::index::get(&self.known_unwritten, callee) {
@@ -655,7 +656,7 @@ impl ProverState {
             let goal = match at_call.goal { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut within = nikaia_std::block::Text::from(check.within.to_string());
             if within == "" { within = nikaia_std::block::Text::from(callee.to_string()); }
-            self.an_unwritten_check(arena, UnwrittenCheck { term: goal, written: nikaia_std::block::Text::from(check.written.to_string()), fails: nikaia_std::block::Text::from(check.fails.to_string()), holds: nikaia_std::block::Text::from(check.holds.to_string()), index: check.index, within, site: span }, scope, at, &mut *ask, &mut *model);
+            self.an_unwritten_check(arena, UnwrittenCheck { term: goal, written: nikaia_std::block::Text::from(check.written.to_string()), fails: nikaia_std::block::Text::from(check.fails.to_string()), holds: nikaia_std::block::Text::from(check.holds.to_string()), index: check.index, within, site: span, left: check.left || left }, scope, at, &mut *ask, &mut *model);
         }
     }
     #[allow(clippy::too_many_arguments)]

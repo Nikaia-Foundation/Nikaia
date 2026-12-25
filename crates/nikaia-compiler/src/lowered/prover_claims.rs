@@ -10,6 +10,7 @@ pub struct UnwrittenCheck {
     pub index: bool,
     pub within: String,
     pub site: Span,
+    pub left: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

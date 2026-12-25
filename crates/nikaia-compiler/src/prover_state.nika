@@ -1313,6 +1313,12 @@ impl ProverState {
 				)
 				continue
 			}
+			// **The callee may have left before the check** (#4876): what
+			// is known at this call breaks it, and may be what keeps it
+			// from being reached. The check stays in the callee.
+			if check.left {
+				continue
+			}
 			// **A check carried here through a call** (#1568) is asked as the
 			// callee's own is, and named where it stands: `10 / d` in `f`,
 			// reached through `h`, its goal over `h`'s parameters.
@@ -1503,6 +1509,7 @@ impl ProverState {
 				index: check.index,
 				within: check.within,
 				site: check.site,
+				left: check.left,
 			})
 			self.unstated.insert(owner, open)
 			return
@@ -1516,6 +1523,7 @@ impl ProverState {
 			index: check.index,
 			within: check.within,
 			site: check.site,
+			left: check.left,
 		})
 		self.unwritten.insert(owner, found)
 	}
@@ -1526,7 +1534,7 @@ impl ProverState {
 	/// that hands data from outside, or values that break it (`NK1207`,
 	/// #1568), meets it - an index, a divisor or a whole number's range. The walk before's checks, as
 	/// for preconditions; not through a call that can come back here, nor
-	/// in a test.
+	/// in a test. `left` where this body may have left before the call (#4876).
 	fn carry_unwritten(
 		ref mut self,
 		mut arena: logic::TermArena,
@@ -1537,6 +1545,7 @@ impl ProverState {
 		span: Span,
 		scope: ref ProverScope,
 		at: ref ProverWhere,
+		left: bool,
 		ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 		model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
 	) {
@@ -1562,6 +1571,7 @@ impl ProverState {
 					index: check.index,
 					within: within,
 					site: span,
+					left: check.left || left,
 				},
 				scope,
 				at,
