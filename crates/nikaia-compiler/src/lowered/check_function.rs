@@ -1557,6 +1557,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.open_numbers = outer_numbers;
     state.flow.open_chars = outer_chars;
     state.flow.high_bytes = outer_bytes;
+    if target.is_none() && receiver.is_none() && own_name == "main" { state.main_parameters_unread(world, args, config, body, at); }
     state.scope.pop();
     let lists = state.flow.empty_lists.copy_owned();
     state.flow.empty_lists = outer_lists;

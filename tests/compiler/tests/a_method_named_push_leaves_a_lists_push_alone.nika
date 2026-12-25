@@ -1,0 +1,34 @@
+// A method `push` that takes both kinds of text does not change how the file
+// writes `Vec::push`.
+struct Entry {
+	at: i64,
+}
+
+struct Out {
+	buf: String,
+	entries: Vec[Entry],
+}
+
+impl Out {
+	fn push(ref mut self, text: String) {
+		self.buf.push_str(text)
+	}
+
+	fn mark(ref mut self, at: i64) {
+		self.entries.push(Entry { at: at })
+	}
+
+	fn without(ref self, lead: String, tail: String) -> Out {
+		let mut out = Out { buf: "", entries: [] }
+		let rest = self.buf.strip_prefix(lead) ?? ""
+		out.push(rest.strip_suffix(tail) ?? rest)
+		return out
+	}
+}
+
+fn main() throws {
+	let mut out = Out { buf: "", entries: [] }
+	out.push("<a>")
+	out.mark(1)
+	println(f"{out.without("<", ">").buf} {out.entries.len()}")
+}

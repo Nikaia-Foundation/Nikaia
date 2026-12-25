@@ -1,0 +1,17 @@
+// Known defect: A lambda passed for a `fn(mut String)` parameter that hands its `mut` parameter on to a function is refused by rustc (NK1343) (#4964)
+fn grow(mut t: String) sync {
+	t.push_str("xyz")
+}
+
+fn call(run: fn(mut String) sync) throws {
+	let n = 1
+	let mut name = f"a{n}"
+	run(name)
+	println(name)
+}
+
+fn main() throws {
+	call(fn(mut t) {
+		grow(t)
+	})
+}

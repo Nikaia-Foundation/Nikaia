@@ -1,0 +1,17 @@
+error[NK1102]: This lambda's `t` is written `String`, but the place it is handed to gives it `i64`.
+   --> tests/a_mut_lambda_parameter_of_another_type_is_refused.nika:11:2
+    |
+ 11 | 	call(fn(mut t: String) { t.push_str("x") })
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A lambda's written parameter type is checked against the function type of the place it goes to, as an argument is against its parameter (Part I 5.3).
+    = help: Write `t: i64`, or leave the type out and let the place say it.
+error[NK1210]: `i64` has no method called `push_str`.
+   --> tests/a_mut_lambda_parameter_of_another_type_is_refused.nika:11:27
+    |
+ 11 | 	call(fn(mut t: String) { t.push_str("x") })
+    |                           ^^^^^^^^^^^^^^^
+    |
+    = note: A number's methods are the ones `std` describes, and none of them is called `push_str`.
+    = help: Write the computation with the operators, or in a function of your own that takes the number.
+2 type errors

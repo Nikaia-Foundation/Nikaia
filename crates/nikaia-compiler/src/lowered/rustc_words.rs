@@ -30,7 +30,7 @@ pub fn in_this_language(message: &str) -> String {
 }
 
 pub(crate) fn is_rust_internal(note: &str) -> bool {
-    for internal in ["#[deny(", "#[warn(", "#[allow(", "#[forbid(", "Cargo.toml", "cargo add", "RUST_BACKTRACE", "rustc --explain", "consider using the type `u32`", "consider using the type `u64`", "consider using the type `usize`", "consider calling `.as_ref()`", "consider calling `.as_mut()`", "you can `clone` the value and consume it"] { if note.contains(::core::convert::AsRef::<str>::as_ref(internal)) { return true; } }
+    for internal in ["#[deny(", "#[warn(", "#[allow(", "#[forbid(", "Cargo.toml", "cargo add", "RUST_BACKTRACE", "rustc --explain", "consider using the type `u32`", "consider using the type `u64`", "consider using the type `usize`", "consider calling `.as_ref()`", "consider calling `.as_mut()`", "you can `clone` the value and consume it", "prefix it with an underscore"] { if note.contains(::core::convert::AsRef::<str>::as_ref(internal)) { return true; } }
     false
 }
 

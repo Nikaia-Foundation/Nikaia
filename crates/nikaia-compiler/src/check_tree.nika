@@ -1,0 +1,1512 @@
+// crates/nikaia-compiler/src/check_tree.nika
+//
+// **`nikaia check --tree FILE`** (ADR-check-tree-v1): a program's syntax tree
+// as JSON, a flat list of nodes, each naming its parent (D2). `check_tree_file`
+// writes the entry of one file, `check_tree_document` joins the entries. The
+// switch on the command line is #5035.
+//
+// **The order of a node's children** is the order in which `ast.nika` declares
+// the fields that hold them, so attributes come last. `role` is the field's
+// name (D3); a variant whose fields have no names gives `value` for one node,
+// `items` for a list, and the options of `async` and `select` their own names.
+//
+// **What of the tree is no node of its own, and why**:
+//
+// * `Program`: the file's entry. Its `set_aside`, and an `Item::Test` or
+//   `Item::Bench` still among the items, are left out (D4).
+// * `Span`, `Spanned`: a node's place, and the wrapper that carries it. The
+//   attributes in a `Spanned` are children of what it wraps, its `doc` is a
+//   comment.
+// * `Block`: its statements stand under what holds it, with the field's name.
+//   Only the block that is an expression is a node, `Expr::Block` (D3).
+// * `GrammarDef`, `FoldSpec`: the fields of the variants `Item::Grammar` and
+//   `Pattern::Fold`, which are the nodes.
+// * `VariantFields`: which of the three shapes a variant has; its types or
+//   fields stand under the `EnumVariant` with the role `fields`.
+// * `BinaryOp`, `UnaryOp`, `Repeat`: the `name` of the node that holds them.
+// * `GrammarMember` and a rule's `copied_for`: filled when a rule is copied for
+//   a type (`grammar_types.nika`), so nothing the program writes.
+// * `ExternMember`, `FnParams`, `ConfigZone`: the parser's own steps, which no
+//   field reachable from `Program` holds.
+//
+// A grammar rule that takes a type is not in the tree as written: the parser
+// has put a copy per type in its place (`Value__i64`), and so has the output.
+//
+// A flag (`pub`, `mut`, `sync`, a type's `?`) and a second name (an alias, a
+// parameter's `from`, the trait a type parameter is bound by) have no field in
+// D2 and are not in the output.
+
+use std::collections
+use std::winnow_grammar
+
+/// What the walk has written so far, and what it reads names and places from.
+struct CheckTreeWalk {
+	words: ref winnow_grammar::InternerContext,
+	spans: ref collections::BTreeMap[u32, Span],
+	/// Where each line of the source starts.
+	starts: Vec[i64],
+	/// The entries of `functions` and `nodes`, as JSON.
+	functions: Vec[String],
+	nodes: Vec[String],
+	/// How many children each node has so far, and how many items the file.
+	below: Vec[i64],
+	items: i64,
+}
+
+/// What a node hands to its children: its number (-1 for the file), the
+/// function it belongs to (-1 for none) and its line.
+struct CheckTreeParent {
+	at: i64,
+	func: i64,
+	line: i64,
+}
+
+impl CheckTreeWalk {
+	fn text(ref self, name: winnow_grammar::Symbol) -> String {
+		return self.words.resolve(name).clone()
+	}
+
+	fn texts(ref self, names: ref Vec[winnow_grammar::Symbol], between: String) -> String {
+		let mut all: Vec[String] = []
+		for name in names {
+			all.push(self.text(name))
+		}
+		return all.join(between)
+	}
+
+	/// The 1-based line the byte `at` stands on.
+	fn line(ref self, at: i64) -> i64 {
+		let mut low = 0
+		let mut high = self.starts.len()
+		while high - low > 1 {
+			let width = high.checked_sub(low) ?? break
+			let middle = low.checked_add(width / 2) ?? break
+			if middle < 0 || middle >= self.starts.len() { break }
+			if self.starts[middle] <= at {
+				low = middle
+			} else {
+				high = middle
+			}
+		}
+		return low.checked_add(1) ?? low
+	}
+
+	/// Enters a function and gives its index. `rule` is the grammar rule, for
+	/// the action of one.
+	fn function(ref mut self, name: String, rule: String?) -> i64 {
+		let at = self.functions.len()
+		self.functions.push(f"{{\"name\": {project_check_json(name)}, \"rule\": {check_tree_text(rule)}}}")
+		return at
+	}
+
+	/// Enters a node and gives what its children need. A node without a place
+	/// has the line of its parent (D4).
+	fn enter(
+		ref mut self,
+		up: ref CheckTreeParent,
+		role: String?,
+		part: String,
+		kind: String,
+		name: String?,
+		value: String?,
+		number: i64?,
+		span: Span?,
+	) -> CheckTreeParent {
+		let at = self.nodes.len()
+		let mut nth = self.items
+		let mut parent: i64? = null
+		if up.at >= 0 && up.at < self.below.len() {
+			nth = self.below[up.at]
+			self.below[up.at] = nth.checked_add(1) ?? nth
+			parent = up.at
+		} else {
+			self.items = self.items.checked_add(1) ?? self.items
+		}
+		let mut line = up.line
+		let mut start: i64? = null
+		let mut end: i64? = null
+		match span {
+			null => {},
+			place => {
+				line = self.line(place.start as i64)
+				start = place.start as i64
+				end = place.end as i64
+			},
+		}
+		let func: i64? = if up.func >= 0 { up.func } else { null }
+		self.below.push(0)
+		self.nodes.push(f"{{\"at\": {at}, \"up\": {check_tree_number(parent)}, \"nth\": {nth}, \"role\": {check_tree_text(role)}, \"part\": \"{part}\", \"kind\": \"{kind}\", \"name\": {check_tree_text(name)}, \"value\": {check_tree_text(value)}, \"node\": {check_tree_number(number)}, \"fn\": {check_tree_number(func)}, \"line\": {line}, \"start\": {check_tree_number(start)}, \"end\": {check_tree_number(end)}}}")
+		return CheckTreeParent { at: at, func: up.func, line: line }
+	}
+
+	/// An expression: its number where the parser gave it (below 2^31,
+	/// ADR-383), its place where the file's table has one.
+	fn expr(
+		ref mut self,
+		up: ref CheckTreeParent,
+		role: String,
+		expr: ref Expr,
+		kind: String,
+		name: String?,
+		value: String?,
+	) -> CheckTreeParent {
+		let id = id_of(expr)
+		let number: i64? = if (id as i64) < 2147483648 { id as i64 } else { null }
+		return self.enter(
+			up,
+			role,
+			"expr",
+			kind,
+			name,
+			value,
+			number,
+			parsed_span_of(self.spans, id),
+		)
+	}
+
+	/// A part that is no item, statement, expression, type or pattern.
+	fn other(
+		ref mut self,
+		up: ref CheckTreeParent,
+		role: String,
+		kind: String,
+		name: String?,
+		span: Span?,
+	) -> CheckTreeParent {
+		return self.enter(up, role, "other", kind, name, null, null, span)
+	}
+
+	/// A pattern of a `match` arm.
+	fn pattern(
+		ref mut self,
+		up: ref CheckTreeParent,
+		role: String,
+		kind: String,
+		name: String?,
+	) -> CheckTreeParent {
+		return self.enter(up, role, "pattern", kind, name, null, null, null)
+	}
+
+	/// A part of a grammar.
+	fn grammar_part(
+		ref mut self,
+		up: ref CheckTreeParent,
+		role: String,
+		kind: String,
+		name: String?,
+		value: String?,
+		span: Span?,
+	) -> CheckTreeParent {
+		return self.enter(up, role, "grammar", kind, name, value, null, span)
+	}
+}
+
+fn check_tree_text(text: String?) -> String {
+	return match text {
+		null => "null",
+		held => project_check_json(held),
+	}
+}
+
+fn check_tree_number(number: i64?) -> String {
+	return match number {
+		null => "null",
+		held => f"{held}",
+	}
+}
+
+/// The place a span says, `null` for `Span::nowhere`.
+fn check_tree_place(span: ref Span) -> Span? {
+	if span.end == 0 {
+		return null
+	}
+	return span.clone()
+}
+
+/// The parent of what stands below a part that keeps a place only for its
+/// line: `up`, on the line of `span` where it says one.
+fn check_tree_on_line(
+	walk: ref CheckTreeWalk,
+	up: ref CheckTreeParent,
+	span: ref Span,
+) -> CheckTreeParent {
+	let line = if span.end > 0 { walk.line(span.start as i64) } else { up.line }
+	return CheckTreeParent { at: up.at, func: up.func, line: line }
+}
+
+/// **The entry of `files` for one file** (D1): `file`, its path as `path`
+/// gives it, `functions` and `nodes`, a node on a line of its own. `words` is
+/// what the tree's names were interned into, `spans` the places of its
+/// expressions by their number.
+pub fn check_tree_file(
+	path: String,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	spans: ref collections::BTreeMap[u32, Span],
+	source: String,
+) -> String {
+	let mut starts: Vec[i64] = [0]
+	let mut at = 0
+	for b in source.bytes() {
+		at = at.checked_add(1) ?? at
+		if b == 10 {
+			starts.push(at)
+		}
+	}
+	let mut walk = CheckTreeWalk {
+		words: words,
+		spans: spans,
+		starts: starts,
+		functions: [],
+		nodes: [],
+		below: [],
+		items: 0,
+	}
+	let file = CheckTreeParent { at: -1, func: -1, line: 1 }
+	for item in program.items {
+		check_tree_item(walk, file, null, item, null)
+	}
+	let functions = walk.functions.join(", ")
+	let nodes = if walk.nodes.is_empty() { "[]" } else { f"[\n{walk.nodes.join(",\n")}\n]" }
+	return f"{{\"file\": {project_check_json(path)}, \"functions\": [{functions}], \"nodes\": {nodes}}}"
+}
+
+fn check_tree_attributes(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	attributes: ref Vec[Attribute],
+) {
+	for attribute in attributes {
+		let here = walk.other(
+			up,
+			"attributes",
+			"Attribute",
+			walk.text(attribute.name),
+			check_tree_place(attribute.span),
+		)
+		check_tree_exprs(walk, here, "args", attribute.args)
+		check_tree_config(walk, here, "config", attribute.config)
+	}
+}
+
+/// An item of the file (`role` is `null`) or a method of an `impl`, whose type
+/// is `target`.
+fn check_tree_item(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	role: String?,
+	item: ref Spanned[Item],
+	target: String?,
+) {
+	let span = check_tree_place(item.span)
+	let here = match item.node {
+		Item::Fn { name, generics, receiver, args, config, ret_type, body, .. } => {
+			let key = tether_function_key(walk.words, name, target)
+			let owner = CheckTreeParent { at: up.at, func: walk.function(key, null), line: up.line }
+			let mut called: String? = null
+			if name != null {
+				called = walk.text(name ?? return)
+			}
+			let here = walk.enter(owner, role, "item", "Fn", called, null, null, span)
+			check_tree_generics(walk, here, "generics", generics)
+			check_tree_receiver(walk, here, receiver)
+			check_tree_args(walk, here, args)
+			check_tree_config_params(walk, here, config)
+			check_tree_type_opt(walk, here, "ret_type", ret_type)
+			check_tree_block(walk, here, "body", body)
+			here
+		},
+		Item::Enum { name, variants, .. } => {
+			let here = check_tree_named_item(walk, up, role, "Enum", walk.text(name), span)
+			for variant in variants {
+				let at = walk.other(
+					here,
+					"variants",
+					"EnumVariant",
+					walk.text(variant.name),
+					check_tree_place(variant.span),
+				)
+				match variant.fields {
+					VariantFields::Unit => {},
+					VariantFields::Tuple(types) => check_tree_types(walk, at, "fields", types),
+					VariantFields::Named(fields) => check_tree_fields(walk, at, fields),
+				}
+				check_tree_attributes(walk, at, variant.attributes)
+			}
+			here
+		},
+		Item::Struct { name, generics, fields, rules, .. } => {
+			let here = check_tree_named_item(walk, up, role, "Struct", walk.text(name), span)
+			check_tree_generics(walk, here, "generics", generics)
+			check_tree_fields(walk, here, fields)
+			for rule in rules {
+				check_tree_expr(walk, check_tree_on_line(walk, here, rule.span), "rules", rule.node)
+			}
+			here
+		},
+		Item::Impl { trait_name, target, methods, bounds, trait_args, generics, types, .. } => {
+			let mut named: String? = null
+			if trait_name != null {
+				named = walk.text(trait_name ?? return)
+			}
+			let here = check_tree_named_item(walk, up, role, "Impl", named, span)
+			check_tree_type(walk, here, "target", target)
+			for method in methods {
+				check_tree_item(walk, here, "methods", method, walk.text(target.name))
+			}
+			check_tree_generics(walk, here, "bounds", bounds)
+			check_tree_types(walk, here, "trait_args", trait_args)
+			check_tree_generics(walk, here, "generics", generics)
+			check_tree_fixed(walk, here, "types", types)
+			here
+		},
+		Item::Trait { name, methods, generics, types, .. } => {
+			let here = check_tree_named_item(walk, up, role, "Trait", walk.text(name), span)
+			check_tree_signatures(walk, here, "methods", methods)
+			check_tree_generics(walk, here, "generics", generics)
+			check_tree_generics(walk, here, "types", types)
+			here
+		},
+		Item::Extern { library, declarations, opaque, .. } => {
+			let here = check_tree_named_item(walk, up, role, "Extern", library, span)
+			check_tree_signatures(walk, here, "declarations", declarations)
+			for handle in opaque {
+				let at = walk.other(
+					here,
+					"opaque",
+					"OpaqueType",
+					walk.text(handle.node.name),
+					check_tree_place(handle.span),
+				)
+				check_tree_attributes(walk, at, handle.attributes)
+			}
+			here
+		},
+		Item::Test { .. } => return,
+		Item::Bench { .. } => return,
+		Item::Grammar(def) => {
+			let grammar_name = walk.text(def.name)
+			let here = check_tree_named_item(walk, up, role, "Grammar", grammar_name, span)
+			for rule in def.rules {
+				check_tree_rule(walk, here, grammar_name, rule)
+			}
+			here
+		},
+		Item::Comptime { name, ty, value, bounds, .. } => {
+			let here = check_tree_named_item(walk, up, role, "Comptime", walk.text(name), span)
+			check_tree_type_opt(walk, here, "ty", ty)
+			check_tree_expr(walk, here, "value", value)
+			check_tree_config(walk, here, "bounds", bounds)
+			here
+		},
+		Item::Import { path, .. } => check_tree_named_item(
+			walk,
+			up,
+			role,
+			"Import",
+			walk.texts(path, "::"),
+			span,
+		),
+	}
+	check_tree_attributes(walk, here, item.attributes)
+}
+
+fn check_tree_named_item(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	role: String?,
+	kind: String,
+	name: String?,
+	span: Span?,
+) -> CheckTreeParent {
+	return walk.enter(up, role, "item", kind, name, null, null, span)
+}
+
+fn check_tree_generics(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	role: String,
+	generics: ref Vec[GenericParam],
+) {
+	for param in generics {
+		let here = walk.other(up, role, "GenericParam", walk.text(param.name), null)
+		for types in param.bound_args {
+			check_tree_types(walk, here, "bound_args", types)
+		}
+		for fixed in param.fixes {
+			check_tree_fixed(walk, here, "fixes", fixed)
+		}
+	}
+}
+
+fn check_tree_fixed(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	role: String,
+	types: ref Vec[FixedType],
+) {
+	for fixed in types {
+		let here = walk.other(up, role, "FixedType", walk.text(fixed.name), null)
+		check_tree_type(walk, here, "ty", fixed.ty)
+	}
+}
+
+fn check_tree_receiver(mut walk: CheckTreeWalk, up: ref CheckTreeParent, receiver: ref Receiver?) {
+	if receiver != null {
+		walk.other(up, "receiver", "Receiver", "self", null)
+	}
+}
+
+fn check_tree_args(mut walk: CheckTreeWalk, up: ref CheckTreeParent, args: ref Vec[FnArg]) {
+	for arg in args {
+		let here = walk.other(up, "args", "FnArg", walk.text(arg.name), check_tree_place(arg.span))
+		check_tree_type(walk, here, "ty", arg.ty)
+		check_tree_attributes(walk, here, arg.attributes)
+	}
+}
+
+fn check_tree_config_params(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	config: ref Vec[ConfigParam],
+) {
+	for param in config {
+		let here = walk.other(up, "config", "ConfigParam", walk.text(param.name), null)
+		check_tree_type(walk, here, "ty", param.ty)
+		check_tree_expr(
+			walk,
+			check_tree_on_line(walk, here, param.default_span),
+			"default",
+			param.default,
+		)
+	}
+}
+
+/// The options a call names after its `;`.
+fn check_tree_config(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	role: String,
+	config: ref Vec[ConfigArg],
+) {
+	for option in config {
+		let here = walk.other(up, role, "ConfigArg", walk.text(option.name), null)
+		check_tree_expr(walk, here, "value", option.value)
+	}
+}
+
+fn check_tree_fields(mut walk: CheckTreeWalk, up: ref CheckTreeParent, fields: ref Vec[FieldDef]) {
+	for field in fields {
+		let here = walk.other(
+			up,
+			"fields",
+			"FieldDef",
+			walk.text(field.name),
+			check_tree_place(field.span),
+		)
+		check_tree_type(walk, here, "ty", field.ty)
+		if field.default != null {
+			let default = field.default ?? return
+			let at = walk.other(
+				here,
+				"default",
+				"FieldDefault",
+				null,
+				check_tree_place(default.span),
+			)
+			check_tree_expr(walk, at, "value", default.value)
+		}
+		check_tree_attributes(walk, here, field.attributes)
+	}
+}
+
+/// The signatures of a trait or an `extern` block. They have no body, so they
+/// are no entry of `functions`.
+fn check_tree_signatures(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	role: String,
+	methods: ref Vec[Spanned[TraitMethod]],
+) {
+	for method in methods {
+		let signature = method.node
+		let here = walk.other(
+			up,
+			role,
+			"TraitMethod",
+			walk.text(signature.name),
+			check_tree_place(method.span),
+		)
+		check_tree_generics(walk, here, "generics", signature.generics)
+		check_tree_receiver(walk, here, signature.receiver)
+		check_tree_args(walk, here, signature.args)
+		check_tree_config_params(walk, here, signature.config)
+		check_tree_type_opt(walk, here, "ret_type", signature.ret_type)
+		check_tree_opt(walk, here, "ret_len", signature.ret_len)
+		check_tree_attributes(walk, here, method.attributes)
+	}
+}
+
+/// A type as written, and below it the types it holds: its arguments, a
+/// tuple's parts, a function type's parameters. A tuple has no name.
+fn check_tree_type(mut walk: CheckTreeWalk, up: ref CheckTreeParent, role: String, ty: ref Type) {
+	let name: String? = if ty.is_tuple { null } else { walk.text(ty.name) }
+	let here = walk.enter(up, role, "type", "Type", name, null, null, null)
+	check_tree_types(walk, here, "generics", ty.generics)
+	if ty.code != null {
+		let code = ty.code ?? return
+		let at = walk.enter(here, "code", "type", "Code", null, null, null, null)
+		check_tree_type_opt(walk, at, "result", code.result)
+	}
+}
+
+fn check_tree_type_opt(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	role: String,
+	ty: ref Type?,
+) {
+	if ty != null {
+		check_tree_type(walk, up, role, ty ?? return)
+	}
+}
+
+fn check_tree_types(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	role: String,
+	types: ref Vec[Type],
+) {
+	for ty in types {
+		check_tree_type(walk, up, role, ty)
+	}
+}
+
+/// The statements of a block, under what holds it.
+fn check_tree_block(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	role: String,
+	block: ref Block,
+) {
+	for stmt in block.stmts {
+		check_tree_stmt(walk, up, role, stmt)
+	}
+}
+
+fn check_tree_block_opt(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	role: String,
+	block: ref Block?,
+) {
+	if block != null {
+		check_tree_block(walk, up, role, block ?? return)
+	}
+}
+
+fn check_tree_stmt(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	role: String,
+	stmt: ref Spanned[Stmt],
+) {
+	let span = check_tree_place(stmt.span)
+	match stmt.node {
+		Stmt::Let { names, ty, value, .. } => {
+			let here = check_tree_named_stmt(walk, up, role, "Let", walk.texts(names, ", "), span)
+			check_tree_type_opt(walk, here, "ty", ty)
+			check_tree_expr(walk, here, "value", value)
+		},
+		Stmt::Comptime { name, ty, value, bounds } => {
+			let here = check_tree_named_stmt(walk, up, role, "Comptime", walk.text(name), span)
+			check_tree_type_opt(walk, here, "ty", ty)
+			check_tree_expr(walk, here, "value", value)
+			check_tree_config(walk, here, "bounds", bounds)
+		},
+		Stmt::Assign { target, op, value } => {
+			let mut sign = "="
+			if op != null {
+				sign = f"{binary_word(op ?? return)}="
+			}
+			let here = check_tree_named_stmt(walk, up, role, "Assign", sign, span)
+			check_tree_expr(walk, here, "target", target)
+			check_tree_expr(walk, here, "value", value)
+		},
+		Stmt::For { bindings, iter, body, handler, .. } => {
+			let here = check_tree_named_stmt(
+				walk,
+				up,
+				role,
+				"For",
+				walk.texts(bindings, ", "),
+				span,
+			)
+			check_tree_expr(walk, here, "iter", iter)
+			check_tree_block(walk, here, "body", body)
+			check_tree_block_opt(walk, here, "handler", handler)
+		},
+		Stmt::While { cond, body } => {
+			let here = check_tree_named_stmt(walk, up, role, "While", null, span)
+			check_tree_expr(walk, here, "cond", cond)
+			check_tree_block(walk, here, "body", body)
+		},
+		Stmt::Return(value) => {
+			let here = check_tree_named_stmt(walk, up, role, "Return", null, span)
+			check_tree_opt(walk, here, "value", value)
+		},
+		Stmt::Break => {
+			check_tree_named_stmt(walk, up, role, "Break", null, span)
+		},
+		Stmt::Continue => {
+			check_tree_named_stmt(walk, up, role, "Continue", null, span)
+		},
+		Stmt::Emit(value) => {
+			let here = check_tree_named_stmt(walk, up, role, "Emit", null, span)
+			check_tree_expr(walk, here, "value", value)
+		},
+		Stmt::Expr(value) => {
+			let here = check_tree_named_stmt(walk, up, role, "Expr", null, span)
+			check_tree_expr(walk, here, "value", value)
+		},
+	}
+}
+
+fn check_tree_named_stmt(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	role: String,
+	kind: String,
+	name: String?,
+	span: Span?,
+) -> CheckTreeParent {
+	return walk.enter(up, role, "stmt", kind, name, null, null, span)
+}
+
+fn check_tree_opt(mut walk: CheckTreeWalk, up: ref CheckTreeParent, role: String, expr: ref Expr?) {
+	if expr != null {
+		check_tree_expr(walk, up, role, expr ?? return)
+	}
+}
+
+fn check_tree_exprs(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	role: String,
+	exprs: ref Vec[Expr],
+) {
+	for expr in exprs {
+		check_tree_expr(walk, up, role, expr)
+	}
+}
+
+/// The fields a struct literal or a `with` gives.
+fn check_tree_inits(mut walk: CheckTreeWalk, up: ref CheckTreeParent, fields: ref Vec[FieldInit]) {
+	for field in fields {
+		let here = walk.other(up, "fields", "FieldInit", walk.text(field.name), null)
+		check_tree_opt(walk, here, "value", field.value)
+	}
+}
+
+/// The prefix operator as Nikaia writes it.
+fn check_tree_unary(op: ref UnaryOp) -> String {
+	return match op {
+		UnaryOp::Neg => "-",
+		UnaryOp::Not => "!",
+		UnaryOp::Ref => "ref",
+	}
+}
+
+fn check_tree_expr(mut walk: CheckTreeWalk, up: ref CheckTreeParent, role: String, expr: ref Expr) {
+	match expr {
+		Expr::LitInt { value, negative, .. } => {
+			let digits = if negative { f"-{value}" } else { f"{value}" }
+			walk.expr(up, role, expr, "LitInt", null, digits)
+		},
+		Expr::Match { value, arms, .. } => {
+			let here = walk.expr(up, role, expr, "Match", null, null)
+			check_tree_expr(walk, here, "value", value)
+			for arm in arms {
+				let at = walk.other(here, "arms", "MatchArm", null, null)
+				check_tree_pattern(walk, at, "pattern", arm.pattern)
+				check_tree_opt(walk, at, "guard", arm.guard)
+				check_tree_expr(walk, at, "body", arm.body)
+			}
+		},
+		Expr::Range { start, end, inclusive, .. } => {
+			let dots = if inclusive { ".." } else { "..<" }
+			let here = walk.expr(up, role, expr, "Range", dots, null)
+			check_tree_expr(walk, here, "start", start)
+			check_tree_expr(walk, here, "end", end)
+		},
+		Expr::Tuple(parts, _) => {
+			let here = walk.expr(up, role, expr, "Tuple", null, null)
+			check_tree_exprs(walk, here, "items", parts)
+		},
+		Expr::ListLit { items, .. } => {
+			let here = walk.expr(up, role, expr, "ListLit", null, null)
+			check_tree_exprs(walk, here, "items", items)
+		},
+		Expr::ListRepeat { value, count, .. } => {
+			let here = walk.expr(up, role, expr, "ListRepeat", null, null)
+			check_tree_expr(walk, here, "value", value)
+			check_tree_expr(walk, here, "count", count)
+		},
+		Expr::LitStr { text, .. } => {
+			walk.expr(up, role, expr, "LitStr", null, text)
+		},
+		Expr::LitInterpolated { parts, .. } => {
+			let here = walk.expr(up, role, expr, "LitInterpolated", null, null)
+			for part in parts {
+				match part {
+					FPart::Text(text) => {
+						walk.enter(here, "parts", "other", "Text", null, text, null, null)
+					},
+					// What follows the hole's `:` is its name: how it is written out.
+					FPart::Hole { expr, spec, .. } => {
+						let at = walk.other(here, "parts", "Hole", spec, null)
+						check_tree_expr(walk, at, "expr", expr)
+					},
+				}
+			}
+		},
+		Expr::LitChar(text, _) => {
+			walk.expr(up, role, expr, "LitChar", null, text)
+		},
+		Expr::LitBool(value, _) => {
+			walk.expr(up, role, expr, "LitBool", null, f"{value}")
+		},
+		Expr::LitNull(_) => {
+			walk.expr(up, role, expr, "LitNull", null, "null")
+		},
+		Expr::Variable(name, _) => {
+			walk.expr(up, role, expr, "Variable", walk.text(name), null)
+		},
+		Expr::Block(block, _) => {
+			let here = walk.expr(up, role, expr, "Block", null, null)
+			check_tree_block(walk, here, "items", block)
+		},
+		Expr::Select(arms, _, race, within, limit, _) => {
+			let here = walk.expr(up, role, expr, "Select", null, null)
+			for arm in arms {
+				let mut binding: String? = null
+				if arm.binding != null {
+					binding = walk.text(arm.binding ?? return)
+				}
+				let span = check_tree_place(Span { start: arm.at, end: arm.end })
+				let at = walk.other(here, "items", "SelectArm", binding, span)
+				check_tree_expr(walk, at, "value", arm.value)
+				check_tree_block(walk, at, "body", arm.body)
+			}
+			check_tree_opt(walk, here, "race", race)
+			check_tree_opt(walk, here, "within", within)
+			check_tree_opt(walk, here, "limit", limit)
+		},
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			let here = walk.expr(up, role, expr, "If", null, null)
+			check_tree_expr(walk, here, "cond", cond)
+			check_tree_block(walk, here, "then_branch", then_branch)
+			check_tree_block_opt(walk, here, "else_branch", else_branch)
+		},
+		Expr::Call { func, args, config, .. } => {
+			let here = walk.expr(up, role, expr, "Call", null, null)
+			check_tree_expr(walk, here, "func", func)
+			check_tree_exprs(walk, here, "args", args)
+			check_tree_config(walk, here, "config", config)
+		},
+		Expr::Spawn { body, within, admission, .. } => {
+			let here = walk.expr(up, role, expr, "Spawn", null, null)
+			check_tree_expr(walk, here, "body", body)
+			check_tree_opt(walk, here, "within", within)
+			check_tree_opt(walk, here, "admission", admission)
+		},
+		Expr::Async(inner, _, within, admission, steps) => {
+			let here = walk.expr(up, role, expr, "Async", null, null)
+			check_tree_expr(walk, here, "value", inner)
+			check_tree_opt(walk, here, "within", within)
+			check_tree_opt(walk, here, "admission", admission)
+			check_tree_opt(walk, here, "on", steps)
+		},
+		Expr::AsyncGroup(block, _, within, limit, admission) => {
+			let here = walk.expr(up, role, expr, "AsyncGroup", null, null)
+			check_tree_block(walk, here, "items", block)
+			check_tree_opt(walk, here, "within", within)
+			check_tree_opt(walk, here, "limit", limit)
+			check_tree_opt(walk, here, "admission", admission)
+		},
+		Expr::Dsl { target, package, content, .. } => {
+			let mut name = walk.text(target)
+			if package != null {
+				name = f"{walk.text(package ?? return)}::{name}"
+			}
+			walk.expr(up, role, expr, "Dsl", name, content)
+		},
+		Expr::Path(path, _) => {
+			walk.expr(up, role, expr, "Path", walk.texts(path, "::"), null)
+		},
+		Expr::MethodCall { receiver, method, types, args, config, .. } => {
+			let here = walk.expr(up, role, expr, "MethodCall", walk.text(method), null)
+			check_tree_expr(walk, here, "receiver", receiver)
+			check_tree_types(walk, here, "types", types)
+			check_tree_exprs(walk, here, "args", args)
+			check_tree_config(walk, here, "config", config)
+		},
+		Expr::Field { base, name, .. } => {
+			let here = walk.expr(up, role, expr, "Field", walk.text(name), null)
+			check_tree_expr(walk, here, "base", base)
+		},
+		Expr::StructLit { name, fields, .. } => {
+			let here = walk.expr(up, role, expr, "StructLit", walk.text(name), null)
+			check_tree_inits(walk, here, fields)
+		},
+		Expr::With { base, fields, .. } => {
+			let here = walk.expr(up, role, expr, "With", null, null)
+			check_tree_expr(walk, here, "base", base)
+			check_tree_inits(walk, here, fields)
+		},
+		Expr::Closure { params, types, body, .. } => {
+			let here = walk.expr(up, role, expr, "Closure", walk.texts(params, ", "), null)
+			for ty in types {
+				check_tree_type_opt(walk, here, "types", ty)
+			}
+			check_tree_block(walk, here, "body", body)
+		},
+		Expr::Unary { op, expr: inner, .. } => {
+			let here = walk.expr(up, role, expr, "Unary", check_tree_unary(op), null)
+			check_tree_expr(walk, here, "expr", inner)
+		},
+		Expr::Binary { op, lhs, rhs, .. } => {
+			let here = walk.expr(up, role, expr, "Binary", binary_word(op), null)
+			check_tree_expr(walk, here, "lhs", lhs)
+			check_tree_expr(walk, here, "rhs", rhs)
+		},
+		Expr::SafeField { base, name, .. } => {
+			let here = walk.expr(up, role, expr, "SafeField", walk.text(name), null)
+			check_tree_expr(walk, here, "base", base)
+		},
+		Expr::SafeMethod { receiver, method, args, config, .. } => {
+			let here = walk.expr(up, role, expr, "SafeMethod", walk.text(method), null)
+			check_tree_expr(walk, here, "receiver", receiver)
+			check_tree_exprs(walk, here, "args", args)
+			check_tree_config(walk, here, "config", config)
+		},
+		Expr::Try(inner, _) => {
+			let here = walk.expr(up, role, expr, "Try", null, null)
+			check_tree_expr(walk, here, "value", inner)
+		},
+		Expr::Throw(inner, _) => {
+			let here = walk.expr(up, role, expr, "Throw", null, null)
+			check_tree_expr(walk, here, "value", inner)
+		},
+		Expr::Return(value, _) => {
+			let here = walk.expr(up, role, expr, "Return", null, null)
+			check_tree_opt(walk, here, "value", value)
+		},
+		Expr::Break(_) => {
+			walk.expr(up, role, expr, "Break", null, null)
+		},
+		Expr::Continue(_) => {
+			walk.expr(up, role, expr, "Continue", null, null)
+		},
+		Expr::LitFloat(text, _) => {
+			walk.expr(up, role, expr, "LitFloat", null, text)
+		},
+		Expr::Index { base, index, .. } => {
+			let here = walk.expr(up, role, expr, "Index", null, null)
+			check_tree_expr(walk, here, "base", base)
+			check_tree_expr(walk, here, "index", index)
+		},
+		Expr::TypeArgument(ty, _) => {
+			let here = walk.expr(up, role, expr, "TypeArgument", null, null)
+			check_tree_type(walk, here, "value", ty)
+		},
+		Expr::Cast { expr: inner, ty, .. } => {
+			let here = walk.expr(up, role, expr, "Cast", null, null)
+			check_tree_expr(walk, here, "expr", inner)
+			check_tree_type(walk, here, "ty", ty)
+		},
+		Expr::Coalesce { value, fallback, .. } => {
+			let here = walk.expr(up, role, expr, "Coalesce", null, null)
+			check_tree_expr(walk, here, "value", value)
+			check_tree_expr(walk, here, "fallback", fallback)
+		},
+		Expr::Asm { bindings, code, .. } => {
+			let here = walk.expr(up, role, expr, "Asm", null, code)
+			for binding in bindings {
+				walk.other(here, "bindings", "AsmBinding", walk.text(binding.alias), null)
+			}
+		},
+		Expr::Unsafe(block, _) => {
+			let here = walk.expr(up, role, expr, "Unsafe", null, null)
+			check_tree_block(walk, here, "items", block)
+		},
+		Expr::TryCatch { expr: inner, handler, .. } => {
+			let here = walk.expr(up, role, expr, "TryCatch", null, null)
+			check_tree_expr(walk, here, "expr", inner)
+			check_tree_block(walk, here, "handler", handler)
+		},
+	}
+}
+
+/// A pattern of a `match` arm. It keeps no place: its line is the arm's (D4).
+fn check_tree_pattern(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	role: String,
+	pattern: ref MatchPattern,
+) {
+	match pattern {
+		MatchPattern::Otherwise => {
+			walk.pattern(up, role, "Otherwise", null)
+		},
+		MatchPattern::Rest => {
+			walk.pattern(up, role, "Rest", null)
+		},
+		MatchPattern::RestNamed(name) => {
+			walk.pattern(up, role, "RestNamed", walk.text(name))
+		},
+		MatchPattern::List(parts) => {
+			let here = walk.pattern(up, role, "List", null)
+			check_tree_patterns(walk, here, "items", parts)
+		},
+		MatchPattern::Literal(value) => {
+			let here = walk.pattern(up, role, "Literal", null)
+			check_tree_expr(walk, here, "value", value)
+		},
+		MatchPattern::Path(path) => {
+			walk.pattern(up, role, "Path", walk.texts(path, "::"))
+		},
+		MatchPattern::Tuple { path, parts } => {
+			let here = walk.pattern(up, role, "Tuple", check_tree_path(walk, path))
+			check_tree_patterns(walk, here, "parts", parts)
+		},
+		MatchPattern::Named { path, fields, .. } => {
+			let here = walk.pattern(up, role, "Named", check_tree_path(walk, path))
+			for field in fields {
+				let at = walk.other(here, "fields", "PatternField", walk.text(field.name), null)
+				check_tree_pattern(walk, at, "pat", field.pat)
+			}
+		},
+		MatchPattern::Or(parts) => {
+			let here = walk.pattern(up, role, "Or", null)
+			check_tree_patterns(walk, here, "items", parts)
+		},
+		MatchPattern::Range { start, end } => {
+			let here = walk.pattern(up, role, "Range", null)
+			check_tree_expr(walk, here, "start", start)
+			check_tree_expr(walk, here, "end", end)
+		},
+	}
+}
+
+/// The type a pattern names, `null` for a bare tuple's.
+fn check_tree_path(walk: ref CheckTreeWalk, path: ref Vec[winnow_grammar::Symbol]) -> String? {
+	if path.is_empty() {
+		return null
+	}
+	return walk.texts(path, "::")
+}
+
+fn check_tree_patterns(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	role: String,
+	patterns: ref Vec[MatchPattern],
+) {
+	for pattern in patterns {
+		check_tree_pattern(walk, up, role, pattern)
+	}
+}
+
+/// A rule of the grammar `book`.
+fn check_tree_rule(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	book: String,
+	rule: ref GrammarRule,
+) {
+	let name = walk.text(rule.name)
+	let here = walk.grammar_part(
+		up,
+		"rules",
+		"GrammarRule",
+		name,
+		null,
+		check_tree_place(rule.span),
+	)
+	if rule.frame != null {
+		let frame = rule.frame ?? return
+		walk.grammar_part(here, "frame", "FrameAttr", null, frame.boundary, null)
+	}
+	check_tree_type_opt(walk, here, "ret_type", rule.ret_type)
+	check_tree_alts(walk, here, book, name, rule.alts)
+	check_tree_args(walk, here, rule.args)
+	check_tree_config_params(walk, here, rule.config)
+	check_tree_generics(walk, here, "generics", rule.generics)
+}
+
+/// The alternatives of the rule `rule`. Each action is a function of its own,
+/// named as the rule is called, `Measurements::file` (D1).
+fn check_tree_alts(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	book: String,
+	rule: String,
+	alts: ref Vec[GrammarAlt],
+) {
+	for alt in alts {
+		let here = walk.grammar_part(up, "alts", "GrammarAlt", null, null, null)
+		check_tree_grammar(walk, here, "pattern", book, rule, alt.pattern)
+		if alt.action != null {
+			let func = walk.function(f"{book}::{rule}", rule)
+			let action = CheckTreeParent { at: here.at, func: func, line: here.line }
+			check_tree_block(walk, action, "action", alt.action ?? return)
+		}
+	}
+}
+
+fn check_tree_grammars(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	role: String,
+	book: String,
+	rule: String,
+	patterns: ref Vec[Spanned[Pattern]],
+) {
+	for pattern in patterns {
+		check_tree_grammar(walk, up, role, book, rule, pattern)
+	}
+}
+
+/// A pattern of a grammar rule.
+fn check_tree_grammar(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	role: String,
+	book: String,
+	rule: String,
+	pattern: ref Spanned[Pattern],
+) {
+	let span = check_tree_place(pattern.span)
+	match pattern.node {
+		Pattern::Seq(parts) => {
+			let here = walk.grammar_part(up, role, "Seq", null, null, span)
+			check_tree_grammars(walk, here, "items", book, rule, parts)
+		},
+		Pattern::Choice(parts) => {
+			let here = walk.grammar_part(up, role, "Choice", null, null, span)
+			check_tree_grammars(walk, here, "items", book, rule, parts)
+		},
+		Pattern::Bind { name, pat } => {
+			let here = walk.grammar_part(up, role, "Bind", walk.text(name), null, span)
+			check_tree_grammar(walk, here, "pat", book, rule, pat)
+		},
+		Pattern::Literal(text) => {
+			walk.grammar_part(up, role, "Literal", null, text, span)
+		},
+		Pattern::Ref { name, generics, args, config } => {
+			let here = walk.grammar_part(up, role, "Ref", walk.text(name), null, span)
+			check_tree_types(walk, here, "generics", generics)
+			check_tree_grammars(walk, here, "args", book, rule, args)
+			check_tree_config(walk, here, "config", config)
+		},
+		Pattern::Repeat { pat, rep } => {
+			let here = walk.grammar_part(up, role, "Repeat", repeat_suffix(rep), null, span)
+			check_tree_grammar(walk, here, "pat", book, rule, pat)
+		},
+		Pattern::Group(pat) => {
+			let here = walk.grammar_part(up, role, "Group", null, null, span)
+			check_tree_grammar(walk, here, "value", book, rule, pat)
+		},
+		Pattern::Cut => {
+			walk.grammar_part(up, role, "Cut", null, null, span)
+		},
+		Pattern::Fold(fold) => {
+			let here = walk.grammar_part(up, role, "Fold", walk.text(fold.rule), null, span)
+			check_tree_exprs(walk, here, "args", fold.args)
+			check_tree_config(walk, here, "options", fold.options)
+			check_tree_expr(walk, here, "init", fold.init)
+			check_tree_expr(walk, here, "step", fold.step)
+			check_tree_opt(walk, here, "merge", fold.merge)
+			check_tree_config(walk, here, "config", fold.config)
+		},
+		Pattern::Call { name, generics, args, config } => {
+			let here = walk.grammar_part(up, role, "Call", walk.text(name), null, span)
+			check_tree_types(walk, here, "generics", generics)
+			check_tree_exprs(walk, here, "args", args)
+			check_tree_config(walk, here, "config", config)
+		},
+		Pattern::Counted { pat, low, high, .. } => {
+			let here = walk.grammar_part(up, role, "Counted", null, null, span)
+			check_tree_grammar(walk, here, "pat", book, rule, pat)
+			check_tree_expr(walk, here, "low", low)
+			check_tree_opt(walk, here, "high", high)
+		},
+		Pattern::Guard { cond, expected } => {
+			let here = walk.grammar_part(up, role, "Guard", null, expected, span)
+			check_tree_expr(walk, here, "cond", cond)
+		},
+		Pattern::Choose { value, arms } => {
+			let here = walk.grammar_part(up, role, "Choose", null, null, span)
+			check_tree_expr(walk, here, "value", value)
+			for arm in arms {
+				let at = walk.grammar_part(
+					here,
+					"arms",
+					"GrammarArm",
+					null,
+					null,
+					check_tree_place(arm.span),
+				)
+				check_tree_pattern(walk, at, "pattern", arm.pattern)
+				check_tree_alts(walk, at, book, rule, arm.alts)
+			}
+		},
+		Pattern::Members { ty, key, value, sep, .. } => {
+			let here = walk.grammar_part(up, role, "Members", walk.text(value), null, span)
+			check_tree_type(walk, here, "ty", ty)
+			check_tree_grammar(walk, here, "key", book, rule, key)
+			check_tree_grammar(walk, here, "sep", book, rule, sep)
+		},
+	}
+}
+
+/// **The document** (D1): the entries `check_tree_file` gives for the files of
+/// a program, in their order.
+pub fn check_tree_document(files: ref Vec[String]) -> String {
+	if files.is_empty() {
+		return "{\"format\": 1, \"files\": []}\n"
+	}
+	return f"{{\"format\": 1, \"files\": [\n{files.join(",\n")}\n]}}\n"
+}
+
+// The tests' trees, built by hand. Expressions are numbered as they are made.
+
+fn check_tree_test_type(
+	words: ref winnow_grammar::InternerContext,
+	name: String,
+	generics: Vec[Type],
+) -> Type {
+	return Type {
+		name: words.intern_string(name),
+		generics: generics,
+		is_view: false,
+		is_tuple: false,
+		is_nullable: false,
+		code: null,
+		count: null,
+		is_mut: false,
+		is_slice: false,
+		either: false,
+		lasting: false,
+	}
+}
+
+fn check_tree_test_name(
+	words: ref winnow_grammar::InternerContext,
+	name: String,
+	number: u32,
+) -> Expr {
+	return Expr::Variable(words.intern_string(name), numbered_id(number))
+}
+
+fn check_tree_test_int(value: u64, number: u32) -> Expr {
+	return Expr::LitInt { value: value, negative: false, id: numbered_id(number) }
+}
+
+fn check_tree_test_stmt(stmt: Stmt, start: u32, end: u32) -> Spanned[Stmt] {
+	return Spanned::documented(stmt, Span { start: start, end: end }, null)
+}
+
+fn check_tree_test_let(
+	words: ref winnow_grammar::InternerContext,
+	name: String,
+	ty: Type?,
+	value: Expr,
+) -> Stmt {
+	return Stmt::Let {
+		names: [words.intern_string(name)],
+		shape: [],
+		mutable: false,
+		mut_names: [],
+		deep: false,
+		ty: ty,
+		value: value,
+	}
+}
+
+/// `fn main()` with these statements, as a file of its own.
+fn check_tree_test_main(
+	words: ref winnow_grammar::InternerContext,
+	stmts: Vec[Spanned[Stmt]],
+	end: u32,
+) -> Program {
+	let main = Item::Fn {
+		name: words.intern_string("main"),
+		generics: [],
+		receiver: null,
+		args: [],
+		config: [],
+		spread: null,
+		ret_type: null,
+		body: Block { stmts: stmts },
+		is_sync: false,
+		sync_by: [],
+		is_public: false,
+		can_throw: false,
+		is_extern: false,
+		ret_from: [],
+	}
+	return Program {
+		items: [Spanned::documented(main, Span { start: 0, end: end }, null)],
+		set_aside: [],
+	}
+}
+
+/// The entry with `'` for `"`, so that a test can write it down.
+fn check_tree_test_entry(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	spans: ref collections::BTreeMap[u32, Span],
+	source: String,
+) -> String {
+	return check_tree_file("a.nika", program, words, spans, source).replace("\"", "'")
+}
+
+test "a file's tree is one entry, a node before its children" {
+	let words = winnow_grammar::InternerContext()
+	let sum = Expr::Binary {
+		op: BinaryOp::Add,
+		lhs: check_tree_test_int(1, 0),
+		rhs: check_tree_test_int(2, 1),
+		span: Span { start: 23, end: 26 },
+		grouped: false,
+		id: numbered_id(2),
+	}
+	let call = Expr::Call {
+		func: check_tree_test_name(words, "println", 3),
+		args: [check_tree_test_name(words, "a", 4)],
+		config: [],
+		id: numbered_id(5),
+	}
+	let program = check_tree_test_main(
+		words,
+		[
+			check_tree_test_stmt(check_tree_test_let(words, "a", null, sum), 13, 26),
+			check_tree_test_stmt(Stmt::Expr(call), 28, 38),
+		],
+		40,
+	)
+	let mut spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
+	spans.insert(0, Span { start: 21, end: 22 })
+	spans.insert(1, Span { start: 25, end: 26 })
+	spans.insert(2, Span { start: 21, end: 26 })
+	spans.insert(3, Span { start: 28, end: 35 })
+	spans.insert(4, Span { start: 36, end: 37 })
+	spans.insert(5, Span { start: 28, end: 38 })
+	let source = "fn main() {\n\tlet a = 1 + 2\n\tprintln(a)\n}\n"
+	let expected = [
+		"{'file': 'a.nika', 'functions': [{'name': 'main', 'rule': null}], 'nodes': [",
+		"{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 40},",
+		"{'at': 1, 'up': 0, 'nth': 0, 'role': 'body', 'part': 'stmt', 'kind': 'Let', 'name': 'a', 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': 13, 'end': 26},",
+		"{'at': 2, 'up': 1, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Binary', 'name': '+', 'value': null, 'node': 2, 'fn': 0, 'line': 2, 'start': 21, 'end': 26},",
+		"{'at': 3, 'up': 2, 'nth': 0, 'role': 'lhs', 'part': 'expr', 'kind': 'LitInt', 'name': null, 'value': '1', 'node': 0, 'fn': 0, 'line': 2, 'start': 21, 'end': 22},",
+		"{'at': 4, 'up': 2, 'nth': 1, 'role': 'rhs', 'part': 'expr', 'kind': 'LitInt', 'name': null, 'value': '2', 'node': 1, 'fn': 0, 'line': 2, 'start': 25, 'end': 26},",
+		"{'at': 5, 'up': 0, 'nth': 1, 'role': 'body', 'part': 'stmt', 'kind': 'Expr', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 3, 'start': 28, 'end': 38},",
+		"{'at': 6, 'up': 5, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Call', 'name': null, 'value': null, 'node': 5, 'fn': 0, 'line': 3, 'start': 28, 'end': 38},",
+		"{'at': 7, 'up': 6, 'nth': 0, 'role': 'func', 'part': 'expr', 'kind': 'Variable', 'name': 'println', 'value': null, 'node': 3, 'fn': 0, 'line': 3, 'start': 28, 'end': 35},",
+		"{'at': 8, 'up': 6, 'nth': 1, 'role': 'args', 'part': 'expr', 'kind': 'Variable', 'name': 'a', 'value': null, 'node': 4, 'fn': 0, 'line': 3, 'start': 36, 'end': 37}",
+		"]}",
+	]
+	assert(check_tree_test_entry(program, words, spans, source) == expected.join("\n"))
+}
+
+test "a written type and what it holds are nodes on the line above them" {
+	let words = winnow_grammar::InternerContext()
+	let text = check_tree_test_type(words, "String", [])
+	let number = check_tree_test_type(words, "i64", [])
+	let map = check_tree_test_type(words, "HashMap", [text, number])
+	let value = Expr::ListLit { items: [], id: numbered_id(0) }
+	let program = check_tree_test_main(
+		words,
+		[check_tree_test_stmt(check_tree_test_let(words, "m", map, value), 12, 44)],
+		46,
+	)
+	let spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
+	let source = "fn main() {\nlet m: HashMap[String, i64] = []\n}\n"
+	let expected = [
+		"{'file': 'a.nika', 'functions': [{'name': 'main', 'rule': null}], 'nodes': [",
+		"{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 46},",
+		"{'at': 1, 'up': 0, 'nth': 0, 'role': 'body', 'part': 'stmt', 'kind': 'Let', 'name': 'm', 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': 12, 'end': 44},",
+		"{'at': 2, 'up': 1, 'nth': 0, 'role': 'ty', 'part': 'type', 'kind': 'Type', 'name': 'HashMap', 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
+		"{'at': 3, 'up': 2, 'nth': 0, 'role': 'generics', 'part': 'type', 'kind': 'Type', 'name': 'String', 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
+		"{'at': 4, 'up': 2, 'nth': 1, 'role': 'generics', 'part': 'type', 'kind': 'Type', 'name': 'i64', 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
+		"{'at': 5, 'up': 1, 'nth': 1, 'role': 'value', 'part': 'expr', 'kind': 'ListLit', 'name': null, 'value': null, 'node': 0, 'fn': 0, 'line': 2, 'start': null, 'end': null}",
+		"]}",
+	]
+	assert(check_tree_test_entry(program, words, spans, source) == expected.join("\n"))
+}
+
+test "an arm holds its pattern, its guard and its body" {
+	let words = winnow_grammar::InternerContext()
+	let dot: MatchPattern = MatchPattern::Tuple {
+		path: [words.intern_string("Shape"), words.intern_string("Dot")],
+		parts: [
+			MatchPattern::Path([words.intern_string("x")]),
+			MatchPattern::Path([words.intern_string("y")]),
+		],
+	}
+	let arms: Vec[MatchArm] = [
+		MatchArm { pattern: dot, guard: null, body: check_tree_test_name(words, "x", 1) },
+		MatchArm {
+			pattern: MatchPattern::Path([words.intern_string("n")]),
+			guard: check_tree_test_name(words, "ready", 2),
+			body: check_tree_test_int(1, 3),
+		},
+	]
+	let value = Expr::Match {
+		value: check_tree_test_name(words, "s", 0),
+		arms: arms,
+		id: numbered_id(4),
+	}
+	let program = check_tree_test_main(words, [check_tree_test_stmt(Stmt::Expr(value), 12, 63)], 65)
+	let spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
+	let source = "fn main() {\nmatch s {\nShape::Dot(x, y) => x,\nn if ready => 1,\n}\n}\n"
+	let expected = [
+		"{'file': 'a.nika', 'functions': [{'name': 'main', 'rule': null}], 'nodes': [",
+		"{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 65},",
+		"{'at': 1, 'up': 0, 'nth': 0, 'role': 'body', 'part': 'stmt', 'kind': 'Expr', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': 12, 'end': 63},",
+		"{'at': 2, 'up': 1, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Match', 'name': null, 'value': null, 'node': 4, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
+		"{'at': 3, 'up': 2, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Variable', 'name': 's', 'value': null, 'node': 0, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
+		"{'at': 4, 'up': 2, 'nth': 1, 'role': 'arms', 'part': 'other', 'kind': 'MatchArm', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
+		"{'at': 5, 'up': 4, 'nth': 0, 'role': 'pattern', 'part': 'pattern', 'kind': 'Tuple', 'name': 'Shape::Dot', 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
+		"{'at': 6, 'up': 5, 'nth': 0, 'role': 'parts', 'part': 'pattern', 'kind': 'Path', 'name': 'x', 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
+		"{'at': 7, 'up': 5, 'nth': 1, 'role': 'parts', 'part': 'pattern', 'kind': 'Path', 'name': 'y', 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
+		"{'at': 8, 'up': 4, 'nth': 1, 'role': 'body', 'part': 'expr', 'kind': 'Variable', 'name': 'x', 'value': null, 'node': 1, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
+		"{'at': 9, 'up': 2, 'nth': 2, 'role': 'arms', 'part': 'other', 'kind': 'MatchArm', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
+		"{'at': 10, 'up': 9, 'nth': 0, 'role': 'pattern', 'part': 'pattern', 'kind': 'Path', 'name': 'n', 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
+		"{'at': 11, 'up': 9, 'nth': 1, 'role': 'guard', 'part': 'expr', 'kind': 'Variable', 'name': 'ready', 'value': null, 'node': 2, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
+		"{'at': 12, 'up': 9, 'nth': 2, 'role': 'body', 'part': 'expr', 'kind': 'LitInt', 'name': null, 'value': '1', 'node': 3, 'fn': 0, 'line': 2, 'start': null, 'end': null}",
+		"]}",
+	]
+	assert(check_tree_test_entry(program, words, spans, source) == expected.join("\n"))
+}
+
+test "both branches stand under the if and an expression built later has no number" {
+	let words = winnow_grammar::InternerContext()
+	let yes = check_tree_test_stmt(Stmt::Return(check_tree_test_int(1, 1)), 19, 27)
+	let no = check_tree_test_stmt(Stmt::Return(null), 37, 43)
+	let last = check_tree_test_stmt(Stmt::Break, 44, 49)
+	let branch = Expr::If {
+		cond: check_tree_test_name(words, "c", 0),
+		then_branch: Block { stmts: [yes] },
+		else_branch: Block { stmts: [no, last] },
+		id: fresh_id(),
+	}
+	let program = check_tree_test_main(
+		words,
+		[check_tree_test_stmt(Stmt::Expr(branch), 12, 51)],
+		53,
+	)
+	let spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
+	let source = "fn main() {\nif c {\nreturn 1\n} else {\nreturn\nbreak\n}\n}\n"
+	let expected = [
+		"{'file': 'a.nika', 'functions': [{'name': 'main', 'rule': null}], 'nodes': [",
+		"{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 53},",
+		"{'at': 1, 'up': 0, 'nth': 0, 'role': 'body', 'part': 'stmt', 'kind': 'Expr', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': 12, 'end': 51},",
+		"{'at': 2, 'up': 1, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'If', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
+		"{'at': 3, 'up': 2, 'nth': 0, 'role': 'cond', 'part': 'expr', 'kind': 'Variable', 'name': 'c', 'value': null, 'node': 0, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
+		"{'at': 4, 'up': 2, 'nth': 1, 'role': 'then_branch', 'part': 'stmt', 'kind': 'Return', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 3, 'start': 19, 'end': 27},",
+		"{'at': 5, 'up': 4, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'LitInt', 'name': null, 'value': '1', 'node': 1, 'fn': 0, 'line': 3, 'start': null, 'end': null},",
+		"{'at': 6, 'up': 2, 'nth': 2, 'role': 'else_branch', 'part': 'stmt', 'kind': 'Return', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 5, 'start': 37, 'end': 43},",
+		"{'at': 7, 'up': 2, 'nth': 3, 'role': 'else_branch', 'part': 'stmt', 'kind': 'Break', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 6, 'start': 44, 'end': 49}",
+		"]}",
+	]
+	assert(check_tree_test_entry(program, words, spans, source) == expected.join("\n"))
+}
+
+test "an action of a rule is a function of its own" {
+	let words = winnow_grammar::InternerContext()
+	let digits = Pattern::Ref {
+		name: words.intern_string("digit"),
+		generics: [],
+		args: [],
+		config: [],
+	}
+	let many = Pattern::Repeat {
+		pat: Spanned::documented(digits, Span { start: 45, end: 50 }, null),
+		rep: Repeat::Between(1, 2),
+	}
+	let bound = Pattern::Bind {
+		name: words.intern_string("n"),
+		pat: Spanned::documented(many, Span { start: 45, end: 55 }, null),
+	}
+	let action = Block {
+		stmts: [check_tree_test_stmt(Stmt::Expr(check_tree_test_name(words, "n", 0)), 61, 62)],
+	}
+	let rule = GrammarRule {
+		name: words.intern_string("day"),
+		is_entry: true,
+		is_main: false,
+		stream: false,
+		frame: null,
+		ret_type: check_tree_test_type(words, "String", []),
+		label: null,
+		alts: [GrammarAlt {
+			pattern: Spanned::documented(bound, Span { start: 43, end: 55 }, null),
+			action: action,
+		}],
+		span: Span { start: 16, end: 64 },
+		args: [],
+		config: [],
+		generics: [],
+		copied_for: [],
+	}
+	let book = Item::Grammar(GrammarDef {
+		name: words.intern_string("Dates"),
+		rules: [rule],
+		public: false,
+	})
+	let program = Program {
+		items: [Spanned::documented(book, Span { start: 0, end: 66 }, null)],
+		set_aside: [],
+	}
+	let spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
+	let source = "grammar Dates {\nentry rule day -> String\n= n:digit{1,2} -> { n }\n}\n"
+	let expected = [
+		"{'file': 'a.nika', 'functions': [{'name': 'Dates::day', 'rule': 'day'}], 'nodes': [",
+		"{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Grammar', 'name': 'Dates', 'value': null, 'node': null, 'fn': null, 'line': 1, 'start': 0, 'end': 66},",
+		"{'at': 1, 'up': 0, 'nth': 0, 'role': 'rules', 'part': 'grammar', 'kind': 'GrammarRule', 'name': 'day', 'value': null, 'node': null, 'fn': null, 'line': 2, 'start': 16, 'end': 64},",
+		"{'at': 2, 'up': 1, 'nth': 0, 'role': 'ret_type', 'part': 'type', 'kind': 'Type', 'name': 'String', 'value': null, 'node': null, 'fn': null, 'line': 2, 'start': null, 'end': null},",
+		"{'at': 3, 'up': 1, 'nth': 1, 'role': 'alts', 'part': 'grammar', 'kind': 'GrammarAlt', 'name': null, 'value': null, 'node': null, 'fn': null, 'line': 2, 'start': null, 'end': null},",
+		"{'at': 4, 'up': 3, 'nth': 0, 'role': 'pattern', 'part': 'grammar', 'kind': 'Bind', 'name': 'n', 'value': null, 'node': null, 'fn': null, 'line': 3, 'start': 43, 'end': 55},",
+		"{'at': 5, 'up': 4, 'nth': 0, 'role': 'pat', 'part': 'grammar', 'kind': 'Repeat', 'name': '{1,2}', 'value': null, 'node': null, 'fn': null, 'line': 3, 'start': 45, 'end': 55},",
+		"{'at': 6, 'up': 5, 'nth': 0, 'role': 'pat', 'part': 'grammar', 'kind': 'Ref', 'name': 'digit', 'value': null, 'node': null, 'fn': null, 'line': 3, 'start': 45, 'end': 50},",
+		"{'at': 7, 'up': 3, 'nth': 1, 'role': 'action', 'part': 'stmt', 'kind': 'Expr', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 3, 'start': 61, 'end': 62},",
+		"{'at': 8, 'up': 7, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Variable', 'name': 'n', 'value': null, 'node': 0, 'fn': 0, 'line': 3, 'start': null, 'end': null}",
+		"]}",
+	]
+	assert(check_tree_test_entry(program, words, spans, source) == expected.join("\n"))
+}
+
+test "the document joins the files and an empty one has no nodes" {
+	let words = winnow_grammar::InternerContext()
+	let spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
+	let empty = Program { items: [], set_aside: [] }
+	let one = check_tree_test_main(words, [], 12)
+	let files = [
+		check_tree_file("src/a \"b\".nika", empty, words, spans, ""),
+		check_tree_file("main.nika", one, words, spans, "fn main() {\n}\n"),
+	]
+	let expected = [
+		"{'format': 1, 'files': [",
+		"{'file': 'src/a \\'b\\'.nika', 'functions': [], 'nodes': []},",
+		"{'file': 'main.nika', 'functions': [{'name': 'main', 'rule': null}], 'nodes': [",
+		"{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 12}",
+		"]}",
+		"]}",
+		"",
+	]
+	assert(check_tree_document(files).replace("\"", "'") == expected.join("\n"))
+	assert(check_tree_document([]) == "{\"format\": 1, \"files\": []}\n")
+}

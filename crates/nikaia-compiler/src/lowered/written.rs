@@ -117,26 +117,26 @@ pub(crate) fn binds(op: &BinaryOp) -> i64 {
     }
 }
 
-pub(crate) fn binary_word(op: &BinaryOp) -> &'static str {
+pub(crate) fn binary_word(op: &BinaryOp) -> String {
     match op {
-        BinaryOp::Add => "+",
-        BinaryOp::Sub => "-",
-        BinaryOp::Mul => "*",
-        BinaryOp::Div => "/",
-        BinaryOp::Rem => "%",
-        BinaryOp::Eq => "==",
-        BinaryOp::Ne => "!=",
-        BinaryOp::Lt => "<",
-        BinaryOp::Le => "<=",
-        BinaryOp::Gt => ">",
-        BinaryOp::Ge => ">=",
-        BinaryOp::And => "&&",
-        BinaryOp::Or => "||",
-        BinaryOp::BitAnd => "&",
-        BinaryOp::BitOr => "|",
-        BinaryOp::BitXor => "^",
-        BinaryOp::Shl => "<<",
-        BinaryOp::Shr => ">>",
+        BinaryOp::Add => String::from("+"),
+        BinaryOp::Sub => String::from("-"),
+        BinaryOp::Mul => String::from("*"),
+        BinaryOp::Div => String::from("/"),
+        BinaryOp::Rem => String::from("%"),
+        BinaryOp::Eq => String::from("=="),
+        BinaryOp::Ne => String::from("!="),
+        BinaryOp::Lt => String::from("<"),
+        BinaryOp::Le => String::from("<="),
+        BinaryOp::Gt => String::from(">"),
+        BinaryOp::Ge => String::from(">="),
+        BinaryOp::And => String::from("&&"),
+        BinaryOp::Or => String::from("||"),
+        BinaryOp::BitAnd => String::from("&"),
+        BinaryOp::BitOr => String::from("|"),
+        BinaryOp::BitXor => String::from("^"),
+        BinaryOp::Shl => String::from("<<"),
+        BinaryOp::Shr => String::from(">>"),
     }
 }
 

@@ -1,0 +1,24 @@
+// A view of a call's text of either kind, held by a map that drops entries while the loop goes on (#5128)
+use std::collections
+
+fn name_of(b: String) -> String {
+	if b.starts_with("a") {
+		return b.trim()
+	}
+	return f"<{b}>"
+}
+
+fn main() throws {
+	let mut seen: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for i in 0..<4 {
+		let w = if i % 2 == 0 { f"ab{i} " } else { f"b{i}" }
+		let name = name_of(w)
+		seen.insert(name.trim(), i)
+		if i > 1 {
+			seen.remove("<b1>")
+		}
+	}
+	for (k, v) in seen {
+		println(f"[{k}] {v}")
+	}
+}

@@ -308,6 +308,10 @@ impl EmitState {
                 out.push(&format!("let {} = std::sync::Arc::new({}); ", name, name));
             }
         }
+        let lent: Vec<bool> = nikaia_std::index::or(match self.facts.lent_lambda_params.get(&node_key(node)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into());
         let from_a_let = self.facts.let_kept_lambdas.contains(&node_key(node));
         #[allow(unused_mut)] let mut spelled: Vec<String> = names.copy_owned();
         let mut types: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut spelled = spelled;
@@ -317,6 +321,7 @@ impl EmitState {
                 None => None,
             }, || vec![].into());
             types = self.emit_flow_param_types(world, walk, host, names.len() as i64, &by_use);
+            for at in 0..types.len() as i64 { if *unsafe { nikaia_std::proven::read(&types, (at) as usize) } == "_" && nikaia_std::index::or(lent.get(nikaia_std::count::of(at)).copied(), || false) { { let __nikaia_stored = String::from("&mut _"); unsafe { nikaia_std::proven::write(&mut types, (at) as usize, __nikaia_stored) }; } } }
             spelled = emit_flow_typed_names(names, &types);
         }
         let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut spelled = spelled;
@@ -324,14 +329,21 @@ impl EmitState {
         for p in params.iter() {
             let p = *p;
             let name = nikaia_std::block::Text::from((*(&spelled[(k) as usize])).to_string());
+            let is_lent = nikaia_std::index::or(lent.get(nikaia_std::count::of(k)).copied(), || false);
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
-            if mutable.contains(&p) { bound.push_in(format!("mut {}", name), nikaia_std::block::place::Block); } else { bound.push_in(name, nikaia_std::block::place::Block); }
+            if mutable.contains(&p) && !is_lent { bound.push_in(format!("mut {}", name), nikaia_std::block::place::Block); } else { bound.push_in(name, nikaia_std::block::place::Block); }
         }
         out.push(&format!("nikaia_std::func::Kept(std::sync::Arc::new(move |{}| ", nikaia_std::block::Text::from(bound.join(", "))));
         let mut changed: Vec<winnow_grammar::Symbol> = vec![];
         for each in scope.changed.iter() {
             let each = *each;
             if !params.contains(&each) { changed.push(each.copy_owned()); }
+        }
+        k = 0;
+        for p in params.iter() {
+            let p = *p;
+            if nikaia_std::index::or(lent.get(nikaia_std::count::of(k)).copied(), || false) { changed.push(p); }
+            k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         }
         let inside = EmitFlow { in_lambda: !pauses, can_throw: fails, statement: flow.statement, ..EmitFlow::plain() };
         let inside_scope = self.emit_flow_inside_scope(changed, nikaia_std::block::Text::from(scope.origin.to_string()));
@@ -378,6 +390,11 @@ impl EmitState {
         for at in 0..count {
             if ((at) as usize) >= given.len() {
                 out.push(String::from("_"));
+                continue;
+            }
+            let changed: Option<Ty> = lent_mut(unsafe { nikaia_std::proven::read(&given, (at) as usize) });
+            if changed.is_some() {
+                out.push(format!("&mut {}", plain_rust_spelling(changed.as_ref().unwrap())));
                 continue;
             }
             out.push(self.emit_code_part_read(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), unsafe { nikaia_std::proven::read(&given, (at) as usize) }));
@@ -1528,8 +1545,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple110277| {
-        let (name, spelled) = __nikaia_tuple110277;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple110980| {
+        let (name, spelled) = __nikaia_tuple110980;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
     }).collect::<Vec<_>>()
 }

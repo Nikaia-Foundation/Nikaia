@@ -80,6 +80,57 @@ fn emit_renamed_lifetime(text: String, from: String, to: String) -> String {
 	return out
 }
 
+/// **A parameter changed in place views everything it views for one time**:
+/// `&mut Walk<'_, '_>` is `&mut Walk<'w, 'w>`, `'w` the lifetime `named`. The
+/// methods of a type are written over one lifetime for all its views
+/// (`impl<'a> Walk<'a, 'a>`), and Rust lets no `&mut` shorten one of several
+/// to call them. Anything else is given back as it is.
+fn emit_changed_over_one(spelled: String, named: String) -> String {
+	if !spelled.contains("'_, '_") || spelled.contains("impl ") || spelled.contains("dyn ") {
+		return spelled.clone()
+	}
+	return spelled.replace("'_", named)
+}
+
+/// The same for a function's own parameter: the lifetime is named after those
+/// in `over`, which the function declares, and added to them.
+fn emit_changed_param(spelled: String, mut over: Vec[String]) -> String {
+	let named = f"'w{over.len()}"
+	let shared = emit_changed_over_one(spelled, named)
+	if shared.contains(named) {
+		over.push(named)
+	}
+	return shared
+}
+
+/// **The same for the parameters of a function type** (`fn(mut Walk)`), and
+/// what quantifies them: `for<'c0> `, empty where none is written so. A name
+/// a function type among the parameters has already is passed over.
+fn emit_code_over_one(params: ref Vec[String]) -> (Vec[String], String) {
+	let mut written: Vec[String] = []
+	let mut names: Vec[String] = []
+	let inside = params.join(", ")
+	let mut next = 0
+	for param in params {
+		while inside.contains(f"'c{next}") {
+			next += 1
+		}
+		let named = f"'c{next}"
+		if param.starts_with("&mut ") {
+			let shared = emit_changed_over_one(param, named)
+			if shared.contains(named) {
+				names.push(named)
+				next += 1
+			}
+			written.push(shared)
+		} else {
+			written.push(param.clone())
+		}
+	}
+	let quantifier = if names.is_empty() { "" } else { f"for<{names.join(", ")}> " }
+	return (written, quantifier)
+}
+
 // Whether the function carries `modules_test_only_mark`, which `lower-std`
 // puts on what only a tools file's tests reach (#1160).
 fn emit_fn_only_in_tests(
@@ -1320,6 +1371,8 @@ impl EmitState {
 				let on_a_cycle = code_on_a_cycle(self.code_cycle_graph, self.own_contracts, key)
 				walk.dyn_code = on_a_cycle
 				let mut either_first: Vec[String] = []
+				// The lifetimes of the parameters changed in place that view several things.
+				let mut changed_over: Vec[String] = []
 				let mut k = 0
 				for each in args {
 					// **A reflected field is no parameter of the copy** (Part
@@ -1593,6 +1646,9 @@ impl EmitState {
 						either_first.push(f"let {local} = {local}.{into}();")
 						params.push(f"{local}: impl nikaia_std::either_text::{by}<Either = nikaia_std::either_text::EitherText<'e>>")
 					} else {
+						if reference == "&mut " && !has_declared_by {
+							spelled = emit_changed_param(spelled, changed_over)
+						}
 						params.push(f"{local}: {reference}{spelled}")
 					}
 					k += 1
@@ -1703,7 +1759,13 @@ impl EmitState {
 					}
 				}
 				if has_kept && emit_is_kept(kept_lt) {
-					declared.insert(0, "'k")
+					// **What the body made and what it was lent, kept in one
+					// place** (#5128, ADR-tether-v1 D9, D27): the place views
+					// both, so the keep lives as long as the text lent.
+					let both = stores.iter().any(fn(pair) {
+						self.tethered_position(key, pair.first)
+					})
+					declared.insert(0, if both { "'k: 'a" } else { "'k" })
 				}
 				// **The buffer a struct parameter carries is named on the
 				// function** where no `impl` names it already.
@@ -1721,6 +1783,9 @@ impl EmitState {
 					declared.insert(0, "'r: 'a")
 				} else if shared {
 					declared.insert(0, "'r")
+				}
+				for named in changed_over {
+					declared.insert(0, named.clone())
 				}
 				// The lifetime a published parameter's `EitherText` is of.
 				if !either_first.is_empty() {
@@ -2272,7 +2337,13 @@ impl EmitState {
 					if named.starts_with("mut ") {
 						bare = (named.strip_prefix("mut ") ?? "").clone()
 					}
-					if copy && host.block_mentions(body, bare) {
+					// `NK1430` said that nothing reads it.
+					let said = !has_owner
+						&& own_name == "main"
+						&& self.facts.unread_of_main.contains(
+							bare.strip_prefix("r#")?.clone() ?? bare.clone(),
+						)
+					if said || copy && host.block_mentions(body, bare) {
 						signed.push(f"#[allow(unused_variables)] {each}")
 					} else {
 						signed.push(each.clone())

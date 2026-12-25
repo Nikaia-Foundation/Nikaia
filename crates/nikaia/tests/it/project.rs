@@ -44,11 +44,15 @@ fn a_project(purpose: &str, manifest: &str, entry: &str) -> PathBuf {
 const HELLO: &str = "fn main() throws {\n    println(\"Hallo Welt, Nikaia!\")\n}\n";
 
 fn nikaia(args: &[&str], dir: &Path) -> std::process::Output {
+    nikaia_with_cache(args, dir, &shared_cache_dir())
+}
+
+fn nikaia_with_cache(args: &[&str], dir: &Path, cache: &Path) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_nikaia"))
         .args(args)
         .arg("--project")
         .arg(dir)
-        .env("NIKAIA_CACHE_DIR", shared_cache_dir())
+        .env("NIKAIA_CACHE_DIR", cache)
         // **The cache these tests check is the one a user gets**, so the
         // variable that overrides it is not handed on from whoever runs the
         // suite. `scripts/check-floor.sh` sets it for its own build, and a
@@ -777,29 +781,19 @@ fn the_single_file_verbs_lower_and_interpret() {
 /// The claim is checked by the rlib's own modification time, because that is the
 /// only thing that can carry it. A "Compiling nikaia-std" line missing from a log
 /// says Cargo was quiet; an unmoved mtime says the file was not written.
-///
-/// **The two builds have a cache of their own.** In the shared one the builds of
-/// other tests prune to the cache's limit, and an entry that went between the
-/// two builds says nothing about whether the second one wrote over it.
 #[test]
 fn a_second_project_links_the_std_the_first_one_built() {
+    // A cache of its own: the shared one is held to `NIKAIA_CACHE_LIMIT`, and
+    // the tests running beside this one evicted the compiled `std` between the
+    // two builds.
+    let cache = common::scratch_dir("project-std-cache");
+
     let first = a_project(
         "project-std-cache-first",
         "[package]\nname = \"first\"\nversion = \"0.1.0\"\n",
         HELLO,
     );
-    let cache = common::scratch_dir("project-std-cache");
-    let build = |dir: &Path| {
-        Command::new(env!("CARGO_BIN_EXE_nikaia"))
-            .args(["build", "--project"])
-            .arg(dir)
-            .env("NIKAIA_CACHE_DIR", &cache)
-            .env_remove("NIKAIA_CACHE_LIMIT")
-            .env_remove("CARGO_TARGET_DIR")
-            .output()
-            .expect("the nikaia binary runs")
-    };
-    let built = build(&first);
+    let built = nikaia_with_cache(&["build"], &first, &cache);
     assert!(built.status.success(), "{}", said(&built));
 
     let after_first = compiled_stds(&cache);
@@ -814,9 +808,12 @@ fn a_second_project_links_the_std_the_first_one_built() {
         "[package]\nname = \"second\"\nversion = \"0.1.0\"\n",
         HELLO,
     );
-    let built = build(&second);
+    let built = nikaia_with_cache(&["build"], &second, &cache);
     assert!(built.status.success(), "{}", said(&built));
 
+    // Entries may have been added: what this build must not do is move one that
+    // was there, so every file seen after the first build is checked for the
+    // same write time.
     let now = compiled_stds(&cache);
     for (path, when) in &after_first {
         assert_eq!(

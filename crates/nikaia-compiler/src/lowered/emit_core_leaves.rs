@@ -561,12 +561,13 @@ impl EmitState {
             let (seen_as, entry) = emit_stream_over(self.facts.text_entries.contains(&node_key(input)));
             let read = self.facts.stream_entries.contains(&node_key(input));
             if self.facts.awaited_stream_entries.contains(&node_key(input)) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("The compiler can't walk a `net::Stream` through `{}::{}` here yet: only in a `for` whose body does not pause.", name, rule_name), at: flow.refused_at() }, &"emit_core_grammar_entry")); }
+            out.push(&emit_walk_opened(flow.caught));
             if read {
-                out.push("Ok::<_, nikaia_std::grammar::ParseError>({ let __wg_source = ");
+                out.push("{ let __wg_source = ");
                 self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
                 out.push("; ");
             } else {
-                out.push(&format!("Ok::<_, nikaia_std::grammar::ParseError>({{ let __wg_source = ::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{}>::as_ref(&*", seen_as));
+                out.push(&format!("{{ let __wg_source = ::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{}>::as_ref(&*", seen_as));
                 self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
                 out.push(")); ");
             }
@@ -632,7 +633,6 @@ impl EmitState {
                 out.push(&emit_stream_batched_end(&format!("nikaia_std::grammar::failed({}, __wg_error)", whole)));
             }
             out.push(" })");
-            out.push(&format!("{}", question));
             return Ok(());
         }
         let keep = if made_in_the_call(input) { nikaia_std::index::or(self.argument_keep(&walk, &scope.function, flow.statement, &format!("{}::{}", name, rule_name), 0), || "".into()) } else { String::from("") };
