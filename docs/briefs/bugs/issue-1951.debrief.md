@@ -1,0 +1,10 @@
+1. **Most time:** the build cycle (old binary's `lower-std`, build, new binary's `lower-std`), about 10 minutes of waiting. The search itself took only a handful of turns: a grep for `.as_ref().unwrap()` led to `emit_expr_narrowed`, then to the `narrowed_reads` bits, then to `a_narrowed_read_lent`.
+2. **Looked up:** what each bit of `narrowed_reads` means (`check_facts.nika`, `emit_expr_narrowed`), and that the `*` in a comparison comes from the checker's `compared_views` fact, not from the emitter. The issue could have pointed at `check_reads.nika` `a_side_is_a_view`.
+3. **Checks run:** the issue's probe; `nikaia lower` on variants (`f`, `g`, `k`, `m`, plus a by-value receiver), all failing in one cycle-free pass; one cycle plus a fixpoint build; the new test on the new and old binaries; `--filter narrow` (12 tests); pre-push; the commit dry run. Wasted: the one-line `cat` of the output file mid-cycle, and a no-op `echo` turn.
+4. **One change:** builder.md could say "to wait for a background run, end your turn; a tool call does not wake you sooner". I spent two turns on that.
+5. **What the issue lacked:**
+   - `wrong I7: suspected in emit; the emitter writes the `*` only from the checker's `compared_views` fact, and the miss was `a_narrowed_read_lent` skipping `Expr::Field`.`
+   - `knowledge: Lowering and lower-std | A proved `T?` field lent out of its option lowers as `x.f.as_ref().unwrap()` (a `&T`), and a comparison with a value gets its `*` only through `compared_views`, set in check_reads.nika `a_view_compared_with_a_value`.`
+6. Fact: Lowering and lower-std | `narrowed_reads` bits: 1 copied, 2 operand, 4 lent out of the option, 8 given up, 16 written through, 32 reference to the option, 64 copied-out view; a field path with bit 4 is `as_ref().unwrap()`, and a text field without it is `as_deref().unwrap()`.
+   Fact: Probes | `nikaia lower F.nika` on a scratch copy shows each variant's `fn` line in seconds, which settles a comparison or deref defect before any build.
+7. Fact: none
