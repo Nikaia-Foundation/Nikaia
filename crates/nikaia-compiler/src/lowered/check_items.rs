@@ -110,11 +110,17 @@ pub(crate) fn item_impl_takes_either(view: &ParsedView<'_, '_, '_, '_, '_, '_, '
     false
 }
 
-pub(crate) fn either_field(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, owner: &str, field: &str) -> bool {
-    let owner = item_last_segment(owner);
+pub(crate) fn either_field(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, written: &str, field: &str) -> bool {
+    let owner = item_last_segment(written);
     for item in view.items.iter() {
         let found = match &item.node {
             Item::Struct { name, fields, .. } => { let name = *name; view.text(name) == owner && item_has_either_field(view, fields, field) },
+            Item::Enum { name, variants, .. } => { let name = *name; ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |variant| {
+                ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(view.text(name))), ::core::convert::AsRef::<str>::as_ref(&(view.text(variant.name))), ::core::convert::AsRef::<str>::as_ref(&(written)), ) { (__nikaia_f0, __nikaia_f2, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() }) && match &variant.fields {
+                    VariantFields::Named(named) => item_has_either_field(view, named, field),
+                    _ => false,
+                }
+            }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
             _ => false,
         };
         if found { return true; }
@@ -541,12 +547,12 @@ impl CheckState {
         declared = declared || self.grammars.contains_key(nikaia_std::index::as_text(&head)) || self.variant_owner.contains_key(nikaia_std::index::as_text(&head)) || self.type_parameters.contains_key(nikaia_std::index::as_text(&head)) || self.opaque_handles.contains(nikaia_std::index::as_text(&head)) || self.foreign_names.contains(nikaia_std::index::as_text(&head)) || world.own.types.contains_key(nikaia_std::index::as_text(&head)) || world.library.types.contains_key(nikaia_std::index::as_text(&head)) || self.modules.contains(nikaia_std::index::as_text(&head)) || self.std_modules.contains(nikaia_std::index::as_text(&head));
         declared = declared || item_ledger_has(world.own, &prefix) || item_ledger_has(world.library, &prefix) || imports_a_package(view, &head);
         if declared { return; }
-        #[allow(unused_mut)] let mut heads: Vec<String> = vec![];
+        let mut heads: Vec<String> = vec![];
         heads.reserve(self.std_modules.iter().size_hint().0); for m in self.std_modules.iter() { heads.push(nikaia_std::block::Text::from(m.to_string())); }
         heads.reserve(self.modules.iter().size_hint().0); for m in self.modules.iter() { heads.push(nikaia_std::block::Text::from(m.to_string())); }
         heads.reserve(self.structs.iter().size_hint().0); for (k, _) in self.structs.iter() { heads.push(nikaia_std::block::Text::from(k.to_string())); }
         heads.reserve(self.enums.iter().size_hint().0); for (k, _) in self.enums.iter() { heads.push(nikaia_std::block::Text::from(k.to_string())); }
-        let mut near: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut heads = heads;
+        let mut near: Option<String> = None;
         for known in heads.iter() { if near.is_none() && distance(&head, known) == 1 { near = Some(nikaia_std::block::Text::from(known.to_string())); } }
         if near.is_none() { near = nearest_name(&head, &heads); }
         let mut help: String = format!("If `{}` is a package or a `std` module, write `use {}` at the top of the file - for a package, also add it to `[dependencies]` in `nikaia.toml`; for a Rust crate, run `nikaia describe {}`. If it is a type, declare it in this package.", head, head, head);

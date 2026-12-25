@@ -4740,6 +4740,23 @@ fn rsrc_root_local(
 	}
 }
 
+/// **A step's lambda is handed the elements of what it is called on**
+/// (ADR-views-v5 D8, D16, #3786), so its one parameter carries what the
+/// receiver carries, as a `for` binding over it does: `words.iter()
+/// .for_each(fn(w) { r.push(W { w: w }) })` makes `r` a view of `words`. The
+/// parameter's name, or `""` for any other argument.
+fn rsrc_step_element(asked: ref Asked, arg: ref Expr) -> String {
+	return match arg {
+		Expr::Closure { params, .. } => {
+			if params.len() != 1 {
+				return ""
+			}
+			asked.names.resolve(params[0]).clone()
+		}
+		else => "",
+	}
+}
+
 fn rsrc_method(
 	unit: ref Unit,
 	asked: ref Asked,
@@ -4756,8 +4773,28 @@ fn rsrc_method(
 	let mut positional: Vec[collections::BTreeSet[String]] = []
 	positional.push(on.clone())
 	let mut everything = on.clone()
+	let name = asked.names.resolve(method)
+	let steps = name == "map" || name == "filter_map" || name == "for_each"
 	for arg in args {
+		// Bound for the lambda alone: a later lambda's or local's name is its
+		// own.
+		let element = if steps { rsrc_step_element(asked, arg) } else { "" }
+		let outer = flow.env[element]?.clone()
+		let shadowed = flow.shadow.contains(element)
+		if element != "" {
+			rsrc_shadow(asked, here, element, flow)
+			flow.env.insert(element.clone(), on.clone())
+		}
 		let reach = rsrc_eval(unit, asked, here, known, own_buffer, arg, flow)
+		if element != "" {
+			flow.env.remove(element)
+			if outer != null {
+				flow.env.insert(element.clone(), outer?.clone() ?? rsrc_none())
+			}
+			if !shadowed {
+				flow.shadow.remove(element)
+			}
+		}
 		rsrc_join(everything, reach)
 		positional.push(reach)
 	}
@@ -4765,7 +4802,6 @@ fn rsrc_method(
 		let reach = rsrc_eval(unit, asked, here, known, own_buffer, option.value, flow)
 		rsrc_join(everything, reach)
 	}
-	let name = asked.names.resolve(method)
 	if name == "clone" || name == "to_string" {
 		return rsrc_copy(unit, asked, here, flow, receiver, on)
 	}

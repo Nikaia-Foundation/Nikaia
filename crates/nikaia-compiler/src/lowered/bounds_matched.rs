@@ -428,7 +428,7 @@ pub fn bm_key_reads(key: &str, entries: &[&FnContract]) -> String {
     let mut required = false;
     let mut free = String::new();
     let mut shared: collections::BTreeSet<String> = collections::BTreeSet::new();
-    let last = nikaia_std::index::or(key.rsplit("::").next(), || "");
+    let last = after_last_path(key);
     for at in 0..entries.len() as i64 {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let contract = *unsafe { nikaia_std::proven::read(&entries, (at) as usize) };

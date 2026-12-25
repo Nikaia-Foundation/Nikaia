@@ -43,13 +43,13 @@ impl EmitState {
         let method = !signed.is_empty() && emit_tail_name(unsafe { nikaia_std::proven::read(&signed, (0) as usize) }) == "__nikaia_self";
         let called = format!("{}{}__calls", if owned { "Self::" } else { "" }, emitted);
         #[allow(unused_mut)] let mut from: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        #[allow(unused_mut)] let mut names: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut from = from;
+        let mut names: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut from = from;
         for place in 0..signed.len() as i64 {
             let name = emit_tail_name(unsafe { nikaia_std::proven::read(&signed, (place) as usize) });
             names.push(if name == "__nikaia_self" { String::from("self") } else { name });
             from.push_in(format!("__nikaia_from{}", place), nikaia_std::block::place::Block);
         }
-        let again = format!("return {}{}__again({})", if owned { "Self::" } else { "" }, emitted, nikaia_std::block::Text::from(from.join(", "))); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+        let again = format!("return {}{}__again({})", if owned { "Self::" } else { "" }, emitted, nikaia_std::block::Text::from(from.join(", ")));
         let outer_here = walk.here_block;
         let outer = walk.tail.clone();
         walk.here_block = here;

@@ -132,7 +132,7 @@ impl EmitState {
         if throws_ { fill.after = format!("{}?", fill.after); }
         if answers { fill.inlined = Some(looped); } else {
             let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
-            #[allow(unused_mut)] let mut params = signed.copy_owned();
+            let mut params = signed.copy_owned();
             if here { params.push(String::from("__here: &nikaia_std::block::Block")); }
             params.push(format!("__nikaia_hole: &mut {}", hole_type));
             if only_in_tests { beside.helper.push(&format!("{}#[cfg(test)]\n", pad)); }
@@ -140,7 +140,7 @@ impl EmitState {
             if walk.owned_param != "" { beside.helper.push(&format!("{}#[allow(unused_assignments, unused_mut)]\n", pad)); }
             if params.len() > 7 { beside.helper.push(&format!("{}#[allow(clippy::too_many_arguments)]\n", pad)); }
             beside.helper.push(&pad);
-            let ends = if throws_ { format!(" -> {}<(), {}>", self.rust_result(), fails) } else { String::from("") }; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+            let ends = if throws_ { format!(" -> {}<(), {}>", self.rust_result(), fails) } else { String::from("") };
             beside.helper.push(&emit_fn_signature("", pausing, &format!("{}__fill", emitted), declared, &params, &ends));
             beside.helper.append(&looped);
             beside.helper.push("\n");

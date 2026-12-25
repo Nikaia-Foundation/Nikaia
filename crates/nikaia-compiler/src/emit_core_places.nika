@@ -1304,6 +1304,9 @@ impl EmitState {
 
 	/// `Name(field: value, ..)`: a struct built, its cleanup, its nullable,
 	/// boxed and text-of-either fields, and the defaults of the fields left out.
+	/// Not inlined: it is a branch of `emit_expr_written`, whose frame every level
+	/// of a deep chain pays (`check_deep_nesting`).
+	@inline(never)
 	fn emit_core_struct_lit[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,

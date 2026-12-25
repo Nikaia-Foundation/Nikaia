@@ -3144,7 +3144,7 @@ equates = true
 hashes = true
 
 [type."ErrorTypesConfigError"]
-variants = ["NotFound(String)", "BadSyntax { line: i64, expected: ref String }"]
+variants = ["NotFound(String)", "BadSyntax { line: i64, expected: String }"]
 compares = true
 equates = true
 hashes = true

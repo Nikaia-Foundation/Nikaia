@@ -387,8 +387,8 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
             None => None,
         }, || vec![].into());
         let only_lists: Vec<String> = fields.iter().filter(|&f| { !maps.contains(nikaia_std::index::as_text(&(format!("{}.{}", owner, f)))) }).cloned().collect::<Vec<_>>();
-        let paired = rules_paired(program, owner, words); #[allow(clippy::redundant_locals)] let only_lists = only_lists;
-        let ends = rules_ends(program, owner, words); #[allow(clippy::redundant_locals)] let only_lists = only_lists;
+        let paired = rules_paired(program, owner, words);
+        let ends = rules_ends(program, owner, words);
         let literals = nikaia_std::index::or(match built.get(nikaia_std::index::as_text(&(format!("{}#lit", owner)))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -846,7 +846,7 @@ pub(crate) fn rules_length_may(owner: &str, a: &str, b: &str, times: i64, fields
     let shapes_b = nikaia_std::index::or(match built.get(nikaia_std::index::as_text(&(format!("{}.{}#len", owner, b)))) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || vec![].into()); #[allow(clippy::redundant_locals)] let shapes_a = shapes_a;
+    }, || vec![].into());
     if times == 1 { return rules_built_equal(&shapes_a, &shapes_b); }
     rules_built_times(&shapes_a, &shapes_b, times)
 }
@@ -3499,17 +3499,17 @@ pub(crate) fn rules_holds_here<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWa
 pub(crate) fn rules_at_call<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, call: &Expr, receiver: Option<&str>, method: &str, args: &[Expr], changed: &BoundsChanged, known: bool, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) {
     if !walk.checking { return; }
     let on = nikaia_std::index::or(receiver, || "");
-    #[allow(unused_mut)] let mut whole: Vec<String> = vec![];
+    let mut whole: Vec<String> = vec![];
     if known {
         whole = rules_whole_of(receiver, &frame_handed(args, words));
         for path in whole.iter() { rules_places_hold(walk, facts, path, &mut *ask); }
     }
-    #[allow(unused_mut)] let mut fields: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut whole = whole;
+    let mut fields: Vec<String> = vec![];
     for (root, _) in walk.rule_roots.iter() { if root.contains('.') && !rules_covered(root, &whole) { fields.push(nikaia_std::block::Text::from(root.to_string())); } }
     let typed = nikaia_std::index::or(match context.std_receivers.get(&node_key(call)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || "".into()); #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields;
+    }, || "".into());
     if on == "self" && walk.rule_roots.contains_key("self") && typed == nikaia_std::index::or(match walk.rule_roots.get("self") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -3541,7 +3541,7 @@ pub(crate) fn rules_at_call<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<
     let inner = match call {
         Expr::MethodCall { receiver: called_on, .. } => { let called_on = nikaia_std::boxed::open(called_on); if receiver.is_none() { rules_inner_of(called_on, words) } else { None } },
         _ => None,
-    }; #[allow(unused_mut, clippy::redundant_locals)] let mut whole = whole;
+    };
     let held_rules = walk.rules.copy_owned();
     for (root, owner) in walk.rule_roots.copy_owned() {
         if rules_covered(&root, &whole) { continue; }

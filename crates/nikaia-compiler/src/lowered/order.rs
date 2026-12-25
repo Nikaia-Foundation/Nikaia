@@ -212,19 +212,19 @@ pub(crate) fn accounted_value(binds: Option<String>, value: &Expr, names: &winno
         Expr::TryCatch { expr, handler, .. } => {
             let expr = nikaia_std::boxed::open(expr);
             if !beside && diverts_within(&handler.stmts, false) { return Accounted::DivertingHandler; }
-            #[allow(unused_mut)] let mut reduced = Reduced { calls: vec![], performs: false, methods: vec![], refused: None };
+            let mut reduced = Reduced { calls: vec![], performs: false, methods: vec![], refused: None };
             reduce(expr, names, &mut reduced);
             let guarded = reduced.calls.len() as i64;
             reduce_handler(handler, names, &mut reduced);
-            let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut reduced = reduced;
+            let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new();
             names_in(expr, names, &mut mentions);
             names_in_block(handler, names, &mut mentions);
             accounted_reduced(binds, mentions, &reduced, guarded, beside, walking, typed)
         },
         _ => {
-            #[allow(unused_mut)] let mut reduced = Reduced { calls: vec![], performs: false, methods: vec![], refused: None };
+            let mut reduced = Reduced { calls: vec![], performs: false, methods: vec![], refused: None };
             reduce(value, names, &mut reduced);
-            let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut reduced = reduced;
+            let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new();
             names_in(value, names, &mut mentions);
             accounted_reduced(binds, mentions, &reduced, 0, beside, walking, typed)
         },
@@ -590,7 +590,7 @@ pub(crate) fn padded_right(text: &str, width: i64) -> String {
 
 pub fn task_report(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, source: &str, waits: &collections::BTreeMap<i64, CheckAsyncWait>, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool) -> String {
     let lines: Vec<&str> = source.split("\n").collect::<Vec<_>>();
-    let mut out: String = String::from(""); #[allow(clippy::redundant_locals)] let lines = lines;
+    let mut out: String = String::from("");
     for item in items.iter() {
         match &item.node {
             Item::Fn { name, body, .. } => { let name = *name; tasks_of_function(&function_name(names, name), body, &lines, waits, &mut *pauses, &mut out); },

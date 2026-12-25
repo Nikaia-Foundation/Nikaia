@@ -92,7 +92,8 @@ pub(crate) fn prover_bodies(walk: &mut ProverWalk, program: &Program, words: &wi
 pub(crate) fn raw_sink_publish(walk: &mut ProverWalk) {
     if !walk.state.collecting { return; }
     for (function, found) in walk.state.sinks.iter() {
-        if walk.state.sinks_read.contains(nikaia_std::index::as_text(&function)) && !same_found(walk.state.known_sinks.get(nikaia_std::index::as_text(&function)), found) { walk.state.sinks_stale = true; }
+        if same_found(walk.state.known_sinks.get(nikaia_std::index::as_text(&function)), found) { continue; }
+        if walk.state.sinks_read.contains(nikaia_std::index::as_text(&function)) { walk.state.sinks_stale = true; }
         walk.state.known_sinks.insert(nikaia_std::block::Text::from(function.to_string()), found.copy_owned());
     }
 }
@@ -3493,7 +3494,7 @@ pub(crate) fn prover_raw_sink(walk: &mut ProverWalk, callee: &str, args: &[Expr]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn raw_sink_through(walk: &mut ProverWalk, callee: &str, args: &[Expr], config: &[ConfigArg], span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     if scope.locals.contains(nikaia_std::index::as_text(&callee)) { return; }
-    walk.state.sinks_read.insert(nikaia_std::block::Text::from(callee.to_string()));
+    if walk.state.collecting && !walk.state.sinks_read.contains(nikaia_std::index::as_text(&callee)) { walk.state.sinks_read.insert(nikaia_std::block::Text::from(callee.to_string())); }
     let sinks = match match *nikaia_std::index::get(&walk.state.known_sinks, callee) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -5819,7 +5820,7 @@ pub(crate) fn prover_rule_with(walk: &mut ProverWalk, copy: &Expr, base: &Expr, 
         given.insert(nikaia_std::block::Text::from(words.resolve(field.name).to_string()));
         args.push(value);
     }
-    let mut renamed: collections::BTreeMap<String, String> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+    let mut renamed: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for one in contract.fields.iter() { if !given.contains(nikaia_std::index::as_text(&one.name)) { renamed.insert(nikaia_std::block::Text::from(one.name.to_string()), format!("self.{}", one.name)); } }
     prover_rule_kept(walk, &owner, &contract, "copy", &params, &args, &renamed, Some(&given), id_of(copy) as i64, span, scope, at, words, &mut *ask, &mut *model, &mut *escape, &mut *condition);
 }
