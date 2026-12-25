@@ -472,6 +472,13 @@ impl CheckState {
 							match check_peeled(leaf) {
 								Expr::Variable(name, _) => {
 									if names.contains(world.words.resolve(name)) {
+										// Copied out, it is the value (#4981).
+										if self.facts.copied_bindings.contains((
+											id_of(arm.body) as i64,
+											world.words.resolve(name).clone(),
+										)) {
+											return false
+										}
 										bound_views.insert(node_key(leaf))
 									}
 								},

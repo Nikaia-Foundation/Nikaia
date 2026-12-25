@@ -91,8 +91,9 @@ pub struct VcAsk {
 	/// ADR-text-positions-v3 D9, #2523): by the first byte of the `let` that
 	/// binds one, or of the function that takes them, each name and its text.
 	pub positions: ref collections::BTreeMap[i64, Vec[(String, Expr)]],
-	/// The values lent into a `ref` field of a struct literal, by their
-	/// nodes (`lent_fields`, ADR-views-v5 D5, #3019).
+	/// The values lent into a `ref` field of a struct literal, or into a list
+	/// or a map of views by one of its methods, by their nodes
+	/// (`lent_fields`, ADR-views-v5 D5, #3019, #4982).
 	pub lent_fields: ref collections::BTreeSet[i64],
 }
 
@@ -570,7 +571,9 @@ fn vc_call_at(
 			let mut paths: Vec[String] = []
 			for arg in args {
 				roots.push(root_of(ask.names, arg))
-				names.push(vc_variable(arg, ask))
+				// A view put into a list of views is not handed over (#4982).
+				let lent = ask.lent_fields.contains(node_key(arg))
+				names.push(if lent { null } else { vc_variable(arg, ask) })
 				paths.push(vc_place_written(arg, ask))
 			}
 			// An argument made in the call is read before the receiver is
@@ -2079,7 +2082,8 @@ fn vc_position_parameters(at: ref Span, ask: ref VcAsk) -> Vec[VcView] {
 /// part was read from while it is used, as a `let` view of the place does,
 /// so a change of `ns` then is refused (`NK2305`); a loop's binding is an
 /// element of what the loop walks. A statement nested in this one counts
-/// where the local is declared outside it.
+/// where the local is declared outside it. **So does a list of views filled by
+/// `views.push(own[0])`** (#4982), of what each of them views.
 fn vc_stored_views(
 	stmt: ref Stmt,
 	at: ref Span,
@@ -2098,8 +2102,9 @@ fn vc_stored_views(
 }
 
 /// `vc_stored_views` of one statement, `top` where it is the walked one:
-/// `loops` maps a loop's binding to the root and the place it walks, and
-/// `declared` holds the names declared in the blocks nested so far.
+/// `loops` maps a loop's binding, and a nested `let` that lends a place, to the
+/// root and the place it walks or lends, and `declared` holds the names
+/// declared in the blocks nested so far.
 fn vc_stored_in(
 	stmt: ref Stmt,
 	at: ref Span,
@@ -2112,6 +2117,8 @@ fn vc_stored_in(
 	mut out: Vec[VcView],
 ) sync {
 	let mut parts: Vec[(String, Expr)] = []
+	// The calls among them, each a view of what its callee hands back.
+	let mut made: Vec[Expr] = []
 	let mut holder = String()
 	// Whether the holder is the value itself, so that its fields are known.
 	let mut whole = false
@@ -2138,7 +2145,13 @@ fn vc_stored_in(
 				Expr::MethodCall { receiver, method, args, .. } => {
 					let name = ask.names.resolve(method)
 					for i in 0..<args.len() {
-						if vc_method_keeps(name, i as i64, ask, walk) {
+						if ask.lent_fields.contains(node_key(args[i])) {
+							if root_of(ask.names, args[i]) == null {
+								made.push(args[i].clone())
+							} else {
+								parts.push(("", args[i].clone()))
+							}
+						} else if vc_method_keeps(name, i as i64, ask, walk) {
 							vc_lent_parts(args[i], ask, parts)
 						}
 					}
@@ -2150,18 +2163,23 @@ fn vc_stored_in(
 		else => {}
 	}
 	if holder != "" && !declared.contains(holder) {
+		for value in made {
+			let mut view = vc_view_of(at, holder, value, outer, ask) ?? continue
+			let mut roots: collections::BTreeSet[String] = collections::BTreeSet()
+			for root in view.roots {
+				let (base, _) = vc_walked(root, "", loops)
+				let (through, _) = vc_through(base, "", outer)
+				roots.extend(through)
+			}
+			roots.remove(holder)
+			view.roots = roots
+			view.lent_only = false
+			out.push(view)
+		}
 		for (field, part) in parts {
 			let root = root_of(ask.names, part) ?? continue
-			let mut base = root.clone()
-			let mut path = vc_path_of(part, ask)
-			let walked = loops[root]
-			if walked != null {
-				let (of, place) = walked ?? continue
-				let rest = (path.strip_prefix(root) ?? "").clone()
-				base = of.clone()
-				path = if place == "" { f"{of}{rest}" } else { f"{place}{rest}" }
-			}
-			if base == holder {
+			let (base, path) = vc_walked(root, vc_path_of(part, ask), loops)
+			if base == holder || declared.contains(base) {
 				continue
 			}
 			let (roots, read) = vc_through(base, path, outer)
@@ -2192,16 +2210,20 @@ fn vc_stored_in(
 			})
 		}
 	}
-	let mut inner_loops = loops.clone()
+	let mut walked_here = loops.clone()
 	match stmt {
 		Stmt::For { bindings, iter, .. } => {
-			let walked = (root_of(ask.names, iter) ?? "").clone()
-			if walked != "" {
-				for binding in bindings {
-					inner_loops.insert(
-						ask.names.resolve(binding).clone(),
-						(walked.clone(), vc_path_of(iter, ask)),
-					)
+			// `for part in a.split(".")` walks views of `a`.
+			let of = vc_text_read(iter, ask)
+			let walked = (root_of(ask.names, of) ?? "").clone()
+			let place = vc_walked(walked, vc_path_of(of, ask), loops)
+			for binding in bindings {
+				let name = ask.names.resolve(binding).clone()
+				if walked != "" {
+					walked_here.insert(name, place.clone())
+				} else {
+					walked_here.remove(name)
+					declared.insert(name)
 				}
 			}
 		}
@@ -2209,9 +2231,65 @@ fn vc_stored_in(
 	}
 	for block in check_visit_stmt_blocks(stmt) {
 		let mut inner_declared = declared.clone()
+		let mut inner_loops = walked_here.clone()
 		for inner in block.stmts {
 			vc_stored_in(inner.node, at, false, inner_loops, inner_declared, outer, ask, walk, out)
+			vc_lent_let(inner, ask, inner_loops)
 		}
+	}
+}
+
+/// The place the views `value` hands back are read off: `a` of
+/// `a.trim().split(".")`, and any other value itself.
+fn vc_text_read(value: ref Expr, ask: ref VcAsk) -> ref Expr {
+	return match value {
+		Expr::MethodCall { receiver, .. } => {
+			if ask.receiver_views.contains(id_of(value) as i64) {
+				vc_text_read(receiver, ask)
+			} else {
+				value
+			}
+		},
+		else => value,
+	}
+}
+
+/// The root and the place `path` under `root` stands for, where `root` is a
+/// loop's binding or a `let` that lends a place (`vc_stored_in`).
+fn vc_walked(
+	root: String,
+	path: String,
+	loops: ref collections::BTreeMap[String, (String, String)],
+) -> (String, String) {
+	let (of, place) = loops[root] ?? return (root.clone(), path.clone())
+	let rest = (path.strip_prefix(root) ?? "").clone()
+	let walked = if place == "" { f"{of}{rest}" } else { f"{place}{rest}" }
+	return (of.clone(), walked)
+}
+
+/// A nested `let q = own[0]` that lends the place: `q` stands for it from here
+/// on. Any other `let` of a name ends what the name stood for.
+fn vc_lent_let(
+	stmt: ref Spanned[Stmt],
+	ask: ref VcAsk,
+	mut loops: collections::BTreeMap[String, (String, String)],
+) {
+	match stmt.node {
+		Stmt::Let { names, value, .. } => {
+			let mut place: (String, String)? = null
+			let root = (root_of(ask.names, value) ?? "").clone()
+			if names.len() == 1 && root != "" && ask.lent.contains(stmt.span.start as i64) {
+				place = vc_walked(root, vc_path_of(value, ask), loops)
+			}
+			for name in names {
+				loops.remove(ask.names.resolve(name))
+				if place != null {
+					let lent = place?.clone() ?? continue
+					loops.insert(ask.names.resolve(name).clone(), lent)
+				}
+			}
+		}
+		else => {}
 	}
 }
 

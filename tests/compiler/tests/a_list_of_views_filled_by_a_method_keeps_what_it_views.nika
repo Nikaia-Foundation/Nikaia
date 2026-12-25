@@ -1,0 +1,116 @@
+// A list or a map of views filled by a method keeps what it views when the source is given a new value (ADR-views-v5 D9, #4982).
+
+use std::collections
+
+struct P { n: String }
+
+struct O { p: P, xs: Vec[i64] }
+
+struct B { views: Vec[ref P] }
+
+fn first(xs: ref Vec[P]) -> ref P {
+	return xs[0]
+}
+
+fn under_its_own_name() throws {
+	let mut own = [P { n: f"a{1}" }]
+	let mut views: Vec[ref P] = []
+	let q = own[0]
+	views.push(q)
+	own = [P { n: "c" }]
+	println(f"name {views[0].n} {own[0].n}")
+}
+
+fn in_a_loop() throws {
+	let mut own = [P { n: f"a{2}" }, P { n: f"b{2}" }]
+	let mut views: Vec[ref P] = []
+	for q in own {
+		views.push(q)
+	}
+	own = [P { n: "c" }]
+	println(f"loop {views[0].n} {views[1].n} {own[0].n}")
+}
+
+fn of_a_field() throws {
+	let mut own = O { p: P { n: f"a{3}" }, xs: [1] }
+	let mut views: Vec[ref P] = []
+	views.push(own.p)
+	own.xs.push(2)
+	println(f"field {views[0].n} {own.xs.len()}")
+	own = O { p: P { n: "c" }, xs: [] }
+	println(f"field {views[0].n} {own.p.n}")
+}
+
+fn in_a_map() throws {
+	let mut own = [P { n: f"a{4}" }]
+	let mut views: collections::BTreeMap[i64, ref P] = collections::BTreeMap()
+	views.insert(1, own[0])
+	own = [P { n: "c" }]
+	println(f"map {views.len()} {own[0].n}")
+}
+
+fn of_a_call() throws {
+	let mut own = [P { n: f"a{5}" }]
+	let mut views: Vec[ref P] = []
+	views.push(first(own))
+	own = [P { n: "c" }]
+	println(f"call {views[0].n} {own[0].n}")
+}
+
+fn in_a_field() throws {
+	let mut own = [P { n: f"a{6}" }]
+	let mut b = B { views: [] }
+	b.views.push(own[0])
+	own = [P { n: "c" }]
+	println(f"holder {b.views[0].n} {own[0].n}")
+}
+
+fn pieces(a: String) -> Vec[ref String] {
+	let mut parts: Vec[ref String] = []
+	for part in a.trim().split(".") {
+		parts.push(part)
+	}
+	return parts
+}
+
+fn one_view_in_two_lists() throws {
+	let own = [P { n: "x" }, P { n: "y" }]
+	let mut one: Vec[ref P] = []
+	let mut two: Vec[ref P] = []
+	let v = own[1]
+	one.push(v)
+	two.push(v)
+	one.push(v)
+	println(f"both {one.len()} {two.len()} {one[1].n} {two[0].n}")
+}
+
+fn read_before_the_change() throws {
+	let mut own = [P { n: f"a{8}" }]
+	let mut views: Vec[ref P] = []
+	views.push(own[0])
+	println(f"before {views[0].n}")
+	own.push(P { n: "c" })
+	println(f"after {own[1].n}")
+}
+
+fn values_are_not_views() throws {
+	let mut src = [1, 2]
+	let mut nums: Vec[i64] = []
+	nums.push(src[0])
+	src.push(3)
+	println(f"values {nums[0]} {src.len()}")
+}
+
+fn main() throws {
+	under_its_own_name()
+	in_a_loop()
+	of_a_field()
+	in_a_map()
+	of_a_call()
+	in_a_field()
+	println(f"pieces {pieces(" a.b.c ").len()}")
+	one_view_in_two_lists()
+	read_before_the_change()
+	values_are_not_views()
+}
+// 7474

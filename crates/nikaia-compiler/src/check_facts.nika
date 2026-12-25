@@ -1278,8 +1278,9 @@ pub struct CheckFacts {
 	/// (#1443), by `Grammar::rule`: the lowering folds the repetition of one
 	/// of them, and the other repetitions of the body are plain steps.
 	pub emitting_rules: collections::BTreeSet[String],
-	/// **A value lent into a `ref` field of a struct literal** (D37), by the
-	/// value: the counterpart of `lent_args` for a call.
+	/// **A value lent into a `ref` field of a struct literal** (D37), or into
+	/// a list or map of views by one of its methods (#4982), by the value: the
+	/// counterpart of `lent_args` for a call.
 	pub lent_fields: collections::BTreeSet[i64],
 	/// **Of those, a `T?` of its own lent inside its option** (Part I 2.3,
 	/// #4290), by the value, with how it is opened below: `.as_deref()` or

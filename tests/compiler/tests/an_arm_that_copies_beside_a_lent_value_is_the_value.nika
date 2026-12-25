@@ -1,0 +1,33 @@
+// An arm that hands on a data-less enum the pattern binds is the value, and an
+// arm that hands on a lent one beside it is too (#4981).
+
+enum Inner { A, B }
+
+enum Outer { Has(Inner), None }
+
+fn mixed(o: Outer, p: Inner) -> i64 {
+	let got = match o {
+		Outer::Has(inner) => inner,
+		Outer::None => p,
+	}
+	return match got {
+		Inner::A => 10,
+		Inner::B => 20,
+	}
+}
+
+fn three(o: Outer, p: Inner, f: bool) -> i64 {
+	let got = match o {
+		Outer::Has(inner) => inner,
+		Outer::None => if f { p } else { Inner::B },
+	}
+	return match got {
+		Inner::A => 10,
+		Inner::B => 20,
+	}
+}
+
+fn main() throws {
+	println(f"{mixed(Outer::Has(Inner::A), Inner::B)} {mixed(Outer::None, Inner::B)}")
+	println(f"{three(Outer::Has(Inner::A), Inner::B, true)} {three(Outer::None, Inner::A, true)}")
+}

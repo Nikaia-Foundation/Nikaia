@@ -514,7 +514,7 @@ pub(crate) fn sv_smt_search_live(arena: &TermArena, facts: &[i64], goal: i64, bu
         s.budget = budget.clone();
         s.budget.cases = before.saturating_add(budget.cases);
         let end = sv_smt_search(&mut s);
-        let mut run = sv_smt_ended(&mut s, end, cnf, arena, facts, goal);
+        let mut run = sv_smt_ended(&mut s, &end, cnf, arena, facts, goal);
         run.work = s.spent - before;
         run.path = nikaia_std::block::Text::from(live.path.to_string());
         if sv_live_goes_on(&end) { live.smt.push(s); }
@@ -636,7 +636,7 @@ pub(crate) fn sv_smt_search_live(arena: &TermArena, facts: &[i64], goal: i64, bu
             both.simplex.pausing = true;
             let mut s = match sv_smt_start(both, sat, theory_atom, hints, hint_at, hinted, &known, budget) { Some(__nikaia_value) => __nikaia_value, None => return sv_engine_unknown(LgUnknown::OutsideTheTheory, 0) };
             let end = sv_smt_search(&mut s);
-            let ended = sv_smt_ended(&mut s, end, cnf, arena, facts, goal);
+            let ended = sv_smt_ended(&mut s, &end, cnf, arena, facts, goal);
             if sv_live_goes_on(&end) { live.smt.push(s); }
             ended
         } else { sv_smt_run(sx, sat, theory_atom, hints, hint_at, hinted, &known, cnf, arena, facts, goal, budget) }
@@ -684,7 +684,7 @@ pub(crate) fn sv_smt_bits(cnf: &SvCnf, sat: &SvSat) -> collections::BTreeMap<Str
 pub(crate) fn sv_smt_run<T: SvTh>(th: T, sat: SvSat, theory_atom: Vec<bool>, hints: &[SvHint], hint_at: i64, hinted: i64, known: &[u32], cnf: &SvCnf, arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget) -> SvEngineRun {
     let mut s = match sv_smt_start(th, sat, theory_atom, hints, hint_at, hinted, &known, budget) { Some(__nikaia_value) => __nikaia_value, None => return sv_engine_unknown(LgUnknown::OutsideTheTheory, 0) };
     let end = sv_smt_search(&mut s);
-    sv_smt_ended(&mut s, end, cnf, arena, facts, goal)
+    sv_smt_ended(&mut s, &end, cnf, arena, facts, goal)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -700,7 +700,7 @@ pub(crate) fn sv_smt_start<T: SvTh>(th: T, sat: SvSat, theory_atom: Vec<bool>, h
     Some(s)
 }
 
-pub(crate) fn sv_smt_ended<T: SvTh>(s: &mut SvSmt<T>, end: SvSmtEnd, cnf: &SvCnf, arena: &TermArena, facts: &[i64], goal: i64) -> SvEngineRun {
+pub(crate) fn sv_smt_ended<T: SvTh>(s: &mut SvSmt<T>, end: &SvSmtEnd, cnf: &SvCnf, arena: &TermArena, facts: &[i64], goal: i64) -> SvEngineRun {
     let log = sv_hints_text(&s.hints);
     let stats = SvSmtStats { conflicts: s.sat.stats.conflicts, theory_conflicts: s.conflicts, lemmas: s.lemmas, repeated: s.repeated, decisions: s.sat.stats.decisions, restarts: s.sat.stats.restarts, overflows: s.th.overflows(), resumed: s.th.resumed(), xors: s.sat.gauss.stats.gathered, xor_propagations: s.sat.gauss.stats.propagations, xor_conflicts: s.sat.gauss.stats.conflicts, pb: s.sat.pb.stats.constraints, pb_conflicts: s.sat.pb.stats.conflicts, cuts: s.sat.pb.stats.cuts, cuts_deleted: s.sat.pb.stats.deleted, pb_visits: s.sat.pb.stats.visits, fallbacks: s.sat.pb.stats.fallbacks, clause_reasons: s.sat.pb.stats.clause_reasons, too_large: s.sat.pb.stats.too_large, pb_reasons: s.sat.pb.stats.reasons, hints: s.hinted, eliminations: s.sat.book.eliminations, pivots: s.th.pivots() };
     match end {
@@ -729,6 +729,7 @@ pub(crate) fn sv_smt_ended<T: SvTh>(s: &mut SvSmt<T>, end: SvSmtEnd, cnf: &SvCnf
             SvEngineRun { driven: SvDriven::RealModel(values), work: s.spent, path: String::from(""), carried: vec![], stats, hints: log }
         },
         SvSmtEnd::Unknown(why) => {
+            let why = *why;
             let mut run = sv_engine_unknown(why, s.spent);
             run.stats = stats;
             run.hints = log;

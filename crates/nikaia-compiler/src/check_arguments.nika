@@ -872,10 +872,19 @@ fn check_arguments[H: CheckHost](
 				else => false,
 			},
 		}
-		let bound_view = read_field
-			&& at < state.flow.call_expected.len()
-			&& state.flow.call_expected[at].is_a_view()
-			&& unviewed_type(state.flow.call_expected[at]) == found_here
+		let mut takes_a_view = false
+		let mut bound_view = false
+		if at < state.flow.call_expected.len() {
+			let slot = state.flow.call_expected[at]
+			takes_a_view = slot.is_a_view()
+			bound_view = read_field && takes_a_view && unviewed_type(slot) == found_here
+		}
+		// **A list of views views what it is given** (ADR-views-v5 D5, D9,
+		// #4982): the change walk watches it as it does a `ref` field.
+		if kept && takes_a_view && given_here != null {
+			let value = given_here ?? continue
+			state.facts.lent_fields.insert(node_key(value))
+		}
 		if kept
 			&& !bound_view
 			&& !want.is_a_view()

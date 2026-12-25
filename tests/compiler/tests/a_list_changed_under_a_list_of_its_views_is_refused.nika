@@ -1,4 +1,4 @@
-// Known defect: A change of a list under a list of views filled by `push` is an internal compiler error (#4982)
+// A list changed under a list of views filled by `push` is refused at the change (ADR-views-v5 D9, #4982).
 
 struct P { n: String }
 

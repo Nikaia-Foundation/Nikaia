@@ -505,7 +505,17 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 _ => false,
             },
         };
-        let bound_view = read_field && at < state.flow.call_expected.len() as i64 && (*(&state.flow.call_expected[nikaia_std::index::at(at)])).is_a_view() && unviewed_type((&state.flow.call_expected[nikaia_std::index::at(at)])) == found_here;
+        let mut takes_a_view = false;
+        let mut bound_view = false;
+        if at < state.flow.call_expected.len() as i64 {
+            let slot = (&state.flow.call_expected[nikaia_std::index::at(at)]);
+            takes_a_view = slot.is_a_view();
+            bound_view = read_field && takes_a_view && unviewed_type(slot) == found_here;
+        }
+        if kept && takes_a_view && given_here.is_some() {
+            let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
+            state.facts.lent_fields.insert(node_key(value));
+        }
         if kept && !bound_view && !want.is_a_view() && !nikaia_std::list::contains(&signature.mutable, &name) && !state.foreign_names.contains(nikaia_std::index::as_text(&written)) && given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             let before = state.handed.len() as i64;

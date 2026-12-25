@@ -270,7 +270,10 @@ impl CheckState {
                             match check_peeled(leaf) {
                                 Expr::Variable(name, _) => {
                                     let name = *name;
-                                    if nikaia_std::list::contains(&names, &world.words.resolve(name)) { bound_views.insert(node_key(leaf)); }
+                                    if nikaia_std::list::contains(&names, &world.words.resolve(name)) {
+                                        if self.facts.copied_bindings.contains(&(id_of(&arm.body) as i64, nikaia_std::block::Text::from(world.words.resolve(name).to_string()))) { return false; }
+                                        bound_views.insert(node_key(leaf));
+                                    }
                                 },
                                 _ => { },
                             }
