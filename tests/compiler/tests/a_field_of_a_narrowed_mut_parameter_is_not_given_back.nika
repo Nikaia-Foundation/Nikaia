@@ -1,0 +1,27 @@
+// **A field of a `mut` parameter a null test proved is the caller's too**
+// (#1113, Part I 6.6): `return held.asked` passed the check and stopped at
+// rustc, and as the last value it drew a false `NK1125`.
+
+struct Asked { yes: bool }
+
+struct Known { asked: Asked }
+
+fn returned(mut held: Known?) -> Asked {
+	if held == null {
+		return Asked { yes: false }
+	}
+	return held.asked
+}
+
+fn last_value(mut held: Known?) -> Asked {
+	if held == null {
+		return Asked { yes: false }
+	}
+	held.asked
+}
+
+fn main() throws {
+	let mut held: Known? = Known { asked: Asked { yes: true } }
+	println(returned(held).yes)
+	println(last_value(held).yes)
+}

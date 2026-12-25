@@ -3701,7 +3701,7 @@ pub(crate) fn raw_sink_through(walk: &mut ProverWalk, callee: &str, args: &[Expr
         }
         if sink.kind == "option" {
             let first = match raw_sink_option_judged(walk, unsafe { nikaia_std::proven::read(&all, (sink.index) as usize) }, scope, words, &mut *ask, &mut *written_of) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if !nikaia_std::index::or(function.texts.get(nikaia_std::count::of(sink.index)).copied(), || false) {
+            if !nikaia_std::index::or(function.texts.get::<usize>(nikaia_std::count::of(sink.index)).copied(), || false) {
                 ({ let __nikaia_arg5 = raw_check_options(); let __nikaia_arg6 = raw_sink_option_checked(&walk, at); raw_sink_checked_part(walk, &sink, &shown, &first, unsafe { nikaia_std::proven::read(&all, (sink.index) as usize) }, __nikaia_arg5, __nikaia_arg6, &raw_sink_unchecked_option_note(), span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of) });
                 continue;
             }
@@ -3719,7 +3719,7 @@ pub(crate) fn raw_sink_through(walk: &mut ProverWalk, callee: &str, args: &[Expr
             let before = walk.findings.len() as i64;
             raw_sink_part(walk, &sink, &shown, part, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of);
             if sink.stated {
-                raw_sink_stated_findings(walk, before, callee, nikaia_std::index::or(function.params.get(nikaia_std::count::of(sink.index)), || ""), &sink.guard);
+                raw_sink_stated_findings(walk, before, callee, nikaia_std::index::or(function.params.get::<usize>(nikaia_std::count::of(sink.index)), || ""), &sink.guard);
                 continue;
             }
             if !judged { continue; }
@@ -3857,8 +3857,8 @@ pub(crate) fn raw_sink_carried_param(walk: &mut ProverWalk, guard: &str, kind: &
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match function.params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, name) = __nikaia_item; 
         if ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&(from)) {
-            if raw_sink_carried_each(&walk, kind, nikaia_std::index::or(function.texts.get(nikaia_std::count::of(k)).copied(), || false), part) { return Some((owner, k, String::from("options"))); }
-            if raw_sink_picked_element(kind, nikaia_std::index::or(function.texts.get(nikaia_std::count::of(k)).copied(), || false), part, scope, words) { return Some((owner, k, String::from("element"))); }
+            if raw_sink_carried_each(&walk, kind, nikaia_std::index::or(function.texts.get::<usize>(nikaia_std::count::of(k)).copied(), || false), part) { return Some((owner, k, String::from("options"))); }
+            if raw_sink_picked_element(kind, nikaia_std::index::or(function.texts.get::<usize>(nikaia_std::count::of(k)).copied(), || false), part, scope, words) { return Some((owner, k, String::from("element"))); }
             return Some((owner, k, nikaia_std::block::Text::from(kind.to_string())));
         }
     } } } }
@@ -3946,10 +3946,10 @@ pub(crate) fn raw_sink_part(walk: &mut ProverWalk, sink: &ParamSink, shown: &str
     if index < 0 { return; }
     let mut kind = nikaia_std::block::Text::from(sink.kind.to_string());
     let mut shown = nikaia_std::block::Text::from(sink.sink.to_string());
-    if raw_sink_carried_each(&walk, &sink.kind, nikaia_std::index::or(function.texts.get(nikaia_std::count::of(index)).copied(), || false), part) {
+    if raw_sink_carried_each(&walk, &sink.kind, nikaia_std::index::or(function.texts.get::<usize>(nikaia_std::count::of(index)).copied(), || false), part) {
         kind = String::from("options");
         shown = String::from("the arguments of `process::run`, each of which the program may read as an option");
-    } else if raw_sink_picked_element(&sink.kind, nikaia_std::index::or(function.texts.get(nikaia_std::count::of(index)).copied(), || false), part, scope, words) {
+    } else if raw_sink_picked_element(&sink.kind, nikaia_std::index::or(function.texts.get::<usize>(nikaia_std::count::of(index)).copied(), || false), part, scope, words) {
         kind = String::from("element");
         shown = format!("`{}` through the elements of it that start an argument, which the program may read as an option", raw_sink_runner(&sink.operation));
     }
@@ -3968,7 +3968,7 @@ pub(crate) fn raw_sink_unstated(state: &ProverState, callee: &str, params: &[Str
         let mut stated = false;
         if claim.computed.is_none() && claim.origin.is_none() {
             for sink in sinks.iter() {
-                let param = match params.get(nikaia_std::count::of(sink.index)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let param = match params.get::<usize>(nikaia_std::count::of(sink.index)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if sink.stated && raw_sink_states_guard(&sink.guard, &claim.written, &param) { stated = true; }
             }
         }

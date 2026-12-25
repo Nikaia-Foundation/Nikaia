@@ -573,22 +573,6 @@ impl CheckState {
 		return dotted_path(world, expr)
 	}
 
-	/// **The place a `match` is over where its arms change the parts they bind
-	/// in place**, as a path: a `mut` parameter or a place in one, and the
-	/// element of a `for mut` or a `let mut` view, or a place in one
-	/// (ADR-views-v5 D3, D18, D25): each is a `&mut` of the owner's value.
-	fn a_place_matched_in_place(ref self, world: ref CheckWorld, subject: ref Expr) -> String? sync {
-		let path = dotted_path(world, subject) ?? return null
-		let parts: Vec[ref String] = path.split(".").collect()
-		// **A place in `mut self` is one in a `mut` parameter** (D3).
-		let in_place = self.a_changing_view(parts[0])
-			|| (self.changing_self && parts[0] == "self" && parts.len() > 1)
-		if in_place {
-			return path
-		}
-		return self.a_mut_parameter_place(world, subject)
-	}
-
 	/// The place a `match` is over where it is a `mut` parameter or a place in
 	/// one, as a path: `e`, `e.kind` (ADR-views-v5 D3).
 	fn a_mut_parameter_place(ref self, world: ref CheckWorld, subject: ref Expr) -> String? sync {
@@ -599,6 +583,37 @@ impl CheckState {
 			return path
 		}
 		return null
+	}
+
+	/// The place a `match` is over where a change through it reaches somebody
+	/// else's value: a `mut` parameter, **the element of a `for mut` and a
+	/// `let mut` view of a place** (ADR-views-v5 D18, D28), or a place in one.
+	/// Each is a `&mut` below, so an arm changes a part it binds in place, and
+	/// gives back one it takes out. Not a `let mut` name that holds a view: it
+	/// is given another view, and what it points to is only read. Nor a view
+	/// from outside the lambda around it, a function of its own.
+	fn a_changed_place(ref self, world: ref CheckWorld, subject: ref Expr) -> String? sync {
+		let given = self.a_mut_parameter_place(world, subject)
+		if given != null {
+			return given
+		}
+		let path = dotted_path(world, subject) ?? return null
+		let root = a_root_segment(path)
+		// **A place in `mut self` is one in a `mut` parameter** (D3).
+		if self.changing_self && root == "self" && path != root {
+			return path
+		}
+		let found = self.binding(root) ?? return null
+		if !self.a_changing_view(root) || found.ty.is_a_view() {
+			return null
+		}
+		let bound = self.frame_of(root)
+		for repeat in self.repeats {
+			if repeat.what == "lambda" && bound < repeat.frame {
+				return null
+			}
+		}
+		return path
 	}
 }
 

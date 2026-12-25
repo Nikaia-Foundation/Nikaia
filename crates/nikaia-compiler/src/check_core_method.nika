@@ -533,6 +533,36 @@ fn check_core_method_a_field_of(
 	}
 }
 
+/// **The method of a `String` a text parameter without `mut` is changed by**
+/// (#1215): such a parameter is lent, so its type here is the view, which has
+/// no `push_str`; what is wrong is the missing `mut` (`NK1138`), and `text`
+/// would have the method with it. `null` for anything else.
+fn check_core_method_on_unmarked_text(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	on: ref Ty,
+	receiver: ref Expr,
+	name: String,
+) -> CheckResolved? sync {
+	let a_text_view = match on {
+		Ty::Named { name, args, .. } => name == "str" && args.is_empty(),
+		else => false,
+	}
+	if !a_text_view {
+		return null
+	}
+	let variable = match receiver {
+		Expr::Variable(word, _) => world.words.resolve(word),
+		else => return null,
+	}
+	let unmarked = state.binding(variable)?.without_mut?.clone() ?? return null
+	if unmarked.kind != CheckKind::Parameter {
+		return null
+	}
+	let found = resolve_method(world, f"String::{name}") ?? return null
+	return if found.contract.mutates { found } else { null }
+}
+
 /// **D3**: a method that changes its subject, called on a parameter, where
 /// every candidate for the name agrees.
 fn check_core_method_changes(
@@ -561,7 +591,8 @@ fn check_core_method_changes(
 	// calls; #1298): a user trait's `push` is no candidate for `Vec::push`.
 	// Only a receiver whose method is not found asks every candidate.
 	let typed: CheckResolved? = match on {
-		Ty::Named { name: owner, .. } => resolve_method(world, f"{owner}::{name}"),
+		Ty::Named { name: owner, .. } => resolve_method(world, f"{owner}::{name}")
+			?? check_core_method_on_unmarked_text(state, world, on, receiver, name),
 		else => null,
 	}
 	if typed != null {
@@ -901,6 +932,31 @@ fn check_core_method_views_self(contract: ref FnContract?) -> bool sync {
 	return found.borrows.contains("self")
 }
 
+/// **Whether `get` on this type points into it** (#4921): the element or the
+/// value of a `std` container that keeps it whole. A view it holds, a number
+/// and any other value that copies are copied out.
+fn check_core_method_gets_a_view(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	on: ref Ty,
+) -> bool sync {
+	return match on {
+		Ty::Named { name, args, .. } => {
+			if args.len() == 0 || !is_a_container_name(name) {
+				return false
+			}
+			let held = args[args.len() as i64 - 1]
+			match held {
+				Ty::Named { name: item, .. } => !held.is_a_view()
+					&& !state.copied(world, held)
+					&& !state.copies_in_the_package.contains(item),
+				else => false,
+			}
+		}
+		else => false,
+	}
+}
+
 fn check_core_method_called[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -1061,13 +1117,14 @@ fn check_core_method_called[H: CheckHost](
 		// **A view field read is a copy of the view** (ADR-views-v5 D5,
 		// #3529): `self.rest.before(m)` points into what `rest` views, not
 		// into `self`, so a new value of `self.rest` leaves it alone. Marked
-		// by the receiver's node beside the call's.
+		// by the receiver's node beside the call's. So is an element that is
+		// one, `parts[0].trim()` over a `Vec[ref String]` (#4921).
 		let a_view = match on {
 			Ty::Named { view, .. } => view,
 			else => false,
 		}
 		match receiver {
-			Expr::Field { .. } => {
+			Expr::Field { .. } | Expr::Index { .. } => {
 				if a_view {
 					state.facts.receiver_views.insert(id_of(receiver) as i64)
 				}
@@ -1304,6 +1361,10 @@ fn check_core_method_called[H: CheckHost](
 	let own_callee: String = state.facts.method_callees.get(id_of(receiver) as i64)?.clone() ?? ""
 	if check_core_method_views_self(world.own.functions[own_callee]) {
 		state.facts.receiver_views.insert(id_of(expr) as i64)
+		state.holds_views_itself(receiver, on)
+	}
+	if name == "get" && check_core_method_gets_a_view(state, world, on) {
+		state.facts.receiver_views.insert(id_of(expr) as i64)
 	}
 	// **A method of a seen value is the held value's** (ADR-281 D23, #2334):
 	// what follows reads the receiver and the result unstamped, and the
@@ -1486,7 +1547,18 @@ fn check_core_method_called[H: CheckHost](
 			let gets = state.flow.std_gets.insert(id_of(expr) as i64)
 		}
 	if key == "Entry::or_insert" || key == "Entry::or_insert_with" || key == "Entry::or_default" {
-		state.flow.std_entry_views.insert(id_of(expr) as i64)
+		// **One of a value that copies is the value** (#1207), as a `get`'s
+		// is, but where a `let mut` binds the view of the entry.
+		let held = unviewed_type(value)
+		if state.flow.changed_let != id_of(expr) as i64
+			&& (a_copy_by_value(held)
+					|| state.a_word_by_its_kind(world, held)
+					|| state.a_tuple_of_copies(world, held)) {
+			state.facts.entry_copies.insert(id_of(expr) as i64)
+			walked = held
+		} else {
+			state.flow.std_entry_views.insert(id_of(expr) as i64)
+		}
 	}
 	if key == "Entry::or_default" {
 		check_core_method_or_default(state, world, expr, unviewed_type(value), span)

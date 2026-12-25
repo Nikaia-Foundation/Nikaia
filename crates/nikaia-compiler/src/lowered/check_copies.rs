@@ -254,6 +254,15 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn holds_views_itself(&mut self, given: &Expr, ty: &Ty) {
+        let holds = match ty {
+            Ty::Named { name, args, .. } => self.copy_holds_a_view(&Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: false }),
+            _ => self.copy_holds_a_view(ty),
+        };
+        if holds { self.facts.view_holders.insert(id_of(given) as i64); }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn copy_layout_of_parts(&self, parts: &[Ty], depth: i64) -> Option<(i64, i64)> {
         let mut at: i64 = 0;
         let mut align: i64 = 1;

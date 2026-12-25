@@ -2276,6 +2276,7 @@ impl EmitState {
         let at = span.start as i64;
         let is_return = matches!(tail, EmitTail::Return);
         let is_statement = matches!(tail, EmitTail::Statement);
+        if is_statement { walk.dropped_value = node_key(expr); }
         match expr {
             Expr::If { cond, then_branch, else_branch, .. } => {
                 let cond = nikaia_std::boxed::open(cond);
