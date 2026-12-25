@@ -5516,27 +5516,65 @@ pub(crate) fn prover_path_written(walk: &mut ProverWalk, target: &Expr, op: Opti
 }
 
 pub(crate) fn prover_path_changed(stmt: &Stmt, path: &str, state: &ProverState, program: &Program, words: &winnow_grammar::InternerContext) -> bool {
+    let mut stmts: Vec<&Stmt> = vec![];
+    let mut exprs: Vec<&Expr> = vec![];
+    prover_movers_into(stmt, &mut stmts, &mut exprs);
+    prover_movers_change(&stmts, &exprs, path, state, program, words)
+}
+
+pub(crate) fn prover_movers_into<'a>(stmt: &'a Stmt, stmts: &mut Vec<&'a Stmt>, exprs: &mut Vec<&'a Expr>) {
+    match stmt {
+        Stmt::Assign { .. } => { stmts.push(stmt); },
+        Stmt::Let { .. } => { stmts.push(stmt); },
+        Stmt::For { .. } => { stmts.push(stmt); },
+        _ => { },
+    }
+    for expr in check_visit_stmt(stmt) { prover_note_mover(expr, exprs); }
+    for block in check_visit_stmt_blocks(stmt) { for inner in block.stmts.iter() { prover_movers_into(&inner.node, stmts, exprs); } }
+}
+
+pub(crate) fn prover_movers_expr_into<'a>(expr: &'a Expr, stmts: &mut Vec<&'a Stmt>, exprs: &mut Vec<&'a Expr>) {
+    for expr in check_visit_preorder(expr) { prover_note_mover(expr, exprs); }
+    for block in check_visit_expr_blocks(expr) { for inner in block.stmts.iter() { prover_movers_into(&inner.node, stmts, exprs); } }
+}
+
+pub(crate) fn prover_note_mover<'a>(expr: &'a Expr, exprs: &mut Vec<&'a Expr>) {
+    match expr {
+        Expr::MethodCall { .. } => { exprs.push(expr); },
+        Expr::SafeMethod { .. } => { exprs.push(expr); },
+        Expr::Call { .. } => { exprs.push(expr); },
+        Expr::Closure { .. } => { exprs.push(expr); },
+        Expr::Spawn { .. } => { exprs.push(expr); },
+        Expr::LitInterpolated { .. } => { exprs.push(expr); },
+        _ => { },
+    }
+}
+
+pub(crate) fn prover_movers_change(stmts: &[&Stmt], exprs: &[&Expr], path: &str, state: &ProverState, program: &Program, words: &winnow_grammar::InternerContext) -> bool {
     let seek = Seek::ElementsChanged(nikaia_std::block::Text::from(path.to_string()));
-    let written = match stmt {
-        Stmt::Assign { target, .. } => nikaia_std::index::or(written_place(target, words), || "".into()) == path,
-        _ => false,
-    };
-    if !written && statement_says(stmt, &seek, words) { return true; }
-    for expr in check_visit_stmt(stmt) {
+    for stmt in stmts.iter() {
+        let stmt = *stmt;
+        let written = match stmt {
+            Stmt::Assign { target, .. } => nikaia_std::index::or(written_place(target, words), || "".into()) == path,
+            _ => false,
+        };
+        if !written && statement_says(stmt, &seek, words) { return true; }
+    }
+    for expr in exprs.iter() {
+        let expr = *expr;
         let lent = match expr {
             Expr::MethodCall { receiver, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver);
                 let on = nikaia_std::index::or(path_of(receiver, words), || "".into());
                 if on == path { !any_holds_path(args, path, words) } else if !path_within(path, &on) { false } else {
                     let callee = nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "");
-                    prover_lends_receiver(program, words, callee) && !any_holds_path(args, path, words)
+                    prover_lends_receiver(state, program, words, callee) && !any_holds_path(args, path, words)
                 }
             },
             _ => false,
         };
         if !lent && prover_changes_here(expr, &seek, path, &state.mut_params, &state.code_params, words) { return true; }
     }
-    for block in check_visit_stmt_blocks(stmt) { for inner in block.stmts.iter() { if prover_path_changed(&inner.node, path, state, program, words) { return true; } } }
     false
 }
 
@@ -5550,7 +5588,7 @@ pub(crate) fn prover_list_path_changed(stmt: &Stmt, list: &str, state: &ProverSt
                 let on = nikaia_std::index::or(path_of(receiver, words), || "".into());
                 if on == list || !path_within(list, &on) { false } else {
                     let callee = nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "");
-                    prover_lends_receiver(program, words, callee) && !any_holds_path(args, list, words)
+                    prover_lends_receiver(state, program, words, callee) && !any_holds_path(args, list, words)
                 }
             },
             _ => false,
@@ -5561,7 +5599,8 @@ pub(crate) fn prover_list_path_changed(stmt: &Stmt, list: &str, state: &ProverSt
     false
 }
 
-pub(crate) fn prover_lends_receiver(program: &Program, words: &winnow_grammar::InternerContext, callee: &str) -> bool {
+pub(crate) fn prover_lends_receiver(state: &ProverState, program: &Program, words: &winnow_grammar::InternerContext, callee: &str) -> bool {
+    if state.lends_built { return nikaia_std::index::or(state.lends.get(nikaia_std::index::as_text(&callee)), || false); }
     let cut = match nikaia_std::text::rfind(&callee, &"::") { Some(__nikaia_value) => __nikaia_value, None => return false };
     let owner = { let __nikaia_at = (cut.start).byte(); unsafe { nikaia_std::proven::text_cut(&callee, 0, __nikaia_at) } };
     let wanted = { let __nikaia_at = (cut.end).byte(); unsafe { nikaia_std::proven::text_from(&callee, __nikaia_at) } };
@@ -5588,6 +5627,37 @@ pub(crate) fn prover_lends_receiver(program: &Program, words: &winnow_grammar::I
     false
 }
 
+pub(crate) fn prover_lends_ready(walk: &mut ProverWalk, program: &Program, words: &winnow_grammar::InternerContext) {
+    if walk.state.lends_built { return; }
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Impl { methods, target, .. } => {
+                let owner = words.resolve(target.name);
+                for one in methods.iter() {
+                    match &one.node {
+                        Item::Fn { name, receiver, .. } => {
+                            let name = *name;
+                            let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            let callee = format!("{}::{}", owner, words.resolve(symbol));
+                            if !walk.state.lends.contains_key(nikaia_std::index::as_text(&callee)) {
+                                let lends = match receiver {
+                                    None => false,
+                                    Some(taken) => !taken.is_mut && !taken.is_keep,
+                                };
+                                walk.state.lends.insert(callee, lends);
+                            }
+                        },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    walk.state.lends_built = true;
+}
+
+#[inline(always)]
 pub(crate) fn prover_paths_changed(walk: &mut ProverWalk, stmt: &Stmt, scope: &mut ProverScope, before: bool, program: &Program, words: &winnow_grammar::InternerContext) {
     let mut gone: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     gone.reserve_in(scope.mutables.iter().size_hint().0, nikaia_std::block::place::Block); for n in scope.mutables.iter() {
@@ -5596,13 +5666,16 @@ pub(crate) fn prover_paths_changed(walk: &mut ProverWalk, stmt: &Stmt, scope: &m
     }
     if gone.is_empty() { return; }
     prover_mut_params_ready(walk, program, words);
-    let asked = if before { vec![stmt.clone()] } else { prover_unjoined_parts(stmt) };
+    let looped = matches!(stmt, Stmt::For { .. } | Stmt::While { .. });
+    if before && (looped || prover_a_branch(stmt)) { return; }
+    prover_lends_ready(walk, program, words);
+    let mut stmts: Vec<&Stmt> = vec![];
+    let mut exprs: Vec<&Expr> = vec![];
+    if before { prover_movers_into(stmt, &mut stmts, &mut exprs); } else { prover_unjoined_movers(stmt, &mut stmts, &mut exprs); }
+    if stmts.is_empty() && exprs.is_empty() { return; }
     for n in gone.iter() {
-        let mut changes = false;
-        for part in asked.iter() { changes = changes || prover_path_changed(part, n, &walk.state, program, words); }
-        if !changes { continue; }
-        let looped = matches!(stmt, Stmt::For { .. } | Stmt::While { .. });
-        if before && (looped || prover_a_branch(stmt) || !prover_reads_path(stmt, n, words)) { continue; }
+        if !prover_movers_change(&stmts, &exprs, n, &walk.state, program, words) { continue; }
+        if before && !prover_reads_path(stmt, n, words) { continue; }
         if prover_value_forgotten(walk, scope, n) { continue; }
         scope.rebind(&walk.arena, n);
         scope.ints.insert(nikaia_std::block::Text::from(n.to_string()));
@@ -5611,40 +5684,41 @@ pub(crate) fn prover_paths_changed(walk: &mut ProverWalk, stmt: &Stmt, scope: &m
 }
 
 #[inline(always)]
-pub(crate) fn prover_unjoined_parts(stmt: &Stmt) -> Vec<Stmt> {
-    let expr = match stmt {
-        Stmt::Expr(e) => e,
-        _ => return vec![stmt.clone()],
-    };
-    match expr {
-        Expr::If { cond, .. } => { let cond = nikaia_std::boxed::open(cond); vec![Stmt::Expr(cond.clone())] },
-        Expr::Match { value, arms, .. } => {
+pub(crate) fn prover_unjoined_movers<'a>(stmt: &'a Stmt, stmts: &mut Vec<&'a Stmt>, exprs: &mut Vec<&'a Expr>) {
+    match stmt {
+        Stmt::Expr(Expr::If { cond, .. }) => { let cond = nikaia_std::boxed::open(cond); prover_movers_expr_into(cond, stmts, exprs); },
+        Stmt::Expr(Expr::Match { value, arms, .. }) => {
             let value = nikaia_std::boxed::open(value);
-            let mut parts = vec![Stmt::Expr(value.clone())];
+            prover_movers_expr_into(value, stmts, exprs);
             for arm in arms.iter() {
-                if arm.guard.is_some() { parts.push(Stmt::Expr(match arm.guard.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return vec![stmt.clone()] }.clone())); }
+                match &arm.guard {
+                    None => { },
+                    Some(guard) => { prover_movers_expr_into(guard, stmts, exprs); },
+                }
                 match &arm.body {
                     Expr::Block(_, _) => { },
-                    _ => { parts.push(Stmt::Expr(arm.body.clone())); },
+                    _ => { prover_movers_expr_into(&arm.body, stmts, exprs); },
                 }
             }
-            parts
         },
-        _ => vec![stmt.clone()],
+        _ => { prover_movers_into(stmt, stmts, exprs); },
     }
 }
 
 pub(crate) fn prover_paths_moved(walk: &mut ProverWalk, body: &Block, scope: &ProverScope, program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
     let mut moved: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut stmts: Vec<&Stmt> = vec![];
+    let mut exprs: Vec<&Expr> = vec![];
+    let mut found = false;
     for n in scope.mutables.iter() {
         if !n.contains('.') || n.ends_with(".len()") || n.contains('#') { continue; }
-        prover_mut_params_ready(walk, program, words);
-        for stmt in body.stmts.iter() {
-            if prover_path_changed(&stmt.node, n, &walk.state, program, words) {
-                moved.insert(nikaia_std::block::Text::from(n.to_string()));
-                break;
-            }
+        if !found {
+            prover_mut_params_ready(walk, program, words);
+            prover_lends_ready(walk, program, words);
+            for stmt in body.stmts.iter() { prover_movers_into(&stmt.node, &mut stmts, &mut exprs); }
+            found = true;
         }
+        if prover_movers_change(&stmts, &exprs, n, &walk.state, program, words) { moved.insert(nikaia_std::block::Text::from(n.to_string())); }
     }
     moved
 }
@@ -7762,7 +7836,7 @@ pub(crate) fn prover_keeps_rule(stmt: &Stmt, b: &str, owner: &str, paths: &[Stri
                     let receiver = nikaia_std::boxed::open(receiver);
                     let on = nikaia_std::index::or(path_of(receiver, words), || "".into());
                     let callee = nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "");
-                    if on == b && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(callee)), ::core::convert::AsRef::<str>::as_ref(&(owner)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() }) { !any_holds_path(args, p, words) } else if on == p { !counted && !any_holds_path(args, p, words) } else if !path_within(p, &on) { false } else { prover_lends_receiver(program, words, callee) && !any_holds_path(args, p, words) }
+                    if on == b && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(callee)), ::core::convert::AsRef::<str>::as_ref(&(owner)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() }) { !any_holds_path(args, p, words) } else if on == p { !counted && !any_holds_path(args, p, words) } else if !path_within(p, &on) { false } else { prover_lends_receiver(state, program, words, callee) && !any_holds_path(args, p, words) }
                 },
                 _ => false,
             };
