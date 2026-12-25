@@ -100,7 +100,7 @@ fn release_cap(line: String) -> String throws {
     return line.bytes[0..157].text() + "..."
 }
 
-// `#a #b ...` of the titles, `n entries`.
+// `n entries, #a #b ...` of the titles; `n entries` where none names an issue.
 fn release_summary(titles: Vec[String]) -> String {
     let mut issues: Vec[String] = []
     for t in titles {
@@ -109,7 +109,8 @@ fn release_summary(titles: Vec[String]) -> String {
             if w.starts_with("#") && w.bytes.len() > 1 && !issues.contains(w.clone()) { issues.push(w.clone()) }
         }
     }
-    return f"{titles.len()} entries, " + issues.join(" ")
+    let said = if issues.is_empty() { "" } else { f", {issues.join(" ")}" }
+    return f"{titles.len()} entries{said}"
 }
 
 fn release_field(text: String, key: String) -> String {
@@ -371,8 +372,7 @@ fn release_commit(title: String, entries: Vec[String], named: Vec[String]) -> St
     }
     let mut args: Vec[String] = ["scripts/bump.py", "new", "--title=" + title]
     for e in entries {
-        args.push("--entry")
-        args.push(e.clone())
+        args.push("--entry=" + e)
     }
     let bumped = process::command("python3", args).run()
     if !bumped.ok { return "NO BUMP: bump.py new failed" }

@@ -3345,6 +3345,12 @@ fn drive_repin(dir: String) -> bool throws {
 	let old = drive_short(drive_pin_commit(dir))
 	let package = drive_pin_package(dir)
 	let bin = drive_pin_binary(dir)
+	// As drive_pin_tests reads it: a path below here, never an option.
+	let parent = drive_parent(bin)
+	if !process::is_operand(bin) || !process::is_operand(parent) {
+		drive_pin_log(dir, f"PIN repin red: the pinned compiler {bin} is no path below here, kept {old}")
+		return false
+	}
 	drive_merge_lock("repinning")
 	drive_pull("merging origin/develop for a new pin", drive_merge_lower(), drive_merge_build(), "python3 scripts/badges.py")
 	let head = drive_operand(process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone())
@@ -3355,7 +3361,6 @@ fn drive_repin(dir: String) -> bool throws {
 		drive_pin_log(dir, f"PIN repin red: the compiler of {drive_short(head)} did not build, kept {old}")
 		return false
 	}
-	let parent = drive_parent(bin)
 	let fresh_dir = parent + "/new"
 	let fresh = fresh_dir.clone() + "/nikaia"
 	process::command("mkdir", ["-p", fresh_dir.clone()]).run()
@@ -7401,12 +7406,17 @@ fn drive_cache_limit_for(free: i64, held: i64) -> String {
 	return if free + held >= 40 * 1024 { "16G" } else { "2G" }
 }
 
+// The cache is measured only where the free disk alone does not decide: `du`
+// reads each of its files, 3.5 seconds for 1.2 million with nothing beside it
+// (2026-12-25), and one check asks several times.
 fn drive_cache_limit() -> String throws {
+	let free = drive_free()
+	if drive_cache_limit_for(free, 0) == "16G" { return "16G" }
 	let held = process::command(
 		"sh",
 		["-c", "du -sm \"${NIKAIA_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nikaia}\" 2>/dev/null | cut -f1"],
 	).run().stdout
-	return drive_cache_limit_for(drive_free(), text::parse_i64(held.trim()) ?? 0)
+	return drive_cache_limit_for(free, text::parse_i64(held.trim()) ?? 0)
 }
 
 // Free disk in MB, as agent.nika reads it (`fs::free_space` of /);

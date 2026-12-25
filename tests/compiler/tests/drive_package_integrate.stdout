@@ -17,7 +17,7 @@ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: aside
 PACKAGE-WAITS 24.12: a run on ci/integrator has not ended: 9 in_progress
 exit 3, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
 == a version step alone, develop pending
-PREPARED 0.0.8 <0.0.8: one>: 1 entries,
+PREPARED 0.0.8 <0.0.8: one>: 1 entries
 PACKAGE 24.12 <0.0.8: one>: the short check
 PACKAGE <0.0.8: one> green, the short check
 PACKAGE-WAITS 24.12 <0.0.8: one>: develop is pending at <base>; not pushed, call this again when it is green

@@ -78,7 +78,7 @@ fn package(bench: ref Bench, title: String, args: Vec[String]) throws {
 	).env(
 		"CARGO",
 		bench.cargo,
-	).run()
+	).env("NIKAIA_DRIVE_FREE_MB", "90000").run()
 	for line in out.stdout.split("\n") {
 		if line.starts_with("PACKAGE")
 			|| line.starts_with("QUEUE-")
