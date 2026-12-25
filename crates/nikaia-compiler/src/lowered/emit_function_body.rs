@@ -82,6 +82,7 @@ impl EmitState {
         walk.keep_function = nikaia_std::block::Text::from(key.to_string());
         walk.kept_names.clear();
         walk.hulled_lets.clear();
+        walk.lent_names = vec![];
         let framed = walk.async_body_ret.is_some();
         let framing: String = match walk.async_body_ret {
             None => String::new(),
@@ -159,6 +160,8 @@ impl EmitState {
                 if binds { out.push("let __nikaia_value = "); } else { out.push("Ok("); }
             }
             self.emit_stmt(world, walk, out, host, &stmt.node, &stmt.span, depth + 1, &here, flow, &scope)?;
+            let renamed = host.given_up_renamed(stmt.span.start as i64);
+            if renamed.is_some() { self.emit_stmt_lend_rename(walk, out, st, stmt.span.start as i64, nikaia_std::index::or(renamed, || -1)); }
             if wrap { if binds { out.push(&format!(";\n{}Ok(__nikaia_value)", inner_pad)); } else { out.push(")"); } }
             out.record(&stmt.span, st);
             if ending { out.push(" };"); }
@@ -166,6 +169,7 @@ impl EmitState {
             self.emit_view_list_drops(out, stmt.span.start as i64);
             self.emit_view_list_rebinds(out, stmt.span.start as i64);
             self.emit_unwalked_after(out, stmt.span.start as i64);
+            self.emit_stmt_lent_moves(walk, out, stmt.span.start as i64);
             out.push("\n");
             if framed && i < last && (walk.async_rests.len() as i64) > base {
                 let line = emit_async_line(&walk.async_gates);

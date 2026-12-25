@@ -1,4 +1,4 @@
-// Known defect: A list given another name while a view of an element is still read is an internal compiler error (#4942)
+// A list given another name while a view of an element is still read (#4942).
 
 fn main() throws {
 	let mut team: Vec[String] = []

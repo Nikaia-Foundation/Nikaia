@@ -154,6 +154,7 @@ impl EmitState {
 		walk.keep_function = key.clone()
 		walk.kept_names.clear()
 		walk.hulled_lets.clear()
+		walk.lent_names = []
 		// **The result type of the group's function**, where this body is
 		// the body of a pausing group (ADR-async-v7 D21, #3103); a body
 		// written inside it is not.
@@ -365,6 +366,10 @@ impl EmitState {
 				flow,
 				scope,
 			)
+			let renamed = host.given_up_renamed(stmt.span.start as i64)
+			if renamed != null {
+				self.emit_stmt_lend_rename(walk, out, st, stmt.span.start as i64, renamed ?? -1)
+			}
 			if wrap {
 				if binds {
 					out.push(f";\n{inner_pad}Ok(__nikaia_value)")
@@ -382,6 +387,7 @@ impl EmitState {
 			self.emit_view_list_drops(out, stmt.span.start as i64)
 			self.emit_view_list_rebinds(out, stmt.span.start as i64)
 			self.emit_unwalked_after(out, stmt.span.start as i64)
+			self.emit_stmt_lent_moves(walk, out, stmt.span.start as i64)
 			out.push("\n")
 			if framed && i < last && walk.async_rests.len() > base {
 				// Its tasks wait in a line of their own, whose cells die

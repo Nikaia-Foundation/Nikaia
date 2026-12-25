@@ -218,6 +218,25 @@ fn emit_stmt_op_text(op: ref BinaryOp?) -> String {
 	return f"{binary_op(given)}="
 }
 
+/// The variable an assignment gives a whole new value, "" for a place.
+fn emit_stmt_assigned(world: ref EmitWorld, target: ref Expr) -> String {
+	return match target {
+		Expr::Variable(name, _) => emit_text(world, name),
+		else => "",
+	}
+}
+
+/// `name` stands for a new binding from here on (`EmitWalk.lent_names`).
+fn emit_stmt_unlent(mut walk: EmitWalk, name: String) {
+	let mut left: Vec[EmitLent] = []
+	for lent in walk.lent_names {
+		if lent.name != name {
+			left.push(lent.clone())
+		}
+	}
+	walk.lent_names = left
+}
+
 impl EmitState {
 	/// **A name whose `let` put its buffer into a keep** (#99): a reference to
 	/// it already, which is handed over as it is where a view is lent. Only
@@ -248,6 +267,76 @@ impl EmitState {
 			},
 			else => true,
 		}
+	}
+
+	/// Whether the read of `name` noted under `key` is one of a name lent at
+	/// its `let` (`EmitWalk.lent_names`).
+	fn emit_stmt_lent_here(ref self, walk: ref EmitWalk, name: String, key: i64) -> bool {
+		for lent in walk.lent_names {
+			if lent.name == name && self.emit_stmt_bound_at(key, lent.at) {
+				return true
+			}
+		}
+		return false
+	}
+
+	/// **A variable given another name while a view of it is still read**
+	/// (ADR-views-v5 D5, D9, #4942): `let other = team` just written since
+	/// `start` becomes `let other = &team`, and the move waits for the
+	/// statement at `due`. A `let` written otherwise is left as it is.
+	fn emit_stmt_lend_rename(
+		ref self,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		start: i64,
+		at: i64,
+		due: i64,
+	) {
+		if start < 0 || start > out.buf.bytes.len() {
+			return
+		}
+		let written: String = out.buf.bytes[start..].text() catch { return }
+		let ending = written.find(" = ") ?? return
+		let head = written.before(ending.start)
+		let taken = written.after(ending.end)
+		if !head.starts_with("let ") || !taken.ends_with(";") {
+			return
+		}
+		let read = taken.trim_end_matches(";")
+		let opened = read.starts_with("(*") && read.ends_with(")")
+		let source = if opened {
+			read.trim_start_matches("(*").trim_end_matches(")")
+		} else {
+			read
+		}
+		if !manifest_an_identifier(source) || walk.kept_names.contains_key(source) {
+			return
+		}
+		let bound = head.trim_start_matches("let ").trim_start_matches("mut ")
+		let typed = bound.find(":")?.start
+		let name = if typed == null { bound } else { bound.before(typed ?? return) }
+		if !manifest_an_identifier(name) {
+			return
+		}
+		let moved = f"{head} = {source};"
+		// A name moved later may be read only after its move.
+		let quiet = if due < 0 { "" } else { "#[allow(unused_variables)] " }
+		let lend = f"{quiet}let {name} = &{read};"
+		walk.lent_names.push(EmitLent { name: name.clone(), at: at, due: due, moved: moved })
+		out.rewrite_from(start, lend)
+	}
+
+	/// The moves that waited for the statement at `at` (`emit_stmt_lend_rename`).
+	fn emit_stmt_lent_moves(ref self, mut walk: EmitWalk, mut out: EmitOut, at: i64) {
+		let mut left: Vec[EmitLent] = []
+		for lent in walk.lent_names {
+			if lent.due == at {
+				out.push(f" {lent.moved}")
+			} else {
+				left.push(lent.clone())
+			}
+		}
+		walk.lent_names = left
 	}
 
 	/// **What opens a `T?` of its own put into a `ref T?` field** (#4290):
@@ -387,6 +476,7 @@ impl EmitState {
 		opening: String?,
 	) sync throws {
 		let kept = walk.kept_names.clone()
+		let lent = walk.lent_names.clone()
 		self.emit_stmt_block_written(
 			world,
 			walk,
@@ -400,6 +490,7 @@ impl EmitState {
 			opening,
 		)
 		walk.kept_names = kept
+		walk.lent_names = lent
 	}
 
 	/// The statements of a block as they are written.
@@ -647,6 +738,11 @@ impl EmitState {
 				flow,
 				scope,
 			)
+			let renamed = host.given_up_renamed(block.stmts[i].span.start as i64)
+			if renamed != null {
+				let at = block.stmts[i].span.start as i64
+				self.emit_stmt_lend_rename(walk, out, st, at, renamed ?? -1)
+			}
 			out.record(block.stmts[i].span, st)
 			// **The value of a block that waits for cells at its end** is
 			// taken before the waits; the cells the last statement asked for
@@ -686,6 +782,7 @@ impl EmitState {
 			if walk.turn_lives {
 				self.emit_stmt_region_resets(out, block, block.stmts[i].span.start as i64)
 			}
+			self.emit_stmt_lent_moves(walk, out, block.stmts[i].span.start as i64)
 			out.push("\n")
 			pos += 1
 		}
@@ -2242,7 +2339,15 @@ impl EmitState {
 		if reput_place != null {
 			out.push("(")
 		}
+		// The new binding is written by its name, and its value may still
+		// read the old one, lent or not (#4942).
+		let lent = walk.lent_names.clone()
+		let bound_anew = if rebound != null { emit_stmt_assigned(world, target) } else { "" }
+		if bound_anew != "" {
+			emit_stmt_unlent(walk, bound_anew)
+		}
 		self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)
+		walk.lent_names = lent
 		if reput_place != null {
 			out.push(f", __place_{reput_place ?? 0})")
 		}
@@ -2265,7 +2370,12 @@ impl EmitState {
 		if rebound != null && op == null && emit_stmt_leaves_type_open(world, value) {
 			match target {
 				Expr::Variable(name, _) => {
-					anew = self.emit_stmt_local(emit_text(world, name))
+					let text = emit_text(world, name)
+					anew = if self.emit_stmt_lent_here(walk, text, node_key(target)) {
+						f"(*{self.emit_stmt_local(text)})"
+					} else {
+						self.emit_stmt_local(text)
+					}
 				},
 				else => {},
 			}
@@ -2527,6 +2637,9 @@ impl EmitState {
 			out.push(f"; if false {{ let _ = [&{old}, &__nikaia_anew]; }} __nikaia_anew }}")
 		}
 		out.push(";")
+		if bound_anew != "" {
+			emit_stmt_unlent(walk, bound_anew)
+		}
 	}
 
 	/// **`xs[a..<b] = src` copies `src`'s items into the cut**

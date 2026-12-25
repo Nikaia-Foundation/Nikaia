@@ -1,0 +1,102 @@
+// A `let` over a whole variable only gives it another name (ADR-views-v5 D5):
+// a view of the value read afterwards stays valid (#4942).
+
+struct Team {
+	names: Vec[String],
+	level: i64,
+}
+
+fn full(n: i64) -> Vec[String] {
+	return [f"a{n}", f"b{n}", f"c{n}"]
+}
+
+fn count(names: Vec[String]) -> i64 {
+	return names.len()
+}
+
+fn handed_back() -> Vec[String] throws {
+	let team = full(1)
+	let first = team[0]
+	let other = team
+	println(first)
+	return other
+}
+
+fn changed_after_the_view() throws {
+	let team = full(2)
+	let first = team[0]
+	let mut other = team
+	println(first)
+	other.push("z")
+	println(other.len())
+}
+
+fn handed_on_before_the_view() throws {
+	let team = full(3)
+	let first = team[0]
+	let other = team
+	println(count(other))
+	println(first)
+}
+
+fn the_old_name_gets_a_new_value() throws {
+	let mut team = full(4)
+	let first = team[0]
+	let other = team
+	team = full(5)
+	println(first)
+	println(other[1])
+	println(team[1])
+}
+
+fn two_names_later(team: Vec[String]) -> i64 throws {
+	let first = team[0]
+	let second = team
+	let third = second
+	println(first)
+	return count(third)
+}
+
+fn read_in_blocks() throws {
+	for i in 0..<2 {
+		let team = full(i)
+		let first = team[0]
+		let other = team
+		if i == 0 {
+			continue
+		}
+		for name in other {
+			println(f"{first} {name}")
+		}
+		let team = other
+		println(team[1])
+	}
+}
+
+fn a_struct() throws {
+	let team = Team { names: full(6), level: 2 }
+	let first = team.names[0]
+	let other = team
+	println(first)
+	println(other.level)
+	println(other.names[1])
+}
+
+fn a_text() throws {
+	let text = f"Ada{7}"
+	let bytes = text.bytes
+	let name = text
+	println(bytes.len())
+	println(name)
+}
+
+fn main() throws {
+	println(handed_back().len())
+	changed_after_the_view()
+	handed_on_before_the_view()
+	the_old_name_gets_a_new_value()
+	println(two_names_later(full(6)))
+	read_in_blocks()
+	a_struct()
+	a_text()
+}

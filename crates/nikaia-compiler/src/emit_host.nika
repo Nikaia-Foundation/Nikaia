@@ -38,6 +38,10 @@ pub trait EmitHost {
 	/// Whether the assignment at `at` rebinds a given-up name, and with `mut`.
 	fn given_up_rebound(ref self, at: i64) -> bool? sync
 
+	/// Where the move of the rename at `at` is written: after the statement
+	/// that starts there, or nowhere (`-1`) (#4942).
+	fn given_up_renamed(ref self, at: i64) -> i64? sync
+
 	/// The order the statements of a block are written in (`emit_order`).
 	fn order_of(ref self, block: ref Block) -> Vec[i64] sync
 

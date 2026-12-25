@@ -36,6 +36,22 @@ pub struct VcGiveUps {
 	/// them while a view made outside is used afterwards, with that view's
 	/// name: the buffer lives in the frame's keep from its `let`.
 	pub kept: collections::BTreeMap[i64, String],
+	/// The `let`s that give a watched variable another name while a view of
+	/// it is still read (#4942): the new name is lent at its `let`, and the
+	/// move is written after the statement that starts here, which reads the
+	/// last such view; `-1` where the name is lent for the rest of its block.
+	pub renamed: collections::BTreeMap[i64, i64],
+}
+
+/// A `let` that gave a variable another name, while a view of it is read
+/// (`VcGiveUps.renamed`).
+struct VcRename {
+	at: i64,
+	name: String,
+	source: String,
+	/// Whether one of the two names holds something else by now, so the move
+	/// can no longer be written.
+	held: bool,
 }
 
 /// The refusals (`NK2305`) and the give-ups of one unit.
@@ -216,6 +232,7 @@ pub fn vc_analyse(ask: ref VcAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> V
 			rebound: collections::BTreeMap(),
 			unmuted: collections::BTreeSet(),
 			kept: collections::BTreeMap(),
+			renamed: collections::BTreeMap(),
 		},
 		lets: collections::BTreeMap(),
 		methods: methods,
@@ -2275,6 +2292,8 @@ fn vc_block_from(
 	// The lists every statement's walk reuses, one pair per block (#3327).
 	let mut nodes: Vec[ref Expr] = []
 	let mut blocks: Vec[ref Block] = []
+	let mut renames: Vec[VcRename] = []
+	let leaves = vc_leaves(block)
 	for j in 0..<block.stmts.len() {
 		let stmt = block.stmts[j]
 		for v in own_from..<views.len() {
@@ -2387,6 +2406,17 @@ fn vc_block_from(
 		let ended_before = walk.ended.len()
 		vc_descend(stmt.node, at, inner_views, ask, holes_of, walk)
 		vc_ended_after(block, j, ended_before, declared, ask, holes_of, walk)
+		vc_renames_held(stmt, renames, declared, ask, walk)
+		let from = if leaves { own_from } else { 0 }
+		vc_renames_closed(block, j, from, views, renames, ask, holes_of, walk)
+		for made in vc_rename_of(stmt, ask, walk) {
+			if vc_still_read(block, j, from, views, made.name.clone(), true, ask, holes_of) {
+				renames.push(made)
+			}
+		}
+	}
+	for rename in renames {
+		walk.give_ups.renamed.insert(rename.at, -1)
 	}
 	// A `let mut` whose every change became a binding of its own.
 	for (name, entry) in declared {
@@ -2413,6 +2443,186 @@ fn vc_block_from(
 		if bound != null {
 			vc_settle_binding(entry.0, bound, changed, walk)
 		}
+	}
+}
+
+/// Whether a block's last statement leaves it for good, so that what is read
+/// after the block is not read after it ran.
+fn vc_leaves(block: ref Block) -> bool {
+	for stmt in block.stmts {
+		let left = match stmt.node {
+			Stmt::Return(_) => true,
+			Stmt::Expr(value) => match value {
+				Expr::Throw(_, _) => true,
+				else => false,
+			},
+			Stmt::Break => true,
+			Stmt::Continue => true,
+			else => false,
+		}
+		if left {
+			return true
+		}
+	}
+	return false
+}
+
+/// The rename a `let` over a whole variable is (ADR-views-v5 D5), where the
+/// variable is a local that owns what it holds; nothing for another statement.
+fn vc_rename_of(stmt: ref Spanned[Stmt], ask: ref VcAsk, walk: ref VcWalk) -> Vec[VcRename] {
+	let at = stmt.span.start as i64
+	return match stmt.node {
+		Stmt::Let { names, value, .. } => {
+			if names.len() != 1 || ask.lent.contains(at) {
+				return []
+			}
+			let source = vc_variable(value, ask) ?? return []
+			let bound = walk.lets[source] ?? return []
+			if ask.lent.contains(bound) {
+				return []
+			}
+			[VcRename {
+				at: at,
+				name: ask.names.resolve(names[0]).clone(),
+				source: source.clone(),
+				held: false,
+			}]
+		}
+		else => [],
+	}
+}
+
+/// Whether a view of `root` is read after statement `j` of the block. The
+/// views before `from` were made outside the block and do not count; one
+/// that `starts` a rename is a view the block follows by its uses.
+fn vc_still_read(
+	block: ref Block,
+	j: i64,
+	from: i64,
+	views: ref Vec[VcView],
+	root: String,
+	starts: bool,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	for view in views {
+		if view.name == root || !view.roots.contains(root) {
+			continue
+		}
+		if starts && (view.pointer || view.lent_only || view.exclusive || view.writes) {
+			continue
+		}
+		if vc_used_after(block, j + 1, view.name.clone(), ask, holes_of) != null {
+			return true
+		}
+	}
+	for view in views.iter().skip(from) {
+		if view.used != null && view.name != root && view.roots.contains(root) {
+			return true
+		}
+	}
+	return false
+}
+
+/// **A rename whose names are bound or assigned anew keeps its lend**
+/// (#4942): the move written later would take the new value. The new value is
+/// a binding of its own, as under a view of the old one (ADR-views-v5 D9).
+fn vc_renames_held(
+	stmt: ref Spanned[Stmt],
+	mut renames: Vec[VcRename],
+	declared: ref collections::BTreeMap[String, (i64, bool)],
+	ask: ref VcAsk,
+	mut walk: VcWalk,
+) {
+	for mut rename in renames {
+		for name in [rename.name.clone(), rename.source.clone()] {
+			if name == "" {
+				continue
+			}
+			if vc_gives_whole(stmt.node, name, ask) {
+				let at = stmt.span.start as i64
+				if declared.contains_key(name) && !walk.give_ups.rebound.contains_key(at) {
+					walk.give_ups.rebound.insert(at, false)
+				}
+			} else if !vc_binds(stmt.node, name, ask) {
+				if vc_assigned_within(stmt.node, name, ask) {
+					rename.held = true
+				}
+				continue
+			}
+			rename.held = true
+			if rename.name == name {
+				rename.name = ""
+			} else {
+				rename.source = ""
+			}
+		}
+	}
+}
+
+/// Whether a statement gives the variable `name` a whole new value.
+fn vc_gives_whole(stmt: ref Stmt, name: String, ask: ref VcAsk) -> bool {
+	return match stmt {
+		Stmt::Assign { op, .. } => op == null && vc_assigns_to(stmt, name, ask),
+		else => false,
+	}
+}
+
+/// Whether a `let` binds `name`, alone or in a tuple.
+fn vc_binds(stmt: ref Stmt, name: String, ask: ref VcAsk) -> bool {
+	return match stmt {
+		Stmt::Let { names, .. } => names.iter().any(fn(n) { ask.names.resolve(n) == name }),
+		else => false,
+	}
+}
+
+/// Whether a block inside a statement gives the variable `name` a new value.
+fn vc_assigned_within(stmt: ref Stmt, name: String, ask: ref VcAsk) -> bool {
+	for inner in check_visit_stmt_blocks(stmt) {
+		for each in inner.stmts {
+			if vc_gives_whole(each.node, name.clone(), ask)
+				|| vc_assigned_within(each.node, name.clone(), ask) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+/// **The renames whose last view was read by statement `j`** end there: the
+/// move is written after it, where the new name is used afterwards. A rename
+/// of the new name ends first, and asks for the move it takes its value from.
+fn vc_renames_closed(
+	block: ref Block,
+	j: i64,
+	from: i64,
+	views: ref Vec[VcView],
+	mut renames: Vec[VcRename],
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut walk: VcWalk,
+) {
+	let mut open: Vec[VcRename] = []
+	let mut taken: collections::BTreeSet[String] = collections::BTreeSet()
+	let due = block.stmts[j].span.start as i64
+	for rename in renames.iter().rev() {
+		let name = rename.name.clone()
+		if rename.held
+			|| open.iter().any(fn(later) { later.source == name })
+			|| vc_still_read(block, j, from, views, name, false, ask, holes_of) {
+			open.push(rename.clone())
+			continue
+		}
+		if taken.contains(name) || vc_used_after(block, j + 1, name, ask, holes_of) != null {
+			walk.give_ups.renamed.insert(rename.at, due)
+			taken.insert(rename.source.clone())
+		} else {
+			walk.give_ups.renamed.insert(rename.at, -1)
+		}
+	}
+	renames = []
+	for rename in open.iter().rev() {
+		renames.push(rename.clone())
 	}
 }
 

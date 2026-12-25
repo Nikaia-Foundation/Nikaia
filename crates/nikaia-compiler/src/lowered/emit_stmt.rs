@@ -152,6 +152,19 @@ pub(crate) fn emit_stmt_op_text(op: Option<&BinaryOp>) -> String {
     format!("{}=", binary_op(given))
 }
 
+pub(crate) fn emit_stmt_assigned(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, target: &Expr) -> String {
+    match target {
+        Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
+        _ => String::from(""),
+    }
+}
+
+pub(crate) fn emit_stmt_unlent(walk: &mut EmitWalk, name: &str) {
+    let mut left: Vec<EmitLent> = vec![];
+    for lent in walk.lent_names.iter() { if lent.name != name { left.push(lent.clone()); } }
+    walk.lent_names = left;
+}
+
 impl EmitState {
     pub(crate) fn emit_stmt_a_kept_name(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, arg: &Expr) -> bool {
         let name = match arg {
@@ -171,6 +184,40 @@ impl EmitState {
             },
             _ => true,
         }
+    }
+    pub(crate) fn emit_stmt_lent_here(&self, walk: &EmitWalk, name: &str, key: i64) -> bool {
+        for lent in walk.lent_names.iter() { if lent.name == name && self.emit_stmt_bound_at(key, lent.at) { return true; } }
+        false
+    }
+    pub(crate) fn emit_stmt_lend_rename(&self, walk: &mut EmitWalk, out: &mut EmitOut, start: i64, at: i64, due: i64) {
+        if start < 0 || ((start) as usize) > out.buf.as_bytes().len() { return; }
+        let written: &str = match nikaia_std::bytes::text_of_a_cut(&*out.buf, unsafe { nikaia_std::proven::cut(&out.buf.as_bytes(), (start) as usize, (out.buf.as_bytes().len() as i64) as usize) }) {
+            Ok(value) => value,
+            Err(_error) => { return; },
+        };
+        let ending = match nikaia_std::text::find_first(&written, &" = ") { Some(__nikaia_value) => __nikaia_value, None => return };
+        let head = { let __nikaia_at = (ending.start).byte(); unsafe { nikaia_std::proven::text_cut(&written, 0, __nikaia_at) } };
+        let taken = { let __nikaia_at = (ending.end).byte(); unsafe { nikaia_std::proven::text_from(&written, __nikaia_at) } };
+        if !head.starts_with("let ") || !taken.ends_with(';') { return; }
+        let read = taken.trim_end_matches(';');
+        let opened = read.starts_with("(*") && read.ends_with(')');
+        let source = if opened { read.trim_start_matches("(*").trim_end_matches(')') } else { read };
+        if !manifest_an_identifier(source) || walk.kept_names.contains_key(nikaia_std::index::as_text(&source)) { return; }
+        let bound = head.trim_start_matches("let ").trim_start_matches("mut ");
+        let typed = nikaia_std::text::find_first(&bound, &":").as_ref().map(|__nikaia_it| __nikaia_it.start);
+        let name = if typed.is_none() { bound } else { { let __nikaia_at = (match typed { Some(__nikaia_value) => __nikaia_value, None => return }).byte(); unsafe { nikaia_std::proven::text_cut(&bound, 0, __nikaia_at) } } };
+        if !manifest_an_identifier(name) { return; }
+        let moved = format!("{} = {};", head, source);
+        let quiet = if due < 0 { "" } else { "#[allow(unused_variables)] " };
+        let lend = format!("{}let {} = &{};", quiet, name, read);
+        walk.lent_names.push(EmitLent { name: nikaia_std::block::Text::from(name.to_string()), at, due, moved });
+        out.rewrite_from(start, &lend);
+    }
+    #[inline(always)]
+    pub(crate) fn emit_stmt_lent_moves(&self, walk: &mut EmitWalk, out: &mut EmitOut, at: i64) {
+        let mut left: Vec<EmitLent> = vec![];
+        for lent in walk.lent_names.iter() { if lent.due == at { out.push(&format!(" {}", lent.moved)); } else { left.push(lent.clone()); } }
+        walk.lent_names = left;
     }
     pub(crate) fn emit_stmt_field_opening(&self, walk: &EmitWalk, name: &str, key: i64) -> Option<String> {
         let opened = match match self.facts.opened_fields.get(&key) {
@@ -247,8 +294,10 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_stmt_block_plain<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, block: &Block, depth: i64, flow: EmitFlow, scope: &EmitScope, tail: &EmitTail, opening: Option<String>) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let kept = walk.kept_names.copy_owned();
+        let lent = walk.lent_names.copy_owned();
         self.emit_stmt_block_written(world, walk, out, host, block, depth, flow, scope, &tail, opening)?;
         walk.kept_names = kept;
+        walk.lent_names = lent;
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -347,6 +396,11 @@ impl EmitState {
             walk.async_keeps = i < last;
             let st = out.mark();
             self.emit_stmt(world, walk, out, host, &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.node, &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span, deeper, &here, flow, scope)?;
+            let renamed = host.given_up_renamed(unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.start as i64);
+            if renamed.is_some() {
+                let at = unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.start as i64;
+                self.emit_stmt_lend_rename(walk, out, st, at, nikaia_std::index::or(renamed, || -1));
+            }
             out.record(&unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span, st);
             let ending = i == last && (walk.async_rests.len() as i64) > rests;
             if ending && here.is_value() {
@@ -371,6 +425,7 @@ impl EmitState {
                 if ends == i { out.push(&format!(" nikaia_std::block::turn_reset({});", mark)); }
             }
             if walk.turn_lives { self.emit_stmt_region_resets(out, block, unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.start as i64); }
+            self.emit_stmt_lent_moves(walk, out, unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.start as i64);
             out.push("\n");
             pos = unsafe { nikaia_std::proven::add::<i64>(pos, 1) };
         }
@@ -1143,7 +1198,11 @@ impl EmitState {
         let mut reput_place: Option<i64> = None;
         if op.is_none() && rebound.is_none() && !self.facts.view_list_assigns.contains(&at) && nikaia_std::index::or(self.emit_stmt_reput(&walk, &scope.function, at), || "".into()).contains(".put_viewed(") { reput_place = self.emit_stmt_reput_place(&walk, &scope.function, at); }
         if reput_place.is_some() { out.push("("); }
+        let lent = walk.lent_names.copy_owned();
+        let bound_anew = if rebound.is_some() { emit_stmt_assigned(world, target) } else { String::from("") };
+        if bound_anew != "" { emit_stmt_unlent(walk, &bound_anew); }
         self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)?;
+        walk.lent_names = lent;
         if reput_place.is_some() { out.push(&format!(", __place_{})", nikaia_std::index::or(reput_place, || 0))); }
         let grown: &'static str = if op.is_some() && self.on_block_types() && reput_place.is_none() && self.facts.appended_texts.contains(&at) && self.facts.grown_in_block.contains(&node_key(target)) && self.emit_stmt_reput(&walk, &scope.function, at).is_none() { if self.facts.grown_in_turn.contains(&node_key(target)) { "Turn" } else { "Block" } } else { "" };
         let mut anew: Option<String> = None;
@@ -1151,7 +1210,8 @@ impl EmitState {
             match target {
                 Expr::Variable(name, _) => {
                     let name = *name;
-                    anew = Some(self.emit_stmt_local(&emit_text(world, name)));
+                    let text = emit_text(world, name);
+                    anew = Some(if self.emit_stmt_lent_here(&walk, &text, node_key(target)) { format!("(*{})", self.emit_stmt_local(&text)) } else { self.emit_stmt_local(&text) });
                 },
                 _ => { },
             }
@@ -1279,6 +1339,7 @@ impl EmitState {
             out.push(&format!("; if false {{ let _ = [&{}, &__nikaia_anew]; }} __nikaia_anew }}", old));
         }
         out.push(";");
+        if bound_anew != "" { emit_stmt_unlent(walk, &bound_anew); }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

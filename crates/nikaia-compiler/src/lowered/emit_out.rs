@@ -108,6 +108,20 @@ impl EmitOut {
         for entry in self.entries.iter_mut() { if (*entry).end > end { (*entry).end = end; } }
         for check in self.checks.iter_mut() { if (*check).at > end { (*check).at = end; } }
     }
+    pub(crate) fn rewrite_from(&mut self, start: i64, text: &str) {
+        if start < 0 || ((start) as usize) > self.buf.as_bytes().len() { return; }
+        let head: &str = match nikaia_std::bytes::text_of_a_cut(&*self.buf, unsafe { nikaia_std::proven::cut(&self.buf.as_bytes(), (0) as usize, (start) as usize) }) {
+            Ok(value) => value,
+            Err(_error) => { return; },
+        };
+        self.buf = format!("{}{}", head, text);
+        let end = self.buf.as_bytes().len() as i64;
+        for entry in self.entries.iter_mut() {
+            if (*entry).start > end { (*entry).start = end; }
+            if (*entry).end > end { (*entry).end = end; }
+        }
+        for check in self.checks.iter_mut() { if (*check).at > end { (*check).at = end; } }
+    }
     pub fn mark(&self) -> i64 { self.buf.as_bytes().len() as i64 }
     pub(crate) fn check(&mut self, what: &str, proved: bool) { self.checks.push(EmitCheck { at: self.buf.as_bytes().len() as i64, what: nikaia_std::block::Text::from(what.to_string()), proved }); }
     pub fn record(&mut self, span: &Span, start: i64) {

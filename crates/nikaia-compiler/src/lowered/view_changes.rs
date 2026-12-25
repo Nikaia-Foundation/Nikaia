@@ -6,6 +6,15 @@ pub struct VcGiveUps {
     pub rebound: collections::BTreeMap<i64, bool>,
     pub unmuted: collections::BTreeSet<i64>,
     pub kept: collections::BTreeMap<i64, String>,
+    pub renamed: collections::BTreeMap<i64, i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct VcRename {
+    pub(crate) at: i64,
+    pub(crate) name: String,
+    pub(crate) source: String,
+    pub(crate) held: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -104,7 +113,7 @@ pub fn vc_analyse(ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_
     let mut methods: collections::BTreeMap<String, Vec<(bool, String)>> = collections::BTreeMap::new();
     for (key, _) in ask.own.functions.iter() { vc_index(&mut methods, key, true); }
     for (key, _) in ask.library.functions.iter() { vc_index(&mut methods, key, false); }
-    let mut walk = VcWalk { findings: vec![], give_ups: VcGiveUps { rebound: collections::BTreeMap::new(), unmuted: collections::BTreeSet::new(), kept: collections::BTreeMap::new() }, lets: collections::BTreeMap::new(), methods, params: collections::BTreeSet::new(), externs: collections::BTreeSet::new(), tails: collections::BTreeSet::new(), ended: vec![] };
+    let mut walk = VcWalk { findings: vec![], give_ups: VcGiveUps { rebound: collections::BTreeMap::new(), unmuted: collections::BTreeSet::new(), kept: collections::BTreeMap::new(), renamed: collections::BTreeMap::new() }, lets: collections::BTreeMap::new(), methods, params: collections::BTreeSet::new(), externs: collections::BTreeSet::new(), tails: collections::BTreeSet::new(), ended: vec![] };
     for item in ask.items.iter() {
         match &item.node {
             Item::Extern { declarations, .. } => { for declaration in declarations.iter() { walk.externs.insert(nikaia_std::block::Text::from(ask.names.resolve(declaration.node.name).to_string())); } },
@@ -1062,7 +1071,6 @@ pub(crate) fn vc_returns(block: &Block, param: &str, ask: &VcAsk<'_, '_, '_, '_,
     false
 }
 
-#[inline(always)]
 pub(crate) fn vc_used_after(block: &Block, from: i64, name: &str, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Option<Span> {
     for k in from..block.stmts.len() as i64 { if vc_mentions_stmt(&(&block.stmts[nikaia_std::index::at(k)]).node, name, ask, &mut *holes_of) { return Some(unsafe { nikaia_std::proven::read(&block.stmts, (k) as usize) }.span.clone()); } }
     None
@@ -1221,6 +1229,8 @@ pub(crate) fn vc_block_from(block: &Block, outer: &[VcView], seeds: &[VcView], a
     let mut declared: collections::BTreeMap<String, (i64, bool)> = collections::BTreeMap::new();
     let mut nodes: Vec<&Expr> = vec![];
     let mut blocks: Vec<&Block> = vec![];
+    let mut renames: Vec<VcRename> = vec![];
+    let leaves = vc_leaves(block);
     for j in 0..block.stmts.len() as i64 {
         let stmt = unsafe { nikaia_std::proven::read(&block.stmts, (j) as usize) };
         for v in own_from..views.len() as i64 {
@@ -1294,7 +1304,12 @@ pub(crate) fn vc_block_from(block: &Block, outer: &[VcView], seeds: &[VcView], a
         let ended_before = walk.ended.len() as i64;
         vc_descend(&stmt.node, &at, &inner_views, ask, &mut &mut *holes_of, walk);
         vc_ended_after(block, j, ended_before, &declared, ask, &mut &mut *holes_of, walk);
+        vc_renames_held(stmt, &mut renames, &declared, ask, walk);
+        let from = if leaves { own_from } else { 0 };
+        vc_renames_closed(block, j, from, &views, &mut renames, ask, &mut &mut *holes_of, walk);
+        for made in vc_rename_of(stmt, ask, &walk) { if vc_still_read(block, j, from, &views, &nikaia_std::block::Text::from(made.name.to_string()), true, ask, &mut &mut *holes_of) { renames.push(made); } }
     }
+    for rename in renames.iter() { walk.give_ups.renamed.insert(rename.at, -1); }
     for (name, entry) in declared.iter() {
         let entry = *entry;
         if !entry.1 { continue; }
@@ -1311,6 +1326,106 @@ pub(crate) fn vc_block_from(block: &Block, outer: &[VcView], seeds: &[VcView], a
         }
         if bound.is_some() { vc_settle_binding(entry.0, std::convert::identity(bound), changed, walk); }
     }
+}
+
+pub(crate) fn vc_leaves(block: &Block) -> bool {
+    for stmt in block.stmts.iter() {
+        let left = match &stmt.node {
+            Stmt::Return(_) => true,
+            Stmt::Expr(value) => matches!(value, Expr::Throw(_, _)),
+            Stmt::Break => true,
+            Stmt::Continue => true,
+            _ => false,
+        };
+        if left { return true; }
+    }
+    false
+}
+
+pub(crate) fn vc_rename_of(stmt: &Spanned<Stmt>, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &VcWalk) -> Vec<VcRename> {
+    let at = stmt.span.start as i64;
+    match &stmt.node {
+        Stmt::Let { names, value, .. } => {
+            if names.len() != 1 || ask.lent.contains(&at) { return vec![]; }
+            let source = match vc_variable(value, ask) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+            let bound = match *nikaia_std::index::get(&walk.lets, &source) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return vec![] };
+            if ask.lent.contains(&bound) { return vec![]; }
+            vec![VcRename { at, name: nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), source: nikaia_std::block::Text::from(source.to_string()), held: false }]
+        },
+        _ => vec![],
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+pub(crate) fn vc_still_read(block: &Block, j: i64, from: i64, views: &[VcView], root: &str, starts: bool, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
+    for view in views.iter() {
+        if view.name == root || !view.roots.contains(nikaia_std::index::as_text(&root)) { continue; }
+        if starts && (view.pointer || view.lent_only || view.exclusive || view.writes) { continue; }
+        if vc_used_after(block, unsafe { nikaia_std::proven::add::<i64>(j, 1) }, &nikaia_std::block::Text::from(view.name.to_string()), ask, &mut *holes_of).is_some() { return true; }
+    }
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match views.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(from); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
+        let view = __nikaia_item; 
+        if view.used.is_some() && view.name != root && view.roots.contains(nikaia_std::index::as_text(&root)) { return true; }
+    } } } }
+    false
+}
+
+pub(crate) fn vc_renames_held(stmt: &Spanned<Stmt>, renames: &mut Vec<VcRename>, declared: &collections::BTreeMap<String, (i64, bool)>, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut VcWalk) {
+    for rename in renames.iter_mut() {
+        for name in [nikaia_std::block::Text::from((*rename).name.to_string()), nikaia_std::block::Text::from((*rename).source.to_string())] {
+            if name == "" { continue; }
+            if vc_gives_whole(&stmt.node, &name, ask) {
+                let at = stmt.span.start as i64;
+                if declared.contains_key(nikaia_std::index::as_text(&name)) && !walk.give_ups.rebound.contains_key(&at) { walk.give_ups.rebound.insert(at, false); }
+            } else if !vc_binds(&stmt.node, &name, ask) {
+                if vc_assigned_within(&stmt.node, &name, ask) { (*rename).held = true; }
+                continue;
+            }
+            (*rename).held = true;
+            if (*rename).name == name { (*rename).name = String::from(""); } else { (*rename).source = String::from(""); }
+        }
+    }
+}
+
+pub(crate) fn vc_gives_whole(stmt: &Stmt, name: &str, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+    match stmt {
+        Stmt::Assign { op, .. } => op.is_none() && vc_assigns_to(stmt, name, ask),
+        _ => false,
+    }
+}
+
+pub(crate) fn vc_binds(stmt: &Stmt, name: &str, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+    match stmt {
+        Stmt::Let { names, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { ask.names.resolve(*n) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        _ => false,
+    }
+}
+
+pub(crate) fn vc_assigned_within(stmt: &Stmt, name: &str, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+    for inner in check_visit_stmt_blocks(stmt) { for each in inner.stmts.iter() { if vc_gives_whole(&each.node, &nikaia_std::block::Text::from(name.to_string()), ask) || vc_assigned_within(&each.node, &nikaia_std::block::Text::from(name.to_string()), ask) { return true; } } }
+    false
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+pub(crate) fn vc_renames_closed(block: &Block, j: i64, from: i64, views: &[VcView], renames: &mut Vec<VcRename>, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, walk: &mut VcWalk) {
+    let mut open: Vec<VcRename> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut taken: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let due = unsafe { nikaia_std::proven::read(&block.stmts, (j) as usize) }.span.start as i64;
+    for rename in renames.iter().rev() {
+        let name = nikaia_std::block::Text::from(rename.name.to_string());
+        if rename.held || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match open.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |later| { later.source == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) || vc_still_read(block, j, from, views, &name, false, ask, &mut *holes_of) {
+            open.push_in(rename.clone(), nikaia_std::block::place::Block);
+            continue;
+        }
+        if taken.contains(nikaia_std::index::as_text(&name)) || vc_used_after(block, unsafe { nikaia_std::proven::add::<i64>(j, 1) }, &name, ask, &mut *holes_of).is_some() {
+            walk.give_ups.renamed.insert(rename.at, due);
+            taken.insert(nikaia_std::block::Text::from(rename.source.to_string()));
+        } else { walk.give_ups.renamed.insert(rename.at, -1); }
+    }
+    *renames = vec![];
+    for rename in open.iter().rev() { renames.push(rename.clone()); }
 }
 
 pub(crate) fn vc_settle_binding(declared_at: i64, bound: Option<i64>, changed: bool, walk: &mut VcWalk) { if bound.is_some() { walk.give_ups.rebound.insert(nikaia_std::index::or(bound, || 0), changed); } else if !changed { walk.give_ups.unmuted.insert(declared_at); } }

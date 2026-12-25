@@ -1926,6 +1926,10 @@ impl EmitState {
 	) sync throws {
 		let at = node_key(node)
 		let text = emit_text(world, name)
+		if self.emit_stmt_lent_here(walk, text, at) {
+			out.push(f"(*{self.emit_expr_read_name(world, name, node)})")
+			return
+		}
 		// **A `mut` lambda parameter is an address** (ADR-281 D12), so every
 		// mention of it is dereferenced; a postfix base puts it in
 		// parentheses, and nothing else needs them (#970).

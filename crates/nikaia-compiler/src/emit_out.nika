@@ -174,6 +174,29 @@ impl EmitOut {
 		}
 	}
 
+	/// Write `text` in place of everything since `start`.
+	fn rewrite_from(ref mut self, start: i64, text: String) {
+		if start < 0 || start > self.buf.bytes.len() {
+			return
+		}
+		let head: String = self.buf.bytes[..<start].text() catch { return }
+		self.buf = f"{head}{text}"
+		let end = self.buf.bytes.len()
+		for mut entry in self.entries {
+			if entry.start > end {
+				entry.start = end
+			}
+			if entry.end > end {
+				entry.end = end
+			}
+		}
+		for mut check in self.checks {
+			if check.at > end {
+				check.at = end
+			}
+		}
+	}
+
 	/// Where what is about to be written starts.
 	pub fn mark(ref self) -> i64 {
 		return self.buf.bytes.len()
