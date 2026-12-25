@@ -3309,7 +3309,7 @@ fn rules_settle(
 		ruled.insert(rule.owner.clone())
 	}
 	for of in ruled {
-		for place in rules_places(values, of, context.around.rule_types) {
+		for place in rules_places(values, of, context.around.rule_fields) {
 			roots.insert(place, of.clone())
 		}
 	}
@@ -4081,7 +4081,7 @@ fn rules_locals(
 			out.insert(name.clone(), of.clone())
 		}
 	}
-	let places = rules_places(typed, owner, context.around.rule_types)
+	let places = rules_places(typed, owner, context.around.rule_fields)
 	if places.is_empty() {
 		return out
 	}
@@ -4094,12 +4094,29 @@ fn rules_locals(
 	return out
 }
 
+/// **The plain fields of each type** of `types` (`T.f`), by the name of the
+/// type and in the order of `types`; a list's items (`T.f[]`) and a method's
+/// result (`T.m()`) are no field.
+pub fn rules_plain_fields(
+	types: ref collections::BTreeMap[String, String],
+) -> collections::BTreeMap[String, Vec[(String, String)]] {
+	let mut out: collections::BTreeMap[String, Vec[(String, String)]] = collections::BTreeMap()
+	for (key, of) in types {
+		let (ty, field) = key.split_once(".") ?? continue
+		if field.contains("[") || field.contains("(") {
+			continue
+		}
+		out.entry(ty.clone()).or_insert([]).push((field.clone(), of.clone()))
+	}
+	return out
+}
+
 /// **The fields of `values` that hold a value of `owner`** (`self.gauss`), at
 /// most three steps down.
 fn rules_places(
 	values: ref collections::BTreeMap[String, String],
 	owner: String,
-	held: ref collections::BTreeMap[String, String],
+	fields: ref collections::BTreeMap[String, Vec[(String, String)]],
 ) -> Vec[String] {
 	let mut out: Vec[String] = []
 	let mut now: Vec[(String, String)] = []
@@ -4109,12 +4126,8 @@ fn rules_places(
 	for _ in 0..<3 {
 		let mut next: Vec[(String, String)] = []
 		for (path, ty) in now {
-			let from = f"{ty}."
-			for (key, of) in held {
-				let field = key.strip_prefix(from) ?? continue
-				if field.contains("[") || field.contains("(") {
-					continue
-				}
+			let held = fields.get(ty) ?? continue
+			for (field, of) in held {
 				if of == owner {
 					out.push(f"{path}.{field}")
 				}
@@ -8642,4 +8655,18 @@ fn rules_spans_added(
 		else => {},
 	}
 	return out
+}
+
+test "a place is a field of a type held, not a list's items or a method's result" {
+	let mut types: collections::BTreeMap[String, String] = collections::BTreeMap()
+	types.insert("Outer.inner", "Inner")
+	types.insert("Outer.inners[]", "Inner")
+	types.insert("Outer.made()", "Inner")
+	types.insert("Outers.inner", "Inner")
+	types.insert("Inner.deep", "Outer")
+	let mut values: collections::BTreeMap[String, String] = collections::BTreeMap()
+	values.insert("o", "Outer")
+	let fields = rules_plain_fields(types)
+	assert(rules_places(values, "Inner", fields) == ["o.inner", "o.inner.deep.inner"])
+	assert(rules_places(values, "Outers", fields).is_empty())
 }
