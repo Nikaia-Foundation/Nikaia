@@ -21,20 +21,20 @@ fn looked_up(list: ref Vec[String], n: i64) -> i64 {
 fn main() throws {
 	let mut roots: collections::BTreeSet[String] = collections::BTreeSet()
 	roots.insert(f"r{1}")
-	for i in 1..3 {
+	for i in 1..3 { // the end included
 		let root = named(i) ?? roots.first() ?? continue
 		println(root)
 	}
 	// The view first, and the text made here behind it.
 	let mut list: Vec[String] = []
-	for i in 1..3 {
+	for i in 1..3 { // the end included
 		let root = list.first() ?? named(i) ?? continue
 		println(f"behind {root}")
 	}
 	list.push(f"l{1}")
 	let mut map: collections::HashMap[String, String] = collections::HashMap()
 	map.insert("k", f"m{1}")
-	for i in 1..3 {
+	for i in 1..3 { // the end included
 		println(named(i) ?? list.get(0) ?? continue)
 		println(named(i) ?? map.get("k") ?? continue)
 		println(named(i) ?? map["none"] ?? list.last() ?? continue)

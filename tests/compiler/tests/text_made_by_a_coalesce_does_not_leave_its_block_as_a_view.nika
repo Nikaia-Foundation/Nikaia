@@ -19,7 +19,7 @@ fn main() throws {
 	list.push(f"r{1}")
 	let mut seen: Vec[ref String] = []
 	let mut last = "a"
-	for i in 1..3 {
+	for i in 1..3 { // the end included
 		let root = named(i) ?? list.first() ?? continue
 		seen.push(root)
 		last = root
