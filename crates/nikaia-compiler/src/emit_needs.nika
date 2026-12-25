@@ -61,7 +61,7 @@ fn emit_callee_is_std_text(callee: String?) -> bool {
 		return true
 	}
 	// A number's, a `bool`'s or a `char`'s `to_string` is Rust's too.
-	for scalar in ["i64::", "i32::", "u8::", "u32::", "u64::", "int::", "f64::", "f32::", "bool::", "char::"] {
+	for scalar in ["i64::", "i32::", "u8::", "u32::", "u64::", "int::", "f64::", "f32::", "bool::", "char::", "scalar::"] {
 		if key.starts_with(scalar) {
 			return true
 		}

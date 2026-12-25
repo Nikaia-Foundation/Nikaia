@@ -238,7 +238,7 @@ pub(crate) fn check_widened_slot<H: CheckHost>(state: &mut CheckState, world: &C
     if value.is_some() {
         let given = match value { Some(__nikaia_value) => __nikaia_value, None => return None };
         if check_overflow_widened_inside(world, given, found, want) { state.flow.widened_inside.insert(span.start as i64); }
-        if check_overflow_list_into_nullables(state, given, found, want) || a_collect_into_an_option(world, found, want, given) { return None; }
+        if check_overflow_list_into_nullables(state, given, found, want) || a_collect_into_an_option(state, world, found, want, given) { return None; }
     }
     if check_wrap_undecided(found, want, literal) {
         if value.is_none() {

@@ -342,6 +342,27 @@ pub(crate) fn check_core_method_a_field_of(state: &CheckState, world: &CheckWorl
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_on_unmarked_text<'r>(state: &CheckState, world: &CheckWorld<'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r>, on: &Ty, receiver: &Expr, name: &str) -> Option<CheckResolved<'r>> {
+    let a_text_view = match on {
+        Ty::Named { name, args, .. } => name == "str" && args.is_empty(),
+        _ => false,
+    };
+    if !a_text_view { return None; }
+    let variable = match receiver {
+        Expr::Variable(word, _) => { let word = *word; world.words.resolve(word) },
+        _ => return None,
+    };
+    let unmarked = match match state.binding(variable).and_then(|__nikaia_it| __nikaia_it.without_mut).as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if unmarked.kind != CheckKind::Parameter { return None; }
+    let found = match resolve_method(world, &format!("String::{}", name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if found.contract.mutates { Some(found) } else { None }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_method_changes(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, name: &str, span: &Span) {
     if check_core_method_a_field_of(&state, world, on, name) { return; }
     let through: Option<String> = check_core_places_through_a_pointer(&state, world, receiver);
@@ -350,7 +371,7 @@ pub(crate) fn check_core_method_changes(state: &mut CheckState, world: &CheckWor
     let mut count = 0;
     let mut all = true;
     let typed: Option<CheckResolved<'_>> = match on {
-        Ty::Named { name: owner, .. } => resolve_method(world, &format!("{}::{}", owner, name)),
+        Ty::Named { name: owner, .. } => nikaia_std::index::or_maybe(resolve_method(world, &format!("{}::{}", owner, name)), || check_core_method_on_unmarked_text(&state, world, on, receiver, name)),
         _ => None,
     };
     if typed.is_some() {
@@ -572,6 +593,22 @@ pub(crate) fn check_core_method_views_self(contract: Option<&FnContract>) -> boo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_gets_a_view(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty) -> bool {
+    match on {
+        Ty::Named { name, args, .. } => {
+            if args.is_empty() || !is_a_container_name(name) { return false; }
+            let held = unsafe { nikaia_std::proven::read(&args, (nikaia_std::proven::sub::<i64>(args.len() as i64, 1)) as usize) };
+            match held {
+                Ty::Named { name: item, .. } => !held.is_a_view() && !state.copied(world, held) && !state.copies_in_the_package.contains(nikaia_std::index::as_text(&item)),
+                _ => false,
+            }
+        },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, on: Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], written: &str, span: &Span) -> Ty {
     let name: String = format!("{}", world.words.resolve(method));
@@ -678,7 +715,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
             _ => false,
         };
         match receiver {
-            Expr::Field { .. } => { if a_view { state.facts.receiver_views.insert(id_of(receiver) as i64); } },
+            Expr::Field { .. } | Expr::Index { .. } => { if a_view { state.facts.receiver_views.insert(id_of(receiver) as i64); } },
             _ => { },
         }
     }
@@ -797,7 +834,11 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into());
-    if check_core_method_views_self(*nikaia_std::index::get(&world.own.functions, &own_callee)) { state.facts.receiver_views.insert(id_of(expr) as i64); }
+    if check_core_method_views_self(*nikaia_std::index::get(&world.own.functions, &own_callee)) {
+        state.facts.receiver_views.insert(id_of(expr) as i64);
+        state.holds_views_itself(receiver, &on);
+    }
+    if name == "get" && check_core_method_gets_a_view(&state, world, &on) { state.facts.receiver_views.insert(id_of(expr) as i64); }
     let restamp = state.flow.stamped_receivers.contains(&(id_of(receiver) as i64)) && answered.is_seen();
     let on: Ty = on.unseen();
     let mut value: Ty = answered.clone();
@@ -883,7 +924,13 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     }
     let key: String = nikaia_std::index::or(resolved, || "".into());
     if key == "Vec::get" || key == "BTreeMap::get" || key == "HashMap::get" || key == "collections::BTreeMap::get" || key == "collections::HashMap::get" { let gets = state.flow.std_gets.insert(id_of(expr) as i64); }
-    if key == "Entry::or_insert" || key == "Entry::or_insert_with" || key == "Entry::or_default" { state.flow.std_entry_views.insert(id_of(expr) as i64); }
+    if key == "Entry::or_insert" || key == "Entry::or_insert_with" || key == "Entry::or_default" {
+        let held = unviewed_type(&value);
+        if state.flow.changed_let != id_of(expr) as i64 && (a_copy_by_value(&held) || state.a_word_by_its_kind(world, &held) || state.a_tuple_of_copies(world, &held)) {
+            state.facts.entry_copies.insert(id_of(expr) as i64);
+            walked = held;
+        } else { state.flow.std_entry_views.insert(id_of(expr) as i64); }
+    }
     if key == "Entry::or_default" { check_core_method_or_default(state, world, expr, unviewed_type(&value), span); }
     if key == "Seq::cloned" {
         let lent_walk = state.flow.lent_walks.contains(&(id_of(receiver) as i64));

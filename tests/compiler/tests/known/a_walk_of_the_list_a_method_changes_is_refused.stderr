@@ -1,0 +1,191 @@
+error[NK2305]: `self` is read here, but `extend` changes it in the same call.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:15:3
+    |
+ 15 | 		self.a.extend(self.a.iter())
+    |   ^^^^ `extend` changes `self` and is handed a walk that reads it
+    |
+    = note: `extend` changes `self`, which it is called on, for the whole call, and a walk is read step by step while it does, so the walk does not read `self`.
+    = help: Hand `extend` a copy, `self.a.clone()`, or collect copies of its elements first: `self.a.iter().cloned().collect()`.
+error[NK2305]: `w` is read here, but `extend` changes it in the same call.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:20:2
+    |
+ 20 | 	w[i].extend(w[1].iter())
+    |  ^ `extend` changes `w` and is handed a walk that reads it
+    |
+    = note: `extend` changes `w`, which it is called on, for the whole call, and a walk is read step by step while it does, so the walk does not read `w`.
+    = help: Hand `extend` a copy, `w[1].clone()`, or collect copies of its elements first: `w[1].iter().cloned().collect()`.
+error[NK2305]: `w` is read here, but `extend` changes it in the same call.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:21:2
+    |
+ 21 | 	w[i].extend(w[1].iter().filter(fn(x) { x > 1 }).map(fn(x) { x + 1 }))
+    |  ^ `extend` changes `w` and is handed a walk that reads it
+    |
+    = note: `extend` changes `w`, which it is called on, for the whole call, and a walk is read step by step while it does, so the walk does not read `w`.
+    = help: Copy its elements first, with `.cloned().collect()` at the end of the walk, so `extend` is handed a list of its own.
+error[NK2305]: `w` is read here, but `extend` changes it in the same call.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:22:2
+    |
+ 22 | 	w[i].extend(w[1].iter().rev())
+    |  ^ `extend` changes `w` and is handed a walk that reads it
+    |
+    = note: `extend` changes `w`, which it is called on, for the whole call, and a walk is read step by step while it does, so the walk does not read `w`.
+    = help: Copy its elements first, with `.cloned().collect()` at the end of the walk, so `extend` is handed a list of its own.
+error[NK2305]: `w` is read here, but `extend` changes it in the same call.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:23:2
+    |
+ 23 | 	w[i].extend(v.iter().chain(w[1].iter()))
+    |  ^ `extend` changes `w` and is handed a walk that reads it
+    |
+    = note: `extend` changes `w`, which it is called on, for the whole call, and a walk is read step by step while it does, so the walk does not read `w`.
+    = help: Copy its elements first, with `.cloned().collect()` at the end of the walk, so `extend` is handed a list of its own.
+error[NK2305]: `w` is read here, but `extend` changes it in the same call.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:24:2
+    |
+ 24 | 	w[i].extend(w[1][0..].iter())
+    |  ^ `extend` changes `w` and is handed a walk that reads it
+    |
+    = note: `extend` changes `w`, which it is called on, for the whole call, and a walk is read step by step while it does, so the walk does not read `w`.
+    = help: Hand `extend` a copy, `w[1][0..<w[1].len()].clone()`, or collect copies of its elements first: `w[1][0..<w[1].len()].iter().cloned().collect()`.
+error[NK2305]: `w` is read here, but `extend` changes it in the same call.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:25:2
+    |
+ 25 | 	w[i].extend(if i == 0 { w[1].iter() } else { v.iter() })
+    |  ^ `extend` changes `w` and is handed a walk that reads it
+    |
+    = note: `extend` changes `w`, which it is called on, for the whole call, and a walk is read step by step while it does, so the walk does not read `w`.
+    = help: Copy its elements first, with `.cloned().collect()` at the end of the walk, so `extend` is handed a list of its own.
+error[NK2305]: `w` is read here, but `extend` changes it in the same call.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:26:2
+    |
+ 26 | 	w[i].extend((0..<2).map(fn(k) { w[1][0] + k }))
+    |  ^ `extend` changes `w`, and the lambda handed to it reads `w`
+    |
+    = note: `extend` changes `w` for the whole call and runs the lambda while it does, so the lambda does not read `w`.
+    = help: Read what the lambda needs into a name before the call, and use that name in the lambda.
+error[NK2305]: `w` is read here, but `extend` changes it in the same call.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:27:2
+    |
+ 27 | 	w.extend(w.iter().map(fn(x) { x.clone() }))
+    |  ^ `extend` changes `w` and is handed a walk that reads it
+    |
+    = note: `extend` changes `w`, which it is called on, for the whole call, and a walk is read step by step while it does, so the walk does not read `w`.
+    = help: Copy its elements first, with `.cloned().collect()` at the end of the walk, so `extend` is handed a list of its own.
+error[NK2305]: `m` is read here, but `extend` changes it in the same call.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:31:2
+    |
+ 31 | 	m.extend(m.iter().map(fn((k, x)) { (k + 9, x) }))
+    |  ^ `extend` changes `m` and is handed a walk that reads it
+    |
+    = note: `extend` changes `m`, which it is called on, for the whole call, and a walk is read step by step while it does, so the walk does not read `m`.
+    = help: Copy its elements first, with `.cloned().collect()` at the end of the walk, so `extend` is handed a list of its own.
+error[NK2305]: `s` is read here, but `extend` changes it in the same call.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:32:2
+    |
+ 32 | 	s.extend(s.iter().map(fn(x) { x + 1 }))
+    |  ^ `extend` changes `s` and is handed a walk that reads it
+    |
+    = note: `extend` changes `s`, which it is called on, for the whole call, and a walk is read step by step while it does, so the walk does not read `s`.
+    = help: Copy its elements first, with `.cloned().collect()` at the end of the walk, so `extend` is handed a list of its own.
+error[NK2305]: `t` is read here, but `extend` changes it in the same call.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:36:2
+    |
+ 36 | 	t[0].extend(t[1].iter())
+    |  ^ `extend` changes `t` and is handed a walk that reads it
+    |
+    = note: `extend` changes `t`, which it is called on, for the whole call, and a walk is read step by step while it does, so the walk does not read `t`.
+    = help: Copy its elements first, with `.cloned().collect()` at the end of the walk, so `extend` is handed a list of its own.
+error[NK2305]: `t` is read here, but `extend` changes it in the same call.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:37:2
+    |
+ 37 | 	t[0].extend(t[1][0].split(" "))
+    |  ^ `extend` changes `t` and is handed a walk that reads it
+    |
+    = note: `extend` changes `t`, which it is called on, for the whole call, and a walk is read step by step while it does, so the walk does not read `t`.
+    = help: Copy its elements first, with `.map(fn(x) { x.clone() }).collect()` at the end of the walk, so `extend` is handed a list of its own.
+error[NK2305]: `w` is read here, but `extend` changes it in the same call.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:42:2
+    |
+ 42 | 	w[0].extend(it)
+    |  ^ `extend` changes `w` and is handed a walk that reads it
+    |
+    = note: `extend` changes `w`, which it is called on, for the whole call, and a walk is read step by step while it does, so the walk does not read `w`.
+    = help: Add `.cloned().collect()` where `it` is bound, so `extend` is handed a list of its own.
+error[NK2305]: `w` is changed here, but `more` may point into its data and is used later.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:45:2
+    |
+ 44 | 	let more = stepped.map(fn(x) { x + 1 })
+    |      ---- `more` walks `stepped.map(…)`
+ 45 | 	w[0].push(1)
+    |  ^ `w` changes here
+ 46 | 	println(f"{more.count()}")
+    |             ---- `more` is used here, after the change
+    |
+    = help: Use `more` before this change, or add `.cloned().collect()` where `more` is bound: a walk reads what it walks while it is used, and copies of its elements do not.
+error[NK2305]: `v` is changed here, but `all` may point into its data and is used later.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:48:2
+    |
+ 47 | 	let all = v.iter()
+    |      --- `all` walks `v.iter()`
+ 48 | 	v[0] = 5
+    |  ^ `v` changes here
+ 49 | 	println(f"{all.count()}")
+    |             --- `all` is used here, after the change
+    |
+    = help: Use `all` before this change, or add `.cloned().collect()` where `all` is bound: a walk reads what it walks while it is used, and copies of its elements do not.
+error[NK2305]: `q` is changed here, but `letters` may point into its data and is used later.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:51:2
+    |
+ 50 | 	let letters = q.scalars
+    |      ------- `letters` walks `q.scalars`
+ 51 | 	q.push_str("c")
+    |  ^ `q` changes here
+ 52 | 	println(f"{letters.count()}")
+    |             ------- `letters` is used here, after the change
+    |
+    = help: Use `letters` before this change, or add `.cloned().collect()` where `letters` is bound: a walk reads what it walks while it is used, and copies of its elements do not.
+error[NK2305]: `w` is changed here, inside the loop that lends it.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:57:3
+    |
+ 56 | 	for x in w[1] {
+    |           ---- `w[1]` is lent to this loop
+ 57 | 		w[0].push(x)
+    |   ^ `w` changes here
+    |
+    = help: Collect what the loop wants to add in a list of its own and add it after the loop with `w[1].extend(more)`, or walk `0..<n` with `let n = w[1].len()` before the loop.
+error[NK2305]: `v` is changed here, inside the loop that lends it.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:60:3
+    |
+ 59 | 	for (i, x) in v.iter().enumerate() {
+    |                -------------------- `v.iter().enumerate()` is lent to this loop
+ 60 | 		v[0] += x + i
+    |   ^ `v` changes here
+    |
+    = help: Collect what the loop wants to change in a list of its own and change it after the loop, or walk copies: add `.cloned().collect()` to the walk.
+error[NK2305]: `v` is changed here, inside the loop that lends it.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:63:3
+    |
+ 62 | 	for x in v[0..] {
+    |  - `v[0..<v.len()]` is lent to this loop
+ 63 | 		v.push(x)
+    |   ^ `v` changes here
+    |
+    = help: Collect what the loop wants to add in a list of its own and add it after the loop with `v.extend(more)`, or walk `0..<n` with `let n = v.len()` before the loop.
+error[NK2305]: `q` is changed here, inside the loop that lends it.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:66:3
+    |
+ 65 | 	for word in q.split(" ") {
+    |              ------------ `q.split(" ")` is lent to this loop
+ 66 | 		q.push_str(word)
+    |   ^ `q` changes here
+    |
+    = help: Collect what the loop wants to change in a list of its own and change it after the loop, or walk copies: add `.map(fn(x) { x.clone() }).collect()` to the walk.
+error[NK2305]: `v` is changed here, inside the loop that lends it.
+   --> tests/a_walk_of_the_list_a_method_changes_is_refused.nika:70:3
+    |
+ 69 | 	for x in it {
+    |           -- `it` is lent to this loop
+ 70 | 		v.push(x)
+    |   ^ `v` changes here
+    |
+    = help: Collect what the loop wants to change in a list of its own and change it after the loop, or walk copies: add `.cloned().collect()` to the walk.
+22 changes to data a view still to be used may point into

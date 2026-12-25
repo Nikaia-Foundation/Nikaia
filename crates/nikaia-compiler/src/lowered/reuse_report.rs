@@ -31,7 +31,7 @@ pub(crate) struct ReuseBody {
     pub(crate) never: &'static str,
 }
 
-pub fn reuse_report(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, ledger: &Ledger, facts: &CheckFacts, source: &str, path: String) -> String {
+pub fn reuse_report(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, ledger: &Ledger, facts: &CheckFacts, source: &str, path: String) -> String {
     let mut starts: Vec<i64> = vec![0];
     let mut at: i64 = 0;
     for b in source.bytes() {
@@ -50,7 +50,7 @@ pub fn reuse_report(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, ledger: &Ledg
     out
 }
 
-pub(crate) fn reuse_item(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, ledger: &Ledger, facts: &CheckFacts, item: &Spanned<Item>, of: &str) {
+pub(crate) fn reuse_item(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, ledger: &Ledger, facts: &CheckFacts, item: &Spanned<Item>, of: &str) {
     let start = item.span.start as i64;
     match &item.node {
         Item::Fn { name, generics, config, spread, args, ret_type, body, .. } => {
@@ -80,7 +80,7 @@ pub(crate) fn reuse_item(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_,
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn reuse_body(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, ledger: &Ledger, facts: &CheckFacts, around: &ReuseBody, args: &[FnArg], body: &Block, start: i64) {
+pub(crate) fn reuse_body(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, ledger: &Ledger, facts: &CheckFacts, around: &ReuseBody, args: &[FnArg], body: &Block, start: i64) {
     let arms = reuse_arms_of(body);
     for expr in visited_in_block(body) {
         reuse_call(walk, view, facts, around, &arms, expr);
@@ -92,7 +92,7 @@ pub(crate) fn reuse_body(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_,
                     _ => continue,
                 };
                 for at in rebuild_own_parts(view, &tree, func) {
-                    let part = match given.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let part = match given.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                     reuse_box(walk, view, ledger, facts, around, args, &arms, &tree, &part, start);
                 }
             },
@@ -111,7 +111,7 @@ pub(crate) fn reuse_body(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_,
     }
 }
 
-pub(crate) fn reuse_own_fields(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, named: &str) -> collections::BTreeSet<String> {
+pub(crate) fn reuse_own_fields(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, named: &str) -> collections::BTreeSet<String> {
     let mut own: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in view.items.iter() {
         match &item.node {
@@ -126,7 +126,7 @@ pub(crate) fn reuse_own_fields(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, na
     own
 }
 
-pub(crate) fn reuse_call(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, facts: &CheckFacts, around: &ReuseBody, arms: &[&MatchArm], expr: &Expr) {
+pub(crate) fn reuse_call(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, facts: &CheckFacts, around: &ReuseBody, arms: &[&MatchArm], expr: &Expr) {
     let node = node_key(expr);
     let note = match facts.reuse_notes.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return };
     if facts.tree_takes.contains_key(&node) || reuse_a_part(view, arms, expr) { return; }
@@ -144,7 +144,7 @@ pub(crate) fn reuse_call(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_,
 }
 
 #[inline(always)]
-pub(crate) fn reuse_a_part(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, arms: &[&MatchArm], expr: &Expr) -> bool {
+pub(crate) fn reuse_a_part(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, arms: &[&MatchArm], expr: &Expr) -> bool {
     let named = copy_run_variable(view.words, expr);
     if named == "" { return false; }
     for arm in arms.iter() {
@@ -165,7 +165,7 @@ pub(crate) fn reuse_a_part(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, arms: 
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn reuse_box(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, ledger: &Ledger, facts: &CheckFacts, around: &ReuseBody, args: &[FnArg], arms: &[&MatchArm], tree: &str, value: &Expr, start: i64) {
+pub(crate) fn reuse_box(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, ledger: &Ledger, facts: &CheckFacts, around: &ReuseBody, args: &[FnArg], arms: &[&MatchArm], tree: &str, value: &Expr, start: i64) {
     let node = node_key(value);
     let span = parsed_span_of(view.spans, id_of(value));
     let at = match span {
@@ -196,13 +196,13 @@ pub(crate) fn reuse_box(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_, 
     walk.said(at, &around.owner, false, &format!("a box for `{}`, {}", tree, why));
 }
 
-pub(crate) fn reuse_part_named(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, arm: &MatchArm, slot: i64) -> String {
+pub(crate) fn reuse_part_named(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, arm: &MatchArm, slot: i64) -> String {
     let unnamed = format!("the box of part {} of the pattern", slot.wrapping_add(1));
     let parts = match &arm.pattern {
         MatchPattern::Tuple { parts, .. } => parts,
         _ => return unnamed,
     };
-    let part = match parts.get(nikaia_std::count::of(slot)) { Some(__nikaia_value) => __nikaia_value, None => return unnamed };
+    let part = match parts.get::<usize>(nikaia_std::count::of(slot)) { Some(__nikaia_value) => __nikaia_value, None => return unnamed };
     match part {
         MatchPattern::Path(one) => { if one.len() == 1 { return format!("the box of `{}`", view.text(match one.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return unnamed })); } },
         _ => { },
@@ -211,7 +211,7 @@ pub(crate) fn reuse_part_named(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, ar
 }
 
 #[inline(always)]
-pub(crate) fn reuse_never(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, ledger: &Ledger, facts: &CheckFacts, around: &ReuseBody, args: &[FnArg], tree: &str) -> String {
+pub(crate) fn reuse_never(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, ledger: &Ledger, facts: &CheckFacts, around: &ReuseBody, args: &[FnArg], tree: &str) -> String {
     let mut handed: String = String::from("");
     for arg in args.iter() { if handed == "" && view.text(arg.ty.name) == tree { handed = view.text(arg.name); } }
     if handed == "" { return format!("no `{}` is handed in", tree); }
@@ -241,7 +241,7 @@ pub(crate) fn reuse_arms_of(body: &Block) -> Vec<&MatchArm> {
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn reuse_list(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, ledger: &Ledger, facts: &CheckFacts, around: &ReuseBody, args: &[FnArg], ret_type: Option<&Type>, body: &Block) {
+pub(crate) fn reuse_list(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, ledger: &Ledger, facts: &CheckFacts, around: &ReuseBody, args: &[FnArg], ret_type: Option<&Type>, body: &Block) {
     let result = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return };
     if view.text(result.name) != "Vec" || body.stmts.is_empty() { return; }
     let last = unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) };

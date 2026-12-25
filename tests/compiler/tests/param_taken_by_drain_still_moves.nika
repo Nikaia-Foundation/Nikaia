@@ -1,0 +1,15 @@
+// `drain()` takes the list without changing a name, so the parameter is kept
+// and the caller's value is gone (#1215's counterpart).
+fn count(names: Vec[String]) -> int {
+	let mut n = 0
+	for name in names.drain() {
+		n += name.bytes.len()
+	}
+	return n
+}
+
+fn main() throws {
+	let names = ["ann"]
+	println(count(names))
+	println(names.len())
+}

@@ -57,6 +57,7 @@ pub(crate) fn check_core_expr_char_scalars<H: CheckHost>(state: &mut CheckState,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, span: &Span) -> Ty {
+    let step = if state.facts.walk.on { check_steps_enter(state, world, expr, span) } else { -1 };
     let reaching: Option<String> = match state.flow.reaching.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -65,6 +66,8 @@ pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &Chec
     state.flow.reached = reaching;
     check_narrow_reads_of_the_maybe(state, expr);
     let said_before = state.flow.unknown_said;
+    if check_spread_call(state, world, host, expr, span) { return Ty::Unknown; }
+    let found_before = state.findings.len() as i64;
     let around = state.flow.expression;
     let failures = state.flow.failures;
     state.flow.expression = id_of(expr) as i64;
@@ -72,6 +75,7 @@ pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &Chec
         Expr::Async(_, _, _, _, _) => check_core_task_walked(state, world, host, expr, span),
         _ => check_core_value_of(state, world, host, expr, span),
     };
+    check_spread_noted(state, world, expr, found_before);
     match expr {
         Expr::LitInterpolated { .. } => { if state.flow.failures > failures { state.a_failure_leaves(); } },
         _ => { },
@@ -98,6 +102,7 @@ pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &Chec
     if check_core_expr_makes_a_value(expr) { check_crossings_a_value_with_a_cleanup_made(state, world, expr, &ty, span); }
     state.a_member_of_an_unknown_lambda_parameter(world, expr, span);
     if ty.is_unknown() && !said_inside { state.a_value_of_no_known_type(world, expr, span); }
+    if step >= 0 { check_steps_leave(state, step, &ty); }
     ty
 }
 
@@ -506,7 +511,9 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
                 state.flow.lambda_expected = None;
                 state.flow.lambda_tail = None;
             }
+            let step = if run && state.facts.walk.on { check_steps_enter(state, world, inner, span) } else { -1 };
             let ty = if run { check_core_value_of(state, world, host, inner, span) } else { check_core_expr(state, world, host, inner, span) };
+            if step >= 0 { check_steps_leave(state, step, &ty); }
             state.expected = match expected.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -651,7 +658,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             if handle_set(&carrying, false).is_some() { check_core_expr_task_runs_with(state, id_of(expr) as i64, &raw); }
             carrying
         },
-        Expr::Dsl { target, package, context, content, .. } => { let context = *context; let package = *package; let target = *target; check_core_expr_dsl(state, world, host, expr, target, package, context, content, span) },
+        Expr::Dsl { target, package, entry, context, content, .. } => { let context = *context; let entry = *entry; let package = *package; let target = *target; check_core_expr_dsl(state, world, host, expr, target, package, entry, context, content, span) },
         Expr::Asm { .. } => {
             check_core_expr_unanswered(state);
             Ty::Unknown
@@ -889,7 +896,7 @@ pub(crate) fn check_core_expr_unary<H: CheckHost>(state: &mut CheckState, world:
     state.reading_only = outer;
     match op {
         UnaryOp::Neg => { state.a_unary_operator_on_the_wrong_type(world, true, &found, span); },
-        UnaryOp::Not => { if !found.fits(&check_core_expr_named("bool")) { state.a_unary_operator_on_the_wrong_type(world, false, &found, span); } },
+        UnaryOp::Not => { if !check_steps_fits(state, &found, &check_core_expr_named("bool")) { state.a_unary_operator_on_the_wrong_type(world, false, &found, span); } },
         _ => { },
     }
     match op {
@@ -905,7 +912,7 @@ pub(crate) fn check_core_expr_unary<H: CheckHost>(state: &mut CheckState, world:
         UnaryOp::Not => {
             let boolean = check_core_expr_named("bool");
             let value = value_of_a_copy(&found.unseen());
-            if found.is_open_integer() { Ty::OpenInteger } else if integer_named(&value).is_some() || !check_simd_kind(&value).is_empty() && !check_simd_float_vector(&value) { value } else if found.fits(&boolean) { boolean } else { Ty::Unknown }
+            if found.is_open_integer() { Ty::OpenInteger } else if integer_named(&value).is_some() || !check_simd_kind(&value).is_empty() && !check_simd_float_vector(&value) { value } else if check_steps_fits(state, &found, &boolean) { boolean } else { Ty::Unknown }
         },
         UnaryOp::Ref => view_of_type(&found),
     }
@@ -964,15 +971,10 @@ pub(crate) fn check_core_expr_jump(state: &mut CheckState, word: &str, span: &Sp
     Ty::Never
 }
 
-pub(crate) fn check_core_expr_one_entry(state: &CheckState, name: &str) -> bool {
-    let entries = match state.grammars.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    entries.len() == 1
-}
-
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, target: winnow_grammar::Symbol, package: Option<winnow_grammar::Symbol>, context: Option<winnow_grammar::Symbol>, content: &str, span: &Span) -> Ty {
+pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, target: winnow_grammar::Symbol, package: Option<winnow_grammar::Symbol>, entry: Option<winnow_grammar::Symbol>, context: Option<winnow_grammar::Symbol>, content: &str, span: &Span) -> Ty {
     let bare = package.is_none();
     if bare && state.a_package_where_a_grammar_stands(&world.here, target, span) {
         check_core_expr_unanswered(state);
@@ -981,7 +983,14 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let name = nikaia_std::block::Text::from(world.words.resolve(target).to_string());
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
-    if plain && !deferred && check_core_expr_one_entry(&state, &name) { return check_core_a_block_over_a_grammar(state, world, host, expr, target, content, span); }
+    if context.is_none() && !deferred && name != "html" {
+        let __keep_57415 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_57415);
+        if named.is_some() {
+            let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+            return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);
+        }
+    }
     check_core_expr_unanswered(state);
     check_core_holes(state, world, host, expr, span);
     if plain && name == "html" && !is_deferred("html", content) { return check_core_expr_named("String"); }

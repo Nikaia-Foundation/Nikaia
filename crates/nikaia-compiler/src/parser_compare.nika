@@ -64,8 +64,8 @@ fn parser_compare_one(
 	let one = rust.program ?? return "only the Rust grammar refuses it"
 	// An id says nothing of where its node was read once it is printed: the
 	// numbering puts the spans into a table of their own (ADR-383 D2, D4).
-	let a = node_numbers_items(one.items, 0, [])
-	let b = node_numbers_items(nikaia.items, 0, [])
+	let a = node_numbers_items(one.items, 0, [], null)
+	let b = node_numbers_items(nikaia.items, 0, [], null)
 	let tree = parser_compare_text(f"{a.items:?}", f"{b.items:?}", source)
 	if tree != "" {
 		return f"the trees differ{tree}"
