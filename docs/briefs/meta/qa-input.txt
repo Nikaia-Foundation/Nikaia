@@ -1,0 +1,123 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/meta/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
+
+cargo test --test it
+.................................................................................iii... 783/2829
+..................................................................ii.. 853/2829
+function_values::a_function_named_as_a_value_is_typed --- FAILED
+....................................................................................... 941/2829
+....................................................................................... 1028/2829
+....................................................................................... 1115/2829
+....................................................................................... 1202/2829
+.....................................................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+.................................. 1289/2829
+............................test hash_crc32c::crc32c_at_every_cpu_level has been running for over 60 seconds
+........................................................... 1376/2829
+.................................iiiii................................................. 1463/2829
+....................................................................................... 1550/2829
+....................................................................................... 1637/2829
+.....................i................................................................. 1724/2829
+....................................................................................... 1811/2829
+....................................................................................... 1898/2829
+....................................................................................... 1985/2829
+....................................................................................... 2072/2829
+....................................................................................... 2159/2829
+....................................................................................... 2246/2829
+....................................................................................... 2333/2829
+....................................................................................... 2420/2829
+....................................................................................... 2507/2829
+....................................................................................... 2594/2829
+....................................................................................... 2681/2829
+....................................................................................... 2768/2829
+............................................................test target_has::has_answers_for_the_level_built_for has been running for over 60 seconds
+.
+failures:
+
+---- function_values::a_function_named_as_a_value_is_typed stdout ----
+
+thread 'function_values::a_function_named_as_a_value_is_typed' (7163) panicked at crates/nikaia/tests/it/function_values.rs:41:9:
+P::merge: [
+    CheckFinding {
+        severity: Error,
+        span: Span {
+            start: 343,
+            end: 351,
+        },
+        code: "NK1103",
+        message: "This value is `fn(mut P, keep P) sync`, but the `let` declares `bool`.",
+        notes: [],
+        help: Some(
+            "Make it a `bool`, or change the declaration to `fn(mut P, keep P) sync`.",
+        ),
+        labels: [],
+        edit: None,
+    },
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    function_values::a_function_named_as_a_value_is_typed
+
+test result: FAILED. 2816 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 436.88s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 9, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 63, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 975 (ledger 972)
+  emit_core_args.nika index 15 (ledger 11)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+77bc97e3f7 Merge develop 8f2b45f33e into the meta lane
+5da47e2dda A function or method named by its path is a value like one named by its bare name
+522edff08e Known defects: a method named by its path as a function value (#4911, #4914, #4679)
+0aa3ded972 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+193e2c3540 it: an std entry evicted whole from the shared cache is not a write
+c7d7c46297 Two indexes of the meta batch are guarded, so the unproved count does not grow
+b9b1f62f4c Merge develop 076598ae58 into the meta lane
+d03a9eed42 Merge develop 42eb32777f into the meta lane
+c05aa7765b A build-time program knows its dependencies' types and traits
+75e60389ac Known defect: a build-time function reads another package's text attribute
+48cd93b985 Merge develop b535ed6158 into the meta lane
+d31e3ccaa8 A folded index past the end stops with NK1244; a build-time bound of 0 or below is NK1102
+2b3a946a12 A lower-case comptime draws no rustc naming warning
+4f0b21dad5 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+0f90b97a7c std-tree: a dependency added to std is optimized at the first build, not the second
+b29ff1f9f2 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+6664c3b5ca `inner[T]()` in a walk over `T: Struct` calls the copy of `inner` for the caller's type
+6f08412190 A function over a reflected field is written by the file that declares it, whichever file's loop calls it (#4690)
+a21b637319 The known defect of a field function in another file of the package (#4690)
+28f5034a02 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a9ef95e7b8 Merge develop 80b39601d9 into the meta lane
+3f728d97b8 Merge develop 0.0.1804 into the meta lane
+bca5bb7a9f Merge develop into the meta lane
+21e1762301 A copy a call hands back is the value where the value is wanted
+011b84a904 Known defect: a copy a call hands back is refused as a view where the value is wanted
+0307b727db A function with an option, used as a value, takes the option's default
+dc827bf532 A default is checked against the type of its option or field
+5be9b577d7 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c4cbb357f7 meta::here and meta::package add no unproved check to the compiler
+361d919bd0 std.contracts: time::HostInstant::minus touches nothing
+b90177b510 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+40a9189034 A build-time run may call a function that may panic
+b23f2b4b05 A bracket call of a function that walks T::fields hands on its failure and its pause
+e825391c67 The issue's program names its line and file, tested as a package
+fc94d0b49c meta::here() and meta::package() say where a line stands (Part of #4753)
+abf7300afb Merge develop into the meta lane (WALK_VERSION 16.7)
+
+Briefs and reports of this batch (docs/briefs/meta/unpushed.txt, untracked working files):
+docs/briefs/meta/qa/qa-task.md
+docs/briefs/meta/qa/qa-task.md.report.md
+/home/user/Nikaia/docs/briefs/meta/issue-4911.md
+/home/user/Nikaia/docs/briefs/meta/issue-4911.md.report.md
