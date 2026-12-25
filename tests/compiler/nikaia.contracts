@@ -286,7 +286,6 @@ signature = "(dirs: Vec[String], leave: Vec[String], part: i64, parts: i64)"
 [fn."function_field_beside"]
 pub = true
 sync = "inferred"
-throws = ["?"]
 reaches = ["readiness", "tasks", "timers"]
 touches = []
 signature = "() -> String"

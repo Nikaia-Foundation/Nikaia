@@ -1,4 +1,4 @@
-// Known defect: a call through a code field typed without `throws` is taken for one that can fail (#5157)
+// A call through a code field typed without `throws` cannot fail (#5157).
 //
 // A function type without `throws` holds only code that never fails (Part I
 // 7.1), so a call through such a field needs no `throws`, whoever fills the
