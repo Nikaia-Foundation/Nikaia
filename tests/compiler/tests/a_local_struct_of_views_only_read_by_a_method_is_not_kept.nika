@@ -1,0 +1,95 @@
+// A local struct that holds a view is lent to a method or an associated
+// function that only reads it: nothing of it outlives the call, so the
+// parameter the view points into is not kept (ADR-views-v5 D5), as where a
+// free function is lent it (#1152).
+struct World {
+	n: i64,
+}
+
+struct Judge {
+	world: ref World,
+	seen: Vec[i64],
+}
+
+struct State {
+	k: i64,
+}
+
+struct Walk {
+	k: i64,
+	last: ref World,
+}
+
+fn holes_free(judge: ref Judge) -> i64 {
+	return judge.world.n + judge.seen.len()
+}
+
+impl State {
+	fn holes(ref self, judge: ref Judge) -> i64 {
+		return self.k + judge.world.n + judge.seen.len()
+	}
+
+	fn count(judge: ref Judge) -> i64 {
+		return judge.world.n * 100
+	}
+
+	fn note(ref self, mut judge: Judge) {
+		judge.seen.push(self.k)
+	}
+
+	fn by_a_method(ref self, world: ref World) -> (i64, Vec[i64]) {
+		let mut judge = Judge { world: world, seen: [] }
+		judge.seen.push(7)
+		self.note(judge)
+		let holes = self.holes(judge)
+		return (holes, judge.seen)
+	}
+
+	fn by_an_associated_function(ref self, world: ref World) -> i64 {
+		let judge = Judge { world: world, seen: [] }
+		return State::count(judge) + self.k
+	}
+
+	fn by_a_literal(ref self, world: ref World) -> i64 {
+		return self.holes(Judge { world: world, seen: [1, 2] })
+	}
+}
+
+// The method changes a `self` that holds a view, and stores nothing in it.
+impl Walk {
+	fn count(ref mut self, judge: ref Judge) -> i64 {
+		self.k += judge.world.n
+		return self.k
+	}
+}
+
+fn by_a_parameters_method(mut walk: Walk, world: ref World) -> i64 {
+	let judge = Judge { world: world, seen: [] }
+	return walk.count(judge)
+}
+
+fn by_a_locals_method(world: ref World) -> i64 {
+	let judge = Judge { world: world, seen: [1] }
+	let state = State { k: 1000 }
+	return state.holes(judge)
+}
+
+fn by_a_function(world: ref World) -> i64 {
+	let judge = Judge { world: world, seen: [1] }
+	return holes_free(judge)
+}
+
+fn main() throws {
+	let world = World { n: 5 }
+	let state = State { k: 10 }
+	let (holes, seen) = state.by_a_method(world)
+	println(holes)
+	println(seen.len())
+	println(state.by_an_associated_function(world))
+	println(state.by_a_literal(world))
+	let mut walk = Walk { k: 1, last: world }
+	println(by_a_parameters_method(walk, world))
+	println(walk.last.n)
+	println(by_a_locals_method(world))
+	println(by_a_function(world))
+}

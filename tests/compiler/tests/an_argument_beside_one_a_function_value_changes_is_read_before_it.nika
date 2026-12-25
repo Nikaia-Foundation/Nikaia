@@ -1,0 +1,110 @@
+// Known defect: A value changed through a function value while a view of it is still read (#5153)
+//
+// What a later argument makes of a value a function value takes `mut` is made
+// before the call, and an earlier one that copies is copied before it, as at
+// a named function's call; a name handed to one stays `mut`.
+
+struct Point {
+	x: i64,
+}
+
+struct Lists {
+	add: fn(mut Vec[i64], i64) sync,
+	own: fn(mut Vec[String], keep String) sync,
+	next: fn(ref Point, mut Vec[Point]) sync,
+	run: fn(mut String) sync,
+	see: fn(String) -> i64 sync,
+}
+
+struct Total {
+	n: i64,
+	xs: Vec[i64],
+}
+
+struct Adder {
+	k: i64,
+	f: fn(mut Total, i64) sync,
+}
+
+impl Adder {
+	fn go(ref self, mut t: Total, n: i64) {
+		t.n += n + self.k
+	}
+
+	// `t` is lent on where each call is made, after its arguments are read.
+	fn all(ref self, mut t: Total) {
+		self.go(t, t.n)
+		plain(t, t.n)
+		self.f(t, t.xs[0])
+	}
+
+	fn grow(ref self, mut s: String) {
+		if self.k > 0 {
+			s.push_str("!")
+		}
+	}
+}
+
+fn plain(mut t: Total, n: i64) {
+	t.n += n
+}
+
+fn lists() -> Lists {
+	return Lists {
+		add: fn(mut t, n) { t.push(n) },
+		own: fn(mut t, a) { t.push(a) },
+		next: fn(a, mut t) { t.push(Point { x: a.x + 1 }) },
+		run: fn(mut t) { t.push_str("z") },
+		see: fn(t) { t.bytes.len() },
+	}
+}
+
+fn found(there: bool) -> Lists? {
+	if there {
+		return lists()
+	}
+	return null
+}
+
+fn main() throws {
+	let s = lists()
+	let mut xs = [1, 2]
+	s.add(xs, xs.len())
+	let add = s.add
+	add(xs, xs.len())
+	let maybe = found(true)
+	maybe?.add(xs, xs.len())
+	println(f"{xs[2]} {xs[3]} {xs[4]}")
+
+	let mut ts = [f"a{1}"]
+	s.own(ts, ts[0].clone())
+	s.own(ts, ts[0] + "q")
+	println(ts.join(","))
+
+	let mut ps = [Point { x: 1 }]
+	s.next(ps[0], ps)
+	println(ps[1].x)
+
+	// A view of what a function value only reads stays readable.
+	let mut v = f" ab{1}"
+	let w = v.trim()
+	println(s.see(v))
+	println(w)
+
+	// The old text lives on for `w`, and the new one is changed.
+	v = f"cd{2}"
+	println(w)
+	s.run(v)
+	println(v)
+	let adder = Adder { k: 1, f: fn(mut t, n) { t.n += n } }
+	let mut u = f"e{3}"
+	let seen = u.trim()
+	u = f"g{4}"
+	println(seen)
+	adder.grow(u)
+	println(u)
+
+	let mut t = Total { n: 1, xs: [5] }
+	adder.all(t)
+	println(t.n)
+}

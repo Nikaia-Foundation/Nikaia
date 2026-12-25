@@ -258,6 +258,32 @@ pub(crate) fn a_call_buffer(func: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &
     Buffer::None
 }
 
+pub fn a_mixed_call(expr: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
+    let func = match expr {
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
+        _ => return false,
+    };
+    let name = match func {
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(asked.names.resolve(name).to_string()) },
+        Expr::Path(segments, _) => unaliased(&joined_segments(segments, asked.names)),
+        _ => return false,
+    };
+    let contract = match an_entry(&name, asked) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let signature = match contract.signature { Some(__nikaia_value) => __nikaia_value, None => return false };
+    nikaia_std::list::contains(&contract.mixed, &"<result>") && is_a_buffer(&match signature.result { Some(__nikaia_value) => __nikaia_value, None => return false })
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
+}
+
 pub(crate) fn an_entry(key: &str, asked: &Asked<'_, '_, '_>) -> Option<FnContract> {
     let mine: Option<FnContract> = match *nikaia_std::index::get(&asked.own.functions, key) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),

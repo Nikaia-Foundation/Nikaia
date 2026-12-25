@@ -63,4 +63,17 @@ error[NK2302]: `stored_in_another` keeps `hidden` after this call, but `hidden: 
            …
            fn stored_in_another(…, held: Held) { … held.hidden … }
        Or keep a copy of the text with `.clone()`, which costs one allocation.
-5 views kept past the call that was given it
+error[NK2302]: `stored_through_a_lambda` keeps `inner` after this call, but `inner: ref World` doesn't say whose data it points into.
+   --> tests/a_local_struct_of_views_handed_to_a_keeping_method_is_kept.nika:80:2
+    |
+ 80 | 	let judge = Judge { world: inner, seen: [] }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It's stored in `Judge.world`.
+    = note: `Judge.world` is a `ref World`, so it points into some data, but `inner: ref World` doesn't say whose.
+    = help: Put the view in a struct and pass the struct, so its declaration says whose data it is (like `Reading` in `examples/1brc.nika`):
+           struct Held { inner: ref World }
+           …
+           fn stored_through_a_lambda(…, held: Held) { … held.inner … }
+       Or keep a copy of the text with `.clone()`, which costs one allocation.
+6 views kept past the call that was given it

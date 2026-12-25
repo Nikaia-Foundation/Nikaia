@@ -1,95 +1,131 @@
-// A local struct that holds a view is lent to a method or an associated
-// function that only reads it: nothing of it outlives the call, so the
-// parameter the view points into is not kept (ADR-views-v5 D5), as where a
-// free function is lent it (#1152).
-struct World {
-	n: i64,
-}
-
-struct Judge {
-	world: ref World,
+// Known defect: a method that takes a struct of views `mut` is refused where the same free function is accepted (#5051)
+// A local struct that holds views is handed to a method that does not keep it:
+// the parameter its views point into is not kept (ADR-views-v5 D2), as it is
+// not where a free function takes the struct (#1152).
+struct Walk {
+	names: ref Vec[String],
 	seen: Vec[i64],
 }
 
-struct State {
-	k: i64,
+struct Three {
+	n: i64,
 }
 
-struct Walk {
-	k: i64,
-	last: ref World,
-}
-
-fn holes_free(judge: ref Judge) -> i64 {
-	return judge.world.n + judge.seen.len()
-}
-
-impl State {
-	fn holes(ref self, judge: ref Judge) -> i64 {
-		return self.k + judge.world.n + judge.seen.len()
+impl Three {
+	fn visit(ref self, mut walk: Walk) {
+		walk.seen.push(self.n)
 	}
 
-	fn count(judge: ref Judge) -> i64 {
-		return judge.world.n * 100
+	fn look(ref self, walk: Walk) -> i64 {
+		return walk.names.len() + self.n
 	}
 
-	fn note(ref self, mut judge: Judge) {
-		judge.seen.push(self.k)
+	fn add(ref mut self, walk: Walk) {
+		self.n += walk.names.len()
 	}
 
-	fn by_a_method(ref self, world: ref World) -> (i64, Vec[i64]) {
-		let mut judge = Judge { world: world, seen: [] }
-		judge.seen.push(7)
-		self.note(judge)
-		let holes = self.holes(judge)
-		return (holes, judge.seen)
+	fn scaled(ref self, mut walk: Walk; by: i64 = 2) {
+		walk.seen.push(self.n * by)
 	}
 
-	fn by_an_associated_function(ref self, world: ref World) -> i64 {
-		let judge = Judge { world: world, seen: [] }
-		return State::count(judge) + self.k
-	}
-
-	fn by_a_literal(ref self, world: ref World) -> i64 {
-		return self.holes(Judge { world: world, seen: [1, 2] })
+	fn hold(ref self, mut walk: Walk) {
+		walk.seen.push(self.n)
 	}
 }
 
-// The method changes a `self` that holds a view, and stores nothing in it.
-impl Walk {
-	fn count(ref mut self, judge: ref Judge) -> i64 {
-		self.k += judge.world.n
-		return self.k
+// A type whose method of the same name does keep the struct.
+struct Shelf {
+	walks: Vec[Walk],
+}
+
+impl Shelf {
+	fn hold(ref mut self, keep walk: Walk) {
+		self.walks.push(walk)
 	}
 }
 
-fn by_a_parameters_method(mut walk: Walk, world: ref World) -> i64 {
-	let judge = Judge { world: world, seen: [] }
-	return walk.count(judge)
+trait Count {
+	fn count(ref self, mut walk: Walk)
 }
 
-fn by_a_locals_method(world: ref World) -> i64 {
-	let judge = Judge { world: world, seen: [1] }
-	let state = State { k: 1000 }
-	return state.holes(judge)
+impl Count for Three {
+	fn count(ref self, mut walk: Walk) {
+		walk.seen.push(self.n + 100)
+	}
 }
 
-fn by_a_function(world: ref World) -> i64 {
-	let judge = Judge { world: world, seen: [1] }
-	return holes_free(judge)
+fn scaled(three: Three, mut walk: Walk; by: i64 = 2) {
+	walk.seen.push(three.n * by)
+}
+
+fn walked(names: ref Vec[String]) -> i64 {
+	let mut walk = Walk { names: names, seen: [] }
+	let t = Three { n: 3 }
+	t.visit(walk)
+	return walk.seen.len()
+}
+
+fn looked(names: ref Vec[String]) -> i64 {
+	let walk = Walk { names: names, seen: [] }
+	let t = Three { n: 3 }
+	return t.look(walk)
+}
+
+fn added(names: ref Vec[String]) -> i64 {
+	let walk = Walk { names: names, seen: [] }
+	let mut t = Three { n: 3 }
+	t.add(walk)
+	return t.n
+}
+
+fn over_a_list(names: ref Vec[String], threes: ref Vec[Three]) -> i64 {
+	let mut walk = Walk { names: names, seen: [] }
+	for t in threes {
+		t.visit(walk)
+	}
+	return walk.seen.len()
+}
+
+fn through_a_trait(names: ref Vec[String]) -> i64 {
+	let mut walk = Walk { names: names, seen: [] }
+	let t = Three { n: 3 }
+	t.count(walk)
+	return walk.seen[0]
+}
+
+fn a_literal(names: ref Vec[String]) -> i64 {
+	let t = Three { n: 3 }
+	return t.look(Walk { names: names, seen: [] })
+}
+
+fn with_an_option(names: ref Vec[String]) -> i64 {
+	let mut walk = Walk { names: names, seen: [] }
+	let t = Three { n: 3 }
+	t.scaled(walk; by: 4)
+	scaled(t, walk; by: 5)
+	return walk.seen[0] + walk.seen[1]
+}
+
+fn beside_a_keeping_method(names: ref Vec[String]) -> i64 {
+	let mut walk = Walk { names: names, seen: [] }
+	let t = Three { n: 3 }
+	if names.len() > 0 {
+		t.hold(walk)
+	}
+	return walk.seen.len()
 }
 
 fn main() throws {
-	let world = World { n: 5 }
-	let state = State { k: 10 }
-	let (holes, seen) = state.by_a_method(world)
-	println(holes)
-	println(seen.len())
-	println(state.by_an_associated_function(world))
-	println(state.by_a_literal(world))
-	let mut walk = Walk { k: 1, last: world }
-	println(by_a_parameters_method(walk, world))
-	println(walk.last.n)
-	println(by_a_locals_method(world))
-	println(by_a_function(world))
+	let names = ["a", "b"]
+	println(walked(names))
+	println(looked(names))
+	println(added(names))
+	println(over_a_list(names, [Three { n: 3 }, Three { n: 4 }]))
+	println(through_a_trait(names))
+	println(a_literal(names))
+	println(with_an_option(names))
+	println(beside_a_keeping_method(names))
+	let mut shelf = Shelf { walks: [] }
+	shelf.hold(Walk { names: names, seen: [] })
+	println(shelf.walks.len())
 }

@@ -90,6 +90,10 @@ pub struct VcAsk {
 	/// Those copied before the call lends the place they read `mut`
 	/// (`read_ahead`, ADR-294 D9.1, #4745): they read nothing under it.
 	pub read_ahead: ref collections::BTreeSet[i64],
+	/// How a call that may change an argument takes each of them
+	/// (`handed_as`, #5153), by the argument's node; the ledger's entry of the
+	/// callee's name is asked where a call has none.
+	pub handed_as: ref collections::BTreeMap[i64, HandedAs],
 }
 
 struct VcView {
@@ -191,11 +195,17 @@ struct VcCall {
 	/// it names one (#1300).
 	receiver_read: Vec[i64],
 	paths: Vec[String],
-	/// At a function call, each root handed to a `mut` parameter with the
-	/// place it is handed (#3181): the call changes that place, so no loop
-	/// around it lends it.
+	/// How it takes each argument, where the checker said so (`handed_as`,
+	/// #5153): a call through a function value, whose name says nothing, and
+	/// one that takes an argument `mut`. Empty where it did not.
+	taken: Vec[HandedAs],
+	/// Whether it is a method call that borrows what it is called on and
+	/// takes an argument `mut`.
+	receiver_lent: bool,
+	/// Each root handed to a `mut` parameter with the place it is handed
+	/// (#3181): the call changes that place, so no loop around it lends it.
 	lent_mut: Vec[(String, String)],
-	/// At a function call that lends a root `mut`, its arguments, and the
+	/// At a call that lends a root `mut`, its arguments, and the
 	/// position each `lent_mut` entry is handed at (#2765): a view of that
 	/// root handed beside it is read under the `&mut`.
 	lent_args: Vec[Expr],
@@ -514,6 +524,15 @@ fn vc_place_written(expr: ref Expr, ask: ref VcAsk) -> String {
 	}
 }
 
+/// A place as a message shows it, its indices too: `logs[0].lines`.
+fn vc_place_shown(place: ref Expr, ask: ref VcAsk) -> String {
+	return match place {
+		Expr::Field { base, name, .. } => f"{vc_place_shown(base, ask)}.{ask.names.resolve(name)}",
+		Expr::Index { base, index, .. } => f"{vc_place_shown(base, ask)}[{vc_place_shown(index, ask)}]",
+		else => vc_variable(place, ask) ?? check_walked_written(place, ask.names),
+	}
+}
+
 /// The last view called `name`, or `-1`.
 fn vc_last_named(views: ref Vec[VcView], name: String) -> i64 {
 	let mut i = views.len() - 1
@@ -657,52 +676,7 @@ fn vc_call_at(
 	match expr {
 		Expr::MethodCall { receiver, method, args, .. }
 			| Expr::SafeMethod { receiver, method, args, .. } => {
-				let mut roots: Vec[String?] = []
-				let mut names: Vec[String?] = []
-				let mut paths: Vec[String] = []
-				for arg in args {
-					roots.push(root_of(ask.names, arg))
-					names.push(vc_variable(arg, ask))
-					paths.push(vc_place_written(arg, ask))
-				}
-				// An argument made in the call is read before the receiver is
-				// lent; a place read or a lambda is read while it is (#1300).
-				let path = vc_path_of(receiver, ask)
-				let mut receiver_read: Vec[i64] = []
-				if path != "" {
-					for j in 0..<args.len() {
-						let bound_ahead = !safe
-							&& made_in_the_call(args[j])
-							&& !emit_arg_is_closure(args[j])
-						let read_ahead = !safe && ask.read_ahead.contains(id_of(args[j]) as i64)
-						if !bound_ahead
-							&& !read_ahead
-							&& vc_reads_path(args[j], path, ask, holes_of) {
-							receiver_read.push(j)
-						}
-					}
-				}
-				let mut handed: Vec[VcHanded] = []
-				for j in 0..<args.len() {
-					if !receiver_read.contains(j) {
-						vc_handed(args[j], j, ask, handed)
-					}
-				}
-				out.push(VcCall {
-					method: true,
-					callee: ask.names.resolve(method).clone(),
-					root: root_of(ask.names, receiver),
-					path: path,
-					roots: roots,
-					names: names,
-					lent_and_read: [],
-					receiver_read: receiver_read,
-					paths: paths,
-					lent_mut: [],
-					lent_args: [],
-					lent_at: [],
-					handed: handed,
-				})
+				vc_method_call_at(receiver, method, args, safe, ask, holes_of, out)
 			}
 		Expr::Call { func, args, .. } => {
 			let mut roots: Vec[String?] = []
@@ -711,52 +685,25 @@ fn vc_call_at(
 				roots.push(root_of(ask.names, arg))
 				names.push(vc_variable(arg, ask))
 			}
-			let callee = vc_variable(func, ask)
-			let mut lent_and_read: Vec[String] = []
-			let mut lent_mut: Vec[(String, String)] = []
-			let mut lent_at: Vec[i64] = []
-			for i in 0..<args.len() {
-				let root = roots[i] ?? continue
-				if !vc_lent_mut(callee, i, ask) {
-					continue
-				}
-				let path = vc_path_of(args[i], ask)
-				lent_mut.push((root.clone(), path.clone()))
-				lent_at.push(i)
-				// An argument before it is read before the `&mut` is made,
-				// and so is a later one made in the call (`f(w, g(w))`): the
-				// lowering binds it ahead (`emit_call_hoisted`). A place
-				// read or a lambda after it reads `root` under the `&mut`.
-				for j in i + 1..<args.len() {
-					let bound_ahead = made_in_the_call(args[j]) && !emit_arg_is_closure(args[j])
-					if !bound_ahead && vc_reads_path(args[j], path, ask, holes_of) {
-						lent_and_read.push(root.clone())
-						break
-					}
-				}
+			let taken = vc_taken_as(args, ask)
+			// A path is named where the checker said how it takes its
+			// arguments: the ledger may know it by another one (#5153).
+			let callee: String? = match func {
+				Expr::Path(segments, _) => if taken.len() > 0 {
+					path_text(segments, ask.names)
+				} else {
+					null
+				},
+				else => vc_variable(func, ask),
 			}
+			let lent = vc_lent_by(callee, false, args, taken, ask, holes_of)
 			let mut handed: Vec[VcHanded] = []
-			if lent_at.len() > 0 {
-				let named = callee?.clone() ?? ""
+			if lent.at.len() > 0 {
 				for j in 0..<args.len() {
 					vc_handed(args[j], j, ask, handed)
-					// A lambda borrows what it reads until the call is over,
-					// before the `&mut` or after it.
-					if !emit_arg_is_closure(args[j]) || !vc_fn_lends(named, j, ask) {
-						continue
-					}
-					for (root, path) in lent_mut {
-						if vc_reads_path(args[j], path, ask, holes_of) {
-							handed.push(VcHanded {
-								at: j,
-								root: root.clone(),
-								path: path.clone(),
-								named: false,
-							})
-						}
-					}
 				}
 			}
+			handed.extend(lent.read_by_code.clone())
 			out.push(VcCall {
 				method: false,
 				callee: callee,
@@ -764,17 +711,216 @@ fn vc_call_at(
 				path: "",
 				roots: roots,
 				names: names,
-				lent_and_read: lent_and_read,
+				lent_and_read: lent.and_read,
 				receiver_read: [],
 				paths: [],
-				lent_args: if lent_at.len() > 0 { args.clone() } else { [] },
-				lent_mut: lent_mut,
-				lent_at: lent_at,
+				taken: taken,
+				receiver_lent: false,
+				lent_args: if lent.at.len() > 0 { args.clone() } else { [] },
+				lent_mut: lent.places,
+				lent_at: lent.at,
 				handed: handed,
 			})
 		}
 		else => {}
 	}
+}
+
+/// A method call, or a call of a field that holds a function, pushed to `out`.
+fn vc_method_call_at(
+	receiver: ref Expr,
+	method: winnow_grammar::Symbol,
+	args: ref Vec[Expr],
+	safe: bool,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut out: Vec[VcCall],
+) {
+	let mut roots: Vec[String?] = []
+	let mut names: Vec[String?] = []
+	let mut paths: Vec[String] = []
+	for arg in args {
+		roots.push(root_of(ask.names, arg))
+		names.push(vc_variable(arg, ask))
+		paths.push(vc_place_written(arg, ask))
+	}
+	// An argument made in the call is read before the receiver is
+	// lent; a place read or a lambda is read while it is (#1300).
+	let path = vc_path_of(receiver, ask)
+	let mut receiver_read: Vec[i64] = []
+	if path != "" {
+		for j in 0..<args.len() {
+			// `x?.m(…)` runs its arguments under the receiver's loan (#4764).
+			let bound_ahead = !safe
+				&& made_in_the_call(args[j])
+				&& !emit_arg_is_closure(args[j])
+			let read_ahead = !safe && ask.read_ahead.contains(id_of(args[j]) as i64)
+			if !bound_ahead
+				&& !read_ahead
+				&& vc_reads_path(args[j], path, ask, holes_of) {
+				receiver_read.push(j)
+			}
+		}
+	}
+	let called = ask.names.resolve(method).clone()
+	let taken = vc_taken_as(args, ask)
+	let lent = vc_lent_by(called, true, args, taken, ask, holes_of)
+	let mut handed: Vec[VcHanded] = []
+	for j in 0..<args.len() {
+		if lent.at.len() > 0 || !receiver_read.contains(j) {
+			vc_handed(args[j], j, ask, handed)
+		}
+	}
+	handed.extend(lent.read_by_code.clone())
+	out.push(VcCall {
+		method: true,
+		callee: called,
+		root: root_of(ask.names, receiver),
+		path: path,
+		roots: roots,
+		names: names,
+		lent_and_read: lent.and_read,
+		receiver_read: receiver_read,
+		paths: paths,
+		taken: taken,
+		receiver_lent: ask.handed_as.contains_key(id_of(receiver) as i64),
+		lent_args: if lent.at.len() > 0 { args.clone() } else { [] },
+		lent_mut: lent.places,
+		lent_at: lent.at,
+		handed: handed,
+	})
+}
+
+/// How a call takes each of `args`, as the checker said (`handed_as`,
+/// #5153); empty where it said nothing of this call.
+fn vc_taken_as(args: ref Vec[Expr], ask: ref VcAsk) -> Vec[HandedAs] {
+	let mut out: Vec[HandedAs] = []
+	let mut said = false
+	for arg in args {
+		let node = id_of(arg) as i64
+		said = said || ask.handed_as.contains_key(node)
+		out.push(ask.handed_as[node]?.clone() ?? HandedAs::Copied)
+	}
+	return if said { out } else { [] }
+}
+
+/// Whether a call changes its argument `index` in place, as the checker said
+/// or, where it said nothing, as the ledger's entry of a function's name does.
+fn vc_takes_mut(
+	callee: String?,
+	method: bool,
+	taken: ref Vec[HandedAs],
+	index: i64,
+	ask: ref VcAsk,
+) -> bool {
+	if index >= 0 && index < taken.len() {
+		return match taken[index] {
+			HandedAs::Changed => true,
+			HandedAs::Relent => true,
+			else => false,
+		}
+	}
+	return !method && vc_lent_mut(callee, index, ask)
+}
+
+/// Whether a call lends its argument `index` by reference, asked likewise.
+fn vc_takes_by_reference(
+	callee: String?,
+	method: bool,
+	taken: ref Vec[HandedAs],
+	index: i64,
+	ask: ref VcAsk,
+) -> bool {
+	if index >= 0 && index < taken.len() {
+		return match taken[index] {
+			HandedAs::Lent => true,
+			else => false,
+		}
+	}
+	return !method && vc_fn_lends(callee ?? return false, index, ask)
+}
+
+/// Whether the later argument `j` is copied before the argument at `i` is
+/// lent: `self.write(walk, walk.pausing)`, with `walk` a `mut` parameter,
+/// lends `walk` on where the call is made, after its arguments are read.
+fn vc_copied_before(later: ref Expr, taken: ref Vec[HandedAs], i: i64, j: i64) -> bool {
+	if i < 0 || j < 0 || i >= taken.len() || j >= taken.len() || !vc_is_a_place(later) {
+		return false
+	}
+	let relent = match taken[i] {
+		HandedAs::Relent => true,
+		else => false,
+	}
+	return relent && match taken[j] {
+		HandedAs::Copied => true,
+		else => false,
+	}
+}
+
+// What a call lends `mut`: each root with the place, the position it is
+// handed at, the roots a later argument reads meanwhile, and the places a
+// lambda beside it reads.
+struct VcLent {
+	places: Vec[(String, String)],
+	at: Vec[i64],
+	and_read: Vec[String],
+	read_by_code: Vec[VcHanded],
+}
+
+/// What a call lends `mut`, read off its arguments.
+fn vc_lent_by(
+	callee: String?,
+	method: bool,
+	args: ref Vec[Expr],
+	taken: ref Vec[HandedAs],
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> VcLent {
+	let mut lent = VcLent { places: [], at: [], and_read: [], read_by_code: [] }
+	for i in 0..<args.len() {
+		let root = root_of(ask.names, args[i]) ?? continue
+		if !vc_takes_mut(callee, method, taken, i, ask) {
+			continue
+		}
+		let path = vc_path_of(args[i], ask)
+		lent.places.push((root.clone(), path.clone()))
+		lent.at.push(i)
+		// An argument before it is read before the `&mut` is made,
+		// and so is a later one made in the call (`f(w, g(w))`): the
+		// lowering binds it ahead (`emit_call_hoisted`). A place
+		// read or a lambda after it reads `root` under the `&mut`.
+		for j in i + 1..<args.len() {
+			let bound_ahead = made_in_the_call(args[j]) && !emit_arg_is_closure(args[j])
+			if !bound_ahead
+				&& !vc_copied_before(args[j], taken, i, j)
+				&& vc_reads_path(args[j], path, ask, holes_of) {
+				lent.and_read.push(root.clone())
+				break
+			}
+		}
+	}
+	if lent.at.len() == 0 {
+		return lent
+	}
+	for j in 0..<args.len() {
+		// A lambda borrows what it reads until the call is over,
+		// before the `&mut` or after it.
+		if !emit_arg_is_closure(args[j])
+			|| !vc_takes_by_reference(callee, method, taken, j, ask) {
+			continue
+		}
+		for (root, path) in lent.places {
+			if vc_reads_path(args[j], path, ask, holes_of) {
+				lent.read_by_code.push(VcHanded {
+					at: j,
+					root: root.clone(),
+					path: path.clone(),
+					named: false,
+				})
+			}
+		}
+	}
+	return lent
 }
 
 /// The name an expression is, where it is a variable.
@@ -1022,11 +1168,23 @@ fn vc_changes(
 			if root == name && !vc_methods_all(method, false, ask) {
 				return true
 			}
+			// An argument it takes `mut` (#5153).
+			for index in 0..<call.roots.len() {
+				let handed = call.roots[index] ?? continue
+				if handed == name && vc_takes_mut(method, true, call.taken, index, ask) {
+					return true
+				}
+			}
 			continue
 		}
 		for index in 0..<call.roots.len() {
 			let root = call.roots[index] ?? continue
-			if root == name && vc_changes_argument(call.callee, index, ask) {
+			let changes = if call.taken.len() > 0 {
+				vc_takes_mut(call.callee, false, call.taken, index, ask)
+			} else {
+				vc_changes_argument(call.callee, index, ask)
+			}
+			if root == name && changes {
 				return true
 			}
 		}
@@ -1243,7 +1401,7 @@ fn vc_view_beside_mut(
 	ask: ref VcAsk,
 	mut walk: VcWalk,
 ) {
-	if call.method || call.lent_at.len() == 0 || call.lent_and_read.len() > 0 {
+	if call.lent_at.len() == 0 || call.lent_and_read.len() > 0 {
 		return
 	}
 	let callee = call.callee ?? return
@@ -1252,7 +1410,7 @@ fn vc_view_beside_mut(
 		let root = call.lent_mut[k].0
 		let path = call.lent_mut[k].1
 		for j in 0..<call.lent_args.len() {
-			if j == i || !vc_fn_lends(callee, j, ask) {
+			if j == i || !vc_takes_by_reference(callee, call.method, call.taken, j, ask) {
 				continue
 			}
 			// `e ?? ""` hands what `e` views.
@@ -1297,9 +1455,15 @@ fn vc_view_beside_mut(
 		for handed in call.handed {
 			if handed.at == i
 				|| !vc_handed_reads(handed, root, path, views)
-				|| (handed.named && !vc_fn_lends(callee, handed.at, ask)) {
-				continue
-			}
+				|| (handed.named && !vc_takes_by_reference(
+					callee,
+					call.method,
+					call.taken,
+					handed.at,
+					ask,
+				)) {
+					continue
+				}
 			let labels: Vec[CheckLabel] = [vc_label(
 				at.clone(),
 				root,
@@ -1320,6 +1484,56 @@ fn vc_view_beside_mut(
 	}
 }
 
+/// **What a method is called on is not changed by its argument** (ADR-views-v5
+/// D11, #5153): `s.add(s.n)` borrows `s` for the call and lends `s.n` `mut`
+/// at once, and so does `e.add(xs)` with `e` a view into `xs`.
+fn vc_changes_its_receiver(
+	call: ref VcCall,
+	at: ref Span,
+	views: ref Vec[VcView],
+	ask: ref VcAsk,
+	mut walk: VcWalk,
+) {
+	if !call.receiver_lent {
+		return
+	}
+	let on = call.root ?? return
+	let callee = call.callee ?? return
+	let held = vc_last_named(views, on)
+	for k in 0..<call.lent_mut.len() {
+		let root = call.lent_mut[k].0
+		let path = call.lent_mut[k].1
+		let meets = if root == on {
+			vc_paths_meet(call.path, path)
+		} else {
+			held >= 0 && vc_reads_into(views[held], root, path)
+		}
+		if !meets {
+			continue
+		}
+		let handed = match call.lent_args.get(call.lent_at.get(k) ?? -1) {
+			null => path.clone(),
+			arg => vc_place_shown(arg, ask),
+		}
+		let labels: Vec[CheckLabel] = [vc_label(
+			at.clone(),
+			root,
+			f"`{callee}` is called on `{call.path}` and handed `{handed}` to change",
+			true,
+		)]
+		walk.findings.push(Finding {
+			code: "NK2305",
+			span: at.clone(),
+			message: f"`{handed}` is changed here, but `{callee}` is called on `{call.path}` in the same call.",
+			notes: [f"A method borrows what it is called on for the whole call, so no argument it changes is, or is part of, what `{call.path}` holds."],
+			help: f"Hand `{callee}` a value of its own to change, `let mut part = {handed}.clone()`, and assign it back after the call.",
+			warning: false,
+			labels: labels,
+		})
+		return
+	}
+}
+
 /// Whether a function the ledgers know lends its parameter `index` by
 /// reference.
 fn vc_fn_lends(callee: String, index: i64, ask: ref VcAsk) -> bool {
@@ -1329,6 +1543,20 @@ fn vc_fn_lends(callee: String, index: i64, ask: ref VcAsk) -> bool {
 	}
 	let contract = ask.library.functions[callee] ?? return false
 	return lends_in(contract, index, [ask.library])
+}
+
+/// Whether a call keeps or changes its argument `index`, or `null` where the
+/// checker did not say how it takes it.
+fn vc_gives_over(taken: ref Vec[HandedAs], index: i64) -> bool? {
+	if index < 0 || index >= taken.len() {
+		return null
+	}
+	return match taken[index] {
+		HandedAs::Changed => true,
+		HandedAs::Relent => true,
+		HandedAs::Kept => true,
+		else => false,
+	}
 }
 
 /// The changes in place among a statement's own expressions.
@@ -1368,6 +1596,7 @@ fn vc_changes_in(
 		}
 	}
 	for call in calls {
+		vc_changes_its_receiver(call, at, views, ask, walk)
 		vc_view_beside_mut(call, at, views, ask, walk)
 	}
 	// **A writing pointer handed to a call lends its place `mut`**
@@ -1421,13 +1650,23 @@ fn vc_changes_in(
 	// either** (#3181): `bump(w)` inside `for (k, v) in w.map` changes the
 	// place the loop walks, as `w.map.insert` would.
 	for call in calls {
-		if call.method {
-			continue
-		}
-		for (root, path) in call.lent_mut {
+		for k in 0..<call.lent_mut.len() {
+			let root = call.lent_mut[k].0
+			let path = call.lent_mut[k].1
 			let held = vc_looped_watching(views, root, path)
 			if held >= 0 && vc_first_viewing(views, root) < 0 {
 				vc_refuse_by(root, at, views, held, walk)
+				continue
+			}
+			// **A part handed to one is changed as a method changes it**
+			// (#5153): `add(r.a)` while a view of `r.a` is used. A whole
+			// variable is handed over, below.
+			let arg = call.lent_args.get(call.lent_at.get(k) ?? -1) ?? continue
+			if vc_variable(arg, ask) == null {
+				let read = vc_last_watching(views, root, path)
+				if read >= 0 {
+					vc_refuse_by(root, at, views, read, walk)
+				}
 			}
 		}
 	}
@@ -1439,7 +1678,8 @@ fn vc_changes_in(
 		if call.method {
 			for index in 0..<call.names.len() {
 				let name = call.names[index] ?? continue
-				if vc_method_keeps(callee, index, ask) {
+				if vc_gives_over(call.taken, index)
+					?? vc_method_keeps(callee, index, ask) {
 					handed.push((name.clone(), callee.clone(), false))
 				}
 			}
@@ -1449,6 +1689,15 @@ fn vc_changes_in(
 			let root = call.root ?? continue
 			if call.path == root && vc_methods_all_take_self(callee, ask) {
 				handed.push((root.clone(), callee.clone(), true))
+			}
+			continue
+		}
+		if call.taken.len() > 0 {
+			for index in 0..<call.names.len() {
+				let name = call.names[index] ?? continue
+				if vc_gives_over(call.taken, index) ?? false {
+					handed.push((name.clone(), callee.clone(), false))
+				}
 			}
 			continue
 		}
@@ -2400,7 +2649,16 @@ fn vc_block_from(
 			}
 			if walk.give_ups.rebound.contains_key(start) && vc_assigns_to(stmt.node, name, ask) {
 				rebound = true
-			} else if vc_changes(stmt.node, name, ask, holes_of, walk, nodes, blocks) {
+			} else if !rebound && vc_changes(
+				stmt.node,
+				name,
+				ask,
+				holes_of,
+				walk,
+				nodes,
+				blocks,
+			) {
+				// A change after that binding is one of the new name.
 				other = true
 			}
 		}
@@ -3794,6 +4052,19 @@ fn vc_looped_watching(views: ref Vec[VcView], root: String, path: String) -> i64
 	let mut i = views.len() - 1
 	while i >= 0 {
 		if views[i].looped && vc_watches(views[i], root, path) {
+			return i
+		}
+		i -= 1
+	}
+	return -1
+}
+
+/// The last view still to be used that reads the place `path` under `root`,
+/// a loop's list apart, or `-1`.
+fn vc_last_watching(views: ref Vec[VcView], root: String, path: String) -> i64 {
+	let mut i = views.len() - 1
+	while i >= 0 {
+		if !views[i].looped && vc_watches(views[i], root, path) {
 			return i
 		}
 		i -= 1

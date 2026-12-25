@@ -10,7 +10,8 @@
 //! `_` parsed as an ordinary name, so `let _ = f()` compiled and lowered to
 //! Rust's own `let _ =` — which **discards** the value where the source said
 //! *bound*. For a file handle or a lock guard those are different programs.
-//! issue #209 found it; D2 refuses it.
+//! issue #209 found it; D7 accepts it and warns there
+//! (`tests/compiler/tests/let_underscore_*.nika`).
 
 use crate::common;
 #[allow(unused_imports)]
@@ -90,49 +91,6 @@ fn the_ledger_writes_an_ignored_parameter_and_never_keeps_it() {
         !handle.keeps.iter().any(|k| k == "_"),
         "an ignored parameter is never kept: {:?}",
         handle.keeps
-    );
-}
-
-/// **`let _ = expr` is refused** (D2, `NK1144`).
-///
-/// A binding that ignores its whole value binds nothing, so the word `let` says
-/// something that does not happen — and the form's one use in Rust is the one
-/// thing this language will not let a reader miss.
-#[test]
-fn a_let_that_binds_nothing_is_refused() {
-    let found: Vec<_> = findings(
-        "fn side() -> i64 { return 7 }\n\
-         fn main() throws { let _ = side()\nprintln(\"done\") }",
-    )
-    .into_iter()
-    .filter(|f| f.code == "NK1144")
-    .collect();
-    assert_eq!(found.len(), 1, "one refusal: {found:#?}");
-    let notes = found[0].notes.join(" ");
-    assert!(notes.contains("written as the call"), "{notes}");
-    assert!(
-        notes.contains("throw the value away on the spot"),
-        "and why the lowering is not the same thing: {notes}"
-    );
-    assert!(
-        found[0]
-            .help
-            .as_deref()
-            .expect("a way out")
-            .contains("give it a name"),
-        "{:?}",
-        found[0].help
-    );
-
-    // And the tuple position is not refused: it binds `a`.
-    assert!(
-        findings(
-            "fn pair() -> (i64, i64) { return (1, 2) }\n\
-             fn main() throws { let (a, _) = pair()\nprintln(f\"{a}\") }",
-        )
-        .iter()
-        .all(|f| f.code != "NK1144"),
-        "a destructured tuple is D1's own position"
     );
 }
 
