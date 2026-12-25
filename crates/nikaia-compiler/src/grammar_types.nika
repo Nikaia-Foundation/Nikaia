@@ -297,21 +297,23 @@ fn grammar_types_reworded(
 /// (#3583): the entries it offers, under the grammar's path (`toml::Toml`),
 /// and its shapes, structs, traits and `impl`s, each by its path, as a type of
 /// a call or a field names it. `called` is the word the file's package has
-/// for it.
+/// for it. **`tests_it`: the file is one of its own test programs**, which
+/// calls what the package itself calls, offered or not (ADR-403 D1).
 pub fn grammar_types_beside(
 	mut package: GrammarTypesPackage,
 	theirs: ref GrammarTypesPackage,
 	called: String,
+	tests_it: bool,
 	words: ref winnow_grammar::InternerContext,
 	share: fn(ref String) -> winnow_grammar::Symbol sync,
 ) {
-	grammar_types_forwards_beside(package, theirs, called)
-	if theirs.offered.len() == 0 && theirs.forwards.len() == 0 {
+	grammar_types_forwards_beside(package, theirs, called, tests_it)
+	if !tests_it && theirs.offered.len() == 0 && theirs.forwards.len() == 0 {
 		return
 	}
 	for (named, rule) in theirs.rules {
 		let by_path = (f"{called}::{named}", rule.clone())
-		if theirs.offered.contains((named.clone(), rule.clone())) {
+		if tests_it || theirs.offered.contains((named.clone(), rule.clone())) {
 			package.rules.insert(by_path)
 		} else {
 			package.hidden.insert(by_path)
@@ -345,11 +347,13 @@ pub fn grammar_types_beside(
 }
 
 /// The functions of `theirs` that hand their types on, as the package that
-/// calls it `called` names them; whether one was not known there yet.
+/// calls it `called` names them; whether one was not known there yet. Its
+/// own test programs (`tests_it`) call those that are not `pub` too.
 pub fn grammar_types_forwards_beside(
 	mut package: GrammarTypesPackage,
 	theirs: ref GrammarTypesPackage,
 	called: String,
+	tests_it: bool,
 ) -> bool {
 	let mut met = false
 	for ((of, name), public) in theirs.forwards {
@@ -358,7 +362,7 @@ pub fn grammar_types_forwards_beside(
 			continue
 		}
 		met = true
-		if public {
+		if public || tests_it {
 			package.forwards.insert(key, true)
 		} else {
 			package.hidden.insert(key)
@@ -366,7 +370,7 @@ pub fn grammar_types_forwards_beside(
 	}
 	for ((of, name), public) in theirs.walks {
 		let key = (called.clone(), name.clone())
-		if of == "" && public && !package.walks.contains_key(key) {
+		if of == "" && (public || tests_it) && !package.walks.contains_key(key) {
 			package.walks.insert(key, true)
 			met = true
 		}

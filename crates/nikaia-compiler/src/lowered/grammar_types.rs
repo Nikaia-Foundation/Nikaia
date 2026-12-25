@@ -170,12 +170,12 @@ pub(crate) fn grammar_types_reworded(ty: &Type, words: &winnow_grammar::Interner
     copy
 }
 
-pub fn grammar_types_beside(package: &mut GrammarTypesPackage, theirs: &GrammarTypesPackage, called: &str, words: &winnow_grammar::InternerContext, share: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) {
-    grammar_types_forwards_beside(package, theirs, called);
-    if theirs.offered.is_empty() && theirs.forwards.is_empty() { return; }
+pub fn grammar_types_beside(package: &mut GrammarTypesPackage, theirs: &GrammarTypesPackage, called: &str, tests_it: bool, words: &winnow_grammar::InternerContext, share: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) {
+    grammar_types_forwards_beside(package, theirs, called, tests_it);
+    if !tests_it && theirs.offered.is_empty() && theirs.forwards.is_empty() { return; }
     for (named, rule) in theirs.rules.iter() {
         let by_path = (format!("{}::{}", called, named), nikaia_std::block::Text::from(rule.to_string()));
-        if theirs.offered.contains(&(nikaia_std::block::Text::from(named.to_string()), nikaia_std::block::Text::from(rule.to_string()))) { package.rules.insert(by_path); } else { package.hidden.insert(by_path); }
+        if tests_it || theirs.offered.contains(&(nikaia_std::block::Text::from(named.to_string()), nikaia_std::block::Text::from(rule.to_string()))) { package.rules.insert(by_path); } else { package.hidden.insert(by_path); }
     }
     for (name, shape) in theirs.shapes.iter() { package.shapes.insert(format!("{}::{}", called, name), nikaia_std::block::Text::from(shape.to_string())); }
     for name in theirs.traits.iter() { package.traits.insert(format!("{}::{}", called, name)); }
@@ -192,19 +192,19 @@ pub fn grammar_types_beside(package: &mut GrammarTypesPackage, theirs: &GrammarT
     }
 }
 
-pub fn grammar_types_forwards_beside(package: &mut GrammarTypesPackage, theirs: &GrammarTypesPackage, called: &str) -> bool {
+pub fn grammar_types_forwards_beside(package: &mut GrammarTypesPackage, theirs: &GrammarTypesPackage, called: &str, tests_it: bool) -> bool {
     let mut met = false;
     for ((of, name), public) in theirs.forwards.iter() {
         let public = *public;
         let key = (nikaia_std::block::Text::from(called.to_string()), nikaia_std::block::Text::from(name.to_string()));
         if of != "" || package.forwards.contains_key(&key) || package.hidden.contains(&key) { continue; }
         met = true;
-        if public { package.forwards.insert(key, true); } else { Some(package.hidden.insert(key)); }
+        if public || tests_it { package.forwards.insert(key, true); } else { Some(package.hidden.insert(key)); }
     }
     for ((of, name), public) in theirs.walks.iter() {
         let public = *public;
         let key = (nikaia_std::block::Text::from(called.to_string()), nikaia_std::block::Text::from(name.to_string()));
-        if of == "" && public && !package.walks.contains_key(&key) {
+        if of == "" && (public || tests_it) && !package.walks.contains_key(&key) {
             package.walks.insert(key, true);
             met = true;
         }

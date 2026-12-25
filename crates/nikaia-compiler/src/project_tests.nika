@@ -258,14 +258,30 @@ pub fn project_tests_is_program(file: ref fs::Path, root: ref fs::Path) -> bool 
 /// the package at `root`** (ADR-403 D1, D4): `input` is straight in its
 /// `tests/`, as `check` and `lower` read it, or `nikaia test` builds it from
 /// its copy and names the test's file in `env::current_main`, which a process
-/// the build starts does not inherit. Such a program reaches the package's
-/// non-`pub` names, and the package is lowered for it with every item `pub`.
+/// the build starts does not inherit: the wrapper reads the package's root
+/// from `project_tests_tested_var` instead. Such a program reaches the
+/// package's non-`pub` names, and the package is lowered for it with every
+/// item `pub`.
 pub fn project_tests_tests_of(root: ref fs::Path, input: ref fs::Path) -> bool {
 	if project_tests_is_program(input, root) {
 		return true
 	}
+	let tested = env::var(project_tests_tested_var()) ?? ""
+	if !tested.is_empty() {
+		let here = project_members_canonical(root).text_of()
+		if tested.split("\u{1f}").any(fn(each) { each == here }) {
+			return true
+		}
+	}
 	let main = env::current_main() ?? return false
 	return project_tests_is_program(main, root)
+}
+
+/// **The variable that names the packages whose own test program is built**
+/// (ADR-403 D1, D4), their canonical roots parted by U+001F: the drive sets it
+/// for the wrapper, which reads that program again.
+pub fn project_tests_tested_var() -> String {
+	return "NIKAIA_TESTS_OF"
 }
 
 /// **The manifest a test program is built under**: the one
@@ -2255,8 +2271,8 @@ fn project_tests_bless_program(
 		&& !refused
 		&& !stops
 		&& first.stderr.starts_with("the program does not compile") {
-			return ProjectTestsBlessed::Refused("the program does not compile")
-		}
+		return ProjectTestsBlessed::Refused("the program does not compile")
+	}
 	if !first.ended_well && !refused && !stops {
 		return ProjectTestsBlessed::Refused("the program did not end successfully")
 	}

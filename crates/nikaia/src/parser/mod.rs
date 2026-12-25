@@ -949,7 +949,7 @@ pub fn complete_packages(
         let read = with_forwards(read, packages, &words);
         let mut known = Vec::new();
         for (at, package) in packages.iter_mut().enumerate() {
-            let mut said = beside(&read, at, &package.called, &words);
+            let mut said = beside(&read, at, package, &words);
             for (file, parsed) in package.files.iter_mut().enumerate() {
                 call_copies(parsed, file, &words, &mut said)
                     .map_err(|error| ((at, file), error))?;
@@ -1047,7 +1047,7 @@ fn with_forwards(
 ) -> Vec<nikaia_compiler::grammar_types::GrammarTypesPackage> {
     use nikaia_compiler::grammar_types as types;
     let mut said: Vec<_> = (0..packages.len())
-        .map(|at| beside(&read, at, &packages[at].called, words))
+        .map(|at| beside(&read, at, &packages[at], words))
         .collect();
     let mut met = true;
     while met {
@@ -1072,7 +1072,12 @@ fn with_forwards(
             own.made = said[from].made.clone();
             for (at, package) in packages.iter().enumerate() {
                 if let Some(called) = &package.called[from] {
-                    met |= types::grammar_types_forwards_beside(&mut said[at], own, called);
+                    met |= types::grammar_types_forwards_beside(
+                        &mut said[at],
+                        own,
+                        called,
+                        package.tests[from],
+                    );
                 }
             }
         }
@@ -1081,20 +1086,21 @@ fn with_forwards(
 }
 
 /// What the package `at` says, with what each other says it may call
-/// (`grammar_types_beside`), by the names it `called` them.
+/// (`grammar_types_beside`), by the names the `package` called them.
 fn beside(
     read: &[nikaia_compiler::grammar_types::GrammarTypesPackage],
     at: usize,
-    called: &[Option<String>],
+    package: &PackageFiles<'_>,
     words: &InternerContext,
 ) -> nikaia_compiler::grammar_types::GrammarTypesPackage {
     let mut said = read[at].clone();
-    for (theirs, called) in read.iter().zip(called) {
+    for ((theirs, called), tests_it) in read.iter().zip(&package.called).zip(&package.tests) {
         if let Some(called) = called {
             nikaia_compiler::grammar_types::grammar_types_beside(
                 &mut said,
                 theirs,
                 called,
+                *tests_it,
                 words,
                 &mut |text| words.intern_string(text),
             );
@@ -1104,10 +1110,12 @@ fn beside(
 }
 
 /// One package of a build: its files, and what it calls each package of the
-/// build, by its place, `None` for itself and for the program.
+/// build, by its place, `None` for itself and for the program; and whether it
+/// is one of that package's own test programs (ADR-403 D1).
 pub struct PackageFiles<'a> {
     pub files: Vec<&'a mut Parsed>,
     pub called: Vec<Option<String>>,
+    pub tests: Vec<bool>,
 }
 
 /// **The grammars of a library's file as the package that calls them has
@@ -1141,9 +1149,14 @@ pub fn complete_package(
 ) -> std::result::Result<(), (usize, anyhow::Error)> {
     let files = files.iter_mut().map(|file| &mut **file).collect();
     let called = vec![None];
-    complete_packages(&mut [PackageFiles { files, called }])
-        .map(|_| ())
-        .map_err(|((_, file), error)| (file, error))
+    let tests = vec![false];
+    complete_packages(&mut [PackageFiles {
+        files,
+        called,
+        tests,
+    }])
+    .map(|_| ())
+    .map_err(|((_, file), error)| (file, error))
 }
 
 /// The grammars `wanted` of a library's `files` and what they need copied

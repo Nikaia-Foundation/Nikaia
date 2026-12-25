@@ -2443,9 +2443,10 @@ fn check_core_call_a_typed_constructor(
 }
 
 /// Whether `name`, written with types in brackets, is another package's own,
-/// refused here (`NK1110`). A package's own tests are refused too: no copy for
-/// the types is made for them yet, so the name is not let through by
-/// `check_access_in_own_tests`.
+/// refused here (`NK1110`). In a package's own tests a generic that is copied
+/// for its types is called by its copy already (#5161); what is left is one
+/// whose brackets are not read yet, a function with two type parameters, so
+/// `check_access_in_own_tests` does not let the name through.
 fn check_core_call_private_filled(
 	mut state: CheckState,
 	world: ref CheckWorld,

@@ -263,13 +263,26 @@ fn complete(units: &mut Vec<Unit>) -> Result<()> {
                 .collect()
         })
         .collect();
+    let tests: Vec<Vec<bool>> = ranges
+        .iter()
+        .map(|of| {
+            ranges
+                .iter()
+                .map(|range| tests_of(&units[of.start], &units[range.start]))
+                .collect()
+        })
+        .collect();
     let mut packages = Vec::new();
     let mut left = &mut units[..];
-    for (range, called) in ranges.iter().zip(called) {
+    for ((range, called), tests) in ranges.iter().zip(called).zip(tests) {
         let (these, rest) = left.split_at_mut(range.len());
         left = rest;
         let files = these.iter_mut().map(|unit| &mut unit.parsed).collect();
-        packages.push(parser::PackageFiles { files, called });
+        packages.push(parser::PackageFiles {
+            files,
+            called,
+            tests,
+        });
     }
     let completed = parser::complete_packages(&mut packages);
     drop(packages);
@@ -352,6 +365,15 @@ fn called_by(unit: &Unit, package: &String) -> Option<String> {
     }
     let renamed = unit.renames.iter().find(|(_, is)| *is == package);
     Some(renamed.map_or_else(|| package.clone(), |(word, _)| word.clone()))
+}
+
+/// Whether `unit` is the program's and that program is one of the test programs
+/// of the package `theirs` is a file of (`project_tests_tests_of`, ADR-403 D1).
+fn tests_of(unit: &Unit, theirs: &Unit) -> bool {
+    unit.package.is_none()
+        && theirs.parsed.package_root.as_ref().is_some_and(|root| {
+            nikaia_compiler::project_tests::project_tests_tests_of(root, &unit.path)
+        })
 }
 
 /// **Whether the package at `root` holds a grammar that takes types, or a

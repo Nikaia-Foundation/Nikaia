@@ -67,9 +67,6 @@ pub const ENTRY: &str = "src/main.nika";
 /// flag or subcommand available to say which mode this is.
 pub const WRAPPER_MARKER: &str = "NIKAIA_RUSTC_WRAPPER";
 
-/// The roots of the packages whose own test program is built (ADR-403 D4),
-/// for the wrapper, which lowers each with every item `pub`.
-const TESTS_OF_VAR: &str = "NIKAIA_TESTS_OF";
 /// The roots of the packages the entry depends on, for the wrapper, which
 /// lowers each at `unproved-checks = "allow"` (Part III, `unproved-checks`).
 const DEPENDENCIES_VAR: &str = "NIKAIA_DEPENDENCIES";
@@ -5448,22 +5445,23 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             .into_iter()
             .map(|(name, value)| (name, value.to_string_lossy().to_text()))
             .collect();
-        // **The package whose own test program this is** (ADR-403 D4): the
-        // wrapper lowers it with every item `pub`, as `lower_member` does.
+        // **The package whose own test program this is** (ADR-403 D1, D4):
+        // the wrapper lowers it with every item `pub`, as `lower_member` does,
+        // and lets the program reach its private names.
         let entry = self.project.entry();
         let tested: Vec<String> = self
             .members
             .borrow()
             .iter()
             .skip(1)
-            .filter(|member| {
-                project_tests::project_tests_tests_of(&member.root, &entry)
-                    || modules::offers_typed_rules(&member.root)
-            })
+            .filter(|member| project_tests::project_tests_tests_of(&member.root, &entry))
             .map(|member| canonical(&member.root).display().to_text())
             .collect();
         if !tested.is_empty() {
-            env.push((TESTS_OF_VAR.to_text(), tested.join("\u{1f}").to_text()));
+            env.push((
+                project_tests::project_tests_tested_var(),
+                tested.join("\u{1f}").to_text(),
+            ));
         }
         // **The packages the entry depends on** (Part III, `unproved-checks`):
         // the wrapper lowers them at `allow`, as `lower_member` does.
@@ -5956,28 +5954,22 @@ fn wrapper_lower(
     // Without it a path from outside the manifest admits would still be
     // opened as under `Dir(".")` here (ADR-raw-sinks-1 D7).
     settings.words.allow = manifest.file().allow.clone();
-    // **A package built for its own test program** (ADR-403 D4): the drive
-    // names it in `TESTS_OF_VAR`, and its library is lowered with every item
-    // `pub`.
-    if !program
-        && let (Some(root), Some(tested)) = (manifest.root(), std::env::var_os(TESTS_OF_VAR))
-    {
-        let root = canonical(root).display().to_text();
-        settings.build.every_item_public = tested
-            .to_string_lossy()
-            .split('\u{1f}')
-            .any(|each| each == root.as_str());
-    }
     // **A dependency is built at `allow`** (Part III, `unproved-checks`):
     // the drive names the entry's dependencies in `DEPENDENCIES_VAR`.
     if let (Some(root), Some(dependencies)) = (manifest.root(), std::env::var_os(DEPENDENCIES_VAR))
     {
-        let root = canonical(root).display().to_text();
+        let named = canonical(root).display().to_text();
         if dependencies
             .to_string_lossy()
             .split('\u{1f}')
-            .any(|each| each == root.as_str())
+            .any(|each| each == named.as_str())
         {
+            // **Every item `pub`** where the program built is one of the
+            // package's own tests (ADR-403 D4) or holds a copy of its code,
+            // as `lower_member` decides it.
+            settings.build.every_item_public = !program
+                && (project_tests::project_tests_tests_of(root, source)
+                    || modules::offers_typed_rules(root));
             settings.words = project_settings::project_settings_of_a_dependency(&settings.words);
         }
     }
