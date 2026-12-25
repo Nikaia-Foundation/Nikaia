@@ -937,6 +937,14 @@ pub(crate) fn check_core_args_a_field_called(state: &mut CheckState, current: &s
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_args_a_sure_call(state: &mut CheckState, current: &str, key: &str) {
+    let mut calls: CheckMethodCalls = nikaia_std::index::or(state.methods.remove(nikaia_std::index::as_text(&current)), || CheckMethodCalls::empty());
+    calls.sure_called.insert(nikaia_std::block::Text::from(key.to_string()));
+    state.methods.insert(nikaia_std::block::Text::from(current.to_string()), calls);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_args_code_said(state: &mut CheckState, current: &str, pauses: bool, fails: bool) {
     let mut calls: CheckMethodCalls = nikaia_std::index::or(state.methods.remove(nikaia_std::index::as_text(&current)), || CheckMethodCalls::empty());
     calls.code_pauses = calls.code_pauses || pauses;

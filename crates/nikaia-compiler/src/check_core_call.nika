@@ -375,6 +375,9 @@ fn check_core_call_kept[H: CheckHost](
 		// (ADR-351 D1, D3): the union the ledger settled for that place.
 		let key = f"{current}::{name}"
 		let a_param = check_core_call_a_param_of(world, current, name)
+		if !fails {
+			check_core_args_a_sure_call(state, current, key)
+		}
 		if fails && world.own.code_throws.contains_key(key) {
 			let set = world.own.code_throws[key] ?? return gives.clone()
 			let mut contract = FnContract::empty()
@@ -961,7 +964,12 @@ fn check_core_call_unresolved[H: CheckHost](
 	let mut settled = false
 	if is_variable && state.run_code.contains(name) && state.current != null {
 		let here: String = state.current?.clone() ?? ""
-		settled = world.own.code_throws.contains_key(f"{here}::{name}")
+		// Code whose type has no `throws` cannot fail (#5044).
+		let sure = match state.lookup(name) ?? Ty::Unknown {
+			Ty::Fn { can_throw, .. } => !can_throw,
+			else => false,
+		}
+		settled = sure || world.own.code_throws.contains_key(f"{here}::{name}")
 	}
 	// **The prelude's `panic` throws nothing** (ADR-async-v7 D35, #2952): it
 	// ends the program, or crashes the task it runs in, which the task's own
@@ -1009,6 +1017,10 @@ fn check_core_call_unresolved[H: CheckHost](
 				// The call is the parameter's place in the throws graph.
 				if can_throw && state.current != null {
 					check_core_args_a_field_called(state, current, key)
+				}
+				// Code whose type cannot fail adds nothing to it (#5044).
+				if !can_throw && state.current != null {
+					check_core_args_a_sure_call(state, current, key)
 				}
 				// **And the failure leaves through it** (Part I 7.1): the
 				// emitter writes the `?` the call owes.

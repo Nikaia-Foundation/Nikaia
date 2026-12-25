@@ -852,6 +852,9 @@ pub struct CheckMethodCalls {
 	pub code_pauses: bool,
 	pub code_fails: bool,
 	pub fields_called: collections::BTreeSet[String],
+	/// **The names of code it calls whose type has no `throws`** (ADR-351
+	/// D1), as `F::name`: nothing leaves through such a call (#5044).
+	pub sure_called: collections::BTreeSet[String],
 	pub in_a_task: CheckCallsInATask,
 	/// **Those of `resolved` called only inside a `catch` that keeps what it
 	/// caught** (#725), with the fatal types its handler names: what they
@@ -876,6 +879,7 @@ impl CheckMethodCalls {
 			code_pauses: false,
 			code_fails: false,
 			fields_called: collections::BTreeSet(),
+			sure_called: collections::BTreeSet(),
 			in_a_task: CheckCallsInATask { resolved: collections::BTreeSet(), unresolved: false },
 			swallowed: collections::BTreeMap(),
 			joined: collections::BTreeSet(),

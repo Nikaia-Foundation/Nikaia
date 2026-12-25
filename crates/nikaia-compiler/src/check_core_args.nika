@@ -1734,6 +1734,18 @@ fn check_core_args_a_field_called(
 	state.methods.insert(current.clone(), calls)
 }
 
+/// Record that the function being walked calls the name of code `key`, whose
+/// type cannot fail.
+fn check_core_args_a_sure_call(
+	mut state: CheckState,
+	current: String,
+	key: String,
+) sync {
+	let mut calls: CheckMethodCalls = state.methods.remove(current) ?? CheckMethodCalls::empty()
+	calls.sure_called.insert(key.clone())
+	state.methods.insert(current.clone(), calls)
+}
+
 /// Record whether the field's code pauses or fails for the function walked.
 fn check_core_args_code_said(
 	mut state: CheckState,

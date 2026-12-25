@@ -57,6 +57,9 @@ pub struct ThrowsGraph {
 	/// **What the handles a function joins throw** (ADR-async-v7 D40), per
 	/// function: the sets their types carry, met outside a `catch`.
 	pub joined: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// **The names of code a function calls whose type cannot fail**, per
+	/// function, as `F::name` (#5044).
+	pub sure: collections::BTreeMap[String, collections::BTreeSet[String]],
 }
 
 /// **The graph before any unit is walked**: the type checker's method calls
@@ -69,6 +72,7 @@ pub fn throws_graph(
 ) -> ThrowsGraph {
 	let mut methods: collections::BTreeMap[String, MethodsCalled] = collections::BTreeMap()
 	let mut joined: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	let mut sure: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	for (key, calls) in resolved {
 		let called = MethodsCalled {
 			resolved: calls.resolved.clone(),
@@ -80,6 +84,9 @@ pub fn throws_graph(
 		if calls.joined.len() > 0 {
 			joined.insert(key.clone(), calls.joined.clone())
 		}
+		if calls.sure_called.len() > 0 {
+			sure.insert(key.clone(), calls.sure_called.clone())
+		}
 	}
 	return ThrowsGraph {
 		methods: methods,
@@ -88,6 +95,7 @@ pub fn throws_graph(
 		fatal_calls: collections::BTreeMap(),
 		fatal: fatal_types(own, library),
 		joined: joined,
+		sure: sure,
 	}
 }
 
@@ -234,9 +242,11 @@ fn with_methods(
 	named.extend(graph.joined[key]?.clone() ?? collections::BTreeSet())
 	let mut called: collections::BTreeSet[String] = collections::BTreeSet()
 	// **A call by a name is the place of that name** (ADR-351 D1, D4): a
-	// parameter or a name of code the checker saw called, `?` where not.
+	// parameter or a name of code the checker saw called, nothing where its
+	// type cannot fail, `?` where neither is known.
 	let fields: collections::BTreeSet[String] = graph.methods[key]?.fields?.clone()
 		?? collections::BTreeSet()
+	let sure: collections::BTreeSet[String] = graph.sure[key]?.clone() ?? collections::BTreeSet()
 	for callee in thrown.calls {
 		if !callee.starts_with("@") {
 			called.insert(callee.clone())
@@ -244,7 +254,7 @@ fn with_methods(
 		}
 		let local: String = (callee.strip_prefix("@") ?? "").clone()
 		let place = f"{key}::{local}"
-		if !fields.contains(place) {
+		if !fields.contains(place) && !sure.contains(place) {
 			named.insert(UNNAMED.clone())
 		}
 	}
