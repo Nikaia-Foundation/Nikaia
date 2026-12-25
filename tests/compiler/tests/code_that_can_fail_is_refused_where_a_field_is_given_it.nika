@@ -1,0 +1,35 @@
+// A lambda that can fail is refused where a `with`, or a list a literal holds,
+// puts it into a field whose type does not say `throws` (#5157), as where a
+// literal's field takes it itself.
+struct Bad {
+	n: i64,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+pub struct One {
+	pub run: fn(i64) -> i64 sync,
+}
+
+pub struct All {
+	pub all: Vec[fn(i64) -> i64 sync],
+}
+
+fn boom(n: i64) -> i64 throws {
+	throw Bad { n: n }
+}
+
+fn main() throws {
+	let one = One { run: fn(x) { x } }
+	let two = one with { run: fn(x) { boom(x) } }
+	println(two.run(1))
+	let all = All { all: [fn(x) { boom(x) }] }
+	let more = all with { all: [fn(x) { x }, fn(x) { boom(x) }] }
+	for f in more.all {
+		println(f(1))
+	}
+}

@@ -64,6 +64,16 @@ fn check_core_places_a_closure(value: ref Expr?) -> bool sync {
 	}
 }
 
+/// Whether a field's value is walked under the field's type: a lambda, or a
+/// list literal where the field holds code, whose lambdas are its elements.
+fn check_core_places_of_the_fields_type(value: ref Expr?, code_field: bool) -> bool sync {
+	if check_core_places_a_closure(value) {
+		return true
+	}
+	let v: ref Expr = value ?? return false
+	return code_field && is_a_list_literal(v)
+}
+
 /// A tuple position, as Rust's `parse::<usize>` reads it: digits only.
 fn check_core_places_position(field: String) -> i64 {
 	if field.is_empty() {
@@ -1048,7 +1058,7 @@ fn check_core_places_a_literal_field[H: CheckHost](
 		let made: ref Expr = init.value ?? return true
 		made_here = check_simd_wanted(world, made, expected) != null
 	}
-	if check_core_places_a_closure(init.value) || made_here {
+	if check_core_places_of_the_fields_type(init.value, code_field) || made_here {
 		state.flow.lambda_expected = expected
 	}
 	let given = check_core_places_given(state, world, host, init.value, field, span)
@@ -1302,7 +1312,19 @@ fn check_core_places_a_with_field[H: CheckHost](
 	if code_field {
 		state.stored_frames.push(CheckStoredCode::empty())
 	}
+	// **A lambda in a `with` is of the field's type, as in a literal**: one
+	// that can fail is refused where the type does not say `throws` (Part I
+	// 7.1, #5157).
+	if check_core_places_of_the_fields_type(init.value, code_field) {
+		for one in declared {
+			if one.name == field {
+				state.flow.lambda_expected = one.ty.clone()
+				break
+			}
+		}
+	}
 	let mut given: Ty = check_core_places_given(state, world, host, init.value, field, span)
+	state.flow.lambda_expected = null
 	if code_field {
 		check_core_places_stored(state, world, host, init.value, f"{name}.{field}")
 	}
