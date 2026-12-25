@@ -34,7 +34,7 @@ impl KeepContext {
                         if owns_text(names, &field.ty) { owned.insert(nikaia_std::block::Text::from(names.resolve(field.name).to_string())); }
                         written.push((nikaia_std::block::Text::from(names.resolve(field.name).to_string()), field.ty.clone()));
                     }
-                    structs.insert(nikaia_std::block::Text::from(names.resolve(name).to_string()), DeclaredStruct { generic: !generics.is_empty(), fields: written, owned, names: names.clone() });
+                    structs.insert(nikaia_std::block::Text::from(names.resolve(name).to_string()), DeclaredStruct { generic: !generics.is_empty(), fields: written, owned, names: names.copy_owned() });
                 },
                 _ => { },
             }
