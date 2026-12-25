@@ -1,0 +1,111 @@
+// Known defect: A number read through a view of the list is not read before the element is lent (NK1343) (#4925)
+//! **An argument or an index may read the list whose element the call changes
+//! through a view of it** (#4925): it is read before the element is lent.
+
+struct Part {
+	name: String,
+	l: Vec[i64],
+	n: i64,
+}
+
+struct Line {
+	rest: String,
+	n: i64,
+}
+
+struct Parts {
+	ps: Vec[Part],
+}
+
+impl Parts {
+	fn add(ref mut self) {
+		let p = self.ps[1]
+		self.ps[0].l.push(p.n)
+	}
+
+	fn at(ref mut self) {
+		let p = self.ps[1]
+		self.ps[p.n].l.push(p.l[0])
+	}
+}
+
+fn add(mut t: Vec[Vec[String]], n: i64) {
+	for _ in 0..<n {
+		t.push([])
+	}
+}
+
+fn bump(mut l: Vec[i64], n: i64) {
+	l.push(n)
+}
+
+fn say(n: i64) -> i64 throws {
+	println(f"say {n}")
+	return n
+}
+
+fn lists() -> Vec[Vec[i64]] {
+	return [[], [7, 1]]
+}
+
+fn main() throws {
+	let mut w = lists()
+	let x = w[1]
+	w[0].push(x[0])
+	println(f"{w[0][0]}")
+
+	// A value made of it, a view of the view, one `get` hands, a branch.
+	let sum = w[1]
+	w[0].push(sum[0] + sum.len())
+	let first = w[1]
+	let second = first
+	w[0].push(second[1])
+	let got = w.get(1) ?? return
+	w[0].push(got[0])
+	let count = w[0].len()
+	let chosen = w[1]
+	w[0].push(if count == 4 { chosen[0] } else { 3 })
+	let two = w[1]
+	w[0].insert(two[1], two[0] + 20)
+	println(f"{w[0]:?}")
+
+	// The index of the element, in the written order.
+	let at = w[1]
+	w[at[1]].push(9)
+	let ordered = w[1]
+	w[say(0)].push(ordered[0] + say(1))
+	println(f"{w[0].len()} {w[1].len()}")
+
+	// In a loop and in a lambda.
+	for i in 0..<2 {
+		let turn = w[1]
+		w[0].push(turn[i])
+	}
+	println(f"{w[0].len()}")
+
+	// Fields of elements.
+	let mut s = Parts {
+		ps: [Part { name: "a", l: [], n: 1 }, Part { name: "b", l: [4], n: 0 }],
+	}
+	s.add()
+	s.at()
+	println(f"{s.ps[0].l[0]} {s.ps[0].l[1]}")
+
+	// Text made of it.
+	let mut t: Vec[Vec[String]] = [["c"], ["a", "b"]]
+	let words = t[1]
+	t[0].push(f"{words[0]}!")
+	let more = t[1]
+	t[0].push(more[1].clone())
+	println(f"{t[0][1]} {t[0][2]}")
+
+	// An element handed to a `mut` parameter.
+	let last = w[1]
+	bump(w[0], last[0] + 1)
+	println(f"{w[0][w[0].len() - 1]}")
+
+	// The number of a struct that holds a view is its own.
+	let line = Line { rest: t[1][0].trim(), n: 2 }
+	add(t, line.n)
+	println(f"{t.len()}")
+}

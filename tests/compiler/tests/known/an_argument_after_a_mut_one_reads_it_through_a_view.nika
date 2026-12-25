@@ -1,0 +1,21 @@
+// Known defect: A place read through a view after the `mut` argument is an internal error (NK1343) (#4925)
+//! **A place read through a view of what an earlier argument lends `mut`** is
+//! read under the loan, as one read off the list itself is: NK2305 (Part III,
+//! `use_rule(c, c.rules[0])`).
+
+fn bump(mut l: Vec[i64], n: i64) {
+	l.push(n)
+}
+
+fn grow(mut w: Vec[Vec[i64]], n: i64) {
+	w.push([n])
+}
+
+fn main() throws {
+	let mut w: Vec[Vec[i64]] = [[], [7, 1]]
+	let x = w[1]
+	bump(w[0], x[0])
+	let y = w[1]
+	grow(w, y[0])
+	println(f"{w.len()}")
+}
