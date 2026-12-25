@@ -324,21 +324,6 @@ impl CheckState {
 		return true
 	}
 
-	/// **A kept function takes its arguments by value**, so a text literal handed
-	/// to one where it keeps text is built there (ADR-text-representation-v2 D4).
-	fn kept_arguments_are_its_own(
-		ref mut self,
-		world: ref CheckWorld,
-		args: ref Vec[Expr],
-		params: ref Vec[Ty],
-	) sync {
-		let mut at = 0
-		while at < args.len() && at < params.len() {
-			let built = self.text_literal(world, params[at], args[at], true)
-			at = at + 1
-		}
-	}
-
 	/// **`NK1151` for a `match` over a `catch`'s error** (ADR-280 D18): the
 	/// variants within one error type are closed and the set of error types is
 	/// open, so a handler that names variants of two of them has covered no set

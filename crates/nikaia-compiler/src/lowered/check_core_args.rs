@@ -403,14 +403,21 @@ pub(crate) fn check_core_arguments_to_code<H: CheckHost>(state: &mut CheckState,
     let mut at: i64 = 0;
     for arg in args.iter() {
         if check_core_args_is_lambda(arg, expected, at) { out.push(check_core_args_lambda(state, world, host, arg, (&expected[(at) as usize]), false, None, at, true, span)); } else {
-            let found = check_core_args_other(state, world, host, arg, expected, false, None, at, true, span);
-            if ((at) as usize) < expected.len() { check_core_argument_to_code_fits(state, world, host, arg, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, name, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, span); }
+            let mut found = check_core_args_other(state, world, host, arg, expected, false, None, at, true, span);
+            if ((at) as usize) < expected.len() {
+                found = check_core_argument_written_out(state, world, arg, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, span);
+                check_core_argument_to_code_fits(state, world, host, arg, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, name, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, span);
+            }
             out.push(found);
         }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     out
 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_argument_written_out(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, found: &Ty, want: &Ty, span: &Span) -> Ty { nikaia_std::index::or(state.array_literal(world, found, want, arg, span), || nikaia_std::index::or(state.text_literal(world, want, arg, true), || nikaia_std::index::or(state.tuple_literal(world, found, want, arg), || nikaia_std::index::or(state.tuple_list_literal(world, found, want, arg), || found.clone().into()).into()).into()).into()) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -956,7 +963,6 @@ pub(crate) fn check_core_a_called_field<H: CheckHost>(state: &mut CheckState, wo
             let fails: bool = can_throw;
             let found = check_core_arguments_to_code(state, world, host, args, &unlent_each(params), world.words.resolve(method), span);
             check_core_call_lent(state, world, args, params, &found, world.words.resolve(method), span);
-            state.kept_arguments_are_its_own(world, args, params);
             match on {
                 Ty::Named { name, .. } => {
                     let key = format!("{}.{}", name, world.words.resolve(method));

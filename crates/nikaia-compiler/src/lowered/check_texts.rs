@@ -271,7 +271,7 @@ impl CheckState {
                 }
                 if !items.is_empty() && check_texts_all_chars(&element, items) {
                     for item in items.iter() { self.text_literal(world, &element, item, true); }
-                    return Some(want.clone());
+                    return Some(want.owned());
                 }
             },
             Expr::Tuple(parts, _) => {

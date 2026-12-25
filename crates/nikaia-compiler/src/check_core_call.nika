@@ -213,7 +213,33 @@ fn check_core_call_lent(
 		let lent: Ty? = lent_mut(params[i])
 		if lent != null {
 			let want: Ty = lent ?? Ty::Unknown
-			state.lent_to_a_mut_parameter(world, given, found[i], want, false, name, span)
+			let lent_on = state.lent_to_a_mut_parameter(
+				world,
+				given,
+				found[i],
+				want,
+				false,
+				name,
+				span,
+			)
+			// **A view is no value the code can change** (ADR-views-v5 D5,
+			// #5154): `NK1102`, as a named function's `mut` parameter says.
+			if !lent_on && found[i].is_a_view() && !check_core_call_opaque(found[i]) {
+				let changer = f"`{name}` changes its argument {i + 1} in place"
+				if check_core_call_a_view_refused(
+					state,
+					world,
+					given,
+					found[i],
+					want,
+					name,
+					i + 1,
+					changer,
+					span,
+				) {
+					continue
+				}
+			}
 			let taken = check_core_call_taken_mut(state, given)
 			state.facts.handed_as.insert(id_of(given) as i64, taken)
 			if vc_is_a_place(given) {
@@ -282,7 +308,7 @@ fn check_core_call_taken_by_code(
 /// ADR-collections-v4 D39, #1990), as a named function's kept parameter is: a name
 /// handed there is gone after the call (`NK2105` at a later use), and a view
 /// is no value of its own (`NK1102`, ADR-views-v5 D5). A text literal is text
-/// of its own there (`kept_arguments_are_its_own`).
+/// of its own there (`check_core_argument_written_out`).
 fn check_core_call_kept_by_code(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -296,11 +322,36 @@ fn check_core_call_kept_by_code(
 	if a_text_literal_expr(given) || check_core_call_opaque(found) {
 		return
 	}
+	let keeper = f"`{name}` keeps its argument {nth} after the call returns"
+	if check_core_call_a_view_refused(state, world, given, found, want, name, nth, keeper, span) {
+		return
+	}
+	// Code handed to code is kept as the lowering shares it (#1120).
+	match found {
+		Ty::Fn { .. } => return,
+		else => {},
+	}
+	state.hands_over(world, given, found, f"passed to `{name}`, which keeps it", span)
+}
+
+/// **A view handed where a function type asks for a value of its own** is
+/// `NK1102` (ADR-views-v5 D5), whether the code keeps the argument or changes
+/// it; `keeper` says which. Whether it was refused.
+fn check_core_call_a_view_refused(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	given: ref Expr,
+	found: ref Ty,
+	want: ref Ty,
+	name: String,
+	nth: i64,
+	keeper: String,
+	span: ref Span,
+) -> bool sync {
 	let mut handed = found.clone()
 	if is_a_view_of_a_string(handed) {
 		handed = Ty::Named { name: "str", args: [], view: true }
 	}
-	let keeper = f"`{name}` keeps its argument {nth} after the call returns"
 	let named = check_arguments_named(world, given)
 	let mut refusal: CheckKept? = state.a_view_kept(handed, want, named, keeper)
 	if refusal == null && state.a_view_of_what_does_not_copy(world, handed, want) {
@@ -312,27 +363,19 @@ fn check_core_call_kept_by_code(
 			help: a_view_kept_help(want),
 		}
 	}
-	if refusal != null {
-		let why = refusal ?? return
-		state.findings.push(check_refusal(
-			"NK1102",
-			check_span_at(world, given, span),
-			spoken_in(
-				f"`{name}` expects argument {nth} to be `{want.text()}`, but you're passing `{handed.text()}`.",
-				want,
-				handed,
-			),
-			why.notes,
-			why.help,
-		))
-		return
-	}
-	// Code handed to code is kept as the lowering shares it (#1120).
-	match found {
-		Ty::Fn { .. } => return,
-		else => {},
-	}
-	state.hands_over(world, given, found, f"passed to `{name}`, which keeps it", span)
+	let why = refusal ?? return false
+	state.findings.push(check_refusal(
+		"NK1102",
+		check_span_at(world, given, span),
+		spoken_in(
+			f"`{name}` expects argument {nth} to be `{want.text()}`, but you're passing `{handed.text()}`.",
+			want,
+			handed,
+		),
+		why.notes,
+		why.help,
+	))
+	return true
 }
 
 /// **A kept function value called by name**: a `let`, or a parameter the
@@ -361,7 +404,6 @@ fn check_core_call_kept[H: CheckHost](
 		span,
 	)
 	check_core_call_lent(state, world, args, params, found, name, span)
-	state.kept_arguments_are_its_own(world, args, params)
 	state.facts.kept_calls.insert(id_of(func) as i64, (!is_sync, fails))
 	// **A call through a function value that may pause pauses** (#831): the
 	// lambda around it pauses too, as it does around a named call.

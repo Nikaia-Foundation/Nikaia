@@ -1,0 +1,24 @@
+// What is written out at a call of a function value is of its parameter's type,
+// as at a named call: an array, a list of tuples, bytes, and a choice of texts
+// were `NK1102` there (#5154).
+fn main() throws {
+	let f: fn(Array[i64, 3]) -> i64 = fn(a) { a[0] + a[2] }
+	println(f([1, 2, 3]))
+	let g: fn(mut Vec[(String, i64)]) -> i64 = fn(mut v) {
+		v.push(("z", 1))
+		return v.len()
+	}
+	println(g([("a", 1), ("b", 2)]))
+	let h: fn(Vec[u8]) -> i64 = fn(v) { v.len() }
+	println(h(['a', 'b']))
+	let k: fn(keep String) -> String = fn(t) { t }
+	println(k("kept"))
+	println(k(if f([1, 1, 1]) > 1 { "yes" } else { "no" }))
+	let l: fn(String) -> i64 = fn(t) { t.bytes.len() }
+	println(l("lent"))
+	let o: fn(keep String?) -> String = fn(t) { t ?? "none" }
+	println(o("some"))
+	println(o(null))
+	let c: fn(u8) -> u8 = fn(b) { b }
+	println(c('a'))
+}

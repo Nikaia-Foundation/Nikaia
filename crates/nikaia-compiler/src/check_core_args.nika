@@ -786,7 +786,7 @@ fn check_core_arguments_to_code[H: CheckHost](
 				span,
 			))
 		} else {
-			let found = check_core_args_other(
+			let mut found = check_core_args_other(
 				state,
 				world,
 				host,
@@ -799,6 +799,14 @@ fn check_core_arguments_to_code[H: CheckHost](
 				span,
 			)
 			if at < expected.len() {
+				found = check_core_argument_written_out(
+					state,
+					world,
+					arg,
+					found,
+					expected[at],
+					span,
+				)
 				check_core_argument_to_code_fits(
 					state,
 					world,
@@ -816,6 +824,25 @@ fn check_core_arguments_to_code[H: CheckHost](
 		at += 1
 	}
 	return out
+}
+
+/// **An argument written out is of its parameter's type** (#5154), as at a
+/// named call: a text literal, a list or a tuple of them is built there as text
+/// of its own (ADR-text-representation-v2 D4), and a list literal is the array
+/// an array parameter asks for.
+fn check_core_argument_written_out(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arg: ref Expr,
+	found: ref Ty,
+	want: ref Ty,
+	span: ref Span,
+) -> Ty sync {
+	return state.array_literal(world, found, want, arg, span)
+		?? state.text_literal(world, want, arg, true)
+		?? state.tuple_literal(world, found, want, arg)
+		?? state.tuple_list_literal(world, found, want, arg)
+		?? found.clone()
 }
 
 /// **An argument of code is of the parameter's type** (Part I 5.4 C, #1996):
@@ -1788,7 +1815,6 @@ fn check_core_a_called_field[H: CheckHost](
 				world.words.resolve(method),
 				span,
 			)
-			state.kept_arguments_are_its_own(world, args, params)
 			// **A call through a function field reaches what was stored
 			// there** (ADR-230 D1, D2).
 			match on {
