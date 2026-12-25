@@ -276,7 +276,7 @@ pub fn check_against_in<'a>(
     package: Option<&PackageFacts<'_>>,
 ) -> Checked {
     let mut checked = walked(
-        parsed, beside, own, library, modules, newly, reads, false, true, package, None,
+        parsed, beside, own, library, modules, newly, reads, false, true, package, None, "check",
     );
     // **The steps after the walk** (#4161): their order is
     // `project_check_finished`'s; they come before the dump, which writes
@@ -356,6 +356,7 @@ pub(crate) fn check_for_the_ledger<'a>(
         false,
         package,
         None,
+        "ledger",
     )
 }
 
@@ -389,6 +390,7 @@ fn instantiations_in<'a>(
         true,
         None,
         None,
+        "instantiations",
     )
     .facts
     .unrolled
@@ -412,6 +414,8 @@ fn walked<'a>(
     // **`own`'s method index, where the caller holds it** (#4396) and has no
     // package facts.
     own_methods: Option<&'a MethodIndex>,
+    // What it is made for, as `check --walk` names it (ADR-check-walk-v1 D2).
+    made_for: &str,
 ) -> Checked {
     let views: Vec<_> = beside.iter().map(|other| other.view()).collect();
     let here_at = beside
@@ -467,6 +471,8 @@ fn walked<'a>(
     };
     let mut s = core::hollow();
     s.flow = CheckFlow::start(computes, harvesting);
+    let began = crate::proofs::walk_begins();
+    s.facts.walk.on = began.is_some();
     s.modules = modules.clone();
     let keys = crate::comptime_run::ProgramKeys::default();
     let mut checker = Checker {
@@ -483,7 +489,11 @@ fn walked<'a>(
     checker.nikaia(|state, world, host| {
         check_walked::check_walked_walk(state, world, host, host, harvesting, computes)
     });
-    finished(checker)
+    let mut checked = finished(checker);
+    if let Some(began) = began {
+        crate::proofs::walk_ends(parsed, made_for, began, &mut checked.facts.walk);
+    }
+    checked
 }
 
 /// **The ledgers' method indexes** (#4388): the package's, which it made once
@@ -666,6 +676,7 @@ fn propagation(
         computes,
         package,
         own_methods,
+        "propagation",
     );
     checked.facts
 }

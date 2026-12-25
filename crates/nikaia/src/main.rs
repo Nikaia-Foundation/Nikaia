@@ -379,6 +379,11 @@ pub enum Command {
         /// refuses in a program the checker accepted is reported as NK1343.
         #[arg(long)]
         rustc: bool,
+        /// Print the checker's way through the program as one JSON document:
+        /// each expression it entered, in order, with its type and node number
+        /// ([ADR-check-walk-v1](../../../docs/specification/adr/adr-check-walk-v1.md)).
+        #[arg(long)]
+        walk: bool,
     },
     /// The language server an editor starts (#1347): LSP's JSON-RPC on
     /// standard input and output, until the editor sends `exit`.
@@ -599,11 +604,19 @@ pub enum Command {
     /// file's `check --asserts` block follows its `--bounds` one (`--asserts`
     /// alone prints only those blocks), so the claims are counted as well.
     /// `nikaia run scripts/proved.nika -- REPORT` sums a saved report.
+    ///
+    /// With `--walk` it writes nothing and reads no cache either, and prints
+    /// what `check --walk` prints, for the toolchain's package
+    /// ([ADR-check-walk-v1](../../../docs/specification/adr/adr-check-walk-v1.md) D8).
     LowerStd {
         /// The sysroot. Defaults to `NIKAIA_SYSROOT`, or the checkout this
         /// compiler was built from.
         #[arg(long)]
         sysroot: Option<PathBuf>,
+        /// Print the checker's way through the compiler's own package as one
+        /// JSON document, and write nothing.
+        #[arg(long)]
+        walk: bool,
     },
     /// Write a draft ledger for a Rust crate's boundary
     /// ([ADR-rust-boundary-1](../../../docs/specification/adr/adr-rust-boundary-1.md) D2).
@@ -735,6 +748,7 @@ fn explanations(args: &Cli) -> project::Explain {
         order_free: args.order_free,
         constructs: args.constructs,
         races: races_asked(args),
+        walk: false,
     }
 }
 
@@ -798,12 +812,35 @@ fn lower_to_rust(
     Ok(())
 }
 
+/// The switches of the command line that ask for a report of their own.
+fn reports_named(args: &Cli) -> Vec<String> {
+    [
+        ("--overlaps", args.overlaps),
+        ("--sharing", args.sharing),
+        ("--tethers", args.tethers),
+        ("--trust", args.trust),
+        ("--comptime", args.comptime),
+        ("--asserts", args.asserts),
+        ("--bounds", args.bounds),
+        ("--order-free", args.order_free),
+        ("--constructs", args.constructs),
+        ("--races", args.races.is_some()),
+        ("--findings", args.findings),
+    ]
+    .into_iter()
+    .filter(|(_, asked)| *asked)
+    .map(|(name, _)| name.to_text())
+    .collect()
+}
+
+/// The sysroot the command line names, or this compiler's own.
+fn sysroot_of(named: Option<PathBuf>) -> Sysroot {
+    named.map_or_else(Sysroot::resolve, Sysroot::new)
+}
+
 /// `nikaia lower-std` (ADR-002 D4): `std`'s `.nika` half to the `.rs` beside it.
 fn lower_std(sysroot: Option<PathBuf>) -> Result<i32> {
-    let sysroot = match sysroot {
-        Some(root) => Sysroot::new(root),
-        None => Sysroot::resolve(),
-    };
+    let sysroot = sysroot_of(sysroot);
     let changed = sysroot::lower_std(&sysroot)?;
     print!(
         "{}",
@@ -823,10 +860,7 @@ fn lower_std_bounds(
     checks: &[String],
     reports: [bool; 3],
 ) -> Result<i32> {
-    let sysroot = match sysroot {
-        Some(root) => Sysroot::new(root),
-        None => Sysroot::resolve(),
-    };
+    let sysroot = sysroot_of(sysroot);
     let words = checks.join(",");
     let (bounds, overflow) = project::proven_checks(&words)?;
     let through_loops = project::prove_through_loops(&words);
@@ -996,7 +1030,18 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
                 known.then_some(*details),
             );
         }
-        Command::LowerStd { sysroot } if args.bounds || args.asserts || args.findings => {
+        Command::LowerStd {
+            sysroot,
+            walk: true,
+        } => {
+            let asked = reports_named(args);
+            if let Some(why) = cli_commands::cli_commands_walk_refusal(&asked) {
+                refuse!("{why}");
+            }
+            sysroot::walk_std(&sysroot_of(sysroot.clone()))?;
+            return Ok(0);
+        }
+        Command::LowerStd { sysroot, .. } if args.bounds || args.asserts || args.findings => {
             nikaia::bounds::walk_afresh();
             return lower_std_bounds(
                 sysroot.clone(),
@@ -1004,7 +1049,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
                 [args.bounds, args.asserts, args.findings],
             );
         }
-        Command::LowerStd { sysroot } => {
+        Command::LowerStd { sysroot, .. } => {
             // **`lower-std` takes no walk another walker kept**
             // (ADR-prover-loops-v1 D19): the books it writes are the walk's
             // of this compiler. Its own it keeps apart (`bounds::walk_as`).
@@ -1111,6 +1156,7 @@ fn reports_asked(args: &Cli) -> project::Explain {
         order_free: args.order_free,
         constructs: args.constructs,
         races: races_asked(args),
+        walk: false,
     }
 }
 
@@ -1314,7 +1360,7 @@ fn report_moved_keys(manifest: &Manifest) {
 /// **What a verb that takes one file does with it** (ADR-260 D3).
 enum Verb<'a> {
     Lower { output: Option<&'a std::path::Path> },
-    Check { rustc: bool },
+    Check { rustc: bool, walk: bool },
     Interpret,
     Explain,
 }
@@ -1356,7 +1402,7 @@ fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()
             Ok(())
         }
         Verb::Lower { output } => lower_to_rust(input, output, args, &settings),
-        Verb::Check { rustc } => {
+        Verb::Check { rustc, walk } => {
             let packages = project::packages_of_file(input)?;
             project::lower_explaining(
                 input,
@@ -1364,7 +1410,10 @@ fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()
                 true,
                 &packages,
                 args.allow_read_from_list.as_deref(),
-                explanations(args),
+                project::Explain {
+                    walk,
+                    ..explanations(args)
+                },
             )?;
             if rustc {
                 let project = project::project_for_file(
@@ -1379,7 +1428,10 @@ fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()
                     std::process::exit(code);
                 }
             }
-            println!("Checked {}", input.display());
+            // The document is all of standard output (ADR-check-walk-v1 D1).
+            if !walk {
+                println!("Checked {}", input.display());
+            }
             Ok(())
         }
     }
@@ -1487,7 +1539,10 @@ fn run() -> Result<()> {
                 output: output.as_deref(),
             },
         ),
-        Command::Check { file, rustc } => single_file(&args, file, Verb::Check { rustc: *rustc }),
+        Command::Check { file, rustc, walk } => {
+            let (rustc, walk) = (*rustc, *walk);
+            single_file(&args, file, Verb::Check { rustc, walk })
+        }
         Command::Lsp => {
             let code =
                 nikaia_std::rt::exec::block_on(nikaia_compiler::lsp::lsp_serve(&project::Lsp))

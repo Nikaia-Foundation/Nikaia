@@ -398,7 +398,7 @@ pub(crate) fn check_program_copy_findings(state: &mut CheckState, before: i64, c
     let mut already: collections::BTreeSet<(String, u32)> = collections::BTreeSet::new();
     let mut at: i64 = 0;
     while at < before {
-        let found = match state.findings.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => break };
+        let found = match state.findings.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => break };
         already.insert((nikaia_std::block::Text::from(found.code.to_string()), found.span.start));
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
@@ -415,7 +415,7 @@ pub(crate) fn check_program_copy_findings(state: &mut CheckState, before: i64, c
     let mut fresh: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut next = before;
     while next < state.findings.len() as i64 {
-        let mut found = match state.findings.get(nikaia_std::count::of(next)) { Some(__nikaia_value) => __nikaia_value, None => break }.clone();
+        let mut found = match state.findings.get::<usize>(nikaia_std::count::of(next)) { Some(__nikaia_value) => __nikaia_value, None => break }.clone();
         if !already.contains(&(nikaia_std::block::Text::from(found.code.to_string()), found.span.start)) {
             already.insert((nikaia_std::block::Text::from(found.code.to_string()), found.span.start));
             found.notes.push(nikaia_std::block::Text::from(said.to_string()));
