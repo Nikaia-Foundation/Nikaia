@@ -11,8 +11,8 @@
 // (`tools/bench-history.nika`, #3291): one per program, input and setting,
 // `suite case variant instructions mispredicted`, tab-separated. `suite` is
 // `yaml-events`, `yaml-load` or `yaml-typed`, `case` the input, `variant`
-// `checks-off` for the Nikaia program (its default build, the name kept for
-// the history) and the Rust program's name (`libyaml`, `saphyr-parser`,
+// `nikaia` for the Nikaia program (its default build; the history's older
+// rows name it `checks-off`) and the Rust program's name (`libyaml`, `saphyr-parser`,
 // `serde_yaml`, `saphyr`) for the Rust programs. `--rust-from FILE`
 // takes the Rust rows from FILE (rows of that form) instead of counting
 // them, but for the input `suite`, whose cases are those every program of
@@ -437,7 +437,7 @@ fn rust_row(rows: String, suite: String, case: String, variant: String) -> Strin
 }
 
 // One comparison's rows: for every input, the Nikaia program (the first of
-// `programs`, variant `checks-off`), then each Rust program, named
+// `programs`, variant `nikaia`), then each Rust program, named
 // `names[i]`, from `rows` where it holds it. `dry` counts nothing:
 // every Nikaia row counts as one fixed `Count` and every Rust row counted
 // as another, which shows which rows a run counts.
@@ -460,11 +460,11 @@ fn measure_tsv(
 			out.push_str(tsv_row(
 				suite,
 				case,
-				"checks-off",
+				"nikaia",
 				Count { instructions: 2000000, mispredicted: 2000 },
 			))
 		} else {
-			out.push_str(tsv_row(suite, case, "checks-off", count(work, nikaia.bin, args)))
+			out.push_str(tsv_row(suite, case, "nikaia", count(work, nikaia.bin, args)))
 		}
 		for i in 1..<programs.len() {
 			let taken = rust_row(rows, suite, case, names[i])

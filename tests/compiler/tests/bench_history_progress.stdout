@@ -2,8 +2,11 @@
 proved	compiler	indexes	4006	5017
 proved	compiler	operations	1921	2874
 == leading
-leading	x86-64	safe	0	1
-leading	x86-64-v3	safe	2	3
+leading	game	safe	1	2
+leading	brc	safe	1	1
+leading	vcf	safe	1	1
+leading	solver	safe	1	2
+leading	yaml	safe	1	1
 == leading, no 1BRC rows
 refused: bench-history: game.tsv lacks the rows of the game or of 1BRC, so it gives no count of the benchmarks Nikaia leads
 == page
@@ -14,9 +17,11 @@ refused: bench-history: game.tsv lacks the rows of the game or of 1BRC, so it gi
   <div class="bar-row" title="arithmetic steps: 1921 of 2874 proved, 66.8 %"><span class="bar-day">arithmetic steps</span><span class="bar-track"><span class="bar" style="--v: 66.8"></span></span><span class="bar-value">66.8&nbsp;%</span></div>
 </figure>
 <figure class="bars bars-whole" id="leading" aria-labelledby="leading-title">
-  <figcaption id="leading-title"><b>Benchmarks where Nikaia leads</b><span>Of the Benchmarks Game problems and 1BRC, counted once per CPU level, those where a safe Nikaia program runs fewer instructions than the fastest Rust program of the benchmark at that level (<a href="/research/performance/">performance</a>). Counted on 2026-12-11 at commit <code>bbbbbbbbb</code> (Nikaia 0.0.1720).</span></figcaption>
-  <div class="bar-row" title="x86-64: 0 of 1 benchmarks"><span class="bar-day">x86-64</span><span class="bar-track"><span class="bar" style="--v: 0.0"></span></span><span class="bar-value">0 of 1</span></div>
-  <div class="bar-row" title="x86-64-v3: 2 of 3 benchmarks"><span class="bar-day">x86-64-v3</span><span class="bar-track"><span class="bar" style="--v: 66.7"></span></span><span class="bar-value">2 of 3</span></div>
+  <figcaption id="leading-title"><b>Benchmarks where Nikaia leads</b><span>In each family of benchmarks, those where a safe Nikaia program runs fewer instructions than the fastest program of the opposing side. Nikaia meets the fastest Rust entry in each problem of the Benchmarks Game, the fastest Rust program in 1BRC, the same algorithm in Rust and bcftools stats in the VCF statistics and z3 and cvc5 in each SMT-LIB logic of the solver. The Benchmarks Game and 1BRC are counted at the CPU level x86-64-v3, the others at x86-64 (<a href="/research/performance/">performance</a>). Counted on 2026-12-11 at commit <code>bbbbbbbbb</code> (Nikaia 0.0.1720).</span></figcaption>
+  <div class="bar-row" title="Benchmarks Game: 1 of 2 benchmarks"><span class="bar-day">Benchmarks Game</span><span class="bar-track"><span class="bar" style="--v: 50.0"></span></span><span class="bar-value">1 of 2</span></div>
+  <div class="bar-row" title="1BRC: 1 of 1 benchmarks"><span class="bar-day">1BRC</span><span class="bar-track"><span class="bar" style="--v: 100.0"></span></span><span class="bar-value">1 of 1</span></div>
+  <div class="bar-row" title="VCF: 1 of 1 benchmarks"><span class="bar-day">VCF</span><span class="bar-track"><span class="bar" style="--v: 100.0"></span></span><span class="bar-value">1 of 1</span></div>
+  <div class="bar-row" title="SMT solver: 1 of 2 benchmarks"><span class="bar-day">SMT solver</span><span class="bar-track"><span class="bar" style="--v: 50.0"></span></span><span class="bar-value">1 of 2</span></div>
 </figure>
 <figure class="bars bars-whole" id="self-hosted" aria-labelledby="self-hosted-title">
   <figcaption id="self-hosted-title"><b>Compiler written in Nikaia</b><span>The lines of the compiler's code, comments and blank lines left out, written in Nikaia (<a href="/good/built-in-the-open.html">built in the open</a>). Counted on 2026-12-11 at commit <code>bbbbbbbbb</code> (Nikaia 0.0.1720).</span></figcaption>
