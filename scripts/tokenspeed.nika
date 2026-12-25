@@ -21,6 +21,7 @@ use std::cli
 use std::env
 use std::fs
 use std::path
+use std::io
 use std::process
 use std::text
 
@@ -402,6 +403,7 @@ fn ts_gone_in(a: ref TsAgent, root: String) -> i64 throws {
         if line.trim() == "" { continue }
         let parts = line.split(" ").collect()
         let h = parts[0].clone()
+        if !process::is_operand(h) { continue }
         let subj = line.strip_prefix(parts[0].clone() + " " + parts[1].clone() + " ") ?? ""
         let mut mine = subj.contains(a.full.bytes[0..<(if a.full.bytes.len() < 6 { a.full.bytes.len() } else { 6 })].text())
         if !mine {
@@ -444,6 +446,7 @@ fn ts_counts(root: String, commit: String, compiler: String) -> Vec[i64] throws 
         if cut.len() < 2 { continue }
         let path = cut[1].clone()
         let blob = cut[0].split_whitespace().collect()[2].clone()
+        if !process::is_operand(blob) { continue }
         if path.starts_with("crates/nikaia/src/") && path.ends_with(".rs") {
             rust += ts_code_lines(ts_git(root, ["cat-file", "-p", blob]))
         } else if path.ends_with(".nika") && (path.starts_with("crates/nikaia-compiler/src/") || path.contains("/compiler/") || path.contains("/tools/") || path.starts_with("packages/logic/src/")) && compiler.contains("|" + (path.split("/").last() ?? "").clone() + "|") {
@@ -479,6 +482,7 @@ fn ts_progress(root: String, since: String) -> Vec[String] throws {
         let paren = subject.find("(0.0.") ?? continue
         if ts_version(subject.after(paren.start)) == "" { continue }
         let h = parts[0].clone()
+        if !process::is_operand(h) { continue }
         let c = ts_counts(root, h.clone(), compiler)
         let module = if subject.starts_with("emit") { "emit" } else if subject.starts_with("check") { "check" } else { "other" }
         let share = ts_div(1000 * c[1], c[0] + c[1])
@@ -554,6 +558,7 @@ fn main() throws {
         return
     }
     let since = if args.len() > 2 { args[2].clone() } else { "d927f6e~1" }
+    if !process::is_operand(since) { throw io::IoError::Other(f"no commit: {since}") }
     println("### Progress per commit (code lines, `scripts/self_hosting.py` rule)\n")
     println("| commit | version | module | Rust | Nikaia | share | moved (Rust gone) |")
     println("| :--- | :--- | :--- | ---: | ---: | ---: | ---: |")
