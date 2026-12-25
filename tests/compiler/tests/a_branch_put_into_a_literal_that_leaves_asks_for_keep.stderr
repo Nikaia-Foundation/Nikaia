@@ -1,0 +1,19 @@
+error[NK2302]: `leaves` keeps `a`, but `a` is not marked `keep`.
+   --> tests/a_branch_put_into_a_literal_that_leaves_asks_for_keep.nika:29:2
+    |
+ 29 | 	return pair
+    |  ^^^^^^^^^^^
+    |
+    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
+    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
+    = help: Write `keep a` in the signature of `leaves`.
+error[NK2302]: `leaves` keeps `b`, but `b` is not marked `keep`.
+   --> tests/a_branch_put_into_a_literal_that_leaves_asks_for_keep.nika:29:2
+    |
+ 29 | 	return pair
+    |  ^^^^^^^^^^^
+    |
+    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
+    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
+    = help: Write `keep b` in the signature of `leaves`.
+2 views kept past the call that was given it

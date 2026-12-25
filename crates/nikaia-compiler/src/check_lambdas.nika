@@ -183,7 +183,9 @@ impl CheckState {
 				continue
 			}
 			let local = self.binding(name) ?? continue
-			if local.written_mut {
+			// A `mut` parameter is the caller's place below, not a copy to
+			// take along: it is borrowed, as a `let mut` is (#4971).
+			if local.written_mut || local.changing {
 				return null
 			}
 			if is_text_type(local.ty) && !local.ty.is_a_view() && !local.lent && local.view_of == "" {
@@ -282,7 +284,13 @@ impl CheckState {
 				}
 				owned.push(name.clone())
 				self.taken_by_a_task_in_a_loop(name, ty, who, span)
-				self.moved_into_a_task.push((name.clone(), ty, span.end as i64, who.clone()))
+				self.moved_into_a_task.push((
+					name.clone(),
+					ty,
+					span.end as i64,
+					who.clone(),
+					local.id,
+				))
 			}
 		}
 		if pauses && owned.len() > 0 {
@@ -370,6 +378,7 @@ impl CheckState {
 					local.ty.clone(),
 					span.end as i64,
 					who.clone(),
+					local.id,
 				))
 			}
 		}

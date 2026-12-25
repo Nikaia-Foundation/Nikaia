@@ -8,7 +8,7 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
-## [0.0.1823] — 2026-12-25
+## [0.0.1824] — 2026-12-25
 
 **Grammars with `@stream` entries walk, fail and collect as any sequence, and `let _ = expr` ignores a value everywhere**
 - `here` and `span(p)` are a `u32` and a `text::Span` whichever file of the package hands the grammar its `Bytes`. A grammar that writes them and is handed text by one file and a `Bytes` by another is refused with NK1187. (#4977)
@@ -21,6 +21,17 @@ has no heading here; `CLAUDE.md` draws the line.
 - Text a function hands back as a view on one path and as its own on another can be bound and kept, and a method can keep a view of text it made in a field of `self`. (#5128)
 - A parameter of `main` that nothing reads is a checker warning, so `--deny-warnings` refuses it, and its hint no longer renames the flag. (#4748)
 - A rustc warning about `std` or another crate is no longer shown at an unrelated line of the program. (#4747)
+
+## [0.0.1823] — 2026-12-25
+
+**check: a part taken out of a mut place is moved or refused, and a parameter a branch gives out is kept**
+- A part of a `mut` parameter or of `mut self` that an arm takes out, returns or reads late is taken out of the place; rustc no longer refuses it (NK1343). (#4969)
+- A parameter a `match`, an `if`, a block or a `catch` gives out is kept wherever the value goes, also inside a variant or a tuple. (#4968)
+- A value given out of a block is the block's own local, not the outer variable of the same name; only an assignment to the variable handed over gives it back. (#4806)
+- A lent element put into an enum variant is NK1106, as one put into a field is; a part that is moved out before its root is lent `mut` is NK2305, one that copies is read first. (#4807, #4745)
+- A lambda reads and changes a `mut` parameter through its reference, and a name that shadows a `mut` parameter is a value of its own. (#4971)
+- A lambda bound by `let` that hands back a view of what it is lent may be handed to a `fn(ref ..)` parameter, also to one of a package's function. (#4704)
+- `extend` with a whole `Bytes` copies its bytes, a `let mut` over a cut of bytes owns what it keeps, and `cloned()` and `collect()` over plain items build the declared `T?` lists. (#4743, #4744, #4734)
 
 ## [0.0.1822] — 2026-12-25
 
