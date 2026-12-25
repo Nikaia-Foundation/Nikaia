@@ -1,0 +1,14 @@
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 6b7c3278)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 6b7c3278)
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 28466
+STOP-HOOK watch 2026-12-25T16:49:04Z: emptied in /root, written 7333 s ago, container up 7350 s
+STOP-HOOK start 2026-12-25T16:49:04Z: already empty in /root
+BACKUP 480a7f4d and docs/briefs/registry pushed to drive-backup/registry
+QUEUED #4609 registry
+QUEUED-FLAG +#4609
+BINS 480a7f4d8e9f made
+builder done dfe97968 report /home/user/Nikaia/docs/briefs/registry/issue-4609.md.report.md cost 1.0091839999999999 turns 15
+FOUND issue-4609: Found: no decision yet: a value read by `toml::read[T]` carries no position, so a rule between two values cannot name a line. Probe, packag...
+FILED #5374 issue-4609
+BACKUP dfe97968 and docs/briefs/registry pushed to drive-backup/registry
