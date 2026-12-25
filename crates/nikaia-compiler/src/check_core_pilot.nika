@@ -105,23 +105,23 @@ fn check_core_grammar_call[H: CheckHost](
 				if !found
 					&& option == "words"
 					&& (check_grammar_entry_interns(world, key) ?? false) {
-						found = true
-						let given = check_core_expr(state, world, host, c.value, span)
-						state.expect_type(
-							world,
-							given.owned(),
-							Ty::Named {
-								name: "winnow_grammar::InternerContext",
-								args: [],
-								view: false,
-							},
-							span,
-							"argument",
-							fn(was, wanted) {
-								f"The table `words` is `{was}`, but `{key}` takes a `ref {wanted}`."
-							},
-						)
-					}
+					found = true
+					let given = check_core_expr(state, world, host, c.value, span)
+					state.expect_type(
+						world,
+						given.owned(),
+						Ty::Named {
+							name: "winnow_grammar::InternerContext",
+							args: [],
+							view: false,
+						},
+						span,
+						"argument",
+						fn(was, wanted) {
+							f"The table `words` is `{was}`, but `{key}` takes a `ref {wanted}`."
+						},
+					)
+				}
 				// **What an error's position says** (ADR-grammar-variants-v1 D1,
 				// D3): `positions:`, a build option the compiler declares, a
 				// `winnow_grammar::Positions`; a value known only at run time
@@ -370,7 +370,9 @@ fn check_core_grammar_call[H: CheckHost](
 		state.flow.guarded = guarded
 	}
 	let signature = contract.signature ?? return Ty::Unknown
-	return signature.result ?? Ty::Unknown
+	// An entry that declares no type hands back nothing, as a function's call
+	// does (#4032).
+	return signature.result ?? Ty::Tuple([])
 }
 
 /// **Whether a value of `ty` can hold a `winnow_grammar::Symbol`** (ADR-grammar-input-v1
@@ -627,12 +629,12 @@ fn check_core_instantiate(
 	if parameter != ""
 		&& (state.walks_fields.get(current)?.clone() ?? "") == parameter
 		&& state.type_parameters.contains_key(parameter) {
-			if call >= 0 {
-				state.facts.unrolled_calls.insert(call, check_specialised(name, parameter))
-			}
-			state.facts.copies_through.insert((current, name.clone()))
-			return
+		if call >= 0 {
+			state.facts.unrolled_calls.insert(call, check_specialised(name, parameter))
 		}
+		state.facts.copies_through.insert((current, name.clone()))
+		return
+	}
 	let mut on: String = named.clone()
 	let mut fields: Vec[FieldContract] = []
 	let shape: Vec[FieldContract]? = state.shape_of(world.here, world, named)
@@ -967,8 +969,8 @@ fn check_reflect_a_type(state: ref CheckState, ty: String) -> bool {
 	if state.type_parameters.contains_key(ty)
 		|| state.structs.contains_key(ty)
 		|| state.enums.contains_key(ty) {
-			return true
-		}
+		return true
+	}
 	return check_reflect_named_kind(state, ty, []) != "Opaque"
 }
 
@@ -996,16 +998,16 @@ fn check_reflect_kind_of(
 		let case = world.words.resolve(segments[2])
 		if world.words.resolve(segments[0]) == "meta"
 			&& world.words.resolve(segments[1]) == "Access" {
-				if case == "Owned" || case == "Shared" || case == "SharedMut" {
-					return f"@{case}"
-				}
-				return null
+			if case == "Owned" || case == "Shared" || case == "SharedMut" {
+				return f"@{case}"
 			}
+			return null
+		}
 		if world.words.resolve(segments[0]) == "meta"
 			&& world.words.resolve(segments[1]) == "Type"
 			&& check_reflect_bare_kind(case) {
-				return case.clone()
-			}
+			return case.clone()
+		}
 		// **A case `meta::Type` does not have**, `Named` among them
 		// (ADR-type-kinds-v1 D7): `NK1171`, said once, and the comparison decided.
 		if check_reflect_no_case(world, segments) {
@@ -1087,12 +1089,12 @@ fn check_reflect_path(
 		if world.words.resolve(segments[0]) == "meta"
 			&& world.words.resolve(segments[1]) == "Type"
 			&& check_reflect_bare_kind(world.words.resolve(segments[2])) {
-				state.a_kind_kept_at_run_time(
-					f"meta::Type::{world.words.resolve(segments[2])}",
-					span,
-				)
-				return meta
-			}
+			state.a_kind_kept_at_run_time(
+				f"meta::Type::{world.words.resolve(segments[2])}",
+				span,
+			)
+			return meta
+		}
 		if check_reflect_no_case(world, segments) {
 			state.a_kind_arm_names_no_case(world.words.resolve(segments[2]), span)
 			return Ty::Unknown
@@ -1110,8 +1112,8 @@ fn check_reflect_path(
 	if state.is_variant(ty, member)
 		|| resolve_call(world, f"{ty}::{member}") != null
 		|| !check_reflect_a_type(state, ty) {
-			return null
-		}
+		return null
+	}
 	if member == "name" {
 		state.facts.reflected_names.insert(id_of(expr) as i64)
 		return Ty::Named { name: "str", args: [], view: true }

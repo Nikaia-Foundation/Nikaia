@@ -1,0 +1,107 @@
+// crates/nikaia-std/src/runtime/parse_error.nika
+//
+// **What a parse fails with, written in Nikaia** (ADR-grammar-actions-v1 D4,
+// D5, #4785): the rendered message, and beside it where the parse stopped
+// and what was expected there. `src/grammar.rs` hands the grammar engine's
+// values through ([`EngineFailure`]) and re-exports both types; what they
+// mean is decided here.
+
+/// What the grammar engine says of a failed parse, as it says it.
+pub struct EngineFailure {
+	/// The rendered message: the headline, the line with its caret, the notes.
+	pub said: String,
+	/// The byte where the parse stopped, from the start of the whole input.
+	pub offset: i64,
+	/// What was required there: a literal in backticks, a name bare.
+	pub expected: Vec[String],
+	/// What an optional part tried there, the whitespace skip included.
+	pub also: Vec[String],
+	/// What stood there; `null` at the end of the input.
+	pub found: String?,
+	/// The text of a `fail`, or of an action that failed.
+	pub message: String?,
+	/// The headline of a byte that is not UTF-8, where one ended the parse.
+	pub not_text: String?,
+}
+
+/// **What could have stood where a parse stopped** (D5).
+pub enum Expected {
+	/// A sign or a word that must stand in the text exactly so.
+	Literal(String),
+	/// A name for people: a rule's, a built-in element's, a label's. For
+	/// display, not for comparison.
+	Rule(String),
+}
+
+/// **A parse that did not accept its input** (D4, D5). Printed, it is the
+/// engine's rendered message; the calls say the parts.
+///
+/// One counted handle, so the error side of a parse's result is one pointer
+/// wide.
+pub struct ParseError {
+	failure: Shared[EngineFailure],
+}
+
+impl Error for ParseError {
+	fn message(self) -> String {
+		return self.failure.said.clone()
+	}
+}
+
+impl ParseError {
+	/// The byte where the parse stopped, from the start of the whole input.
+	pub fn offset(self) -> i64 {
+		return self.failure.offset
+	}
+
+	/// What could have stood there.
+	pub fn expected(self) -> Vec[Expected] {
+		if self.failure.not_text != null { return [] }
+		return expected_parts(self.failure.expected)
+	}
+
+	/// What could have continued what was already read: what the message's
+	/// note names. Whitespace is left out as it is there, since what there
+	/// was of it is already read.
+	pub fn also(self) -> Vec[Expected] {
+		if self.failure.not_text != null { return [] }
+		let more: Vec[String] = self.failure.also.iter()
+			.filter(fn(one) { one != "whitespace" && !self.failure.expected.contains(one) })
+			.map(fn(one) { one.clone() })
+			.collect()
+		return expected_parts(more)
+	}
+
+	/// What stood there; `null` at the end of the input.
+	pub fn found(self) -> String? {
+		return self.failure.found?.clone()
+	}
+
+	/// The text of the `fail` that ended the parse, or why the input is no
+	/// text; `null` where something expected was missing.
+	pub fn reason(self) -> String? {
+		return self.failure.message?.clone() ?? self.failure.not_text?.clone()
+	}
+}
+
+/// The engine's failure as the type a program names.
+pub fn parse_failed(failure: EngineFailure) -> ParseError {
+	return ParseError { failure: Shared(failure) }
+}
+
+// The engine's texts, in the message's order.
+fn expected_parts(texts: ref Vec[String]) -> Vec[Expected] {
+	let mut sorted = texts.clone()
+	sorted.sort()
+	return sorted.iter().map(fn(text) { expected_part(text) }).collect()
+}
+
+// The engine writes a literal in backticks and a name bare. Its name for the
+// built-in `bool` is made of two literals, so it begins and ends as one does.
+fn expected_part(text: String) -> Expected {
+	if text == "`true` or `false`" { return Expected::Rule(text.clone()) }
+	let opened = text.strip_prefix("`") ?? return Expected::Rule(text.clone())
+	let literal = opened.strip_suffix("`") ?? return Expected::Rule(text.clone())
+	if literal.is_empty() { return Expected::Rule(text.clone()) }
+	return Expected::Literal(literal.clone())
+}

@@ -381,6 +381,19 @@ impl EmitState {
 		return emit_stream_pool(plan, at)
 	}
 
+	/// Whether an argument is a choice of views and text made there, lent as
+	/// the one `EitherText` its arms are put in (`lent_arms`, #894).
+	fn a_mixed_choice_of_text(ref self, arg: ref Expr) -> bool {
+		if !self.facts.lent_arms.contains(node_key(arg)) {
+			return false
+		}
+		let mut leaves: Vec[ref Expr] = []
+		emit_choice_leaves(arg, leaves)
+		return leaves.iter().any(fn(leaf) {
+			self.facts.mixed_leaves.contains_key(node_key(leaf))
+		})
+	}
+
 	/// The keep argument `i` of a call to `callee` at the statement is lent.
 	fn argument_keep(
 		ref self,

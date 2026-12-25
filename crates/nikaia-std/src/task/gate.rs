@@ -1503,7 +1503,7 @@ impl Waiting<'_> {
             }
         }
         due.append(&mut line.io.borrow_mut());
-        due.sort_unstable();
+        sort_due(&mut due);
         due.dedup();
         for id in due {
             match self.member(id) {
@@ -1668,4 +1668,26 @@ pub(crate) fn memory_reported() -> i64 {
 
 fn held<T>(mutex: &crate::rt::sync::Mutex<T>) -> crate::rt::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// **The due ids in ascending order**, before `dedup` in `pump_due`.
+#[cfg(not(kani))]
+fn sort_due(due: &mut [u64]) {
+    due.sort_unstable();
+}
+
+/// **The due ids in ascending order, by a plain insertion sort under
+/// `cfg(kani)`** (ADR-proof-kani-v1 D4 amendment 11 item 2, a platform arm per
+/// ADR-platform-layer-v1): `sort_unstable`'s smallsort, quicksort and heapsort
+/// paths cost CBMC the verdict (#4560). Equal `u64`s need no stability, so the
+/// order is the same; the loop is unwound to the run's bound (D5).
+#[cfg(kani)]
+fn sort_due(due: &mut [u64]) {
+    for i in 1..due.len() {
+        let mut j = i;
+        while j > 0 && due[j - 1] > due[j] {
+            due.swap(j - 1, j);
+            j -= 1;
+        }
+    }
 }

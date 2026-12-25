@@ -632,6 +632,7 @@ fn sv_euf_test_log(query: ref SvQuery, goal: u32) -> SvLog {
 		columns: 0,
 		limit: 0,
 		walk: sv_assumes(),
+		stream: null,
 	}
 	let a = log.input(0)
 	let b = log.input(1)

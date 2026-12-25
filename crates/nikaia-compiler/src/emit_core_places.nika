@@ -55,6 +55,14 @@ fn emit_place_a_safe_call(node: ref Expr) -> bool {
 	}
 }
 
+/// Whether a node is a `?.` onto a field, whose Rust is an option.
+fn emit_place_a_safe_field(node: ref Expr) -> bool {
+	return match node {
+		Expr::SafeField { .. } => true,
+		else => false,
+	}
+}
+
 /// Whether a reach's receiver is a read that already lends what it finds
 /// (`get`, `first`, `last` and `find` over `iter()` answer an `Option<&T>`,
 /// #1163): one more `.as_ref()` would
@@ -244,7 +252,12 @@ impl EmitState {
 		if self.facts.lent_reaches.contains(node_key(receiver))
 			&& !emit_place_already_lent(world, receiver) {
 			lent = ".as_ref()"
-		}
+		} else if self.facts.changed_reaches.contains(node_key(receiver))
+			&& !emit_place_a_safe_field(receiver) {
+				// **A change through `?.` is made in place** (#4764, Part I 2.3).
+				// A chain already answers an option of a mutable view.
+				lent = ".as_mut()"
+			}
 		out.push("match ")
 		let name = (walk.held.get(node_key(receiver)) ?? "").clone()
 		let mut_lend: String? = self.facts.mut_reaches.get(node_key(receiver))?.clone()
@@ -282,7 +295,14 @@ impl EmitState {
 			// rustc would warn of (`unused_parens`).
 			self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
 		} else {
-			self.emit_core_postfix_base(world, walk, out, host, receiver, depth, flow, scope)
+			// **A field of an element the call changes is a place** (#4764),
+			// as it is through `.`.
+			let inside = if self.facts.changed_elements.contains(node_key(receiver)) {
+				flow.place()
+			} else {
+				flow
+			}
+			self.emit_core_postfix_base(world, walk, out, host, receiver, depth, inside, scope)
 		}
 		out.push(lent)
 		let inner = "    ".repeat(depth + 1)
@@ -784,6 +804,30 @@ impl EmitState {
 		let mut how: String = "map"
 		if flattens {
 			how = "and_then"
+		}
+		// **On the way to a change each hop is a mutable view** (#4764).
+		if self.facts.changed_reaches.contains(node_key(node)) {
+			let mut hop = f"__nikaia_it.{field}"
+			if self.facts.boxed_reads.contains(node_key(node)) {
+				hop = f"(*__nikaia_it.{field})"
+			}
+			if flattens {
+				hop = f"{hop}.as_mut()"
+			} else {
+				hop = f"&mut {hop}"
+			}
+			let mut held = ".as_mut()"
+			if emit_place_a_safe_field(base) {
+				held = ""
+			}
+			let inside = if self.facts.changed_elements.contains(node_key(node)) {
+				flow.place()
+			} else {
+				flow
+			}
+			self.emit_core_postfix_base(world, walk, out, host, base, depth, inside, scope)
+			out.push(f"{held}.{how}(|__nikaia_it| {hop})")
+			return
 		}
 		// **The receiver is lent where the member copies** (ADR-278 D18), and
 		// **where it comes out as a view** (0.0.244): a view of the member is a

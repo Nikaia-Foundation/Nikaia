@@ -1,0 +1,27 @@
+// Over a stream a `ParseError` counts from the start of the whole input, not
+// of the frame it failed in (ADR-grammar-actions-v1 D5, #4785).
+use std::fs
+use std::io
+
+grammar Lines {
+	@stream entry rule all -> i64 = Line*
+	rule Line -> i64 = "n=" n:text(digit+) "\n" -> { n.bytes.len() }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("lines.txt", tmp, "n=1\nn=22\nn=x\nn=4\n")
+	walk(f"{tmp.path().to_text()}/lines.txt") catch {
+		ParseError => {
+			println(f"offset {error.offset()}")
+			println(f"found {error.found() ?? "null"}")
+		},
+		else => println("other"),
+	}
+}
+
+fn walk(path: String) throws {
+	for n in Lines::all(io::Stream::file(path, fs::Root::Anywhere)) {
+		println(f"{n}")
+	}
+}

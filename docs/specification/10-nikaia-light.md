@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1814 (Draft)
+**Version:** 0.0.1816 (Draft)
 **Date:** 2026-12-25
 
 ---
@@ -1675,6 +1675,9 @@ replaces a `null` element.
 **`?.` takes nothing.** It reaches through a view of its receiver, so `user` is
 usable on the line after `user?.name`. What comes out is a copy where the
 member copies and a view of the receiver otherwise, as a field read is (6.6).
+A method that changes its receiver changes it in place, and the receiver is
+declared `mut` as for `.`: `v?.push("x")` pushes into the list `v` holds, and
+where `v` is absent nothing runs, the arguments included.
 A receiver that is a call's result is a temporary: a field reached through it
 is taken out of it, and a method that hands back a view of it keeps it, to the
 end of the block, in a binding the compiler writes on the line before. Where

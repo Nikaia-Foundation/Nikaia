@@ -324,6 +324,9 @@ fn check_core_call_kept[H: CheckHost](
 	// **A call through a function value that may pause pauses** (#831): the
 	// lambda around it pauses too, as it does around a named call.
 	state.a_call_that_may_pause(name, !is_sync, false, span)
+	if fails {
+		state.a_failure_leaves()
+	}
 	if state.current != null {
 		let current: String = state.current?.clone() ?? ""
 		// **A call through a name fails with what the name was given**
@@ -985,6 +988,7 @@ fn check_core_call_unresolved[H: CheckHost](
 				// emitter writes the `?` the call owes.
 				if can_throw {
 					state.facts.run_code_fails.insert(id_of(func) as i64)
+					state.a_failure_leaves()
 				}
 				if can_throw && world.own.code_throws.contains_key(key) {
 					let set = world.own.code_throws[key] ?? return Ty::Unknown
@@ -1257,7 +1261,9 @@ fn check_core_call_described[H: CheckHost](
 	state.a_bound_with_other_arguments(key, bound, unmet, span)
 	check_crossings_a_standard_bound_not_met(state, world, key, bound, span)
 	check_core_call_on_weighed_through(state, key, bound)
-	let typed: Ty = constructed ?? substitute(result, bound)
+	// A constructor's type takes what the arguments tell of it as any generic
+	// call's result does: `Pair(a, 1)` is a `Pair[A]`.
+	let typed: Ty = substitute(constructed ?? result, bound)
 	return state.stamped_through(contract, found, false, typed)
 }
 

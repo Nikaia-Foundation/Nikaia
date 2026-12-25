@@ -436,6 +436,11 @@ pub struct CheckFacts {
 	/// **The calls whose result may be `null`**, by node: what the bounds
 	/// walk is told of such a result holds only where it is a value.
 	pub null_calls: collections::BTreeSet[i64],
+	/// **The expressions a failure leaves the function at**, by node (#4802):
+	/// a call that can fail, a wait, a step, where no `catch` of the function
+	/// takes it. Control leaves the body there as at a `throw`, so the bounds
+	/// walk asks for a type's found rules there.
+	pub failure_leaves: collections::BTreeSet[i64],
 	/// **Each `let` of one name without a written type whose value is a whole
 	/// number**, by the statement's start, with the type (#1358): the prover
 	/// reads the name as a whole number, as it reads `let n: i64`. A list, a
@@ -1209,6 +1214,10 @@ pub struct CheckFacts {
 	/// `index::get_mut`, and the text lends the map as `mut_view_reads`'
 	/// does (`&mut ` for a local or a field, nothing for a `mut` parameter).
 	pub mut_reaches: collections::BTreeMap[i64, String],
+	/// `x?.m(…)` whose method changes its receiver (#4764, Part I 2.3): the
+	/// receiver's id, and in a chain `a?.b?.m(…)` the id of every base too.
+	/// Each is reached through a mutable view, so the value changes in place.
+	pub changed_reaches: collections::BTreeSet[i64],
 	pub held_reaches: collections::BTreeSet[i64],
 	pub nullable_fields: collections::BTreeMap[(i64, String), FactWrap],
 	pub nullable_args: collections::BTreeMap[i64, FactWrap],
@@ -1819,6 +1828,7 @@ impl CheckFacts {
 			whole_parts: collections::BTreeMap(),
 			whole_arms: collections::BTreeMap(),
 			null_calls: collections::BTreeSet(),
+			failure_leaves: collections::BTreeSet(),
 			whole_lets: collections::BTreeMap(),
 			zero_divisors: collections::BTreeSet(),
 			unfit_numbers: collections::BTreeSet(),
@@ -2037,6 +2047,7 @@ impl CheckFacts {
 			viewed_reaches: collections::BTreeMap(),
 			lent_reaches: collections::BTreeSet(),
 			mut_reaches: collections::BTreeMap(),
+			changed_reaches: collections::BTreeSet(),
 			held_reaches: collections::BTreeSet(),
 			nullable_fields: collections::BTreeMap(),
 			nullable_args: collections::BTreeMap(),
