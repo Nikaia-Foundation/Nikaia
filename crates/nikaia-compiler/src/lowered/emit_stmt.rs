@@ -110,16 +110,19 @@ pub(crate) fn emit_stmt_put_call(keep: &KeepAt, opaque: bool) -> String {
     format!("{}.{}(", emit_keep_expr(keep, false), method)
 }
 
+pub(crate) fn emit_stmt_put_inside(put: &str) -> String { format!(").map(|__nikaia_value| &**{}__nikaia_value))", put) }
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct EmitStmtKept {
     pub(crate) put: Option<String>,
+    pub(crate) optional: bool,
     pub(crate) packed: bool,
     pub(crate) holding: Option<i64>,
     pub(crate) placed: bool,
     pub(crate) replaced: bool,
 }
 
-pub(crate) fn emit_stmt_kept_none() -> EmitStmtKept { EmitStmtKept { put: None, packed: false, holding: None, placed: false, replaced: false } }
+pub(crate) fn emit_stmt_kept_none() -> EmitStmtKept { EmitStmtKept { put: None, optional: false, packed: false, holding: None, placed: false, replaced: false } }
 
 pub(crate) fn emit_stmt_turn_mark(value: &Expr) -> String { format!("__nikaia_mark·{}", node_key(value)) }
 
@@ -696,7 +699,7 @@ impl EmitState {
         let packed = nikaia_std::index::or(plan.tethered.get(nikaia_std::index::as_text(&bound)), || -1) == at;
         let mut holding: Option<i64> = None;
         if plan.element_keepers.contains(nikaia_std::index::as_text(&bound)) { holding = Some(nikaia_std::index::or(plan.widths.get(nikaia_std::index::as_text(&bound)), || 1)); }
-        EmitStmtKept { put, packed, holding, placed, replaced: emit_stmt_replaced(plan, at) }
+        EmitStmtKept { put, optional: plan.optional_puts.contains(&at), packed, holding, placed, replaced: emit_stmt_replaced(plan, at) }
     }
     pub(crate) fn emit_stmt_held_place(&self, walk: &EmitWalk, function: &str, at: i64, bound: &str) -> Option<(i64, bool)> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -753,6 +756,10 @@ impl EmitState {
                 written = format!("{} let ({}{}, {}__place_{}) = {}{});", written, mut_word, local, place_mut, at, put_at, local);
                 continue;
             }
+            if plan.optional_puts.contains(&at) {
+                written = format!("{} let {}{} = ({}{};", written, mut_word, local, local, emit_stmt_put_inside(&put));
+                continue;
+            }
             written = format!("{} let {}{} = {}{});", written, mut_word, local, put, local);
         }
         written
@@ -798,6 +805,11 @@ impl EmitState {
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let keep = match plan.reputs.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(emit_stmt_put_call(&keep, false))
+    }
+    pub(crate) fn emit_stmt_reput_inside(&self, walk: &EmitWalk, function: &str, at: i64) -> bool {
+        let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        plan.optional_puts.contains(&at)
     }
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_stmt_annotation<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, ty: Option<&Type>, at: i64, count: &Count, kept: bool) -> String {
@@ -925,7 +937,7 @@ impl EmitState {
         if kept.put.is_some() {
             walk.kept_names.insert(nikaia_std::block::Text::from(bound.to_string()), at);
             let either_keep = if self.facts.mixed_choices.contains(&node_key(value)) && !kept.placed { nikaia_std::index::or(kept.put.as_deref(), || "").strip_suffix(".put_viewed(") } else { None };
-            if either_keep.is_some() { out.push(&format!("let {}{} = nikaia_std::either_text::put_either(&{}, ", mut_word, local, nikaia_std::index::or(either_keep, || ""))); } else if kept.placed {
+            if kept.optional { out.push(&format!("let {}{} = (", mut_word, local)); } else if either_keep.is_some() { out.push(&format!("let {}{} = nikaia_std::either_text::put_either(&{}, ", mut_word, local, nikaia_std::index::or(either_keep, || ""))); } else if kept.placed {
                 let place_mut = if kept.replaced { "mut " } else { "" };
                 out.push(&format!("let ({}{}, {}__place_{}) = {}", mut_word, local, place_mut, at, nikaia_std::index::or(kept.put.as_deref(), || "")));
             } else { out.push(&format!("let {}{} = {}", mut_word, local, nikaia_std::index::or(kept.put.as_deref(), || ""))); }
@@ -935,7 +947,10 @@ impl EmitState {
             self.emit_expr(world, walk, out, host, value, depth, flow, &inner)?;
             if copied { out.push(")))"); }
             walk.read_into = None;
-            out.push(");");
+            if kept.optional {
+                out.push(&emit_stmt_put_inside(nikaia_std::index::or(kept.put.as_deref(), || "")));
+                out.push(";");
+            } else { out.push(");"); }
             let hulled = match self.facts.nullable_sites.get(&at) {
                 None => false,
                 Some(FactWrap::Constructor) => true,
@@ -1103,8 +1118,9 @@ impl EmitState {
         }
         let rebound = host.given_up_rebound(at);
         if rebound.is_some() { if nikaia_std::index::or(rebound, || false) { out.push("let mut "); } else { out.push("let "); } }
+        let nulled = matches!(value, Expr::LitNull(_));
         let mut reput_place: Option<i64> = None;
-        if op.is_none() && rebound.is_none() && !self.facts.view_list_assigns.contains(&at) && nikaia_std::index::or(self.emit_stmt_reput(&walk, &scope.function, at), || "".into()).contains(".put_viewed(") { reput_place = self.emit_stmt_reput_place(&walk, &scope.function, at); }
+        if op.is_none() && !nulled && rebound.is_none() && !self.facts.view_list_assigns.contains(&at) && nikaia_std::index::or(self.emit_stmt_reput(&walk, &scope.function, at), || "".into()).contains(".put_viewed(") { reput_place = self.emit_stmt_reput_place(&walk, &scope.function, at); }
         if reput_place.is_some() { out.push("("); }
         self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)?;
         if reput_place.is_some() { out.push(&format!(", __place_{})", nikaia_std::index::or(reput_place, || 0))); }
@@ -1112,9 +1128,10 @@ impl EmitState {
         if op.is_none() { out.push(" = "); } else if grown != "" { out.push(".push_str_in("); } else if spanned != "" { out.push(", "); } else { out.push(&format!(" {} ", emit_stmt_op_text(std::convert::identity(op)))); }
         let bound_first = op.is_none() && self.facts.view_list_assigns.contains(&at);
         if bound_first { out.push("{ let __nikaia_value = "); }
-        let reput = self.emit_stmt_reput(&walk, &scope.function, at);
+        let reput = if nulled { None } else { self.emit_stmt_reput(&walk, &scope.function, at) };
         let reputted = reput.is_some();
-        if reputted { if reput_place.is_some() { out.push(&nikaia_std::block::Text::from(nikaia_std::index::or(reput.as_deref(), || "").replace(".put_viewed(", ".put_viewed_at("))); } else { out.push(nikaia_std::index::or(reput.as_deref(), || "")); } }
+        let inside = reputted && self.emit_stmt_reput_inside(&walk, &scope.function, at);
+        if reputted { if inside { out.push("("); } else if reput_place.is_some() { out.push(&nikaia_std::block::Text::from(nikaia_std::index::or(reput.as_deref(), || "").replace(".put_viewed(", ".put_viewed_at("))); } else { out.push(nikaia_std::index::or(reput.as_deref(), || "")); } }
         out.push(&before);
         let mut own_view = false;
         if op.is_none() {
@@ -1222,7 +1239,7 @@ impl EmitState {
         out.push(&after);
         if spanned != "" { out.push(")"); }
         if grown != "" { out.push(&format!(", nikaia_std::block::place::{})", grown)); }
-        if reputted { out.push(")"); }
+        if inside { out.push(&emit_stmt_put_inside(nikaia_std::index::or(reput.as_deref(), || ""))); } else if reputted { out.push(")"); }
         if bound_first { out.push("; __nikaia_value }"); }
         out.push(";");
         Ok(())

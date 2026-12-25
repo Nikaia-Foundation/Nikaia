@@ -167,10 +167,20 @@ fn emit_stmt_put_call(keep: ref KeepAt, opaque: bool) -> String {
 	return f"{emit_keep_expr(keep, false)}.{method}("
 }
 
+/// **What closes a put of a value that may be `null`** (#5131), opened with
+/// `(`: `(found(line)).map(|v| &**keep.put_viewed(v))`, so that the keep holds
+/// the text and the name is a view of it in its `Some`, as `let t: String? =
+/// made()` binds one (#3405).
+fn emit_stmt_put_inside(put: String) -> String {
+	return f").map(|__nikaia_value| &**{put}__nikaia_value))"
+}
+
 /// What the keep plan of a function says about one `let`.
 struct EmitStmtKept {
 	/// The keep the buffer goes into, with the call that puts it there.
 	put: String?,
+	/// Its value may be `null`, so its text is put inside its `Some` (#5131).
+	optional: bool,
 	/// A binding a task takes with it.
 	packed: bool,
 	/// The width a keeper that drops entries holds each text view with.
@@ -184,7 +194,14 @@ struct EmitStmtKept {
 }
 
 fn emit_stmt_kept_none() -> EmitStmtKept {
-	return EmitStmtKept { put: null, packed: false, holding: null, placed: false, replaced: false }
+	return EmitStmtKept {
+		put: null,
+		optional: false,
+		packed: false,
+		holding: null,
+		placed: false,
+		replaced: false,
+	}
 }
 
 /// The name of the mark taken before the `let` of `value` (ADR-327 D21): a
@@ -1343,6 +1360,7 @@ impl EmitState {
 		}
 		return EmitStmtKept {
 			put: put,
+			optional: plan.optional_puts.contains(at),
 			packed: packed,
 			holding: holding,
 			placed: placed,
@@ -1455,6 +1473,10 @@ impl EmitState {
 				written = f"{written} let ({mut_word}{local}, {place_mut}__place_{at}) = {put_at}{local});"
 				continue
 			}
+			if plan.optional_puts.contains(at) {
+				written = f"{written} let {mut_word}{local} = ({local}{emit_stmt_put_inside(put)};"
+				continue
+			}
 			written = f"{written} let {mut_word}{local} = {put}{local});"
 		}
 		return written
@@ -1521,6 +1543,13 @@ impl EmitState {
 		let plan = self.keep_plans.get(key) ?? return null
 		let keep = plan.reputs.get(at) ?? return null
 		return emit_stmt_put_call(keep, false)
+	}
+
+	/// Whether the assignment at `at` puts a value that may be `null` (#5131).
+	fn emit_stmt_reput_inside(ref self, walk: ref EmitWalk, function: String, at: i64) -> bool {
+		let key = self.keep_plan_key(walk, function) ?? return false
+		let plan = self.keep_plans.get(key) ?? return false
+		return plan.optional_puts.contains(at)
 	}
 
 	/// The annotation of a single-name `let`: the written type, or the type a
@@ -1788,7 +1817,9 @@ impl EmitState {
 			} else {
 				null
 			}
-			if either_keep != null {
+			if kept.optional {
+				out.push(f"let {mut_word}{local} = (")
+			} else if either_keep != null {
 				out.push(f"let {mut_word}{local} = nikaia_std::either_text::put_either(&{either_keep ?? ""}, ")
 			} else if kept.placed {
 				let place_mut = if kept.replaced { "mut " } else { "" }
@@ -1813,7 +1844,12 @@ impl EmitState {
 				out.push(")))")
 			}
 			walk.read_into = null
-			out.push(");")
+			if kept.optional {
+				out.push(emit_stmt_put_inside(kept.put ?? ""))
+				out.push(";")
+			} else {
+				out.push(");")
+			}
 			// **A buffer bound to a nullable name keeps its hull** (Part I
 			// 2.3, #3405): the keep holds the text, and `let t: String? =
 			// made(w)` is the view of it in its `Some`.
@@ -2192,8 +2228,14 @@ impl EmitState {
 		// #2848): `(text, __place_N) = keep.put_viewed_at(..)`. Where it
 		// cannot, the place stays the old buffer's and a view of the new one
 		// is copied, which the plan allows for a buffer assigned again.
+		// `null` holds no text to put (#5131).
+		let nulled = match value {
+			Expr::LitNull(_) => true,
+			else => false,
+		}
 		let mut reput_place: i64? = null
 		if op == null
+			&& !nulled
 			&& rebound == null
 			&& !self.facts.view_list_assigns.contains(at)
 			&& (self.emit_stmt_reput(walk, scope.function, at) ?? "").contains(".put_viewed(") {
@@ -2237,10 +2279,13 @@ impl EmitState {
 		// **A kept buffer assigned again goes into its keep too** (#293): the
 		// binding is a place in the keep, and the views of the old value still
 		// point into the old one.
-		let reput = self.emit_stmt_reput(walk, scope.function, at)
+		let reput = if nulled { null } else { self.emit_stmt_reput(walk, scope.function, at) }
 		let reputted = reput != null
+		let inside = reputted && self.emit_stmt_reput_inside(walk, scope.function, at)
 		if reputted {
-			if reput_place != null {
+			if inside {
+				out.push("(")
+			} else if reput_place != null {
 				out.push((reput ?? "").replace(".put_viewed(", ".put_viewed_at("))
 			} else {
 				out.push(reput ?? "")
@@ -2461,7 +2506,9 @@ impl EmitState {
 		if grown != "" {
 			out.push(f", nikaia_std::block::place::{grown})")
 		}
-		if reputted {
+		if inside {
+			out.push(emit_stmt_put_inside(reput ?? ""))
+		} else if reputted {
 			out.push(")")
 		}
 		if bound_first {

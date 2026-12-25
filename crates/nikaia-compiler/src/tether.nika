@@ -502,9 +502,10 @@ fn a_call_buffer(
 	}
 	let constructor = f"{name}::new"
 	let contract = an_entry(name, asked) ?? an_entry(constructor, asked) ?? return Buffer::Unknown
+	let mixed = contract.mixed.contains("<result>")
 	let signature = contract.signature ?? return Buffer::None
 	let result = signature.result ?? return Buffer::None
-	if is_a_buffer(result) {
+	if is_a_buffer(result) || (!mixed && is_a_buffer_or_none(result)) {
 		return Buffer::Named(result.text())
 	}
 	return Buffer::None
@@ -521,6 +522,17 @@ fn an_entry(key: String, asked: ref Asked) -> FnContract? {
 fn is_a_buffer(ty: ref Ty) -> bool {
 	return match ty {
 		Ty::Named { name, args, .. } => a_buffer_name(name, args),
+		else => false,
+	}
+}
+
+// **Such a buffer, or `null`** (#5131): `String?`, whose views point into the
+// text its value holds. It is named with the `?`, so that it is put into a
+// keep inside its `Some`. A result of either kind of text (`mixed`) may be the
+// argument's own, so the caller asks that first.
+fn is_a_buffer_or_none(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Nullable(inner) => is_a_buffer(inner),
 		else => false,
 	}
 }
