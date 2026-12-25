@@ -689,7 +689,9 @@ fn keep_plans_on(
 	})
 }
 
-/// What one expression makes a buffer of, where it makes one.
+/// What one expression makes a buffer of, where it makes one and views
+/// nothing else: a call's text of either kind (#5128) may be a view of an
+/// argument.
 pub fn tether_makes_a_buffer(
 	parsed: ref Parsed,
 	expr: ref compiler::Expr,
@@ -697,6 +699,9 @@ pub fn tether_makes_a_buffer(
 	library: ref compiler::Ledger,
 ) -> compiler::Buffer {
 	let asked = compiler::Asked { names: parsed.interner, own: own, library: library }
+	if compiler::a_mixed_call(expr, asked, fn(name) { return parsed.unaliased(name) }) {
+		return compiler::Buffer::None
+	}
 	return compiler::makes_a_buffer(expr, asked, fn(name) {
 		return parsed.unaliased(name)
 	})

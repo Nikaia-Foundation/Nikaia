@@ -8,7 +8,7 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
-## [0.0.1826] — 2026-12-25
+## [0.0.1825] — 2026-12-25
 
 **A change of what a view or a lambda still reads is refused by the checker, `match` and `??` change a value in place, and `nikaia check --walk` prints the checker's way through a program**
 - A `ref` bound to an element or a field is watched like any view: a change of the list while it is used is NK2305, no longer an internal error. (#4922)
@@ -24,6 +24,21 @@ has no heading here; `CLAUDE.md` draws the line.
 - `nikaia check --walk FILE` prints the checker's way through a program as one JSON document: every pass with its worker, each expression it entered, and in `calc` what was compared, bound and joined, attempts that failed included. (#5021, #5022, #5023)
 - `nikaia lower-std --walk` prints the same for the compiler's own package. (#5036)
 - An inner node of an operator or cast chain, the lambda after `async` and the block of `async(on: s) { … }` have their own place in the file. (#5042, #5038)
+
+## [0.0.1824] — 2026-12-25
+
+**Grammars with `@stream` entries walk, fail and collect as any sequence, and `let _ = expr` ignores a value everywhere**
+- `here` and `span(p)` are a `u32` and a `text::Span` whichever file of the package hands the grammar its `Bytes`. A grammar that writes them and is handed text by one file and a `Bytes` by another is refused with NK1187. (#4977)
+- A function whose parameter is named `input` and that hands it to a grammar is called as the function it is, not as an entry of the grammar (was NK1343). (#5072)
+- A `for` over a `@stream` entry of another file's grammar builds when the grammar is not `pub`. (#5073)
+- A loop's `catch` over a `@stream` walk builds without `throws`, and a `catch` around a loop takes a failing step instead of leaving the function. (#5147)
+- The walk of a `@stream` entry can be collected, mapped, filtered, summed, zipped and held; the `ParseError` of a step fails the call that ends the walk. (#5148)
+- `let _ = expr` ignores a value everywhere: a name or field on the right is read, not moved, and a value with a `Drop` or a `Cleanup` is the warning NK1144. A name that keeps such a value to its end is no longer reported as unused. (#5186)
+- A `catch` that guards a view and whose handler makes its own text hands back owned text. (#4746)
+- A text parameter that a `catch` hands on whole beside a view is kept, as an arm of an `if` keeps it; `return b.text() catch { other }` was a wrong NK2302.
+- Text a function hands back as a view on one path and as its own on another can be bound and kept, and a method can keep a view of text it made in a field of `self`. (#5128)
+- A parameter of `main` that nothing reads is a checker warning, so `--deny-warnings` refuses it, and its hint no longer renames the flag. (#4748)
+- A rustc warning about `std` or another crate is no longer shown at an unrelated line of the program. (#4747)
 
 ## [0.0.1823] — 2026-12-25
 

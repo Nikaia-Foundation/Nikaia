@@ -1413,7 +1413,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         _ => false,
     };
     if seq_throws && walks && !hands_back_a_sequence {
-        state.a_walk_of_a_failing_sequence(world, method, span);
+        state.a_walk_of_a_failing_sequence(world, on, method, span);
         state.a_walked_failure(on);
     }
     let written: String = format!("{}", world.words.resolve(method));

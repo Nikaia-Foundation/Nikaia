@@ -9,7 +9,7 @@ oracle and against the same algorithm in Rust (#4145):
 
 | program | what it is |
 |---|---|
-| [`nikaia-vcf/`](nikaia-vcf) | nikaia-vcf, vendored at commit `6ae1b20ca9fce7d4837c4284eb8a42890de4930f` (2026-12-19) with its Apache 2.0 [`LICENSE`](nikaia-vcf/LICENSE); `src/main.nika` and `nikaia.toml` unchanged. `io::byte_lines` over standard input, REF and ALT found by counting tabs, each ALT typed after trimming what it shares with REF |
+| [`nikaia-vcf/`](nikaia-vcf) | nikaia-vcf, vendored at commit `6ae1b20ca9fce7d4837c4284eb8a42890de4930f` (2026-12-19) with its Apache 2.0 [`LICENSE`](nikaia-vcf/LICENSE); `nikaia.toml` unchanged, `src/main.nika` with one line added, the `let _ = stats` that says the option is accepted and not used (`NK1430`). `io::byte_lines` over standard input, REF and ALT found by counting tabs, each ALT typed after trimming what it shares with REF |
 | [`control.rs`](control.rs) | the same algorithm in plain Rust, line for line: a `BufReader` over standard input, `read_until(b'\n')` into one reused buffer, no crate |
 | `bcftools stats` 1.16 | htslib and bcftools 1.16, the version nikaia-vcf's counting rules were pinned against, cloned from GitHub by the driver and built with their own flags (`-g -O2`), without curl, bzip2 and lzma. It parses every column and computes every section of its report, not only the nine numbers: it is the tool a user runs today, not a like-for-like program |
 

@@ -1077,12 +1077,15 @@ impl EmitState {
 					at: flow.refused_at(),
 				}
 			}
+			// **Making the walk cannot fail, its steps can** (#5147): only a
+			// `catch` around the call itself is handed a `Result` to open.
+			out.push(emit_walk_opened(flow.caught))
 			if read {
-				out.push("Ok::<_, nikaia_std::grammar::ParseError>({ let __wg_source = ")
+				out.push("{ let __wg_source = ")
 				self.emit_expr(world, walk, out, host, input, depth, flow, scope)
 				out.push("; ")
 			} else {
-				out.push(f"Ok::<_, nikaia_std::grammar::ParseError>({{ let __wg_source = ::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{seen_as}>::as_ref(&*")
+				out.push(f"{{ let __wg_source = ::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{seen_as}>::as_ref(&*")
 				self.emit_expr(world, walk, out, host, input, depth, flow, scope)
 				out.push(")); ")
 			}
@@ -1166,7 +1169,6 @@ impl EmitState {
 				out.push(emit_stream_batched_end(f"nikaia_std::grammar::failed({whole}, __wg_error)"))
 			}
 			out.push(" })")
-			out.push(f"{question}")
 			return
 		}
 		// A sequential entry rule: the parser is driven over the whole input once.

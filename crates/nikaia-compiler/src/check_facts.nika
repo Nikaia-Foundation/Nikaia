@@ -278,6 +278,9 @@ pub struct CheckFacts {
 	/// **The loops whose arm-less catch takes only errors the walk goes on
 	/// after** (ADR-loop-failure-v2 D8), by the node of what they walk.
 	pub resuming_loops: collections::BTreeSet[i64],
+	/// The sequence of each `for` whose failing step leaves to a `catch` around
+	/// the loop, by its node: that `catch` guards more than a call (#5147).
+	pub caught_steps: collections::BTreeSet[i64],
 	pub owned_loops: collections::BTreeSet[i64],
 	/// **The `for`s over a value of a type declared `impl Iterator ... replays`**
 	/// (ADR-iterator-v2 D3): each walk walks a clone (`.clone()`), so the
@@ -419,6 +422,15 @@ pub struct CheckFacts {
 	/// `stored_handle_fields` and `task_handles` likewise.
 	pub moved_handles: collections::BTreeSet[i64],
 	pub copied_tuple_parts: collections::BTreeSet[(i64, String)],
+	/// **The names that keep a value with something to end** (ADR-291 D26): a
+	/// `Drop` or a `Cleanup`, its own or one it holds. Such a name may be
+	/// there for that alone, so the lowering counts it as read. By the start
+	/// of its `let`, a `for`'s walked value, or a `match`
+	/// arm's body.
+	pub kept_to_end: collections::BTreeSet[(i64, String)],
+	/// The parameters of `main` that `NK1430` said nothing reads: `rustc` is
+	/// not asked to say it again.
+	pub unread_of_main: collections::BTreeSet[String],
 	pub std_lengths: collections::BTreeSet[i64],
 	pub sized_lengths: collections::BTreeSet[i64],
 	/// **The field reads of a whole-number type**, by node (ADR-prover-walk-v1 D3):
@@ -1299,6 +1311,10 @@ pub struct CheckFacts {
 	/// is a `text::Pos` and its `span(p)` a `text::Match` of the input
 	/// (ADR-text-positions-v3 D7).
 	pub text_grammars: collections::BTreeSet[String],
+	/// **A grammar of this file another file of the package enters**, by its
+	/// name: the functions its `@stream` entries are walked through from there
+	/// are written beside it (#5073, `emit_stream_walks`).
+	pub grammars_entered_beside: collections::BTreeSet[String],
 	pub method_options: collections::BTreeMap[(i64, String), Vec[(String, String)]],
 	pub lent_args: collections::BTreeSet[i64],
 	/// **A lent argument read before the call lends its place `mut`**
@@ -1807,6 +1823,7 @@ impl CheckFacts {
 			receiver_loops: collections::BTreeSet(),
 			resuming_arms: collections::BTreeSet(),
 			resuming_loops: collections::BTreeSet(),
+			caught_steps: collections::BTreeSet(),
 			lent_stream_loops: collections::BTreeSet(),
 			stream_read_loops: collections::BTreeSet(),
 			stream_lets: collections::BTreeMap(),
@@ -1855,6 +1872,8 @@ impl CheckFacts {
 			texts_read_again: collections::BTreeSet(),
 			moved_handles: collections::BTreeSet(),
 			copied_tuple_parts: collections::BTreeSet(),
+			kept_to_end: collections::BTreeSet(),
+			unread_of_main: collections::BTreeSet(),
 			std_lengths: collections::BTreeSet(),
 			sized_lengths: collections::BTreeSet(),
 			whole_fields: collections::BTreeSet(),
@@ -2106,6 +2125,7 @@ impl CheckFacts {
 			awaited_stream_rules: collections::BTreeSet(),
 			bytes_grammars: collections::BTreeSet(),
 			text_grammars: collections::BTreeSet(),
+			grammars_entered_beside: collections::BTreeSet(),
 			method_options: collections::BTreeMap(),
 			lent_args: collections::BTreeSet(),
 			read_ahead: collections::BTreeSet(),
