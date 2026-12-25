@@ -1,0 +1,10 @@
+error[NK2105]: You're using `a` again, but it was given to `v`, which changes it.
+  --> tests/a_changed_result_that_hands_a_parameter_back_takes_its_argument.nika:10:2
+   |
+10 | 	println(f"{v.len()} {a.len()}")
+   |  ^
+   |
+   = note: `a` is a `Vec[i64]`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+   = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+   = help: If both need it, hand over a copy: `a.clone()`.
+1 type error

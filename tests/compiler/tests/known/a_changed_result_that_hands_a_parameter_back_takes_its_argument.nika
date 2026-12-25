@@ -1,0 +1,10 @@
+// Known defect: Changing the result of a function that returns its parameter is an internal compiler error where the argument is used again (#5346)
+
+fn first(a: Vec[i64]) -> Vec[i64] { return a }
+
+fn main() throws {
+	let a = [1, 2]
+	let mut v = first(a)
+	v.push(3)
+	println(f"{v.len()} {a.len()}")
+}
