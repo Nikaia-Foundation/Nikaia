@@ -348,5 +348,8 @@ pub(crate) fn before_generics(written: &str) -> String {
     out
 }
 
-pub(crate) fn last_segment(written: &str) -> String { nikaia_std::block::Text::from(nikaia_std::index::or(written.rsplit("::").next(), || "").to_string()) }
+pub(crate) fn last_segment(written: &str) -> String {
+    if !written.contains(':') { return nikaia_std::block::Text::from(written.to_string()); }
+    nikaia_std::block::Text::from(nikaia_std::index::or(written.rsplit("::").next(), || "").to_string())
+}
 
