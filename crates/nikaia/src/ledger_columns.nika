@@ -845,6 +845,7 @@ pub fn maps_read_seeds(
 		shapes.insert(each.key.clone(), each.shape.clone())
 	}
 	compiler::emit_seeds_fill_calls(tables, views, analysed)
+	tables.joins = compiler::mp_joins(found)
 	return (tables, shapes)
 }
 
@@ -872,6 +873,7 @@ pub fn maps_keyed_functions(
 	let found = maps_analyse(units)
 	return found.iter().map(fn(each) { return each.key.clone() }).filter(fn(key) {
 		let contract = ledger.functions.get(f"{package}::{key}") ?? return true
-		return contract.maps.is_empty() || contract.maps.iter().any(fn(line) { return line.ends_with(": keyed") })
+		return contract.maps.is_empty()
+			|| contract.maps.iter().any(fn(line) { return line.ends_with(": keyed") })
 	}).collect()
 }

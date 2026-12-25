@@ -2602,6 +2602,22 @@ impl Ty {
 		}
 	}
 
+	/// **Whether something in it is not decided**: `?`, an integer literal's
+	/// type or a variable nothing bound, at any depth.
+	pub fn holds_unknown(ref self) -> bool {
+		return match self {
+			Ty::Unknown | Ty::OpenInteger | Ty::Var { .. } => true,
+			Ty::Named { args, .. } => args.iter().any fn(t) { t.holds_unknown() },
+			Ty::Tuple(parts) => parts.iter().any fn(t) { t.holds_unknown() },
+			Ty::Pointed { item, .. } => item.holds_unknown(),
+			Ty::Nullable(inner) => inner.holds_unknown(),
+			Ty::Seq { item, .. } => item.holds_unknown(),
+			Ty::Fn { params, result, .. } => params.iter().any fn(t) { t.holds_unknown() }
+				|| (result?.holds_unknown() ?? false),
+			else => false,
+		}
+	}
+
 	/// Whether this is what a jump hands back (Part I 7.1, ADR-276 D20).
 	pub fn is_never(ref self) -> bool {
 		return match self {

@@ -673,7 +673,7 @@ pub(crate) fn found_walked(
         &mut |text, names| crate::prove::condition_nodes(text, names),
         &mut |function, at, how, arena, known, goal| {
             crate::proofs::in_function(function, at as usize, || {
-                crate::proofs::ask_walk(arena, known, goal, how) == crate::proofs::Asked::Proved
+                crate::proofs::ask_walk(arena, known, goal, how)
             })
         },
         &mut |function, at, texts, how| {
@@ -1218,12 +1218,10 @@ fn proven_run(
         &crate::proofs::file_here(),
         &crate::proofs::rules_here(),
         &mut |text, names| crate::prove::condition_nodes(text, names),
-        &mut |arena, known, goal| {
-            crate::proofs::ask(arena, known, goal) == crate::proofs::Asked::Proved
-        },
+        &mut |arena, known, goal| crate::proofs::ask(arena, known, goal),
         &mut |function, at, how, arena, known, goal| {
             crate::proofs::in_function(function, at as usize, || {
-                crate::proofs::ask_walk(arena, known, goal, how) == crate::proofs::Asked::Proved
+                crate::proofs::ask_walk(arena, known, goal, how)
             })
         },
         &mut |function, at, texts, how| {

@@ -2558,7 +2558,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1170` | a `Fixed` map whose keys are not text. |
 | `NK1171` | a member a known head or receiver does not have: a `Type::member` that names nothing `::` reaches (no such variant, a field read from a value with a dot, or a field or variant reached by a type's name where a bound, `[T: Struct]` or `[T: Enum]`, is what reaches it), and a method, associated function, module function or field that neither the program, `std`'s ledger, a crate's description nor an `extern` block declares, also where the backend has one by that name (`String::from`, `"x".as_str()`, `opt.is_some()`); the help names the language's spelling where there is one, otherwise the nearest name (C.4). |
 | `NK1172` | one field set twice, in a struct literal or a `with`. |
-| `NK1173` | a `with` on what is not a struct value it may copy: an `enum`, another type, a view of a struct, or a value whose type could not be worked out. |
+| `NK1173` | a `with` on what is not a struct value it may copy: an `enum`, another type, a view of a struct that does not copy, or a value whose type could not be worked out. |
 | `NK1174` | a `with` that changes no field, which is only a copy. |
 | `NK1175` | an `asset` this build may not read: no list of readable files is in effect (`--allow-read-from-list=…`), the path is not in it, the path is absolute or climbs out with `..`, the listed file cannot be read, or it is not UTF-8. Each reason carries its own way out. |
 | `NK1176` | an `asset` whose path is computed rather than written out, so the list cannot be checked against the line. |

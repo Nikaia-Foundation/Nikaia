@@ -1860,8 +1860,9 @@ afterwards, the refusal names the copy to write. Across a package, `with` names
 A field the type does not have is `NK1107` and a private one `NK1110`, both the
 literal's own refusals. A field named twice is `NK1172`, here and in a plain
 literal. A `with` that names none is `NK1174`. `NK1173` refuses the operand: an
-`enum`, a **view** (there is nothing to move out of one), a type with no
-fields, or a value whose type the compiler did not work out.
+`enum`, a **view** of a type that does not copy (there is nothing to move out of
+one; a type that copies is copied out), a type with no fields, or a value whose
+type the compiler did not work out.
 
 **Usage Example**
 Another package reaches `User` through its constructor.

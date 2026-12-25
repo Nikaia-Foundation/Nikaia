@@ -166,20 +166,19 @@ fn an_enum_operand_is_refused_and_the_way_out_names_match() {
 /// this compiler inserted would be one the program did not write
 /// ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D7). Without this the
 /// emitted `Point { x: 1, ..p }` over a `&Point` is `rustc`'s *cannot move out
-/// of `*p`* — about a file nobody wrote.
+/// of `*p`* — about a file nobody wrote. A struct of numbers copies, so a
+/// `with` on a view of one is allowed (ADR-387 D1); this one holds a list.
 #[test]
 fn a_view_is_not_something_to_copy_from() {
-    let found = one(&format!(
-        "{POINT}\n\
-         fn shifted(p: ref Point) -> Point {{\n\
-         \x20   return p with {{ x: 1 }}\n\
-         }}\n\
+    let found = one("struct Path { x: i64, steps: Vec[i64] }\n\
+         fn shifted(p: ref Path) -> Path {\n\
+         \x20   return p with { x: 1 }\n\
+         }\n\
          \n\
-         fn main() throws {{\n\
-         \x20   let p = Point {{ x: 1, y: 2, z: 3 }}\n\
-         \x20   println(f\"{{shifted(p).x}}\")\n\
-         }}"
-    ));
+         fn main() throws {\n\
+         \x20   let p = Path { x: 1, steps: [2, 3] }\n\
+         \x20   println(f\"{shifted(p).x}\")\n\
+         }");
     assert_eq!(found.code, "NK1173");
     assert!(
         found.notes[0].contains("moves the fields it doesn't change out of the value")

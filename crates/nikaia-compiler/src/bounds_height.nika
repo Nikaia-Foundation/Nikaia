@@ -2101,7 +2101,7 @@ fn bounding_height_returned(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	let given = bounding_height_unwrapped(built)
 	// Where the value is handed back, the calls in it have returned.
