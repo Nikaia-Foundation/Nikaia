@@ -26,8 +26,8 @@ fn a_lock_refusal(verdict: ref Crossing) -> bool {
 
 impl CheckState {
 	/// **`NK2501`: everything a task takes has to be able to cross a thread.**
-	/// Over-approximate in the direction that costs nothing: every name the
-	/// body mentions is asked, and one that is not in scope says nothing.
+	/// Every name the body reads from outside it is asked, not one it binds
+	/// itself (#4970), and one that is not in scope says nothing.
 	@inline(never)
 	fn crosses_into_a_task(
 		ref mut self,
@@ -35,8 +35,7 @@ impl CheckState {
 		body: ref Expr,
 		span: ref Span,
 	) sync {
-		let mut named: collections::BTreeSet[String] = collections::BTreeSet()
-		names_in(body, world.words, named)
+		let named = task_body_names(world, body)
 		for name in named {
 			self.a_name_crosses(world, name, span)
 		}

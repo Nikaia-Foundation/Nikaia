@@ -15,8 +15,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     #[inline(never)]
     pub(crate) fn crosses_into_a_task(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Expr, span: &Span) {
-        let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
-        names_in(body, world.words, &mut named);
+        let named = task_body_names(world, body);
         for name in named.iter() { self.a_name_crosses(world, name, span); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
