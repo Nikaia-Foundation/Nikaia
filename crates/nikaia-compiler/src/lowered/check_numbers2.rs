@@ -253,57 +253,64 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn collect_by_use(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: &Expr) -> Option<Ty> {
         let receiver = collect_receiver(value);
-        if receiver.len() != 1 || !a_collect_call(world, value) { return None; }
-        let made = named_arguments_of(found);
-        let found_name = match found {
-            Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
-            _ => return None,
-        };
-        if made.len() != 1 || type_last_segment(&found_name) != "Vec" { return None; }
-        let mut item = (*unsafe { nikaia_std::proven::read(&made, (0) as usize) }).clone();
-        let mut into = want.clone();
-        let mut optional = false;
-        match want {
-            Ty::Nullable(whole) => { let whole = nikaia_std::boxed::open(whole); match unsafe { nikaia_std::proven::read(&made, (0) as usize) } {
-                Ty::Nullable(each) => {
-                    let each = nikaia_std::boxed::open(each);
-                    item = each.clone();
-                    into = whole.clone();
-                    optional = true;
-                },
-                _ => { },
-            }; },
-            _ => { },
+        if receiver.len() != 1 { return None; }
+        if a_collect_into_an_option(&mut *self, world, found, want, value) {
+            self.facts.collected_into.insert(number_key(*unsafe { nikaia_std::proven::read(&receiver, (0) as usize) }));
+            return Some(want.clone());
         }
-        let wanted_name = match into {
-            Ty::Named { ref name, view, .. } => if view { return None; } else { nikaia_std::block::Text::from(name.to_string()) },
-            _ => return None,
+        let item = match collected_item(world, found, value) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let into = match want {
+            Ty::Nullable(whole) => { let whole = nikaia_std::boxed::open(whole); whole.clone() },
+            _ => want.clone(),
         };
-        let parts = named_arguments_of(&into);
-        let base = type_last_segment(&wanted_name);
-        let mut fits = false;
-        if optional && base == "Vec" && parts.len() == 1 { fits = check_steps_fits(&mut *self, &item, unsafe { nikaia_std::proven::read(&parts, (0) as usize) }); } else if (base == "HashMap" || base == "BTreeMap" || base == "TrustedMap") && parts.len() == 2 {
-            let pair = Ty::Tuple(vec![(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).clone(), (*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).clone()]);
-            fits = check_steps_fits(&mut *self, &item, &pair);
-        } else if (base == "HashSet" || base == "BTreeSet" || base == "TrustedSet") && parts.len() == 1 { fits = check_steps_fits(&mut *self, &item, unsafe { nikaia_std::proven::read(&parts, (0) as usize) }); } else if base == "String" && parts.is_empty() { fits = a_type_named(&item, "char", false) || a_type_named(&item, "scalar", false) || a_type_named(&item, "str", true) || a_type_named(&item, "String", false); }
-        if !fits { return None; }
+        if a_list_type(&into) || !collect_builds(&mut *self, &item, &into) { return None; }
         self.facts.collected_into.insert(number_key(*unsafe { nikaia_std::proven::read(&receiver, (0) as usize) }));
-        Some(want.clone())
+        Some(into)
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn a_collect_into_an_option(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: &Expr) -> bool {
-    if !a_collect_call(world, value) { return false; }
+pub(crate) fn a_collect_into_an_option(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: &Expr) -> bool {
+    let item = match collected_item(world, found, value) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    match want {
+        Ty::Nullable(whole) => { let whole = nikaia_std::boxed::open(whole); match item {
+            Ty::Nullable(ref each) => { let each = nikaia_std::boxed::open(each); !collect_builds(state, &item, whole) && collect_builds(state, each, whole) },
+            _ => false,
+        } },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn collected_item(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, value: &Expr) -> Option<Ty> {
+    if !a_collect_call(world, value) || !a_list_type(found) { return None; }
     let made = named_arguments_of(found);
-    let found_name = match found {
-        Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
+    if made.len() != 1 { return None; }
+    Some((*unsafe { nikaia_std::proven::read(&made, (0) as usize) }).clone())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn a_list_type(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, .. } => type_last_segment(name) == "Vec",
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn collect_builds(state: &mut CheckState, item: &Ty, into: &Ty) -> bool {
+    let base = match into {
+        Ty::Named { name, view, .. } => { let view = *view; if view { return false; } else { type_last_segment(name) } },
         _ => return false,
     };
-    if made.len() != 1 || type_last_segment(&found_name) != "Vec" { return false; }
-    let item_optional = matches!(*unsafe { nikaia_std::proven::read(&made, (0) as usize) }, Ty::Nullable(_));
-    item_optional && matches!(want, Ty::Nullable(_))
+    let parts = named_arguments_of(into);
+    if parts.len() == 2 { return (base == "HashMap" || base == "BTreeMap" || base == "TrustedMap") && check_steps_fits(state, item, &Ty::Tuple(vec![(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).clone(), (*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).clone()])); }
+    if parts.len() == 1 { return (base == "Vec" || base == "HashSet" || base == "BTreeSet" || base == "TrustedSet") && check_steps_fits(state, item, unsafe { nikaia_std::proven::read(&parts, (0) as usize) }); }
+    base == "String" && parts.is_empty() && (a_type_named(item, "char", false) || a_type_named(item, "scalar", false) || a_type_named(item, "str", true) || a_type_named(item, "String", false))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

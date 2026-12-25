@@ -2156,7 +2156,24 @@ fn check_core_flow_arm[H: CheckHost](
 	// #2844): its arms bind by reference too, so a part that copies is
 	// copied out as through a lent parameter.
 	let got_subject = state.got_past_a_jump.contains(check_core_flow_variable(world, value))
-	if typed.is_a_view() || through_the_reference || a_list || listed || got_subject {
+	// **So does a `match` on the read itself** (#4806): `match m.get(k)`, or a
+	// list's `first()`, beside a `null` arm is over the `Option<&T>`. A name
+	// for the whole of what was read is no part of it.
+	let read = id_of(value) as i64
+	let a_whole = match arm.pattern {
+		MatchPattern::Path(_) => true,
+		else => false,
+	}
+	let read_by_reference = !a_whole
+		&& (state.flow.std_gets.contains(read) || state.flow.list_ends.contains(read))
+		&& !state.facts.copied_walks.contains(read)
+		&& !state.facts.copied_reads.contains(read)
+	if typed.is_a_view()
+		|| through_the_reference
+		|| a_list
+		|| listed
+		|| got_subject
+		|| read_by_reference {
 		check_core_flow_copied_parts(state, world, arm, typed, through_the_reference || got_subject)
 	} else {
 		check_core_flow_copied_in_views(
@@ -2240,6 +2257,15 @@ fn check_core_flow_arm[H: CheckHost](
 				}
 		}
 	}
+	// The part of an outer arm's place this arm is over, where it is one
+	// (#4969).
+	let within = check_core_flow_bound_in_place(state, world, value)
+	let out_of_a_place = mut_subject != null || within >= 0
+	if out_of_a_place {
+		state.flow.in_place_parts.extend(in_place.clone())
+	}
+	let reads_from = state.reads_on_paths.len() as i64
+	let gives_from = state.gives.len() as i64
 	state.scope.push(frame)
 	state.branch.push((choice, taken))
 	let from = state.taken_so_far()
@@ -2275,6 +2301,19 @@ fn check_core_flow_arm[H: CheckHost](
 		|| listed
 		|| lent_subject
 		|| (name != "" && (on.is_a_view() || state.got_past_a_jump.contains(name)))
+	if out_of_a_place {
+		state.parts_an_arm_gives_out(
+			world,
+			dotted_path(world, value) ?? "",
+			within,
+			arm.body,
+			ty,
+			handed_from,
+			reads_from,
+			gives_from,
+			span,
+		)
+	}
 	check_core_flow_lent_parts(
 		state,
 		world,
@@ -2304,6 +2343,7 @@ fn check_core_flow_arm[H: CheckHost](
 			parts,
 			handed_from,
 			span.start as i64,
+			if leaves { span.end as i64 } else { null },
 		)
 		check_core_flow_parts_handed_on_in_place(state, world, arm.body, in_place)
 	}
@@ -2542,6 +2582,27 @@ fn check_core_flow_match[H: CheckHost](
 	if a_lent_parameter && a_named_type {
 		typed = a_view_of_type(typed) ?? typed
 	}
+	// **A `T?` of views of values that copy is matched as the values**
+	// (ADR-231 D1): `map.get(k)` of a `bool` binds the `bool`.
+	// **So is a map's read of a value that copies** (#1313): its type is
+	// the `T?`, and below it is the `Option<&T>` the map lends.
+	// Known before the arms are walked: what they bind is a value then (#4806).
+	let a_map_read = state.flow.map_read_sites.contains(id_of(value) as i64)
+	let copied = match on {
+		// **So is an enum of the package's own that copies** (#3737). Only
+		// an enum: a struct or a tuple read this way stays a view, as it may
+		// be handed on as one (`an_unwrapped_map_view_stays_a_view`).
+		Ty::Nullable(inner) => copies_as_a_view(inner)
+			|| (a_map_read && (a_copy_by_value(inner) || check_core_flow_a_package_enum_copy(
+				state,
+				world,
+				inner,
+			))),
+		else => false,
+	}
+	if copied {
+		state.facts.copied_walks.insert(id_of(value) as i64)
+	}
 	// **A `match` is a condition too** (ADR-281 D25).
 	let outer_condition = state.stamped_condition
 	if on.is_seen() {
@@ -2623,26 +2684,6 @@ fn check_core_flow_match[H: CheckHost](
 	}
 	state.a_variant_matched_on_a_nullable(world, over, value, arms, span)
 	state.a_null_arm_on_a_plain_value(world, over, value, arms, span)
-	// **A `T?` of views of values that copy is matched as the values**
-	// (ADR-231 D1): `map.get(k)` of a `bool` binds the `bool`.
-	// **So is a map's read of a value that copies** (#1313): its type is
-	// the `T?`, and below it is the `Option<&T>` the map lends.
-	let a_map_read = state.flow.map_read_sites.contains(id_of(value) as i64)
-	let copied = match on {
-		// **So is an enum of the package's own that copies** (#3737). Only
-		// an enum: a struct or a tuple read this way stays a view, as it may
-		// be handed on as one (`an_unwrapped_map_view_stays_a_view`).
-		Ty::Nullable(inner) => copies_as_a_view(inner)
-			|| (a_map_read && (a_copy_by_value(inner) || check_core_flow_a_package_enum_copy(
-				state,
-				world,
-				inner,
-			))),
-		else => false,
-	}
-	if copied {
-		state.facts.copied_walks.insert(id_of(value) as i64)
-	}
 	state.a_pattern_of_another_type(world, over, value, arms, span)
 	if over_error {
 		state.a_type_that_cannot_arrive(world, over, value, arms, span)
