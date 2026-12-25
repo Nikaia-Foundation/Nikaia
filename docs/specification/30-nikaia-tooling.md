@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part III: Tooling, Ecosystem & Interoperability**
-**Version:** 0.0.1816 (Draft)
+**Version:** 0.0.1817 (Draft)
 **Date:** 2026-12-25
 
 ---
@@ -2682,7 +2682,9 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1312` | a field `members[S]`'s `name:` leaves unread that has no default and is not a `T?`. |
 | `NK1313` | an index, an overflow or a division the compiler does not prove, in a package built at `unproved-checks = "error"`; the walk's reason is a note, and the help writes the guard where the value arrives, after which the check is proved ([ADR-prover-refusals-v1](adr/adr-prover-refusals-v1.md) D5). |
 | `NK1314` | a call to `process::shell`: `std` runs no shell, and the help writes the command with `process::command` ([ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D9). |
+| `NK1315` | one field declared twice, in a struct or in an enum variant's braces; the message is at the second, the declaration's twin of `NK1172`. |
 | `NK1316` | an index a rule over a `pub` field of a `pub` type would prove, in a library, where another package may write the field; a warning at `unproved-checks = "warn"`, an error at `"error"`. The message names the field, a note the guard where the value arrives, and the help the three ways out: the guard, a handling of the case, or the field narrowed from `pub` ([ADR-prover-found-facts-v1](adr/adr-prover-found-facts-v1.md) D3, [ADR-prover-refusals-v1](adr/adr-prover-refusals-v1.md) D5). |
+| `NK1317` | one variant declared twice in an enum; the message is at the second. |
 | `NK1320` | `meta::Field`, a reflected field's type, standing anywhere but as a parameter's type (Part II 10.3). |
 | `NK1330` | a call of a grammar's entry without `words:` whose result can hold a `winnow_grammar::Symbol`, in a field, an element, a variant, a tuple or behind `?`, at any depth, where its grammar interns (reaches `ident` or `intern(p)`): the symbols would point into a table nobody can reach after the call. The label is at the call; the help writes `words: table` with a table made by `winnow_grammar::InternerContext()`. An entry that interns only on the way, its result holding no symbol, is called without it ([ADR-grammar-input-v1](adr/adr-grammar-input-v1.md) D11). |
 | `NK1331` | an `immutable` binding whose value can change: its type reaches a `SharedMut`, a `Locked`, a channel end or another handle to storage changeable through another owner (the message names the path to the first such part), an item-level initializer that can throw (the help writes a `catch` or a `T?`), or a cycle among item-level `immutable`s (the message names it) ([ADR-389](adr/adr-389.md), Part I, 2.1). |

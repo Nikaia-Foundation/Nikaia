@@ -364,38 +364,9 @@ impl LedgersAlike {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         of.entry(round)
-            .or_insert_with(|| only_requires_changed(before, now).map(std::sync::Arc::new))
+            .or_insert_with(|| nika::only_requires_changed(before, now).map(std::sync::Arc::new))
             .clone()
     }
-}
-
-/// The functions whose `requires` (and the `assert`s it came `from`) differ
-/// between the two, or `None` where anything else a proof reads does. `lands`
-/// is the bounds walk's, which the ledger's proof does not ask.
-fn only_requires_changed(before: &Ledger, now: &Ledger) -> Option<BTreeSet<String>> {
-    if before.types != now.types || before.functions.len() != now.functions.len() {
-        return None;
-    }
-    let mut changed = BTreeSet::new();
-    for ((key, old), (name, new)) in before.functions.iter().zip(now.functions.iter()) {
-        if key != name {
-            return None;
-        }
-        if old == new {
-            continue;
-        }
-        let mut same = old.clone();
-        same.lands.clone_from(&new.lands);
-        same.requires.clone_from(&new.requires);
-        same.from.clone_from(&new.from);
-        if same != *new {
-            return None;
-        }
-        if old.requires != new.requires || old.from != new.from {
-            changed.insert(key.clone());
-        }
-    }
-    Some(changed)
 }
 
 impl KeptSummaries {
@@ -438,42 +409,26 @@ impl KeptSummaries {
         }
         let (claims, mut comptimes) = asked_with(parsed, facts);
         let before = &kept.comptimes.outside.results;
-        if alike_where_named(parsed, before, &comptimes) {
+        let after = &comptimes.outside.results;
+        let methods = &comptimes.method_callees;
+        if nika::outside_alike_where_named(before, after, methods, &mut || words_of(parsed)) {
             comptimes.outside.results.clone_from(before);
         }
         (claims == kept.claims && comptimes == kept.comptimes).then_some(&kept.summaries)
     }
 }
 
-/// Whether the functions whose result comes from outside are the same before
-/// and now, as far as the unit can ask for one: the prover looks one up by the
-/// method the check resolved a call to, or by the name of a call, whose every
-/// part is a word of the unit. The set itself is the whole package's.
-fn alike_where_named(
-    parsed: &Parsed,
-    before: &BTreeMap<String, String>,
-    now: &crate::prove::Comptimes,
-) -> bool {
-    let results = &now.outside.results;
-    let mut other = before
-        .iter()
-        .filter(|(key, source)| results.get(*key) != Some(*source))
-        .chain(results.iter().filter(|(key, _)| !before.contains_key(*key)))
-        .map(|(key, _)| key.as_str())
-        .peekable();
-    if other.peek().is_none() {
-        return true;
-    }
-    let methods: BTreeSet<&str> = now.method_callees.values().map(|m| m.as_str()).collect();
+/// Every word of the unit, a path by its parts.
+fn words_of(parsed: &Parsed) -> BTreeSet<String> {
     let words = &parsed.interner;
-    let known: BTreeSet<&str> = (0..words.len())
+    (0..words.len())
         .flat_map(|at| {
             words
                 .resolve(winnow_grammar::Symbol::from_index(at as u32))
                 .split("::")
         })
-        .collect();
-    !other.any(|key| methods.contains(key) || key.split("::").all(|part| known.contains(part)))
+        .map(|word| word.into())
+        .collect()
 }
 
 /// What the ledger's proof of a unit is asked with, from its check.
