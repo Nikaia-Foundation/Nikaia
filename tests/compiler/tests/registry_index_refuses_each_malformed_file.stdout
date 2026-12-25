@@ -1,0 +1,33 @@
+a field missing: exit 1
+index.toml: the field `licence` is missing at line 14, column 1
+no version: exit 1
+index.toml: the field `version` is missing at line 4, column 1
+an unknown field: exit 1
+index.toml: the member `license` names no field at line 15, column 11
+a field twice: exit 1
+index.toml: the field `licence` is given twice at line 15, column 1
+a wrong type: exit 1
+index.toml: expected one of: `"`, `'`, `[[`, `i == 0`, `i == 10`, `i == 11`, `i == 1`, `i == 2`, `i == 3`, `i == 4`, `i == 5`, `i == 7`, `i == 8`, `i == 9`; found unexpected token `3` at line 11, column 11
+out of order: exit 1
+index.toml: base85n: version 0.1.0 stands after 0.2.0, versions ascend
+out of order by number: exit 1
+index.toml: base85n: version 0.9.0 stands after 0.10.0, versions ascend
+a pre-release after its release: exit 1
+index.toml: base85n: version 1.0.0-rc.1 stands after 1.0.0, versions ascend
+a version twice: exit 1
+index.toml: base85n: version 0.1.0 is given twice
+the same but for the build: exit 1
+index.toml: base85n: version 0.1.0+b stands after 0.1.0+a, versions ascend
+not semver: exit 1
+index.toml: base85n: version 0.1 is not in semver's spelling, `1.2.3` or `1.2.3-rc.1`
+a zero before a number: exit 1
+index.toml: base85n: version 0.01.0 is not in semver's spelling, `1.2.3` or `1.2.3-rc.1`
+no owner: exit 1
+index.toml: base85n: owners is empty, a package has at least one
+an empty version list: exit 1
+index.toml: base85n: version is empty, a package has at least one
+an empty state: exit 1
+index.toml: base85n: state of version 0.1.0 gives one of `yanked` and `removed`
+two states: exit 1
+index.toml: base85n: state of version 0.1.0 gives one of `yanked` and `removed`
+ascending: exit 0, written

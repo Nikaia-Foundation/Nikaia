@@ -1,0 +1,92 @@
+// #4609: `tools/registry -- format FILE` reads an index file and prints it
+// written again. The example of ADR-registry-1 D1 comes back byte for byte;
+// a file written by hand in another spelling (comments, another order of the
+// fields, single quotes) comes out in the one spelling, and that comes back
+// byte for byte too.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The tool in a scratch package of its own, with the package `toml` it reads with.
+fn copy_tool(repo: String, tmp: ref fs::Root) throws {
+	let tool = fs::Root::Dir(f"{repo}/tools/registry")
+	fs::create_dir("src", tmp)
+	let manifest = fs::read_to_string("nikaia.toml", tool)
+	fs::write("nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
+	for name in ["src/main.nika", "src/index.nika"] {
+		fs::write(name, tmp, fs::read_to_string(name, tool))
+	}
+}
+
+fn example() -> String {
+	return [
+		"[package]",
+		"name = \"base85n\"",
+		"owners = [\"ada\", \"grace\"]",
+		"",
+		"[[version]]",
+		"version = \"0.1.0\"",
+		"repository = \"https://github.com/ada/base85n\"",
+		"commit = \"3f0c9a5be1d27448a6c0f1e2d3b4a5968778695a\"",
+		"hash = \"sha256:nkpkg1:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\"",
+		"nikaia = \"0.0.1800\"",
+		"licence = \"MIT\"",
+		"description = \"Base85 text for bytes\"",
+		"dependencies = []",
+		"key = \"SHA256:uNiVztksCsDhcc0u9e8BgrJXVGDg4LwJXRkhbzWq3kE\"",
+		"state = { yanked = \"reads past a short last group\" }",
+		"",
+		"[[version]]",
+		"version = \"0.2.0\"",
+		"repository = \"https://github.com/ada/base85n\"",
+		"subdir = \"packages/base85n\"",
+		"commit = \"a94a8fe5ccb19ba61c4c0873d391e987982fbbd3\"",
+		"hash = \"sha256:nkpkg1:60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752\"",
+		"nikaia = \"0.0.1823\"",
+		"licence = \"MIT\"",
+		"description = \"Base85 text for bytes\"",
+		"dependencies = [{ name = \"bytes_view\", range = \"^1.2\", public = true }]",
+		"key = \"SHA256:uNiVztksCsDhcc0u9e8BgrJXVGDg4LwJXRkhbzWq3kE\"",
+		"",
+	].join("\n")
+}
+
+/// `format` run on a text, its output handed back.
+fn formatted(nikaia: String, dir: String, tmp: ref fs::Root, text: String) -> String throws {
+	fs::write("index.toml", tmp, text)
+	let out = process::command(nikaia, ["run", "--", "format", f"{dir}/index.toml"]).dir(dir).run()
+	println(f"exit {out.code}")
+	if out.code != 0 {
+		print(out.stderr)
+	}
+	return out.stdout
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	copy_tool(repo, tmp)
+	let dir = tmp.path().display()
+	println(f"byte-equal: {formatted(nikaia, dir, tmp, example()) == example()}")
+	let by_hand = formatted(
+		nikaia,
+		dir,
+		tmp,
+		"# by hand\n[package]\nowners = [\n  'ada', # first\n]\nname = 'x'\n[[version]]\nstate = { removed = 'a \"legal\" reason' }\nkey = 'k'\ndependencies = [\n  { public = false, range = '^1', name = 'json' },\n]\ndescription = 'd'\nlicence = 'MIT'\nnikaia = '0.0.1'\nhash = 'h'\ncommit = 'c'\nrepository = 'r'\nversion = '1.0.0-rc.1'\n",
+	)
+	print(by_hand)
+	println(f"byte-equal: {formatted(nikaia, dir, tmp, by_hand) == by_hand}")
+}

@@ -1,0 +1,20 @@
+exit 0
+byte-equal: true
+exit 0
+[package]
+name = "x"
+owners = ["ada"]
+
+[[version]]
+version = "1.0.0-rc.1"
+repository = "r"
+commit = "c"
+hash = "h"
+nikaia = "0.0.1"
+licence = "MIT"
+description = "d"
+dependencies = [{ name = "json", range = "^1", public = false }]
+key = "k"
+state = { removed = "a \"legal\" reason" }
+exit 0
+byte-equal: true

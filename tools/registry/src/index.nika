@@ -1,0 +1,253 @@
+// tools/registry/src/index.nika
+//
+// **The registry's index file, read and written** (ADR-registry-1 D1, #4609):
+// one TOML file for each package, a head and one `[[version]]` table for each
+// version. The one reader and the one writer of the format, for every command
+// of this package.
+//
+// The `toml` package refuses what the structs below do not say, with the line
+// and column: a field missing, unknown, given twice or of the wrong type. What
+// concerns whole versions is checked here, and names the package and the
+// version, since a version names its place in the file. How a hash, a commit
+// and a name are spelled is not checked yet (#5377).
+
+use std::text
+use toml
+
+/// A package's file in the index.
+struct IndexFile {
+	package: Head,
+	version: Vec[Version],
+}
+
+struct Head {
+	name: String,
+	owners: Vec[String],
+}
+
+/// One version, its fields in the order the file is written in.
+struct Version {
+	version: String,
+	repository: String,
+	subdir: String?,
+	commit: String,
+	hash: String,
+	nikaia: String,
+	licence: String,
+	description: String,
+	dependencies: Vec[Dependency],
+	key: String,
+	state: State?,
+}
+
+struct Dependency {
+	name: String,
+	range: String,
+	public: bool,
+}
+
+/// Why a version is no longer offered: exactly one of the two is given (D15).
+struct State {
+	yanked: String?,
+	removed: String?,
+}
+
+/// What an index file, or a version added to one, breaks.
+struct Refused {
+	why: String,
+}
+
+impl Error for Refused {
+	fn message(ref self) -> String {
+		return self.why.clone()
+	}
+}
+
+/// A version in semver's spelling, ordered by semver's precedence: the build
+/// metadata after a `+` does not count.
+struct Semver {
+	major: i64,
+	minor: i64,
+	patch: i64,
+	pre: Vec[String],
+}
+
+impl Ord for Semver {
+	fn compare(self, other: Semver) -> Ordering sync {
+		return self.major
+			.compare(other.major)
+			.then(self.minor.compare(other.minor))
+			.then(self.patch.compare(other.patch))
+			.then(compare_pre(
+				self.pre,
+				other.pre,
+			))
+	}
+}
+
+/// A pre-release stands before its release; else the first identifier that
+/// differs decides, and where none does the longer list is the higher.
+fn compare_pre(a: Vec[String], b: Vec[String]) -> Ordering sync {
+	if a.is_empty() || b.is_empty() {
+		return b.len().compare(a.len())
+	}
+	for (x, y) in a.iter().zip(b.iter()) {
+		let order = compare_identifier(x, y)
+		if order != Ordering::Equal {
+			return order
+		}
+	}
+	return a.len().compare(b.len())
+}
+
+/// Numbers by value and below every other identifier, the others by their
+/// text. A number has no leading zero, so the longer one is the higher.
+fn compare_identifier(a: String, b: String) -> Ordering sync {
+	return match (digits(a), digits(b)) {
+		(true, true) => a.bytes.len().compare(b.bytes.len()).then(a.compare(b)),
+		(true, false) => Ordering::Less,
+		(false, true) => Ordering::Greater,
+		(false, false) => a.compare(b),
+	}
+}
+
+fn digits(text: String) -> bool sync {
+	return !text.is_empty() && text.scalars.all(fn(c) { c >= '0' && c <= '9' })
+}
+
+/// A number as semver writes it: digits, with no zero before them.
+fn numeral(text: String) -> bool sync {
+	return digits(text) && (text == "0" || !text.starts_with("0"))
+}
+
+fn identifier(text: String) -> bool sync {
+	return !text.is_empty()
+		&& text.scalars.all(fn(c) {
+			(c >= 'a' && c <= 'z')
+				|| (c >= 'A' && c <= 'Z')
+				|| (c >= '0' && c <= '9')
+				|| c == '-'
+		})
+}
+
+/// `MAJOR.MINOR.PATCH[-PRE][+BUILD]`, or null where the text is not that.
+fn semver(text: ref String) -> Semver? sync {
+	let (rest, build) = text.split_once("+") ?? (text, "0")
+	let (core, pre_text) = rest.split_once("-") ?? (rest, "")
+	let mut pre: Vec[String] = []
+	if core != rest {
+		for id in pre_text.split(".") {
+			pre.push(id.clone())
+		}
+	}
+	if !build.split(".").all(identifier)
+		|| !pre.iter().all(fn(id) { identifier(id) && (!digits(id) || numeral(id)) }) {
+		return null
+	}
+	let numbers: Vec[String] = core.split(".").collect()
+	if numbers.len() != 3 || !numbers.iter().all(numeral) {
+		return null
+	}
+	return Semver {
+		major: text::parse_i64(numbers[0]) ?? return null,
+		minor: text::parse_i64(numbers[1]) ?? return null,
+		patch: text::parse_i64(numbers[2]) ?? return null,
+		pre: pre,
+	}
+}
+
+/// The version as an order can take it, or the refusal that names it.
+fn ordered(name: String, version: ref String) -> Semver throws {
+	return semver(version) ?? throw Refused {
+		why: f"{name}: version {version} is not in semver's spelling, `1.2.3` or `1.2.3-rc.1`",
+	}
+}
+
+/// **An index file read** (ADR-registry-1 D1), or the first thing in it that
+/// is not the format.
+fn index_read(text: String) -> IndexFile throws {
+	let file = toml::read[IndexFile](text)
+	index_check(file)
+	return file
+}
+
+/// **An index file written**, one spelling for each value: what was read is
+/// written the same again.
+fn index_write(file: IndexFile) -> String sync {
+	return toml::write(file)
+}
+
+/// What the fields' types do not say: an owner and a version at least, the
+/// versions strictly ascending, and one reason in a `state`.
+fn index_check(file: IndexFile) throws {
+	let name = file.package.name
+	if file.package.owners.is_empty() {
+		throw Refused { why: f"{name}: owners is empty, a package has at least one" }
+	}
+	if file.version.is_empty() {
+		throw Refused { why: f"{name}: version is empty, a package has at least one" }
+	}
+	for (before, after) in file.version.iter().zip(file.version.iter().skip(1)) {
+		if after.version == before.version {
+			throw Refused { why: f"{name}: version {after.version} is given twice" }
+		}
+		if ordered(name, after.version) <= ordered(name, before.version) {
+			throw Refused {
+				why: f"{name}: version {after.version} stands after {before.version}, versions ascend",
+			}
+		}
+	}
+	for each in file.version {
+		ordered(name, each.version)
+		let state = each.state ?? continue
+		if (state.yanked == null) == (state.removed == null) {
+			throw Refused {
+				why: f"{name}: state of version {each.version} gives one of `yanked` and `removed`",
+			}
+		}
+	}
+}
+
+/// **A version added to a package's file** (ADR-registry-1 D2). The entry is
+/// itself an index file, the package's head and the one new version, so it has
+/// one format and one reader. The version is put in its place in the order.
+///
+/// Refused: a version already there, one not above the newest version of its
+/// major line that is neither yanked nor removed, and another owner list,
+/// which is a change of its own with a human's review (D5).
+fn index_add(file: IndexFile, entry: IndexFile) -> IndexFile throws {
+	let name = file.package.name.clone()
+	if entry.package.name != name {
+		throw Refused { why: f"{name}: the entry is of the package {entry.package.name}" }
+	}
+	if entry.package.owners != file.package.owners {
+		throw Refused {
+			why: f"{name}: owners is [{entry.package.owners.join(", ")}] in the entry and [{file.package.owners.join(", ")}] in the index, a change of owners is reviewed on its own",
+		}
+	}
+	if entry.version.len() != 1 {
+		throw Refused {
+			why: f"{name}: the entry holds {entry.version.len()} versions, one is added at a time"
+		}
+	}
+	let added = entry.version[0]
+	let at = ordered(name, added.version)
+	let mut place = 0
+	for each in file.version {
+		let there = ordered(name, each.version)
+		if there == at {
+			throw Refused { why: f"{name}: version {added.version} is already there" }
+		}
+		if there > at && there.major == at.major && each.state == null {
+			throw Refused {
+				why: f"{name}: version {added.version} is not above {each.version}",
+			}
+		}
+		if there < at {
+			place += 1
+		}
+	}
+	let mut out = file.clone()
+	out.version.insert(place, added.clone())
+	return out
+}
