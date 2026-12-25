@@ -1383,14 +1383,12 @@ pub(crate) fn check_core_call_no_entry(state: &mut CheckState, world: &CheckWorl
     }
     if resolve_call(world, name).is_some() { return false; }
     let parts: Vec<&str> = name.split("::").collect::<Vec<_>>();
-    let said: Option<String> = match parts.len() as i64 {
-        2 => a_grammar_not_entered(world, &nikaia_std::index::or(match world.here.package.as_ref() {
+    let said: Option<String> = if parts.len() == 2 {
+        a_grammar_not_entered(world, &nikaia_std::index::or(match world.here.package.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || "".into()), *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *(&parts[1])),
-        3 => a_grammar_not_entered(world, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *(&parts[1]), *(&parts[2])),
-        _ => None,
-    };
+        }, || "".into()), *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) })
+    } else if parts.len() == 3 { a_grammar_not_entered(world, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (2) as usize) }) } else { None };
     state.facts.dsl_refused.insert(node_key(called), match said { Some(__nikaia_value) => __nikaia_value, None => return false });
     check_core_expr_unanswered(state);
     true
