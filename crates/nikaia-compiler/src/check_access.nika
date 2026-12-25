@@ -121,6 +121,7 @@ impl CheckState {
 	/// lets it through (`check_access_inside_std`).
 	pub fn reachable(
 		ref mut self,
+		world: ref CheckWorld,
 		name: String,
 		of_std: bool,
 		contract: ref FnContract,
@@ -142,7 +143,7 @@ impl CheckState {
 			self.facts.privates_reached.insert(span.start as i64, module.clone())
 		}
 		let help: String = if self.modules.contains(module) {
-			f"Write `pub fn {item}` in `{module}`, or use something it makes public."
+			f"Write {check_access_made_public(world, module, item)} in `{module}`, or use something it makes public."
 		} else {
 			f"`{item}` is a helper inside `std`; use something `{module}` makes public."
 		}
@@ -458,6 +459,21 @@ fn a_last_segment(
 	if path.len() > 0 {
 		out.insert(world.words.resolve(path[path.len() - 1]).clone())
 	}
+}
+
+/// **What makes `item` of the package `module` public**, for `NK1110`'s help
+/// (#5124): a grammar offers all its entries by `pub grammar`, since a rule is
+/// never `pub` on its own (ADR-grammar-syntax-v1 D6); a method says `pub` in
+/// its type's `impl`.
+fn check_access_made_public(world: ref CheckWorld, module: String, item: String) -> String sync {
+	let at = item.find("::") ?? return f"`pub fn {item}`"
+	let owner = item.before(at.start).clone()
+	for view in world.beside {
+		if check_core_dsl_grammar_in(view, module, owner) != null {
+			return f"`pub grammar {owner}`"
+		}
+	}
+	return f"`pub fn {item.after(at.end)}` in the `impl` of `{owner}`"
 }
 
 /// **`std` reaches its own helpers** (#1606): drops the `NK1110` of each call

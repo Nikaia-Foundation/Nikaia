@@ -1133,7 +1133,7 @@ fn check_core_call_described[H: CheckHost](
 	passed: ref Vec[(String, Ty)],
 	span: ref Span,
 ) -> Ty sync {
-	state.reachable(name, !world.own.functions.contains_key(key), contract, span)
+	state.reachable(world, name, !world.own.functions.contains_key(key), contract, span)
 	check_core_call_rust_owner(state, world, name, contract, args, span)
 	// **A described call is asked too, where the description says the word**
 	// (ADR-rust-boundary-1 D7).
