@@ -1,0 +1,18 @@
+// Known defect: A local lent into a returned value is an internal compiler error when an inner block binds its name again (NK1343) (#5190)
+
+struct Tree { n: i64 }
+struct V { t: ref Tree }
+
+fn bound_again(on: bool) -> V {
+	let t = Tree { n: 7 }
+	if on {
+		let t = Tree { n: 8 }
+		return V { t }
+	}
+	return V { t }
+}
+
+fn main() throws {
+	println(bound_again(true).t.n)
+	println(bound_again(false).t.n)
+}
