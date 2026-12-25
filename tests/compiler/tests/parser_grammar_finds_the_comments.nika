@@ -1,0 +1,49 @@
+// #4783: the comments of a source, which `nikaia fmt` puts back (ADR-337 D2), as
+// the scan of `crates/nikaia-compiler/src/parser_grammar.nika` finds them: a
+// `//` in a string or a character is text, one in a hole of an `f"…"` is a
+// comment, and a block comment nests (ADR-307 D1). `nikaia grammars` then says
+// whether the compiler's Rust grammar finds the same.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	let cases: Vec[String] = [
+		"// before all\n\n/// a doc\nfn main() {\n\tf() // after\n}\n// last\n",
+		"fn main() {\n\tlet a = \"// text\" // one\n\tlet b = \"\\\" // text\" /* two */\n}\n",
+		"fn main() {\n\tlet a = '\"' // one\n\tlet b = '\\'' // two\n}\n",
+		f"fn main() {{\n\tf(f\"// text {{a /* hole */}} {{{{ // text }}}}\") // one\n}}\n",
+		"fn main() {\n\tf(f\"\\u{2f}/ {a:>9} // text\") // one\n}\n",
+		"fn main() {\n\t/* a /* nested // */ still */\n\tf()\n}\n",
+		"fn main() {\n\tf(a / b) // one\n} // no break after it",
+	]
+	let mut i = 0
+	for c in cases {
+		i += 1
+		let file = f"case{i}.nika"
+		fs::write(file, tmp, c)
+		let dir = tmp.path().to_text()
+		let found = process::command(
+			nikaia,
+			["grammars", "--piece", "comments", file.clone()],
+		).dir(dir).run()
+		let same = process::command(nikaia, ["grammars", file.clone()]).dir(dir).run()
+		println(f"== {file}")
+		print(f"{found.stdout}{found.stderr}{same.stdout}{same.stderr}")
+	}
+}

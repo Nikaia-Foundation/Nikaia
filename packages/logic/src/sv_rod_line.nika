@@ -120,6 +120,21 @@ fn sv_line(source: String, engine: String) -> String {
 	return sv_line_stats(source, engine, false)
 }
 
+/// **The answer SMT-COMP's Single Query Track reads** on the SMT-LIB script
+/// `source`: `unsat` where the refutation passed its checker, `sat` where the
+/// model was evaluated on the assertions, `unknown` for everything else, a
+/// rejected log or model too: one wrong answer costs the division.
+pub fn sv_smtcomp_answer(source: String) -> String sync {
+	let line = sv_line_stats(source, "new:cases=1000000000", false)
+	if line.starts_with("proved ") {
+		return "unsat"
+	}
+	if line.starts_with("refuted ") {
+		return "sat"
+	}
+	return "unknown"
+}
+
 /// `sv_line`, where `stats` says so with the new engine's counters on a
 /// second line (`stats: ...`, #1312 item 2).
 pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync {
@@ -251,9 +266,9 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 	return f"{answer} {run.work}"
 }
 
-/// `xor[:rows=N,budget=N,gather=N,concat=N,steps=N,minimize=N]` (ADR-solver-xor-v1): a DIMACS
-/// CNF file with XOR lines, solved by the SAT core with its XORs and those
-/// of up to `gather` atoms (5) its clauses spell out, the variables no
+/// `xor[:rows=N,budget=N,gather=N,concat=N,steps=N,minimize=N,elim=N]`
+/// (ADR-solver-xor-v1): a DIMACS CNF file with XOR lines, solved by the
+/// SAT core with its XORs and those of up to `gather` atoms (5) its clauses spell out, the variables no
 /// clause names taken out by concatenating XORs of up to `concat`
 /// variables (12), the components of at most `rows` XORs (300)
 /// eliminated, within `budget` conflicts (10 000 000) and a proof log of
@@ -261,7 +276,9 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// `rows=0` is the plain CDCL search), learned clauses minimized unless
 /// `minimize=0` (#4436), symmetries broken within `sym` work (none,
 /// #4448), products of clauses replaced by fresh atoms within `bva` work
-/// (none, #4447); a `c EXPECT: sat` or `unsat` line is held against
+/// (none, #4447), variables eliminated between restarts unless `elim=0`
+/// (#4435), `keep=N` checks and drops the proof log each time it holds `N`
+/// numbers, `0` keeps it whole (#4453); a `c EXPECT: sat` or `unsat` line is held against
 /// the answer.
 fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 	let mut rows: i64 = 300
@@ -272,6 +289,8 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 	let mut minimize = true
 	let mut sym: i64 = 0
 	let mut bva: i64 = 0
+	let mut elim: i64 = 1
+	let mut keep = SV_DIMACS_KEEP
 	if settings != "" {
 		for item in settings.split(",") {
 			let at = item.find("=") ?? return f"unknown (settings {settings})"
@@ -294,6 +313,10 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 				sym = value
 			} else if name == "bva" {
 				bva = value
+			} else if name == "elim" {
+				elim = value
+			} else if name == "keep" {
+				keep = value
 			} else {
 				return f"unknown (settings {settings})"
 			}
@@ -316,6 +339,8 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 		minimize,
 		sym,
 		bva,
+		elim,
+		keep,
 		stats,
 	)
 	if (out.starts_with("sat") && expect == "unsat")
@@ -344,7 +369,18 @@ fn sv_euf_line(
 	unames: ref collections::BTreeSet[String],
 	arrays: ref collections::BTreeMap[String, SvArraySort],
 ) -> String {
-	let done = sv_euf_engine(arena, facts, goal, budget, theory, reals, settings, apps, unames, arrays)
+	let done = sv_euf_engine(
+		arena,
+		facts,
+		goal,
+		budget,
+		theory,
+		reals,
+		settings,
+		apps,
+		unames,
+		arrays,
+	)
 		?? return f"unknown (settings {settings}) 0"
 	let run = done.run
 	if done.why == "budget" {
@@ -356,7 +392,8 @@ fn sv_euf_line(
 			let mut why = lg_why()
 			let ar = sv_array_facts(scratch, facts, done.lemmas, apps, arrays, unames)
 				?? return f"wrong (lemma rejected) {run.work}"
-			let all = sv_euf_facts(scratch, ar.facts, done.pairs) ?? return f"wrong (query not re-derived) {run.work}"
+			let all = sv_euf_facts(scratch, ar.facts, done.pairs)
+				?? return f"wrong (query not re-derived) {run.work}"
 			let cnf = sv_cnf_euf(scratch, all, goal, reals, ar.apps, ar.unames, why)
 				?? return f"wrong (query not re-derived) {run.work}"
 			let verdict = sv_check(cnf.query, steps)

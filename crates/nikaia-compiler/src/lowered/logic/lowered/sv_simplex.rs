@@ -3010,7 +3010,7 @@ pub(crate) fn sv_real_test_units(atoms: Vec<SvAtom>, columns: u32, reals: Vec<u3
 pub(crate) fn sv_real_test_half(reals: Vec<u32>) -> SvQuery { sv_real_test_units(vec![SvAtom { row: sv_real_test_row(&vec![2], -1), rel: SvRel::Le }, SvAtom { row: sv_real_test_row(&vec![-2], 1), rel: SvRel::Le }], 1u32, reals) }
 
 pub(crate) fn sv_real_test_split_log(query: &SvQuery) -> SvLog {
-    let mut log = nikaia_std::index::or(sv_log(query), || SvLog { steps: sv_steps(), entries: 0u32, atoms: 0u32, columns: 0u32, limit: 0, walk: sv_assumes() });
+    let mut log = nikaia_std::index::or(sv_log(query), || SvLog { steps: sv_steps(), entries: 0u32, atoms: 0u32, columns: 0u32, limit: 0, walk: sv_assumes(), stream: None });
     let a = log.input(0u32);
     let b = log.input(1u32);
     let s = log.split(sv_real_test_row(&vec![1], 0), sv_real_test_row(&vec![-1], 1));
@@ -3021,7 +3021,7 @@ pub(crate) fn sv_real_test_split_log(query: &SvQuery) -> SvLog {
 }
 
 pub(crate) fn sv_real_test_round_log(query: &SvQuery) -> SvLog {
-    let mut log = nikaia_std::index::or(sv_log(query), || SvLog { steps: sv_steps(), entries: 0u32, atoms: 0u32, columns: 0u32, limit: 0, walk: sv_assumes() });
+    let mut log = nikaia_std::index::or(sv_log(query), || SvLog { steps: sv_steps(), entries: 0u32, atoms: 0u32, columns: 0u32, limit: 0, walk: sv_assumes(), stream: None });
     let a = log.input(0u32);
     let b = log.input(1u32);
     let up = log.combine(vec![SvSrc::Lit(sv_lit(0u32, false))], vec![1]);
@@ -3036,7 +3036,7 @@ pub(crate) fn sv_real_test_round_log(query: &SvQuery) -> SvLog {
 pub(crate) fn sv_real_test_empty() -> SvQuery { sv_real_test_units(vec![SvAtom { row: sv_real_test_row(&vec![1], 0), rel: SvRel::Lt }, SvAtom { row: sv_real_test_row(&vec![-1], 0), rel: SvRel::Lt }], 1u32, vec![0u32]) }
 
 pub(crate) fn sv_real_test_empty_log(query: &SvQuery) -> SvLog {
-    let mut log = nikaia_std::index::or(sv_log(query), || SvLog { steps: sv_steps(), entries: 0u32, atoms: 0u32, columns: 0u32, limit: 0, walk: sv_assumes() });
+    let mut log = nikaia_std::index::or(sv_log(query), || SvLog { steps: sv_steps(), entries: 0u32, atoms: 0u32, columns: 0u32, limit: 0, walk: sv_assumes(), stream: None });
     let a = log.input(0u32);
     let b = log.input(1u32);
     let f = log.farkas(vec![sv_lit(0u32, true), sv_lit(1u32, true)], vec![SvSrc::Lit(sv_lit(0u32, false)), SvSrc::Lit(sv_lit(1u32, false))], vec![1, 1], 1);

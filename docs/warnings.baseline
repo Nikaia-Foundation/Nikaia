@@ -649,7 +649,6 @@ tests/compiler/tests/nikaia_test_known_moves_the_fixed_defects.nika NK1350 1
 tests/compiler/tests/nikaia_test_warms_the_program_std.nika NK1350 2
 tests/compiler/tests/num_a_float_that_does_not_fit_stops.nika NK1111 1
 tests/compiler/tests/packages_yaml_reaches_its_book_fixpoint_in_one_build.nika NK1350 2
-tests/compiler/tests/parser_grammar_fn_head.nika NK1350 1
 tests/compiler/tests/parser_grammar_literals.nika NK1350 1
 tests/compiler/tests/parser_grammar_numbers.nika NK1350 3
 tests/compiler/tests/parser_grammar_trivia.nika NK1350 1

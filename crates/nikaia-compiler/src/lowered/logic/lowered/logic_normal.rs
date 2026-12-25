@@ -12,36 +12,36 @@ pub struct LgNormal {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct LgOrdered {
     pub(crate) shape_at: i64,
-    pub(crate) named_at: i64,
-    pub(crate) end: i64,
+    pub(crate) shape_end: i64,
+    pub(crate) vars_at: i64,
+    pub(crate) vars_end: i64,
     pub(crate) fact: i64,
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn lg_normal_of(arena: &TermArena, facts: &[i64], goal: i64) -> LgNormal {
-    let mut texts = String::with_capacity(nikaia_std::count::of(256 * (unsafe { nikaia_std::proven::add::<i64>(facts.len() as i64, 1) })));
+    let mut shapes = String::with_capacity(nikaia_std::count::of(128 * (unsafe { nikaia_std::proven::add::<i64>(facts.len() as i64, 1) })));
+    let mut vars: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(4 * (unsafe { nikaia_std::proven::add::<i64>(facts.len() as i64, 1) })));
     let mut ordered: Vec<LgOrdered> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(facts.len() as i64), nikaia_std::block::place::Block);
     for fact in facts.iter() {
         let fact = *fact;
-        let shape_at = texts.as_bytes().len() as i64;
-        lg_write(arena, fact, true, true, &mut texts);
-        let named_at = texts.as_bytes().len() as i64;
-        lg_write(arena, fact, false, true, &mut texts);
-        let end = texts.as_bytes().len() as i64;
+        let shape_at = shapes.as_bytes().len() as i64;
+        let vars_at = vars.len() as i64;
+        lg_write(arena, fact, true, true, &mut vars, &mut shapes);
+        let one = LgOrdered { shape_at, shape_end: shapes.as_bytes().len() as i64, vars_at, vars_end: vars.len() as i64, fact };
+        let mut at = ordered.len() as i64;
+        while at > 0 && nikaia_std::index::get(&shapes.as_bytes(), nikaia_std::index::part(one.shape_at..one.shape_end)) < nikaia_std::index::get(&shapes.as_bytes(), nikaia_std::index::part(unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }.shape_at..unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }.shape_end)) { at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) }; }
         let mut seen = false;
-        for one in ordered.iter() {
-            let one = *one;
-            if nikaia_std::same!(nikaia_std::index::get(&texts.as_bytes(), nikaia_std::index::part(one.named_at..one.end)), unsafe { nikaia_std::proven::cut(&texts.as_bytes(), (named_at) as usize, (end) as usize) }) { seen = true; }
+        let mut same = at;
+        while !seen && same > 0 && nikaia_std::same!(nikaia_std::index::get(&shapes.as_bytes(), nikaia_std::index::part(one.shape_at..one.shape_end)), nikaia_std::index::get(&shapes.as_bytes(), nikaia_std::index::part(unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(same, 1)) as usize) }.shape_at..unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(same, 1)) as usize) }.shape_end))) {
+            same = unsafe { nikaia_std::proven::sub::<i64>(same, 1) };
+            seen = lg_same_vars(arena, &vars, &one, unsafe { nikaia_std::proven::read(&ordered, (same) as usize) });
         }
-        if !seen {
-            let mut at = ordered.len() as i64;
-            while at > 0 && unsafe { nikaia_std::proven::cut(&texts.as_bytes(), (shape_at) as usize, (named_at) as usize) } < nikaia_std::index::get(&texts.as_bytes(), nikaia_std::index::part(unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }.shape_at..unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }.named_at)) { at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) }; }
-            ordered.insert_in(nikaia_std::count::of(at), LgOrdered { shape_at, named_at, end, fact }, nikaia_std::block::place::Block);
-        }
+        if !seen { ordered.insert_in(nikaia_std::count::of(at), one, nikaia_std::block::place::Block); }
     }
     let mut normal = LgNormal { arena: TermArena::empty(), facts: vec![], goal: 0, names: vec![] };
-    let mut renamed = LgRenamed { numbered: collections::BTreeMap::new(), named: collections::BTreeMap::new() };
+    let mut renamed = LgRenamed { by_node: collections::BTreeMap::new(), named: collections::BTreeMap::new() };
     for one in ordered.iter() {
         let one = *one;
         let copied = lg_copy(&mut normal, arena, one.fact, &mut renamed, true);
@@ -51,60 +51,77 @@ pub fn lg_normal_of(arena: &TermArena, facts: &[i64], goal: i64) -> LgNormal {
     normal
 }
 
-pub(crate) fn lg_write(arena: &TermArena, id: i64, shape: bool, turn: bool, out: &mut String) {
+#[inline(always)]
+pub(crate) fn lg_same_vars(arena: &TermArena, vars: &[i64], a: &LgOrdered, b: &LgOrdered) -> bool {
+    let mut at: i64 = 0;
+    while a.vars_at + at < a.vars_end && b.vars_at + at < b.vars_end {
+        let x = *(&vars[nikaia_std::index::at(a.vars_at + at)]);
+        let y = *(&vars[nikaia_std::index::at(b.vars_at + at)]);
+        if x != y && !lg_same_list(arena, x, y) { return false; }
+        at += 1;
+    }
+    true
+}
+
+pub(crate) fn lg_write(arena: &TermArena, id: i64, shape: bool, turn: bool, vars: &mut Vec<i64>, out: &mut String) {
     let node = (&arena.nodes[nikaia_std::index::at(id)]);
     if turn {
         match node {
-            SolverTerm::Ge(a, b) => { let a = *a; let b = *b; return lg_write_binary("<=", arena, b, a, shape, out); },
-            SolverTerm::Gt(a, b) => { let a = *a; let b = *b; return lg_write_binary("<", arena, b, a, shape, out); },
+            SolverTerm::Ge(a, b) => { let a = *a; let b = *b; return lg_write_binary("<=", arena, b, a, shape, vars, out); },
+            SolverTerm::Gt(a, b) => { let a = *a; let b = *b; return lg_write_binary("<", arena, b, a, shape, vars, out); },
             SolverTerm::Not(a) => {
                 let a = *a;
                 out.push_str("(not ");
-                lg_write(arena, a, shape, true, out);
+                lg_write(arena, a, shape, true, vars, out);
                 out.push_str(")");
                 return;
             },
-            SolverTerm::And(parts) => { return lg_write_joined("and", arena, parts, shape, true, out); },
-            SolverTerm::Or(parts) => { return lg_write_joined("or", arena, parts, shape, true, out); },
+            SolverTerm::And(parts) => { return lg_write_joined("and", arena, parts, shape, true, vars, out); },
+            SolverTerm::Or(parts) => { return lg_write_joined("or", arena, parts, shape, true, vars, out); },
             _ => { },
         }
     }
     match node {
         SolverTerm::Bool(b) => { let b = *b; out.push_str(if b { "true" } else { "false" }); },
         SolverTerm::Int(n) => { let n = *n; lg_write_int(n, out); },
-        SolverTerm::Var(name) => { out.push_str(if shape { "?" } else { name }); },
+        SolverTerm::Var(name) => {
+            if shape {
+                vars.push(id);
+                out.push_str("?");
+            } else { out.push_str(name); }
+        },
         SolverTerm::Neg(a) => {
             let a = *a;
             out.push_str("(- ");
-            lg_write(arena, a, shape, false, out);
+            lg_write(arena, a, shape, false, vars, out);
             out.push_str(")");
         },
         SolverTerm::Not(a) => {
             let a = *a;
             out.push_str("(not ");
-            lg_write(arena, a, shape, false, out);
+            lg_write(arena, a, shape, false, vars, out);
             out.push_str(")");
         },
-        SolverTerm::Add(a, b) => { let a = *a; let b = *b; lg_write_binary("+", arena, a, b, shape, out); },
-        SolverTerm::Sub(a, b) => { let a = *a; let b = *b; lg_write_binary("-", arena, a, b, shape, out); },
-        SolverTerm::Mul(a, b) => { let a = *a; let b = *b; lg_write_binary("*", arena, a, b, shape, out); },
+        SolverTerm::Add(a, b) => { let a = *a; let b = *b; lg_write_binary("+", arena, a, b, shape, vars, out); },
+        SolverTerm::Sub(a, b) => { let a = *a; let b = *b; lg_write_binary("-", arena, a, b, shape, vars, out); },
+        SolverTerm::Mul(a, b) => { let a = *a; let b = *b; lg_write_binary("*", arena, a, b, shape, vars, out); },
         SolverTerm::Quot(a, k) => {
             let a = *a; let k = *k;
             out.push_str("(quot ");
-            lg_write(arena, a, shape, false, out);
+            lg_write(arena, a, shape, false, vars, out);
             out.push_str(" ");
             lg_write_int(k, out);
             out.push_str(")");
         },
-        SolverTerm::Read(a, b) => { let a = *a; let b = *b; lg_write_binary("select", arena, a, b, shape, out); },
-        SolverTerm::Le(a, b) => { let a = *a; let b = *b; lg_write_binary("<=", arena, a, b, shape, out); },
-        SolverTerm::Lt(a, b) => { let a = *a; let b = *b; lg_write_binary("<", arena, a, b, shape, out); },
-        SolverTerm::Ge(a, b) => { let a = *a; let b = *b; lg_write_binary(">=", arena, a, b, shape, out); },
-        SolverTerm::Gt(a, b) => { let a = *a; let b = *b; lg_write_binary(">", arena, a, b, shape, out); },
-        SolverTerm::Eq(a, b) => { let a = *a; let b = *b; lg_write_binary("=", arena, a, b, shape, out); },
-        SolverTerm::Ne(a, b) => { let a = *a; let b = *b; lg_write_binary("distinct", arena, a, b, shape, out); },
-        SolverTerm::And(parts) => { lg_write_joined("and", arena, parts, shape, false, out); },
-        SolverTerm::Or(parts) => { lg_write_joined("or", arena, parts, shape, false, out); },
+        SolverTerm::Read(a, b) => { let a = *a; let b = *b; lg_write_binary("select", arena, a, b, shape, vars, out); },
+        SolverTerm::Le(a, b) => { let a = *a; let b = *b; lg_write_binary("<=", arena, a, b, shape, vars, out); },
+        SolverTerm::Lt(a, b) => { let a = *a; let b = *b; lg_write_binary("<", arena, a, b, shape, vars, out); },
+        SolverTerm::Ge(a, b) => { let a = *a; let b = *b; lg_write_binary(">=", arena, a, b, shape, vars, out); },
+        SolverTerm::Gt(a, b) => { let a = *a; let b = *b; lg_write_binary(">", arena, a, b, shape, vars, out); },
+        SolverTerm::Eq(a, b) => { let a = *a; let b = *b; lg_write_binary("=", arena, a, b, shape, vars, out); },
+        SolverTerm::Ne(a, b) => { let a = *a; let b = *b; lg_write_binary("distinct", arena, a, b, shape, vars, out); },
+        SolverTerm::And(parts) => { lg_write_joined("and", arena, parts, shape, false, vars, out); },
+        SolverTerm::Or(parts) => { lg_write_joined("or", arena, parts, shape, false, vars, out); },
         SolverTerm::Other => { out.push_str("false"); },
     }
 }
@@ -127,17 +144,17 @@ pub fn lg_write_int(value: i64, out: &mut String) {
     }
 }
 
-pub(crate) fn lg_write_binary(op: &str, arena: &TermArena, a: i64, b: i64, shape: bool, out: &mut String) {
+pub(crate) fn lg_write_binary(op: &str, arena: &TermArena, a: i64, b: i64, shape: bool, vars: &mut Vec<i64>, out: &mut String) {
     out.push_str("(");
     out.push_str(op);
     out.push_str(" ");
-    lg_write(arena, a, shape, false, out);
+    lg_write(arena, a, shape, false, vars, out);
     out.push_str(" ");
-    lg_write(arena, b, shape, false, out);
+    lg_write(arena, b, shape, false, vars, out);
     out.push_str(")");
 }
 
-pub(crate) fn lg_write_joined(op: &str, arena: &TermArena, parts: &[i64], shape: bool, turn: bool, out: &mut String) {
+pub(crate) fn lg_write_joined(op: &str, arena: &TermArena, parts: &[i64], shape: bool, turn: bool, vars: &mut Vec<i64>, out: &mut String) {
     out.push_str("(");
     out.push_str(op);
     out.push_str(" ");
@@ -146,15 +163,22 @@ pub(crate) fn lg_write_joined(op: &str, arena: &TermArena, parts: &[i64], shape:
         let part = *part;
         if !first { out.push_str(" "); }
         first = false;
-        lg_write(arena, part, shape, turn, out);
+        lg_write(arena, part, shape, turn, vars, out);
     }
     out.push_str(")");
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct LgRenamed {
-    pub(crate) numbered: collections::BTreeMap<i64, i64>,
+    pub(crate) by_node: collections::BTreeMap<i64, i64>,
     pub(crate) named: collections::BTreeMap<String, i64>,
+}
+
+impl LgRenamed {
+    pub(crate) fn met(&self, first: i64, name: &str) -> i64 {
+        if first >= 0 { return nikaia_std::index::or(self.by_node.get(&first), || -1); }
+        nikaia_std::index::or(self.named.get(nikaia_std::index::as_text(&name)), || -1)
+    }
 }
 
 pub(crate) fn lg_copy(normal: &mut LgNormal, from: &TermArena, id: i64, renamed: &mut LgRenamed, turn: bool) -> i64 {
@@ -202,13 +226,22 @@ pub(crate) fn lg_copy(normal: &mut LgNormal, from: &TermArena, id: i64, renamed:
         SolverTerm::Int(n) => { let n = *n; normal.arena.int(n) },
         SolverTerm::Other => normal.arena.boolean(false),
         SolverTerm::Var(name) => {
-            let number = from.var_number(id);
-            let known = if number >= 0 { renamed.numbered.get(&number) } else { renamed.named.get(nikaia_std::index::as_text(&name)) };
+            let known = renamed.by_node.get(&id);
             if known.is_some() { return nikaia_std::index::or(known, || -1); }
-            let fresh = format!("v{}", normal.names.len() as i64);
+            let number = nikaia_std::index::or(from.variable_id(name), || -1);
+            let first = if number >= 0 { from.variable_node(number) } else { -1 };
+            let met = renamed.met(first, name);
+            if met >= 0 {
+                renamed.by_node.insert(id, met);
+                return met;
+            }
+            let mut fresh = String::with_capacity(nikaia_std::count::of(8));
+            fresh.push('v');
+            lg_write_int(normal.names.len() as i64, &mut fresh);
             normal.names.push(nikaia_std::block::Text::from(name.to_string()));
             let made = normal.arena.var(&fresh);
-            if number >= 0 { renamed.numbered.insert(number, made); } else { renamed.named.insert(nikaia_std::block::Text::from(name.to_string()), made); }
+            renamed.by_node.insert(id, made);
+            if first >= 0 { renamed.by_node.insert(first, made); } else { renamed.named.insert(nikaia_std::block::Text::from(name.to_string()), made); }
             made
         },
         SolverTerm::Neg(a) => {
@@ -309,14 +342,15 @@ impl LgNormal {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn text(&self) -> String {
-        let mut out = String::with_capacity(nikaia_std::count::of(256 * (unsafe { nikaia_std::proven::add::<i64>(self.facts.len() as i64, 1) })));
+        let mut out = String::with_capacity(nikaia_std::count::of(128 * (unsafe { nikaia_std::proven::add::<i64>(self.facts.len() as i64, 1) })));
+        let mut vars: Vec<i64> = vec![];
         for fact in self.facts.iter() {
             let fact = *fact;
-            lg_write(&self.arena, fact, false, false, &mut out);
+            lg_write(&self.arena, fact, false, false, &mut vars, &mut out);
             out.push_str("\n");
         }
         out.push_str("|- ");
-        lg_write(&self.arena, self.goal, false, false, &mut out);
+        lg_write(&self.arena, self.goal, false, false, &mut vars, &mut out);
         out
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
