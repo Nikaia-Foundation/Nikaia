@@ -63,14 +63,14 @@ pub(crate) fn kept_walks_files(crates: &fs::Root) -> Option<collections::BTreeMa
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn kept_walks_named() -> String {
+pub fn kept_walks_named() -> Option<String> {
     let root = kept_walks_root();
     let own = bounds::lowers_std();
     let crates = nikaia_std::index::or(match own.as_ref() {
         Some(__nikaia_it) => Some(nikaia_std::fs::path::clone(&(__nikaia_it))),
         None => None,
     }, || nikaia_std::fs::path::clone(&(sysroot::Sysroot::resolve().root())).into());
-    compiler::walker_name(&mut || { kept_walks_files(&fs::Root::Dir(nikaia_std::fs::path::clone(&(crates)))) }, &nikaia_std::block::Text::from(build_env::sources()), &nikaia_std::block::Text::from(build_env::lowered_digest()), &nikaia_std::block::Text::from(build_env::compiler_fingerprint()), &nikaia_std::block::Text::from(compiler_identity()), own.is_some(), &mut |key| { (sysroot::kept_get(&root, key)).map(|x0| nikaia_std::block::Text::from(x0)) }, &mut |key, text| { sysroot::kept_put(&root, key, text); })
+    compiler::walker_name(&mut || { kept_walks_files(&fs::Root::Dir(nikaia_std::fs::path::clone(&(crates)))) }, &nikaia_std::block::Text::from(build_env::sources()), &nikaia_std::block::Text::from(build_env::lowered_digest()), &nikaia_std::block::Text::from(build_env::compiler_fingerprint()), &nikaia_std::block::Text::from(compiler_identity()), own.is_some(), own.is_some() || kept_walks_read_here(), &mut |key| { (sysroot::kept_get(&root, key)).map(|x0| nikaia_std::block::Text::from(x0)) }, &mut |key, text| { sysroot::kept_put(&root, key, text); })
 }
 
 pub(crate) const KEPT_WALKS_STACK: i64 = 268435456;
@@ -110,10 +110,11 @@ pub fn kept_walks_put(parsed: &Parsed, own: Option<&str>, key: &str, trees: &mut
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn kept_walks_text(own: Option<String>, key: Option<String>, book_written: bool) -> Option<String> {
-    let reads = compiler::bounds_walks_read(bounds::walks_afresh(), project::kani_asked(), proofs::locked(), proofs::searching_unproved());
-    compiler::walker_kept_text(own, key, reads, book_written, &mut |key, strict| { kept_walks_agreed(key, strict) })
-}
+pub(crate) fn kept_walks_read_here() -> bool { compiler::bounds_walks_read(bounds::walks_afresh(), project::kani_asked(), proofs::locked(), proofs::searching_unproved()) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn kept_walks_text(own: Option<String>, key: Option<String>, book_written: bool) -> Option<String> { compiler::walker_kept_text(own, key, kept_walks_read_here(), book_written, &mut |key, strict| { kept_walks_agreed(key, strict) }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

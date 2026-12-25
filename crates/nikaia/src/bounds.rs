@@ -203,7 +203,7 @@ pub fn proven_for_lowering(
 /// (`kept_walks.nika`), as does a `--locked` or `--search-unproved` build, a run
 /// where `CI` is set and one where `NIKAIA_FRESH_WALKS` is, or that counts
 /// the walks (`NIKAIA_WORK_LOG`, `NIKAIA_PROVER_COUNTS`); they still keep
-/// what they walk. A run that vouches for its cache (`NIKAIA_RUN_WALKS`)
+/// what they walk where the walker's name is known. A run that vouches for its cache (`NIKAIA_RUN_WALKS`)
 /// shares its own walks (`bounds_walks_read`).
 static AFRESH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -222,9 +222,13 @@ pub(crate) fn walks_afresh() -> bool {
 /// `immutable` of `kept_walks.nika` once one may stand as an item (#1199).
 static WALKER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-/// The walker's name, as the key of a kept walk holds it.
-pub(crate) fn walker() -> &'static str {
-    WALKER.get_or_init(kept_walks_named)
+/// The walker's name, as the key of a kept walk holds it; `None` where this
+/// run takes no walk and none has worked the name out.
+pub(crate) fn walker() -> Option<&'static str> {
+    if WALKER.get().is_none() {
+        let _ = WALKER.set(kept_walks_named()?);
+    }
+    WALKER.get().map(String::as_str)
 }
 
 /// The `crates/` of a `lower-std` that writes, which keeps walks for itself
@@ -246,7 +250,7 @@ pub(crate) fn lowers_std() -> Option<std::path::PathBuf> {
 /// its text, whether a book is open, and what the walk reads of the
 /// checker's facts and of the contracts, each hashed twice. Not the compiler: another compiler that
 /// holds the same walker walks the same. `None` where the package's files are not named here
-/// ([`crate::proofs::with_units`]).
+/// ([`crate::proofs::with_units`]), or the walker is not ([`walker`]).
 fn walk_key(
     parsed: &Parsed,
     facts: &crate::check::CheckFacts,
@@ -264,11 +268,11 @@ fn walk_key_asked(parsed: &Parsed, asked: &Asked) -> Option<String> {
     if units.is_empty() || here.is_empty() {
         return None;
     }
+    let walker = walker()?;
     // With no book open every question is searched, and the walk can
     // prove more than one that reads a book.
     let mut text = format!(
-        "walk {}\n{here}\n{} {} {}\n",
-        walker(),
+        "walk {walker}\n{here}\n{} {} {}\n",
         parsed.program.items.len(),
         parsed.program.set_aside.len(),
         crate::proofs::book_open()
@@ -607,7 +611,7 @@ pub(crate) fn found_walked(
         &mut |text, names| crate::prove::condition_nodes(text, names),
         &mut |function, at, how, arena, known, goal| {
             crate::proofs::in_function(function, at as usize, || {
-                crate::proofs::ask_walk(arena, known, goal, how) == crate::proofs::Asked::Proved
+                crate::proofs::ask_walk(arena, known, goal, how)
             })
         },
         &mut |function, at, texts, how| {
@@ -977,7 +981,7 @@ fn added(sums: &mut [u64; 3], more: [u64; 3], taken: bool) {
 }
 
 /// What the walk reads of one function of a ledger (its signature,
-/// `ensures`, `ensures_each`, `requires`, `from`), by its key
+/// `ensures`, `ensures_each`, `requires`, `from`, `height`), by its key
 /// ([`hashed_thrice`]).
 fn function_hashes(key: &str, c: &crate::contracts::FnContract) -> [u64; 3] {
     hashed_thrice(|out| {
@@ -990,7 +994,8 @@ fn function_hashes(key: &str, c: &crate::contracts::FnContract) -> [u64; 3] {
                 &c.ensures,
                 &c.ensures_each,
                 &c.requires,
-                &c.from
+                &c.from,
+                &c.height
             )
         );
     })
@@ -1157,12 +1162,10 @@ fn proven_run(
         &crate::proofs::file_here(),
         &crate::proofs::rules_here(),
         &mut |text, names| crate::prove::condition_nodes(text, names),
-        &mut |arena, known, goal| {
-            crate::proofs::ask(arena, known, goal) == crate::proofs::Asked::Proved
-        },
+        &mut |arena, known, goal| crate::proofs::ask(arena, known, goal),
         &mut |function, at, how, arena, known, goal| {
             crate::proofs::in_function(function, at as usize, || {
-                crate::proofs::ask_walk(arena, known, goal, how) == crate::proofs::Asked::Proved
+                crate::proofs::ask_walk(arena, known, goal, how)
             })
         },
         &mut |function, at, texts, how| {

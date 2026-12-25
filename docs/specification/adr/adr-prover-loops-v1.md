@@ -483,6 +483,9 @@ judgement. Now nobody raises anything:
   compiler's whole identity. Elsewhere, as in an installed compiler or beside
   a changed checkout, that identity is the name: each new compiler then walks
   afresh once.
+* Only a run that may take a kept walk works the digest out: it reads the whole
+  of `crates/` (3.4 G instructions, six times the check of a small program). A
+  run that walks afresh and finds no digest kept keeps none of its walks.
 * A change that only proves more changes the digest too, and drops the walks
   kept before. That is the price of asking nobody.
 
@@ -500,7 +503,7 @@ and none of the questions it left open
 (`proofs::keep_recorded`, as `lower-std`'s cache, #2931), so the book it
 writes is the same; a run that writes no book takes it as kept, its answers
 checked when it was walked (`nikaia test` walks with the test functions'
-checker facts and asks what the build's book lacks). Else the file is walked. A walk is always written; it is read except in `lower-std`,
+checker facts and asks what the build's book lacks). Else the file is walked. A walk is written wherever its walker has a name; it is read except in `lower-std`,
 with `--locked` or `--search-unproved`, where `CI` or `NIKAIA_FRESH_WALKS` is
 set, and where the walks are counted (`NIKAIA_WORK_LOG`, `NIKAIA_PROVER_COUNTS`):
 those walk afresh, so the committed books and CI hold what a fresh walk finds.

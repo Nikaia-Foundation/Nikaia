@@ -1091,6 +1091,10 @@ fn walker_reached(files: ref Vec[WalkerFile], words: ref collections::BTreeSet[S
 /// read. `kept` and `keep` are the user cache's; `asked`: whether to say
 /// on standard error that there is no digest, for a `lower-std`, which gains
 /// nothing without one.
+///
+/// `null` where the cache holds no name and the run takes no kept walk
+/// (`takes`): the digest reads the whole of `crates/`, so only a run that
+/// may gain by it works it out, and the others keep no walk until then.
 pub fn walker_name(
 	files: fn() -> collections::BTreeMap[String, String]? sync,
 	built: String,
@@ -1098,14 +1102,18 @@ pub fn walker_name(
 	compiler: String,
 	identity: String,
 	asked: bool,
+	takes: bool,
 	kept: fn(ref String) -> String? sync,
 	keep: fn(ref String, ref String) sync,
-) -> String sync {
+) -> String? sync {
 	let whole = f"compiler {identity} {built}"
 	let key = hash::sha256_hex(f"walker of {whole}".bytes().collect())
 	let known = kept(key) ?? ""
 	if !known.is_empty() {
 		return known
+	}
+	if !takes {
+		return null
 	}
 	let read = files() ?? collections::BTreeMap()
 	let found = walker_digest(read, built, lowered, compiler) ?? ""
@@ -1290,6 +1298,36 @@ test "a walk reaches what its own type, a renamed name and a macro lead to" {
 	tried.insert(folds, "pub fn folded(n: i64) -> i64 {\n    n + 1\n}\n")
 	let by_macro = walker_tried_digest(tried) ?? ""
 	assert(by_macro != "" && by_macro != renamed)
+}
+
+/// What a run that takes kept walks, or none, names its walker, where the
+/// cache holds `known`.
+fn walker_tried_name(takes: bool, known: String?) -> String? sync {
+	let tried = walker_tried("true", "1", "", "one")
+	let built = walker_built(tried)
+	return walker_name(
+		fn() { tried.clone() },
+		built,
+		"one",
+		"rustc",
+		"identity",
+		false,
+		takes,
+		fn(key) { known?.clone() },
+		fn(key, text) {},
+	)
+}
+
+test "a run that takes no kept walk works no digest out" {
+	let digest = walker_tried_digest(walker_tried("true", "1", "", "one")) ?? ""
+	assert(digest != "")
+	let takes = walker_tried_name(true, null) ?? ""
+	assert(takes == digest)
+	let afresh = walker_tried_name(false, null)
+	assert(afresh == null)
+	// A name worked out before is read by every run.
+	let known = walker_tried_name(false, "before") ?? ""
+	assert(known == "before")
 }
 
 test "a walker that is not the one on the disk has no digest" {

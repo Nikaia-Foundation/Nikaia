@@ -70,8 +70,9 @@ fn kept_walks_files(crates: ref fs::Root) -> collections::BTreeMap[String, Strin
 /// `lower-std` that writes was given, else of the sysroot's. Asked once a
 /// run, which `bounds.rs` sees to until an `immutable` may stand as an item
 /// (#1199): by that `lower-std` before it writes anything, else by the first
-/// walk.
-pub fn kept_walks_named() -> String sync {
+/// walk. `null` where this run takes no kept walk and no run before it worked
+/// the name out.
+pub fn kept_walks_named() -> String? sync {
 	let root = kept_walks_root()
 	let own = bounds::lowers_std()
 	let crates = own?.clone() ?? sysroot::Sysroot::resolve().root().clone()
@@ -82,6 +83,7 @@ pub fn kept_walks_named() -> String sync {
 		build_env::compiler_fingerprint(),
 		compiler_identity(),
 		own != null,
+		own != null || kept_walks_read_here(),
 		fn(key) { sysroot::kept_get(root, key) },
 		fn(key, text) { sysroot::kept_put(root, key, text) },
 	)
@@ -153,6 +155,17 @@ pub fn kept_walks_put(
 	}
 }
 
+/// Whether this run may take a kept walk under its plain key
+/// (`bounds_walks_read`).
+fn kept_walks_read_here() -> bool sync {
+	return compiler::bounds_walks_read(
+		bounds::walks_afresh(),
+		project::kani_asked(),
+		proofs::locked(),
+		proofs::searching_unproved(),
+	)
+}
+
 /// **What the user cache kept of a walk**, before its line `recorded`,
 /// where this run may take it (`walker_kept_text`). Where the build
 /// writes the book after (`book_written`), only if the book still holds
@@ -165,13 +178,7 @@ pub fn kept_walks_put(
 /// test` walks with the test functions' checker facts, so it asks what the
 /// build's book lacks.
 pub fn kept_walks_text(own: String?, key: String?, book_written: bool) -> String? sync {
-	let reads = compiler::bounds_walks_read(
-		bounds::walks_afresh(),
-		project::kani_asked(),
-		proofs::locked(),
-		proofs::searching_unproved(),
-	)
-	return compiler::walker_kept_text(own, key, reads, book_written, fn(key, strict) {
+	return compiler::walker_kept_text(own, key, kept_walks_read_here(), book_written, fn(key, strict) {
 		kept_walks_agreed(key, strict)
 	})
 }

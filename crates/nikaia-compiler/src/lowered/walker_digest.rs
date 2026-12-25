@@ -742,11 +742,12 @@ pub(crate) fn walker_reached(files: &[WalkerFile], words: &collections::BTreeSet
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub fn walker_name(files: &mut impl ::core::ops::FnMut() -> Option<collections::BTreeMap<String, String>>, built: &str, lowered: &str, compiler: &str, identity: &str, asked: bool, kept: &mut impl ::core::ops::FnMut(&str) -> Option<String>, keep: &mut impl ::core::ops::FnMut(&str, &str)) -> String {
+pub fn walker_name(files: &mut impl ::core::ops::FnMut() -> Option<collections::BTreeMap<String, String>>, built: &str, lowered: &str, compiler: &str, identity: &str, asked: bool, takes: bool, kept: &mut impl ::core::ops::FnMut(&str) -> Option<String>, keep: &mut impl ::core::ops::FnMut(&str, &str)) -> Option<String> {
     let whole = format!("compiler {} {}", identity, built);
     let key = hash::sha256_hex(format!("walker of {}", whole).as_bytes());
     let known = nikaia_std::index::or(kept(&key), || "".into());
-    if !known.is_empty() { return known; }
+    if !known.is_empty() { return Some(known); }
+    if !takes { return None; }
     let read = nikaia_std::index::or(files(), || collections::BTreeMap::new().into());
     let found = nikaia_std::index::or(walker_digest(read, built, lowered, compiler), || "".into());
     if found.is_empty() {
@@ -756,10 +757,10 @@ pub fn walker_name(files: &mut impl ::core::ops::FnMut() -> Option<collections::
                 Err(_error) => { },
             };
         }
-        return whole;
+        return Some(whole);
     }
     keep(&key, &found);
-    found
+    Some(found)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -858,7 +859,32 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn walker_tried_name(takes: bool, known: Option<&'static str>) -> Option<String> {
+    let tried = walker_tried("true", "1", "", "one");
+    let built = walker_built(&tried);
+    walker_name(&mut || { Some(tried.copy_owned()) }, &built, "one", "rustc", "identity", false, takes, &mut |key| {
+        match known {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        }
+    }, &mut |key, text| { })
+}
+
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let digest = nikaia_std::index::or(walker_tried_digest(&walker_tried("true", "1", "", "one")), || "".into());
+    if !(digest != "") { nikaia_std::abort::assertion_failed("assert(digest != \"\")", None, &[("digest", (&&nikaia_std::abort::Operand(&(digest))).shown()), ]) };
+    let takes = nikaia_std::index::or(walker_tried_name(true, None), || "".into());
+    if !(takes == digest) { nikaia_std::abort::assertion_failed("assert(takes == digest)", None, &[("takes", (&&nikaia_std::abort::Operand(&(takes))).shown()), ("digest", (&&nikaia_std::abort::Operand(&(digest))).shown()), ]) };
+    let afresh = walker_tried_name(false, None);
+    if !(afresh.is_none()) { nikaia_std::abort::assertion_failed("assert(afresh == null)", None, &[("afresh", (&&nikaia_std::abort::Operand(&(afresh))).shown()), ]) };
+    let known = nikaia_std::index::or(walker_tried_name(false, Some("before")), || "".into());
+    if !(known == "before") { nikaia_std::abort::assertion_failed("assert(known == \"before\")", None, &[("known", (&&nikaia_std::abort::Operand(&(known))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let tried = walker_tried("true", "1", "", "one");
     let built = walker_built(&tried);
     let held = nikaia_std::index::or(walker_digest(tried.copy_owned(), &built, "one", "rustc"), || "".into());
@@ -881,6 +907,7 @@ pub(crate) fn walker_digest_nikaia_tests() -> Vec<(&'static str, fn() -> Result<
     vec![
         ("walker_digest::a_change_of_what_a_walk_calls_is_another_walker_one_elsewhere_is_not", __nikaia_test_0),
         ("walker_digest::a_walk_reaches_what_its_own_type_a_renamed_name_and_a_macro_lead_to", __nikaia_test_1),
-        ("walker_digest::a_walker_that_is_not_the_one_on_the_disk_has_no_digest", __nikaia_test_2),
+        ("walker_digest::a_run_that_takes_no_kept_walk_works_no_digest_out", __nikaia_test_2),
+        ("walker_digest::a_walker_that_is_not_the_one_on_the_disk_has_no_digest", __nikaia_test_3),
     ]
 }

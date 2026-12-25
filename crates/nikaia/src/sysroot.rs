@@ -1711,7 +1711,7 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
     // **Which walker this compiler holds, read before anything is written**
     // (ADR-prover-loops-v1 D19, #4715): the walks an earlier pass kept.
     crate::bounds::lower_std_of(sysroot.root());
-    crate::bounds::walker();
+    let _ = crate::bounds::walker();
     let cache = LoweredBefore::open();
     for nika in sysroot.std_modules()? {
         let key = cache.key("module", std::slice::from_ref(&nika));
