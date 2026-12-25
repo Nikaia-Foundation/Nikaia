@@ -1,0 +1,43 @@
+// `Vec()` whose only uses say nothing of its element type is refused as `[]`
+// is, never handed to the language below (ADR-135 D2, #3774): bare, with room
+// ahead, walked, in a tuple and taken out of one.
+fn counted() throws {
+    let a = Vec()
+    println(f"{a.len()}")
+}
+
+fn cleared() {
+    let mut b = Vec()
+    b.clear()
+}
+
+fn with_room() throws {
+    let c = Vec(capacity: 4)
+    println(f"{c.len()}")
+}
+
+fn walked() throws {
+    let d = Vec()
+    for _ in d {
+        println("one")
+    }
+}
+
+fn paired() throws {
+    let e = (Vec(), 1)
+    println(f"{e.0.len()} {e.1}")
+}
+
+fn taken_apart() throws {
+    let (f, g) = (Vec(), 1)
+    println(f"{f.len()} {g}")
+}
+
+fn main() throws {
+    counted()
+    cleared()
+    with_room()
+    walked()
+    paired()
+    taken_apart()
+}

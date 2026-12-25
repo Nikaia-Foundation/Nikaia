@@ -280,7 +280,7 @@ fn vc_index(
 	if !key.contains("::") {
 		return
 	}
-	let name = (key.rsplit("::").next() ?? "").clone()
+	let name = after_last_path(key).clone()
 	methods.entry(name).or_insert([]).push((own, key.clone()))
 }
 
