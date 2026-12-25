@@ -1,0 +1,149 @@
+// Known defect: a parameter whose part a `match` gives out inside a variant or a tuple is lent instead of kept (#4968)
+// A parameter a function keeps is owned (ADR-views-v5 D2), also where the
+// value put into a variant, a literal, a list or a call comes out of a
+// `match`, an `if`, a block or a `catch`.
+enum Tree { Leaf, Node(Tree, i64, Tree) }
+
+struct Two {
+	l: Tree,
+	r: Tree,
+}
+
+struct Named {
+	name: String,
+	n: i64,
+}
+
+struct Bad {}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+fn shown(t: ref Tree) -> String sync {
+	return match t {
+		Tree::Node(l, v, r) => f"({shown(l)}{v}{shown(r)})",
+		Tree::Leaf => String(),
+	}
+}
+
+fn big() -> Tree sync {
+	return Tree::Node(Tree::Node(Tree::Leaf, 7, Tree::Leaf), 1, Tree::Leaf)
+}
+
+fn text(p: String) -> String sync {
+	let mut s = String()
+	s.push_str(p)
+	return s
+}
+
+fn risky(n: i64) -> Tree throws {
+	if n > 0 {
+		throw Bad {}
+	}
+	return Tree::Leaf
+}
+
+fn in_a_variant(n: i64, t: Tree) -> Tree sync {
+	return Tree::Node(match t { Tree::Node(m, _, _) => m, Tree::Leaf => Tree::Leaf }, n, Tree::Leaf)
+}
+
+fn in_a_tuple(t: Tree) -> (Tree, i64) sync {
+	return (match t { Tree::Node(m, _, _) => m, Tree::Leaf => Tree::Leaf }, 1)
+}
+
+fn in_a_list(c: bool, a: Tree, b: Tree) -> Vec[Tree] sync {
+	return [if c { a } else { b }]
+}
+
+fn in_a_struct(c: bool, t: Tree, u: Tree) -> Two sync {
+	return Two { l: if c { t } else { Tree::Leaf }, r: match c { true => u, false => Tree::Leaf } }
+}
+
+fn in_a_text_field(c: bool, a: String, b: String) -> Named sync {
+	return Named { name: if c { a } else { b }, n: 1 }
+}
+
+fn in_a_with(c: bool, x: Two, a: Tree, b: Tree) -> Two sync {
+	return x with { l: if c { a } else { b } }
+}
+
+fn a_field(c: bool, t: Two) -> Tree sync {
+	return Tree::Node(if c { t.l } else { t.r }, 3, Tree::Leaf)
+}
+
+fn pushed(t: Tree, mut all: Vec[Tree]) sync {
+	all.push(match t { Tree::Node(m, _, _) => m, Tree::Leaf => Tree::Leaf })
+}
+
+fn two_matches(c: i64, t: Tree) -> (Tree, i64) sync {
+	return (match t {
+		Tree::Node(m, _, _) => match c { 1 => m, else => Tree::Leaf },
+		Tree::Leaf => Tree::Leaf,
+	}, 1)
+}
+
+fn of_a_catch(a: Tree) -> (Tree, i64) sync {
+	return (risky(1) catch { a }, 1)
+}
+
+fn of_a_block(a: Tree) -> Tree sync {
+	return {
+		let k = a
+		k
+	}
+}
+
+// A name an arm or a block binds hides the parameter of its name: `m` is lent.
+fn hidden(t: Tree, m: Tree) -> (Tree, String) sync {
+	return (match t { Tree::Node(m, _, _) => m, Tree::Leaf => Tree::Leaf }, shown(m))
+}
+
+// Only read, a branch's value keeps nothing.
+fn only_read(c: bool, a: Tree, b: Tree) -> String sync {
+	return shown(if c { a } else { b })
+}
+
+fn stays(c: bool, a: String, b: String) -> i64 sync {
+	let p = (if c { a } else { b }, 1)
+	return p.0.bytes.len() + p.1
+}
+
+fn viewed(c: bool, a: String, b: String) -> i64 sync {
+	let mut all: Vec[ref String] = [if c { a } else { b }]
+	all.push(if c { b } else { a })
+	return all[0].bytes.len() * 10 + all[1].bytes.len()
+}
+
+// A list declared to hold views lends what it starts with, also a `let mut`.
+fn started(a: String, b: String) -> i64 sync {
+	let mut all: Vec[ref String] = [a]
+	all.push(b)
+	return all.len()
+}
+
+fn main() throws {
+	println(shown(in_a_variant(2, big())))
+	println(shown(in_a_tuple(big()).0))
+	println(shown(in_a_list(true, big(), Tree::Leaf)[0]))
+	let two = in_a_struct(true, big(), big())
+	println(f"{shown(two.l)} {shown(two.r)}")
+	println(in_a_text_field(false, text("a"), text("b")).name)
+	println(shown(in_a_with(true, two, Tree::Node(Tree::Leaf, 4, Tree::Leaf), Tree::Leaf).l))
+	println(shown(a_field(true, Two { l: big(), r: Tree::Leaf })))
+	let mut all: Vec[Tree] = []
+	pushed(big(), all)
+	println(shown(all[0]))
+	println(shown(two_matches(1, big()).0))
+	println(shown(of_a_catch(big()).0))
+	println(shown(of_a_block(big())))
+	let x = big()
+	let (part, whole) = hidden(big(), x)
+	println(f"{shown(part)} {whole} {shown(x)}")
+	println(f"{only_read(true, x, Tree::Leaf)} {shown(x)}")
+	let a = text("abc")
+	let b = text("de")
+	println(f"{stays(true, a, b)} {viewed(true, a, b)} {started(a, b)} {a} {b}")
+}

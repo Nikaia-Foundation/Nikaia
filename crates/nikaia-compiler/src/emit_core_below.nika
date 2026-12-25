@@ -805,7 +805,7 @@ impl EmitState {
 		place: ref Expr,
 	) -> bool {
 		return match place {
-			Expr::Variable(name, _) => self.changes_in_place(function, emit_text(world, name)),
+			Expr::Variable(_, _) => self.changes_in_place(world, function, place),
 			Expr::Field { base, .. } => self.stays_the_callers(world, function, base),
 			else => false,
 		}
