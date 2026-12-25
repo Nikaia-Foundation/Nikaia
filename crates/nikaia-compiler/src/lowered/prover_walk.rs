@@ -7772,10 +7772,10 @@ pub(crate) fn prover_claim_ran(walk: &mut ProverWalk, read: &collections::BTreeS
 }
 
 pub(crate) fn prover_open_reason(held: &ClaimHeld) -> Option<&str> {
-    (match held {
+    match held {
         ClaimHeld::AtRunTime(why) => Some(why),
         _ => None,
-    }).map(|v| ::core::convert::AsRef::<str>::as_ref(v))
+    }
 }
 
 pub(crate) fn prover_bit_range(walk: &mut ProverWalk, expr: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext) -> Option<ProverBits> {

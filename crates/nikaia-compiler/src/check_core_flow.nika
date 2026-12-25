@@ -2661,10 +2661,26 @@ fn check_core_flow_match[H: CheckHost](
 	return check_core_flow_meet(state, world, expr, answered, span)
 }
 
+/// Whether an arm is a call that answers a `ref T?`: an option of its own,
+/// not a reference to one.
+fn a_call_answers_a_lent_option(arm: ref CheckArm) -> bool sync {
+	let tail = arm.tail ?? return false
+	let called = match check_peeled(tail) {
+		Expr::Call { .. } => true,
+		Expr::MethodCall { .. } => true,
+		else => false,
+	}
+	return called && match arm.ty {
+		Ty::Nullable(held) => held.is_a_view(),
+		else => false,
+	}
+}
+
 /// **A lent `T?` part an arm hands out beside a `null` arm** is the option
 /// of a view (ADR-views-v5 D7, D8): `M::Call(b, _) => b` over a `ref` subject
 /// is a reference to the part's option, written `b.as_ref()` so that it meets
-/// the `None` of the other arm (`lent_option_results`).
+/// the `None` of the other arm (`lent_option_results`), or the option a call
+/// answers there.
 fn check_core_flow_lent_options_beside_null(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -2674,7 +2690,7 @@ fn check_core_flow_lent_options_beside_null(
 	let mut beside_null = false
 	for arm in answered {
 		let tail = arm.tail ?? continue
-		if ends_in_null_literal(check_peeled(tail)) {
+		if ends_in_null_literal(check_peeled(tail)) || a_call_answers_a_lent_option(arm) {
 			beside_null = true
 		}
 	}

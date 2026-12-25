@@ -6713,10 +6713,10 @@ pub(crate) fn check_core_returned_from(caller: &str, turn: i64) -> String {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_returned_by(dest: &str) -> Option<&str> {
-    (match dest.strip_prefix('<') {
-        None => dest.strip_prefix('>'),
+    match dest.strip_prefix('<') {
+        None => (dest.strip_prefix('>')).map(|v| ::core::convert::AsRef::<str>::as_ref(v)),
         Some(given) => Some(given),
-    }).map(|v| ::core::convert::AsRef::<str>::as_ref(v))
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

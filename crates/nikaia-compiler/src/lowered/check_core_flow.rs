@@ -1533,11 +1533,22 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn a_call_answers_a_lent_option(arm: &CheckArm<'_>) -> bool {
+    let tail = match arm.tail { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let called = matches!(check_peeled(tail), Expr::Call { .. } | Expr::MethodCall { .. });
+    called && match &arm.ty {
+        Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); held.is_a_view() },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_lent_options_beside_null(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arms: &[MatchArm], answered: &[CheckArm<'_>]) {
     let mut beside_null = false;
     for arm in answered.iter() {
         let tail = match arm.tail { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if ends_in_null_literal(check_peeled(tail)) { beside_null = true; }
+        if ends_in_null_literal(check_peeled(tail)) || a_call_answers_a_lent_option(arm) { beside_null = true; }
     }
     if !beside_null { return; }
     for arm in arms.iter() {

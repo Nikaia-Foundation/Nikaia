@@ -719,6 +719,7 @@ pub(crate) struct TierWalk {
     pub(crate) adopted: collections::BTreeMap<i64, Declaring>,
     pub(crate) demoted: collections::BTreeSet<String>,
     pub(crate) handed_back: i64,
+    pub(crate) calls_back: collections::BTreeSet<i64>,
     pub(crate) unlent: collections::BTreeSet<String>,
     pub(crate) read_here: bool,
     pub(crate) tail_back: bool,
@@ -2145,7 +2146,7 @@ pub(crate) fn ends_in_made_text(block: &Block, ask: &TierAsk<'_, '_, '_, '_, '_,
         let made = match end {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let __keep_122550 = nikaia_std::tether::Keep::new();
+                let __keep_122728 = nikaia_std::tether::Keep::new();
                 let bound = match hb_let_value(block, ask.names.resolve(name), ask.names) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let mut values: Vec<&Expr> = vec![];
                 choice_ends(bound, &mut values);
@@ -5328,6 +5329,10 @@ pub(crate) fn tier_expr(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '
                     _ => { },
                 }
             }
+            if walk.calls_back.contains(&(id_of(expr) as i64)) {
+                let keys = program_method_keys(receiver, ask.names.resolve(method), ask, walk);
+                if keys.len() == 1 && hands_itself_back(expr, Some(unsafe { nikaia_std::proven::read(&keys, (0) as usize) }), &walk) { return no_kinds(); }
+            }
             kinds
         },
         Expr::SafeMethod { receiver, method, args, config, .. } => {
@@ -5344,6 +5349,7 @@ pub(crate) fn tier_expr(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '
             option_values(config, ask, walk);
             std_option_lists(func, config, ask, walk);
             program_option_texts(func, config, ask, walk);
+            if hands_itself_back(expr, (tier_callee(func, ask)).as_deref(), &walk) { return no_kinds(); }
             kinds
         },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); field_kinds(expr, base, ask, walk) },
@@ -5720,6 +5726,31 @@ pub(crate) fn field_value_kinds(field: &FieldInit, shorthand: &Expr, ask: &TierA
     tier_expr(shorthand, ask, walk)
 }
 
+pub(crate) fn calls_handed_back(body: &Block) -> collections::BTreeSet<i64> {
+    let mut out: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    for way in hb_ways_out(body) { calls_handed_back_in(way, &mut out); }
+    out
+}
+
+pub(crate) fn calls_handed_back_in(way: &Expr, out: &mut collections::BTreeSet<i64>) {
+    match way {
+        Expr::Call { .. } => { out.insert(id_of(way) as i64); },
+        Expr::MethodCall { .. } => { out.insert(id_of(way) as i64); },
+        Expr::Coalesce { value, fallback, .. } => {
+            let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
+            calls_handed_back_in(value, out);
+            calls_handed_back_in(fallback, out);
+        },
+        _ => { },
+    }
+}
+
+pub(crate) fn hands_itself_back(call: &Expr, callee: Option<&str>, walk: &TierWalk) -> bool {
+    let called = match callee { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let own = match walk.result.as_deref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    called == own && walk.calls_back.contains(&(id_of(call) as i64))
+}
+
 #[inline(always)]
 pub(crate) fn call_kinds(func: &Expr, args: &[Expr], back: bool, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
     let mut given: Vec<Kinds> = vec![];
@@ -6007,6 +6038,7 @@ pub(crate) fn method_kinds(receiver: &Expr, method: &str, args: &[Expr], ask: &T
     if changes_its_text(method) { changed_in_place(receiver, format!("{}.{}(..)", tier_written(receiver, ask), method), ask, walk); }
     let mut given: Vec<Kinds> = vec![];
     let walked = list_of_elements(receiver, ask, walk);
+    let compared = looks_up(method) && program_method_keys(receiver, method, ask, walk).is_empty();
     given.reserve(args.iter().size_hint().0); for arg in args.iter() {
         let bound = lambda_list_bound(arg, (walked).as_ref(), ask, walk);
         let element = lent_step_binding(receiver, method, arg, ask, walk);
@@ -6015,6 +6047,7 @@ pub(crate) fn method_kinds(receiver: &Expr, method: &str, args: &[Expr], ask: &T
             let local = lent_step_local(receiver, &received, ask, walk);
             bind_tier_local(nikaia_std::block::Text::from(element.to_string()), local, walk);
         }
+        walk.read_here = compared && matches!(arg, Expr::Variable(_, _));
         given.push(tier_expr(arg, ask, walk));
         if element != "" { close_tier_scope(walk); }
         if bound != "" { walk.lambda_lists.remove(nikaia_std::index::as_text(&bound)); }
@@ -6929,6 +6962,7 @@ pub(crate) fn walk_function(item: &Item, target: Option<&str>, ask: &TierAsk<'_,
     walk.ties.clear();
     walk.frames = vec![];
     walk.result = Some(nikaia_std::block::Text::from(key.to_string()));
+    walk.calls_back = calls_handed_back(body);
     walk.in_hole = false;
     walk.hole_text = -1;
     open_tier_scope(walk);
@@ -7535,7 +7569,7 @@ pub(crate) fn tier_word(tier: &Tier) -> &'static str {
 pub fn text_tiers(program: &Program, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> TextTiers {
     let declared = declared_of(program, ask.names, ask.beside_calls);
     let text = string_type(&declared, ask.names);
-    let mut walk = TierWalk { declared, tiers: collections::BTreeMap::new(), flows: no_flows(), locals: collections::BTreeMap::new(), frames: vec![], result: None, in_hole: false, hole_text: -1, lent_self: false, adopted: collections::BTreeMap::new(), demoted: collections::BTreeSet::new(), handed_back: -1, unlent: collections::BTreeSet::new(), read_here: false, tail_back: false, ties: collections::BTreeMap::new(), late: collections::BTreeSet::new(), late_args: collections::BTreeSet::new(), late_params: collections::BTreeSet::new(), late_lent: collections::BTreeSet::new(), late_cuts: collections::BTreeSet::new(), keeping: collections::BTreeSet::new(), kept_into: collections::BTreeSet::new(), param_arms: collections::BTreeSet::new(), reads: no_reads(), function: String::from(""), stmt: Span { start: 0u32, end: 0u32 }, tuple_items: collections::BTreeMap::new(), tuple_literals: collections::BTreeMap::new(), closure_owns: false, lambda_back: no_kinds(), lambda_lists: collections::BTreeMap::new(), local_walks: false, last_walks: collections::BTreeMap::new(), written_keeps: written_keeps_of(ask.names, &program.items), kept_params: kept_params_of(ask.names, &program.items), grown: collections::BTreeSet::new(), grown_texts: collections::BTreeSet::new() };
+    let mut walk = TierWalk { declared, tiers: collections::BTreeMap::new(), flows: no_flows(), locals: collections::BTreeMap::new(), frames: vec![], result: None, in_hole: false, hole_text: -1, lent_self: false, adopted: collections::BTreeMap::new(), demoted: collections::BTreeSet::new(), handed_back: -1, calls_back: collections::BTreeSet::new(), unlent: collections::BTreeSet::new(), read_here: false, tail_back: false, ties: collections::BTreeMap::new(), late: collections::BTreeSet::new(), late_args: collections::BTreeSet::new(), late_params: collections::BTreeSet::new(), late_lent: collections::BTreeSet::new(), late_cuts: collections::BTreeSet::new(), keeping: collections::BTreeSet::new(), kept_into: collections::BTreeSet::new(), param_arms: collections::BTreeSet::new(), reads: no_reads(), function: String::from(""), stmt: Span { start: 0u32, end: 0u32 }, tuple_items: collections::BTreeMap::new(), tuple_literals: collections::BTreeMap::new(), closure_owns: false, lambda_back: no_kinds(), lambda_lists: collections::BTreeMap::new(), local_walks: false, last_walks: collections::BTreeMap::new(), written_keeps: written_keeps_of(ask.names, &program.items), kept_params: kept_params_of(ask.names, &program.items), grown: collections::BTreeSet::new(), grown_texts: collections::BTreeSet::new() };
     let found = late_arms(program, &walk.declared, ask);
     for cut in found.cuts.iter() {
         let cut = *cut;
@@ -9300,7 +9334,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_495659 = nikaia_std::tether::Keep::new();
+    let __keep_497908 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

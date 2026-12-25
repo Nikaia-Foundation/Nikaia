@@ -1,0 +1,53 @@
+// A `String?` a `match` answers from an arm of its own, from a nested `match`
+// and from a call of itself is one kind of text: the call of itself adds none,
+// and a copy taken of it through `?.` is text of its own.
+enum Shape {
+	Named { name: String, view: bool },
+	Maybe(Shape),
+	Other,
+}
+
+struct Slot {
+	name: String,
+	shape: Shape,
+}
+
+fn viewed(name: String) -> bool {
+	return name == "String"
+}
+
+fn text_of(shape: Shape) -> String? {
+	return match shape {
+		Shape::Named { name, .. } => match viewed(name) {
+			true => name,
+			false => null,
+		},
+		Shape::Maybe(inner) => text_of(inner),
+		else => null,
+	}
+}
+
+fn first_text(slots: Vec[Slot], wanted: String) -> String? {
+	for one in slots {
+		if one.name == wanted {
+			return text_of(one.shape.clone())?.clone()
+		}
+	}
+	return null
+}
+
+fn owned_of(shape: Shape) -> String? {
+	let found = text_of(shape)
+	return found?.clone()
+}
+
+fn main() throws {
+	let slots = [
+		Slot { name: "a", shape: Shape::Maybe(Shape::Named { name: "String", view: false }) },
+		Slot { name: "b", shape: Shape::Other },
+	]
+	println(first_text(slots, "a") ?? "none")
+	println(first_text(slots, "b") ?? "none")
+	println(owned_of(slots[0].shape.clone()) ?? "none")
+	println(owned_of(Shape::Other) ?? "none")
+}

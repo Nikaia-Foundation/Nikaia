@@ -227,10 +227,10 @@ pub struct CheckTable {
 pub(crate) fn no_table(said: bool) -> CheckTable { CheckTable { found: false, below: String::from(""), written: String::from(""), said } }
 
 pub(crate) fn text_of_value(value: &BuildValue) -> Option<&str> {
-    (match value {
+    match value {
         BuildValue::Text(text) => Some(text),
         _ => None,
-    }).map(|v| ::core::convert::AsRef::<str>::as_ref(v))
+    }
 }
 
 pub(crate) fn a_str_view_key(ty: &Ty) -> bool {

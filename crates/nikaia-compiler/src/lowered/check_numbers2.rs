@@ -8,10 +8,10 @@ pub(crate) fn number_key(expr: &Expr) -> i64 { id_of(expr) as i64 }
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn held_name(ty: &Ty) -> Option<&str> {
-    (match ty {
+    match ty {
         Ty::Named { name, args, view } => { let view = *view; if !view && args.is_empty() { Some(name) } else { None } },
         _ => None,
-    }).map(|v| ::core::convert::AsRef::<str>::as_ref(v))
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

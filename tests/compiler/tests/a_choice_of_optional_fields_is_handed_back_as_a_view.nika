@@ -1,0 +1,80 @@
+// A choice of a `String?` read in place, beside another one, a plain text, an
+// element, a part a pattern binds, or a call that answers a `ref String?`, is
+// handed back as the option of a view.
+enum Shelf {
+	Named { title: String },
+	Marked { mark: String? },
+	Off,
+}
+
+struct Labels {
+	note: String?,
+	other: String?,
+	plain: String,
+	many: Vec[String?],
+}
+
+fn shelf_title(shelf: ref Shelf) -> ref String? {
+	return match shelf {
+		Shelf::Named { title } => title,
+		else => null,
+	}
+}
+
+fn one_of_two(labels: ref Labels, name: String) -> ref String? {
+	return match name {
+		"note" => labels.note,
+		else => labels.other,
+	}
+}
+
+fn field_or_null(labels: ref Labels, name: String) -> ref String? {
+	return if name == "note" { labels.note } else { null }
+}
+
+fn field_or_call(labels: ref Labels, shelf: ref Shelf) -> ref String? {
+	match shelf {
+		Shelf::Off => labels.note,
+		else => shelf_title(shelf),
+	}
+}
+
+fn plain_or_call(labels: ref Labels, shelf: ref Shelf) -> ref String? {
+	return match shelf {
+		Shelf::Off => labels.plain,
+		else => shelf_title(shelf),
+	}
+}
+
+fn element_or_call(labels: ref Labels, shelf: ref Shelf) -> ref String? {
+	return match shelf {
+		Shelf::Off => labels.many[0],
+		else => shelf_title(shelf),
+	}
+}
+
+fn bound_or_call(shelf: ref Shelf) -> ref String? {
+	return match shelf {
+		Shelf::Marked { mark } => mark,
+		else => shelf_title(shelf),
+	}
+}
+
+fn main() throws {
+	let n = 2
+	let labels = Labels { note: f"note {n}", other: null, plain: f"plain {n}", many: [f"many {n}"] }
+	let named = Shelf::Named { title: f"title {n}" }
+	println(one_of_two(labels, "note") ?? "none")
+	println(one_of_two(labels, "other") ?? "none")
+	println(field_or_null(labels, "note") ?? "none")
+	println(field_or_null(labels, "other") ?? "none")
+	println(field_or_call(labels, Shelf::Off) ?? "none")
+	println(field_or_call(labels, named) ?? "none")
+	println(plain_or_call(labels, Shelf::Off) ?? "none")
+	println(plain_or_call(labels, named) ?? "none")
+	println(element_or_call(labels, Shelf::Off) ?? "none")
+	println(element_or_call(labels, named) ?? "none")
+	println(bound_or_call(Shelf::Marked { mark: f"mark {n}" }) ?? "none")
+	println(bound_or_call(named) ?? "none")
+	println(bound_or_call(Shelf::Off) ?? "none")
+}

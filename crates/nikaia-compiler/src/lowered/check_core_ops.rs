@@ -628,12 +628,12 @@ pub(crate) fn check_core_ops_same_or_open(a: &Ty, b: &Ty) -> bool {
 
 pub(crate) fn check_core_ops_a_number_written(node: &Expr) -> bool { matches!(node, Expr::LitInt { .. } | Expr::LitFloat { .. }) }
 
-pub(crate) fn check_core_ops_number_written_kind(node: &Expr) -> String {
+pub(crate) fn check_core_ops_number_written_kind(node: &Expr) -> &'static str {
     match node {
-        Expr::LitInt { .. } => String::from("integer"),
-        Expr::LitFloat { .. } => String::from("float"),
-        Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); if *op == UnaryOp::Neg { check_core_ops_number_written_kind(expr) } else { String::from("") } },
-        _ => String::from(""),
+        Expr::LitInt { .. } => "integer",
+        Expr::LitFloat { .. } => "float",
+        Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); if *op == UnaryOp::Neg { check_core_ops_number_written_kind(expr) } else { "" } },
+        _ => "",
     }
 }
 

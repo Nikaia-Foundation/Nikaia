@@ -1501,7 +1501,7 @@ fn check_core_returns[H: CheckHost](
 			}
 		if !state.flow.expected_either
 			&& check_core_a_text_option_into_a_view(found, state.expected?.clone() ?? Ty::Unknown) {
-				state.facts.text_option_results.insert(node_key(given))
+				state.a_text_option_handed_back(world, given)
 			}
 	}
 	state.flow.lambda_expected = null

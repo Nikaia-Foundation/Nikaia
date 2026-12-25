@@ -1361,6 +1361,9 @@ struct TierWalk {
 	demoted: collections::BTreeSet[String],
 	/// The struct literal being handed back, by its id, and -1 for none.
 	handed_back: i64,
+	/// The calls the function walked hands back as they are, by their ids:
+	/// one of the function itself adds nothing to its own result.
+	calls_back: collections::BTreeSet[i64],
 	/// Parameters a walk lent where what they went into did not end a view:
 	/// never lent again, so the fixpoint does not swing.
 	unlent: collections::BTreeSet[String],
@@ -8614,6 +8617,12 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 					else => {},
 				}
 			}
+			if walk.calls_back.contains(id_of(expr) as i64) {
+				let keys = program_method_keys(receiver, ask.names.resolve(method), ask, walk)
+				if keys.len() == 1 && hands_itself_back(expr, keys[0], walk) {
+					return no_kinds()
+				}
+			}
 			kinds
 		},
 		Expr::SafeMethod { receiver, method, args, config, .. } => {
@@ -8628,6 +8637,9 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 			option_values(config, ask, walk)
 			std_option_lists(func, config, ask, walk)
 			program_option_texts(func, config, ask, walk)
+			if hands_itself_back(expr, tier_callee(func, ask), walk) {
+				return no_kinds()
+			}
 			kinds
 		},
 		Expr::Field { base, .. } => field_kinds(expr, base, ask, walk),
@@ -9146,6 +9158,43 @@ fn field_value_kinds(
 		return tier_expr(value, ask, walk)
 	}
 	return tier_expr(shorthand, ask, walk)
+}
+
+/// The calls `body` hands back as they are, by their ids, a side of a `??`
+/// too.
+fn calls_handed_back(body: ref Block) -> collections::BTreeSet[i64] {
+	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
+	for way in hb_ways_out(body) {
+		calls_handed_back_in(way, out)
+	}
+	return out
+}
+
+fn calls_handed_back_in(way: ref Expr, mut out: collections::BTreeSet[i64]) {
+	match way {
+		Expr::Call { .. } => {
+			out.insert(id_of(way) as i64)
+		},
+		Expr::MethodCall { .. } => {
+			out.insert(id_of(way) as i64)
+		},
+		Expr::Coalesce { value, fallback, .. } => {
+			calls_handed_back_in(value, out)
+			calls_handed_back_in(fallback, out)
+		},
+		else => {},
+	}
+}
+
+/// **Whether this call of `callee` hands the function's own result back**
+/// (ADR-text-representation-v2 D29): what it answers came out of another way
+/// of the same function, so it adds no kind of text of its own. Read as the
+/// result not solved yet, it would make a result only literals reach text of
+/// both kinds, and hold it there.
+fn hands_itself_back(call: ref Expr, callee: String?, walk: ref TierWalk) -> bool {
+	let called = callee ?? return false
+	let own = walk.result ?? return false
+	return called == own && walk.calls_back.contains(id_of(call) as i64)
 }
 
 /// `back`: the call builds a variant's value that is handed back or stored
@@ -9705,6 +9754,10 @@ fn method_kinds(
 	}
 	let mut given: Vec[Kinds] = []
 	let walked = list_of_elements(receiver, ask, walk)
+	// **What a container is looked up by is only read** (#5373): the key of
+	// `names.contains_key(name)` is compared and stays the caller's, as the
+	// side of an `==` does. A method of the program's own answers below.
+	let compared = looks_up(method) && program_method_keys(receiver, method, ask, walk).len() == 0
 	for arg in args {
 		let bound = lambda_list_bound(arg, walked, ask, walk)
 		let element = lent_step_binding(receiver, method, arg, ask, walk)
@@ -9712,6 +9765,10 @@ fn method_kinds(
 			open_tier_scope(walk)
 			let local = lent_step_local(receiver, received, ask, walk)
 			bind_tier_local(element.clone(), local, walk)
+		}
+		walk.read_here = compared && match arg {
+			Expr::Variable(_, _) => true,
+			else => false,
 		}
 		given.push(tier_expr(arg, ask, walk))
 		if element != "" {
@@ -11311,6 +11368,7 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 	walk.ties.clear()
 	walk.frames = []
 	walk.result = key.clone()
+	walk.calls_back = calls_handed_back(body)
 	walk.in_hole = false
 	walk.hole_text = -1
 	open_tier_scope(walk)
@@ -12249,6 +12307,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		adopted: collections::BTreeMap(),
 		demoted: collections::BTreeSet(),
 		handed_back: -1,
+		calls_back: collections::BTreeSet(),
 		unlent: collections::BTreeSet(),
 		read_here: false,
 		tail_back: false,

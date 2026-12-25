@@ -140,6 +140,15 @@ impl CheckState {
     pub(crate) fn arms_meet_at_null(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arms: &[CheckArm<'_>]) -> Option<Ty> { self.arms_or_parts_meet_at_null(world, arms, false) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn texts_meet_in_a_view(&self, seen: &Ty, other: &Ty) -> bool {
+        let expected = match match self.expected.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return false };
+        !self.flow.expected_either && seen != other && check_core_a_text_option_into_a_view(&Ty::Nullable(nikaia_std::block::Boxed::new(seen.clone())), &expected) && check_core_a_text_option_into_a_view(&Ty::Nullable(nikaia_std::block::Boxed::new(other.clone())), &expected)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     #[inline(always)]
     pub(crate) fn arms_or_parts_meet_at_null(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arms: &[CheckArm<'_>], parts: bool) -> Option<Ty> {
         let mut asked = false;
@@ -178,6 +187,10 @@ impl CheckState {
                 continue;
             }
             let seen: Ty = nikaia_std::index::or(plain, || Ty::Unknown);
+            if self.texts_meet_in_a_view(&seen, inner) {
+                plain = Some(text.clone());
+                continue;
+            }
             plain = Some(match the_types_meet_with_holes(&seen, inner) { Some(__nikaia_value) => __nikaia_value, None => return None });
         }
         if literals {

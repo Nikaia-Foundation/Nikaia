@@ -1,0 +1,51 @@
+// A key is only compared by the container it is looked up in, so a text that
+// is looked up and handed back is lent, and its caller reads it again.
+use std::collections
+
+struct Shelf { counted: collections::BTreeMap[String, i64], listed: Vec[String], }
+
+impl Shelf {
+	fn counted_name(ref self, name: String) -> String? {
+		if !self.counted.contains_key(name) {
+			return null
+		}
+		return name
+	}
+
+	fn listed_name(ref self, name: String) -> String? {
+		if !self.listed.contains(name) {
+			return null
+		}
+		return name
+	}
+}
+
+fn got_name(shelf: Shelf, name: String) -> String? {
+	if (shelf.counted.get(name) ?? 0) == 0 {
+		return null
+	}
+	return name
+}
+
+fn reached(shelf: Shelf, name: String) -> i64 {
+	let mine: String = name.clone()
+	let mut found = 0
+	if shelf.counted_name(mine) != null {
+		found += 1
+	}
+	if shelf.listed_name(mine) != null {
+		found += 1
+	}
+	if got_name(shelf, mine) != null {
+		found += 1
+	}
+	return found * 10 + mine.scalars.count()
+}
+
+fn main() throws {
+	let mut shelf = Shelf { counted: collections::BTreeMap(), listed: [] }
+	shelf.counted.insert(f"abc", 1)
+	shelf.listed.push(f"abc")
+	println(reached(shelf, f"abc"))
+	println(reached(shelf, f"no"))
+}

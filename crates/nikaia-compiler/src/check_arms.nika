@@ -220,6 +220,18 @@ impl CheckState {
 		return self.arms_or_parts_meet_at_null(world, arms, false)
 	}
 
+	/// **A text and a view of one meet where the choice is handed into a
+	/// `ref String?`** (#1666): `labels.note` beside a call that answers a
+	/// `ref String?` is one option of text, each arm lent for itself
+	/// (`a_text_option_handed_back`).
+	fn texts_meet_in_a_view(ref self, seen: ref Ty, other: ref Ty) -> bool sync {
+		let expected = self.expected?.clone() ?? return false
+		return !self.flow.expected_either
+			&& seen != other
+			&& check_core_a_text_option_into_a_view(Ty::Nullable(seen.clone()), expected)
+			&& check_core_a_text_option_into_a_view(Ty::Nullable(other.clone()), expected)
+	}
+
 	/// The same for the arms, or for one part of each of several tuples
 	/// (`parts`). Text literals alone are text of their own as arms; as a
 	/// tuple's parts they stay the views a tuple's literals are (#750), and
@@ -294,6 +306,10 @@ impl CheckState {
 			// `if found { [] } else { null }` beside a `Vec[String]` is a
 			// `Vec[String]?`, its `[]` of no known element yet.
 			let seen: Ty = plain ?? Ty::Unknown
+			if self.texts_meet_in_a_view(seen, inner) {
+				plain = text.clone()
+				continue
+			}
 			plain = the_types_meet_with_holes(seen, inner) ?? return null
 		}
 		if literals {

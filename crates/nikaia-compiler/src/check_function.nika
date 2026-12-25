@@ -1896,7 +1896,7 @@ fn check_function_tail_checks[H: CheckHost](
 			// **A `String?` handed back into a `ref String?`** (#1666).
 			if !state.flow.expected_either
 				&& check_core_a_text_option_into_a_view(shown, expected) {
-				state.facts.text_option_results.insert(node_key(value))
+				state.a_text_option_handed_back(world, value)
 			}
 			if lending && nullable && tail_nullable && check_core_a_part_read(state, value) {
 				// A `T?` lent into a `ref T?` is the option of a view (#1486).
