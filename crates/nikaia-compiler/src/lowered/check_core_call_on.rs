@@ -979,7 +979,8 @@ pub(crate) fn check_core_call_on_given<H: CheckHost>(state: &mut CheckState, wor
         let want = unsafe { nikaia_std::proven::read(&expected, (i) as usize) };
         let have = unsafe { nikaia_std::proven::read(&found, (i) as usize) };
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
-        state.a_map_read_kept(world, have, want, given, span);
+        let lent_here = own && lends_in_own(contract, unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::sub::<i64>(i, 1), offset) }, &vec![world.library]);
+        if !lent_here { state.a_map_read_kept(world, have, want, given, span); }
         if check_overflow_a_nullable(want) && !check_overflow_a_nullable(have) && check_core_stmt_element_view(&state, world, given, have, want) == 1 {
             state.facts.lent_reads.insert(node_key(given));
             state.facts.nullable_args.insert(id_of(given) as i64, FactWrap::Constructor);
@@ -991,7 +992,6 @@ pub(crate) fn check_core_call_on_given<H: CheckHost>(state: &mut CheckState, wor
             state.facts.nullable_args.insert(id_of(given) as i64, match how { Some(__nikaia_value) => __nikaia_value, None => continue });
             continue;
         }
-        let lent_here = own && lends_in_own(contract, unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::sub::<i64>(i, 1), offset) }, &vec![world.library]);
         if !lent_here && state.a_view_copied_out(world, have, want, Some(given)) { continue; }
         if !is_a_literal(given) && an_integer_that_does_not_widen(have, want) {
             let at = check_span_at(world, given, span);
@@ -1019,7 +1019,7 @@ pub(crate) fn check_core_call_on_extended(state: &mut CheckState, world: &CheckW
         Ty::Named { ref name, .. } => a_number_name(name),
         _ => false,
     };
-    if numbers || have.fits(&want) { return; }
+    if numbers || check_steps_fits(state, &have, &want) { return; }
     let at = check_span_at(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
     state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: at, code: String::from("NK1102"), message: spoken_in(&format!("`{}` expects elements of `{}` here, but you're passing elements of `{}`.", key, want.text(), have.text()), &want, Some(&have)), notes: vec![], help: Some(shown_in(&way_out_of_a_mismatch(&have, &want), &want, Some(&have))), labels: vec![], edit: None });
 }
@@ -1174,7 +1174,9 @@ pub(crate) fn check_core_call_on_member_one(state: &mut CheckState, world: &Chec
         state.findings.push(check_refusal("NK1102", &number_at, message, vec![String::from("A number nothing typed takes the type its uses ask for, and this one asks for a type that is not a number.")], Some(help)));
         return;
     }
-    if check_core_call_on_may_fit(&have, &want) { return; }
+    let fits = check_core_call_on_may_fit(&have, &want);
+    if state.facts.walk.on { check_steps_compared(state, &have, &want, fits); }
+    if fits { return; }
     let at_span = check_span_at(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, span);
     state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: at_span, code: String::from("NK1102"), message: spoken_in(&format!("`{}` expects `{}` here, but you're passing `{}`.", key, want.text(), have.text()), &want, Some(&have)), notes: vec![], help: Some(shown_in(&way_out_of_a_mismatch(&have, &want), &want, Some(&have))), labels: vec![], edit: None });
 }
@@ -1438,6 +1440,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     let mut bound = receiver_bindings(contract, on);
     for (name, ty) in state.arguments_of(on) { bound.entry(String::from(name)).or_insert(ty); }
     check_core_call_on_named_types(world, key, contract, &named_types, &mut bound);
+    if state.facts.walk.on { check_steps_bound(state, &bound); }
     let patterns = expected_arguments(contract);
     let mut expected: Vec<Ty> = vec![];
     expected.reserve(patterns.iter().size_hint().0); for ty in patterns.iter() { expected.push(substitute(ty, &bound)); }
@@ -1703,6 +1706,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         let unmet = bindings_read_off_impls(world, key, &mut bound);
         state.a_bound_with_other_arguments(key, &bound, &unmet, span);
     }
+    if state.facts.walk.on { check_steps_bound(state, &bound); }
     check_crossings_a_standard_bound_not_met(state, world, key, &bound, span);
     check_core_call_on_weighed_through(state, key, &bound);
     let substituted = substitute(&result, &bound);
@@ -1951,7 +1955,7 @@ pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &C
         return Ty::Unknown;
     }
     let mut found: Option<CheckResolved<'_>> = resolve_method(world, &format!("{}::{}", type_name, entry));
-    if found.is_none() { found = check_core_call_on_fallback(&state, world, &on, entry); }
+    if found.is_none() { found = nikaia_std::index::or_maybe(check_core_call_on_fallback(&state, world, &on, entry), || check_core_method_on_unmarked_text(&state, world, &on, receiver, entry)); }
     if found.is_none() && entry == "clone" && args.is_empty() && (state.structs.contains_key(nikaia_std::index::as_text(&type_name)) || state.enums.contains_key(nikaia_std::index::as_text(&type_name)) || world.own.types.contains_key(nikaia_std::index::as_text(&type_name)) || check_core_call_on_library_struct(world, &type_name)) {
         if check_core_call_on_clones(&world.parts_beside, &state.structs, &state.enums, &state.enum_payloads, &state.struct_parameters, &state.type_parameters, world, &on) {
             if !state.enums.contains_key(nikaia_std::index::as_text(&type_name)) { state.facts.struct_copies.insert(id_of(receiver) as i64, nikaia_std::block::Text::from(type_name.to_string())); }
@@ -2242,7 +2246,7 @@ pub(crate) fn check_core_call_on_own_kept_as_a_view(state: &mut CheckState, worl
         let have = unsafe { nikaia_std::proven::read(&found, (i) as usize) };
         let generic = matches!(unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.1, Ty::Var { .. });
         if generic && nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.0) && check_core_call_on_holds_a_view(want) { check_core_call_on_part_outlived(state, world, receiver, written, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, have, want, span); }
-        if generic && nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.0) && !check_core_call_on_a_view_given(&state, world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) && check_core_call_on_holds_a_text_view(want) && !have.is_unknown() && !have.fits(want) && have.fits(&check_core_call_on_its_own(want)) {
+        if generic && nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.0) && !check_core_call_on_a_view_given(&state, world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) && check_core_call_on_holds_a_text_view(want) && !have.is_unknown() && !check_steps_fits(state, have, want) && check_steps_fits(state, have, &check_core_call_on_its_own(want)) {
             let said = spoken_in(&format!("This value is `{}`, but `{}` keeps it where `{}` is declared.", have.text(), written, want.text()), have, Some(want));
             state.findings.push(check_refusal("NK1102", &check_span_at(world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, span), said, vec![], Some(String::from("Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them."))));
         }

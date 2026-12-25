@@ -1,0 +1,51 @@
+error[NK1138]: You're changing the parameter `names`, but it wasn't declared as mutable.
+   --> tests/param_changed_without_mut_is_one_error.nika:16:2
+    |
+ 15 | fn add_guest(names: Vec[String]) {
+    |              ----- declared here without `mut`
+ 16 | 	names.push("bob")
+    |  ^^^^^ changed here, by `push`
+    |
+    = note: A parameter declared `mut names` is changed in place, so the caller sees the change too.
+    = help: Write `mut names` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut names_own = names`.
+error[NK1138]: You're changing the parameter `room`, but it wasn't declared as mutable.
+   --> tests/param_changed_without_mut_is_one_error.nika:20:2
+    |
+ 19 | fn add_to(room: Room) {
+    |           ---- declared here without `mut`
+ 20 | 	room.names.push("bob")
+    |  ^^^^ changed here, by `push`
+    |
+    = note: A parameter declared `mut room` is changed in place, so the caller sees the change too.
+    = help: Write `mut room` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut room_own = room`.
+error[NK1138]: You're changing the parameter `room`, but it wasn't declared as mutable.
+   --> tests/param_changed_without_mut_is_one_error.nika:24:2
+    |
+ 23 | fn seat_in(room: Room) {
+    |            ---- declared here without `mut`
+ 24 | 	room.seat("bob")
+    |  ^^^^ changed here, by `seat`
+    |
+    = note: A parameter declared `mut room` is changed in place, so the caller sees the change too.
+    = help: Write `mut room` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut room_own = room`.
+error[NK1138]: You're changing the parameter `house`, but it wasn't declared as mutable.
+   --> tests/param_changed_without_mut_is_one_error.nika:28:2
+    |
+ 27 | fn add_below(house: House) {
+    |              ----- declared here without `mut`
+ 28 | 	house.room.names.push("bob")
+    |  ^^^^^ changed here, by `push`
+    |
+    = note: A parameter declared `mut house` is changed in place, so the caller sees the change too.
+    = help: Write `mut house` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut house_own = house`.
+error[NK1138]: You're changing the parameter `text`, but it wasn't declared as mutable.
+   --> tests/param_changed_without_mut_is_one_error.nika:32:2
+    |
+ 31 | fn lengthen(text: String) {
+    |             ---- declared here without `mut`
+ 32 | 	text.push_str("er")
+    |  ^^^^ changed here, by `push_str`
+    |
+    = note: A parameter declared `mut text` is changed in place, so the caller sees the change too.
+    = help: Write `mut text` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut text_own = text`.
+5 type errors

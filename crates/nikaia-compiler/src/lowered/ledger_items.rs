@@ -803,13 +803,13 @@ pub(crate) fn ledger_evaluate_defaults<H: LedgerInferHost>(ledger: &mut Ledger, 
 }
 
 pub(crate) fn ledger_computed_default<H: LedgerInferHost>(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, computed: &ComputedAt, host: &H) -> Option<String> {
-    let item = match view.items.get(nikaia_std::count::of(computed.item)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let item = match view.items.get::<usize>(nikaia_std::count::of(computed.item)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if computed.field {
         let fields = match &item.node {
             Item::Struct { fields, .. } => fields,
             _ => return None,
         };
-        let field = match fields.get(nikaia_std::count::of(computed.at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let field = match fields.get::<usize>(nikaia_std::count::of(computed.at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let default = match field.default.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
         return host.computed_literal(computed.unit, &computed.option, &default.value, &written_ty(view.words, view.aliases, &field.ty));
     }
@@ -817,11 +817,11 @@ pub(crate) fn ledger_computed_default<H: LedgerInferHost>(view: &ParsedView<'_, 
         None => ledger_option_default(view, computed, &item.node, host),
         Some(m) => match &item.node {
             Item::Impl { methods, .. } => {
-                let method = match methods.get(nikaia_std::count::of(m)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let method = match methods.get::<usize>(nikaia_std::count::of(m)) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 ledger_option_default(view, computed, &method.node, host)
             },
             Item::Grammar(def) => {
-                let option = match match def.rules.get(nikaia_std::count::of(m)) { Some(__nikaia_value) => __nikaia_value, None => return None }.config.get(nikaia_std::count::of(computed.at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let option = match match def.rules.get::<usize>(nikaia_std::count::of(m)) { Some(__nikaia_value) => __nikaia_value, None => return None }.config.get::<usize>(nikaia_std::count::of(computed.at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 host.computed_literal(computed.unit, &computed.option, &option.default, &written_ty(view.words, view.aliases, &option.ty))
             },
             _ => None,
@@ -834,7 +834,7 @@ pub(crate) fn ledger_option_default<H: LedgerInferHost>(view: &ParsedView<'_, '_
         Item::Fn { config, .. } => config,
         _ => return None,
     };
-    let option = match config.get(nikaia_std::count::of(computed.at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let option = match config.get::<usize>(nikaia_std::count::of(computed.at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     host.computed_literal(computed.unit, &computed.option, &option.default, &written_ty(view.words, view.aliases, &option.ty))
 }
 
