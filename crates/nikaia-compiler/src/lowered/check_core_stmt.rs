@@ -2921,6 +2921,10 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
             if list.1 > 2 { state.flow.open_levels.insert(unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.id, unsafe { nikaia_std::proven::sub::<i64>(list.1, 1) }); }
         }
     }
+    if bindings.len() == 1 && !frame.is_empty() && unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.ty.is_open() && walked.is_none() {
+        let stepped = *nikaia_std::index::get(&state.flow.open_walks, &(state.walk_node(world, iter)));
+        if stepped.is_some() { (*unsafe { nikaia_std::proven::slot(&mut frame, (0) as usize) }).open_number = Some(state.open_root(nikaia_std::index::or(stepped, || 0))); }
+    }
     if bindings.len() == 1 && !frame.is_empty() && unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.ty.is_open() {
         match iter {
             Expr::ListLit { items, .. } => {

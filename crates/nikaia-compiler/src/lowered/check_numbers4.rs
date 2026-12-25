@@ -506,6 +506,7 @@ pub(crate) fn number_position_code(what: &str) -> Option<String> {
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn number_asked(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, want: &Ty, at: &Span, beside: bool) {
         let seen = want.unseen();
         let copy = value_of_a_copy(&seen);
@@ -516,7 +517,22 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn elements_asked(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, copy: &Ty, at: &Span, beside: bool) -> bool {
+        match value {
+            Expr::ListLit { items, .. } => {
+                let part = match number_list_inner(copy, 1) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                for item in items.iter() { self.number_asked(world, item, &part, at, beside); }
+                return true;
+            },
+            _ => { },
+        }
+        let collected = self.open_collected(world, value);
+        if collected.is_some() {
+            let ty = match number_list_element(copy) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            self.add_ask(nikaia_std::index::or(collected, || 0), ty, at, beside);
+            return true;
+        }
         let name = match number_list_name(world, value) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let keys = *nikaia_std::index::get(&self.flow.open_keys, &local.id);

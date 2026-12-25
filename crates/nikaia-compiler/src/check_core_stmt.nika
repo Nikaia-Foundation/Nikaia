@@ -5326,6 +5326,14 @@ fn check_core_stmt_for[H: CheckHost](
 			}
 		}
 	}
+	// **A walk of an open number binds that number** (ADR-285 D34, D1): `for y
+	// in xs.iter().map(fn(x) { x + 1 }) { t += y }` types it by `t`.
+	if bindings.len() == 1 && frame.len() > 0 && frame[0].ty.is_open() && walked == null {
+		let stepped = state.flow.open_walks[state.walk_node(world, iter)]
+		if stepped != null {
+			frame[0].open_number = state.open_root(stepped ?? 0)
+		}
+	}
 	if bindings.len() == 1 && frame.len() > 0 && frame[0].ty.is_open() {
 		match iter {
 			Expr::ListLit { items, .. } => {

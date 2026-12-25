@@ -104,8 +104,8 @@ pub(crate) fn sv_xor_walk(xors: &[SvXor], occurs: &[Vec<u32>], seen_var: &mut Ve
 }
 
 pub(crate) fn sv_xor_overlap(xors: &[SvXor], order: &[u32], block: i64, last: &mut Vec<i64>) -> Vec<i64> {
-    let mut vars = 0;
-    let mut cols = 0;
+    let mut vars: i64 = 0;
+    let mut cols: i64 = 0;
     let mut i: i64 = 0;
     while ((i) as usize) < order.len() {
         let b = i / block;

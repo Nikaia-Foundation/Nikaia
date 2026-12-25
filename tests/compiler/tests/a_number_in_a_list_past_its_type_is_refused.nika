@@ -1,0 +1,7 @@
+// A number a name holds is measured against the type of the list it is put
+// in (ADR-285 D2).
+fn main() throws {
+	let a = 300
+	let v: Vec[u8] = [a]
+	println(f"{v[0]}")
+}

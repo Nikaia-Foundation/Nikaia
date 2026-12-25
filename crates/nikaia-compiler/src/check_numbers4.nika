@@ -744,6 +744,25 @@ impl CheckState {
 		at: ref Span,
 		beside: bool,
 	) -> bool sync {
+		// **A list written out asks each number in it**: `let v: Vec[u64] =
+		// [n]` makes `n` a `u64`, as `let m: u64 = n` does (D2).
+		match value {
+			Expr::ListLit { items, .. } => {
+				let part = number_list_inner(copy, 1) ?? return false
+				for item in items {
+					self.number_asked(world, item, part, at, beside)
+				}
+				return true
+			},
+			else => {},
+		}
+		// **And a list collected from a walk the walk's number** (D34).
+		let collected = self.open_collected(world, value)
+		if collected != null {
+			let ty = number_list_element(copy) ?? return false
+			self.add_ask(collected ?? 0, ty, at, beside)
+			return true
+		}
 		let name = number_list_name(world, value) ?? return false
 		let local = self.binding(name) ?? return false
 		// **A map's keys** (ADR-285 D43) are asked by a map type's key.
