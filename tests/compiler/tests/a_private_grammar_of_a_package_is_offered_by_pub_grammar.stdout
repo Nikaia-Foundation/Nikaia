@@ -1,0 +1,18 @@
+println(f"{lib::Priv::n("2")}"): exit 1
+error[NK1110]: You can't use `Priv::n` from here: it's private to `lib`.
+   = help: Write `pub grammar Priv` in `lib`, or use something it makes public.
+for n in lib::Priv::items("2\n") { println(f"{n}") }: exit 1
+error[NK1110]: You can't use `Priv::items` from here: it's private to `lib`.
+   = help: Write `pub grammar Priv` in `lib`, or use something it makes public.
+println(f"{l::Priv::n("2")}"): exit 1
+error[NK1110]: You can't use `Priv::n` from here: it's private to `lib`.
+   = help: Write `pub grammar Priv` in `lib`, or use something it makes public.
+println(f"{dsl lib::Priv::n { 2 } eod}"): exit 1
+error[NK1110]: You can't use `Priv::n` from here: it's private to `lib`.
+   = help: Write `pub grammar Priv` in `lib`, or use something it makes public.
+println(f"{lib::Count::of(2).n}"): exit 1
+error[NK1110]: You can't use `Count::of` from here: it's private to `lib`.
+   = help: Write `pub fn of` in the `impl` of `Count` in `lib`, or use something it makes public.
+println(f"{lib::secret()}"): exit 1
+error[NK1110]: You can't use `secret` from here: it's private to `lib`.
+   = help: Write `pub fn secret` in `lib`, or use something it makes public.

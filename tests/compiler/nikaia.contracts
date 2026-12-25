@@ -498,6 +498,28 @@ panics = true
 touches = []
 signature = "(a: Vec[i64]) -> i64"
 
+[fn."spread_beside_pair"]
+pub = true
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> (i64, i64)"
+
+[fn."spread_beside_sum"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+inferred = ["result == a + b"]
+signature = "(a: i64, b: i64) -> i64"
+
+[fn."spread_beside_total"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+signature = "(t: (i64, i64)) -> i64"
+
 [fn."tally_marks"]
 pub = true
 sync = "inferred"

@@ -1,0 +1,18 @@
+ok
+value: expected a declared tag; found unexpected token `.` at line 1, column 8
+   1 | k: !foo.y
+              ^
+in Tag
+in value
+list: expected a declared tag; found unexpected token `.` at line 2, column 7
+   2 | - !foo.y
+             ^
+in Tag
+in Entry
+in list
+0
+marked: expected a declared tag; found unexpected token `.` at line 1, column 9
+   1 | --- !foo.y
+               ^
+in Tag
+in marked

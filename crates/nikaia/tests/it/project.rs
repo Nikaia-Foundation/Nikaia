@@ -777,6 +777,10 @@ fn the_single_file_verbs_lower_and_interpret() {
 /// The claim is checked by the rlib's own modification time, because that is the
 /// only thing that can carry it. A "Compiling nikaia-std" line missing from a log
 /// says Cargo was quiet; an unmoved mtime says the file was not written.
+///
+/// **The two builds have a cache of their own.** In the shared one the builds of
+/// other tests prune to the cache's limit, and an entry that went between the
+/// two builds says nothing about whether the second one wrote over it.
 #[test]
 fn a_second_project_links_the_std_the_first_one_built() {
     let first = a_project(
@@ -784,18 +788,25 @@ fn a_second_project_links_the_std_the_first_one_built() {
         "[package]\nname = \"first\"\nversion = \"0.1.0\"\n",
         HELLO,
     );
-    let built = nikaia(&["build"], &first);
+    let cache = common::scratch_dir("project-std-cache");
+    let build = |dir: &Path| {
+        Command::new(env!("CARGO_BIN_EXE_nikaia"))
+            .args(["build", "--project"])
+            .arg(dir)
+            .env("NIKAIA_CACHE_DIR", &cache)
+            .env_remove("NIKAIA_CACHE_LIMIT")
+            .env_remove("CARGO_TARGET_DIR")
+            .output()
+            .expect("the nikaia binary runs")
+    };
+    let built = build(&first);
     assert!(built.status.success(), "{}", said(&built));
 
-    // Not "this build created it" - the tests in this file run in parallel and
-    // share the cache on purpose, so by now any of them may have been the one to
-    // compile it. That is the decision working, and what is left to check is that
-    // the *next* build does not write over it.
-    let after_first = compiled_stds(&shared_cache_dir());
+    let after_first = compiled_stds(&cache);
     assert!(
         !after_first.is_empty(),
         "a project build leaves a compiled std in the cache, under {}",
-        shared_cache_dir().display()
+        cache.display()
     );
 
     let second = a_project(
@@ -803,14 +814,10 @@ fn a_second_project_links_the_std_the_first_one_built() {
         "[package]\nname = \"second\"\nversion = \"0.1.0\"\n",
         HELLO,
     );
-    let built = nikaia(&["build"], &second);
+    let built = build(&second);
     assert!(built.status.success(), "{}", said(&built));
 
-    // Entries only may have been added meanwhile: the other tests of this binary
-    // share the cache and build under other settings, each its own key. What this
-    // build must not do is move one that was there, so every file seen after the
-    // first build is checked for the same write time.
-    let now = compiled_stds(&shared_cache_dir());
+    let now = compiled_stds(&cache);
     for (path, when) in &after_first {
         assert_eq!(
             now.get(path),
@@ -834,6 +841,7 @@ fn a_second_project_links_the_std_the_first_one_built() {
 
     std::fs::remove_dir_all(&first).ok();
     std::fs::remove_dir_all(&second).ok();
+    std::fs::remove_dir_all(&cache).ok();
 }
 
 /// Every compiled `std` under a cache directory, and when it was written.

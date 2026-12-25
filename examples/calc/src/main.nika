@@ -24,7 +24,8 @@ grammar Calc {
     // so "2+3" and "2 + 3" both parse and no rule mentions blanks.
     //
     // `a - b - c` means `(a - b) - c`: the tails are collected and folded left to
-    // right in the action. (`expr = expr "-" term` would never terminate.)
+    // right in the action. A rule may also begin with itself: the alternative
+    // `l:expr "-" r:term -> { l - r }` groups to the left as well (Part II 10.8).
     entry rule expr -> i64 =
         head:term tail:add_tail* -> {
             let mut value = head

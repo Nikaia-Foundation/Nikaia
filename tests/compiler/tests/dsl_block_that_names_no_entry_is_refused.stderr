@@ -1,0 +1,7 @@
+error: `Digits` in grammar `Two` isn't an entry, so the program can't call it. Write `entry rule Digits`.
+   --> tests/dsl_block_that_names_no_entry_is_refused.nika:10:2
+    |
+ 10 | 	let x = dsl Two::Digits { 1 } eod
+    |  ^
+    |
+

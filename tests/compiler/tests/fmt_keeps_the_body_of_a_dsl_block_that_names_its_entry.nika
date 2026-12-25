@@ -1,0 +1,26 @@
+// `nikaia fmt` keeps the body of a `dsl` block as it stands (ADR-337 D3) also
+// where the block names its entry (`dsl Words::two`) or a package before it,
+// and starts a line for a `main entry rule` as for any rule, after an
+// `@stream` entry without an action too (#518). Formatting twice changes
+// nothing.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let file = f"{tmp.path().to_text()}/words.nika"
+	let source = "grammar Words {\n    @stream entry rule all -> i64 = one*\n    main entry rule one -> i64 = d:dec[i64](digit+) -> { d }\n}\n\nfn main() throws {\n    let a = dsl Words::one {  1   '  \" } eod\n    let b = dsl lib::Words::one {  2   '\n  { \" } eod\n}\n"
+	fs::write("words.nika", tmp, source)
+	process::command(toolchain(), ["fmt", file.clone()]).run()
+	let once = fs::read_to_string("words.nika", tmp)
+	print(once)
+	process::command(toolchain(), ["fmt", file]).run()
+	println(f"idempotent: {once == fs::read_to_string("words.nika", tmp)}")
+}

@@ -577,6 +577,9 @@ pub struct CheckFlow {
 	/// Where the function's tail statement starts, which hands back as a
 	/// `return` does.
 	pub pos_result_tail: i64,
+	/// The value the function or the action being walked ends in, by node: it
+	/// takes the result's type as a `return` does (ADR-152 D4).
+	pub tail_value: i64,
 	/// The last value of the lambda walked last (`async fn { … }`'s value,
 	/// ADR-async-v7 D10: the lambda is run).
 	pub lambda_tail: Ty?,
@@ -969,6 +972,7 @@ impl CheckFlow {
 			lambda_expected: null,
 			pos_result: null,
 			pos_result_tail: -1,
+			tail_value: -1,
 			lambda_tail: null,
 			let_lambda_use: null,
 			lent_tail_leaves: collections::BTreeSet(),

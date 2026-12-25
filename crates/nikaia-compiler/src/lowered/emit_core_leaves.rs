@@ -186,13 +186,13 @@ impl EmitState {
         let (before, after) = emit_leaf_wrapped(&self.facts.nullable_sites, at)?;
         out.push(&before);
         let is_null = matches!(value, Expr::LitNull(_));
-        self.note_owned_either_arms(world, walk, value, &scope.function);
-        let either = call_returns_either(world.words, world.items, &scope.function) && !is_null && !self.facts.mixed_choices.contains(&node_key(value)) && !never_a_value(value) && !self.note_either_arms(world, walk, value, &scope.function);
+        if !scope.either_rule { self.note_owned_either_arms(world, walk, value, &scope.function); }
+        let either = (scope.either_rule || call_returns_either(world.words, world.items, &scope.function)) && !is_null && !self.facts.mixed_choices.contains(&node_key(value)) && !never_a_value(value) && !self.note_either_arms(world, walk, value, &scope.function);
         if either { out.push("nikaia_std::either_text::either("); }
         if self.facts.lent_returns.contains(&at) { out.push("&"); }
         self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
         if either { out.push(")"); }
-        if self.either_into_owned(world, value, &scope.function, at) { out.push(".into()"); }
+        if !scope.either_rule && self.either_into_owned(world, value, &scope.function, at) { out.push(".into()"); }
         out.push(&after);
         Ok(())
     }
@@ -511,8 +511,8 @@ impl EmitState {
         }
         if !found {
             let rule = emit_text(world, entry);
-            if named { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` in grammar `{}` isn't an entry, so the program can't call it. Write `entry rule {}`.", rule, name, rule), at: flow.refused_at() }, &"emit_core_grammar_entry")); }
-            return Err(nikaia_std::error::throwing(EmitRefused { message: format!("Grammar `{}` has no entry called `{}`.", name, rule), at: flow.refused_at() }, &"emit_core_grammar_entry"));
+            if named { return Err(nikaia_std::error::throwing(EmitRefused { message: a_rule_that_is_no_entry(&name, &rule), at: flow.refused_at() }, &"emit_core_grammar_entry")); }
+            return Err(nikaia_std::error::throwing(EmitRefused { message: a_grammar_without_the_entry(&name, &rule), at: flow.refused_at() }, &"emit_core_grammar_entry"));
         }
         let mut over = "";
         let mut lowered: String = nikaia_std::block::Text::from(name.to_string());

@@ -1,0 +1,19 @@
+error[NK1101]: `show` takes 2 arguments, but you passed 3.
+   --> tests/call_spread_tuple_wrong_length.nika:13:5
+    |
+ 13 |     show(..t)
+    |     ^^^^^^^^^
+    |
+    = note: It's declared as `show(file: String, depth: i64)`.
+    = note: The spread `..t` passes 3 values: arguments 1 to 3.
+    = help: It takes `file: String`, `depth: i64`.
+error[NK1101]: `show` takes 2 arguments, but you passed 4.
+   --> tests/call_spread_tuple_wrong_length.nika:14:5
+    |
+ 14 |     show("a", ..three())
+    |     ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It's declared as `show(file: String, depth: i64)`.
+    = note: The spread `..three()` passes 3 values: arguments 2 to 4.
+    = help: It takes `file: String`, `depth: i64`.
+2 type errors

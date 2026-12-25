@@ -1633,6 +1633,9 @@ pub trait ModulesProgramHost[P: EmitHolesHost] {
 	fn unit_path(ref self, at: i64) -> fs::Path sync
 	/// The text of unit `at`.
 	fn unit_source(ref self, at: i64) -> String from self sync
+	/// Whether a spread in a call of unit `at` waits for the checker to say
+	/// how wide it is (ADR-call-spread-v1 D1).
+	fn unit_spread_left(ref self, at: i64) -> bool sync
 	/// Whether unit `at` holds the copy of another package's grammar
 	/// (ADR-specialization-1 D9), whose text is no source of this one.
 	fn unit_is_copy(ref self, at: i64) -> bool sync
@@ -1692,11 +1695,21 @@ pub fn modules_package_ledger[P: EmitHolesHost, H: ModulesProgramHost[P] + Modul
 			match dependencies.iter().find(fn(d) { d.name == name }) {
 				found => {
 					dependency = true
-					match modules_believed(found, sources, host) {
-						believed => {
-							return (believed, modules_noted_none())
-						},
-						null => {},
+					// **A spread is only as wide as the checker finds it**
+					// (ADR-call-spread-v1 D1), so a file that waits for that is
+					// checked; read again with its calls written out, its
+					// package's ledger is believed as any other's.
+					let mut left = false
+					for at in from..<to {
+						left = left || host.unit_spread_left(at)
+					}
+					if !left {
+						match modules_believed(found, sources, host) {
+							believed => {
+								return (believed, modules_noted_none())
+							},
+							null => {},
+						}
 					}
 				},
 				null => {},

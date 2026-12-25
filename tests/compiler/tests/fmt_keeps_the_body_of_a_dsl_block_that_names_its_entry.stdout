@@ -1,0 +1,11 @@
+grammar Words {
+	@stream entry rule all -> i64 = one*
+	main entry rule one -> i64 = d:dec[i64](digit+) -> { d }
+}
+
+fn main() throws {
+	let a = dsl Words::one {  1   '  " } eod
+	let b = dsl lib::Words::one {  2   '
+  { " } eod
+}
+idempotent: true

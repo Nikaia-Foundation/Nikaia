@@ -472,6 +472,8 @@ impl Parsed {
             next_id: nikaia_std::lock::Crossing::new(self.next_id.get()),
             expr_spans: self.expr_spans.clone(),
             weights: self.weights.clone(),
+            spreads: self.spreads.clone(),
+            spread_left: self.spread_left,
             comments: self.comments.clone(),
             dumped_source: None,
             typed_rules: self.typed_rules.clone(),
@@ -788,6 +790,16 @@ pub fn parse_to_ast(input: &str) -> Result<Parsed> {
 /// fields of the others (`text_tiers::refine_package`,
 /// [ADR-text-representation-v2](../../../../docs/specification/adr/adr-text-representation-v2.md) D17, #956).
 pub fn parse_unrefined(input: &str) -> Result<Parsed> {
+    parse_spread(input, &Spreads::new())
+}
+
+/// How wide the spreads of a file's calls are, by the byte each stands at
+/// (`CheckFacts::spreads`).
+pub type Spreads = std::collections::BTreeMap<i64, nikaia_compiler::spread::SpreadWidth>;
+
+/// [`parse_unrefined`], each call with a spread in `spreads` written out
+/// (ADR-call-spread-v1 D1, `spread.nika`).
+pub fn parse_spread(input: &str, spreads: &Spreads) -> Result<Parsed> {
     fits(input.len())?;
     // Generated parsers run on a `Stateful` stream: `LocatingSlice` supplies the
     // spans, `ParseContext` carries the shared parser state including the
@@ -820,9 +832,18 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
         interner.intern_string("@likely"),
         interner.intern_string("@unlikely"),
     ];
-    let numbered =
-        nikaia_compiler::node_numbers::node_numbers_items(program.items, 0, weight_words);
+    let plan = nikaia_compiler::spread::spread_plan(
+        &mut |text| interner.intern_string(text),
+        spreads.clone(),
+    );
+    let numbered = nikaia_compiler::node_numbers::node_numbers_items(
+        program.items,
+        0,
+        weight_words,
+        Some(plan),
+    );
     let weights = numbered.weights.into_iter().collect();
+    let spreads = numbered.spreads.into_iter().collect();
     let program = ast::Program {
         items: numbered.items,
         set_aside: program.set_aside,
@@ -855,6 +876,8 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
         next_id: nikaia_std::lock::Crossing::new(after_ids),
         expr_spans,
         weights,
+        spreads,
+        spread_left: numbered.spread_left,
         comments,
         dumped_source: crate::check::accepted_dump_dir().map(|_| input.to_text()),
         typed_rules: None,
@@ -1800,7 +1823,11 @@ grammar! {
         rule kw_pub -> () = KW_PUB -> { () }
         // `entry rule file` (ADR-grammar-syntax-v1 D6). A word of the grammar sublanguage,
         // like `rule`: a name everywhere else.
-        rule kw_entry -> () = KW_ENTRY -> { () }
+        // Whether it is the `main entry rule`, which a `dsl` block that names
+        // no entry runs (ADR-database-v2 D21).
+        rule entry_words -> bool =
+            KW_MAIN KW_ENTRY -> { true }
+          | KW_ENTRY -> { false }
 
         // **`sync` and `throws` stand after the result type**
         // ([ADR-140](../../../../docs/specification/adr/adr-140.md) D4), which
@@ -2736,6 +2763,7 @@ grammar! {
                 GrammarRule {
                     name: _state.intern(""),
                     is_entry: false,
+                    is_main: false,
                     stream: false,
                     frame: None,
                     ret_type: None,
@@ -2757,6 +2785,7 @@ grammar! {
                 GrammarRule {
                     name: _state.intern(""),
                     is_entry: false,
+                    is_main: false,
                     stream: false,
                     frame: None,
                     ret_type: None,
@@ -2771,7 +2800,7 @@ grammar! {
             }
           | stream_attr
             frame:frame_attr?
-            kw_entry
+            entry:entry_words
             KW_RULE
             name:NAME
             generics:generic_list?
@@ -2785,6 +2814,7 @@ grammar! {
                 GrammarRule {
                     name,
                     is_entry: true,
+                    is_main: entry,
                     stream: true,
                     frame,
                     ret_type: ret,
@@ -2798,7 +2828,7 @@ grammar! {
                 }
             }
           | frame:frame_attr?
-            entry:kw_entry?
+            entry:entry_words?
             KW_RULE
             name:NAME
             generics:generic_list?
@@ -2814,6 +2844,7 @@ grammar! {
                 GrammarRule {
                     name,
                     is_entry: entry.is_some(),
+                    is_main: entry == Some(true),
                     stream: false,
                     frame,
                     ret_type: ret,
@@ -2878,6 +2909,7 @@ grammar! {
         rule g_rule_starts -> u8 =
             KW_RULE -> { 0 }
           | KW_ENTRY -> { 0 }
+          | KW_MAIN KW_ENTRY -> { 0 }
           | KW_PUB -> { 0 }
           | "@frame" -> { 0 }
           | "@stream" -> { 0 }
@@ -4375,10 +4407,30 @@ grammar! {
             }
 
         rule call_args -> Vec<Expr> =
-            head:expr tail:call_args_tail* ","? -> {
+            head:call_arg tail:call_arg_tail* ","? -> {
                 let mut args = vec![head];
                 args.extend(tail);
                 args
+            }
+
+        rule call_arg_tail -> Expr = "," e:call_arg -> { e }
+
+        // **A tuple spread, `..t`** (ADR-call-spread-v1 D1): a call of the word
+        // `@spread`, which no program can declare. The numbering pass writes
+        // the values out where the checker has said how many there are
+        // (`spread.nika`).
+        rule call_arg -> Expr =
+            s:call_spread -> { s }
+          | e:expr -> { e }
+
+        rule call_spread -> Expr @=
+            ".." e:expr -> {
+                ast::spanned(Expr::Call {
+                    func: nikaia_std::block::Boxed::new(Expr::Variable(_state.intern("@spread"), NodeId::parsed())),
+                    args: vec![e],
+                    config: Vec::new(),
+                    id: NodeId::parsed(),
+                }, _state.user().cut(_span))
             }
 
         rule call_args_tail -> Expr = "," e:expr -> { e }
@@ -5033,26 +5085,27 @@ grammar! {
         // grammar's business and is decided when it is lowered.
         // **A grammar from a package is `package::Grammar`**
         // ([ADR-database-v2](../../../../docs/specification/adr/adr-database-v2.md) D20); one the
-        // program declares is bare.
+        // program declares is bare. A name after the grammar's is the entry
+        // the block runs (D21); `A::B` is read as `package::Grammar` here, and
+        // the checker, which knows the grammars, tells `Grammar::entry` from it.
         rule dsl_block_expr -> Expr =
-            KW_DSL first:NAME rest:dsl_grammar? "{" body:until("} eod") "} eod" -> {
-                match rest {
-                    Some(grammar) => Expr::Dsl {
-                        target: grammar,
-                        package: Some(first),
-                        context: None,
-                        content: body.to_text(), id: NodeId::parsed()
-                    },
-                    None => Expr::Dsl {
-                        target: first,
-                        package: None,
-                        context: None,
-                        content: body.to_text(), id: NodeId::parsed()
-                    },
+            KW_DSL first:NAME second:dsl_segment? third:dsl_segment?
+            "{" body:until("} eod") "} eod" -> {
+                let (package, target) = match second {
+                    Some(grammar) => (Some(first), grammar),
+                    None => (None, first),
+                };
+                Expr::Dsl {
+                    target,
+                    package,
+                    entry: third,
+                    context: None,
+                    content: body.to_text(),
+                    id: NodeId::parsed(),
                 }
             }
 
-        rule dsl_grammar -> Symbol = "::" name:NAME -> { name }
+        rule dsl_segment -> Symbol = "::" name:NAME -> { name }
 
         // **The form that is gone** ([ADR-grammar-syntax-v1](../../../docs/specification/adr/adr-grammar-syntax-v1.md)
         // D5). A grammar is entered by an ordinary call — `Json::value(input)`,
@@ -5303,6 +5356,7 @@ grammar! {
         rule KW_IMPL = "impl" not(ident)
         rule KW_IN = "in" not(ident)
         rule KW_LET = "let" not(ident)
+        rule KW_MAIN = "main" not(ident)
         rule KW_MATCH = "match" not(ident)
         rule KW_MUT = "mut" not(ident)
         rule KW_NULL = "null" not(ident)
@@ -5704,7 +5758,9 @@ grammar! {
             // (#3610): `make[Slot[i64]](3)` and `make[(i64, String)](3)`; a
             // tuple is one part here, where the list still says how many
             // were written.
-            same_line "[" args:call_args "]" peek("(") -> {
+            same_line "[" head:expr tail:call_args_tail* ","? "]" peek("(") -> {
+                let mut args = vec![head];
+                args.extend(tail);
                 let words = _state.interner.clone();
                 bracket_arguments(args, &words, &mut |text| words.intern_string(text))
             }

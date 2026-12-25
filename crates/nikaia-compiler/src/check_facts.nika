@@ -162,6 +162,11 @@ pub struct CheckFacts {
 	/// `"<start>:<S>"`, the call's place.
 	pub member_names: collections::BTreeMap[String, Vec[String?]],
 	pub dsl_values: collections::BTreeMap[i64, (String, String)],
+	/// **Why a `dsl` block over a known grammar runs none of its rules**
+	/// (ADR-database-v2 D21), by the block's node, and why a call enters no
+	/// rule of a grammar (ADR-grammar-syntax-v1 D6), by the called path's: what
+	/// the lowering refuses it with, in the same words for both.
+	pub dsl_refused: collections::BTreeMap[i64, String],
 	pub with_types: collections::BTreeMap[i64, String],
 	/// **The type each `throw` raises**, by the thrown expression's node (Part
 	/// I 7.1, #3478): `throw e` with `let e = Bad { .. }` raises `Bad`, which
@@ -297,6 +302,10 @@ pub struct CheckFacts {
 	pub stream_lets: collections::BTreeMap[i64, i64],
 	pub stream_let_loops: collections::BTreeMap[i64, i64],
 	pub walked_stream_lets: collections::BTreeSet[i64],
+	/// **A `let` whose value is a list in a C library's place**, by its start
+	/// (ADR-c-boundary-v2 D16): the list's owner is its declaration's, which
+	/// the written type doesn't say, so the emitter writes no type there.
+	pub c_owned_lets: collections::BTreeSet[i64],
 	/// **A named list that is not built** (ADR-chain-loop-v2 D1, #4770,
 	/// `check_named_walk`): the `let`'s start to its one walk, which is a
 	/// `for`, by its start, or a chain's end, by its node. The chain is
@@ -1133,6 +1142,10 @@ pub struct CheckFacts {
 	/// count of its parameters. That type's channel is the box, so the
 	/// lowering hands over a closure that puts the function's own error in it.
 	pub boxed_fn_values: collections::BTreeMap[i64, i64],
+	/// **How wide each spread of a call is that still stands in the tree**
+	/// (ADR-call-spread-v1 D1), by the byte its `..` stands at: what the file
+	/// is read again with, the calls written out (`spread.nika`).
+	pub spreads: collections::BTreeMap[i64, SpreadWidth],
 	/// A declared function that cannot fail, named where a parameter of a
 	/// `fn(..) throws` type runs it (ADR-351 D4, #732): the argument and the
 	/// count of its parameters. The lowering hands over a closure that wraps
@@ -1737,6 +1750,7 @@ impl CheckFacts {
 			turn_comptime_values: collections::BTreeMap(),
 			member_names: collections::BTreeMap(),
 			dsl_values: collections::BTreeMap(),
+			dsl_refused: collections::BTreeMap(),
 			with_types: collections::BTreeMap(),
 			thrown_types: collections::BTreeMap(),
 			unrolled: collections::BTreeMap(),
@@ -1778,6 +1792,7 @@ impl CheckFacts {
 			stream_lets: collections::BTreeMap(),
 			stream_let_loops: collections::BTreeMap(),
 			walked_stream_lets: collections::BTreeSet(),
+			c_owned_lets: collections::BTreeSet(),
 			unbuilt_lets: collections::BTreeMap(),
 			unbuilt_loops: collections::BTreeMap(),
 			unbuilt_chains: collections::BTreeMap(),
@@ -2018,6 +2033,7 @@ impl CheckFacts {
 			changing_code_args: collections::BTreeMap(),
 			sync_functions_run_async: collections::BTreeMap(),
 			boxed_fn_values: collections::BTreeMap(),
+			spreads: collections::BTreeMap(),
 			infallible_fn_values: collections::BTreeMap(),
 			never_fn_values: collections::BTreeMap(),
 			named_fn_values: collections::BTreeMap(),

@@ -316,8 +316,8 @@
 // sides were never generated from the combination (develop red on
 // 2026-11-07, 576d862e). A conflict only in the generated
 // `crates/nikaia-compiler/src/lowered/*.rs` is re-lowered (#1430,
-// drive_merge_relower: their side, `lower-std` and the build until the
-// lowered files settle, `MERGE <sha8> re-lowered <paths>`); any other is
+// drive_merge_relower: their side of each conflicting hunk, #2078,
+// `lower-std` and the build until the lowered files settle, `MERGE <sha8> re-lowered <paths>`); any other is
 // never left open in the shared checkout (2026-10-31: both lanes write
 // docs/briefs/, and the checkout stayed mid-rebase until fixed by hand): the
 // conflicted paths are noted, `git merge --abort` (HEAD and the autostash
@@ -3734,7 +3734,7 @@ fn drive_lowered_print(dir: String) -> String throws {
 
 // A merge that conflicted only in the generated lowered files (#1430): they
 // are output of `lower-std`, so the conflict has one mechanical resolution.
-// Takes their side of each conflicted file, then drive_merge_regenerate
+// Takes their side of each conflicting hunk (#2078), then drive_merge_regenerate
 // lowers (from our side when theirs fails, #2253, with the compiler of their
 // commit when ours fails too, #2432), regenerates the badges and commits.
 // Prints `MERGE <sha8> re-lowered [from ours |with their emitter ]<paths>`.
@@ -3742,10 +3742,26 @@ fn drive_lowered_print(dir: String) -> String throws {
 // (drive_merge_abort_paths): a partly resolved merge is never left behind.
 fn drive_merge_relower(cause: String, unmerged: String, lower: String, build: String, badges: String) throws {
 	for p in unmerged.split(" ") {
+		if drive_merge_hunks(p, "theirs") { continue }
 		let took = process::command("git", ["checkout", "--theirs", "--", "./" + p]).run()
 		if !took.ok { drive_merge_abort_paths(cause, unmerged, f"re-lowering failed (git checkout --theirs {p})") }
 	}
 	drive_merge_regenerate(cause, unmerged, lower, build, badges)
+}
+
+// The conflicted lowered file P with SIDE (`theirs` or `ours`) in each
+// conflicting hunk and both sides everywhere else (#2078): one side's whole
+// file would drop what the other lowered in it, so the merged tree did not build
+// and was lowered by a compiler that knows one side only. A line is merged by
+// its parts between commas: the lowering writes a struct literal or a signature
+// on one line, and each side adds a field or a parameter of its own to it. The
+// digest names
+// neither side's set then, so it is one of its own, and no cache takes the
+// merged compiler for a side's. False when a side or the base has no such file,
+// or git cannot merge it.
+fn drive_merge_hunks(p: String, side: String) -> bool throws {
+	let script = "split='s/, /,\\x01\\n/g' && d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT && base=$(git merge-base HEAD MERGE_HEAD) && git show \"$base:$1\" > \"$d/b\" 2>/dev/null && git show \"HEAD:$1\" > \"$d/o\" 2>/dev/null && git show \"MERGE_HEAD:$1\" > \"$d/t\" 2>/dev/null && sed \"$split\" \"$d/b\" > \"$d/base\" && sed \"$split\" \"$d/o\" > \"$d/ours\" && sed \"$split\" \"$d/t\" > \"$d/theirs\" && git merge-file -q \"--$2\" \"$d/ours\" \"$d/base\" \"$d/theirs\" && sed -i -z 's/,\\x01\\n/, /g' \"$d/ours\" && sum=$(sha256sum < \"$d/ours\" | cut -c1-64) && sed \"s/^pub const LOWERED_DIGEST: .*/pub const LOWERED_DIGEST: \\&str = \\\"$sum\\\";/\" \"$d/ours\" > \"$1\""
+	return process::command("sh", ["-c", script, "sh", "./" + p, side]).run().ok
 }
 
 // Finishes a merge left uncommitted (#1333; UNMERGED the lowered paths that
@@ -3926,8 +3942,9 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 			}
 			continue
 		}
-		// Their side failed: the conflicted lowered paths take our side (HEAD's
-		// copy, or none where HEAD has none) into the index and the checkout,
+		// Their side failed: the conflicted lowered paths take our side of each
+		// conflicting hunk (#2078; HEAD's copy where git cannot merge the file,
+		// or none where HEAD has none) into the index and the checkout,
 		// and the regeneration starts again from that tree.
 		drive_log(f"MERGE re-lowering from theirs failed ({failed}), trying ours")
 		failed_theirs = failed
@@ -3935,6 +3952,10 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 		side = "ours"
 		times.push("ours")
 		for p in unmerged.split(" ") {
+			if drive_merge_hunks(p, "ours") {
+				let added = process::command("git", ["add", "--", "./" + p]).run()
+				if added.ok { continue }
+			}
 			let ours_has = process::command("git", ["cat-file", "-e", f"HEAD:{p}"]).run().ok
 			let took = if ours_has {
 				process::command("git", ["checkout", "HEAD", "--", "./" + p]).run()

@@ -1,0 +1,10 @@
+// A tuple spread before the `;` passes its values, in order, as that many
+// arguments (ADR-call-spread-v1 D1, #2636).
+fn show(file: String, depth: int) throws {
+    println(f"{file} {depth}")
+}
+
+fn main() throws {
+    let t = ("areas.md", 2)
+    show(..t)
+}

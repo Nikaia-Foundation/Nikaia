@@ -1,0 +1,48 @@
+// An entry of a package's `pub grammar` runs in a `comptime` as one of the
+// program's own does (Part II 10.2, #518): under the package's name, under the
+// name `use … as` gives it, with a struct of the package as its result, and
+// beside a grammar of the program with the same name.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn said(tmp: ref fs::Root, main: String) throws {
+	let at = tmp.path().to_text()
+	fs::write("app/src/main.nika", tmp, main)
+	let out = process::command(toolchain(), ["run"]).dir(f"{at}/app").run()
+	print(out.stdout.replace(at, "TMP"))
+	if out.code != 0 { print(out.stderr.replace(at, "TMP")) }
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/lib/src", f"{at}/app/src"]).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"lib/src/main.nika",
+		tmp,
+		"pub struct Tag { pub n: i64, pub kind: Kind, }\n\npub enum Kind { Short, Long(i64), }\n\nfn more(n: i64) -> i64 { return n + 100 }\n\npub grammar Num {\n\tentry rule n -> i64 = d:dec[i64](digit+) -> { more(d) }\n\tentry rule tag -> Tag = d:dec[i64](digit+) -> { Tag { n: d, kind: Kind::Long(d + 1) } }\n}\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	let own = "grammar Num {\n\tentry rule n -> i64 = d:dec[i64](digit+) -> { d }\n}\n\n"
+	said(
+		tmp,
+		f"use lib\n\n{own}comptime ITEM: i64 = lib::Num::n(\"1\")\n\nfn main() throws {{\n\tcomptime X = lib::Num::n(\"4\")\n\tcomptime Y = Num::n(\"4\")\n\tcomptime T = lib::Num::tag(\"5\")\n\tprintln(f\"{{ITEM}} {{X}} {{Y}} {{T.n}} {{match T.kind {{ lib::Kind::Long(n) => n, lib::Kind::Short => 0 }}}}\")\n}}\n",
+	)
+	said(
+		tmp,
+		"use lib as l\n\nfn main() throws {\n\tcomptime X = l::Num::n(\"6\")\n\tprintln(f\"{X}\")\n}\n",
+	)
+}

@@ -14,6 +14,8 @@
 // lowered index `lowered.rs` beside the lowered directory (both sides moved
 // its digest line) is re-lowered too (#1784), and named once; a round that
 // changed only its `LOWERED_DIGEST` line settles the lowering (#2154). A
+// conflicted lowered file keeps what each side changed in it alone, so the
+// merged tree builds with both (#2078). A
 // conflict whose regeneration fails from their side of the lowered files is
 // regenerated from ours (#2253); when ours fails too, with the compiler of
 // their commit (#2432: their emitter change), and it escalates only when all
@@ -81,6 +83,9 @@ fn sh(dir: String, script: String) -> String throws {
 // ours another source; "docs": theirs only a note in `docs/`; "index": both
 // change only the lowered index `lowered.rs`, theirs a new source;
 // "runtime": both change only the runtime's lowered index, theirs a new source;
+// "halves": both change the lowered index, each another line, and both its
+// digest line, theirs a new source (#2078); "overlap": as "halves", with one
+// line both change instead of the digest, and a part each adds to one line;
 // "emitter": as "lowered" (theirs brings the new emitter, #2432).
 fn setup(tmp: ref fs::Root, name: String, kind: String) -> String throws {
     let base = f"{tmp.path().to_text()}/{name}"
@@ -91,6 +96,7 @@ fn setup(tmp: ref fs::Root, name: String, kind: String) -> String throws {
     let work = f"{base}/work"
     sh(work, f"{id}; mkdir -p {low} crates/src crates/nikaia-std/src; echo base > {low}/a.rs; echo file > crates/nikaia-std/src/abort.rs; echo index > {low}.rs; echo base > crates/nikaia-compiler/src/nikaia.proofs; echo base > crates/src/a.nika; echo notes > notes.txt; mkdir -p assets/badges; echo old > assets/badges/self-hosted.svg; git add -A; git commit -q -m base; git remote add origin ../origin.git; git push -q origin develop; echo target/ >> .git/info/exclude")
     if kind == "runtime" { sh(work, f"mkdir -p {rt}; echo index > {rt}.rs; git add -A; git commit -q -m runtime; git push -q origin develop") }
+    if kind == "halves" || kind == "overlap" { sh(work, f"printf 'first\\n1\\n2\\n3\\nlast\\n4\\nS {{ a, b, c }}\\n5\\n6\\npub const LOWERED_DIGEST: &str = \"base\";\\n' > {low}.rs; git add -A; git commit -q -m halves; git push -q origin develop") }
     sh(base, "git clone -q -b develop origin.git other")
     let other = f"{base}/other"
     let lowered = kind == "lowered" || kind == "both" || kind == "emitter"
@@ -99,6 +105,8 @@ fn setup(tmp: ref fs::Root, name: String, kind: String) -> String throws {
     if kind.starts_with("example") { theirs = "mkdir -p examples/a/src; echo theirs > examples/a/src/main.nika; " }
     if lowered { theirs = f"echo theirs > {low}/a.rs; {theirs}" }
     if kind == "index" { theirs = f"echo theirs > {low}.rs; {theirs}" }
+    if kind == "overlap" { theirs = f"sed -i 's/^last/last of theirs/; s/^2$/2 of theirs/; s/^S {{ a, b, c }}/S {{ t, a, b, c }}/' {low}.rs; {theirs}" }
+    if kind == "halves" { theirs = f"sed -i 's/^last/last of theirs/; s/\"base\"/\"theirs\"/' {low}.rs; {theirs}" }
     if kind == "runtime" { theirs = f"echo theirs > {rt}.rs; {theirs}" }
     sh(other, f"{id}; {theirs}git add -A; git commit -q -m theirs; git push -q origin develop")
     // Ours changes a generator input too (but for "docs"): with only one side
@@ -107,6 +115,8 @@ fn setup(tmp: ref fs::Root, name: String, kind: String) -> String throws {
     let mut ours = if kind == "both" { "echo ours > crates/src/a.nika; " } else if kind == "docs" { "echo ours > ours.txt; " } else { "echo ours > ours.txt; echo ours-side > crates/src/c.nika; " }
     if lowered { ours = f"echo ours > {low}/a.rs; {ours}" }
     if kind == "index" { ours = f"echo ours > {low}.rs; {ours}" }
+    if kind == "overlap" { ours = f"sed -i 's/^first/first of ours/; s/^2$/2 of ours/; s/^S {{ a, b, c }}/S {{ a, b, o, c }}/' {low}.rs; {ours}" }
+    if kind == "halves" { ours = f"sed -i 's/^first/first of ours/; s/\"base\"/\"ours\"/' {low}.rs; {ours}" }
     if kind == "runtime" { ours = f"echo ours > {rt}.rs; {ours}" }
     sh(work, f"{ours}git add -A; git commit -q -m ours; echo local > notes.txt; git fetch -q origin develop")
     return work
@@ -194,6 +204,15 @@ fn main() throws {
     // A lowering that writes a new `LOWERED_DIGEST` line each round (#2154):
     // a set that differs only there is settled, after two rounds, not five.
     case(nikaia, repo, tmp, "index digest only", "index", f"{lower}; mkdir -p target; echo $(( $(cat target/rounds 2>/dev/null || echo 0) + 1 )) > target/rounds; echo \"pub const LOWERED_DIGEST: &str = \\\"round $(cat target/rounds)\\\";\" > {low}.rs")
+    // Each side changed another line of the index and both its digest (#2078):
+    // the merged tree builds only with both lines in it, so the first build
+    // is of the merged compiler and no older one lowers.
+    let needs_both = f"if ! grep -qx 'first of ours' {low}.rs || ! grep -qx 'last of theirs' {low}.rs; then echo 'error[E0425]: one side is missing'; exit 1; fi"
+    // Both changed the same line as well, and only ours builds: from our side
+    // of that line their other line stays, and no compiler of one side lowers.
+    let needs_ours = f"{needs_both}; if ! grep -qx '2 of ours' {low}.rs || ! grep -qx 'S {{ t, a, b, o, c }}' {low}.rs; then echo 'error[E0560]: a field is missing'; false; fi"
+    case_built(nikaia, repo, tmp, "index, a line of each side", "halves", lower.clone(), needs_both)
+    case_built(nikaia, repo, tmp, "index, a line both changed", "overlap", lower.clone(), needs_ours)
     // The runtime's lowered index (#2256): lowered from the sources too.
     let rt = "crates/nikaia-std/src/runtime/lowered"
     case(nikaia, repo, tmp, "runtime index only", "runtime", f"{lower}; cat crates/src/*.nika | wc -l > {rt}.rs")

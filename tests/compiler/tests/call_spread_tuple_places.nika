@@ -1,0 +1,65 @@
+// What a tuple is spread from: a parameter, a field, an element, a loop's
+// name; into a function, a method, a `std` method and code; a value a callee
+// keeps is moved out of the tuple (ADR-call-spread-v1 D1, D4, #2636).
+use std::collections
+
+struct Job {
+    words: (String, int),
+}
+
+impl Job {
+    fn run(ref self) -> String {
+        return joined(..self.words)
+    }
+}
+
+fn joined(name: String, n: int) -> String {
+    return f"{name}:{n}"
+}
+
+fn three(a: int, b: int, c: int; scale: int = 1) -> int {
+    return (a * 100 + b * 10 + c) * scale
+}
+
+fn kept(name: String, names: Vec[String]) -> Vec[String] {
+    let mut out = names
+    out.push(name)
+    return out
+}
+
+fn of_a_parameter(t: (String, int)) -> String {
+    return joined(..t)
+}
+
+fn swapped[A, B](pair: (A, B)) -> (B, A) {
+    return turned(..pair)
+}
+
+fn turned[A, B](a: A, b: B) -> (B, A) {
+    return (b, a)
+}
+
+fn main() throws {
+    let job = Job { words: ("job", 7) }
+    println(job.run())
+    println(of_a_parameter(("p", 1)))
+    let pairs = [("x", 1), ("y", 2)]
+    for pair in pairs {
+        println(joined(..pair))
+    }
+    println(joined(..pairs[1]))
+    let two = (2, 3)
+    println(three(1, ..two))
+    println(three(..two, 1; scale: 2))
+    let own = (f"last{1}", [f"first{0}"])
+    println(kept(..own).join(" "))
+    let mut ages: collections::BTreeMap[String, int] = collections::BTreeMap()
+    let entry = (f"ann{1}", 30)
+    ages.insert(..entry)
+    println(ages["ann1"] ?? 0)
+    let add = fn(a: int, b: int) { a + b }
+    println(add(..two))
+    println(f"in a hole {joined(..pairs[0])}")
+    let turn = swapped((1, "one"))
+    println(f"{turn.0} {turn.1}")
+}

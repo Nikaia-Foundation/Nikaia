@@ -1,0 +1,45 @@
+error[NK2509]: `other` is a list in `calloc`'s memory, and the compiler can't follow it out of the function.
+   --> tests/a_c_owned_list_bound_to_another_name_goes_no_further.nika:22:10
+    |
+ 22 | 		return other
+    |          ^^^^^
+    |
+    = note: `calloc` hands back memory its caller owns, which `free` gives back where the list ends: such a list goes on only where the compiler follows it to its end (ADR-c-boundary-v2 D16, D17).
+    = note: A result goes on in the caller, past where the compiler follows the list.
+    = help: Write `other.clone()` to hand on a copy in this language's memory.
+error[NK2509]: `other` is a list in `calloc`'s memory, and the compiler can't follow it out of the function.
+   --> tests/a_c_owned_list_bound_to_another_name_goes_no_further.nika:30:20
+    |
+ 30 | 	return if first { other } else { [] }
+    |                    ^^^^^
+    |
+    = note: `calloc` hands back memory its caller owns, which `free` gives back where the list ends: such a list goes on only where the compiler follows it to its end (ADR-c-boundary-v2 D16, D17).
+    = note: A result goes on in the caller, past where the compiler follows the list.
+    = help: Write `other.clone()` to hand on a copy in this language's memory.
+error[NK2509]: `other` is a list in `calloc`'s memory, and the compiler can't follow it into `pub fn store`'s parameter `bytes`.
+   --> tests/a_c_owned_list_bound_to_another_name_goes_no_further.nika:37:13
+    |
+ 37 | 	store(all, other)
+    |             ^^^^^
+    |
+    = note: `calloc` hands back memory its caller owns, which `free` gives back where the list ends: such a list goes on only where the compiler follows it to its end (ADR-c-boundary-v2 D16, D17).
+    = note: `store` is `pub`: its callers outside the package hand it lists the compiler never sees, so its parameter `bytes` can't give back C's memory where it ends.
+    = help: Write `other.clone()` to hand on a copy in this language's memory.
+error[NK2509]: `more` is a list in `calloc`'s memory, and the compiler can't follow it into what is assigned.
+   --> tests/a_c_owned_list_bound_to_another_name_goes_no_further.nika:42:9
+    |
+ 42 | 		own = more
+    |         ^^^^
+    |
+    = note: `calloc` hands back memory its caller owns, which `free` gives back where the list ends: such a list goes on only where the compiler follows it to its end (ADR-c-boundary-v2 D16, D17).
+    = note: What is assigned holds lists in this language's memory, or in another declaration's, and can't give back `calloc`'s.
+    = help: Write `more.clone()` to hand on a copy in this language's memory.
+error[NK2510]: `grows.push` would grow a list in `calloc`'s memory, which its declaration gives no way to grow.
+   --> tests/a_c_owned_list_bound_to_another_name_goes_no_further.nika:47:2
+    |
+ 47 | 	grows.push(7)
+    |  ^^^^^
+    |
+    = note: `calloc` says `released by free` and no `grown by`: more of C's memory is made only by the library's own growth, which the declaration names (ADR-c-boundary-v2 D18).
+    = help: Write `let mut copy = grows.clone()` and grow the copy, or add `grown by` to `calloc` naming the library's growth.
+4 lists in C's memory the compiler can't follow, 1 growth of a list in C's memory its declaration doesn't allow

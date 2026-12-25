@@ -1,0 +1,43 @@
+error[NK1104]: You're returning `i64`, but the rule returns a view of a `String`.
+  --> tests/grammar_an_action_returns_the_wrong_type_is_refused.nika:7:11
+   |
+ 7 | 			return 5
+   |           ^
+   |
+   = help: Make it a view of a `String` that something else keeps, or change the declaration to `i64`.
+error[NK1104]: You're returning a view of a `String`, but the rule returns `i64`.
+   --> tests/grammar_an_action_returns_the_wrong_type_is_refused.nika:12:20
+    |
+ 12 | 		if true { return "a" }
+    |                    ^^^
+    |
+    = help: Make it an `i64`.
+error[NK1104]: You're returning `()`, but the rule returns `i64`.
+   --> tests/grammar_an_action_returns_the_wrong_type_is_refused.nika:16:13
+    |
+ 16 | 		if true { return }
+    |             ^^^^^^
+    |
+    = help: Make it an `i64`, or change the declaration to `()`.
+error[NK1104]: You're returning a value, but the rule declares no result.
+   --> tests/grammar_an_action_returns_the_wrong_type_is_refused.nika:20:3
+    |
+ 20 | 		return 4
+    |   ^^^^^^^^
+    |
+    = help: Declare what it hands back, `-> T`, or write `return` alone.
+error[NK1104]: You're returning a value, but the function declares no result.
+   --> tests/grammar_an_action_returns_the_wrong_type_is_refused.nika:25:2
+    |
+ 25 | 	return null
+    |  ^^^^^^^^^^^
+    |
+    = help: Declare what it hands back, `-> T`, or write `return` alone.
+error[NK1104]: You're returning a value, but the function declares no result.
+   --> tests/grammar_an_action_returns_the_wrong_type_is_refused.nika:29:2
+    |
+ 29 | 	return 4
+    |  ^^^^^^^^
+    |
+    = help: Declare what it hands back, `-> T`, or write `return` alone.
+6 type errors

@@ -1,0 +1,37 @@
+// #518, ADR-database-v2 D21: a `dsl` block runs the entry it names, written as
+// the call is (`dsl Two::plus { … } eod`), and where it names none the only
+// entry or the one marked `main entry rule`. The entry runs while the program
+// is built and the block has its result's type. Two blocks in one statement
+// hold a value each, and a `comptime` may be a block. A rule called `main` is
+// a rule like another.
+
+struct Pair { left: i64, right: i64, }
+
+grammar Num {
+	entry rule n -> i64 = d:dec[i64](digit+) -> { d }
+}
+
+grammar Two {
+	entry rule plus -> i64 = a:Digits "+" b:Digits -> { a + b }
+	main entry rule pair -> Pair = a:Digits "," b:Digits -> { Pair { left: a, right: b } }
+	entry rule words -> String = t:text(main) -> { t.clone() }
+	rule main = digit+ -> { }
+	rule Digits -> i64 = d:dec[i64](digit+) -> { d }
+}
+
+comptime FIXED = dsl Two::plus { 20 + 3 } eod
+
+fn main() throws {
+	let one = dsl Num { 42 } eod
+	let named = dsl Num::n { 7 } eod
+	println(f"{one + 1} {named}")
+	let sum: i64 = dsl Two::plus { 1 + 2 } eod
+	let pair = dsl Two { 4, 5 } eod
+	let same = dsl Two::pair { 6, 7 } eod
+	println(f"{sum} {pair.left} {pair.right} {same.left}")
+	println(dsl Two::words { 88 } eod)
+	let both = (dsl Num { 1 } eod, dsl Num { 2 } eod)
+	println(f"{both.0} {both.1} {dsl Two::plus { 3 + 3 } eod} {dsl Two::plus { 4 + 4 } eod}")
+	comptime INSIDE = dsl Num { 9 } eod
+	println(f"{FIXED} {INSIDE}")
+}

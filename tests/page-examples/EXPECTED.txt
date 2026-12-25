@@ -24,13 +24,14 @@ guide/grammars.md #7 fragment (as written)  entry rule expr -> i64 =
 guide/grammars.md #8 fragment (as written)  enum Op {
 guide/grammars.md #9 fragment (as written)  rule factor -> i64 # "expression" =
 guide/grammars.md #10 refused (as written) [NK1117,NK1181]  fn main() throws {
-guide/grammars.md #11 lowered (as written)  grammar Point {
-guide/grammars.md #12 lowered (as written)  struct TooBig {
-guide/grammars.md #13 lowered (as written)  grammar Kv {
-guide/grammars.md #14 lowered (as written)  grammar Record {
-guide/grammars.md #15 lowered (as written)  grammar Stmts {
-guide/grammars.md #16 lowered (as written)  use std::text
-guide/grammars.md #17 lowered (as written)  grammar Size {
+guide/grammars.md #11 lowered (as written)  grammar Minus {
+guide/grammars.md #12 lowered (as written)  grammar Point {
+guide/grammars.md #13 lowered (as written)  struct TooBig {
+guide/grammars.md #14 lowered (as written)  grammar Kv {
+guide/grammars.md #15 lowered (as written)  grammar Record {
+guide/grammars.md #16 lowered (as written)  grammar Stmts {
+guide/grammars.md #17 lowered (as written)  use std::text
+guide/grammars.md #18 lowered (as written)  grammar Size {
 guide/ownership.md #1 lowered (as written)  struct File { name: String }
 guide/ownership.md #2 lowered (as written)  struct Person { name: String, age: int }
 guide/ownership.md #3 refused (as written) [NK2105]  struct Person { name: String, age: int }

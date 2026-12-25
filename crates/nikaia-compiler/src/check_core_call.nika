@@ -1151,7 +1151,7 @@ fn check_core_call_described[H: CheckHost](
 	passed: ref Vec[(String, Ty)],
 	span: ref Span,
 ) -> Ty sync {
-	state.reachable(name, !world.own.functions.contains_key(key), contract, span)
+	state.reachable(world, name, !world.own.functions.contains_key(key), contract, span)
 	check_core_call_rust_owner(state, world, name, contract, args, span)
 	// **A described call is asked too, where the description says the word**
 	// (ADR-rust-boundary-1 D7).
@@ -1950,6 +1950,16 @@ fn check_core_call_named_call[H: CheckHost](
 		let entered_path: String = entered ?? ""
 		return check_core_grammar_call(state, world, host, entered_path, args, config, span)
 	}
+	// **A grammar's rule that is no entry is entered by no call** (D6).
+	if check_core_call_no_entry(state, world, func, name) {
+		for arg in args {
+			check_core_expr(state, world, host, arg, span)
+		}
+		for option in config {
+			check_core_expr(state, world, host, option.value, span)
+		}
+		return Ty::Unknown
+	}
 	// **A call to a function that walks a type's fields is an
 	// instantiation** (ADR-304 D2).
 	if !filled {
@@ -2443,6 +2453,58 @@ fn check_core_call_a_typed_constructor(
 	return state.declares_a_type(world, name) || check_core_call_on_built_in(name)
 }
 
+/// Whether `name`, written with types in brackets, is another package's own,
+/// refused here (`NK1110`). A package's own tests are refused too: no copy for
+/// the types is made for them yet, so the name is not let through by
+/// `check_access_in_own_tests`.
+fn check_core_call_private_filled(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	name: String,
+	contract: ref FnContract,
+	span: ref Span,
+) -> bool sync {
+	let before = state.findings.len()
+	state.reachable(world, name, false, contract, span)
+	if state.findings.len() == before {
+		return false
+	}
+	state.facts.privates_reached.remove(span.start as i64)
+	return true
+}
+
+/// **A call of a grammar's rule that is no entry** (ADR-grammar-syntax-v1 D6,
+/// #5125): `Here::D(…)` of a grammar of this package, whichever file declares
+/// it, and `lib::Part::D(…)` of another package's. It is recorded under the
+/// called path's node, and the lowering refuses it there. An entry is left to
+/// what else is said of it: one a package keeps private, or one that takes types.
+fn check_core_call_no_entry(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	called: ref Expr,
+	name: String,
+) -> bool sync {
+	match called {
+		Expr::Path(_, _) => {},
+		else => return false,
+	}
+	if resolve_call(world, name) != null {
+		return false
+	}
+	let parts: Vec[ref String] = name.split("::").collect()
+	let said: String? = if parts.len() == 2 {
+		a_grammar_not_entered(world, world.here.package?.clone() ?? "", parts[0], parts[1])
+	} else if parts.len() == 3 {
+		a_grammar_not_entered(world, parts[0], parts[1], parts[2])
+	} else {
+		null
+	}
+	state.facts.dsl_refused.insert(node_key(called), said ?? return false)
+	// Whether it can fail is not asked, so a `catch` on it is not `NK1134`.
+	check_core_expr_unanswered(state)
+	return true
+}
+
 fn check_core_call_filled[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -2468,7 +2530,27 @@ fn check_core_call_filled[H: CheckHost](
 	if !pathed && state.lookup(name) != null {
 		return null
 	}
-	let resolved: CheckResolved = resolve_call(world, name) ?? return null
+	let looked: CheckResolved? = resolve_call(world, name)
+	// **A grammar's rule that is no entry takes no types either**: read as an
+	// index, the brackets' type was said to be undeclared (`NK1117`, #5125).
+	if check_core_call_no_entry(state, world, base, name) {
+		for arg in args {
+			check_core_expr(state, world, host, arg, span)
+		}
+		return Ty::Unknown
+	}
+	// **An entry that takes types is in no ledger**: it is written once per
+	// type, so a private grammar's is asked of the grammar itself.
+	if looked == null
+		&& pathed
+		&& check_access_in_a_private_grammar(world, name)
+		&& check_core_call_private_filled(state, world, name, FnContract::empty(), span) {
+		for arg in args {
+			check_core_expr(state, world, host, arg, span)
+		}
+		return Ty::Unknown
+	}
+	let resolved: CheckResolved = looked ?? return null
 	// A type's constructor written with brackets is not a function's.
 	if pathed && resolved.key != name {
 		return null
@@ -2480,6 +2562,16 @@ fn check_core_call_filled[H: CheckHost](
 		// the order written: one that the signature names is the order.
 		parameters = signature_type_variables(signature)
 		if parameters.len() != 1 {
+			// **What the package keeps private is refused as such**: read as
+			// an index, the brackets' type was said to be undeclared
+			// (`lib::first[i64, i64](a, b)`, `NK1117`).
+			if world.own.functions.contains_key(name)
+				&& check_core_call_private_filled(state, world, name, resolved.contract, span) {
+				for arg in args {
+					check_core_expr(state, world, host, arg, span)
+				}
+				return Ty::Unknown
+			}
 			return null
 		}
 	} else {

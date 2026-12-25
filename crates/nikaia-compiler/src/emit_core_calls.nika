@@ -2412,6 +2412,16 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) -> bool sync throws {
+		// **A rule that is no entry** (ADR-grammar-syntax-v1 D6), as the checker
+		// found it, with types in brackets or without.
+		let called = match func {
+			Expr::Index { base, .. } => base,
+			else => func,
+		}
+		let refused = self.facts.dsl_refused.get(node_key(called))
+		if refused != null {
+			throw EmitRefused { message: (refused ?? "").clone(), at: flow.refused_at() }
+		}
 		match func {
 			Expr::Path(segments, _) => {
 				if args.len() == 0 {

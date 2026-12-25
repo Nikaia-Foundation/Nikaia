@@ -432,6 +432,34 @@ fn check_core_comptime_binding[H: CheckHost](
 	bounds: ref Vec[ConfigArg],
 	span: ref Span,
 ) -> Ty sync {
+	// **A `dsl` block over a grammar is the call it stands for** (#518), so
+	// `comptime X = dsl G { … } eod` is `comptime X = G::entry("…")`.
+	match value {
+		Expr::Dsl { target, package, entry, context, content, .. } => {
+			let written = world.words.resolve(target).clone()
+			if context == null && !is_deferred(written, content) {
+				let over = check_core_dsl_named(world, target, package, entry)
+				if over != null {
+					let named = over ?? return Ty::Unknown
+					let runs: String? = named.runs()
+					if runs != null {
+						let call = named.call(host, runs ?? "", content)
+						return check_core_comptime_binding(
+							state,
+							world,
+							host,
+							name,
+							ty,
+							call,
+							bounds,
+							span,
+						)
+					}
+				}
+			}
+		},
+		else => {},
+	}
 	// **The bounds this one raises** (ADR-321 D11), read before anything
 	// runs: a bound that is refused runs nothing.
 	let raised: CheckRaised? = state.raised_bounds(world, bounds, span)
@@ -776,40 +804,230 @@ fn check_core_comptime_binding[H: CheckHost](
 	return Ty::Tuple([])
 }
 
-/// **`dsl G { … } eod` over a grammar of this program** (#518): the grammar's
-/// entry run on the block's text while the program is built, as
-/// `comptime … = G::entry("…")` would be. The value is recorded for the
-/// emitter under the block's own node: two blocks in one statement are two
-/// values. Only a grammar with one entry (ADR-grammar-syntax-v1 D6).
+/// **The grammar a `dsl` block names**, and what may run of it
+/// (ADR-database-v2 D20, D21).
+struct CheckDslNamed {
+	/// The grammar's path as the block writes it: `[G]` or `[package, G]`.
+	path: Vec[winnow_grammar::Symbol],
+	/// That path as text.
+	written: String,
+	/// The entry the block names, where it names one.
+	entry: String?,
+	/// The grammar's entries that take no types, in its order: a block has no
+	/// place to say a type, so the copies of one that does are not among them.
+	entries: Vec[String],
+	/// Those marked `main`.
+	mains: Vec[String],
+	/// Every rule's name.
+	rules: Vec[String],
+}
+
+impl CheckDslNamed {
+	/// The entry the block runs: the one it names, the only one, or the one
+	/// marked `main`. `null` where there is none; which entry of several is
+	/// never picked here (ADR-database-v2 D21).
+	fn runs(ref self) -> String? sync {
+		if self.entry != null {
+			let named: String = self.entry?.clone() ?? return null
+			return if self.entries.contains(named) { named } else { null }
+		}
+		if self.entries.len() == 1 {
+			return self.entries[0].clone()
+		}
+		if self.mains.len() == 1 {
+			return self.mains[0].clone()
+		}
+		return null
+	}
+
+	/// The block as the call it is: `G::entry("<its text>")`.
+	fn call[H: CheckHost](ref self, host: ref H, entry: String, content: String) -> Expr sync {
+		let mut path = self.path.clone()
+		path.push(host.intern(entry))
+		return Expr::Call {
+			func: Expr::Path(path, fresh_id()),
+			args: [Expr::LitStr { text: as_a_literal(content.trim()), id: fresh_id() }],
+			config: [],
+			id: fresh_id(),
+		}
+	}
+}
+
+/// **The grammar a `dsl` block names**, or `null` where nothing here declares
+/// it. `A::B` is entry `B` where `A` is a grammar of this package, and grammar
+/// `B` of the package `A` otherwise (ADR-database-v2 D21).
+fn check_core_dsl_named(
+	world: ref CheckWorld,
+	target: winnow_grammar::Symbol,
+	package: winnow_grammar::Symbol?,
+	entry: winnow_grammar::Symbol?,
+) -> CheckDslNamed? sync {
+	let own: String = world.here.package?.clone() ?? ""
+	let first = package ?? return check_core_dsl_grammar(world, own, [target], null)
+	if entry == null {
+		let named: String? = world.words.resolve(target).clone()
+		let here = check_core_dsl_grammar(world, own, [first], named)
+		if here != null {
+			return here
+		}
+	}
+	let mut named: String? = null
+	if entry != null {
+		named = world.words.resolve(entry ?? target).clone()
+	}
+	// The package by the name it has, not the one `use … as` gives it here.
+	let called = world.here.unaliased(f"{world.words.resolve(first)}::{world.words.resolve(target)}")
+	let at = called.find("::") ?? return null
+	return check_core_dsl_grammar(world, called.before(at.start).clone(), [first, target], named)
+}
+
+/// The grammar `path` ends on, in the files of `package` (`""` for the
+/// program's own).
+fn check_core_dsl_grammar(
+	world: ref CheckWorld,
+	package: String,
+	path: Vec[winnow_grammar::Symbol],
+	entry: String?,
+) -> CheckDslNamed? sync {
+	if path.is_empty() {
+		return null
+	}
+	let named = world.words.resolve(path[path.len() - 1]).clone()
+	let written = check_core_call_joined(world, path)
+	let def = check_core_dsl_grammar_in(world.here, package, named)
+	if def != null {
+		return check_core_dsl_rules(world.here, def ?? return null, path, written, entry)
+	}
+	for view in world.beside {
+		let theirs = check_core_dsl_grammar_in(view, package, named) ?? continue
+		return check_core_dsl_rules(view, theirs, path, written, entry)
+	}
+	return null
+}
+
+/// The grammar `named` of the file `view`, where that is a file of `package`.
+fn check_core_dsl_grammar_in(
+	view: ref ParsedView,
+	package: String,
+	named: String,
+) -> ref GrammarDef? from view {
+	let from: String = view.package?.clone() ?? ""
+	if from != package {
+		return null
+	}
+	for item in view.items {
+		match item.node {
+			Item::Grammar(def) => {
+				if view.text(def.name) == named {
+					return def
+				}
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+/// What a block may run of the grammar `def` of the file `view`.
+fn check_core_dsl_rules(
+	view: ref ParsedView,
+	def: ref GrammarDef,
+	path: Vec[winnow_grammar::Symbol],
+	written: String,
+	entry: String?,
+) -> CheckDslNamed sync {
+	let mut entries: Vec[String] = []
+	let mut mains: Vec[String] = []
+	let mut rules: Vec[String] = []
+	for rule in def.rules {
+		let name = view.text(rule.name)
+		if rule.is_entry && rule.generics.is_empty() && rule.copied_for.is_empty() {
+			entries.push(name.clone())
+			if rule.is_main {
+				mains.push(name.clone())
+			}
+		}
+		rules.push(name)
+	}
+	return CheckDslNamed {
+		path: path,
+		written: written,
+		entry: entry,
+		entries: entries,
+		mains: mains,
+		rules: rules,
+	}
+}
+
+/// What a rule that is no entry is refused with, called or run by a block
+/// (ADR-grammar-syntax-v1 D6).
+fn a_rule_that_is_no_entry(owner: String, rule: String) -> String {
+	return f"`{rule}` in grammar `{owner}` isn't an entry, so the program can't call it. Write `entry rule {rule}`."
+}
+
+/// What an entry a grammar does not have is refused with.
+fn a_grammar_without_the_entry(owner: String, rule: String) -> String {
+	return f"Grammar `{owner}` has no entry called `{rule}`."
+}
+
+/// What a call of `rule` of the grammar `owner` of `package` is refused with
+/// where that rule is no entry; `null` where it is one, or nothing here holds
+/// it. A rule not found is not said to be missing: one that takes types is
+/// taken out of its grammar before the check (`grammar_types_def`).
+fn a_grammar_not_entered(
+	world: ref CheckWorld,
+	package: String,
+	owner: String,
+	rule: String,
+) -> String? sync {
+	let here = check_core_dsl_grammar_in(world.here, package, owner)
+	if here != null {
+		return a_rule_not_entered(world.here, here ?? return null, owner, rule)
+	}
+	for view in world.beside {
+		let theirs = check_core_dsl_grammar_in(view, package, owner) ?? continue
+		return a_rule_not_entered(view, theirs, owner, rule)
+	}
+	return null
+}
+
+fn a_rule_not_entered(
+	view: ref ParsedView,
+	def: ref GrammarDef,
+	owner: String,
+	rule: String,
+) -> String? sync {
+	for one in def.rules {
+		if view.text(one.name) == rule {
+			return if one.is_entry { null } else { a_rule_that_is_no_entry(owner, rule) }
+		}
+	}
+	return null
+}
+
+/// **`dsl G { … } eod` over a grammar of this program or of a package**
+/// (#518): the entry it names, the only one or the `main` one, run on the
+/// block's text while the program is built, as `comptime … = G::entry("…")`
+/// would be. The value is recorded for the emitter under the block's own node:
+/// two blocks in one statement are two values.
 fn check_core_a_block_over_a_grammar[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
 	block: ref Expr,
-	target: winnow_grammar::Symbol,
+	over: ref CheckDslNamed,
 	content: String,
 	span: ref Span,
 ) -> Ty sync {
-	let owner = world.words.resolve(target).clone()
-	let mut entry: String = ""
-	let mut any = false
-	let entries = state.grammars.get(owner) ?? return Ty::Unknown
-	for one in entries {
-		if !any {
-			entry = one.clone()
-			any = true
-		}
-	}
-	if !any {
+	let runs: String? = over.runs()
+	if runs == null {
+		check_core_expr_unanswered(state)
+		check_core_dsl_not_run(state, block, over, span)
 		return Ty::Unknown
 	}
+	let entry = runs ?? return Ty::Unknown
+	let call = over.call(host, entry, content)
 	let name = host.intern("__nikaia_dsl")
-	let call = Expr::Call {
-		func: Expr::Path([target, host.intern(entry)], fresh_id()),
-		args: [Expr::LitStr { text: as_a_literal(content.trim()), id: fresh_id() }],
-		config: [],
-		id: fresh_id(),
-	}
 	let key = span.start as i64
 	let outer = state.facts.comptime_values.remove(key)
 	let none: Type? = null
@@ -825,9 +1043,80 @@ fn check_core_a_block_over_a_grammar[H: CheckHost](
 		state.facts.comptime_values.insert(key, kept)
 	}
 	// The block's type is the entry's result, as the call's would be.
-	let contract = world.own.functions.get(f"{owner}::{entry}") ?? return Ty::Unknown
+	let called = world.here.unaliased(f"{over.written}::{entry}")
+	let contract = world.own.functions.get(called) ?? return Ty::Unknown
 	let signature = contract.signature ?? return Ty::Unknown
 	return signature.result?.clone() ?? Ty::Unknown
+}
+
+/// **Why a block over a known grammar runs none of its rules**: `NK1242` where
+/// it has several entries, none `main`, and the block names none; the words a
+/// call is refused with where the rule it names is no entry. Two `main`
+/// entries are `NK1243`, said at the grammar.
+fn check_core_dsl_not_run(
+	mut state: CheckState,
+	block: ref Expr,
+	over: ref CheckDslNamed,
+	span: ref Span,
+) sync {
+	let owner = over.written.clone()
+	if over.entry != null {
+		let rule: String = over.entry?.clone() ?? return
+		let said = if over.rules.contains(rule) {
+			a_rule_that_is_no_entry(owner, rule)
+		} else {
+			a_grammar_without_the_entry(owner, rule)
+		}
+		state.facts.dsl_refused.insert(node_key(block), said)
+		return
+	}
+	if over.entries.is_empty() {
+		state.facts.dsl_refused.insert(
+			node_key(block),
+			f"Grammar `{owner}` has no entry a `dsl` block can run. Write `entry rule` for the rule it starts from.",
+		)
+		return
+	}
+	if over.mains.len() > 1 {
+		return
+	}
+	let listed = over.entries.iter().map(fn(entry) { f"`{entry}`" }).collect().join(", ")
+	state.findings.push(check_refusal(
+		"NK1242",
+		span,
+		f"`{owner}` has several entries, and this `dsl` block doesn't say which one it runs.",
+		[f"Its entries are {listed}, and none is marked `main`."],
+		f"Name the entry, `dsl {owner}::{over.entries[0]} {{ … }} eod`, or mark the one a block runs by default in the grammar, `main entry rule {over.entries[0]}`.",
+	))
+}
+
+/// **`NK1243`: a grammar with two `main` entries** (ADR-database-v2 D21), at
+/// each one after the first.
+fn check_core_two_main_entries(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	gram: ref GrammarDef,
+) sync {
+	let mut first: String? = null
+	for rule in gram.rules {
+		// The copies of an entry that takes types are one entry as written.
+		if !rule.is_main || !rule.copied_for.is_empty() {
+			continue
+		}
+		let name = world.words.resolve(rule.name).clone()
+		if first == null {
+			first = name
+			continue
+		}
+		let owner = world.words.resolve(gram.name).clone()
+		state.findings.push(check_refusal(
+			"NK1243",
+			rule.span,
+			f"Grammar `{owner}` marks both `{first ?? ""}` and `{name}` as its `main` entry.",
+			[f"The `main` entry is the one `dsl {owner} {{ … }} eod` runs, so a grammar has at most one."],
+			f"Write `entry rule {name}`, without `main`; a block runs it as `dsl {owner}::{name} {{ … }} eod`.",
+		))
+	}
 }
 
 /// **Whether a `comptime`'s value waits for the copies** (ADR-333 D3, #4105):

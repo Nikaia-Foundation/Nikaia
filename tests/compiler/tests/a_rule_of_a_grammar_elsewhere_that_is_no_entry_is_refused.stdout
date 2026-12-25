@@ -1,0 +1,17 @@
+println(f"{lib::Part::D("2")}"): exit 1
+error: `D` in grammar `Part` isn't an entry, so the program can't call it. Write `entry rule D`.
+println(f"{l::Part::D("2")}"): exit 1
+error: `D` in grammar `Part` isn't an entry, so the program can't call it. Write `entry rule D`.
+lib::Part::D("2"): exit 1
+error: `D` in grammar `Part` isn't an entry, so the program can't call it. Write `entry rule D`.
+let x = lib::Part::D("2") catch { 3 }; println(f"{x}"): exit 1
+error: `D` in grammar `Part` isn't an entry, so the program can't call it. Write `entry rule D`.
+for x in lib::Part::D("2") { println(f"{x}") }: exit 1
+error: `D` in grammar `Part` isn't an entry, so the program can't call it. Write `entry rule D`.
+let x = lib::Part::D(); println(f"{x}"): exit 1
+error: `D` in grammar `Part` isn't an entry, so the program can't call it. Write `entry rule D`.
+println(f"{lib::Part::D[i64]("2")}"): exit 1
+error: `D` in grammar `Part` isn't an entry, so the program can't call it. Write `entry rule D`.
+println(f"{Here::D("2")}"): exit 1
+error: `D` in grammar `Here` isn't an entry, so the program can't call it. Write `entry rule D`.
+println(f"{lib::Part::n("2") + Here::n("2")}"): exit 0

@@ -1,0 +1,25 @@
+// A list in a C library's place is followed when it is bound to another name
+// (ADR-c-boundary-v2 D16, #4489): the new name is its owner, with or without a
+// written type, in a branch and through a name that holds one already, and
+// the C memory is given back where the last name ends.
+
+use std::raw
+
+extern {
+	fn free(p: raw::PointerMut[u8])
+	fn calloc(count: usize, size: usize) -> Vec[u8]? released by free len count
+}
+
+fn main() throws {
+	let bytes = unsafe { calloc(3, 1) } ?? []
+	let other = bytes
+	println(f"{other.len()}")
+	let typed: Vec[u8] = other
+	println(f"{typed.len()}")
+	let mut held: Vec[u8] = unsafe { calloc(5, 1) } ?? []
+	if held.len() > typed.len() {
+		let inner = typed
+		held = inner
+	}
+	println(f"{held.len()}")
+}

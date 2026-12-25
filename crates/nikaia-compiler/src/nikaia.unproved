@@ -148,7 +148,7 @@ file parser_grammar.nika 2 0 0 0
 file parser_leaves.nika 2 1 0 0
 file paths.nika 1 1 0 0
 file project_batch.nika 1 4 0 0
-file project_check.nika 0 35 0 0
+file project_check.nika 0 31 0 0
 file project_drive.nika 4 4 0 0
 file project_features.nika 28 15 0 0
 file project_git.nika 2 5 0 0

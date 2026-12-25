@@ -1,0 +1,49 @@
+// A list in a C library's place bound to another name is followed no further
+// than the first name was (ADR-c-boundary-v2 D17, #4489): into a parameter a
+// `pub` function keeps, out of the function and into a list of this
+// language's memory it is `NK2509`, in a branch too, and without `grown by`
+// it doesn't grow (D18, `NK2510`).
+
+use std::raw
+
+extern {
+	fn free(p: raw::PointerMut[u8])
+	fn calloc(count: usize, size: usize) -> Vec[u8]? released by free len count
+}
+
+pub fn store(mut all: Vec[Vec[u8]], bytes: Vec[u8]) {
+	all.push(bytes)
+}
+
+fn early(first: bool) -> Vec[u8] {
+	let bytes = unsafe { calloc(3, 1) } ?? []
+	if first {
+		let other = bytes
+		return other
+	}
+	return []
+}
+
+fn chosen(first: bool) -> Vec[u8] {
+	let bytes = unsafe { calloc(3, 1) } ?? []
+	let other = bytes
+	return if first { other } else { [] }
+}
+
+fn main() throws {
+	let bytes = unsafe { calloc(3, 1) } ?? []
+	let other = bytes
+	let mut all: Vec[Vec[u8]] = []
+	store(all, other)
+
+	let mut own: Vec[u8] = [1]
+	let more = unsafe { calloc(3, 1) } ?? []
+	if own.len() == 1 {
+		own = more
+	}
+
+	let last = unsafe { calloc(3, 1) } ?? []
+	let mut grows = last
+	grows.push(7)
+	println(f"{all.len()} {own.len()} {early(true).len()} {chosen(true).len()}")
+}

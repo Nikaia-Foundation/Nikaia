@@ -198,6 +198,7 @@ grammar ParserGrammar {
 	rule KW_IMPL = "impl" not(ident) -> { }
 	rule KW_IN = "in" not(ident) -> { }
 	rule KW_LET = "let" not(ident) -> { }
+	rule KW_MAIN = "main" not(ident) -> { }
 	rule KW_MATCH = "match" not(ident) -> { }
 	rule KW_MUT = "mut" not(ident) -> { }
 	rule KW_NULL = "null" not(ident) -> { }
@@ -829,7 +830,11 @@ grammar ParserGrammar {
 
 	rule kw_pub = KW_PUB -> { }
 
-	rule kw_entry = KW_ENTRY -> { }
+	// Whether it is the `main entry rule`, which a `dsl` block that names no
+	// entry runs (ADR-database-v2 D21).
+	rule entry_words -> bool =
+		KW_MAIN KW_ENTRY -> { true }
+		| KW_ENTRY -> { false }
 
 	// `extern` before a function with a body makes it an entry point C calls
 	// (ADR-284 D4).
@@ -1234,6 +1239,7 @@ grammar ParserGrammar {
 			GrammarRule {
 				name: intern(""),
 				is_entry: false,
+				is_main: false,
 				stream: false,
 				frame: null,
 				ret_type: null,
@@ -1250,6 +1256,7 @@ grammar ParserGrammar {
 			GrammarRule {
 				name: intern(""),
 				is_entry: false,
+				is_main: false,
 				stream: false,
 				frame: null,
 				ret_type: null,
@@ -1262,11 +1269,12 @@ grammar ParserGrammar {
 				copied_for: [],
 			}
 		}
-		| range:span(stream_attr frame:frame_attr? kw_entry KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" alts:g_stream_alts) -> {
+		| range:span(stream_attr frame:frame_attr? entered:entry_words KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" alts:g_stream_alts) -> {
 			let values = values ?? FnParams::none()
 			GrammarRule {
 				name: name,
 				is_entry: true,
+				is_main: entered,
 				stream: true,
 				frame: frame,
 				ret_type: ret,
@@ -1279,11 +1287,12 @@ grammar ParserGrammar {
 				copied_for: [],
 			}
 		}
-		| range:span(frame:frame_attr? entered:kw_entry? KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" alts:g_alts) -> {
+		| range:span(frame:frame_attr? entered:entry_words? KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" alts:g_alts) -> {
 			let values = values ?? FnParams::none()
 			GrammarRule {
 				name: name,
 				is_entry: entered != null,
+				is_main: entered ?? false,
 				stream: false,
 				frame: frame,
 				ret_type: ret,
@@ -1324,6 +1333,7 @@ grammar ParserGrammar {
 	rule g_rule_starts -> u8 =
 		KW_RULE -> { 0 }
 		| KW_ENTRY -> { 0 }
+		| KW_MAIN KW_ENTRY -> { 0 }
 		| KW_PUB -> { 0 }
 		| "@frame" -> { 0 }
 		| "@stream" -> { 0 }
@@ -2239,7 +2249,26 @@ grammar ParserGrammar {
 	rule bare_config_args -> Vec[ConfigArg] = head:config_arg tail:config_arg_tail
 		* ","? -> { pg_cons(head, tail) }
 
-	rule call_args -> Vec[Expr] = head:expr tail:call_args_tail* ","? -> { pg_cons(head, tail) }
+	rule call_args -> Vec[Expr] = head:call_arg tail:call_arg_tail* ","? -> { pg_cons(head, tail) }
+
+	rule call_arg_tail -> Expr = "," e:call_arg -> { e }
+
+	// **A tuple spread, `..t`** (ADR-call-spread-v1 D1): a call of the word
+	// `@spread`, which no program can declare. The numbering pass writes the
+	// values out where the checker has said how many there are
+	// (`spread.nika`).
+	rule call_arg -> Expr =
+		s:call_spread -> { s }
+		| e:expr -> { e }
+
+	rule call_spread -> Expr = range:span(".." e:expr) -> {
+		pg_at(Expr::Call {
+			func: Expr::Variable(intern("@spread"), node_id::NodeId::parsed()),
+			args: [e],
+			config: [],
+			id: node_id::NodeId::parsed(),
+		}, range)
+	}
 
 	rule call_args_tail -> Expr = "," e:expr -> { e }
 
@@ -2702,27 +2731,27 @@ grammar ParserGrammar {
 	rule OPT_ON = "on" not(ident) -> { }
 	// A DSL block ends with `} eod` (Part II 10.5): the body is foreign syntax,
 	// taken verbatim.
+	//
+	// A name after the grammar's is the entry the block runs (ADR-database-v2
+	// D21); `A::B` is read as `package::Grammar`, and the checker, which knows
+	// the grammars, tells `Grammar::entry` from it.
 	rule dsl_block_expr -> Expr =
-		KW_DSL first:NAME rest:dsl_grammar? "{" body:until("} eod") "} eod" -> {
-			match rest {
-				null => Expr::Dsl {
-					target: first,
-					package: null,
-					context: null,
-					content: body.clone(),
-					id: node_id::NodeId::parsed(),
-				},
-				named => Expr::Dsl {
-					target: named,
-					package: first,
-					context: null,
-					content: body.clone(),
-					id: node_id::NodeId::parsed(),
-				},
+		KW_DSL first:NAME second:dsl_segment? third:dsl_segment? "{" body:until("} eod") "} eod" -> {
+			let (package, target) = match second {
+				null => (null, first),
+				named => (first, named),
+			}
+			Expr::Dsl {
+				target: target,
+				package: package,
+				entry: third,
+				context: null,
+				content: body.clone(),
+				id: node_id::NodeId::parsed(),
 			}
 		}
 
-	rule dsl_grammar -> winnow_grammar::Symbol = "::" name:NAME -> { name }
+	rule dsl_segment -> winnow_grammar::Symbol = "::" name:NAME -> { name }
 
 	// The form that is gone (D5).
 	rule dsl_from_expr -> Expr = KW_DSL name:NAME KW_FROM fail("`dsl X from e` is no longer supported. Write `X::rule(e)`, naming the rule you want to start from.") -> {
@@ -3618,9 +3647,10 @@ fn pg_at(e: Expr, range: text::Span) -> Expr sync {
 			d,
 			e,
 		),
-		Expr::Dsl { target, package, context, content, id } => Expr::Dsl {
+		Expr::Dsl { target, package, entry, context, content, id } => Expr::Dsl {
 			target: target,
 			package: package,
+			entry: entry,
 			context: context,
 			content: content,
 			id: id.at(range.start, range.end),

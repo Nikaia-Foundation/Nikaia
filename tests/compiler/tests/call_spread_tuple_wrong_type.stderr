@@ -1,0 +1,10 @@
+error[NK1102]: `show` expects `depth` to be `i64`, but you're passing `bool`.
+  --> tests/call_spread_tuple_wrong_type.nika:9:10
+   |
+ 9 |     show(..t)
+   |          ^^^
+   |
+   = note: It's declared as `show(file: String, depth: i64)`.
+   = note: The spread `..t` passes 2 values: arguments 1 to 2.
+   = help: Make it an `i64`, or change the declaration to `bool`.
+1 type error

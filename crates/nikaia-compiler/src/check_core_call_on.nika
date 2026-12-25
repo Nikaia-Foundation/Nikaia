@@ -2874,6 +2874,12 @@ fn check_core_call_on_described[H: CheckHost](
 				state.constant_fits(world, given, want, span)
 			}
 		}
+		// **And a list literal is the `Array[T, N]` the receiver holds**
+		// (ADR-152 D4): `g.push([4; 2])` on a `Vec[Array[i64, 2]]`.
+		if i < expected.len() as i64 && i < found.len() as i64 && is_a_list_literal(given) {
+			let want: Ty = substitute(expected[i], bound)
+			state.array_literal(world, found[i], want, given, span)
+		}
 		// **And a tuple with text literals beside other parts** (#750).
 		if i < expected.len() as i64
 			&& state.text_literal(world, expected[i], given, true) == null

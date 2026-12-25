@@ -65,6 +65,8 @@ pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &Chec
     state.flow.reached = reaching;
     check_narrow_reads_of_the_maybe(state, expr);
     let said_before = state.flow.unknown_said;
+    if check_spread_call(state, world, host, expr, span) { return Ty::Unknown; }
+    let found_before = state.findings.len() as i64;
     let around = state.flow.expression;
     let failures = state.flow.failures;
     state.flow.expression = id_of(expr) as i64;
@@ -72,6 +74,7 @@ pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &Chec
         Expr::Async(_, _, _, _, _) => check_core_task_walked(state, world, host, expr, span),
         _ => check_core_value_of(state, world, host, expr, span),
     };
+    check_spread_noted(state, world, expr, found_before);
     match expr {
         Expr::LitInterpolated { .. } => { if state.flow.failures > failures { state.a_failure_leaves(); } },
         _ => { },
@@ -646,7 +649,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             if handle_set(&carrying, false).is_some() { check_core_expr_task_runs_with(state, id_of(expr) as i64, &raw); }
             carrying
         },
-        Expr::Dsl { target, package, context, content, .. } => { let context = *context; let package = *package; let target = *target; check_core_expr_dsl(state, world, host, expr, target, package, context, content, span) },
+        Expr::Dsl { target, package, entry, context, content, .. } => { let context = *context; let entry = *entry; let package = *package; let target = *target; check_core_expr_dsl(state, world, host, expr, target, package, entry, context, content, span) },
         Expr::Asm { .. } => {
             check_core_expr_unanswered(state);
             Ty::Unknown
@@ -959,15 +962,10 @@ pub(crate) fn check_core_expr_jump(state: &mut CheckState, word: &str, span: &Sp
     Ty::Never
 }
 
-pub(crate) fn check_core_expr_one_entry(state: &CheckState, name: &str) -> bool {
-    let entries = match state.grammars.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    entries.len() == 1
-}
-
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, target: winnow_grammar::Symbol, package: Option<winnow_grammar::Symbol>, context: Option<winnow_grammar::Symbol>, content: &str, span: &Span) -> Ty {
+pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, target: winnow_grammar::Symbol, package: Option<winnow_grammar::Symbol>, entry: Option<winnow_grammar::Symbol>, context: Option<winnow_grammar::Symbol>, content: &str, span: &Span) -> Ty {
     let bare = package.is_none();
     if bare && state.a_package_where_a_grammar_stands(&world.here, target, span) {
         check_core_expr_unanswered(state);
@@ -976,7 +974,14 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let name = nikaia_std::block::Text::from(world.words.resolve(target).to_string());
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
-    if plain && !deferred && check_core_expr_one_entry(&state, &name) { return check_core_a_block_over_a_grammar(state, world, host, expr, target, content, span); }
+    if context.is_none() && !deferred && name != "html" {
+        let __keep_56623 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_56623);
+        if named.is_some() {
+            let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+            return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);
+        }
+    }
     check_core_expr_unanswered(state);
     check_core_holes(state, world, host, expr, span);
     if plain && name == "html" && !is_deferred("html", content) { return check_core_expr_named("String"); }

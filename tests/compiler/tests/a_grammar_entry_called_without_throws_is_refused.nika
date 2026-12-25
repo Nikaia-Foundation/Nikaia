@@ -1,0 +1,34 @@
+// A call of a grammar's entry fails with `ParseError`, so it stands in a
+// function that says `throws` or under a `catch` (Part I 7.1, #1216).
+
+grammar P {
+	entry rule n -> i64 = x:dec[i64](digit+) -> { x }
+	entry rule sum -> i64 = x:NUM "+" y:NUM -> { x + y }
+	rule NUM -> i64 = x:dec[i64](digit+) -> { x }
+}
+
+fn bound() -> i64 {
+	let v = P::n("1")
+	return v
+}
+
+fn returned(s: String) -> i64 {
+	return P::sum(s)
+}
+
+fn handled(s: String) -> i64 {
+	return P::n(s) catch { 0 }
+}
+
+fn passed_on(s: String) -> i64 throws {
+	return P::n(s)
+}
+
+fn in_a_lambda(xs: Vec[String]) -> Vec[i64] {
+	return xs.iter().map(fn(x) { P::n(x) }).collect()
+}
+
+fn main() throws {
+	println(f"{bound()} {returned("1+2")} {handled("x")} {passed_on("3")}")
+	println(f"{in_a_lambda(["1", "2"]).len()}")
+}

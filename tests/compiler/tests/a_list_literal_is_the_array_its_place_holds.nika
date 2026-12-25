@@ -1,0 +1,39 @@
+// ADR-152 D4: a list literal is the `Array[T, N]` its use asks for where a
+// function ends in it, where it is assigned and where a method is handed it.
+
+struct Line { ends: Array[i64, 2], all: Vec[Array[i64, 2]] }
+
+fn flat() -> Array[i64, 2] {
+	[4, 5]
+}
+
+fn filled() -> Array[u8, 4] {
+	[7; 4]
+}
+
+fn nested() -> Vec[Array[i64, 2]] {
+	[[1, 2], [3, 4]]
+}
+
+fn named() -> Array[String, 2] {
+	["a", "b"]
+}
+
+fn main() throws {
+	println(f"{flat()[1]} {filled()[3]} {nested()[1][0]} {named()[1]}")
+	let mut a: Array[i64, 2] = [1, 2]
+	println(a[1])
+	a = [6, 7]
+	println(a[1])
+	a = [8; 2]
+	println(a[1])
+	let mut l = Line { ends: [0, 0], all: [] }
+	l.ends = [1, 9]
+	l.all.push([2, 3])
+	l.all.push([5; 2])
+	println(f"{l.ends[1]} {l.all[0][1]} {l.all[1][1]}")
+	l.all[0] = [10, 11]
+	println(l.all[0][1])
+	l.all.insert(0, [12, 13])
+	println(f"{l.all.len()} {l.all[0][1]}")
+}

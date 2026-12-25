@@ -1015,14 +1015,15 @@ impl EmitState {
 			},
 			// **A block over a grammar of this program is the value its entry
 			// computed while the program was built** (#518), recorded under
-			// the statement as a `comptime`'s; any other is a template
+			// the block's own node; any other is a template
 			// (ADR-017) or a statement whose holes the call site fills.
 			Expr::Dsl { target, package, context, content, .. } => {
 				let target_text = emit_text(world, target)
-				if package == null
-					&& context == null
-					&& self.grammars.contains_key(target_text)
-					&& self.facts.dsl_values.contains_key(at) {
+				let refused = self.facts.dsl_refused.get(at)
+				if refused != null {
+					throw EmitRefused { message: (refused ?? "").clone(), at: flow.refused_at() }
+				}
+				if self.facts.dsl_values.contains_key(at) {
 					let (below, written) = self.facts.dsl_values.get(at) ?? return
 					out.push(f"{{ const __NIKAIA_DSL: {below} = {written}; __NIKAIA_DSL }}")
 					return

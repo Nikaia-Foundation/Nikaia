@@ -192,6 +192,7 @@ impl EmitState {
 			awaited: awaited.clone(),
 			tasks_channel: "",
 			tasks_function: "",
+			either_rule: false,
 			fails_with: [],
 		}
 

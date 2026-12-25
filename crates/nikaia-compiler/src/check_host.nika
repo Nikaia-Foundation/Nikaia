@@ -277,10 +277,21 @@ fn host_enum_names(view: ref ParsedView, mut out: collections::BTreeSet[String])
 	}
 }
 
-fn host_grammar_names(view: ref ParsedView, mut out: collections::BTreeSet[String]) {
+/// The grammars `view` declares, as a file of the package `here` names them:
+/// another package's with its package, `json::Json`.
+fn host_grammar_names(
+	view: ref ParsedView,
+	here: String,
+	mut out: collections::BTreeSet[String],
+) {
+	let from: String = view.package?.clone() ?? ""
 	for item in view.items {
 		let named: String = match item.node {
-			Item::Grammar(def) => view.text(def.name),
+			Item::Grammar(def) => if from == here {
+				view.text(def.name)
+			} else {
+				f"{from}::{view.text(def.name)}"
+			},
 			else => "",
 		}
 		if named != "" {
@@ -289,8 +300,8 @@ fn host_grammar_names(view: ref ParsedView, mut out: collections::BTreeSet[Strin
 	}
 }
 
-/// Whether an initialiser runs a grammar of the program: `Json.value(..)` or
-/// `Json::value(..)`.
+/// Whether an initialiser runs a grammar of the program, `Json.value(..)` or
+/// `Json::value(..)`, or one of a package, `json::Json::value(..)`.
 fn host_runs_a_grammar(
 	world: ref CheckWorld,
 	value: ref Expr,
@@ -304,6 +315,12 @@ fn host_runs_a_grammar(
 					Expr::Path(path, _) => {
 						if path.len() > 0 && grammars.contains(world.words.resolve(path[0])) {
 							runs = true
+						}
+						if path.len() == 3 {
+							let theirs = f"{world.words.resolve(path[0])}::{world.words.resolve(path[1])}"
+							if grammars.contains(world.here.unaliased(theirs)) {
+								runs = true
+							}
 						}
 					},
 					else => {},
@@ -737,13 +754,14 @@ impl CheckState {
 		// **A grammar run is its own** (ADR-grammar-build-time-v1): its parser is compiled and
 		// run by the grammar's build-time directory, and the text it reads is folded.
 		let mut grammars: collections::BTreeSet[String] = collections::BTreeSet()
+		let package: String = world.here.package?.clone() ?? ""
 		let mut enums: collections::BTreeSet[String] = collections::BTreeSet()
 		if world.here_at < 0 {
-			host_grammar_names(world.here, grammars)
+			host_grammar_names(world.here, package, grammars)
 			host_enum_names(world.here, enums)
 		}
 		for file in world.beside {
-			host_grammar_names(file, grammars)
+			host_grammar_names(file, package, grammars)
 			host_enum_names(file, enums)
 		}
 		if host_runs_a_grammar(world, value, grammars) {

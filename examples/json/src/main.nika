@@ -58,7 +58,7 @@ grammar Json_ {
         | "{" members:members "}" -> { Json::Object(members) }
 
     // A comma-separated list: a head and a repetition, collected in the
-    // action. `values = values "," value` would never terminate.
+    // action.
     rule values -> Vec[Json] =
         head:value tail:value_tail* -> {
             let mut all = Vec()

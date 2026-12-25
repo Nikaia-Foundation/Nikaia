@@ -37,6 +37,8 @@ pub fn written_expression(names: ref winnow_grammar::InternerContext, expr: ref 
 		Expr::Field { base, name, .. } => f"{operand(names, base)}.{names.resolve(name)}",
 		Expr::SafeField { base, name, .. } => f"{operand(names, base)}?.{names.resolve(name)}",
 		Expr::Index { base, index, .. } => f"{operand(names, base)}[{written_expression(names, index)}]",
+		Expr::Call { func, args, .. } if spread_written_word(names, func)
+			&& args.len() == 1 => f"..{written_expression(names, args[0])}",
 		Expr::Call { func, args, config, .. } => f"{written_expression(names, func)}{call_written(names, args, config)}",
 		Expr::MethodCall { receiver, method, args, config, .. } => f"{operand(names, receiver)}.{names.resolve(method)}{call_written(names, args, config)}",
 		Expr::SafeMethod { receiver, method, args, config, .. } => f"{operand(names, receiver)}?.{names.resolve(method)}{call_written(names, args, config)}",

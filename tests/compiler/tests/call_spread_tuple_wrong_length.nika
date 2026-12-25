@@ -1,0 +1,15 @@
+// A tuple of the wrong length is the call written out with too many
+// arguments, and the refusal names the spread (ADR-call-spread-v1 D4, #2636).
+fn show(file: String, depth: int) throws {
+    println(f"{file} {depth}")
+}
+
+fn three() -> (int, int, int) {
+    return (1, 2, 3)
+}
+
+fn main() throws {
+    let t = ("areas.md", 2, 3)
+    show(..t)
+    show("a", ..three())
+}

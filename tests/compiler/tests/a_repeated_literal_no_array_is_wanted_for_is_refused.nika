@@ -1,0 +1,32 @@
+// #643, ADR-362 D3: an inner list literal is a `Vec` where nothing asks for an
+// array, and an array of what does not copy does not copy: `NK1280`. One of
+// the wrong length is `NK1157`.
+
+fn untyped() -> i64 {
+	let g = [[0; 2]; 3]
+	g[1][1]
+}
+
+fn lists() -> i64 {
+	let g: Vec[Vec[i64]] = [[0; 2]; 3]
+	g[1][1]
+}
+
+fn lists_in_an_array() -> i64 {
+	let g: Array[Vec[Array[i64, 2]], 3] = [[[0; 2]; 2]; 3]
+	g[1][1][1]
+}
+
+fn texts(name: String) -> i64 {
+	let g: Array[Array[String, 1], 3] = [[name]; 3]
+	g.len()
+}
+
+fn too_long() -> i64 {
+	let g: Vec[Array[i64, 2]] = [[0; 4]; 3]
+	g[1][1]
+}
+
+fn main() throws {
+	println(untyped() + lists() + lists_in_an_array() + texts("a") + too_long())
+}

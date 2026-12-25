@@ -82,6 +82,13 @@ pub struct Parsed {
 	/// **The conditions a weight stood around**, by their nodes, `true` for
 	/// `@likely` (ADR-370 D3): only the emitter writes them.
 	pub weights: collections::BTreeMap[i64, bool],
+	/// **The calls written with a spread**, by their nodes
+	/// (ADR-call-spread-v1 D1): the tree holds them written out, and a refusal
+	/// names the spread by this.
+	pub spreads: collections::BTreeMap[i64, compiler::SpreadCall],
+	/// Whether a spread stands in the tree still: the checker has not said
+	/// how wide it is.
+	pub spread_left: bool,
 	/// **Every comment of the file, in order**, by the bytes it stands on
 	/// (ADR-337 D2): beside the tree and not in it.
 	pub comments: Vec[compiler::Span],
@@ -147,6 +154,7 @@ impl Parsed {
 			viewed_arms: self.viewed_arms,
 			given_pushes: self.given_pushes,
 			weights: self.weights,
+			spreads: self.spreads,
 			copied_from: self.copied_from?.clone(),
 		}
 	}
@@ -173,8 +181,8 @@ impl Parsed {
 				weights: weighed,
 				copied_from: library,
 				// Where the package lies, what a refusal says, what is read on
-				// the way and the rules whose copies already stand in the tree:
-				// no walk's answer.
+				// the way, and the rules whose copies and the spreads whose
+				// calls already stand in the tree: no walk's answer.
 				package_root: _,
 				refused_moves: _,
 				holes: _,
@@ -182,6 +190,8 @@ impl Parsed {
 				bounds_beside: _,
 				next_id: _,
 				typed_rules: _,
+				spreads: _,
+				spread_left: _,
 				comments: _,
 				dumped_source: _,
 			} => {
