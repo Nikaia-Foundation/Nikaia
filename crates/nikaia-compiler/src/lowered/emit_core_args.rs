@@ -1016,11 +1016,11 @@ impl EmitState {
         let viewed = match self.facts.named_fn_values.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return Ok(joined) };
         let generic = match self.facts.generic_fn_slots.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return Ok(joined) };
         let types = emit_arg_declared_types(world, &key);
-        if types.is_empty() && nikaia_std::index::or(self.emit_arg_lent_params(world, arg).first().copied(), || 0) == 4 && nikaia_std::index::or(generic.first().copied(), || false) && self.emit_arg_plain_receiver(world, &key) {
+        if types.is_empty() && nikaia_std::index::or(self.emit_arg_lent_params(world, arg).first().copied(), || 0) == 4 && nikaia_std::index::or(generic.first().copied(), || false) && !names.is_empty() && self.emit_arg_plain_receiver(world, &key) {
             let mut path = EmitOut::empty();
             self.emit_expr(world, walk, &mut path, host, arg, depth, flow, scope)?;
             let lends = nikaia_std::index::or(viewed.first().copied(), || false);
-            let first = format!("{}: {}{}", *(&names[0]), if lends { "&" } else { "" }, emit_arg_path_parts(&path.buf).0);
+            let first = format!("{}: {}{}", *unsafe { nikaia_std::proven::read(&names, (0) as usize) }, if lends { "&" } else { "" }, emit_arg_path_parts(&path.buf).0);
             return Ok(::core::convert::identity(match vec![first].iter().chain(names.iter().skip(1)) { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &", "; for __nikaia_item in __nikaia_cursor { if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } }));
         }
         if (types.len() as i64) != names.len() as i64 { return Ok(joined); }
@@ -1052,7 +1052,7 @@ impl EmitState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return false };
-        signature.takes_a_receiver() && match &(&signature.params[0]).1 {
+        signature.takes_a_receiver() && !signature.params.is_empty() && match &unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1 {
             Ty::Named { args, .. } => args.is_empty(),
             _ => false,
         }
@@ -1074,9 +1074,9 @@ impl EmitState {
         walk.in_a_kept_call = outer || key != "";
         self.emit_expr(world, walk, &mut path, host, node, depth, flow, scope)?;
         walk.in_a_kept_call = outer;
-        let on_receiver = !lent.is_empty() && *unsafe { nikaia_std::proven::read(&lent, (0) as usize) } == 4;
+        let on_receiver = !lent.is_empty() && *unsafe { nikaia_std::proven::read(&lent, (0) as usize) } == 4 && !names.is_empty();
         let passed = emit_arg_passing(names, lent);
-        if on_receiver { out.push(&format!("{}.{}({}", *(&names[0]), emit_arg_path_parts(&path.buf).1, passed)); } else {
+        if on_receiver { out.push(&format!("{}.{}({}", *unsafe { nikaia_std::proven::read(&names, (0) as usize) }, emit_arg_path_parts(&path.buf).1, passed)); } else {
             out.append(&path);
             out.push(&format!("({}", passed));
         }
@@ -1145,7 +1145,7 @@ impl EmitState {
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match emit_arg_declared_types(world, &key).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, declared) = __nikaia_item; 
             let mut ty = declared.clone();
-            if at == 0 && signature.takes_a_receiver() { ty.is_view = (&signature.params[0]).1.is_a_view(); }
+            if at == 0 && signature.takes_a_receiver() && !signature.params.is_empty() { ty.is_view = unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1.is_a_view(); }
             written.push_in(self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), &ty, &EmitLifetimes::Elided), nikaia_std::block::place::Block);
         } } } }
         if (written.len() as i64) != lent.len() as i64 { return Ok(false); }

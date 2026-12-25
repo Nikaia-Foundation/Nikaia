@@ -2134,6 +2134,7 @@ impl EmitState {
 		let types = emit_arg_declared_types(world, key)
 		if types.is_empty() && (self.emit_arg_lent_params(world, arg).first() ?? 0) == 4
 			&& (generic.first() ?? false)
+			&& !names.is_empty()
 			&& self.emit_arg_plain_receiver(world, key) {
 			// **A method another file declares**: its receiver is the type its
 			// path names, which the closure calls the method on.
@@ -2178,7 +2179,8 @@ impl EmitState {
 		let contract = self.own_contracts.functions.get(key) ?? world.library.functions.get(key)
 			?? return false
 		let signature = contract.signature?.clone() ?? return false
-		return signature.takes_a_receiver() && match signature.params[0].1 {
+		return signature.takes_a_receiver() && !signature.params.is_empty()
+			&& match signature.params[0].1 {
 			Ty::Named { args, .. } => args.is_empty(),
 			else => false,
 		}
@@ -2224,7 +2226,7 @@ impl EmitState {
 		walk.in_a_kept_call = outer || key != ""
 		self.emit_expr(world, walk, path, host, node, depth, flow, scope)
 		walk.in_a_kept_call = outer
-		let on_receiver = !lent.is_empty() && lent[0] == 4
+		let on_receiver = !lent.is_empty() && lent[0] == 4 && !names.is_empty()
 		let passed = emit_arg_passing(names, lent)
 		if on_receiver {
 			out.push(f"{names[0]}.{emit_arg_path_parts(path.buf).1}({passed}")
@@ -2367,7 +2369,7 @@ impl EmitState {
 		let mut written: Vec[String] = []
 		for (at, declared) in emit_arg_declared_types(world, key).iter().enumerate() {
 			let mut ty = declared.clone()
-			if at == 0 && signature.takes_a_receiver() {
+			if at == 0 && signature.takes_a_receiver() && !signature.params.is_empty() {
 				ty.is_view = signature.params[0].1.is_a_view()
 			}
 			written.push(self.emit_core_ty(
