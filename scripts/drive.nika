@@ -9242,7 +9242,8 @@ fn drive_issue_check(n: String, body: String, known: bool, open: Vec[String]) ->
 	if known {
 		args.push("--open")
 		for m in open {
-			if m != n { args.push(m.clone()) }
+			// An issue number; one that reads as an option is none.
+			if m != n && process::is_operand(m) { args.push(m.clone()) }
 		}
 	}
 	let got = process::command(drive_exe(), args).stdin(process::Input::Text(body)).run()
