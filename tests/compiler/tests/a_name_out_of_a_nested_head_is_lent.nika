@@ -52,6 +52,17 @@ fn sides(names: ref Vec[(String, i64)], more: ref Vec[String]) -> i64 {
 	return n
 }
 
+// A walk over numbers or flags hands the values, not views of them.
+fn cut(names: ref Vec[String], cuts: ref Vec[bool], by: ref Vec[i64]) -> i64 {
+	let mut n = 0
+	for ((name, off), k) in names.iter().zip(cuts.iter()).zip(by.iter()) {
+		if off {
+			n += twice(k) + name.bytes.len()
+		}
+	}
+	return n
+}
+
 fn marks(rows: ref Vec[(Mark, i64)]) -> i64 {
 	let mut n = 0
 	for (at, (mark, k)) in rows.iter().enumerate() {
@@ -69,4 +80,5 @@ fn main() throws {
 	println(deep([(("a", 4), "b"), (("b", 5), "c"), (("c", 6), "d")], "b"))
 	println(sides(pairs, ["a", "x", "c"]))
 	println(marks([(Mark { at: 1, of: "a" }, 2), (Mark { at: 3, of: "b" }, 4)]))
+	println(cut(["ab", "c", "d"], [true, false, true], [1, 2, 3]))
 }

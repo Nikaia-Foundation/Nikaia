@@ -18,4 +18,4 @@ f_text a{{b}}\u{41}\n: a{{b}}\u{41}\n
 f_text a{b: refused
 f_text say ": refused
 f_spec :>8: >8
-f_spec ::
+f_spec :: 

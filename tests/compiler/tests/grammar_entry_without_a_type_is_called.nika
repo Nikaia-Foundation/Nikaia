@@ -1,0 +1,20 @@
+// An entry that declares no type hands back nothing (Part II 10.8, #4032): its
+// call is a statement, and fails as any entry's does. It was refused with
+// NK1245, as a value of a type nothing tells.
+grammar Word {
+	rule WS = multispace0 -> { }
+	entry rule word = "fn" not(ident) eof -> { }
+}
+
+fn is_word(text: String) -> bool {
+	Word::word(text) catch {
+		return false
+	}
+	return true
+}
+
+fn main() throws {
+	println(f"{is_word("fn")} {is_word("fnord")}")
+	Word::word(" fn ")
+	println("read")
+}

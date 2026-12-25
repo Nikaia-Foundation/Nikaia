@@ -1,0 +1,10 @@
+error[NK1139]: You're changing `v`, but it wasn't declared as mutable.
+  --> tests/a_changing_method_through_a_safe_call_on_a_let_is_refused.nika:6:2
+   |
+ 5 | 	let v: Vec[String]? = ["a"]
+   |      - declared here without `mut`
+ 6 | 	v?.push("x")
+   |  ^ changed here, by `push`
+   |
+   = help: Add `mut` where it's declared: `let mut v`.
+1 type error

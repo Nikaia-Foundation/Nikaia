@@ -2405,7 +2405,10 @@ pub(crate) fn check_core_stmt_lent_nested_parts(state: &CheckState, world: &Chec
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_a_lending_walk(state: &CheckState, walk: &Expr) -> bool { !is_a_place(walk) && state.flow.lent_walks.contains(&(id_of(walk) as i64)) }
+pub(crate) fn check_core_stmt_a_lending_walk(state: &CheckState, walk: &Expr) -> bool {
+    let node = id_of(walk) as i64;
+    !is_a_place(walk) && state.flow.lent_walks.contains(&node) && !state.facts.copied_walks.contains(&node)
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

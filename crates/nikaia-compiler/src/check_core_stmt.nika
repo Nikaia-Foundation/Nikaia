@@ -4316,9 +4316,13 @@ fn check_core_stmt_lent_nested_parts(
 	return out
 }
 
-/// Whether an expression is a walk that lends its items (`lent_walks`).
+/// Whether an expression is a walk that lends its items (`lent_walks`). One
+/// that copies each value out (`copied_walks`) hands the values.
 fn check_core_stmt_a_lending_walk(state: ref CheckState, walk: ref Expr) -> bool sync {
-	return !is_a_place(walk) && state.flow.lent_walks.contains(id_of(walk) as i64)
+	let node = id_of(walk) as i64
+	return !is_a_place(walk)
+		&& state.flow.lent_walks.contains(node)
+		&& !state.facts.copied_walks.contains(node)
 }
 
 /// Whether a chain of calls starts with `iter()`: what it hands are views.
