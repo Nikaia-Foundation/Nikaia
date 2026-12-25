@@ -1280,11 +1280,11 @@ pub fn mp_joins(found: &[MpFnMaps]) -> collections::BTreeMap<String, Vec<(i64, i
         let mut held: Vec<Vec<i64>> = vec![];
         let mut at: i64 = 0;
         held.push(groups.iter().copied().take(nikaia_std::count::of(each.shape.start)).collect::<Vec<_>>());
-        at += each.shape.start;
+        at = match at.checked_add(each.shape.start) { Some(__nikaia_value) => __nikaia_value, None => continue };
         held.reserve(each.counts.iter().size_hint().0); for n in each.counts.iter() {
             let n = *n;
             held.push(groups.iter().copied().skip(nikaia_std::count::of(at)).take(nikaia_std::count::of(n)).collect::<Vec<_>>());
-            at += n;
+            at = match at.checked_add(n) { Some(__nikaia_value) => __nikaia_value, None => break };
         }
         let mut pairs: Vec<(i64, i64)> = vec![];
         for put in 1..held.len() as i64 { for other in 0..held.len() as i64 { if other != put && !(*(&held[(put) as usize])).is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match (*(&held[(put) as usize])).iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |g| { (*(&held[nikaia_std::index::at(other)])).contains(&g) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { pairs.push((unsafe { nikaia_std::proven::sub::<i64>(put, 1) }, unsafe { nikaia_std::proven::sub::<i64>(other, 1) })); } } }

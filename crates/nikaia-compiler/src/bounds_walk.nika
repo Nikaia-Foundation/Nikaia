@@ -3285,12 +3285,13 @@ fn bounding_ends(
 	for fact in facts {
 		let (kind, a, b) = bounding_two_children(arena, fact)
 		// 4 `<=`, 5 `<`, 6 `>=`, 7 `>`, 8 `==` (`bounding_two_children`).
+		let strict = if kind == 5 || kind == 7 { 1 } else { 0 }
 		if kind == 4 || kind == 5 {
-			bounding_end(arena, b, a, kind - 4, true, low)
-			bounding_end(arena, a, b, kind - 4, false, high)
+			bounding_end(arena, b, a, strict, true, low)
+			bounding_end(arena, a, b, strict, false, high)
 		} else if kind == 6 || kind == 7 {
-			bounding_end(arena, a, b, kind - 6, true, low)
-			bounding_end(arena, b, a, kind - 6, false, high)
+			bounding_end(arena, a, b, strict, true, low)
+			bounding_end(arena, b, a, strict, false, high)
 		} else if kind == 8 {
 			bounding_end(arena, a, b, 0, true, low)
 			bounding_end(arena, a, b, 0, false, high)
@@ -3319,6 +3320,8 @@ fn bounding_end(
 	least: bool,
 	mut ends: collections::BTreeMap[String, i64],
 ) {
+	return if of < 0 || of >= arena.nodes.len()
+	return if value < 0 || value >= arena.nodes.len()
 	let name = match arena.nodes[of] {
 		logic::SolverTerm::Var(name) => name,
 		else => return,
@@ -3375,6 +3378,7 @@ fn bounding_truth_under(arena: ref logic::TermArena, id: i64, mut one: BoundsRef
 	if held != null {
 		return held
 	}
+	return null if id < 0 || id >= arena.nodes.len()
 	let (kind, a, b) = bounding_two_children(arena, id)
 	let truth = if kind >= 4 {
 		let x = bounding_int_under(arena, a, one) ?? return null
@@ -3431,6 +3435,7 @@ fn bounding_int_under(arena: ref logic::TermArena, id: i64, mut one: BoundsRefut
 	if held != null {
 		return held
 	}
+	return null if id < 0 || id >= arena.nodes.len()
 	let (kind, a, b) = bounding_two_children(arena, id)
 	let found = if kind >= 1 && kind <= 3 {
 		let x = bounding_int_under(arena, a, one) ?? return null

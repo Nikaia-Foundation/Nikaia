@@ -1891,10 +1891,10 @@ pub fn mp_joins(found: ref Vec[MpFnMaps]) -> collections::BTreeMap[String, Vec[(
 		let mut held: Vec[Vec[i64]] = []
 		let mut at = 0
 		held.push(groups.iter().take(each.shape.start).cloned().collect())
-		at += each.shape.start
+		at = at.checked_add(each.shape.start) ?? continue
 		for n in each.counts {
 			held.push(groups.iter().skip(at).take(n).cloned().collect())
-			at += n
+			at = at.checked_add(n) ?? break
 		}
 		let mut pairs: Vec[(i64, i64)] = []
 		for put in 1..<held.len() {

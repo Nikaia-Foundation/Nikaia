@@ -3683,10 +3683,12 @@ pub(crate) fn check_core_stmt_binds_again(world: &CheckWorld<'_, '_, '_, '_, '_,
 // this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn check_core_stmt_bound_ahead(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, around: &CheckAhead<'_>, name: &str) -> Option<Ty> {
-    if check_core_stmt_binds_again(world, &(&around.block.stmts[nikaia_std::index::at(around.until)]).node, name) { return None; }
+    if around.until < 0 || around.until >= around.block.stmts.len() as i64 { return None; }
+    if check_core_stmt_binds_again(world, &unsafe { nikaia_std::proven::read(&around.block.stmts, (around.until) as usize) }.node, name) { return None; }
     let mut at = unsafe { nikaia_std::proven::sub::<i64>(around.until, 1) };
     while at > around.from {
-        match &(&around.block.stmts[nikaia_std::index::at(at)]).node {
+        if at < 0 || at >= around.block.stmts.len() as i64 { return None; }
+        match &unsafe { nikaia_std::proven::read(&around.block.stmts, (at) as usize) }.node {
             Stmt::Let { names, ty, value, .. } => {
                 if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { world.words.resolve(*n) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
                     if names.len() != 1 { return None; }

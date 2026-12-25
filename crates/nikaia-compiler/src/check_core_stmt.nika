@@ -6573,11 +6573,13 @@ fn check_core_stmt_bound_ahead(
 	around: ref CheckAhead,
 	name: String,
 ) -> Ty? sync {
+	return null if around.until < 0 || around.until >= around.block.stmts.len()
 	if check_core_stmt_binds_again(world, around.block.stmts[around.until].node, name) {
 		return null
 	}
 	let mut at = around.until - 1
 	while at > around.from {
+		return null if at < 0 || at >= around.block.stmts.len()
 		match around.block.stmts[at].node {
 			Stmt::Let { names, ty, value, .. } => {
 				if names.iter().any fn(n) { world.words.resolve(n) == name } {

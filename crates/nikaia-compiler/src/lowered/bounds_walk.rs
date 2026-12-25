@@ -1630,12 +1630,13 @@ pub(crate) fn bounding_ends(arena: &logic::TermArena, facts: &[i64]) -> (collect
     for fact in facts.iter() {
         let fact = *fact;
         let (kind, a, b) = bounding_two_children(arena, fact);
+        let strict: i64 = if kind == 5 || kind == 7 { 1 } else { 0 };
         if kind == 4 || kind == 5 {
-            bounding_end(arena, b, a, kind - 4, true, &mut low);
-            bounding_end(arena, a, b, kind - 4, false, &mut high);
+            bounding_end(arena, b, a, strict, true, &mut low);
+            bounding_end(arena, a, b, strict, false, &mut high);
         } else if kind == 6 || kind == 7 {
-            bounding_end(arena, a, b, kind - 6, true, &mut low);
-            bounding_end(arena, b, a, kind - 6, false, &mut high);
+            bounding_end(arena, a, b, strict, true, &mut low);
+            bounding_end(arena, b, a, strict, false, &mut high);
         } else if kind == 8 {
             bounding_end(arena, a, b, 0, true, &mut low);
             bounding_end(arena, a, b, 0, false, &mut high);
@@ -1656,11 +1657,13 @@ pub(crate) fn bounding_ends(arena: &logic::TermArena, facts: &[i64]) -> (collect
 }
 
 pub(crate) fn bounding_end(arena: &logic::TermArena, of: i64, value: i64, strict: i64, least: bool, ends: &mut collections::BTreeMap<String, i64>) {
-    let name = match (&arena.nodes[nikaia_std::index::at(of)]) {
+    if of < 0 || of >= arena.nodes.len() as i64 { return; }
+    if value < 0 || value >= arena.nodes.len() as i64 { return; }
+    let name = match unsafe { nikaia_std::proven::read(&arena.nodes, (of) as usize) } {
         logic::SolverTerm::Var(name) => name,
         _ => return,
     };
-    let at = match (&arena.nodes[nikaia_std::index::at(value)]) {
+    let at = match unsafe { nikaia_std::proven::read(&arena.nodes, (value) as usize) } {
         logic::SolverTerm::Int(at) => { let at = *at; at },
         _ => return,
     };
@@ -1688,6 +1691,7 @@ pub(crate) fn bounding_refutes<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::h
 pub(crate) fn bounding_truth_under<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed>(arena: &logic::TermArena, id: i64, one: &mut BoundsRefuting<__S0, __S1>) -> Option<bool> {
     let held = one.truths.get(&id);
     if held.is_some() { return std::convert::identity(held.copied()); }
+    if id < 0 || id >= arena.nodes.len() as i64 { return None; }
     let (kind, a, b) = bounding_two_children(arena, id);
     let truth = if kind >= 4 {
         let x = match bounding_int_under(arena, a, one) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -1701,7 +1705,7 @@ pub(crate) fn bounding_truth_under<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
             _ => x != y,
         }
     } else {
-        match (&arena.nodes[nikaia_std::index::at(id)]) {
+        match unsafe { nikaia_std::proven::read(&arena.nodes, (id) as usize) } {
             logic::SolverTerm::Bool(v) => { let v = *v; v },
             logic::SolverTerm::Not(x) => {
                 let x = *x;
@@ -1742,6 +1746,7 @@ pub(crate) fn bounding_truth_under<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
 pub(crate) fn bounding_int_under<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed>(arena: &logic::TermArena, id: i64, one: &mut BoundsRefuting<__S0, __S1>) -> Option<i64> {
     let held = one.ints.get(&id);
     if held.is_some() { return std::convert::identity(held.copied()); }
+    if id < 0 || id >= arena.nodes.len() as i64 { return None; }
     let (kind, a, b) = bounding_two_children(arena, id);
     let found = if kind >= 1 && kind <= 3 {
         let x = match bounding_int_under(arena, a, one) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -1752,7 +1757,7 @@ pub(crate) fn bounding_int_under<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
             _ => x.checked_mul(y),
         }
     } else {
-        match (&arena.nodes[nikaia_std::index::at(id)]) {
+        match unsafe { nikaia_std::proven::read(&arena.nodes, (id) as usize) } {
             logic::SolverTerm::Int(v) => { let v = *v; Some(v) },
             logic::SolverTerm::Var(name) => Some(nikaia_std::index::or(one.named.get(nikaia_std::index::as_text(&name)), || nikaia_std::index::or(one.named.get(nikaia_std::index::as_text(&(bounding_unstamped(name)))), || 0).into())),
             logic::SolverTerm::Neg(x) => {
