@@ -81,7 +81,7 @@ fn main() throws {
 	let base = tmp.path().to_text()
 	let work = f"{base}/work"
 	sh(base, "git init -q --bare origin.git; mkdir work")
-	sh(work, "mkdir -p bin target/ledger-target/fast crates scripts docs/briefs/lane")
+	sh(work, "mkdir -p bin target/ledger-target/fast crates scripts docs/briefs/lane assets/badges; echo svg > assets/badges/x.svg")
 	let real = if toolchain().starts_with("/") { toolchain() } else { sh(".", f"realpath {toolchain()}") }
 	fs::write(
 		"work/bin/nikaia",
@@ -91,7 +91,7 @@ fn main() throws {
 	fs::write(
 		"work/bin/cargo",
 		tmp,
-		f"#!/bin/sh\nt=${{CARGO_TARGET_DIR:-target}}/fast\nmkdir -p $t && cp {work}/bin/nikaia $t/nikaia\n[ ! -f {work}/bin/slow ] || sleep 300\n",
+		f"#!/bin/sh\necho \"$(pwd -P) ${{CARGO_TARGET_DIR:-target}}\" >> {work}/bin/builds\nt=${{CARGO_TARGET_DIR:-target}}/fast\nmkdir -p $t && cp {work}/bin/nikaia $t/nikaia\n[ ! -f {work}/bin/slow ] || sleep 300\n",
 	)
 	fs::write("work/bin/gh", tmp, "#!/bin/sh\nexit 0\n")
 	let drive = if root().starts_with("/") { root() } else { sh(".", f"realpath {root()}") }
@@ -141,6 +141,15 @@ fn main() throws {
 	sh(base, "chmod +x origin.git/hooks/pre-receive")
 	check(bench, "green, the mark's push refused", green, "5")
 	sh(base, "rm origin.git/hooks/pre-receive")
+	// Both sides changed the compiler: the merge builds, in the nested tree
+	// worktree, and never into the target of the check tree. A target an
+	// earlier such build left there is built anew.
+	sh(work, "cd ../other; echo theirs > crates/c.rs; git add -A; git commit -q -m 'their source'; git push -q origin develop")
+	sh(work, f"{issue}; echo ours > crates/b.rs; issue 4")
+	sh(work, "d=target/check-tree/target/fast/build/x/fingerprint; mkdir -p $d; echo ledger-tree/crates/a.rs > $d/dep-lib-x; rm -f bin/builds")
+	check(bench, "both sides changed the compiler", green, "5")
+	println(sh(work, "grep '/ledger-tree ' bin/builds | sed \"s|$(pwd -P)|<work>|g\" | sort -u"))
+	println(f"the poisoned target: {sh(work, "[ -e target/check-tree/target/fast/build/x ] && echo kept || echo gone")}")
 	sh(work, "cd ../other; echo theirs > notes; git commit -q -am 'their notes'; git push -q origin develop")
 	sh(work, f"{issue}; echo ours > notes; issue 3")
 	check(bench, "a conflict with develop", green, "5")

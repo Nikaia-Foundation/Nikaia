@@ -5330,6 +5330,11 @@ fn drive_check_suite(sha: String, log: String) -> (String, String, String) throw
 	if at != "" { return ("incomplete", sha, at) }
 	let wt = drive_check_tree()
 	let build = "cargo build -q --profile fast -p nikaia"
+	// A merge that built from the nested tree worktree into this target left
+	// artifacts cargo takes for fresh whatever the check tree holds, so such a
+	// target is built anew.
+	let foreign: Vec[String] = ["-rqas", "--include=dep-*", "ledger-tree/crates/", f"{wt}/target/fast"]
+	if process::command("grep", foreign).run().ok { process::command("rm", ["-rf", f"{wt}/target/fast"]).run() }
 	// This script, not the one of the commit: a stranded branch has an old one.
 	let script = process::command("realpath", ["scripts/drive.nika"]).run().stdout.trim().clone()
 	let abs = drive_abs(wt)
@@ -5346,7 +5351,9 @@ fn drive_check_suite(sha: String, log: String) -> (String, String, String) throw
 		let own = drive_abs(drive_check_claim()) + "/nikaia"
 		let copied = process::command("cp", [env::current_exe()?.display() ?? drive_exe(), own.clone()]).run()
 		if !copied.ok { return ("incomplete", sha, f"copying the compiler: {copied.stderr.trim()}") }
-		let merge = f"'{own}' run '{script}' -- --merge-fetched \"'{abs}/target/fast/nikaia' lower-std\" \"CARGO_TARGET_DIR='{abs}/target' {build}\" 'python3 scripts/badges.py'"
+		// The merge builds in the nested tree worktree, so into the tree target
+		// (drive_merge_build as the merge itself sees it), never this one's.
+		let merge = f"'{own}' run '{script}' -- --merge-fetched \"'{abs}/target/fast/nikaia' lower-std\" \"CARGO_TARGET_DIR='{abs}/{drive_tree_target()}' {build}\" 'python3 scripts/badges.py'"
 		let code = drive_check_run(f"{build} && {merge}", log)
 		if code != "0" {
 			if code.starts_with("stopped: ") { return ("incomplete", sha, code) }
