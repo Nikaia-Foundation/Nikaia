@@ -1865,6 +1865,9 @@ fn check_core_flow_open_names(
 					continue
 				}
 				let place = at.saturating_add(past)
+				// More parts than the value is known to have: the value's own type
+				// says what fits, and a part before its first is no part of it.
+				if place < 0 { continue }
 				let here = written.get(place)
 				if here != null {
 					check_core_flow_open_names(state, world, part, here ?? return, frame)
