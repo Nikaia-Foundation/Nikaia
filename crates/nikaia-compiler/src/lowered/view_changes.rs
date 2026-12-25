@@ -893,22 +893,42 @@ pub(crate) fn vc_kept_in_places(at: &Span, func: &Expr, args: &[Expr], views: &[
         let pieces: Vec<&str> = entry.split(':').collect::<Vec<_>>();
         if pieces.len() < 2 { continue; }
         let place = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&pieces, (0) as usize) }).to_string()); ::core::mem::drop(pieces);
-        let source = match nikaia_std::bytes::text_of_a_cut(&*entry, nikaia_std::index::get(&entry.as_bytes(), nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(place.as_bytes().len() as i64, 1) }..))) {
+        let written = match nikaia_std::bytes::text_of_a_cut(&*entry, nikaia_std::index::get(&entry.as_bytes(), nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(place.as_bytes().len() as i64, 1) }..))) {
             Ok(value) => value,
             Err(_error) => { continue; },
         };
+        let (source, through) = store_source(written);
         let held_at = vc_param_index(signature, &place);
-        let source_at = vc_param_index(signature, source);
+        let source_at = vc_param_index(signature, &source);
         if held_at < 0 || source_at < 0 || held_at == source_at || held_at >= args.len() as i64 || source_at >= args.len() as i64 { continue; }
         let holder = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (held_at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let root = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (source_at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut roots: collections::BTreeSet<String> = collections::BTreeSet::new();
-        if vc_stores_its_elements(signature, held_at, source_at) { for view in views.iter() { if view.name == root { for inner in view.roots.iter() { roots.insert(nikaia_std::block::Text::from(inner.to_string())); } } } } else { roots.insert(nikaia_std::block::Text::from(root.to_string())); }
+        if through {
+            roots = vc_viewed_by(unsafe { nikaia_std::proven::read(&args, (source_at) as usize) }, views, ask);
+            roots.remove(nikaia_std::index::as_text(&holder));
+        }
+        let root = if through { nikaia_std::block::Text::from(match roots.first() { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string()) } else { nikaia_std::block::Text::from(match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (source_at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string()) };
+        if !through && vc_stores_its_elements(signature, held_at, source_at) { for view in views.iter() { if view.name == root { for inner in view.roots.iter() { roots.insert(nikaia_std::block::Text::from(inner.to_string())); } } } } else if !through { roots.insert(nikaia_std::block::Text::from(root.to_string())); }
         if roots.is_empty() { continue; }
         let mut way_out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
-        for each in roots.iter() { way_out.insert(nikaia_std::block::Text::from(each.to_string()), format!("`{}` keeps views of what it was given as `{}` in `{}`.", callee, source, place)); }
+        for each in roots.iter() { way_out.insert(nikaia_std::block::Text::from(each.to_string()), if through { format!("`{}` keeps what the views in `{}` point into in `{}`.", callee, source, place) } else { format!("`{}` keeps views of what it was given as `{}` in `{}`.", callee, source, place) }); }
         out.push(VcView { name: nikaia_std::block::Text::from(holder.to_string()), roots, parts: collections::BTreeSet::new(), made: at.clone(), from: format!("`{}` keeps a view of `{}` in `{}` here", callee, root, holder), way_out, used: None, call: None, callee: None, shown: vec![], help: Some(format!("Use `{}` before this change, or hand `{}` a copy: `{}.clone()`.", holder, callee, root)), looped: false, exclusive: false, lent_only: false, pointer: false, into_a_part: false, writes: false });
     }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn vc_viewed_by(value: &Expr, views: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut parts: Vec<Expr> = vec![];
+    vc_lent_parts(value, ask, &mut parts);
+    for part in parts.iter() {
+        let base = match root_of(ask.names, part) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let (roots, _) = vc_through(&base, vc_path_of(part, ask), views);
+        out.extend(roots);
+    }
+    let root = match root_of(ask.names, value) { Some(__nikaia_value) => __nikaia_value, None => return out };
+    for view in views.iter() { if view.name == root { out.extend(view.roots.iter().cloned()); } }
     out
 }
 

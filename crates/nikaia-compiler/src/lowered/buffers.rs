@@ -3572,9 +3572,22 @@ pub(crate) fn stored_arguments(contract: &FnContract, named: &str, args: &[Expr]
         let parts = entry.split(':').collect::<Vec<_>>();
         if parts.len() != 2 { continue; }
         let place = parameter_index(contract, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) });
-        let k = parameter_index(contract, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) });
+        let (from, through) = store_source(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) });
+        let k = parameter_index(contract, &from);
         if place < 0 || k < 0 || place == k || place >= args.len() as i64 || k >= args.len() as i64 { continue; }
         if !lends_in(contract, k, &copying) { continue; }
+        if through {
+            if k < each.len() as i64 {
+                let root = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (place) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let mut origins = (*unsafe { nikaia_std::proven::read(&each, (k) as usize) }).copy_owned();
+                match held_whole(unsafe { nikaia_std::proven::read(&args, (k) as usize) }, ask, &walk) {
+                    Some(ref whole) => { origins.remove(whole); },
+                    None => { },
+                }
+                flow_into(&root, &origins, walk);
+            }
+            continue;
+        }
         if !makes_a_source(unsafe { nikaia_std::proven::read(&args, (k) as usize) }) {
             if k < each.len() as i64 {
                 let root = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (place) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };

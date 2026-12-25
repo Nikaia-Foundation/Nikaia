@@ -5970,12 +5970,29 @@ fn stored_arguments(
 			continue
 		}
 		let place = parameter_index(contract, parts[0])
-		let k = parameter_index(contract, parts[1])
+		let (from, through) = store_source(parts[1])
+		let k = parameter_index(contract, from)
 		// A value storing its own views (`v:v`) puts no other buffer in it.
 		if place < 0 || k < 0 || place == k || place >= args.len() || k >= args.len() {
 			continue
 		}
 		if !lends_in(contract, k, copying) {
+			continue
+		}
+		// **Only what a struct's views point into is kept** (`v:*s`, #5070):
+		// the struct itself, made in the call or before it, may go.
+		if through {
+			if k < each.len() {
+				let root = root_of(ask.names, args[place]) ?? continue
+				let mut origins = each[k].clone()
+				match held_whole(args[k], ask, walk) {
+					whole => {
+						origins.remove(whole)
+					},
+					null => {},
+				}
+				flow_into(root, origins, walk)
+			}
 			continue
 		}
 		if !makes_a_source(args[k]) {

@@ -3050,6 +3050,10 @@ struct ResultSrcFlow {
 	// ADR-text-representation-v2 D21) is theirs, and a view of it dies with
 	// the call.
 	held: collections::BTreeSet[String],
+	// The lent structs of views `places_of` takes as sources (#5070): each is
+	// marked a value held whole (`^a`) until a field that is a view is read
+	// out of it, which points into what `a` views and not into `a`.
+	lent: collections::BTreeSet[String],
 }
 
 fn rsrc_none() -> collections::BTreeSet[String] {
@@ -3224,6 +3228,7 @@ fn rsrc_flow(at: ref Span) -> ResultSrcFlow {
 		stores: collections::BTreeMap(),
 		grown: rsrc_none(),
 		held: rsrc_none(),
+		lent: rsrc_none(),
 	}
 }
 
@@ -3954,7 +3959,55 @@ fn rsrc_field(
 			}
 			return out
 		}
-	return rsrc_out_of(name, inner)
+	let out = rsrc_out_of(name, inner)
+	if declared.is_view && !declared.either {
+		return rsrc_past_lent(flow, out)
+	}
+	return out
+}
+
+// **What a view read out of a lent struct points into** (#5070): what the
+// struct views (`a`), not the struct (`^a`).
+fn rsrc_past_lent(
+	flow: ref ResultSrcFlow,
+	entries: ref collections::BTreeSet[String],
+) -> collections::BTreeSet[String] {
+	if flow.lent.is_empty() {
+		return entries.clone()
+	}
+	let mut out = rsrc_none()
+	for entry in entries {
+		let path = rsrc_path_of(entry)
+		let param = rsrc_param_of(entry)
+		let plain = rsrc_unmarked(param)
+		if param.contains("!") || !flow.lent.contains(plain) {
+			out.insert(entry.clone())
+		} else if path.is_empty() {
+			out.insert(plain.clone())
+		} else {
+			out.insert(f"{path}:{plain}")
+		}
+	}
+	return out
+}
+
+// A parameter without any of its marks (`~`, `+`, `^`, `!`).
+fn rsrc_unmarked(param: String) -> String {
+	return param.replace("~", "").replace("+", "").replace("^", "").replace("!", "")
+}
+
+// Whether an entry is a view of the lent struct `source` itself (`^a`, or `!a`
+// once cut): a store of it keeps the loan, not only what the struct views.
+fn rsrc_keeps_the_loan(entry: String, source: String) -> bool {
+	let param = rsrc_param_of(entry)
+	return (param.contains("^") || param.contains("!")) && rsrc_unmarked(param) == source
+}
+
+// The parameter an entry of `stores` names as its source, and whether only
+// what its views point into is kept (`v:*s`, #5070), not a view of it (`v:s`).
+pub fn store_source(written: ref String) -> (String, bool) {
+	let through = written.strip_prefix("*") ?? return (written.clone(), false)
+	return (through.clone(), true)
 }
 
 // **A position field of a library type points into nothing** (#3166): a
@@ -4533,6 +4586,9 @@ fn rsrc_block(
 					// holds none.
 					Expr::Variable(name, _) => if op == null {
 						rsrc_bind(flow, asked.names.resolve(name), reach)
+						// **A `mut` parameter given a new value whole** keeps
+						// what the value views (#5070), as a field of it does.
+						rsrc_store(asked, target, reach, flow)
 					},
 					else => {
 						// **A scalar place stores no view**: `m.pos += want.len()`
@@ -4705,7 +4761,11 @@ fn rsrc_method(
 		let params = rsrc_described_params(asked, ty, name)
 		for i in 1..<positional.len() {
 			if i >= params.len() || params[i].1 {
-				rsrc_join(kept, positional[i])
+				if i < params.len() && rsrc_method_stores_through(asked, ty, name, params[i].0) {
+					rsrc_join(kept, rsrc_past_lent(flow, positional[i]))
+				} else {
+					rsrc_join(kept, positional[i])
+				}
 			}
 		}
 		rsrc_store(asked, receiver, kept, flow)
@@ -4842,7 +4902,9 @@ fn rsrc_described_params(asked: ref Asked, ty: ref Type?, name: String) -> Vec[(
 		let contract = own ?? return out
 		let signature = contract.signature ?? return out
 		for (param, _) in signature.params {
-			out.push((param.clone(), contract.stores.contains(f"self:{param}")))
+			let kept = contract.stores.contains(f"self:{param}")
+				|| contract.stores.contains(f"self:*{param}")
+			out.push((param.clone(), kept))
 		}
 		return out
 	}
@@ -4852,6 +4914,20 @@ fn rsrc_described_params(asked: ref Asked, ty: ref Type?, name: String) -> Vec[(
 		out.push((param.clone(), contract.keeps.contains(param)))
 	}
 	return out
+}
+
+// Whether a method of this unit keeps in its receiver only what the views of
+// its parameter `param` point into (`self:*param`, #5070).
+fn rsrc_method_stores_through(
+	asked: ref Asked,
+	ty: ref Type?,
+	name: String,
+	param: String,
+) -> bool {
+	let kind = ty ?? return false
+	let subject = asked.names.resolve(kind.name)
+	let contract = asked.own.functions[f"{subject}::{name}"] ?? return false
+	return contract.stores.contains(f"self:*{param}")
 }
 
 fn rsrc_call(
@@ -4939,9 +5015,14 @@ fn rsrc_call(
 				continue
 			}
 			let place = rsrc_param_index(signature, parts[0])
-			let source = rsrc_param_index(signature, parts[1])
+			let (from, through) = store_source(parts[1])
+			let source = rsrc_param_index(signature, from)
 			if place >= 0 && source >= 0 && place < args.len() && source < positional.len() {
-				rsrc_store(asked, args[place], positional[source], flow)
+				if through {
+					rsrc_store(asked, args[place], rsrc_past_lent(flow, positional[source]), flow)
+				} else {
+					rsrc_store(asked, args[place], positional[source], flow)
+				}
 				if own_stores {
 					let root = rsrc_root_local(asked, here, flow, args[place])
 					if root != null && rsrc_may_hold(unit, asked, flow, (root ?? "").clone()) {
@@ -5985,6 +6066,18 @@ pub fn places_stored_in(
 	return out
 }
 
+// Whether a parameter's type is a struct that holds views in its own fields
+// and none in its type arguments: `Walk`, `Pair[i64]` (#5070).
+fn a_struct_of_views_alone(unit: ref Unit, asked: ref Asked, ty: ref Type) -> bool {
+	return ty.code == null
+		&& !ty.is_nullable
+		&& !ty.is_slice
+		&& unit.borrowing.contains(asked.names.resolve(ty.name))
+		&& !ty.generics.iter().any(
+			fn(part) { part.is_view || names_borrowing(asked.names, part, unit.borrowing) },
+		)
+}
+
 // One function: its `mut` parameters are the places, its lent text
 // parameters and those written as views the sources (a `ref Block` whose
 // element is pushed into `mut out: Vec[ref Expr]`, #1228), and the walk is
@@ -6007,6 +6100,10 @@ fn places_of(
 			let own_contract = asked.own.functions[key]?.clone()
 			let mut places = rsrc_none()
 			let mut sources: Vec[String] = []
+			// The sources that are structs of views (#5070): the lent ones, and
+			// those handed over, whose own data nothing can view past the call.
+			let mut lent = rsrc_none()
+			let mut handed = rsrc_none()
 			let mut position = 0
 			if receiver != null {
 				position = 1
@@ -6021,6 +6118,13 @@ fn places_of(
 			}
 			for arg in args {
 				let named = asked.names.resolve(arg.name).clone()
+				if !arg.mutable && a_struct_of_views_alone(unit, asked, arg.ty) {
+					if arg.ty.is_view || rsrc_lent(asked, own_contract, position) {
+						lent.insert(named.clone())
+					} else {
+						handed.insert(named.clone())
+					}
+				}
 				if arg.mutable
 					&& arg.ty.code == null
 					&& !rsrc_scalar(asked, arg.ty)
@@ -6050,14 +6154,15 @@ fn places_of(
 												// text, pushed into the place, points into the caller's
 												// text as a lent one does.
 												sources.push(named)
-											} else if !arg.mutable && arg.ty.code == null && !arg.ty.is_view && !rsrc_lent(asked,
+											} else if !arg.mutable && arg.ty.code == null && !arg.ty.is_view && (!rsrc_lent(asked,
 												own_contract,
-												position) && rsrc_type_holds_view(asked,
+												position) || lent.contains(named)) && rsrc_type_holds_view(asked,
 													arg.ty) {
 														// **A value holding views handed over** (#2417): a
 														// `Node` the function takes, whose parts are pushed
 														// into the place, points into what the caller's
-														// value viewed.
+														// value viewed. **So does one it is lent** (#5070):
+														// `h.names = walk.names`.
 														sources.push(named)
 													}
 				position += 1
@@ -6089,9 +6194,14 @@ fn places_of(
 			flow.places = places
 			for source in sources {
 				let mut own = rsrc_none()
-				own.insert(f"+{source}")
+				if lent.contains(source) {
+					own.insert(f"^{source}")
+				} else {
+					own.insert(f"+{source}")
+				}
 				flow.env.insert(source.clone(), own)
 			}
+			flow.lent = lent.clone()
 			let mut size = -1
 			let mut rounds = 0
 			while rounds < 64 {
@@ -6117,7 +6227,19 @@ fn places_of(
 			for (place, kept) in flow.stores {
 				let reached = rsrc_plain(kept)
 				for source in sources {
-					if reached.contains(source) {
+					if handed.contains(source) {
+						if reached.contains(source) {
+							stores.push(f"{place}:*{source}")
+						}
+					} else if lent.contains(source) {
+						// **What its views point into, or a view of it**
+						// (`v:*s` and `v:s`, #5070).
+						if kept.iter().any(fn(entry) { rsrc_keeps_the_loan(entry, source) }) {
+							stores.push(f"{place}:{source}")
+						} else if reached.contains(source) {
+							stores.push(f"{place}:*{source}")
+						}
+					} else if reached.contains(source) {
 						stores.push(f"{place}:{source}")
 					}
 				}

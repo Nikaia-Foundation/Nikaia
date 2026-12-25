@@ -1,0 +1,39 @@
+// A list whose view a callee stores out of one struct parameter into another
+// is watched as one handed over by itself is (#5070): changing it while the
+// place that views it is still read is refused with NK2305, whether the struct
+// was built in the call or before it.
+
+struct Walk {
+	names: ref Vec[String],
+}
+
+struct Holder {
+	names: ref Vec[String],
+}
+
+fn take(mut h: Holder, walk: Walk) {
+	h.names = walk.names
+}
+
+fn made_in_the_call() -> i64 {
+	let a = ["a"]
+	let mut b = ["b", "c"]
+	let mut h = Holder { names: a }
+	take(h, Walk { names: b })
+	b.push("d")
+	return h.names.len()
+}
+
+fn made_before() -> i64 {
+	let a = ["a"]
+	let mut b = ["b", "c"]
+	let mut h = Holder { names: a }
+	let w = Walk { names: b }
+	take(h, w)
+	b.push("d")
+	return h.names.len()
+}
+
+fn main() throws {
+	println(made_in_the_call() + made_before())
+}

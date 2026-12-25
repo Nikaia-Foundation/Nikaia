@@ -1,4 +1,5 @@
-// Known defect: a view read out of one struct parameter and stored into a `mut` struct parameter is refused by rustc (#5070)
+// A view read out of one struct parameter may be stored into a `mut` struct
+// parameter: the struct it came from is lent for the call alone (#5070).
 
 struct Walk {
 	names: ref Vec[String],
