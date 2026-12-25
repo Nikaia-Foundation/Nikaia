@@ -407,7 +407,7 @@ pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathere
             while i < k {
                 let l = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&clauses, (c) as usize), (i) as usize) };
                 let a = (l / 2u32) as i64;
-                if a >= atoms || !*(&in_group[nikaia_std::index::at(a)]) {
+                if a >= atoms || !*unsafe { nikaia_std::proven::read(&in_group, (a) as usize) } {
                     ok = false;
                     break;
                 }
@@ -502,7 +502,7 @@ pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathere
             while mask < 2 * half {
                 covered.push_in(false, nikaia_std::block::place::Block);
                 if sv_xor_odd(mask) != odd {
-                    if *(&slot[nikaia_std::index::at(mask)]) == missing { open.push_in(mask, nikaia_std::block::place::Block); } else {
+                    if *unsafe { nikaia_std::proven::read(&slot, (mask) as usize) } == missing { open.push_in(mask, nikaia_std::block::place::Block); } else {
                         ids.push(*unsafe { nikaia_std::proven::read(&slot, (mask) as usize) });
                         { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut covered, (mask) as usize, __nikaia_stored) }; }
                     }
@@ -1662,7 +1662,7 @@ impl SvSat {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
             let v = *(&self.gauss.elim_var[nikaia_std::index::at(at)]) as i64;
             let mut parity = false;
-            for w in (&self.gauss.elim[nikaia_std::index::at(at)]).vars.iter() {
+            for w in unsafe { nikaia_std::proven::read(&self.gauss.elim, (at) as usize) }.vars.iter() {
                 let w = *w;
                 if (w as i64) != v && self.var_value(w as i64) > 0 { parity = !parity; }
             }

@@ -481,8 +481,8 @@ pub(crate) fn bounding_height_let<__S0: nikaia_std::hash::Seed>(walk: &mut Bound
 
 pub(crate) fn bounding_height_arm<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, whole: Option<&(i64, String, bool)>, pattern: &MatchPattern, hidden: &[String], context: &BoundsContext, words: &winnow_grammar::InternerContext) {
     for name in hidden.iter() { walk.tall.remove(nikaia_std::index::as_text(&name)); }
-    let (term, ty, maybe) = match whole { Some(__nikaia_value) => __nikaia_value, None => return };
-    bounding_height_pattern(walk, facts, term, &ty, maybe, pattern, context, words);
+    let (term, ty, maybe) = match whole { Some(__nikaia_value) => __nikaia_value, None => return }; let term = nikaia_std::num::value(term); let maybe = nikaia_std::num::value(maybe);
+    bounding_height_pattern(walk, facts, term, ty, maybe, pattern, context, words);
 }
 
 #[allow(clippy::too_many_arguments)]

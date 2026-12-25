@@ -3025,7 +3025,7 @@ pub(crate) fn bounding_count_fits<__S0: nikaia_std::hash::Seed>(walk: &mut Bound
     if term.is_some() {
         let k = nikaia_std::index::or(term, || 0);
         let zero = walk.arena.int(0);
-        let most = walk.arena.int(width - 1);
+        let most = walk.arena.int(unsafe { nikaia_std::proven::sub::<i64>(width, 1) });
         let above = walk.arena.ge(k, zero);
         let below = walk.arena.le(k, most);
         let goal = walk.arena.and(vec![above, below]);
@@ -8353,7 +8353,7 @@ pub(crate) fn bounding_step_by(name: &str, op: Option<&BinaryOp>, value: &Expr, 
     if op.is_some() {
         let by = match bounding_step_literal(value) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if bounding_is_op(std::convert::identity(op), &BinaryOp::Add) { return Some(by); }
-        if bounding_is_op(std::convert::identity(op), &BinaryOp::Sub) { return Some(0 - by); }
+        if bounding_is_op(std::convert::identity(op), &BinaryOp::Sub) { return Some(unsafe { nikaia_std::proven::sub::<i64>(0, by) }); }
         return None;
     }
     match value {
@@ -8365,7 +8365,7 @@ pub(crate) fn bounding_step_by(name: &str, op: Option<&BinaryOp>, value: &Expr, 
             if *added == BinaryOp::Add && right { return bounding_step_literal(lhs); }
             if *added == BinaryOp::Sub && left {
                 let by = match bounding_step_literal(rhs) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                return Some(0 - by);
+                return Some(unsafe { nikaia_std::proven::sub::<i64>(0, by) });
             }
             None
         },
