@@ -852,6 +852,9 @@ impl CheckState {
             at_the_way = way.span;
         }
         let fails = some && how == "fails";
+        let a_step = word == "for";
+        let what: String = if a_step { String::from("A step of this `for`") } else { format!("`{}`", word) };
+        let kind: &'static str = if a_step { "loop" } else { "call" };
         let a_view = out.frame >= 0;
         let mut named: String = format!("`{}`", subject);
         let mut left: &'static str = "the function";
@@ -863,8 +866,8 @@ impl CheckState {
         let mut span = from;
         let mut label = CheckLabel { span: from, word: nikaia_std::block::Text::from(out.part.to_string()), text: String::from("taken out here and not given back"), main: true };
         if fails {
-            message = format!("`{}` can fail, and {} is out of {} at that point.", word, part, named);
-            if a_view { message = format!("`{}` can fail, and {} is out of `{}`, {}, at that point.", word, part, subject, out.view); }
+            message = format!("{} can fail, and {} is out of {} at that point.", what, part, named);
+            if a_view { message = format!("{} can fail, and {} is out of `{}`, {}, at that point.", what, part, subject, out.view); }
             span = at_the_way;
             label = CheckLabel { span: at_the_way, word, text: String::from("can fail while the part is out"), main: true };
         } else if some {
@@ -879,12 +882,12 @@ impl CheckState {
         let of_self = !a_view && subject == "self";
         if of_self { kept = format!("The method takes `mut self`, so `self` is the caller's and is whole whenever the caller can see it. `{}` was {}, and nothing has put it back.", out.part, taken.to); }
         if a_view { kept = format!("`{}` is {}: a change through it reaches the place, so it is whole wherever the place can be seen again. `{}` was {}, and nothing has put it back.", subject, out.view, out.part, taken.to); }
-        let mut tail: &'static str = "";
+        let mut tail: String = String::from("");
         if fails {
-            kept = format!("Between taking {} out of `{}` and giving it back, no call that can fail may stand: the caller would be left a `{}` with a part missing.", part, subject, subject);
-            if of_self { kept = format!("Between taking {} out of `self` and giving it back, no call that can fail may stand: the caller would be left a value with a part missing.", part); }
-            if a_view { kept = format!("Between taking {} out of `{}` and giving it back, no call that can fail may stand: the place `{}` stands for would be left with a part missing.", part, subject, subject); }
-            tail = " and move the call out from between";
+            kept = format!("Between taking {} out of `{}` and giving it back, no {} that can fail may stand: the caller would be left a `{}` with a part missing.", part, subject, kind, subject);
+            if of_self { kept = format!("Between taking {} out of `self` and giving it back, no {} that can fail may stand: the caller would be left a value with a part missing.", part, kind); }
+            if a_view { kept = format!("Between taking {} out of `{}` and giving it back, no {} that can fail may stand: the place `{}` stands for would be left with a part missing.", part, subject, kind, subject); }
+            tail = format!(" and move the {} out from between", kind);
         }
         let mut help: String = format!("Assign `{}` (or the part) before the function is left{}, or build the value by value with `fn f({}: T) -> T`.", subject, tail, subject);
         if of_self { help = format!("Assign {} before the method is left{}, or take `keep self` and hand the value back.", part, tail); }

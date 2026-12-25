@@ -8,6 +8,8 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 
 [sources]
 "associated_type_of_a_package.nika" = "d3dfd346af958ba9b5b1b864ea376a563d2ec76f9135a57ac9d025e5a74ae1ce"
+"bytes_grammar_beside.nika" = "217dcd7eb2a349f49ae376f9ce271ab738e2f56d06f6d6e884c4b908bfe352ee"
+"bytes_grammar_beside_caller.nika" = "7ecf70d0f836c8b44d198dfa63b86e012c9a43f40bcc6f66bce11e6550c52d5d"
 "code_beside.nika" = "1f4344b0055f9e3e40570934fcc4506c49f94c7d558b88987cdd641b1d2b362c"
 "code_beside_caller.nika" = "3e58b5436a3c187d5f245b86356b407299f3f54fbcd8fc07bc9830ce5826a6e4"
 "cycle_beside.nika" = "4f4deeacf4f286e9fc66b175b410ce5b9dcd436081a93adc8c451c867bd24d9f"
@@ -34,6 +36,8 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 "over.nika" = "3763fad2587360e7bdc5d03b04ae6337b2790e166e145583c4f4bf9414e18452"
 "slice_beside.nika" = "e30e4c63ecd34b7c3d1e6a9cac164a64fae6e2222b77d80bd790bf8cc9fba337"
 "slice_beside_caller.nika" = "e60cdebb8c2b2c482e3a1d267291680dc748870cf29ef0805429cff0763921a5"
+"stream_beside.nika" = "60e5a15e397d61db2096c07b8570803ea17eeef313448d6edae1c88b5e3212a8"
+"stream_beside_caller.nika" = "25403f857fa6f61b8f54e8619d4c67546d5fdf86e5274570e543cc11f79c09f1"
 "taking_beside.nika" = "46b1e0e303cf0d96b4c8e00961d2d64aa5359697ad8c2fdda5129bd5a3eea923"
 "tier_beside.nika" = "f8b364e0e55b29b8f931218c7dd52129eb3fe7a28e972742d109d612d93b6736"
 "tier_beside_keep.nika" = "58aea4f9d64902022dbd0cad515e3f78fc5ef0338cd689add2aa8c246eb03904"

@@ -183,6 +183,7 @@ throws = ["ParseError"]
 keeps = ["input", "limits"]
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
+step_throws = ["ParseError"]
 signature = "(keep input: ?; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Seq[Event] sync throws"
 
 [fn."Yaml::stream"]

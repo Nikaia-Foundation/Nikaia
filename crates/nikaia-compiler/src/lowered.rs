@@ -3916,7 +3916,7 @@ pub mod ledger_defaults {
 }
 pub mod ledger_items {
     #[allow(unused_imports)]
-    pub use super::{types_this_file_declares, impl_parameters, impl_declared_parameters, impl_head_bounds, a_literal, literal_of, PublishedEnsures, ComputedAt, grammar_error_short, grammar_error_qualified, a_grammar_error, ledger_declared_functions, attribute_values, ledger_items_stored, LedgerDerives, LedgerInferHost, ledger_infer_package, UnitPreconditions};
+    pub use super::{types_this_file_declares, impl_parameters, impl_declared_parameters, impl_head_bounds, a_literal, literal_of, PublishedEnsures, ComputedAt, grammar_error_short, grammar_error_qualified, a_grammar_error, a_grammar_entry, a_stream_entry, ledger_declared_functions, attribute_values, ledger_items_stored, LedgerDerives, LedgerInferHost, ledger_infer_package, UnitPreconditions};
 }
 pub mod ledger_ops {
     #[allow(unused_imports)]

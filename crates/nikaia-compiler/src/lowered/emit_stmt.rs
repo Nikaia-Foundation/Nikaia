@@ -1824,6 +1824,10 @@ impl EmitState {
             let ends = if self.facts.resuming_loops.contains(&key) { "continue" } else { "break" };
             stepped_by = Some(format!(" {{ ::core::result::Result::Ok(__nikaia_step) => __nikaia_step, ::core::result::Result::Err({}) => {{ {} {} }} }}", name, written.buf, ends));
             handled = "#[allow(unreachable_code)] ";
+        } else if fallible && flow.breaks_to >= 0 {
+            let mut leaving = EmitOut::empty();
+            self.emit_expr_break_close(&mut leaving, &flow);
+            stepped_by = Some(leaving.buf);
         }
         let mut each: Vec<String> = vec![];
         for one in bindings.iter() {

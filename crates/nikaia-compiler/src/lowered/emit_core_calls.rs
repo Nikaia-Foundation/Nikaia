@@ -1269,7 +1269,7 @@ impl EmitState {
                 let mut pieces = false;
                 let mut streamed = false;
                 let mut stream_item: String = String::from("");
-                let mut options: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+                #[allow(unused_mut)] let mut options: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 let contract = self.own_contracts.functions.get(nikaia_std::index::as_text(&(format!("{}{}::{}", package, book, rule))));
                 if contract.is_some() {
                     let held = match contract { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
@@ -1308,7 +1308,7 @@ impl EmitState {
                         out.push("))");
                     } else {
                         if self.emit_stream_item_views(&stream_item) { self.emit_stream_thread_refused(&walk, &format!("{}{}::{}", package, book, rule), &stream_item, flow.refused_at())?; }
-                        out.push(&format!("Ok::<_, nikaia_std::grammar::ParseError>({}{}({}(::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{}>::as_ref(&*", package, emit_stream_walk_name(&book, &rule), side, seen_as));
+                        out.push(&format!("{}{}{}({}(::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{}>::as_ref(&*", emit_walk_opened(flow.caught), package, emit_stream_walk_name(&book, &rule), side, seen_as));
                         self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
                         out.push(")))");
                     }
@@ -1339,35 +1339,41 @@ impl EmitState {
                     }
                     if !table { out.push(", ::std::option::Option::None"); }
                     match each_body {
-                        None => { out.push(&format!(")){}", question)); },
+                        None => { out.push("))"); },
                         Some(ref body) => { out.push_around(&format!(", |__wg_one| {{ __NIKAIA_EACH_BODY__ }}){}", question), "__NIKAIA_EACH_BODY__", body); },
                     }
                     return Ok(true);
                 }
                 if args.len() != 1 { return Ok(false); }
+                let mut over = ""; #[allow(unused_mut, clippy::redundant_locals)] let mut options = options;
+                let mut lowered: String = nikaia_std::block::Text::from(book.to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut options = options;
+                if self.facts.bytes_entries.contains(&node_key(unsafe { nikaia_std::proven::read(&args, (0) as usize) })) {
+                    over = "_bytes";
+                    lowered = emit_bytes_grammar(&book);
+                }
                 if pieces {
-                    out.push("nikaia_std::grammar::parse_pieces(&*");
+                    out.push(&format!("nikaia_std::grammar::parse{}_pieces(&*", over));
                     self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
                     let options = emit_fold_options(&book, &rule);
                     let claimed = host.parallelism() != "Parallelism::Off";
-                    out.push(&format!(", {}{}(), {}, |source, how| {}{}::parse_{}_pieces(source, &{}, how)){}", package, options, claimed, package, book, rule, emit_grammar_context(""), question));
+                    out.push(&format!(", {}{}(), {}, |source, how| {}{}::parse_{}_pieces(source, &{}, how)){}", package, options, claimed, package, lowered, rule, emit_grammar_context(""), question));
                     return Ok(true);
                 }
                 let mut table: Option<Expr> = None;
                 for c in config.iter() { if emit_text(world, c.name) == "words" && !nikaia_std::list::contains(&options, &"words") { table = Some(c.value.clone()); } }
                 match table {
                     Some(ref words) => {
-                        out.push("nikaia_std::grammar::parse_in(&*");
+                        out.push(&format!("nikaia_std::grammar::parse{}_in(&*", over));
                         self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
                         out.push(", &");
                         self.emit_expr(world, walk, out, host, words, depth, flow, scope)?;
                     },
                     None => {
-                        out.push("nikaia_std::grammar::parse(&*");
+                        out.push(&format!("nikaia_std::grammar::parse{}(&*", over));
                         self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
                     },
                 }
-                out.push(&format!(", {}{}::parse_{}()){}", package, book, rule, question));
+                out.push(&format!(", {}{}::parse_{}()){}", package, lowered, rule, question));
                 return Ok(true);
             },
             _ => return Ok(false),

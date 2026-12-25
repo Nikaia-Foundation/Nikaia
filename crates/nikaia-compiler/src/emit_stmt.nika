@@ -3647,6 +3647,12 @@ impl EmitState {
 			let ends = if self.facts.resuming_loops.contains(key) { "continue" } else { "break" }
 			stepped_by = f" {{ ::core::result::Result::Ok(__nikaia_step) => __nikaia_step, ::core::result::Result::Err({name}) => {{ {written.buf} {ends} }} }}"
 			handled = "#[allow(unreachable_code)] "
+		} else if fallible && flow.breaks_to >= 0 {
+			// **A `catch` around the loop is where its step's failure goes**
+			// (Part I 7.1), as a failing call's in the guarded block does.
+			let mut leaving = EmitOut::empty()
+			self.emit_expr_break_close(leaving, flow)
+			stepped_by = leaving.buf
 		}
 		let mut each: Vec[String] = []
 		for one in bindings {
