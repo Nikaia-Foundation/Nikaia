@@ -1,0 +1,71 @@
+// Known defect: Calling an own grammar's rule that takes types and is no entry shows its copy's name, `one__i64` (#5188)
+//
+// A rule that takes types and is no entry is refused by the name it is written
+// with (ADR-grammar-syntax-v1 D6), never by its copy's (`one__i64`): in a
+// grammar of the same file, of another file and of a package; reached by an
+// entry or by nothing, with a `__` in its name, with two types, with a value or
+// nothing in the brackets' place, from a function that hands its own type on
+// and by a `dsl` block. An entry that takes types is still entered.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn said(tmp: ref fs::Root, rules: String, beside: String, body: String) throws {
+	let at = tmp.path().to_text()
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		f"use lib\n\ngrammar Own {{\n{rules}}}\n\n{beside}fn main() throws {{\n\t{body}\n}}\n",
+	)
+	let out = process::command(toolchain(), ["check", "src/main.nika"]).dir(f"{at}/app").run()
+	println(f"{body}: exit {out.code}")
+	for line in f"{out.stdout}{out.stderr}".split("\n") {
+		if line.starts_with("error") { println(line) }
+	}
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/lib/src", f"{at}/app/src"]).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	let mut rules = String()
+	rules.push_str("\tentry rule n -> i64 = d:one[i64] -> { d }\n")
+	rules.push_str("\tentry rule all[T] -> T = d:one[T] -> { d }\n")
+	for name in ["one[T]", "lone[T]", "a__b[T]", "two[T, U]"] {
+		rules.push_str(f"\trule {name} -> T = d:dec[T](digit+) -> {{ d }}\n")
+	}
+	fs::write("lib/src/main.nika", tmp, f"pub grammar Part {{\n{rules}}}\n")
+	fs::write("app/src/here.nika", tmp, f"grammar Here {{\n{rules}}}\n")
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	for of in ["Own", "Here", "lib::Part"] {
+		for rule in ["one[i64]", "lone[i64]", "a__b[i64]", "two[i64, u8]", "one[2]", "one"] {
+			said(tmp, rules, "", f"println(f\"{{{of}::{rule}(\"2\")}}\")")
+		}
+	}
+	said(tmp, rules, "", "let x = Own::one[i64](\"2\") catch { 3 }; println(f\"{x}\")")
+	said(tmp, rules, "", "let x = Own::one[i64](); println(f\"{x}\")")
+	said(tmp, rules, "", "let x = dsl Own::one { 2 } eod; println(f\"{x}\")")
+	said(
+		tmp,
+		rules,
+		"fn read[T](text: String) -> T throws {\n\treturn Own::one[T](text)\n}\n\n",
+		"println(f\"{read[i64](\"2\")}\")",
+	)
+	said(
+		tmp,
+		rules,
+		"",
+		"println(f\"{Own::all[i64](\"2\") + Here::all[i64](\"2\") + lib::Part::all[i64](\"2\")}\")",
+	)
+}

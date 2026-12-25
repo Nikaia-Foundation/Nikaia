@@ -1,0 +1,45 @@
+println(f"{Own::one[i64]("2")}"): exit 1
+error: `one` in grammar `Own` isn't an entry, so the program can't call it. Write `entry rule one`.
+println(f"{Own::lone[i64]("2")}"): exit 1
+error: `lone` in grammar `Own` isn't an entry, so the program can't call it. Write `entry rule lone`.
+println(f"{Own::a__b[i64]("2")}"): exit 1
+error: `a__b` in grammar `Own` isn't an entry, so the program can't call it. Write `entry rule a__b`.
+println(f"{Own::two[i64, u8]("2")}"): exit 1
+error: `two` in grammar `Own` isn't an entry, so the program can't call it. Write `entry rule two`.
+println(f"{Own::one[2]("2")}"): exit 1
+error: `one` in grammar `Own` isn't an entry, so the program can't call it. Write `entry rule one`.
+println(f"{Own::one("2")}"): exit 1
+error: `one` in grammar `Own` isn't an entry, so the program can't call it. Write `entry rule one`.
+println(f"{Here::one[i64]("2")}"): exit 1
+error: `one` in grammar `Here` isn't an entry, so the program can't call it. Write `entry rule one`.
+println(f"{Here::lone[i64]("2")}"): exit 1
+error: `lone` in grammar `Here` isn't an entry, so the program can't call it. Write `entry rule lone`.
+println(f"{Here::a__b[i64]("2")}"): exit 1
+error: `a__b` in grammar `Here` isn't an entry, so the program can't call it. Write `entry rule a__b`.
+println(f"{Here::two[i64, u8]("2")}"): exit 1
+error: `two` in grammar `Here` isn't an entry, so the program can't call it. Write `entry rule two`.
+println(f"{Here::one[2]("2")}"): exit 1
+error: `one` in grammar `Here` isn't an entry, so the program can't call it. Write `entry rule one`.
+println(f"{Here::one("2")}"): exit 1
+error: `one` in grammar `Here` isn't an entry, so the program can't call it. Write `entry rule one`.
+println(f"{lib::Part::one[i64]("2")}"): exit 1
+error: `one` in grammar `Part` isn't an entry, so the program can't call it. Write `entry rule one`.
+println(f"{lib::Part::lone[i64]("2")}"): exit 1
+error: `lone` in grammar `Part` isn't an entry, so the program can't call it. Write `entry rule lone`.
+println(f"{lib::Part::a__b[i64]("2")}"): exit 1
+error: `a__b` in grammar `Part` isn't an entry, so the program can't call it. Write `entry rule a__b`.
+println(f"{lib::Part::two[i64, u8]("2")}"): exit 1
+error: `two` in grammar `Part` isn't an entry, so the program can't call it. Write `entry rule two`.
+println(f"{lib::Part::one[2]("2")}"): exit 1
+error: `one` in grammar `Part` isn't an entry, so the program can't call it. Write `entry rule one`.
+println(f"{lib::Part::one("2")}"): exit 1
+error: `one` in grammar `Part` isn't an entry, so the program can't call it. Write `entry rule one`.
+let x = Own::one[i64]("2") catch { 3 }; println(f"{x}"): exit 1
+error: `one` in grammar `Own` isn't an entry, so the program can't call it. Write `entry rule one`.
+let x = Own::one[i64](); println(f"{x}"): exit 1
+error: `one` in grammar `Own` isn't an entry, so the program can't call it. Write `entry rule one`.
+let x = dsl Own::one { 2 } eod; println(f"{x}"): exit 1
+error: `one` in grammar `Own` isn't an entry, so the program can't call it. Write `entry rule one`.
+println(f"{read[i64]("2")}"): exit 1
+error: `one` in grammar `Own` isn't an entry, so the program can't call it. Write `entry rule one`.
+println(f"{Own::all[i64]("2") + Here::all[i64]("2") + lib::Part::all[i64]("2")}"): exit 0
