@@ -2510,6 +2510,14 @@ fn check_core_ops_closure[H: CheckHost](
 	if words_pause {
 		state.facts.run_lambdas.insert(id)
 	}
+	// **One that fails hands back the `Result` its call opens** (#3761): a
+	// call of code fails in the box of what nothing names (ADR-351 D1,
+	// `box_into_channel`), so its closure names that box, as a value a
+	// written `fn(..) throws` types does.
+	if words_fail {
+		state.facts.failing_lambdas.insert(id)
+		state.facts.failing_through_lambdas.insert(id, ["?"])
+	}
 	return Ty::Fn {
 		params: own,
 		result: result,
@@ -2520,8 +2528,10 @@ fn check_core_ops_closure[H: CheckHost](
 }
 
 /// **A lambda whose place declares a nullable result widens a plain tail**
-/// (#1017, ADR-279), as a named function's tail does: `Some` at each plain
-/// end of a branching tail, else around the one value.
+/// (#1017, ADR-279, Part I 2.3), as a named function's tail does: `Some` at
+/// each plain end of a branching tail, else around the one value. So does
+/// each plain `return v` of its body, and a lambda handed for a code
+/// parameter of the program's own takes it alike (#2665).
 fn check_core_ops_lambda_tail_wrapped[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -2539,7 +2549,26 @@ fn check_core_ops_lambda_tail_wrapped[H: CheckHost](
 		Ty::Nullable(_) => true,
 		else => false,
 	}
-	if !nullable || body.stmts.len() == 0 || a_body_never_ends(body) {
+	if !nullable || !wholly_known(want) {
+		return
+	}
+	// A result that names a type variable is bound by the body, not put
+	// into a slot of its own.
+	let mut vars: Vec[String] = []
+	check_core_call_variables_in(want, vars)
+	if !vars.is_empty() {
+		return
+	}
+	let returns: Vec[CheckLambdaReturn] = state.flow.last_lambda_returns.clone()
+	for one in returns {
+		if one.ty.is_never() || check_function_is_nullable(one.ty) {
+			continue
+		}
+		for value in one.value {
+			check_function_wrap_tail(state, world, host, one.ty, want, value, one.at)
+		}
+	}
+	if body.stmts.len() == 0 || a_body_never_ends(body) {
 		return
 	}
 	let last = body.stmts[body.stmts.len() - 1]

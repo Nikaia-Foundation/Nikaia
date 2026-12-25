@@ -1,0 +1,20 @@
+// A kept fn type whose parameter is code with a text parameter (#2670): the
+// inner kept code is owned, so the outer type lends nothing and has no
+// `for<'call>` of its own to shadow the inner one.
+fn high(h: fn(String) -> i64) -> i64 {
+	return h("ab")
+}
+
+fn len(s: String) -> i64 {
+	return s.bytes.len()
+}
+
+fn twice(s: String) -> i64 {
+	return s.bytes.len() * 2
+}
+
+fn main() throws {
+	let hi: fn(fn(String) -> i64) -> i64 = high
+	println(hi(len))
+	println(hi(twice))
+}
