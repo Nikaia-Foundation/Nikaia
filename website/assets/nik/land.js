@@ -12,6 +12,7 @@ import { weights } from "./weight.js";
 import { bridges } from "./bridges.js";
 import { together, CODE } from "./async.js";
 import { gates, guards } from "./guard.js";
+import { signs } from "./signs.js";
 import { run, BOUND } from "./run.js";
 
 // The section the landscape lives in, and its canvas; `open` sets both.
@@ -355,7 +356,8 @@ export async function open(where, team = false) {
   const flakes = snowfall(small ? 700 : 1300);
   gates(map, field);
   const { things, tops } = landmarks(THREE, map, field, shared, LIT), calls = bridges(THREE, map, field, shared, LIT), watch = guards(THREE, map, field, calls.kit), camp = team ? { all: new THREE.Group() } : together(THREE, map, field, shared, calls.kit);
-  scene.add(sky, ground, forest(field, small ? 1100 : 2200), trails(map, field), ...weights(THREE, map, field, shared, LIT), ...things, calls.bow, calls.crowd, watch.all, camp.all, lights(map, tops), flakes);
+  const woods = forest(field, small ? 1100 : 2200);
+  scene.add(sky, ground, woods, trails(map, field), ...weights(THREE, map, field, shared, LIT), ...things, calls.bow, calls.crowd, watch.all, camp.all, lights(map, tops), flakes);
   const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 2), sun = new THREE.DirectionalLight(0xffffff, 2);
   sun.position.copy(toSun);
   scene.add(hemi, sun);
@@ -380,12 +382,12 @@ export async function open(where, team = false) {
     shared.from.value.setComponent(i, workers[i].first);
     await breath();
   }
-  // A program of one file is walked nine times, and Nik walks all nine: three
-  // times as the checker, six times as the prover, who has a way of his own.
+  // Nik walks each walk over a program of one file: first those of the checker,
+  // which the data names, then those of the prover, who has a way of his own.
   const byId = new Map(map.order.map((node) => [node.id, node]));
-  const stages = team ? [] : STAGES.map((stage) => ({ ...stage }));
+  const stages = team ? [] : [...checks(data.walks), ...PROOFS.map((stage) => ({ ...stage }))];
   for (const [i, stage] of stages.entries()) {
-    const same = stage.like !== undefined && stages[stage.like];
+    const same = stage.like !== undefined && stages.find((one) => one.walk === stage.like);
     if (same) [stage.order, stage.asks, stage.legs] = [same.order, same.asks, same.legs];
     else if (stage.walk === undefined) [stage.order, stage.legs] = [map.order, i ? stages[0].legs : workers[0].legs];
     else {
@@ -396,6 +398,9 @@ export async function open(where, team = false) {
       await breath();
     }
   }
+  const spots = Array.from({ length: woods.count }, (_, i) => ({ x: woods.instanceMatrix.array[i * 16 + 12], z: woods.instanceMatrix.array[i * 16 + 14] }));
+  const marks = team ? null : signs(THREE, map, field, shared, LIT, { functions: data.functions, trips: calls.trips, stages, trees: spots });
+  if (marks) scene.add(marks.all);
   let turnNow = 0, lapse = false;
   const stage = () => stages[turnNow], proving = () => !team && stage().walk !== undefined;
   const wool = team ? [] : scarf(workers[0].nik, PROVER);
@@ -457,7 +462,7 @@ export async function open(where, team = false) {
     }
     $("done").style.transform = `scaleX(${(i + 1) / me.size})`;
   }
-  // Which of the nine walks this is.
+  // Which of the walks this is.
   function heading() {
     if (team) return;
     $("stage").value = turnNow;
@@ -786,6 +791,7 @@ export async function open(where, team = false) {
     for (const one of workers) one.nik.pixel.value = pixel;
     calls.move(now, camera);
     watch.move(now, camera, shared.reached.value.x, jump || !playing, stands);
+    marks?.move(turnNow, workers[0].at.station, now, jump || !playing);
     if (aside) camp.move(aside.gone, camera);
     renderer.render(scene, camera);
     nameThem();
@@ -1134,19 +1140,27 @@ export async function open(where, team = false) {
 }
 const GLIDE_TILT = 1.05;
 
-// The nine walks over a program of one file, in the order in which the compiler
-// makes them (measured on the Json example). `walk` names the prover's own way
-// in rounds.json, `like` a stage that is the same walk.
-const STAGES = [
-  { name: "Checker, round 1 of 3", about: "Walks every expression and works out its type." },
-  { name: "Checker, round 2 of 3", about: "The whole way again, now knowing what round 1 found." },
-  { name: "Checker, round 3 of 3", about: "What each function promises is settled. This round counts." },
-  { name: "Prover, walk 1 of 6: look around", walk: 0, about: "Now as the prover: the same mountains, statement by statement." },
-  { name: "Prover, walk 2 of 6: ask", walk: 1, about: "The same way again. Three questions go to the solver." },
-  { name: "Prover, walk 3 of 6: gather facts", walk: 2, about: "Only through longest, twice, for facts the others can use." },
-  { name: "Prover, walk 4 of 6: prove", walk: 3, about: "Function by function, each from its start." },
-  { name: "Prover, walk 5 of 6: gather through loops", walk: 4, like: 5, about: "Through longest again, now looking through its loops." },
-  { name: "Prover, walk 6 of 6: prove through loops", walk: 5, like: 6, about: "The last walk. At each bounded loop a guard post goes up." },
+// The checker's walks over a program of one file. What each was for is the
+// compiler's own word (`for` of `nikaia check --walk`, `walks` in route.json).
+const CHECKS = {
+  ledger: ["Collecting promises", (i, n) => (i ? "The whole way again. " : "Nik puts up a board at every function. ") + (i + 1 < n ? "What it promises is still being worked out." : "Now it says whether the function can fail, can pause or only borrows.")],
+  check: ["The real check", () => "From house to house: a green tick where types were compared and fit."],
+};
+const checks = (walks) => walks.map((word, at) => {
+  const same = walks.filter((one) => one === word).length, i = walks.slice(0, at).filter((one) => one === word).length;
+  const [name, about] = CHECKS[word] ?? [word, () => "Walks every expression once more."];
+  return { for: word, name: same > 1 ? `${name}, round ${i + 1} of ${same}` : name, about: about(i, same) };
+});
+// The prover's walks, in the order in which the compiler makes them (measured
+// on the Json example). `walk` names his way in rounds.json, `like` one that is
+// the same way.
+const PROOFS = [
+  { for: "gather", name: "Looking around", walk: 0, about: "Now as the prover: the same mountains, statement by statement, with no question yet." },
+  { for: "gather", name: "Looking around: first questions", walk: 1, about: "A white flag goes up for each question to the solver." },
+  { for: "gather", name: "Looking around: facts from longest", walk: 2, about: "Twice through longest, for facts the others can use. More flags go up." },
+  { for: "prove", name: "Proving", walk: 3, about: "What is proved turns golden. What is not falls over, and is checked when the program runs." },
+  { for: "gather", name: "Looking around: through loops", walk: 4, like: 2, about: "Through longest again, now looking through its loops. Its questions are asked anew." },
+  { for: "prove", name: "Proving: through loops", walk: 5, like: 3, about: "The last walk settles them. At each bounded loop a guard post goes up." },
 ];
 const PROVER = 0xe0a81c, LAPSE = 70;
 
