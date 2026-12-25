@@ -1,0 +1,52 @@
+// tools/registry/src/main.nika
+//
+// **The registry's commands** (ADR-registry-1, #1429), run as
+// `nikaia run --project tools/registry -- COMMAND`:
+//
+// * `format FILE` prints the index file read and written again, which is the
+//   file itself where it is in the one spelling;
+// * `add FILE ENTRY` prints the index file with the version of ENTRY added,
+//   an index file of its own that holds the head and that version.
+//
+// An index file that is not one is refused on standard error, exit status 1.
+
+use std::cli
+use std::fs
+use std::process
+
+/// The index file at a path, or the refusal with the path before it.
+fn index_at(path: String) -> IndexFile throws {
+	return index_read(fs::read_to_string(path, fs::Root::Anywhere)) catch {
+		refuse(f"{path}: {error}")
+	}
+}
+
+/// The refusal's first line, which holds the line and column where the reader
+/// gives them; what follows it there is the grammar's own trace.
+fn refuse(why: String) -> never throws {
+	for line in why.lines().take(1) {
+		eprintln(line)
+	}
+	process::exit(1)
+}
+
+fn main() throws {
+	let mut args: Vec[String] = []
+	for a in cli::args() {
+		args.push(a)
+	}
+	let command = args.get(1) ?? ""
+	if command == "format" && args.len() == 3 {
+		print(index_write(index_at(args[2])))
+		return
+	}
+	if command == "add" && args.len() == 4 {
+		let added = index_add(index_at(args[2]), index_at(args[3])) catch {
+			refuse(f"{args[3]}: {error}")
+		}
+		print(index_write(added))
+		return
+	}
+	eprintln("usage: nikaia run --project tools/registry -- format FILE | add FILE ENTRY")
+	process::exit(2)
+}

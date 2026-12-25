@@ -37,16 +37,19 @@ pub(crate) fn emit_argument(contract: &FnContract, i: i64) -> Option<EmitArg> {
 
 pub(crate) fn emit_runs(contract: &FnContract, i: i64) -> bool {
     let argument = match emit_argument(contract, i) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let is_code = matches!(argument.ty, Ty::Fn { .. });
-    if !is_code { return false; }
+    if !emit_takes_code(contract, &argument.ty) { return false; }
     for kept in contract.keeps.iter() { if *kept == argument.name { return false; } }
     true
 }
 
 pub(crate) fn emit_keeps_code(contract: &FnContract, i: i64) -> bool {
     let argument = match emit_argument(contract, i) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let is_code = matches!(argument.ty, Ty::Fn { .. });
-    is_code && !emit_runs(contract, i)
+    emit_takes_code(contract, &argument.ty) && !emit_runs(contract, i)
+}
+
+pub(crate) fn emit_takes_code(contract: &FnContract, ty: &Ty) -> bool {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    check_fn_is_code(signature, ty)
 }
 
 #[inline(always)]

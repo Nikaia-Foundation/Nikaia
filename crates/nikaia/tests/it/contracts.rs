@@ -1307,9 +1307,8 @@ fn a_sync_function_may_not_pause_inside_a_hole_either() {
 /// start and was in no ledger, so nothing could ask it — which held for as long
 /// as the only `Bytes` a program had came out of `fs::read`.
 /// `net::Connection::read` says **empty means the peer closed**, and a loop over
-/// a socket cannot be written without the question. `http1::Buffer::len` is the
-/// same rule on a type that grows: a server reads until the body is as long as
-/// the head promised.
+/// a socket cannot be written without the question. (The eighth,
+/// `http1::Buffer::len`, left with its module for the package `http1`, #4656.)
 ///
 /// **And the ninth to eleventh** (0.0.232): the other three collections got
 /// their constructors and first methods when `collections::HashSet()` was
@@ -1342,7 +1341,6 @@ fn the_lengths_are_i64_and_are_all_called_len() {
             "collections::HashSet::len",
             "fs::File::len",
             "fs::Metadata::len",
-            "http1::Buffer::len",
             "str::len",
         ],
         "D1's names, and no others"
