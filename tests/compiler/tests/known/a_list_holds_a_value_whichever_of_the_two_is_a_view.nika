@@ -1,0 +1,169 @@
+// Known defect: `contains` on a list of views is asked for a value (#5105)
+//
+// **A list holds a value where one of its elements equals it** (ADR-081 D1),
+// whichever of the two is a view: what `[v] == [w]` says, `[v].contains(w)`
+// says too.
+use std::collections
+
+struct S { t: Vec[i64] }
+
+struct Holder { q: Vec[ref S] }
+
+enum E { A, B(String) }
+
+fn s(n: i64) -> S {
+	return S { t: [n] }
+}
+
+fn made(s: String) -> String {
+	let mut g = String()
+	g.push_str(s)
+	return g
+}
+
+fn structs(all: ref Vec[S]) -> bool {
+	let v = all.get(0) ?? return false
+	return [v].contains(S { t: [1] }) && ![v].contains(s(2)) && [v].contains(v)
+}
+
+fn collected(all: ref Vec[S]) -> bool {
+	let q = all.iter().collect()
+	let own = [s(1)]
+	return q.contains(S { t: [1] })
+		&& !q.contains(s(2))
+		&& q.contains(own[0])
+		&& q.contains(own.get(0) ?? return false)
+}
+
+fn by_name(all: ref Vec[S]) -> bool {
+	let v = all.get(0) ?? return false
+	let q = [v]
+	let w = s(1)
+	return q.contains(v) && q.contains(w) && q.contains(ref w) && w == s(1)
+}
+
+fn owned_asked_for_a_view(all: ref Vec[S]) -> bool {
+	let own = [s(1)]
+	for v in all {
+		return own.contains(v) && own.contains(all[0]) && own.contains(all.get(0) ?? return false)
+	}
+	return false
+}
+
+fn in_a_field(all: ref Vec[S]) -> bool {
+	let h = Holder { q: all.iter().collect() }
+	return h.q.contains(s(1)) && !h.q.contains(s(2))
+}
+
+fn handed(q: ref Vec[ref S]) -> bool {
+	return q.contains(s(1)) && !q.contains(s(2))
+}
+
+fn holds[T: Eq](q: ref Vec[ref T], x: ref T) -> bool {
+	return q.contains(x)
+}
+
+fn in_an_array(all: ref Vec[S]) -> bool {
+	let v = all.get(0) ?? return false
+	let q: Array[ref S, 1] = [v]
+	return q.contains(s(1)) && !q.contains(s(2))
+}
+
+fn through_an_option(all: ref Vec[S]) -> bool {
+	let mut m: collections::HashMap[i64, Vec[ref S]] = collections::HashMap()
+	m.insert(1, all.iter().collect())
+	return m.get(1)?.contains(s(1)) ?? false
+}
+
+fn in_lambdas(all: ref Vec[S]) -> bool {
+	let q = all.iter().filter(fn(x) { x.t.len() == 1 }).collect()
+	let want = [s(1), s(2)]
+	return want.iter().any(fn(w) { q.contains(w) }) && all.iter().all(fn(x) { want.contains(x) })
+}
+
+fn nested(all: ref Vec[S]) -> bool {
+	let v = all.get(0) ?? return false
+	let own = [[s(1)]]
+	let row = own.get(0) ?? return false
+	return [[v]].contains([s(1)])
+		&& ![[v]].contains([s(1), s(1)])
+		&& own.contains([v])
+		&& own.contains(row)
+		&& own.contains(all)
+}
+
+fn tuples(all: ref Vec[S]) -> bool {
+	let v = all.get(0) ?? return false
+	let pairs = all.iter().map(fn(x) { (x, 1) }).collect()
+	let counted = all.iter().enumerate().collect()
+	return [(v, 1)].contains((s(1), 1))
+		&& [(s(1), 1)].contains((v, 1))
+		&& ![(v, 1)].contains((s(1), 2))
+		&& pairs.contains((s(1), 1))
+		&& counted.contains((0, s(1)))
+}
+
+fn options(all: ref Vec[S]) -> bool {
+	let b: S? = s(1)
+	let own: Vec[S?] = [s(1), null]
+	let none: Vec[S?] = [null]
+	return [all.get(0)].contains(b)
+		&& own.contains(all.get(0))
+		&& own.contains(s(1))
+		&& own.contains(null)
+		&& !none.contains(s(1))
+		&& ![all.get(0)].contains(all.get(7))
+}
+
+fn enums(all: ref Vec[E]) -> bool {
+	let v = all.get(0) ?? return false
+	return [v].contains(E::B(made("k"))) && ![v].contains(E::A)
+}
+
+fn lists(all: ref Vec[Vec[i64]]) -> bool {
+	let v = all.get(0) ?? return false
+	return [v].contains([1, 2]) && ![v].contains([1]) && all.contains(v)
+}
+
+fn numbers(all: ref Vec[i64]) -> bool {
+	let q = all.iter().collect()
+	let v = all.get(0) ?? return false
+	return q.contains(1) && [v].contains(1) && q.contains(v) && all.contains(v)
+}
+
+fn texts(all: ref Vec[String]) -> bool {
+	let v = all.get(0) ?? return false
+	let n: String? = made("x")
+	let own: Vec[String?] = [made("x")]
+	return [v].contains(made("x"))
+		&& [[v]].contains([made("x")])
+		&& [["x"]].contains([made("x")])
+		&& [[made("x")]].contains(["x"])
+		&& [(v, 1)].contains((made("x"), 1))
+		&& [(made("x"), 1)].contains(("x", 1))
+		&& own.contains(n)
+		&& own.contains(all.get(0))
+		&& own.contains("x")
+		&& [all.get(0)].contains(n)
+}
+
+fn main() throws {
+	let all = [s(1)]
+	println(structs(all))
+	println(collected(all))
+	println(by_name(all))
+	println(owned_asked_for_a_view(all))
+	println(in_a_field(all))
+	println(handed(all.iter().collect()))
+	println(holds(all.iter().collect(), s(1)))
+	println(in_an_array(all))
+	println(through_an_option(all))
+	println(in_lambdas(all))
+	println(nested(all))
+	println(tuples(all))
+	println(options(all))
+	println(enums([E::B(made("k"))]))
+	println(lists([[1, 2]]))
+	println(numbers([1, 2]))
+	println(texts([made("x")]))
+}
