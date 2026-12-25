@@ -1389,6 +1389,17 @@ mod check_values_lowered {
 pub use check_values_lowered::*;
 
 #[allow(unsafe_code)]
+mod check_view_ends_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_view_ends.rs");
+}
+#[allow(unused_imports)]
+pub use check_view_ends_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_visit_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3662,6 +3673,7 @@ pub mod check_values {
     #[allow(unused_imports)]
     pub use super::{a_view_kept_owner, a_view_kept_help};
 }
+pub mod check_view_ends {}
 pub mod check_visit {}
 pub mod check_walk {}
 pub mod check_walked {
@@ -4362,4 +4374,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "261085c6311f6733859b2322a1870a1bf589c7da65bc9e7b2d9f117eec4d8e16";
+pub const LOWERED_DIGEST: &str = "3fd45e4401909d47fa9d7930e69fbf013f2323c1705d9c039e38a6f32a171d2f";

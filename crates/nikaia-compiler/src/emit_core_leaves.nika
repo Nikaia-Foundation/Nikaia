@@ -832,7 +832,16 @@ impl EmitState {
 			handed.push_str(f"__wg_option{j}, ")
 			j += 1
 		}
-		let positioned = self.emit_call_positions(world, walk, out, host, config, depth, flow, scope)
+		let positioned = self.emit_call_positions(
+			world,
+			walk,
+			out,
+			host,
+			config,
+			depth,
+			flow,
+			scope,
+		)
 		let mut reading = "winnow_grammar::rt::Reading::default()"
 		if read {
 			reading = self.emit_call_reading(world, walk, out, host, config, depth, flow, scope)
@@ -1102,7 +1111,16 @@ impl EmitState {
 				handed.push_str(f"__wg_option{j}, ")
 				j += 1
 			}
-			let positioned = self.emit_call_positions(world, walk, out, host, config, depth, flow, scope)
+			let positioned = self.emit_call_positions(
+				world,
+				walk,
+				out,
+				host,
+				config,
+				depth,
+				flow,
+				scope,
+			)
 			let mut reading = "winnow_grammar::rt::Reading::default()"
 			if read {
 				reading = self.emit_call_reading(world, walk, out, host, config, depth, flow, scope)
@@ -1521,6 +1539,13 @@ impl EmitState {
 		let then_tail = if else_block == null { EmitTail::Statement } else { tail.clone() }
 		self.emit_core_block(world, walk, out, host, then_block, depth, flow, scope, then_tail)
 		if else_block == null {
+			// **The list of views the branch ended ends beside it too** (#5077).
+			let ended = -1 - node_key(condition)
+			if self.facts.view_list_ends_at.contains_key(ended) {
+				out.push(" else { ")
+				self.emit_view_lists_ended_at(out, ended)
+				out.push("}")
+			}
 			return
 		}
 		let block = else_block ?? return
@@ -1529,7 +1554,10 @@ impl EmitState {
 		// holds **one** `if` and nothing else is what the parser makes of an
 		// `else if`. The `if` is a statement of the `else` block, and the checker
 		// recorded what it decided about the condition under that statement.
-		if block.stmts.len() == 1 {
+		// One that ends a list of views first is a block (#5077).
+		if block.stmts.len() == 1 && !self.facts.view_list_ends_before.contains_key(
+			block.stmts[0].span.start as i64,
+		) {
 			for only in block.stmts {
 				match only.node {
 					Stmt::Expr(inner) => {

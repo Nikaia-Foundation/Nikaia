@@ -322,8 +322,31 @@ impl EmitState {
 	/// a block's `List` would hold what it views to the end of the scope, so
 	/// each list the statement at `start` used last is dropped after it.
 	fn emit_view_list_drops(ref self, mut out: EmitOut, start: i64) {
-		for ended in self.facts.view_list_drops.get(start)?.clone() ?? [] {
+		let names = self.facts.view_list_drops.get(start)?.clone() ?? []
+		// The last statement of a branch nothing takes the value of may stand
+		// without its `;` (#5077).
+		if names.len() > 0 && !out.buf.trim_end().ends_with(";") && !out.buf.trim_end().ends_with(
+			"}",
+		) {
+			out.push(";")
+		}
+		for ended in names {
 			out.push(f" ::core::mem::drop({ended});")
+		}
+	}
+
+	/// **The lists of views a path ends before the statement at `start`**
+	/// (#5077, `view_list_ends_before`).
+	fn emit_view_list_ends_before(ref self, mut out: EmitOut, start: i64) {
+		for ended in self.facts.view_list_ends_before.get(start)?.clone() ?? [] {
+			out.push(f"::core::mem::drop({ended}); ")
+		}
+	}
+
+	/// The lists a path ends before the expression `key` (`view_list_ends_at`).
+	fn emit_view_lists_ended_at(ref self, mut out: EmitOut, key: i64) {
+		for ended in self.facts.view_list_ends_at.get(key)?.clone() ?? [] {
+			out.push(f"::core::mem::drop({ended}); ")
 		}
 	}
 
@@ -441,6 +464,7 @@ impl EmitState {
 			)
 			walk.async_keeps = keeps
 			rendered.record(block.stmts[0].span, st)
+			self.emit_view_list_drops(rendered, block.stmts[0].span.start as i64)
 			// A statement task's cell is waited for at the block's end
 			// (ADR-async-v7 D37), which only the long form writes.
 			if !rendered.buf.contains("\n") && walk.async_rests.len() == rests {
@@ -802,6 +826,7 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
+		self.emit_view_list_ends_before(out, span.start as i64)
 		let mark = out.buf.bytes.len()
 		// A tail wrapped in `Ok(` declares before the wrapper (#3081).
 		let declare = if walk.declare_at >= 0 { walk.declare_at } else { mark }

@@ -191,10 +191,25 @@ impl EmitState {
     }
     #[inline(always)]
     pub(crate) fn emit_view_list_drops(&self, out: &mut EmitOut, start: i64) {
-        for ended in nikaia_std::index::or(match self.facts.view_list_drops.get(&start) {
+        let names = nikaia_std::index::or(match self.facts.view_list_drops.get(&start) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || vec![].into()) { out.push(&format!(" ::core::mem::drop({});", ended)); }
+        }, || vec![].into());
+        if !names.is_empty() && !out.buf.trim_end().ends_with(';') && !out.buf.trim_end().ends_with('}') { out.push(";"); }
+        for ended in names.iter() { out.push(&format!(" ::core::mem::drop({});", ended)); }
+    }
+    #[inline(always)]
+    pub(crate) fn emit_view_list_ends_before(&self, out: &mut EmitOut, start: i64) {
+        for ended in nikaia_std::index::or(match self.facts.view_list_ends_before.get(&start) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into()) { out.push(&format!("::core::mem::drop({}); ", ended)); }
+    }
+    pub(crate) fn emit_view_lists_ended_at(&self, out: &mut EmitOut, key: i64) {
+        for ended in nikaia_std::index::or(match self.facts.view_list_ends_at.get(&key) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into()) { out.push(&format!("::core::mem::drop({}); ", ended)); }
     }
     #[inline(always)]
     pub(crate) fn emit_view_list_rebinds(&self, out: &mut EmitOut, start: i64) {
@@ -243,6 +258,7 @@ impl EmitState {
             self.emit_stmt(world, walk, &mut rendered, host, &unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.node, &unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.span, depth, &tail, flow, scope)?;
             walk.async_keeps = keeps;
             rendered.record(&unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.span, st);
+            self.emit_view_list_drops(&mut rendered, unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.span.start as i64);
             if !rendered.buf.contains("\n") && (walk.async_rests.len() as i64) == rests {
                 out.push("{ ");
                 out.append(&rendered);
@@ -428,6 +444,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_stmt<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Stmt, span: &Span, depth: i64, tail: &EmitTail, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        self.emit_view_list_ends_before(out, span.start as i64);
         let mark = out.buf.as_bytes().len() as i64;
         let declare = if walk.declare_at >= 0 { walk.declare_at } else { mark };
         walk.declare_at = -1;

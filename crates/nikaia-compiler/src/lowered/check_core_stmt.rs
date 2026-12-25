@@ -4076,6 +4076,7 @@ pub(crate) fn check_core_view_lists_end(state: &mut CheckState, world: &CheckWor
                         let mut last: i64 = at;
                         let mut sources: collections::BTreeSet<String> = collections::BTreeSet::new();
                         names_in(value, world.words, &mut sources);
+                        check_core_viewed_through(&state, world, block, at, &mut sources);
                         let mut read_into_another = false;
                         let mut later: i64 = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                         while later < count {
@@ -4099,7 +4100,8 @@ pub(crate) fn check_core_view_lists_end(state: &mut CheckState, world: &CheckWor
                             for source in sources.iter() { if read.contains(nikaia_std::index::as_text(&source)) { needed = true; } }
                             later = unsafe { nikaia_std::proven::add::<i64>(later, 1) };
                         }
-                        if (views || lent && !read_into_another && check_core_stmt_a_plain_one(&unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.node)) && needed && !check_core_stmt_is_a_jump(&unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.node) && !check_core_stmt_hands_on(&state, world, &unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.node, &name) && !check_core_stmt_walks_by_value(&state, world, unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }, &name) {
+                        let ended = views && view_list_ends_on_paths(state, world, block, &name, &sources, at, last, needed);
+                        if !ended && (views || lent && !read_into_another && check_core_stmt_a_plain_one(&unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.node)) && needed && !check_core_stmt_is_a_jump(&unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.node) && !check_core_stmt_hands_on(&state, world, &unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.node, &name) && !check_core_stmt_walks_by_value(&state, world, unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }, &name) {
                             let key = unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.span.start as i64;
                             let mut ended = nikaia_std::index::or(match state.facts.view_list_drops.get(&key) {
                                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -4119,6 +4121,25 @@ pub(crate) fn check_core_view_lists_end(state: &mut CheckState, world: &CheckWor
             _ => { },
         }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_viewed_through(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, sources: &mut collections::BTreeSet<String>) {
+    let mut i = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
+    while i >= 0 {
+        match &(&block.stmts[nikaia_std::index::at(i)]).node {
+            Stmt::Let { names, value, .. } => {
+                if names.len() == 1 {
+                    let name = format!("{}", world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }));
+                    if sources.contains(nikaia_std::index::as_text(&name)) && check_core_a_list_of_views(state, &name) { names_in(value, world.words, sources); }
+                }
+            },
+            _ => { },
+        }
+        i = unsafe { nikaia_std::proven::sub::<i64>(i, 1) };
     }
 }
 

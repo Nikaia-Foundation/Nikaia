@@ -7270,6 +7270,10 @@ fn check_core_block[H: CheckHost](
 ///   value that holds a list of text (`check_core_holds_a_list_of_text`),
 ///   whose text the lowering may make views.
 ///
+/// Where a statement before the last use, or the last use itself, holds blocks
+/// that read what the list views, the list ends on the paths through them
+/// (`view_list_ends_on_paths`, #5077).
+///
 /// Asked before the block's names go, while the bindings' types are still in
 /// scope; a name bound twice in the block is left alone. An assignment over a
 /// text that collects views of it in its own value is
@@ -7292,6 +7296,7 @@ fn check_core_view_lists_end(mut state: CheckState, world: ref CheckWorld, block
 						let mut last = at
 						let mut sources: collections::BTreeSet[String] = collections::BTreeSet()
 						names_in(value, world.words, sources)
+						check_core_viewed_through(state, world, block, at, sources)
 						let mut read_into_another = false
 						let mut later = at + 1
 						while later < count {
@@ -7330,10 +7335,21 @@ fn check_core_view_lists_end(mut state: CheckState, world: ref CheckWorld, block
 							}
 							later += 1
 						}
-						if (views
-								|| lent
-								&& !read_into_another
-								&& check_core_stmt_a_plain_one(block.stmts[last].node))
+						let ended = views && view_list_ends_on_paths(
+							state,
+							world,
+							block,
+							name,
+							sources,
+							at,
+							last,
+							needed,
+						)
+						if !ended
+							&& (views
+									|| lent
+									&& !read_into_another
+									&& check_core_stmt_a_plain_one(block.stmts[last].node))
 							&& needed
 							&& !check_core_stmt_is_a_jump(block.stmts[last].node)
 							&& !check_core_stmt_hands_on(
@@ -7385,6 +7401,34 @@ fn check_core_view_lists_end(mut state: CheckState, world: ref CheckWorld, block
 			else => {},
 		}
 		at += 1
+	}
+}
+
+/// **What a list made of another list of views views too** (#5077): in `let mut
+/// q = parts` the list `q` views the text `parts` was split from, which the
+/// `let` of `parts` reads. Adds to `sources` what the `let`s before `at` read
+/// for each list of views in it.
+fn check_core_viewed_through(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+	at: i64,
+	mut sources: collections::BTreeSet[String],
+) sync {
+	let mut i = at - 1
+	while i >= 0 {
+		match block.stmts[i].node {
+			Stmt::Let { names, value, .. } => {
+				if names.len() == 1 {
+					let name = f"{world.words.resolve(names[0])}"
+					if sources.contains(name) && check_core_a_list_of_views(state, name) {
+						names_in(value, world.words, sources)
+					}
+				}
+			},
+			else => {},
+		}
+		i -= 1
 	}
 }
 

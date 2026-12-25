@@ -1253,6 +1253,18 @@ impl EmitState {
 		lead: String,
 	) sync throws {
 		let mut taken_apart = lead.clone()
+		// **A block arm with no statement ends its lists of views where it
+		// opens** (#5077); any other arm's value ends them itself.
+		let mut ends_lists = false
+		match body {
+			Expr::Block(_, _) => {
+				let mut ended = EmitOut::empty()
+				self.emit_view_lists_ended_at(ended, node_key(body))
+				ends_lists = !ended.buf.is_empty()
+				taken_apart.push_str(ended.buf)
+			},
+			else => {},
+		}
 		// **A name the guard read inside the box is not unused** (#3253): the
 		// guard binds it through the box, and the `let … else` binds it again
 		// for the body. Where the body does not read one of them, that `let`
@@ -1350,6 +1362,7 @@ impl EmitState {
 			&& cloned.len() == 0
 			&& nest_count == 0
 			&& lead.is_empty()
+			&& !ends_lists
 		if statements && plain {
 			match body {
 				Expr::Block(block, _) => {
