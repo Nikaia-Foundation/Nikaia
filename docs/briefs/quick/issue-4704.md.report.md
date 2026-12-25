@@ -1,0 +1,19 @@
+Result: done
+Files: crates/nikaia-compiler/src/check_core_ops.nika crates/nikaia-compiler/src/check_core_stmt.nika crates/nikaia-compiler/src/check_facts.nika crates/nikaia-compiler/src/emit_core_flow.nika crates/nikaia-compiler/src/emit_expr.nika crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/check_core_ops.rs crates/nikaia-compiler/src/lowered/check_core_stmt.rs crates/nikaia-compiler/src/lowered/check_facts.rs crates/nikaia-compiler/src/lowered/emit_core_flow.rs crates/nikaia-compiler/src/lowered/emit_expr.rs crates/nikaia-compiler/src/nikaia.proofs tests/compiler/nikaia.contracts tests/compiler/nikaia.derived tests/compiler/nikaia.lock tests/compiler/src/lent_beside.nika tests/compiler/tests/a_let_lambda_handed_to_a_package_function.nika tests/compiler/tests/a_let_lambda_handed_to_a_package_function.stdout tests/compiler/tests/a_let_lambda_handed_to_a_ref_parameter.nika tests/compiler/tests/a_let_lambda_handed_to_a_ref_parameter.stdout tests/compiler/tests/a_let_lambda_hands_back_a_view_or_fails.nika tests/compiler/tests/a_let_lambda_hands_back_a_view_or_fails.stdout tests/compiler/tests/a_let_lambda_takes_every_kind_of_parameter.nika tests/compiler/tests/a_let_lambda_takes_every_kind_of_parameter.stdout
+Commit: A lambda a `let` binds writes its parameters as the `fn` type it is handed to does
+Body: The parameters of a `let`-bound lambda are written below by the same writer as the callee's bound (`emit_code_part`), so `&Item`, `&[Item]`, a map, `Option<&Item>` and `&mut Item` are named where only plain types were before. Four causes in the same area, fixed with it: a `fn` type with `throws` did not reach the lambda (no `Result`); a lambda handing back a view of its argument is now written through a local function whose bound ties the two lifetimes (a Rust closure cannot say it); a callee named by a path (`shapes::one(i, f)`) did not type the lambda; a type parameter of a generic callee (`fn(ref T)`) overrode the type written on the lambda (NK1245).
+Fixes: #4704
+Pushed: local 2784c58700ae2f014f8777fee26356f43ed5564c
+Tests: four new programs in tests/compiler/tests (a_let_lambda_handed_to_a_ref_parameter, a_let_lambda_takes_every_kind_of_parameter, a_let_lambda_hands_back_a_view_or_fails, a_let_lambda_handed_to_a_package_function), both settings green, all four FAILED on $NIKAIA_OLD; `nikaia test --both-settings` filters lambda (106), closure (6), code_ (30), kept_ (140), function (131) green before the last edit (one length guard), let_lambda (10) after it; lower-std fixpoint checked by hash before that guard; pre-push green with expectations (1012 tests); clippy no lint (manifest warnings only). The compiler's unproved ledger was not re-counted.
+Gate: green
+Deviation: none
+Found: none
+Needs: none
+Changelog: A lambda bound to a name can be handed to any `fn` parameter | `let f = fn(e: ref Item) { e.n }` and then `count(xs, f)` builds where the parameter lends a struct, a list, a map or an optional, hands back a view, says `throws`, or belongs to another package's function; before, rustc refused the code (NK1343).
+Issue: wrong I1: `known/` holds no such probe on this HEAD, so there was nothing to move; the probe's `fn(e) { false }` hid that every body reading `e.n` failed too ("type annotations needed")
+Friction: `nikaia fmt` on emit_core_flow.nika and check_core_ops.nika rewrites the whole file (pre-#2976 shape, #4100), so own hunks were checked against a formatted copy; builder.md names `nikaia test --skip`, which the tool refuses ("unexpected argument '--skip' found")
+Disk freed: 0; target/nikaia-project-tests 4.8G, 24G free on /, no new entry over 100 MB
+Reviewed: 4be859093667bab5e73d8e329dc88a1a08fa58a0ce219b8062f7727c1b533e58
+Attribution:
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDx7GuZeyoBgsidSUJk
