@@ -7,55 +7,6 @@ pub(crate) fn check_specialised(function: &str, on: &str) -> String {
     format!("{}__{}", function, tail)
 }
 
-pub(crate) fn check_walk_names(walked: &str) -> Vec<String> {
-    let mut out: Vec<String> = vec![];
-    if walked == "" { return out; }
-    for one in walked.split(", ") { out.push(nikaia_std::block::Text::from(one.to_string())); }
-    out
-}
-
-#[inline(always)]
-pub(crate) fn check_walk_pairs(walked: &str, on: &str) -> Vec<(String, String)> {
-    let names = check_walk_names(walked);
-    let mut out: Vec<(String, String)> = vec![]; #[allow(clippy::redundant_locals)] let names = names;
-    if names.len() < 2 {
-        out.push((nikaia_std::block::Text::from(walked.to_string()), nikaia_std::block::Text::from(on.to_string())));
-        return out;
-    }
-    let mut at: i64 = 0;
-    for one in on.split(" & ") {
-        if ((at) as usize) < names.len() {
-            out.push((nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (at) as usize) }).to_string()), nikaia_std::block::Text::from(one.to_string())));
-            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-        }
-    }
-    out
-}
-
-#[inline(always)]
-pub(crate) fn check_walk_part(walked: &str, on: &str, parameter: &str) -> String {
-    for (name, one) in check_walk_pairs(walked, on) { if name == parameter { return nikaia_std::block::Text::from(one.to_string()); } }
-    String::from("")
-}
-
-pub(crate) fn check_walk_filled(on: &str, walked: &str, held: &str) -> String {
-    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for one in on.split(" & ") {
-        let own = one.strip_prefix('$');
-        if own.is_none() {
-            parts.push_in(nikaia_std::block::Text::from(one.to_string()), nikaia_std::block::place::Block);
-            continue;
-        }
-        let parameter: String = nikaia_std::index::or(match own {
-            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
-            None => None,
-        }, || "".into());
-        let part = check_walk_part(walked, held, &parameter);
-        parts.push_in(if part == "" { parameter } else { part }, nikaia_std::block::place::Block);
-    }
-    nikaia_std::block::Text::from(parts.join(" & "))
-}
-
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_grammar_a_bytes(given: &Ty) -> bool {
@@ -128,6 +79,55 @@ pub(crate) fn check_core_grammar_beside(world: &CheckWorld<'_, '_, '_, '_, '_, '
         }
     }
     false
+}
+
+pub(crate) fn check_walk_names(walked: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    if walked == "" { return out; }
+    for one in walked.split(", ") { out.push(nikaia_std::block::Text::from(one.to_string())); }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn check_walk_pairs(walked: &str, on: &str) -> Vec<(String, String)> {
+    let names = check_walk_names(walked);
+    let mut out: Vec<(String, String)> = vec![]; #[allow(clippy::redundant_locals)] let names = names;
+    if names.len() < 2 {
+        out.push((nikaia_std::block::Text::from(walked.to_string()), nikaia_std::block::Text::from(on.to_string())));
+        return out;
+    }
+    let mut at: i64 = 0;
+    for one in on.split(" & ") {
+        if ((at) as usize) < names.len() {
+            out.push((nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (at) as usize) }).to_string()), nikaia_std::block::Text::from(one.to_string())));
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
+    }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn check_walk_part(walked: &str, on: &str, parameter: &str) -> String {
+    for (name, one) in check_walk_pairs(walked, on) { if name == parameter { return nikaia_std::block::Text::from(one.to_string()); } }
+    String::from("")
+}
+
+pub(crate) fn check_walk_filled(on: &str, walked: &str, held: &str) -> String {
+    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for one in on.split(" & ") {
+        let own = one.strip_prefix('$');
+        if own.is_none() {
+            parts.push_in(nikaia_std::block::Text::from(one.to_string()), nikaia_std::block::place::Block);
+            continue;
+        }
+        let parameter: String = nikaia_std::index::or(match own {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        }, || "".into());
+        let part = check_walk_part(walked, held, &parameter);
+        parts.push_in(if part == "" { parameter } else { part }, nikaia_std::block::place::Block);
+    }
+    nikaia_std::block::Text::from(parts.join(" & "))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -380,7 +380,7 @@ pub(crate) fn check_core_walked_call<H: CheckHost>(state: &mut CheckState, world
     let mut at: i64 = 0;
     parts.reserve(names.iter().size_hint().0); for parameter in names.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
-        let slot: String = nikaia_std::index::or(match slots.get(nikaia_std::count::of(at)) {
+        let slot: String = nikaia_std::index::or(match slots.get::<usize>(nikaia_std::count::of(at)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || "-".into());
@@ -461,7 +461,7 @@ pub(crate) fn check_core_walk_argument(signature: &Signature, parameter: &str) -
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match call_arguments(signature).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, (name, ty)) = __nikaia_item; 
         if check_core_walk_given(&ty, &ty, parameter).is_some() {
-            if name == "" { return at; }
+            if ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&("")) { return at; }
             if first < 0 { first = at; }
         }
     } } } }
@@ -475,7 +475,7 @@ pub(crate) fn check_core_walk_given(pattern: &Ty, actual: &Ty, parameter: &str) 
             Ty::Named { args: given, .. } => {
                 let mut at: i64 = 0;
                 for one in args.iter() {
-                    let part = match given.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    let part = match given.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
                     let held = check_core_walk_given(one, &part, parameter);
                     if held.is_some() { return std::convert::identity(held); }
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
@@ -492,7 +492,7 @@ pub(crate) fn check_core_walk_given(pattern: &Ty, actual: &Ty, parameter: &str) 
             Ty::Tuple(given) => {
                 let mut at: i64 = 0;
                 for one in each.iter() {
-                    let part = match given.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    let part = match given.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
                     let held = check_core_walk_given(one, &part, parameter);
                     if held.is_some() { return std::convert::identity(held); }
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
@@ -634,8 +634,8 @@ pub(crate) fn check_walk_parts(state: &mut CheckState, world: &CheckWorld<'_, '_
                 Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
                 None => None,
             }, || 0);
-            let __keep_34284 = nikaia_std::tether::Keep::new();
-            let options = ledger_function(world, (&__keep_34284).put(nikaia_std::index::or(match read.as_ref().map(|__nikaia_it| __nikaia_it.name.as_str()) {
+            let __keep_36468 = nikaia_std::tether::Keep::new();
+            let options = ledger_function(world, (&__keep_36468).put(nikaia_std::index::or(match read.as_ref().map(|__nikaia_it| __nikaia_it.name.as_str()) {
                 Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                 None => None,
             }, || "".into()))).as_ref().and_then(|__nikaia_it| __nikaia_it.signature.as_ref()).as_ref().map(|__nikaia_it| &__nikaia_it.config);

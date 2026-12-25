@@ -483,7 +483,7 @@ pub(crate) fn check_fn_given_lambda(found: &Ty, names: &[String]) -> CheckFnGive
             let mut fields: Vec<FieldContract> = vec![];
             { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, param) = __nikaia_item; 
-                let name: String = nikaia_std::index::or(match names.get(nikaia_std::count::of(at)) {
+                let name: String = nikaia_std::index::or(match names.get::<usize>(nikaia_std::count::of(at)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || "_".into());
@@ -496,7 +496,7 @@ pub(crate) fn check_fn_given_lambda(found: &Ty, names: &[String]) -> CheckFnGive
             { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, param) = __nikaia_item; 
                 if holds_a_view(param) {
-                    lent.push(nikaia_std::index::or(match names.get(nikaia_std::count::of(at)) {
+                    lent.push(nikaia_std::index::or(match names.get::<usize>(nikaia_std::count::of(at)) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || "_".into()));

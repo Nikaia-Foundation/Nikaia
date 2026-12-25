@@ -256,7 +256,7 @@ pub(crate) async fn project_members_beneath<H: ProjectMembersHost, __S0: nikaia_
     let mut out: Vec<ProjectMembersDependency> = vec![];
     out.reserve(found.iter().size_hint().0); for at in found.iter() {
         let dependency = match host.manifest_at(&nikaia_std::fs::path::join(&(at), std::path::Path::new(&("nikaia.toml")))) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Manifest, &"project_members_beneath")) };
-        let word = match here.get(at) { Some(__nikaia_value) => __nikaia_value, None => continue }; #[allow(clippy::redundant_locals)] let dependency = dependency;
+        let word = match here.get(at) { Some(__nikaia_value) => __nikaia_value, None => continue };
         out.push(ProjectMembersDependency { name: nikaia_std::block::Text::from(word.to_string()), renames: project_members_renames_in(&dependency, at, &here, fetched, host).await?, reachable: project_members_reachable(&dependency, at, host).await, root: nikaia_std::fs::path::clone(&(at)), lowered: match crates.get(nikaia_std::index::as_text(&word)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
