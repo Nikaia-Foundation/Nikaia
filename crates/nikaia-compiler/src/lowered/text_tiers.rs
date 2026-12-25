@@ -2824,12 +2824,22 @@ pub(crate) fn program_method_keys(receiver: &Expr, method: &str, ask: &TierAsk<'
         None => None,
     }, || vec![].into());
     if keys.is_empty() { return keys; }
+    if a_tuple_receiver(receiver, ask, walk) { return vec![]; }
     let of = nikaia_std::index::or_maybe(tier_struct_of(receiver, ask, walk), || std_result_type(receiver, ask, &walk)); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
     if of.is_some() {
         let own = format!("{}::{}", nikaia_std::index::or(of.as_deref(), || ""), method);
         if nikaia_std::list::contains(&keys, &own) { keys = vec![own]; } else if std_declares(method, Option::as_deref(&of), ask) { keys = vec![]; }
     }
     keys
+}
+
+pub(crate) fn a_tuple_receiver(receiver: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool {
+    match receiver {
+        Expr::Tuple(_, _) => { return true; },
+        _ => { },
+    }
+    let found = match tuple_read(receiver, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    found.ty.is_tuple
 }
 
 pub(crate) fn std_result_type(receiver: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &TierWalk) -> Option<String> {
@@ -9778,7 +9788,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_490201 = nikaia_std::tether::Keep::new();
+    let __keep_490710 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

@@ -2664,7 +2664,8 @@ fn keeps_owner_of(
 			}
 			// **A type variable's method is its bound's** (#1254): `c.count()`
 			// of `c: C` with `[C: Count]` is `Count::count`.
-			let bounds = context.bounds[interner.resolve(ident)] ?? return null
+			let bounds = context.bounds[interner.resolve(ident)]
+				?? return keeps_language_compare(declared, method, context)
 			for bound in bounds {
 				let by_bound = f"{bound}::{method}"
 				if own.functions.contains_key(by_bound)
@@ -2672,7 +2673,7 @@ fn keeps_owner_of(
 					return bound.clone()
 				}
 			}
-			return null
+			return keeps_language_compare(declared, method, context)
 		}
 		else => return null,
 	}
@@ -2699,16 +2700,35 @@ fn keeps_field_owner(
 			let ty = fields[interner.resolve(name)] ?? return null
 			let written = match ty {
 				Ty::Named { name, .. } => keeps_ledger_owner(name),
+				Ty::Tuple(_) => return keeps_language_compare("", method, context),
 				else => return null,
 			}
 			let key = f"{written}::{method}"
 			if own.functions.contains_key(key) || library.functions.contains_key(key) {
 				return written
 			}
-			return null
+			return keeps_language_compare(written, method, context)
 		}
 		else => return null,
 	}
+}
+
+// **`.eq` and `.compare` of a type that declares none are the language's**
+// (ADR-traits-order-v1 D1, D2, D4): a list, a tuple or a derived type answers
+// `Eq::eq` and `Ord::compare`, which lend both sides. By the bare name
+// `simd::Lanes::eq`, which takes its lanes by value, was a candidate too, and
+// `a.eq(b)` kept the list `a`.
+fn keeps_language_compare(declared: String, method: String, context: ref KeepsBody) -> String? {
+	let language = match method {
+		"eq" => "Eq",
+		"compare" => "Ord",
+		else => return null,
+	}
+	if method_keys_of(context.own_methods, method, declared).len() > 0
+		|| method_keys_of(context.library_methods, method, declared).len() > 0 {
+		return null
+	}
+	return language.clone()
 }
 
 // **Text's methods are the ledger's `str::`** (#882): a `String` receiver's

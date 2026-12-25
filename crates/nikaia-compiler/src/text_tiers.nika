@@ -4234,8 +4234,9 @@ fn method_result(
 /// (#663, #3988): on a receiver whose type is known, that type's alone, and
 /// none where the type is `std`'s and `std` declares the method there
 /// (`text.split(" ").next()` is `Seq::next`, whatever `next` the program
-/// declares); on one whose type is not known, every method of the program
-/// by that name.
+/// declares); on a tuple none, which has no method of the program
+/// (ADR-traits-order-v1 D4: its `eq` and `compare` are the language's); on one
+/// whose type is not known, every method of the program by that name.
 fn program_method_keys(
 	receiver: ref Expr,
 	method: String,
@@ -4245,6 +4246,9 @@ fn program_method_keys(
 	let mut keys: Vec[String] = walk.declared.methods[method]?.clone() ?? []
 	if keys.len() == 0 {
 		return keys
+	}
+	if a_tuple_receiver(receiver, ask, walk) {
+		return []
 	}
 	let of = tier_struct_of(receiver, ask, walk) ?? std_result_type(receiver, ask, walk)
 	if of != null {
@@ -4256,6 +4260,16 @@ fn program_method_keys(
 		}
 	}
 	return keys
+}
+
+/// Whether a receiver is a tuple: one written out, or a place declared one.
+fn a_tuple_receiver(receiver: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
+	match receiver {
+		Expr::Tuple(_, _) => return true,
+		else => {}
+	}
+	let found = tuple_read(receiver, ask, walk) ?? return false
+	return found.ty.is_tuple
 }
 
 /// **The `std` type a receiver that is a call of a `std` method has**

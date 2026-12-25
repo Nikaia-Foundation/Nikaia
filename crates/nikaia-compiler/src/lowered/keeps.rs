@@ -1195,12 +1195,12 @@ pub(crate) fn keeps_owner_of(receiver: &Expr, method: &str, interner: &winnow_gr
             let declared = keeps_ledger_owner(written);
             let key = format!("{}::{}", declared, method);
             if own.functions.contains_key(nikaia_std::index::as_text(&key)) || library.functions.contains_key(nikaia_std::index::as_text(&key)) { return Some(declared); }
-            let bounds = match *nikaia_std::index::get(&context.bounds, interner.resolve(ident)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let bounds = match *nikaia_std::index::get(&context.bounds, interner.resolve(ident)) { Some(__nikaia_value) => __nikaia_value, None => return keeps_language_compare(&declared, method, context) };
             for bound in bounds.iter() {
                 let by_bound = format!("{}::{}", bound, method);
                 if own.functions.contains_key(nikaia_std::index::as_text(&by_bound)) || library.functions.contains_key(nikaia_std::index::as_text(&by_bound)) { return Some(nikaia_std::block::Text::from(bound.to_string())); }
             }
-            return None;
+            return keeps_language_compare(&declared, method, context);
         },
         _ => return None,
     }
@@ -1218,14 +1218,25 @@ pub(crate) fn keeps_field_owner(receiver: &Expr, method: &str, interner: &winnow
             let ty = match *nikaia_std::index::get(&fields, interner.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let written = match ty {
                 Ty::Named { name, .. } => keeps_ledger_owner(name),
+                Ty::Tuple(_) => return keeps_language_compare("", method, context),
                 _ => return None,
             };
             let key = format!("{}::{}", written, method);
             if own.functions.contains_key(nikaia_std::index::as_text(&key)) || library.functions.contains_key(nikaia_std::index::as_text(&key)) { return Some(written); }
-            return None;
+            return keeps_language_compare(&written, method, context);
         },
         _ => return None,
     }
+}
+
+pub(crate) fn keeps_language_compare(declared: &str, method: &str, context: &KeepsBody<'_, '_, '_>) -> Option<String> {
+    let language = match method {
+        "eq" => "Eq",
+        "compare" => "Ord",
+        _ => return None,
+    };
+    if !method_keys_of(context.own_methods, method, Some(declared)).is_empty() || !method_keys_of(context.library_methods, method, Some(declared)).is_empty() { return None; }
+    Some(nikaia_std::block::Text::from(language.to_string()))
 }
 
 pub(crate) fn keeps_ledger_owner(written: &str) -> String {
