@@ -5728,10 +5728,10 @@ fn drive_package_green(name: String, sha: String, whole: bool) -> bool throws {
 // A package's check: every step of a landing's (drive_watch_tests), chosen
 // from all files of the repository rather than from the changed ones, and what
 // CI and the hook ask besides: `pre-push.nika`'s checks no step here makes,
-// the warnings census and the newest clippy. "" when all are green, else the
-// report on the red ones. Three of five red runs on ci/integrator before it
-// (2026-12-24) were a check the integrator's own list lacked, or one not
-// waited for.
+// every test program through the checker, the warnings census and the newest
+// clippy. "" when all are green, else the report on the red ones. Three of
+// five red runs on ci/integrator before it (2026-12-24) were a check the
+// integrator's own list lacked, or one not waited for.
 fn drive_package_check() -> String throws {
 	let mut reds: Vec[(String, String)] = []
 	drive_plain(reds, "cargo build", "cargo build -q --profile fast -p nikaia")
@@ -5749,12 +5749,27 @@ fn drive_package_check() -> String throws {
 		"nikaia run scripts/pre-push.nika",
 		f"'{exe}' run scripts/pre-push.nika -- push --since refs/remotes/origin/develop --only badges,version,lowered-digest,derived,walk-version",
 	)
+	drive_package_programs(reds, exe)
 	for red in drive_watch_tests(paths, true) { reds.push(red) }
 	drive_clippy_newest(reds)
 	let began = drive_now()
 	let warned = drive_warnings(changed)
 	drive_judged(reds, "nikaia run scripts/warnings.nika", warned == "", warned, warned, began)
 	return drive_reds_said(reds)
+}
+
+// `nikaia check` of every test program that is to compile (no `.stderr`, no
+// `.stops` beside it), one per core: the filters run a third of the programs,
+// and a package that made the checker refuse four of the others was found red
+// only on ci/integrator (2026-12-25). What they print is CI's to judge.
+fn drive_package_programs(mut reds: ref Vec[(String, String)], exe: String) throws {
+	let listed = "for f in tests/*.nika; do [ -e \"${f%.nika}.stderr\" ] || [ -e \"${f%.nika}.stops\" ] || echo \"$f\"; done"
+	let one = "said=$(\"$0\" check \"$1\" 2>&1) || { echo \"error: $1 is refused\"; echo \"$said\" | head -n 12; exit 1; }"
+	drive_plain(
+		reds,
+		"nikaia check of every test program",
+		f"cd tests/compiler && {{ {listed}; }} | xargs -r -n 1 -P \"$(nproc)\" sh -c '{one}' '{drive_abs(exe)}'",
+	)
 }
 
 // Clippy of the newest stable toolchain, which CI installs: `rustup check`
