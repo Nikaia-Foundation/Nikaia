@@ -97,12 +97,13 @@ pub fn verdict_beside(earlier: &Operation, later: &Operation, levels: &[String])
     let bound = written_or_nothing((earlier.binds).as_deref());
     if earlier.binds.is_some() && later.mentions.contains(nikaia_std::index::as_text(&bound)) { return Verdict::DataDependency(nikaia_std::block::Text::from(bound.to_string())); }
     if earlier.binds.is_some() && later.binds.is_some() && earlier.binds.as_deref().unwrap() == later.binds.as_deref().unwrap() { return Verdict::Shadowed(bound); }
-    for a in earlier.reaches.iter() { for b in later.reaches.iter() { if a.conflicts_with(b) && !open_order(a, b, levels) { return conflict(a, b); } } }
+    for a in earlier.reaches.iter() { for b in later.reaches.iter() { if a.conflicts_with(b) && !a.waits_beside(b) && !open_order(a, b, levels) { return conflict(a, b); } } }
     Verdict::Overlap
 }
 
 pub fn meeting_status(a: &Reached, b: &Reached, levels: &[String]) -> Option<String> {
     if !a.conflicts_with(b) { return None; }
+    if a.waits_beside(b) { return Some(String::from("allowed: waits")); }
     if !open_order(a, b, levels) { return Some(String::from("refused")); }
     if a.how == "line" { return Some(String::from("allowed: whole lines")); }
     if a.how == "any_order" { return Some(String::from("allowed: marked")); }

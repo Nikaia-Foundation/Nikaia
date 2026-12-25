@@ -1,0 +1,29 @@
+// Known defect: `wait_until` beside the task that writes the lock draws NK2104 "can't run at the same time as a task before it" (#3677)
+// `wait_until` is the door that waits beside the task that writes (ADR-281
+// D39): it holds no lock while it waits, and returns once its test holds, so
+// a task that writes the lock beside it is no race (ADR-async-v7 D7). One
+// shape each: the wait after the writing task, the wait in a task beside a
+// write, and the wait in a function handed the lock.
+fn wait_for(n: SharedMut[i64]) {
+	n.wait_until fn(v) { v >= 1 }
+}
+
+fn main() throws {
+	let n = SharedMut(0)
+	let t1 = async(handle) fn { n.update fn(mut v) { v += 1 } }
+	n.wait_until fn(v) { v >= 1 }
+	t1.join()
+	println(f"after the writer: {n.get()}")
+
+	let m = SharedMut(0)
+	let t2 = async(handle) fn { m.wait_until fn(v) { v >= 1 } }
+	m.update fn(mut v) { v += 1 }
+	t2.join()
+	println(f"in a task: {m.get()}")
+
+	let k = SharedMut(0)
+	let t3 = async(handle) fn { k.update fn(mut v) { v += 1 } }
+	wait_for(k)
+	t3.join()
+	println(f"in a function: {k.get()}")
+}
