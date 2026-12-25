@@ -1,0 +1,53 @@
+// A lambda whose `let` writes its type and that is only called reads a parameter (#4870).
+
+struct Bad { why: String }
+
+impl Error for Bad { fn message(ref self) -> String { return self.why.clone() } }
+
+struct Tree { n: i64 }
+
+fn plain(tree: Tree) -> i64 {
+	let code: fn(i64) -> i64 = fn(x) { x + tree.n }
+	return code(1) + code(2)
+}
+
+fn half(tree: Tree) -> i64 throws {
+	let code: fn(String) -> i64 throws = fn(s) { if s.bytes.len() > 3 { throw Bad { why: "long" } }
+		s.bytes.len() + tree.n }
+	return code("4")
+}
+
+fn named(tree: Tree) -> String {
+	let code: fn(i64) -> String = fn(x) { f"{x + tree.n}" }
+	return code(1)
+}
+
+fn opt(tree: Tree) -> i64 {
+	let code: fn(i64) -> i64? = fn(x) { if x > 1 { null } else { x + tree.n } }
+	return code(1) ?? 9
+}
+
+fn none(tree: Tree) throws {
+	let code: fn() throws = fn() { println(f"{tree.n}") }
+	code()
+}
+
+fn at_once(tree: Tree) -> i64 {
+	let code: fn(i64) -> i64 sync = fn(x) { x + tree.n }
+	return code(1)
+}
+
+fn by_name(name: String) -> i64 {
+	let code: fn(ref String) -> i64 = fn(s) { s.bytes.len() + name.bytes.len() }
+	return code("ab")
+}
+
+fn main() throws {
+	println(plain(Tree { n: 2 }))
+	println(half(Tree { n: 2 }))
+	println(named(Tree { n: 2 }))
+	println(opt(Tree { n: 2 }))
+	none(Tree { n: 2 })
+	println(at_once(Tree { n: 2 }))
+	println(by_name("abc"))
+}

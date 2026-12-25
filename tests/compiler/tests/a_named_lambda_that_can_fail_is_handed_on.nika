@@ -1,0 +1,21 @@
+// A lambda bound to a name that can fail is handed to a parameter that can (#4870).
+
+struct Bad { why: String }
+
+impl Error for Bad { fn message(ref self) -> String { return self.why.clone() } }
+
+struct Tree { n: i64 }
+
+fn run(code: fn(i64) -> i64 throws, x: i64) -> i64 throws {
+	return code(x)
+}
+
+fn half(tree: Tree) -> i64 throws {
+	let code = fn(x) { if x > 3 { throw Bad { why: "long" } }
+		x + tree.n }
+	return run(code, 1)
+}
+
+fn main() throws {
+	println(f"{half(Tree { n: 2 })}")
+}

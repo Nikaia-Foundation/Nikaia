@@ -1,0 +1,31 @@
+// A lambda bound to a name changes its `mut` parameter: its own number, and
+// a struct its type lends `mut`, called here or handed on (#4870).
+
+struct Box { n: i64 }
+
+impl Box {
+	fn bump(ref mut self) -> i64 {
+		self.n += 1
+		return self.n
+	}
+}
+
+fn ask(f: fn(mut Box) -> i64) throws {
+	let mut b = Box { n: 10 }
+	println(f(b))
+	println(b.n)
+}
+
+fn main() throws {
+	let own = fn(mut a: i64) {
+		a += 1
+		a
+	}
+	println(own(1))
+	let mut b = Box { n: 20 }
+	let typed: fn(mut Box) -> i64 = fn(mut c) { c.bump() }
+	println(typed(b))
+	println(b.n)
+	let handed = fn(mut c) { c.bump() }
+	ask(handed)
+}

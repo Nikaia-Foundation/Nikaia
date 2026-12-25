@@ -133,7 +133,7 @@ pub(crate) fn comptime_turn_function(turn: &ComptimeTurn, returns: &Type, named:
     let kept = intern("__nikaia_turned");
     let local = intern(&turn.local);
     let t = intern("T");
-    #[allow(unused_mut)] let mut nowhere: nikaia_std::func::Kept<dyn ::core::ops::Fn(Stmt) -> Spanned<Stmt> + std::marker::Send + std::marker::Sync> = nikaia_std::func::Kept(std::sync::Arc::new(move |node| { Spanned { node, span: Span::nowhere(), doc: None, attributes: vec![] } }));
+    #[allow(unused_mut)] let mut nowhere = |node: Stmt| -> Spanned<Stmt> { Spanned { node, span: Span::nowhere(), doc: None, attributes: vec![] } };
     let mut pushed = turn.value.clone();
     if every { pushed = Expr::Call { func: nikaia_std::block::Boxed::new(turn.value.clone()), args: vec![Expr::Variable(local, fresh_id())], config: vec![], id: fresh_id() }; }
     let push = Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(Expr::Variable(kept, fresh_id())), method: intern("push"), types: vec![], args: vec![pushed], config: vec![], id: fresh_id() };
@@ -1439,7 +1439,7 @@ pub const COMPTIME_VALUE_DIR: &str = "comptime-value";
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bound: &str, value: &Expr, ty: &Ty, known: &mut dyn ::core::ops::FnMut(&str) -> Option<BuildValue>, typed: &mut dyn ::core::ops::FnMut(&str) -> Option<Ty>, answered: &mut String) -> CheckComputed {
-    #[allow(unused_mut)] let mut not_here: nikaia_std::func::Kept<dyn ::core::ops::Fn(&str) -> CheckComputed + std::marker::Send + std::marker::Sync> = nikaia_std::func::Kept(std::sync::Arc::new(move |why| { CheckComputed::NotHere(nikaia_std::block::Text::from(why.to_string())) }));
+    #[allow(unused_mut)] let mut not_here = |why: &str| -> CheckComputed { CheckComputed::NotHere(nikaia_std::block::Text::from(why.to_string())) };
     let keyed = comptime_remembered_as(host, here, bound, value, &mut &mut *known);
     match host.remembered(here, &keyed, value, ty) {
         None => { },

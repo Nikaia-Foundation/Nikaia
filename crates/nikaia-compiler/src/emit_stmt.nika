@@ -1506,7 +1506,9 @@ impl EmitState {
 			let found = self.facts.number_lets.get(at) ?? return ""
 			return f": {found}"
 		}
-		if kept || self.facts.text_bytes_typed_lets.contains(at) {
+		if kept
+			|| self.facts.text_bytes_typed_lets.contains(at)
+			|| self.facts.run_typed_lets.contains(at) {
 			return ""
 		}
 		let own = ty ?? return ""

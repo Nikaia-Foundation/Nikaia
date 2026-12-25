@@ -934,6 +934,9 @@ fn check_core_call_unresolved[H: CheckHost](
 				// run** (#831, #2200): inside a lock that is `NK2202`, since
 				// a door block is `sync` (ADR-281 D14).
 				state.a_call_that_may_pause(name, !is_sync, false, span)
+				if check_core_call_runs_async(state, name) {
+					state.facts.run_code_awaits.insert(id_of(func) as i64)
+				}
 				// **A parameter of code fails with what its callers hand
 				// it** (ADR-351 D1, D4).
 				let current: String = state.current?.clone() ?? ""
@@ -959,6 +962,14 @@ fn check_core_call_unresolved[H: CheckHost](
 		}
 	}
 	return Ty::Unknown
+}
+
+/// Whether `name` is a lambda a `let` bound that runs as the language below's
+/// `async` closure (#1046, #4870).
+fn check_core_call_runs_async(state: ref CheckState, name: String) -> bool sync {
+	let local = state.binding(name) ?? return false
+	let closure = state.facts.let_lambdas.get(local.id) ?? return false
+	return state.facts.run_lambdas.contains(node_key(closure))
 }
 
 /// **`NK2506`: a list or text a Rust owner takes that the compiler cannot

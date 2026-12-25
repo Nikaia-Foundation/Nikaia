@@ -1079,6 +1079,18 @@ pub struct CheckFacts {
 	/// no result.
 	pub valueless_lambdas: collections::BTreeSet[i64],
 	pub run_code_fails: collections::BTreeSet[i64],
+	/// **A direct call of a lambda bound by `let` that runs as the language
+	/// below's `async` closure** (#4870), by the called name's node: it is
+	/// awaited.
+	pub run_code_awaits: collections::BTreeSet[i64],
+	/// **A `let` that writes the type of a lambda it only calls** (#4870), by
+	/// its start: the lambda is code run in place, so the annotation, which
+	/// names a kept function, is not written.
+	pub run_typed_lets: collections::BTreeSet[i64],
+	/// The type such a `let` writes, by the lambda's node (#4870): its result
+	/// is said at the closure, or a bare literal there would be `i32` and a
+	/// `null` of no type.
+	pub run_let_types: collections::BTreeMap[i64, Type],
 	/// **A run lambda that changes a binding bound outside it** (ADR-views-v5
 	/// D17): the first such binding, by the lambda's node.
 	pub changing_lambdas: collections::BTreeMap[i64, String],
@@ -1981,6 +1993,9 @@ impl CheckFacts {
 			budgeted_lambdas: collections::BTreeSet(),
 			valueless_lambdas: collections::BTreeSet(),
 			run_code_fails: collections::BTreeSet(),
+			run_code_awaits: collections::BTreeSet(),
+			run_typed_lets: collections::BTreeSet(),
+			run_let_types: collections::BTreeMap(),
 			changing_lambdas: collections::BTreeMap(),
 			changed_captures: collections::BTreeMap(),
 			lambda_runs: collections::BTreeMap(),

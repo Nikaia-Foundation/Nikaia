@@ -227,6 +227,20 @@ fn emit_flow_a_place(node: ref Expr) -> bool {
 	}
 }
 
+/// Whether a written type holds a view, code, or a counted value, whose count
+/// is found elsewhere, anywhere in it.
+fn emit_flow_says_a_view(world: ref EmitWorld, ty: ref Type) -> bool {
+	if ty.is_view || ty.is_slice || ty.code != null || is_hull(emit_text(world, ty.name)) {
+		return true
+	}
+	for part in ty.generics {
+		if emit_flow_says_a_view(world, part) {
+			return true
+		}
+	}
+	return false
+}
+
 fn emit_flow_an_empty_list(node: ref Expr) -> bool {
 	return match node {
 		Expr::ListLit { items, .. } => items.len() == 0,
@@ -285,6 +299,36 @@ impl EmitState {
 	fn emit_flow_result(ref self, key: i64) -> String {
 		let found = self.facts.kept_results.get(key) ?? return "_"
 		return found.clone()
+	}
+
+	/// The result the type a `let` writes for the lambda it only calls says
+	/// (#4870), or `null`: none written, or one with a view or a counted value
+	/// in it, whose lifetime or count is Rust's to infer.
+	fn emit_flow_let_result[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		key: i64,
+	) -> String? {
+		let written: ref Type = self.facts.run_let_types.get(key) ?? return null
+		let code: ref Code = written.code ?? return null
+		if code.result == null {
+			return "()"
+		}
+		let result: ref Type = code.result ?? return null
+		if emit_flow_says_a_view(world, result) {
+			return null
+		}
+		return self.emit_core_ty_counted(
+			world,
+			walk,
+			host.crossings_are_possible(),
+			host.overlaps_user_code(),
+			result,
+			EmitLifetimes::Elided,
+			Count::Atomic,
+		)
 	}
 
 	/// The hulls a kept lambda captures, each a handle of its own (ADR-230 D4).
@@ -388,6 +432,19 @@ impl EmitState {
 		if self.facts.moving_lambdas.contains(node_key(node)) {
 			out.push("move ")
 		}
+		// **A `mut` parameter of a lambda a `let` binds is its own value**
+		// (#4870) unless the type lends it `mut`, as a kept lambda's is.
+		let mut own: Vec[winnow_grammar::Symbol] = []
+		let lent_as: Vec[Ty] = self.facts.lambda_params_by_use.get(node_key(node))?.clone() ?? []
+		if lent_as.len() == params.len() {
+			let mut which = 0
+			for p in params {
+				if mutable.contains(p) && lent_mut(lent_as[which]) == null {
+					own.push(p)
+				}
+				which += 1
+			}
+		}
 		// **`filter` is handed a reference to its item** (ADR-231 D2): where the
 		// item copies, the pattern takes it out.
 		let pattern = self.facts.filter_patterns.contains(node_key(node))
@@ -439,7 +496,13 @@ impl EmitState {
 			// **A lambda bound by `let`, typed by its first use** (#997):
 			// its parameters' types are written, as nothing else says them.
 			let by_use: Vec[Ty] = self.facts.lambda_params_by_use.get(node_key(node))?.clone() ?? []
-			out.push(f"|{emit_core_flow_typed_names(names, by_use).join(", ")}| ")
+			let typed = emit_core_flow_typed_names(names, by_use)
+			let mut bound: Vec[String] = []
+			for (p, name) in params.iter().zip(typed.iter()) {
+				let mut_word = if own.contains(p) { "mut " } else { "" }
+				bound.push(f"{mut_word}{name}")
+			}
+			out.push(f"|{bound.join(", ")}| ")
 		}
 		// **The `mut` ones reach inward** (ADR-281 D12), and the list is the
 		// enclosing one plus this lambda's rather than this lambda's alone.
@@ -448,7 +511,7 @@ impl EmitState {
 		let copied = self.facts.copied_entry_lambdas.contains(node_key(node)) && names.len() == 1
 		let mut changed: Vec[winnow_grammar::Symbol] = scope.changed.clone()
 		for each in mutable {
-			if !copied {
+			if !copied && !own.contains(each) {
 				changed.push(each.clone())
 			}
 		}
@@ -479,6 +542,9 @@ impl EmitState {
 		// **Code that hands back nothing drops the body's value** (#1321),
 		// as a named function without a result type does.
 		let valueless = self.facts.valueless_lambdas.contains(node_key(node))
+		// **A `let` that writes the lambda's type says its result here**
+		// (#4870), as the annotation is not written.
+		let said = self.emit_flow_let_result(world, walk, host, node_key(node))
 		let value_tail = if valueless { EmitTail::Statement } else { EmitTail::Value }
 		let return_tail = if valueless { EmitTail::Statement } else { EmitTail::Return }
 		// **A body that leaves at its end has no `Ok` after it** (#1369).
@@ -503,6 +569,11 @@ impl EmitState {
 					channel: channel.clone(),
 					fails_with: thrown.clone(),
 				}
+			} else if self.facts.lambda_params_by_use.contains_key(node_key(node)) {
+				// **One a `let` binds names the box a parameter of code fails
+				// in** (#4870): no call around it says it.
+				let handed = said ?? "_"
+				out.push(f"-> {self.rust_result()}<{handed}, std::boxed::Box<dyn std::error::Error>> ")
 			}
 			out.push(if leaves { "{ " } else { "{ let __nikaia_done = " })
 			self.emit_core_block(
@@ -524,6 +595,9 @@ impl EmitState {
 				out.push(" }")
 			}
 			return
+		}
+		if said != null && !copied {
+			out.push(f"-> {said ?? "_"} ")
 		}
 		self.emit_core_block(world, walk, out, host, body, depth, inside, inside_scope, return_tail)
 		if blocked {
@@ -3077,7 +3151,12 @@ fn emit_core_flow_typed_names(names: ref Vec[String], given: ref Vec[Ty]) -> Vec
 	for name in names {
 		let mut spelled: String = "_"
 		if at < given.len() as i64 {
-			spelled = plain_rust_spelling(given[at])
+			// A parameter the type lends `mut` is changed in place (#1134).
+			let lent = lent_mut(given[at]) != null
+			spelled = plain_rust_spelling(lent_mut(given[at]) ?? given[at].clone())
+			if lent && spelled != "_" {
+				spelled = f"&mut {spelled}"
+			}
 		}
 		if spelled == "_" {
 			out.push(name.clone())

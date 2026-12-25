@@ -190,6 +190,11 @@ pub(crate) fn keeps_statement(stmt: &Stmt, interner: &winnow_grammar::InternerCo
                     alias(nikaia_std::block::Text::from(interner.resolve(bound).to_string()), &reached, &mut walk.aliases);
                 }
             }
+            if names.len() == 1 {
+                let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
+                for one in keeps_named_by_a_lambda(value, interner, &mut &mut *holes_of, context, &walk) { named.insert(one); }
+                if !named.is_empty() { alias(nikaia_std::block::Text::from(interner.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), &named, &mut walk.aliases); }
+            }
             if !mutable && !owned_declared {
                 let read = coalesced_option(value, interner, context);
                 if read.is_some() {

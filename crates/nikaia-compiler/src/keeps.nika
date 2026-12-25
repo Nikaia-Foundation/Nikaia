@@ -492,6 +492,18 @@ fn keeps_statement(
 					alias(interner.resolve(bound).clone(), reached, walk.aliases)
 				}
 			}
+			// **A lambda bound to a name takes along what it names** (#4870):
+			// handed on, returned or put into a field, it outlives the call as
+			// a lambda written there does; only called, it lends.
+			if names.len() == 1 {
+				let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+				for one in keeps_named_by_a_lambda(value, interner, holes_of, context, walk) {
+					named.insert(one)
+				}
+				if named.len() > 0 {
+					alias(interner.resolve(names[0]).clone(), named, walk.aliases)
+				}
+			}
 			// **`let x = p ?? e` over an option binds a view of `p`** (ADR-views-v5 D2, #1254): `p` is lent, and
 			// kept only where `x` leaves - returned, handed on, matched apart
 			// and handed on, taken by a method, or bound `mut`.

@@ -505,6 +505,7 @@ pub(crate) fn check_core_call_unresolved<H: CheckHost>(state: &mut CheckState, w
                 let result = nikaia_std::boxed::open(result);
                 check_core_call_lent(state, world, args, params, found, name, span);
                 state.a_call_that_may_pause(name, !is_sync, false, span);
+                if check_core_call_runs_async(&state, name) { state.facts.run_code_awaits.insert(id_of(func) as i64); }
                 let current: String = nikaia_std::index::or(match state.current.as_ref() {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
@@ -527,6 +528,14 @@ pub(crate) fn check_core_call_unresolved<H: CheckHost>(state: &mut CheckState, w
         }
     }
     Ty::Unknown
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_runs_async(state: &CheckState, name: &str) -> bool {
+    let local = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let closure = match state.facts.let_lambdas.get(&local.id) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    state.facts.run_lambdas.contains(&node_key(&closure))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -7382,11 +7382,10 @@ signature = "(a: u32, negated: bool) -> u32"
 
 [fn."sv_lit_bound"]
 sync = "inferred"
-keeps = ["atom"]
 panics = true
 touches = []
 views = ["atom: borrowed"]
-signature = "(keep atom: ref SvAtom, l: u32, real: bool) -> SvBound?"
+signature = "(atom: ref SvAtom, l: u32, real: bool) -> SvBound?"
 
 [fn."sv_lit_holds"]
 pub = true
@@ -9927,9 +9926,8 @@ signature = "(checked: ref SvChecked) -> String"
 
 [fn."sv_tidy"]
 sync = "inferred"
-keeps = ["h"]
 panics = true
-signature = "(keep h: SvHeld, mut book: SvBook) -> SvHeld?"
+signature = "(h: SvHeld, mut book: SvBook) -> SvHeld?"
 
 [fn."sv_trim"]
 sync = "inferred"
