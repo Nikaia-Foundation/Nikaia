@@ -340,7 +340,9 @@ fn pattern_part_types(parts: ref Vec[MatchPattern], types: ref Vec[Ty]) -> Vec[T
 	let mut out: Vec[Ty] = []
 	let mut after_rest = false
 	for (at, part) in parts.iter().enumerate() {
-		let place = if after_rest { types.len() - (parts.len() - at) } else { at }
+		let place = if after_rest { types.len().saturating_sub(parts.len().saturating_sub(at)) } else {
+			at
+		}
 		if pattern_is_rest(part) {
 			after_rest = true
 			out.push(Ty::Unknown)

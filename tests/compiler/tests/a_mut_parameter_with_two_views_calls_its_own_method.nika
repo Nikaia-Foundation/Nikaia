@@ -1,0 +1,50 @@
+// A type that views two things is handed on `mut` and calls its own method,
+// which changes it: as a parameter, as one of two, and through a function type.
+struct Walk {
+	names: ref Vec[String],
+	notes: ref Vec[String],
+	seen: Vec[i64],
+}
+
+impl Walk {
+	fn enter(ref mut self, n: i64) -> i64 {
+		self.seen.push(n + self.names.len() + self.notes.len())
+		return n
+	}
+}
+
+fn both(mut a: Walk, mut b: Walk, f: fn(mut Walk, mut Walk) sync) {
+	a.enter(1)
+	f(b, a)
+}
+
+fn swap(mut a: Walk, mut b: Walk) sync {
+	a.enter(5)
+	b.enter(6)
+}
+
+fn walked(names: ref Vec[String], notes: ref Vec[String]) -> i64 {
+	let mut a = Walk { names: names, notes: notes, seen: [] }
+	let mut b = Walk { names: notes, notes: names, seen: [] }
+	both(a, b, swap)
+	both(a, b, fn(mut x, mut y) { x.enter(y.seen.len()) })
+	return a.seen.len() * 10 + b.seen.len()
+}
+
+fn deeper(mut walk: Walk, n: i64) {
+	walk.enter(n)
+	if n > 0 {
+		deeper(walk, n - 1)
+	}
+}
+
+fn deep(names: ref Vec[String], notes: ref Vec[String]) -> i64 {
+	let mut walk = Walk { names: names, notes: notes, seen: [] }
+	deeper(walk, 3)
+	return walk.seen.len()
+}
+
+fn main() throws {
+	println(f"{deep(["a"], ["b"])}")
+	println(f"{walked(["a"], ["b"])}")
+}

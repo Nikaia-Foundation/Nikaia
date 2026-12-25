@@ -274,7 +274,7 @@ pub struct Location {
 /// Lines that are not JSON, and diagnostics that carry no information about a
 /// place (rustc's own "aborting due to N previous errors"), are dropped.
 pub fn translate(rustc_json: &str, map: &SourceMap, source: &str) -> Vec<Diagnostic> {
-    translate_units(rustc_json, map, &[source])
+    translate_units(rustc_json, map, &[source], None)
 }
 
 /// The same, for a program of several files - and for what **`cargo`** writes.
@@ -293,12 +293,24 @@ pub fn translate(rustc_json: &str, map: &SourceMap, source: &str) -> Vec<Diagnos
 /// which Part III C.1 calls a bug in this compiler, and which
 /// [ADR-005](../../../../docs/specification/adr/adr-005.md) D7 now enumerates
 /// `E0277` among.
-pub fn translate_units(json: &str, map: &SourceMap, sources: &[&str]) -> Vec<Diagnostic> {
+///
+/// `entry` is the package `map` describes: a message Cargo relays from any
+/// other crate keeps no place (`diagnostics_of_entry`, #4747).
+pub fn translate_units(
+    json: &str,
+    map: &SourceMap,
+    sources: &[&str],
+    entry: Option<&str>,
+) -> Vec<Diagnostic> {
     // **Read and placed in Nikaia** (`tools/diagnostics.nika`, ADR-294,
     // #125, #1163): this side only asks the emitter's map where the primary
     // byte came from.
     let mut read = nikaia_compiler::diagnostics::diagnostics_read_json(json);
     for one in &mut read {
+        if entry.is_some_and(|name| !nikaia_compiler::diagnostics::diagnostics_of_entry(one, name))
+        {
+            continue;
+        }
         if let Some((unit, span)) = one
             .byte_start
             .and_then(|offset| map.locate(offset as usize))

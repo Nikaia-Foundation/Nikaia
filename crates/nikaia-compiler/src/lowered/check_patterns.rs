@@ -230,7 +230,7 @@ pub(crate) fn pattern_part_types(parts: &[MatchPattern], types: &[Ty]) -> Vec<Ty
     let mut after_rest = false;
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, part) = __nikaia_item; 
-        let place = if after_rest { types.len() as i64 - (parts.len() as i64 - at) } else { at };
+        let place = if after_rest { (types.len() as i64).saturating_sub((parts.len() as i64).saturating_sub(at)) } else { at };
         if pattern_is_rest(part) {
             after_rest = true;
             out.push(Ty::Unknown);

@@ -1,0 +1,23 @@
+// A grammar that is not `pub`, whose `@stream` entries another file of the
+// package walks (`stream_beside_caller.nika`, #5073).
+
+use std::winnow_grammar
+
+struct RowBeside {
+	size: i64,
+	name: String,
+}
+
+grammar LinesBeside {
+	rule WS = "" -> { }
+
+	@stream entry rule sizes -> i64 = size*
+
+	@stream entry rule rows -> RowBeside = row*
+
+	rule size -> i64 = b:bytes(until("\n")) "\n" -> { b.len() as i64 }
+
+	rule row -> RowBeside = t:text(until("\n")) "\n" -> {
+		RowBeside { size: t.bytes.len() as i64, name: t.clone() }
+	}
+}

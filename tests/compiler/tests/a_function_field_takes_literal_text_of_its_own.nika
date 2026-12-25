@@ -1,0 +1,108 @@
+// A name bound to a text literal and handed to a function field that takes it
+// `mut` or `keep` is text of its own, however the struct is reached (#4963).
+struct Step {
+	run: fn(mut String) sync,
+}
+
+struct Counted {
+	run: fn(i64, mut String) -> i64 sync,
+}
+
+struct Keeper {
+	keeps: fn(keep String) -> String sync,
+}
+
+struct Outer {
+	step: Step,
+}
+
+struct Named {
+	name: String,
+}
+
+struct Other {
+	n: i64,
+}
+
+impl Other {
+	// A method of the same name, on a type of its own.
+	fn run(ref self, t: String) -> i64 {
+		return self.n + t.bytes.len()
+	}
+}
+
+impl Step {
+	fn through_self(ref self) throws {
+		let mut name = "self"
+		self.run(name)
+		println(name)
+	}
+}
+
+fn grow(mut t: String) sync {
+	t.push_str("xyz")
+}
+
+fn made() -> Step {
+	return Step { run: fn(mut t) { t.push_str("!") } }
+}
+
+fn maybe(n: i64) -> Step? {
+	if n > 2 {
+		return made()
+	}
+	return null
+}
+
+fn each(steps: Vec[Step]) throws {
+	let mut name = "each"
+	for step in steps {
+		step.run(name)
+	}
+	println(name)
+}
+
+fn main() throws {
+	let s = Step { run: grow }
+	s.through_self()
+
+	let counted = Counted { run: fn(n, mut t) {
+		grow(t)
+		return n
+	} }
+	let mut second = "second"
+	println(counted.run(4, second))
+	println(second)
+
+	let keeper = Keeper { keeps: fn(t) { t } }
+	let kept = "kept"
+	println(keeper.keeps(kept))
+
+	let mut field = Named { name: "field" }
+	s.run(field.name)
+	println(field.name)
+
+	let mut result = "result"
+	made().run(result)
+	println(result)
+
+	let mut perhaps = "perhaps"
+	let step = maybe(3)
+	step?.run(perhaps)
+	println(perhaps)
+
+	let other = Other { n: 1 }
+	let mut both = "both"
+	println(other.run(both))
+	for step in [made()] {
+		step.run(both)
+	}
+	println(both)
+
+	let outer = Outer { step: s }
+	let mut nested = "nested"
+	outer.step.run(nested)
+	println(nested)
+
+	each([made(), made()])
+}

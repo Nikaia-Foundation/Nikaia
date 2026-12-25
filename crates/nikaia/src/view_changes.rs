@@ -24,6 +24,9 @@ pub type Positions = std::collections::BTreeMap<i64, Vec<(String, crate::ast::Ex
 
 /// The method each call goes to, by its receiver's node (`method_callees`).
 pub type Callees = std::collections::BTreeMap<i64, String>;
+/// How a call that may change an argument takes each of them (#5153), by the
+/// argument's node.
+pub type Handed = std::collections::BTreeMap<i64, nikaia_compiler::check_facts::HandedAs>;
 
 /// The refusals (`NK2305`) and the give-ups of one unit.
 #[allow(clippy::too_many_arguments)]
@@ -43,6 +46,7 @@ pub fn analyse(
     callees: &Callees,
     lent_args: &BTreeSet<i64>,
     read_ahead: &BTreeSet<i64>,
+    handed_as: &Handed,
 ) -> (Vec<Finding>, GiveUps) {
     use nikaia_compiler::view_changes::{VcAsk, vc_analyse};
     let ask = VcAsk {
@@ -63,6 +67,7 @@ pub fn analyse(
         callees,
         lent_args,
         read_ahead,
+        handed_as,
         refused: &parsed.refused_moves,
         viewed: &parsed.viewed_arms,
     };
