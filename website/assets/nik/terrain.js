@@ -2,7 +2,8 @@
 //
 // Every function is a massif around the valley. Every expression is a point
 // on a ridge, one level higher than the expression that holds it, so the most
-// deeply nested code is a summit.
+// deeply nested code is a summit. A loop is a level of its own: the checker does
+// not stop there, but what it repeats stands above it.
 
 import { weigh as weighFunctions, carve } from "./weight.js";
 
@@ -40,25 +41,33 @@ const chance = (n) => noise2(n * 17.31 + 0.5, n * 5.77 + 0.5);
 const FOOT = 15, STEP = 11, RISE = 3.9;
 
 // Places each expression that holds others (and each statement) on the map.
+// `order` are the checker's stops, `points` also has the loops between them.
 export function layOut(data) {
-  const byId = new Map(), order = [];
+  const byId = new Map(), order = [], points = [];
   const feet = data.functions.map((fn, i) => ({ foot: true, fn: i, kids: [], depth: 0, name: fn.name, word: fn.word }));
   for (const raw of data.nodes) {
     const node = { ...raw, kids: [], small: [], parts: [] };
     byId.set(node.id, node);
     const parent = node.up === null ? feet[node.fn] : byId.get(node.up);
+    // What a loop repeats also belongs to the expression around the loop.
+    let holder = parent;
+    while (holder.loop) holder = holder.parent;
     if (node.leaf) {
       parent.small.push(node);
-      parent.parts.push(node);
+      holder.parts?.push(node);
       continue;
     }
     node.parent = parent;
     node.depth = parent.depth + 1;
     parent.kids.push(node);
-    parent.parts?.push(node);
+    points.push(node);
+    if (node.loop) continue;
+    holder.parts?.push(node);
     order.push(node);
   }
   const weigh = (node) => (node.weight = node.kids.length ? node.kids.reduce((s, k) => s + weigh(k), 0) : 1);
+  // Deeper code climbs in smaller steps, so every summit stays inside the valley's rim.
+  const flat = Math.min(1, 7 / points.reduce((most, node) => Math.max(most, node.depth), 1));
   const share = feet.map((f) => Math.pow(weigh(f), 0.8) + 2);
   const whole = share.reduce((a, b) => a + b);
   let from = -0.5;
@@ -66,10 +75,10 @@ export function layOut(data) {
     const jitter = chance(node.id ?? node.fn + 900) - 0.5;
     const tip = !node.kids.length;
     const angle = start + width / 2 + (node.foot ? 0 : Math.min(width * 0.3, 0.07) * jitter);
-    const radius = node.foot ? FOOT : FOOT + node.depth * STEP * (0.94 + 0.012 * node.depth) + jitter * 5.5;
+    const radius = node.foot ? FOOT : FOOT + node.depth * flat * STEP * (0.94 + 0.012 * node.depth * flat) + jitter * 5.5;
     node.x = Math.sin(angle) * radius;
     node.z = Math.cos(angle) * radius;
-    node.y = node.foot ? 1 : 1 + node.depth * RISE + jitter * 2 + (tip ? 1.8 : 0);
+    node.y = node.foot ? 1 : 1 + node.depth * flat * RISE + jitter * 2 + (tip ? 1.8 : 0);
     let a = start;
     for (const kid of node.kids) {
       const w = (width * kid.weight) / node.weight;
@@ -82,7 +91,7 @@ export function layOut(data) {
     place(foot, from + width * 0.05, width * 0.9);
     from += width;
   });
-  const map = { feet, order };
+  const map = { feet, order, points };
   weighFunctions(map);
   return map;
 }
@@ -107,7 +116,7 @@ export function grow(map, cells) {
   const half = 150, n = cells + 1, step = (half * 2) / cells;
   const crest = new Float32Array(n * n).fill(-99), near = new Float32Array(n * n).fill(99);
   const reach = 26;
-  for (const node of map.order) {
+  for (const node of map.points) {
     node.ridge = ridge(node.parent, node, node.id + 1);
     // Work that is repeated makes a mountain broader.
     const bulk = map.feet[node.fn].bulk, wide = 7.2 * (1 + 0.55 * bulk), slope = 0.42 / (1 + 0.45 * bulk);
