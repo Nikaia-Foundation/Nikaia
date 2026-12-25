@@ -1239,10 +1239,47 @@ fn check_core_ops_a_boxed_move(
 						else => {},
 					}
 				},
-				else => {},
+				else => {
+					if state.flow.boxed_made.contains(id_of(value) as i64) {
+						state.facts.boxed_moves.insert(id_of(value) as i64)
+					}
+				},
 			}
 		},
 		else => {},
+	}
+}
+
+/// Whether the value a field is read off is made there: a call's, or a `??`
+/// that jumps where there is none and takes a call's value or a name's own.
+fn check_core_ops_made_where_read(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	field: ref Expr,
+) -> bool sync {
+	return match field {
+		Expr::Field { base, .. } => match base {
+			Expr::Call { .. } => true,
+			Expr::MethodCall { .. } => true,
+			Expr::Coalesce { value, fallback, .. } => state.jumps(world, fallback) && match value {
+				Expr::Call { .. } => true,
+				Expr::MethodCall { .. } => !state.flow.map_read_sites.contains(id_of(value) as i64),
+				Expr::Variable(name, _) => {
+					let found = state.binding(world.words.resolve(name)) ?? return false
+					let held = match found.ty {
+						Ty::Nullable(inner) => !inner.is_a_view(),
+						else => false,
+					}
+					held
+						&& !found.changing
+						&& !check_core_ops_a_lent_parameter(state, world, found)
+						&& !state.got_past_a_jump.contains(world.words.resolve(name))
+				},
+				else => false,
+			},
+			else => false,
+		},
+		else => false,
 	}
 }
 

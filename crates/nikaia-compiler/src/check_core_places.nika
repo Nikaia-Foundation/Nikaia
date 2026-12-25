@@ -254,6 +254,9 @@ fn check_core_places_a_named_field(
 		let members = boxed ?? return Ty::Unknown
 		if members.contains(field) {
 			state.facts.boxed_reads.insert(id_of(expr) as i64)
+			if !on.is_a_view() && check_core_ops_made_where_read(state, world, expr) {
+				state.flow.boxed_made.insert(id_of(expr) as i64)
+			}
 		}
 	}
 	// **A handle has no fields** (ADR-c-boundary-v2 D7).

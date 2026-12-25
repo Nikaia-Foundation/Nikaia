@@ -115,7 +115,10 @@ pub(crate) fn check_core_places_a_named_field(state: &mut CheckState, world: &Ch
     let boxed = state.facts.boxed_members.get(nikaia_std::index::as_text(&ty));
     if boxed.is_some() {
         let members = match boxed { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-        if members.contains(nikaia_std::index::as_text(&field)) { state.facts.boxed_reads.insert(id_of(expr) as i64); }
+        if members.contains(nikaia_std::index::as_text(&field)) {
+            state.facts.boxed_reads.insert(id_of(expr) as i64);
+            if !on.is_a_view() && check_core_ops_made_where_read(&state, world, expr) { state.flow.boxed_made.insert(id_of(expr) as i64); }
+        }
     }
     if state.opaque_handles.contains(nikaia_std::index::as_text(&ty)) {
         state.a_handle_has_nothing_inside(ty, &format!("the field `{}`", field), span);

@@ -336,6 +336,10 @@ pub struct CheckFlow {
 	pub lending_let: bool,
 	/// Every read of a map, by the expression's id (ADR-collections-v4 D26).
 	pub map_read_sites: collections::BTreeSet[i64],
+	/// **The boxed fields read off a value made where it is read** (ADR-327
+	/// D16), `made().next` or `(rest ?? break).next`: nobody else has it, so
+	/// where the field is handed over it leaves its box.
+	pub boxed_made: collections::BTreeSet[i64],
 	/// The bindings a `let` made of a map read (#297), by binding.
 	pub map_views: collections::BTreeSet[i64],
 	/// Those of `map_read_sites` that are a list's `get`, by the call's id
@@ -873,6 +877,7 @@ impl CheckFlow {
 			read_a_map: false,
 			lending_let: false,
 			map_read_sites: collections::BTreeSet(),
+			boxed_made: collections::BTreeSet(),
 			map_views: collections::BTreeSet(),
 			list_gets: collections::BTreeSet(),
 			list_ends: collections::BTreeSet(),
