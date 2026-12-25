@@ -1210,7 +1210,7 @@ fn emit_seeds_returned_name(
 
 /// **The names and fields a value hands into what it makes** (#3778,
 /// #3779): a name, a field of one (`work.memo`), a literal's fields and a
-/// call's arguments, as deep as they go.
+/// call's arguments, as deep as they go, in every branch it may come from.
 fn emit_seeds_handed(
 	tables: ref EmitSeedsTables,
 	flows: ref collections::BTreeMap[String, Vec[i64]],
@@ -1218,6 +1218,9 @@ fn emit_seeds_handed(
 	value: ref Expr,
 	mut out: collections::BTreeSet[String],
 ) {
+	for branch in emit_seeds_branches(value) {
+		emit_seeds_handed(tables, flows, words, branch, out)
+	}
 	match value {
 		Expr::Variable(name, _) => {
 			out.insert(words.resolve(name).clone())
@@ -1263,6 +1266,38 @@ fn emit_seeds_handed(
 		},
 		else => {},
 	}
+}
+
+/// **The values a value may be** (#1216): the last one of each branch of an
+/// `if`, a `match`, a block, a `??` or a `catch`; none for any other, which is
+/// one value itself.
+pub fn emit_seeds_branches(value: ref Expr) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	match value {
+		Expr::If { then_branch, else_branch, .. } => {
+			out.extend(block_tail(then_branch))
+			match else_branch {
+				otherwise => out.extend(block_tail(otherwise)),
+				null => {},
+			}
+		},
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				out.push(arm.body)
+			}
+		},
+		Expr::Block(block, _) => out.extend(block_tail(block)),
+		Expr::Coalesce { value: first, fallback, .. } => {
+			out.push(first)
+			out.push(fallback)
+		},
+		Expr::TryCatch { expr, handler, .. } => {
+			out.push(expr)
+			out.extend(block_tail(handler))
+		},
+		else => {},
+	}
+	return out
 }
 
 /// **Everything that flows into the result** (#3778, #3779): the names a

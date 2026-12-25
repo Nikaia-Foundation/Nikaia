@@ -762,6 +762,7 @@ pub(crate) fn emit_seeds_returned_name(tables: &EmitSeedsTables, flows: &collect
 }
 
 pub(crate) fn emit_seeds_handed(tables: &EmitSeedsTables, flows: &collections::BTreeMap<String, Vec<i64>>, words: &winnow_grammar::InternerContext, value: &Expr, out: &mut collections::BTreeSet<String>) {
+    for branch in emit_seeds_branches(value) { emit_seeds_handed(tables, flows, words, branch, out); }
     match value {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -802,6 +803,33 @@ pub(crate) fn emit_seeds_handed(tables: &EmitSeedsTables, flows: &collections::B
         },
         _ => { },
     }
+}
+
+pub fn emit_seeds_branches(value: &Expr) -> Vec<&Expr> {
+    let mut out: Vec<&Expr> = vec![];
+    match value {
+        Expr::If { then_branch, else_branch, .. } => {
+            out.extend(block_tail(then_branch));
+            match else_branch {
+                Some(otherwise) => { out.extend(block_tail(otherwise)); },
+                None => { },
+            }
+        },
+        Expr::Match { arms, .. } => { out.reserve(arms.iter().size_hint().0); for arm in arms.iter() { out.push(&arm.body); } },
+        Expr::Block(block, _) => { out.extend(block_tail(block)); },
+        Expr::Coalesce { value: first, fallback, .. } => {
+            let first = nikaia_std::boxed::open(first); let fallback = nikaia_std::boxed::open(fallback);
+            out.push(first);
+            out.push(fallback);
+        },
+        Expr::TryCatch { expr, handler, .. } => {
+            let expr = nikaia_std::boxed::open(expr);
+            out.push(expr);
+            out.extend(block_tail(handler));
+        },
+        _ => { },
+    }
+    out
 }
 
 pub fn emit_seeds_flowing(tables: &EmitSeedsTables, flows: &collections::BTreeMap<String, Vec<i64>>, words: &winnow_grammar::InternerContext, body: &Block, returned: &mut collections::BTreeSet<String>) {

@@ -1,0 +1,94 @@
+// A seeded call that is one branch of a value handed into the result - an
+// `if`, a `match`, a block, a `??` or a `catch` - takes the result's hasher, as
+// the call alone does (#1216).
+
+use std::collections
+
+pub struct Holder {
+	pub names: collections::HashSet[String],
+	pub other: collections::HashSet[String],
+}
+
+struct Gone {}
+
+impl Error for Gone {
+	fn message(self) -> String {
+		return "gone"
+	}
+}
+
+pub fn one(name: String) -> collections::HashSet[String] {
+	let mut set: collections::HashSet[String] = collections::HashSet()
+	set.insert(name.clone())
+	return set
+}
+
+pub fn failing(name: String) -> collections::HashSet[String] throws {
+	if name == "" {
+		throw Gone {}
+	}
+	return one(name)
+}
+
+pub fn bound(on: i64, keep all: collections::HashSet[String]) -> Holder {
+	let names = if on == 1 {
+		one("a")
+	} else if on == 2 {
+		let made = one("b")
+		made
+	} else {
+		collections::HashSet()
+	}
+	return Holder { names: names, other: all }
+}
+
+pub fn stored(on: bool, keep all: collections::HashSet[String]) -> Holder {
+	return Holder { names: if on { one("c") } else { one("d") }, other: all }
+}
+
+pub fn returned(on: bool) -> collections::HashSet[String] {
+	return if on { one("e") } else { one("f") }
+}
+
+pub fn matched(on: i64) -> collections::HashSet[String] {
+	let set = match on {
+		1 => one("g")
+		else => {
+			let made = one("h")
+			made
+		}
+	}
+	return set
+}
+
+pub fn fallen(keep set: collections::HashSet[String]?) -> collections::HashSet[String] {
+	let out = set ?? one("i")
+	return out
+}
+
+pub fn caught(name: String) -> collections::HashSet[String] {
+	let out = failing(name) catch { one("j") }
+	return out
+}
+
+fn shown(set: ref collections::HashSet[String]) -> String {
+	let mut names: Vec[String] = []
+	for n in set {
+		names.push(n.clone())
+	}
+	names.sort()
+	return names.join("+")
+}
+
+fn main() throws {
+	for on in 1..3 {
+		let h = bound(on, one("x"))
+		println(f"bound {shown(h.names)} {shown(h.other)}")
+	}
+	let s = stored(false, one("x"))
+	println(f"stored {shown(s.names)} {shown(s.other)}")
+	println(f"returned {shown(returned(true))} {shown(returned(false))}")
+	println(f"matched {shown(matched(1))} {shown(matched(2))}")
+	println(f"fallen {shown(fallen(null))} {shown(fallen(one("y")))}")
+	println(f"caught {shown(caught(""))} {shown(caught("k"))}")
+}

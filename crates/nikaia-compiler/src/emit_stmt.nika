@@ -914,7 +914,12 @@ impl EmitState {
 			walk.unpinned = false
 		}
 		let outer_fills = walk.open_fills.clone()
+		// A statement of a branch keeps what the one it stands in fills: the
+		// branch's value is that statement's (#1216).
 		walk.open_fills = self.emit_stmt_fills_open(world, walk, node)
+		if !outer_fills.is_empty() {
+			walk.open_fills.extend(outer_fills.clone())
+		}
 		self.emit_stmt_a_stmt(world, walk, out, host, node, span, depth, tail, flow, scope)
 		walk.open_fills = outer_fills
 		walk.trusting = outer
@@ -990,13 +995,17 @@ impl EmitState {
 	}
 
 	/// **The seeded calls a value hands on** (#3778): itself, and those in
-	/// its arguments and its literal's fields, as deep as they go.
+	/// its arguments and its literal's fields, as deep as they go, in every
+	/// branch the value may come from (#1216).
 	fn emit_stmt_open_calls(
 		ref self,
 		world: ref EmitWorld,
 		value: ref Expr,
 		mut out: collections::BTreeSet[i64],
 	) {
+		for branch in emit_seeds_branches(value) {
+			self.emit_stmt_open_calls(world, branch, out)
+		}
 		match value {
 			Expr::Call { func, args, .. } => {
 				let callee = emit_callee_text(world, func) ?? ""

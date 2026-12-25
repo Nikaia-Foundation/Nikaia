@@ -497,6 +497,7 @@ impl EmitState {
         if pinned { walk.unpinned = false; }
         let outer_fills = walk.open_fills.copy_owned();
         walk.open_fills = self.emit_stmt_fills_open(world, &walk, node);
+        if !outer_fills.is_empty() { walk.open_fills.extend(outer_fills.iter().cloned()); }
         self.emit_stmt_a_stmt(world, walk, out, host, node, span, depth, &tail, flow, scope)?;
         walk.open_fills = outer_fills;
         walk.trusting = outer;
@@ -542,6 +543,7 @@ impl EmitState {
         out
     }
     pub(crate) fn emit_stmt_open_calls(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, value: &Expr, out: &mut collections::BTreeSet<i64>) {
+        for branch in emit_seeds_branches(value) { self.emit_stmt_open_calls(world, branch, out); }
         match value {
             Expr::Call { func, args, .. } => {
                 let func = nikaia_std::boxed::open(func);
