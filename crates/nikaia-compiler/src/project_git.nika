@@ -13,7 +13,8 @@
 // **What is checked is the content, not Git's SHA-1** (ADR-registry-1 D4):
 // the files Git tracks at that commit under `subdir`, as Git holds them, are
 // put into the byte stream of the `nkpkg` archive, version 1, and hashed
-// with SHA-256, by the package `nkpkg`, which the registry's tools read too.
+// with SHA-256, by the package `nkpkg`, which the registry's tools read too,
+// and which fetches the commit.
 // The hash is pinned in `nikaia.lock` with the URL and the commit on the first
 // fetch, and every later read compares: another hash for the same URL and
 // commit stops the build with both values. The compiler's `Manifest::read`
@@ -24,7 +25,6 @@ use nkpkg
 use std::collections
 use std::fs
 use std::hash
-use std::process
 
 /// **What `nikaia.lock` holds of one package by `git`** (#2958 rule 4):
 /// where it was fetched from, and the hash of what was there.
@@ -110,10 +110,8 @@ pub fn project_git_resolve(
 /// it is not: one directory per repository (its URL's digest) and commit,
 /// under the cache's `git/`.
 ///
-/// `git init` without templates, so no hook is copied in, and every `git`
-/// run with `core.hooksPath` at nothing; `fetch --depth 1` of the one commit;
-/// the checkout made in a directory beside and renamed to its place at the
-/// end, so a checkout that is there is a whole one.
+/// It is made in a directory beside and renamed to its place at the end, so a
+/// checkout that is there is a whole one.
 fn project_git_checkout(cache: ref fs::Path, url: String, rev: String) -> fs::Path throws {
 	let key: Vec[u8] = url.bytes().collect()
 	let repo = cache.join("git").join(hash::sha256_hex(key))
@@ -126,13 +124,7 @@ fn project_git_checkout(cache: ref fs::Path, url: String, rev: String) -> fs::Pa
 	}
 	let partial = repo.join(f"{rev}.partial")
 	fs::remove(partial, fs::Root::Anywhere; recursive: true) catch {}
-	project_git_run(repo, url, ["init", "-q", "--template=", partial.display()])
-	project_git_run(
-		partial,
-		url,
-		["fetch", "-q", "--depth", "1", "--no-tags", url.clone(), rev.clone()],
-	)
-	project_git_run(partial, url, ["checkout", "-q", rev.clone()])
+	nkpkg::fetch(partial, url, rev) catch { throw Refused::Because(f"{error}") }
 	fs::rename(partial, at, fs::Root::Anywhere) catch {
 		// Another build put the same commit there first.
 		if fs::exists(at, fs::Root::Anywhere) catch { false } {
@@ -142,22 +134,4 @@ fn project_git_checkout(cache: ref fs::Path, url: String, rev: String) -> fs::Pa
 		throw Refused::Because(f"keeping the checkout of {url} at {rev}: {error}")
 	}
 	return at
-}
-
-/// `git` with `args` in `dir`, run with no hook and never asking for a
-/// password; what it printed, or a refusal naming the repository.
-fn project_git_run(dir: ref fs::Path, url: String, args: Vec[String]) -> String throws {
-	let mut all: Vec[String] = ["-c", "core.hooksPath=/dev/null", "-c", "advice.detachedHead=false"]
-	all.extend(args)
-	let ran = process::command(
-		"git",
-		all,
-	).dir(dir.display()).env("GIT_TERMINAL_PROMPT", "0").run() catch {
-		throw Refused::Because(f"fetching {url}: `git` could not be run: {error}")
-	}
-	if !ran.ok {
-		let said = ran.stderr.trim()
-		throw Refused::Because(f"fetching {url}: `git` stopped: {said}")
-	}
-	return ran.stdout
 }

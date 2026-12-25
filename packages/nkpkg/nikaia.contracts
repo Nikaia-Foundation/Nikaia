@@ -24,6 +24,21 @@ provenance = "untrusted"
 views = ["checkout: borrowed", "rev: borrowed", "subdir: borrowed"]
 signature = "(checkout: ref fs::Path, rev: String, subdir: String) -> String"
 
+[fn."fetch"]
+pub = true
+throws = ["Refused"]
+panics = false
+views = ["into: borrowed", "url: borrowed", "rev: borrowed"]
+signature = "(into: ref fs::Path, url: String, rev: String)"
+
+[fn."git_quiet"]
+throws = ["Refused"]
+keeps = ["args"]
+panics = false
+provenance = "untrusted"
+views = ["dir: borrowed", "url: borrowed"]
+signature = "(dir: ref fs::Path, url: String, keep args: Vec[String]) -> String"
+
 [fn."objects_of"]
 throws = ["Refused"]
 panics = false

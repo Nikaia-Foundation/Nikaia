@@ -136,3 +136,24 @@ pub(crate) async fn objects_of(checkout: &std::path::Path, objects: &collections
     Ok(all)
 }
 
+pub async fn fetch(into: &std::path::Path, url: &str, rev: &str) -> Result<(), nikaia_std::error::Thrown<Refused>> {
+    git_quiet(std::path::Path::new(&(".")), url, vec![String::from("init"), String::from("-q"), String::from("--template="), nikaia_std::fs::path::display(&(into))]).await?;
+    git_quiet(into, url, vec![String::from("fetch"), String::from("-q"), String::from("--depth"), String::from("1"), String::from("--no-tags"), nikaia_std::block::Text::from(url.to_string()), nikaia_std::block::Text::from(rev.to_string())]).await?;
+    git_quiet(into, url, vec![String::from("checkout"), String::from("-q"), nikaia_std::block::Text::from(rev.to_string())]).await?;
+    Ok(())
+}
+
+pub(crate) async fn git_quiet(dir: &std::path::Path, url: &str, args: Vec<String>) -> Result<String, nikaia_std::error::Thrown<Refused>> {
+    let mut all: Vec<String> = vec![String::from("-c"), String::from("core.hooksPath=/dev/null"), String::from("-c"), String::from("advice.detachedHead=false")];
+    all.extend(args);
+    let ran = match process::command("git", all).dir(&nikaia_std::fs::path::display(&(dir))).env("GIT_TERMINAL_PROMPT", "0").run().await {
+        Ok(value) => value,
+        Err(error) => { return Err(nikaia_std::error::throwing(Refused { why: format!("fetching {}: `git` could not be run: {}", url, error) }, &"git_quiet")) },
+    };
+    if !ran.ok {
+        let said = ran.stderr.trim();
+        return Err(nikaia_std::error::throwing(Refused { why: format!("fetching {}: `git` stopped: {}", url, said) }, &"git_quiet"));
+    }
+    Ok(ran.stdout)
+}
+

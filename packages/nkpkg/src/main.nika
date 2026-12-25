@@ -4,7 +4,8 @@
 // holds for one commit, as the byte stream of the `nkpkg` archive, version 1,
 // under SHA-256. One implementation for the build, which pins the hash of a
 // package by `git` in `nikaia.lock` (D10), and for the registry's tools, which
-// write it into the index (D2).
+// write it into the index (D2); and the fetch of the commit it is taken over,
+// the same for the build and for `registry check` (D3).
 
 use std::collections
 use std::fs
@@ -205,4 +206,33 @@ fn objects_of(
 		all.push(b)
 	}
 	return all
+}
+
+/// **Commit `rev` of `url` fetched and checked out in `into`**, a directory
+/// that is not there yet or is empty.
+///
+/// `git init` without templates, so no hook is copied in, and every `git`
+/// run with `core.hooksPath` at nothing; `fetch --depth 1` of the one commit.
+pub fn fetch(into: ref fs::Path, url: String, rev: String) throws {
+	git_quiet(".", url, ["init", "-q", "--template=", into.display()])
+	git_quiet(into, url, ["fetch", "-q", "--depth", "1", "--no-tags", url.clone(), rev.clone()])
+	git_quiet(into, url, ["checkout", "-q", rev.clone()])
+}
+
+/// `git` with `args` in `dir`, run with no hook and never asking for a
+/// password; what it printed, or a refusal naming the repository.
+fn git_quiet(dir: ref fs::Path, url: String, args: Vec[String]) -> String throws {
+	let mut all: Vec[String] = ["-c", "core.hooksPath=/dev/null", "-c", "advice.detachedHead=false"]
+	all.extend(args)
+	let ran = process::command(
+		"git",
+		all,
+	).dir(dir.display()).env("GIT_TERMINAL_PROMPT", "0").run() catch {
+		throw Refused { why: f"fetching {url}: `git` could not be run: {error}" }
+	}
+	if !ran.ok {
+		let said = ran.stderr.trim()
+		throw Refused { why: f"fetching {url}: `git` stopped: {said}" }
+	}
+	return ran.stdout
 }

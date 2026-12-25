@@ -51,10 +51,10 @@ pub use main_lowered::*;
 
 pub mod main {
     #[allow(unused_imports)]
-    pub use super::{Refused, content_hash};
+    pub use super::{Refused, content_hash, fetch};
 }
 
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "f9993e14eb17ba3534f0b406cab8d9a9cd7f16a269d20a41c8e30f4e40c49460";
+pub const LOWERED_DIGEST: &str = "4990359fe348252ace1e03462a5e9088a455e1510e5d844b2056c937e5407aec";

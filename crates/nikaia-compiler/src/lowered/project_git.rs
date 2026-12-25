@@ -6,7 +6,6 @@
 
 
 
-
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProjectGitPin {
     pub url: String,
@@ -70,9 +69,13 @@ pub(crate) async fn project_git_checkout(cache: &std::path::Path, url: &str, rev
         Ok(_) => {},
         Err(_error) => { },
     };
-    project_git_run(&repo, url, vec![String::from("init"), String::from("-q"), String::from("--template="), nikaia_std::fs::path::display(&(partial))]).await?;
-    project_git_run(&partial, url, vec![String::from("fetch"), String::from("-q"), String::from("--depth"), String::from("1"), String::from("--no-tags"), nikaia_std::block::Text::from(url.to_string()), nikaia_std::block::Text::from(rev.to_string())]).await?;
-    project_git_run(&partial, url, vec![String::from("checkout"), String::from("-q"), nikaia_std::block::Text::from(rev.to_string())]).await?;
+    match nkpkg::fetch(&partial, url, rev).await {
+        Ok(_) => {},
+        Err(error) => {
+            let (error, __nikaia_site) = error.split();
+            return Err(nikaia_std::error::throwing(Refused::Because(format!("{}", error)), &"project_git_checkout"));
+        },
+    };
     match fs::rename(&partial, &at, &fs::Root::Anywhere) {
         Ok(_) => {},
         Err(error) => {
@@ -90,19 +93,5 @@ pub(crate) async fn project_git_checkout(cache: &std::path::Path, url: &str, rev
         },
     };
     Ok(at)
-}
-
-pub(crate) async fn project_git_run(dir: &std::path::Path, url: &str, args: Vec<String>) -> Result<String, nikaia_std::error::Thrown<Refused>> {
-    let mut all: Vec<String> = vec![String::from("-c"), String::from("core.hooksPath=/dev/null"), String::from("-c"), String::from("advice.detachedHead=false")];
-    all.extend(args);
-    let ran = match process::command("git", all).dir(&nikaia_std::fs::path::display(&(dir))).env("GIT_TERMINAL_PROMPT", "0").run().await {
-        Ok(value) => value,
-        Err(error) => { return Err(nikaia_std::error::throwing(Refused::Because(format!("fetching {}: `git` could not be run: {}", url, error)), &"project_git_run")) },
-    };
-    if !ran.ok {
-        let said = ran.stderr.trim();
-        return Err(nikaia_std::error::throwing(Refused::Because(format!("fetching {}: `git` stopped: {}", url, said)), &"project_git_run"));
-    }
-    Ok(ran.stdout)
 }
 
