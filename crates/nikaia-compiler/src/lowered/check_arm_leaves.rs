@@ -485,7 +485,7 @@ impl CheckState {
         match value {
             Expr::Variable(_, _) => match self.facts.declared.get(&node_key(value)) {
                 None => None,
-                Some(CheckDeclared::Binding(id)) => if self.in_scope(id) { None } else { Some(id) },
+                Some(CheckDeclared::Binding(id)) => { let id = *id; if self.in_scope(id) { None } else { Some(id) } },
                 _ => None,
             },
             Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.ended_binding_read(base) },

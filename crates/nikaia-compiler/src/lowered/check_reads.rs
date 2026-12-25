@@ -379,7 +379,7 @@ impl CheckState {
         match value {
             Expr::Variable(_, _) => match self.facts.declared.get(&node_key(value)) {
                 None => None,
-                Some(CheckDeclared::Binding(id)) => if self.flow.in_place_parts.contains(&id) { Some(id) } else { None },
+                Some(CheckDeclared::Binding(id)) => { let id = *id; if self.flow.in_place_parts.contains(&id) { Some(id) } else { None } },
                 _ => None,
             },
             Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.part_read(base) },
