@@ -248,7 +248,7 @@ impl EmitState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || vec![].into());
-            out.push(&format!("|{}| ", nikaia_std::block::Text::from(emit_core_flow_typed_names(&names, &by_use).join(", "))));
+            out.push(&format!("|{}| ", nikaia_std::block::Text::from(self.emit_flow_typed_names(world, walk, host, &names, &by_use).join(", "))));
         }
         let copied = self.facts.copied_entry_lambdas.contains(&node_key(node)) && names.len() == 1;
         let mut changed: Vec<winnow_grammar::Symbol> = scope.changed.copy_owned();
@@ -314,7 +314,7 @@ impl EmitState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || vec![].into());
-            spelled = emit_core_flow_typed_names(names, &by_use);
+            spelled = self.emit_flow_typed_names(world, walk, host, names, &by_use);
         }
         let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut spelled = spelled;
         let mut k: i64 = 0;
@@ -1516,15 +1516,86 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>
 
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
-pub(crate) fn emit_core_flow_typed_names(names: &[String], given: &[Ty]) -> Vec<String> {
-    let mut out: Vec<String> = vec![];
-    let mut at: i64 = 0;
-    for name in names.iter() {
-        let mut spelled: String = String::from("_");
-        if at < given.len() as i64 { spelled = plain_rust_spelling(unsafe { nikaia_std::proven::read(&given, (at) as usize) }); }
-        if spelled == "_" { out.push(nikaia_std::block::Text::from(name.to_string())); } else { out.push(format!("{}: {}", name, spelled)); }
-        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+pub(crate) fn emit_core_flow_written(ty: &Ty, words: &winnow_grammar::InternerContext) -> Option<Type> {
+    let mut out = Type { name: words.intern_string("tuple"), generics: vec![], is_view: false, is_tuple: false, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false };
+    match ty {
+        Ty::Named { name, args, view } => {
+            let view = *view;
+            out.name = words.intern_string(name);
+            out.is_view = view;
+            for arg in args.iter() { out.generics.push(match emit_core_flow_written(arg, words) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+        },
+        Ty::Tuple(parts) => {
+            out.is_tuple = true;
+            for part in parts.iter() { out.generics.push(match emit_core_flow_written(part, words) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+        },
+        Ty::Nullable(inner) => {
+            let inner = nikaia_std::boxed::open(inner);
+            out = match emit_core_flow_written(inner, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            out.is_nullable = true;
+        },
+        Ty::Pointed { item, slice: false, mutable: true } => {
+            let item = nikaia_std::boxed::open(item);
+            out = match emit_core_flow_written(item, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            out.is_mut = true;
+        },
+        Ty::Count(n) => {
+            let n = *n;
+            out.count = Some(n);
+        },
+        _ => { return None; },
     }
-    out
+    Some(out)
+}
+
+impl EmitState {
+    pub(crate) fn emit_flow_typed_names<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, names: &[String], given: &[Ty]) -> Vec<String> {
+        let mut out: Vec<String> = vec![];
+        let mut at: i64 = 0;
+        for name in names.iter() {
+            let mut spelled: String = String::from("_");
+            if at < given.len() as i64 { spelled = self.emit_flow_param_spelled(world, walk, host, unsafe { nikaia_std::proven::read(&given, (at) as usize) }); }
+            if spelled == "_" { out.push(nikaia_std::block::Text::from(name.to_string())); } else { out.push(format!("{}: {}", name, spelled)); }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
+        out
+    }
+    pub(crate) fn emit_flow_param_spelled<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, ty: &Ty) -> String {
+        let written = emit_core_flow_written(ty, world.words);
+        if written.is_some() {
+            let known: Type = match written { Some(__nikaia_value) => __nikaia_value, None => return String::from("_") };
+            return a_list_read_as_a_slice(self.emit_code_part(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), &known, &EmitLifetimes::Elided, &Count::Atomic));
+        }
+        let plain = plain_rust_spelling(ty);
+        if plain == "_" && ty.is_a_view() { return String::from("&_"); }
+        plain
+    }
+    pub(crate) fn emit_flow_lending<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, node: &Expr) -> String {
+        let ty: &Ty = match self.facts.lending_let_lambdas.get(&node_key(node)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        if self.facts.kept_lambdas.contains_key(&node_key(node)) { return String::from(""); }
+        let mut code = match emit_core_flow_written(&Ty::Tuple(vec![]), world.words) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        match ty {
+            Ty::Fn { params, result, is_sync, can_throw, .. } => {
+                let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync;
+                let back: &Ty = match result { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+                let mut keeps: Vec<bool> = vec![];
+                keeps.reserve(params.iter().size_hint().0); for param in params.iter() {
+                    code.generics.push(match emit_core_flow_written(param, world.words) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") });
+                    keeps.push(!param.is_a_view());
+                }
+                code.is_tuple = false;
+                (*code.code) = Some(Code { result: nikaia_std::block::Boxed::new(Some(match emit_core_flow_written(back, world.words) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") })), is_sync, can_throw, param_names: vec![], result_from: vec![], param_keeps: keeps });
+            },
+            _ => { return String::from(""); },
+        }
+        let inside = walk.in_parameter;
+        let runs = walk.code_parameter_runs;
+        walk.in_parameter = true;
+        walk.code_parameter_runs = true;
+        let spelled = self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), &code, &EmitLifetimes::Elided);
+        walk.in_parameter = inside;
+        walk.code_parameter_runs = runs;
+        nikaia_std::block::Text::from(nikaia_std::index::or(spelled.strip_prefix("impl "), || "").to_string())
+    }
 }
 

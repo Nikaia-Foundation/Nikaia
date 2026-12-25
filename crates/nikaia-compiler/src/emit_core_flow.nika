@@ -439,7 +439,7 @@ impl EmitState {
 			// **A lambda bound by `let`, typed by its first use** (#997):
 			// its parameters' types are written, as nothing else says them.
 			let by_use: Vec[Ty] = self.facts.lambda_params_by_use.get(node_key(node))?.clone() ?? []
-			out.push(f"|{emit_core_flow_typed_names(names, by_use).join(", ")}| ")
+			out.push(f"|{self.emit_flow_typed_names(world, walk, host, names, by_use).join(", ")}| ")
 		}
 		// **The `mut` ones reach inward** (ADR-281 D12), and the list is the
 		// enclosing one plus this lambda's rather than this lambda's alone.
@@ -590,7 +590,7 @@ impl EmitState {
 		let mut spelled: Vec[String] = names.clone()
 		if from_a_let {
 			let by_use: Vec[Ty] = self.facts.lambda_params_by_use.get(node_key(node))?.clone() ?? []
-			spelled = emit_core_flow_typed_names(names, by_use)
+			spelled = self.emit_flow_typed_names(world, walk, host, names, by_use)
 		}
 		let mut bound: Vec[String] = []
 		let mut k = 0
@@ -3071,22 +3071,162 @@ fn emit_flow_operated(expr: ref Expr) -> bool {
 	}
 }
 
-/// A lambda's parameter names, each with the type `given` says where plain
-/// Rust can spell it (#997).
-fn emit_core_flow_typed_names(names: ref Vec[String], given: ref Vec[Ty]) -> Vec[String] {
-	let mut out: Vec[String] = []
-	let mut at = 0
-	for name in names {
-		let mut spelled: String = "_"
-		if at < given.len() as i64 {
-			spelled = plain_rust_spelling(given[at])
-		}
-		if spelled == "_" {
-			out.push(name.clone())
-		} else {
-			out.push(f"{name}: {spelled}")
-		}
-		at += 1
+/// A type the checker found, as the program would write it, so that the one
+/// writer of types spells it (`emit_core_ty`): `null` where it cannot be
+/// written (an open type, code inside, a sequence).
+fn emit_core_flow_written(ty: ref Ty, words: ref winnow_grammar::InternerContext) -> Type? {
+	let mut out = Type {
+		name: words.intern_string("tuple"),
+		generics: [],
+		is_view: false,
+		is_tuple: false,
+		is_nullable: false,
+		code: null,
+		count: null,
+		is_mut: false,
+		is_slice: false,
+		either: false,
+		lasting: false,
+	}
+	match ty {
+		Ty::Named { name, args, view } => {
+			out.name = words.intern_string(name)
+			out.is_view = view
+			for arg in args {
+				out.generics.push(emit_core_flow_written(arg, words) ?? return null)
+			}
+		},
+		Ty::Tuple(parts) => {
+			out.is_tuple = true
+			for part in parts {
+				out.generics.push(emit_core_flow_written(part, words) ?? return null)
+			}
+		},
+		Ty::Nullable(inner) => {
+			out = emit_core_flow_written(inner, words) ?? return null
+			out.is_nullable = true
+		},
+		// A `mut` parameter of the function type (`fn(mut Item)`).
+		Ty::Pointed { item, slice: false, mutable: true } => {
+			out = emit_core_flow_written(item, words) ?? return null
+			out.is_mut = true
+		},
+		Ty::Count(n) => out.count = n,
+		else => return null,
 	}
 	return out
+}
+
+impl EmitState {
+	/// A lambda's parameter names, each with the type `given` says (#997),
+	/// written as the function type it is handed to writes it: Rust infers one
+	/// fixed lifetime for a closure a `let` binds without them, and the call
+	/// asks for every one (#4704).
+	fn emit_flow_typed_names[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		names: ref Vec[String],
+		given: ref Vec[Ty],
+	) -> Vec[String] {
+		let mut out: Vec[String] = []
+		let mut at = 0
+		for name in names {
+			let mut spelled: String = "_"
+			if at < given.len() as i64 {
+				spelled = self.emit_flow_param_spelled(world, walk, host, given[at])
+			}
+			if spelled == "_" {
+				out.push(name.clone())
+			} else {
+				out.push(f"{name}: {spelled}")
+			}
+			at += 1
+		}
+		return out
+	}
+
+	/// The type of one such parameter, `_` where it cannot be said, and `&_`
+	/// where only that it is a view can.
+	fn emit_flow_param_spelled[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		ty: ref Ty,
+	) -> String {
+		let written = emit_core_flow_written(ty, world.words)
+		if written != null {
+			let known: Type = written ?? return "_"
+			return a_list_read_as_a_slice(self.emit_code_part(
+				world,
+				walk,
+				host.crossings_are_possible(),
+				host.overlaps_user_code(),
+				known,
+				EmitLifetimes::Elided,
+				Count::Atomic,
+			))
+		}
+		let plain = plain_rust_spelling(ty)
+		if plain == "_" && ty.is_a_view() {
+			return "&_"
+		}
+		return plain
+	}
+
+	/// **The bound a `let`'s lambda is written under where it hands back a view
+	/// of what it is lent** (#4704), `""` for any other: a Rust closure cannot
+	/// say that its result lives as long as its argument, only the bound of a
+	/// function it is handed to can. `Fn`, since such a lambda changes nothing
+	/// it captures (`NK2101`).
+	fn emit_flow_lending[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		node: ref Expr,
+	) -> String {
+		let ty: ref Ty = self.facts.lending_let_lambdas.get(node_key(node)) ?? return ""
+		if self.facts.kept_lambdas.contains_key(node_key(node)) {
+			return ""
+		}
+		let mut code = emit_core_flow_written(Ty::Tuple([]), world.words) ?? return ""
+		match ty {
+			Ty::Fn { params, result, is_sync, can_throw, .. } => {
+				let back: ref Ty = result ?? return ""
+				let mut keeps: Vec[bool] = []
+				for param in params {
+					code.generics.push(emit_core_flow_written(param, world.words) ?? return "")
+					keeps.push(!param.is_a_view())
+				}
+				code.is_tuple = false
+				code.code = Code {
+					result: emit_core_flow_written(back, world.words) ?? return "",
+					is_sync: is_sync,
+					can_throw: can_throw,
+					param_names: [],
+					result_from: [],
+					param_keeps: keeps,
+				}
+			},
+			else => return "",
+		}
+		let inside = walk.in_parameter
+		let runs = walk.code_parameter_runs
+		walk.in_parameter = true
+		walk.code_parameter_runs = true
+		let spelled = self.emit_core_ty(
+			world,
+			walk,
+			host.crossings_are_possible(),
+			host.overlaps_user_code(),
+			code,
+			EmitLifetimes::Elided,
+		)
+		walk.in_parameter = inside
+		walk.code_parameter_runs = runs
+		return (spelled.strip_prefix("impl ") ?? "").clone()
+	}
 }

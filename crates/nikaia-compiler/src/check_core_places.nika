@@ -929,7 +929,7 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		found = want.clone()
 	}
 	let keeper = f"`{name}` keeps its `{field}` after this line"
-	// **A field keeps a `T?` of its own** (ADR-collections-v4 D26, #4586): a
+	// **A field keeps a `T?` of its own** (ADR-collections-v4 D26, #4586, #4807): a
 	// map's or a list's read is copied out where `T` copies, else refused.
 	if value != null {
 		let read: ref Expr = value ?? return true
@@ -939,8 +939,8 @@ fn check_core_places_a_declared_field[H: CheckHost](
 	if how != null {
 		let wrap: FactWrap = how ?? return true
 		state.facts.nullable_fields.insert((id_of(expr) as i64, field.clone()), wrap)
-		// A view into a `String?` is still a view kept (ADR-text-representation-v2 D12).
-		if views_into_nullable_text(found, want) {
+		// A view into a `T?` is still a view kept (ADR-text-representation-v2 D12, #4807).
+		if check_core_places_a_view_into_an_option(state, world, found, want) {
 			state.flow.field_either = either_field(world.here, name, field)
 				|| a_mixed_field_of_the_ledger(world, name, field)
 			state.expect_kept_asked(
@@ -971,6 +971,27 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		fn(was, wanted) { f"`{name}.{field}` holds `{wanted}`, but you're giving it `{was}`." },
 	)
 	return true
+}
+
+/// **A view put into a `T?` that owns its value** (ADR-views-v5 D5, #4807):
+/// the wrap makes a `Some` of it, and the view inside is kept all the same. A
+/// view of a value that copies is copied out instead (ADR-387 D1).
+fn check_core_places_a_view_into_an_option(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	found: ref Ty,
+	want: ref Ty,
+) -> bool sync {
+	if views_into_nullable_text(found, want) {
+		return true
+	}
+	return match want {
+		Ty::Nullable(inner) => found.is_a_view()
+			&& !inner.is_a_view()
+			&& unviewed_type(found) == inner
+			&& !state.a_view_that_copies(world, found),
+		else => false,
+	}
 }
 
 /// **One field of a struct literal**: written twice, code put into it, its

@@ -901,6 +901,10 @@ pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: 
         let mut local = CheckLocal::free(name, ty.erase(parameters), id);
         if !arg.mutable { local.without_mut = Some(CheckImmutable { at: Span { start: arg.span.start, end: arg.span.end }, kind: CheckKind::Parameter, over: String::from("") }); }
         local.changing = arg.mutable;
+        if arg.mutable {
+            let copied = !local.ty.is_a_view() && copies_plainly(&local.ty);
+            state.facts.mut_parameters.insert(id, copied);
+        }
         let copy: Option<CheckValueCopy> = match state.flow.value_copy.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -998,6 +1002,7 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
                 if !tail_view { state.narrowed_reads_given_back(value); }
                 let mut result: Option<Ty> = state.text_literal(world, expected, value, true);
                 if result.is_none() { result = state.tuple_literal(world, &shown, expected, value); }
+                if result.is_none() { result = state.collect_by_use(world, &shown, expected, value); }
                 if result.is_none() { result = number_where_no_number_is(expected, value); }
                 shown = nikaia_std::index::or(result, || shown.into());
             }
@@ -1228,7 +1233,13 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.lone_texts = lone_texts_of(world.here.words, body);
     let outer_walks = state.flow.last_walks.copy_owned();
     state.flow.last_walks = check_last_walks(world.here.words, body);
-    if expected.is_none() { check_core_stmt_tail_unused(state, body); }
+    if expected.is_none() { check_core_stmt_tail_unused(state, body); } else if !nikaia_std::index::or(match expected.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.is_a_view()),
+        None => None,
+    }, || true) {
+        let last = tail_value_of(body);
+        if last.is_some() { state.leaves_handed_back(world, match last { Some(__nikaia_value) => __nikaia_value, None => return }); }
+    }
     let tail = check_core_block(state, world, host, body);
     state.flow.grown_text = outer_grown;
     state.flow.grown_only_text = outer_grown_only;
@@ -1289,6 +1300,9 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.last_walks = outer_walks;
     state.needless_clones_said();
     state.reads_on_paths.clear();
+    state.flow.parts_given_out.clear();
+    state.flow.in_place_parts.clear();
+    state.flow.returned_leaves.clear();
     state.flow.read_index.clear();
     state.flow.statement_changes.clear();
     state.flow.landings.clear();

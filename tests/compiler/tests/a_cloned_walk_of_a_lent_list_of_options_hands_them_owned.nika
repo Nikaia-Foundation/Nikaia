@@ -1,0 +1,43 @@
+// `cloned()` over a lent list of `T?` hands each `T?` out as an owned value:
+// the walk hands a view of the option below, whose type says no view
+// (ADR-collections-v4 D11, #4734).
+use std::collections
+
+fn all_of(xs: ref Vec[i64?]) -> Vec[i64]? {
+	return xs.iter().cloned().collect()
+}
+
+fn same(xs: ref Vec[i64?]) -> Vec[i64?] {
+	return xs.iter().cloned().collect()
+}
+
+fn kinds(xs: ref Vec[i64?]) -> collections::BTreeSet[i64?]? {
+	xs.iter().cloned().collect()
+}
+
+fn words(xs: ref Vec[String?]) -> Vec[String?] {
+	return xs.iter().cloned().collect()
+}
+
+fn held(xs: ref Vec[i64?]) -> Vec[i64?] {
+	return xs.iter().filter(fn(x) { x != null }).cloned().collect()
+}
+
+fn main() throws {
+	let full: Vec[i64?] = [1, 2]
+	let part: Vec[i64?] = [1, null, 1]
+	println(f"{all_of(full)?.len() ?? 0} {all_of(part) == null}")
+	println(f"{same(part).len()} {kinds(part)?.len() ?? 0} {held(part).len()}")
+	let mut s = String()
+	s.push_str("a")
+	let texts: Vec[String?] = [s, null]
+	let copy = words(texts)
+	println(f"{copy.len()} {copy[0] ?? "none"} {copy[1] ?? "none"} {texts.len()}")
+	let doubled: Vec[i64] = part.iter().cloned().map(fn(x) { (x ?? 5) * 2 }).collect()
+	println(f"{doubled[0]} {doubled[1]}")
+	let mut sum = 0
+	for x in part.iter().cloned() {
+		sum += x ?? 10
+	}
+	println(f"{sum}")
+}
