@@ -1,0 +1,62 @@
+Gate: red short-checks
+cargo test --test it
+async fn __nikaia_main() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let db = std::sync::Arc::new(1);
+    let other = std::sync::Arc::new(2);
+    let _ts = nikaia_std::block::List::from_array_in([{ let db = db.clone(); nikaia_std::task::BoxedTask::start_on_pool_pinned(move || nikaia_std::error::started_paused(async move { let __nikaia_task = { (match nikaia_std::io::println(format_args!("{}", db)) { __nikaia_result => __nikaia_result? }) }; #[allow(unreachable_code)] Ok::<_, std::boxed::Box<dyn std::error::Error>>(__nikaia_task) }, &"main"), |e: &std::boxed::Box<dyn std::error::Error>| { #[allow(unused_imports)] use nikaia_std::task::{ProbeEnding as _, ProbePlain as _}; (&&nikaia_std::task::Probe(e)).report() }) }, { let other = other.clone(); nikaia_std::task::BoxedTask::start_on_pool_pinned(move || nikaia_std::error::started_paused(async move { let __nikaia_task = { (match nikaia_std::io::println(format_args!("{}", other)) { __nikaia_result => __nikaia_result? }) }; #[allow(unreachable_code)] Ok::<_, std::boxed::Box<dyn std::error::Error>>(__nikaia_task) }, &"main"), |e: &std::boxed::Box<dyn std::error::Error>| { #[allow(unused_imports)] use nikaia_std::task::{ProbeEnding as _, ProbePlain as _}; (&&nikaia_std::task::Probe(e)).report() }) }], nikaia_std::block::place::Block);
+    (match nikaia_std::io::println(format_args!("{} {}", db, other)) { __nikaia_result => __nikaia_result? });
+    Ok(())
+}
+
+
+// ADR-303 D4: the runtime starts when the program first needs it; the
+// I/O worker at the first operation queued, a pool for user code at the
+// first spawn where `user-pool` asks for more than one (ADR-threads-v3
+// D2). The drain after the program's last statement is this wrapper's.
+#[allow(dead_code)]
+fn main() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::abort::report_in_nikaia_terms(__NIKAIA_SITES);
+    nikaia_std::env::stop_a_privileged_start();
+    nikaia_std::rt::install_io();
+    nikaia_std::rt::install_admission();
+    nikaia_std::rt::install_pool();
+    let nikaia_runtime = nikaia_std::rt::on_demand(nikaia_std::rt::UserCode::Concurrent);
+    nikaia_std::rt::exec::licensed_by_main();
+    let outcome = nikaia_std::rt::main_body(|| { let _nikaia_main_block = nikaia_std::block::enter(nikaia_runtime.root()); nikaia_std::rt::exec::block_on(__nikaia_main()) });
+    nikaia_runtime.finish();
+    nikaia_std::process::ended(outcome)
+}
+
+#[global_allocator]
+static NIKAIA_HEAP: nikaia_std::block::Counting = nikaia_std::block::Counting;
+
+
+// ADR-300 D9: the generated file and line, the `.nika` line it came from,
+// and the tables of the packages it uses (#1351).
+#[doc(hidden)]
+pub const __NIKAIA_PLACES: nikaia_std::abort::Places = nikaia_std::abort::Places {
+file: file!(),
+files: &["p.nika", ],
+sites: &[
+    (13, 0, 2),
+    (14, 0, 3),
+    (15, 0, 4),
+    (16, 0, 5),
+    (17, 0, 6),
+],
+proofs: "",
+proved: &[
+],
+beside: &[],
+};
+const __NIKAIA_SITES: nikaia_std::abort::Places = __NIKAIA_PLACES;
+
+
+
+failures:
+    process_exit::a_typed_error_crosses_the_pool
+    selfhosting_defects::two_tasks_in_a_statement_take_each_its_own_handles
+
+test result: FAILED. 2815 passed; 2 failed; 12 ignored; 0 measured; 7 filtered out; finished in 612.11s
+
+error: test failed, to rerun pass `-p nikaia --test it`
