@@ -710,6 +710,11 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             notes.push(format!("Parameter {} differs in `mut`: `fn(S)` and `fn(mut S)` are different types, and the code a `fn(mut S)` stands for changes that argument in place.", differs));
             help = format!("Declare parameter {} the way `{}` says, with or without `mut`.", differs, want.shown());
         }
+        let kept_code: i64 = check_arguments_keep_differs(&found_here, &want);
+        if kept_code > 0 {
+            notes.push(format!("Parameter {} differs in `keep`: the function keeps the code it is handed there, and a function type's plain parameter is lent (ADR-views-v5 D2).", kept_code));
+            help = format!("Write `keep` before parameter {} of the declaration's type, or hand a function that does not keep it.", kept_code);
+        }
         let mut at_span = span.clone();
         if given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -740,6 +745,27 @@ pub(crate) fn check_arguments_plain_option(ty: &Ty) -> bool {
         } },
         _ => false,
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_arguments_keep_differs(found: &Ty, want: &Ty) -> i64 {
+    let (had, had_keeps) = match found {
+        Ty::Fn { params, spelled, .. } => (params.copy_owned(), spelled.keeps.copy_owned()),
+        _ => return 0,
+    };
+    let (wanted, wanted_keeps) = match want {
+        Ty::Fn { params, spelled, .. } => (params.copy_owned(), spelled.keeps.copy_owned()),
+        _ => return 0,
+    };
+    if (had.len() as i64) != wanted.len() as i64 || (had_keeps.len() as i64) != had.len() as i64 || (wanted_keeps.len() as i64) != wanted.len() as i64 { return 0; }
+    let mut at: i64 = 0;
+    for one in wanted.iter() {
+        if *unsafe { nikaia_std::proven::read(&had_keeps, (at) as usize) } && !*unsafe { nikaia_std::proven::read(&wanted_keeps, (at) as usize) } && a_code_part(one) { return unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+    0
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

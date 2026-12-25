@@ -1358,9 +1358,10 @@ impl EmitState {
 		if plan.element_keepers.contains(bound) {
 			holding = plan.widths.get(bound) ?? 1
 		}
+		let optional = put != null && plan.optional_puts.contains(at)
 		return EmitStmtKept {
 			put: put,
-			optional: plan.optional_puts.contains(at),
+			optional: optional,
 			packed: packed,
 			holding: holding,
 			placed: placed,

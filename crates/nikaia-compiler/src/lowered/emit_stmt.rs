@@ -699,7 +699,8 @@ impl EmitState {
         let packed = nikaia_std::index::or(plan.tethered.get(nikaia_std::index::as_text(&bound)), || -1) == at;
         let mut holding: Option<i64> = None;
         if plan.element_keepers.contains(nikaia_std::index::as_text(&bound)) { holding = Some(nikaia_std::index::or(plan.widths.get(nikaia_std::index::as_text(&bound)), || 1)); }
-        EmitStmtKept { put, optional: plan.optional_puts.contains(&at), packed, holding, placed, replaced: emit_stmt_replaced(plan, at) }
+        let optional = put.is_some() && plan.optional_puts.contains(&at);
+        EmitStmtKept { put, optional, packed, holding, placed, replaced: emit_stmt_replaced(plan, at) }
     }
     pub(crate) fn emit_stmt_held_place(&self, walk: &EmitWalk, function: &str, at: i64, bound: &str) -> Option<(i64, bool)> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };

@@ -3830,19 +3830,20 @@ fn tails_made_here(
 	match value {
 		Expr::If { then_branch, else_branch, .. } => {
 			let other = else_branch ?? return null
-			tails.push(ending_of(then_branch) ?? return null)
-			tails.push(ending_of(other) ?? return null)
+			tails.push(ending_value(then_branch, ask, walk) ?? return null)
+			tails.push(ending_value(other, ask, walk) ?? return null)
 		}
 		Expr::Match { arms, .. } => {
 			for arm in arms {
 				tails.push(arm.body.clone())
 			}
 		}
-		Expr::Block(block, _) => tails.push(ending_of(block) ?? return null),
+		Expr::Block(block, _) => tails.push(ending_value(block, ask, walk) ?? return null),
 		else => return null,
 	}
 	let mut made: String? = null
 	let mut nulled = false
+	let mut cloned = false
 	for tail in tails {
 		let moved = walk.moved_tails.get(node_key(tail))
 		if moved == null && is_the_buffer(tail, ask, walk) {
@@ -3862,6 +3863,12 @@ fn tails_made_here(
 		// { "" }` binds this frame's buffer, and a view of it that outlives
 		// the loop lives in the keep.
 		if a_text_literal(tail) {
+			continue
+		}
+		// **And so is a `.clone()` beside text made here**: the tails have one
+		// type, so what it copies is text, and the copy points into nothing.
+		if a_clone(tail, ask) {
+			cloned = true
 			continue
 		}
 		// **A lent parameter beside text made here** (#3633): the choice is
@@ -3888,10 +3895,21 @@ fn tails_made_here(
 		made = ty
 	}
 	let whole = made ?? return null
+	if cloned && whole != "String" {
+		return null
+	}
 	if nulled && !whole.ends_with("?") {
 		return f"{whole}?"
 	}
 	return whole
+}
+
+// Whether an expression is a `.clone()`.
+fn a_clone(expr: ref Expr, ask: ref BufferAsk) -> bool {
+	return match expr {
+		Expr::MethodCall { method, .. } => ask.names.resolve(method) == "clone",
+		else => false,
+	}
 }
 
 // Whether an expression names text the function is lent: a text parameter,
@@ -3934,6 +3952,37 @@ fn ending_of(block: ref Block) -> Expr? {
 	}
 }
 
+// The value a block ends with: its last expression, and for a name the block
+// binds itself the value of that `let`. The name is out of scope where the
+// block's own value is asked, and `{ let put = made(x); …; put }` moves the
+// text out as `made(x)` alone does. A tail taken as a view stays the name.
+fn ending_value(block: ref Block, ask: ref BufferAsk, walk: ref BufferWalk) -> Expr? {
+	let tail = ending_of(block) ?? return null
+	let name = match tail {
+		Expr::Variable(symbol, _) => ask.names.resolve(symbol).clone(),
+		else => return tail,
+	}
+	// A name already known to hand its buffer on (`note_moved_tail`) stays
+	// itself, since that is recorded under the name's own node.
+	if ask.viewed.contains(node_key(tail)) || walk.moved_tails.contains_key(node_key(tail)) {
+		return tail
+	}
+	let mut bound: Expr? = null
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, value, .. } => {
+				for at in 0..<names.len() {
+					if ask.names.resolve(names[at]) == name {
+						bound = if names.len() == 1 { value.clone() } else { null }
+					}
+				}
+			}
+			else => {}
+		}
+	}
+	return bound ?? tail
+}
+
 // **Text a method hands back as its own** (#933), as a function's
 // (`a_call_buffer`): every method by that name, this package's and `std`'s,
 // hands back the same owned text or bytes and takes no keep. `let hex =
@@ -3963,9 +4012,8 @@ fn text_by_every_method(ask: ref BufferAsk, method: String, owner: String?) -> S
 			}
 			let signature = contract.signature ?? return null
 			let result = signature.result ?? return null
-			let maybe = !contract.mixed.contains("<result>") && is_a_buffer_or_none(result)
-			if !(is_a_buffer(result) || maybe)
-				|| a_ledger_type_with_a_view(result) {
+			let maybe = contract.mixed.contains("<result>") && is_a_buffer_or_none(result)
+			if !is_a_buffer(result) || maybe || a_ledger_type_with_a_view(result) {
 				return null
 			}
 			let text = result.text()
@@ -4238,12 +4286,14 @@ fn text_of_a_field(ty: ref Ty) -> String? {
 
 // Text or bytes a keep can find a view in by address (`tether::Viewed`).
 fn a_viewed_buffer(ty: String) -> bool {
-	let base = last_segment(ty)
+	// An optional buffer is put as the buffer is (#3598).
+	let held = ty.strip_suffix("?") ?? ty
+	let base = last_segment(held)
 	return base == "String"
 		|| base == "Bytes"
 		|| base == "Mapped"
-		|| ty.starts_with("Vec[u8")
-		|| ty.starts_with("List[u8")
+		|| held.starts_with("Vec[u8")
+		|| held.starts_with("List[u8")
 }
 
 /// Whether a value is `+` with text on one side: a literal, a name of text, a

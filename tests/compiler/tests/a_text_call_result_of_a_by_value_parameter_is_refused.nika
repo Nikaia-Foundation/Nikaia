@@ -1,0 +1,26 @@
+// `rebuilt` takes `n` by value and stores what `resolved(n.tag)` hands back,
+// which may be a view of `n.tag`: a `String` result that borrows its
+// argument is no buffer of its own (#3598).
+struct Node {
+    tag: String,
+    n: i64,
+}
+
+fn resolved(s: String) -> String {
+    let inner = s.strip_prefix("<") ?? ""
+    let verbatim = inner.strip_suffix(">")
+    if verbatim != null {
+        return verbatim ?? ""
+    }
+    return f"!{s}"
+}
+
+fn rebuilt(n: Node) -> Node {
+    let full = resolved(n.tag)
+    return Node { tag: full, n: n.n }
+}
+
+fn main() throws {
+    let a = rebuilt(Node { tag: "<a%b>", n: 1 })
+    println(a.tag)
+}

@@ -2070,6 +2070,58 @@ fn check_core_ops_written_against(
 /// **A lambda** (ADR-277): its arguments are the ones it names, of the types
 /// the place it stands in says (#497), or of the ones written for them
 /// (Part I 5.3, #2950).
+/// **The code parameters a lambda's type lends** (ADR-views-v5 D2, #2428):
+/// a function type's parameter says `keep`, as a signature's does, and one
+/// that does not is lent. Each such parameter of the lambda is filed with
+/// the type as it would read with `keep` written there, for
+/// `keep_marks_check`, which refuses a body that keeps it.
+fn check_core_ops_lent_code(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	declared: ref Ty?,
+	params: ref Vec[winnow_grammar::Symbol],
+	id: i64,
+) sync {
+	let expected = declared ?? return
+	let (parts, result, is_sync, can_throw, spelled) = match expected {
+		Ty::Fn { params, result, is_sync, can_throw, spelled } => (
+			params.clone(),
+			result?.clone(),
+			is_sync,
+			can_throw,
+			spelled.clone(),
+		),
+		else => return,
+	}
+	if spelled.keeps.len() != parts.len() {
+		return
+	}
+	let mut lent: Vec[(String, String)] = []
+	let mut at = 0
+	for p in params {
+		if at < parts.len() && !spelled.keeps[at] && a_code_part(parts[at]) {
+			let mut keeps = spelled.keeps.clone()
+			keeps[at] = true
+			let marked = Ty::Fn {
+				params: parts.clone(),
+				result: result?.clone(),
+				is_sync: is_sync,
+				can_throw: can_throw,
+				spelled: CodeNames {
+					params: spelled.params.clone(),
+					from: spelled.from.clone(),
+					keeps: keeps,
+				},
+			}
+			lent.push((world.words.resolve(p).clone(), marked.shown()))
+		}
+		at += 1
+	}
+	if !lent.is_empty() {
+		state.facts.lambda_lent_code.insert(id, lent)
+	}
+}
+
 fn check_core_ops_closure[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -2088,6 +2140,7 @@ fn check_core_ops_closure[H: CheckHost](
 	check_core_ops_a_pair_split(state, world, declared, params, span)
 	check_core_ops_none_named(state, declared, params, span)
 	check_core_ops_written_against(state, world, params, types, given, span)
+	check_core_ops_lent_code(state, world, declared, params, id)
 	let mut frame: Vec[CheckLocal] = []
 	let mut names: Vec[String] = []
 	let mut at = 0

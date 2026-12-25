@@ -38,7 +38,7 @@ grammar! {
             -> { ts }
 
         rule token -> PgToken =
-            b:BREAK at:__nikaia_here k:kind
+            b:BREAK at:NIKAIA_HERE k:kind
             -> { PgToken { kind: k, start: at, broke: b } }
 
         rule BREAK -> bool =
@@ -3542,7 +3542,7 @@ grammar! {
           p @ at
             -> { ::nikaia_std::text::Span::of(at) }
 
-        rule __nikaia_here -> u32 =
+        rule NIKAIA_HERE -> u32 =
           empty @ at
             -> { ::nikaia_std::text::Span::of(at).start }
     }
@@ -3577,7 +3577,7 @@ grammar! {
             -> { ts }
 
         rule token -> PgToken =
-            b:BREAK at:__nikaia_here k:kind
+            b:BREAK at:NIKAIA_HERE k:kind
             -> { PgToken { kind: k, start: at, broke: b } }
 
         rule BREAK -> bool =
@@ -7081,7 +7081,7 @@ grammar! {
           p @ at
             -> { ::nikaia_std::text::Span::of(at) }
 
-        rule __nikaia_here -> u32 =
+        rule NIKAIA_HERE -> u32 =
           empty @ at
             -> { ::nikaia_std::text::Span::of(at).start }
     }

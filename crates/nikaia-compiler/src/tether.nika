@@ -505,7 +505,11 @@ fn a_call_buffer(
 	let mixed = contract.mixed.contains("<result>")
 	let signature = contract.signature ?? return Buffer::None
 	let result = signature.result ?? return Buffer::None
-	if is_a_buffer(result) || (!mixed && is_a_buffer_or_none(result)) {
+	// **A result that views an argument is no buffer of its own** (#3598):
+	// `resolved(n.tag)` may hand back `n.tag` itself, so a view of the
+	// result is a view of the argument, not of something to keep.
+	let maybe = mixed && is_a_buffer_or_none(result)
+	if is_a_buffer(result) && !maybe && contract.borrows.is_empty() {
 		return Buffer::Named(result.text())
 	}
 	return Buffer::None
@@ -518,10 +522,14 @@ fn an_entry(key: String, asked: ref Asked) -> FnContract? {
 }
 
 // Owned text or bytes - something a view can point **into**: `String`,
-// `Bytes`, a mapped file, a run of `u8`. A `Vec[Entry]` is not one.
+// `Bytes`, a mapped file, a run of `u8`. A `Vec[Entry]` is not one. **An
+// optional one is one too** (ADR-tether-v1 D9/D23, #3598): `null` keeps
+// nothing, a value is kept as the buffer would be (`tether::Viewed` for
+// `Option`).
 fn is_a_buffer(ty: ref Ty) -> bool {
 	return match ty {
 		Ty::Named { name, args, .. } => a_buffer_name(name, args),
+		Ty::Nullable(inner) => is_a_buffer(inner),
 		else => false,
 	}
 }
