@@ -1,0 +1,10 @@
+// Known defect: A lookup in a map, list or set with a number of another integer type is an internal compiler error (NK1343) (#5372)
+
+use std::collections
+
+fn main() throws {
+	let mut held: collections::BTreeMap[u32, i64] = collections::BTreeMap()
+	held.insert(1, 2)
+	let id: i64 = 1
+	println(held.contains_key(id))
+}

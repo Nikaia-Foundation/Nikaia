@@ -1,0 +1,7 @@
+error[NK1102]: `collections::BTreeMap::contains_key` expects `u32` here, but you're passing `i64`.
+  --> tests/a_lookup_with_a_number_of_another_type_is_refused.nika:9:28
+   |
+ 9 | 	println(held.contains_key(id))
+   |                            ^^
+   |
+   = help: Convert it with `as u32`. A number goes into another type on its own only where every value it can hold fits.
