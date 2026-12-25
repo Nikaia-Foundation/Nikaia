@@ -3370,7 +3370,7 @@ fn drive_handover(dir: String) -> bool throws {
 		}
 		rounds += 1
 		let old = drive_lowered_print(wt)
-		let lowered = process::command("sh", ["-c", f"cd '{wt}' && '{exe}' lower-std 2>&1"]).run()
+		let lowered = process::command("sh", ["-c", f"cd '{wt}' && '{exe}' lower-std --sysroot crates 2>&1"]).run()
 		if !lowered.ok {
 			why = "lower-std\n" + drive_tail(lowered.stdout + lowered.stderr, 30)
 			break
@@ -3438,7 +3438,7 @@ fn drive_merge_lower() -> String throws {
 		let head = drive_operand(process::command("git", ["rev-parse", f"HEAD^{{tree}}"]).run().stdout.trim().clone())
 		drive_tree_exe(head)
 	}
-	return f"'{exe}' lower-std"
+	return f"'{exe}' lower-std --sysroot crates"
 }
 
 // True when this driver's background suite has finished (its exit file is
@@ -5246,7 +5246,7 @@ fn drive_check_run(body: String, log: String) -> String throws {
 		f"cd '{wt}' || exit 97",
 		f"echo $$ > '{claim}/group'",
 		"echo 1000 2> /dev/null > /proc/self/oom_score_adj",
-		"for v in $(env | sed -n 's/^\\(NIKAIA_DRIVE_[A-Z_]*\\)=.*/\\1/p') CARGO_TARGET_DIR NIKAIA_CACHE_DIR; do unset $v; done",
+		"for v in $(env | sed -n 's/^\\(NIKAIA_DRIVE_[A-Z_]*\\)=.*/\\1/p') CARGO_TARGET_DIR NIKAIA_CACHE_DIR NIKAIA_SYSROOT; do unset $v; done",
 		f"export CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS={half} RUST_TEST_THREADS={half} NIKAIA_TEST_JOBS={half}",
 		f"( {body} )",
 		f"echo $? > '{claim}/exit.tmp'",
@@ -5335,6 +5335,9 @@ fn drive_check_suite(sha: String, log: String) -> (String, String, String) throw
 	// target is built anew.
 	let foreign: Vec[String] = ["-rqas", "--include=dep-*", "ledger-tree/crates/", f"{wt}/target/fast"]
 	if process::command("grep", foreign).run().ok { process::command("rm", ["-rf", f"{wt}/target/fast"]).run() }
+	// Every `lower-std` here names its tree (`--sysroot crates`), and the check
+	// unsets NIKAIA_SYSROOT (drive_check_run): one naming this checkout has a
+	// compiler of the check tree read, and write, the checkout's `crates/`.
 	// This script, not the one of the commit: a stranded branch has an old one.
 	let script = process::command("realpath", ["scripts/drive.nika"]).run().stdout.trim().clone()
 	let abs = drive_abs(wt)
@@ -5353,7 +5356,7 @@ fn drive_check_suite(sha: String, log: String) -> (String, String, String) throw
 		if !copied.ok { return ("incomplete", sha, f"copying the compiler: {copied.stderr.trim()}") }
 		// The merge builds in the nested tree worktree, so into the tree target
 		// (drive_merge_build as the merge itself sees it), never this one's.
-		let merge = f"'{own}' run '{script}' -- --merge-fetched \"'{abs}/target/fast/nikaia' lower-std\" \"CARGO_TARGET_DIR='{abs}/{drive_tree_target()}' {build}\" 'python3 scripts/badges.py'"
+		let merge = f"'{own}' run '{script}' -- --merge-fetched \"'{abs}/target/fast/nikaia' lower-std --sysroot crates\" \"CARGO_TARGET_DIR='{abs}/{drive_tree_target()}' {build}\" 'python3 scripts/badges.py'"
 		let code = drive_check_run(f"{build} && {merge}", log)
 		if code != "0" {
 			if code.starts_with("stopped: ") { return ("incomplete", sha, code) }

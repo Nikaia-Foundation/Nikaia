@@ -6,6 +6,7 @@ CHECK <issue 1> started: merged with develop, the short checks, docs/briefs/lane
 exit 0, result: green <merge of issue 1>
 the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 1> <beside 1>> checked/lane <merge of issue 1>
 in <work>/target/check-tree
+the sysroot the checks inherit: unset
 marked commit holds HEAD: yes, develop: yes
 its message: checked lane <merge of issue 1> <beside 1>
 == develop has not moved since the mark
@@ -62,6 +63,7 @@ exit 0, result: green <merge of issue 4>
 the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 4> <their source>> checked/lane <merge of issue 4>
 <work>/target/check-tree/target/ledger-tree <work>/target/check-tree/target/ledger-target
 <work>/target/ledger-tree <work>/target/ledger-target
+lower-std --sysroot crates
 the poisoned target: gone
 == a conflict with develop
 CHECK <issue 3> started: merged with develop, the short checks, docs/briefs/lane/check.log
