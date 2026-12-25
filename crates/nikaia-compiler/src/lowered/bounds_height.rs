@@ -1003,7 +1003,7 @@ pub(crate) fn bounding_height_walked<__S0: nikaia_std::hash::Seed>(walk: &mut Bo
         out.push((1, match tall_type_named(&context.tall, &value, words) { Some(__nikaia_value) => __nikaia_value, None => return None }));
     } else if key.is_some() {
         if bindings.len() != 2 { return None; }
-        for (at, of) in [(0, match key { Some(__nikaia_value) => __nikaia_value, None => return None }), (1, value)] { out.push((at, match tall_type_named(&context.tall, &of, words) { Some(__nikaia_value) => __nikaia_value, None => continue })); }
+        for (at, of) in [(0i64, match key { Some(__nikaia_value) => __nikaia_value, None => return None }), (1i64, value)] { out.push((at, match tall_type_named(&context.tall, &of, words) { Some(__nikaia_value) => __nikaia_value, None => continue })); }
     } else if bindings.len() == 1 { out.push((0, match tall_type_named(&context.tall, &value, words) { Some(__nikaia_value) => __nikaia_value, None => return None })); } else { return None; }
     let term = match bounding_height(walk, list, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let n = bounding_height_same(walk, term);
