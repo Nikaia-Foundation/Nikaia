@@ -1197,7 +1197,7 @@ impl EmitState {
     }
     pub(crate) fn emit_call_awaits_a_parameter(&self, func: &Expr, scope: &EmitScope) -> bool {
         match func {
-            Expr::Variable(name, _) => { let name = *name; scope.awaited.contains(&name) },
+            Expr::Variable(name, _) => { let name = *name; scope.awaited.contains(&name) || self.facts.run_lambda_calls.contains(&node_key(func)) },
             _ => false,
         }
     }

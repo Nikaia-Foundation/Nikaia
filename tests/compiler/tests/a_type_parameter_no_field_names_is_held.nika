@@ -1,0 +1,48 @@
+// Known defect: A generic struct whose type parameter no field uses passes the checker, then rustc refuses it (#3723)
+// A type parameter no field names (#3723): `Id[User]` and `Id[Order]` are
+// two types of one shape that do not mix.
+struct User {
+	name: String,
+}
+
+struct Order {
+	total: i64,
+}
+
+struct Id[K] {
+	n: i64,
+}
+
+struct Tag[K] {
+	n: i64,
+}
+
+struct Pair[A, B] {
+	first: A,
+	n: i64,
+}
+
+fn same_user(a: Id[User], b: Id[User]) -> bool {
+	return a.n == b.n
+}
+
+fn main() throws {
+	let t: Tag[String] = Tag { n: 1 }
+	println(t.n)
+	let alice: Id[User] = Id { n: 7 }
+	let bob: Id[User] = Id { n: 8 }
+	let again: Id[User] = Id { n: 7 }
+	let order: Id[Order] = Id { n: 7 }
+	println(same_user(alice, bob))
+	println(same_user(alice, again))
+	println(alice == again)
+	println(order.n)
+	let later = alice with { n: 9 }
+	println(later.n)
+	match order {
+		Id { n } => println(n),
+	}
+	let p: Pair[i64, Order] = Pair { first: 5, n: 2 }
+	println(p.first)
+	println(p.n)
+}

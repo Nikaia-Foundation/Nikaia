@@ -359,6 +359,7 @@ pub struct CheckFacts {
     pub budgeted_lambdas: collections::BTreeSet<i64>,
     pub valueless_lambdas: collections::BTreeSet<i64>,
     pub run_code_fails: collections::BTreeSet<i64>,
+    pub run_lambda_calls: collections::BTreeSet<i64>,
     pub changing_lambdas: collections::BTreeMap<i64, String>,
     pub changed_captures: collections::BTreeMap<i64, Vec<String>>,
     pub lambda_runs: collections::BTreeMap<i64, Vec<String>>,
