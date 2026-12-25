@@ -772,6 +772,12 @@ impl CheckState {
 					taken = true
 				}
 			}
+			if !taken && !self.flow.parts_given_out.is_empty() {
+				let bound = self.binding(name)?.id ?? -1
+				taken = self.flow.parts_given_out.iter().any(fn(one) {
+					(one.binding ?? -2) == bound
+				})
+			}
 			for (at, changed) in self.changed.iter().enumerate() {
 				if at >= changed_from && changed == name {
 					taken = true

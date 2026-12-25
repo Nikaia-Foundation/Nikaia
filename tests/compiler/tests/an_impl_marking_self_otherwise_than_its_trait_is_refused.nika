@@ -1,0 +1,21 @@
+// A trait's signature fixes `keep self` for every implementation, and the help
+// says which form to write, in both directions (NK2302, ADR-views-v5 D2).
+trait Sink {
+	fn finish(keep self) -> i64
+	fn count(ref self) -> i64
+}
+
+struct Bag {
+	items: Vec[String],
+}
+
+impl Sink for Bag {
+	fn finish(ref self) -> i64 { self.items.len() }
+
+	fn count(keep self) -> i64 { self.items.len() }
+}
+
+fn main() throws {
+	let bag = Bag { items: ["a"] }
+	println(f"{bag.count()}")
+}

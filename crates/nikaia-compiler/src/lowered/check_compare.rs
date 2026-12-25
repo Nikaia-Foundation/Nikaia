@@ -395,6 +395,10 @@ impl CheckState {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, handed) = __nikaia_item; 
                 if at >= from && compare_path_within(&handed.path, name, &format!("{}.", name)) { taken = true; }
             } } } }
+            if !taken && !self.flow.parts_given_out.is_empty() {
+                let bound = nikaia_std::index::or(self.binding(name).as_ref().map(|__nikaia_it| __nikaia_it.id), || -1);
+                taken = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.parts_given_out.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { nikaia_std::index::or(one.binding, || -2) == bound }) { __nikaia_found = true; break; } } __nikaia_found } } });
+            }
             { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.changed.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, changed) = __nikaia_item; 
                 if at >= changed_from && ::core::convert::AsRef::<str>::as_ref(&(changed)) == ::core::convert::AsRef::<str>::as_ref(&(name)) { taken = true; }

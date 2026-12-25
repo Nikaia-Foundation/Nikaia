@@ -110,7 +110,7 @@ impl EmitState {
         if !flow.in_a_place {
             parenthesise = match node {
                 Expr::Index { index, .. } => { let index = nikaia_std::boxed::open(index); !self.slices(index) },
-                Expr::Variable(name, _) => { let name = *name; self.copied_in_place(&scope.function, &emit_text(world, name)) },
+                Expr::Variable(_, _) => self.copied_in_place(world, &scope.function, node),
                 _ => false,
             };
         }
