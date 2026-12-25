@@ -229,7 +229,7 @@ pub fn tier_beside_views(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>
     out
 }
 
-pub fn tier_beneath_views(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, bool> {
+pub fn tier_beneath_views(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, bool> {
     let mut out: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
     for file in files.iter() {
         let package = match file.package.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
