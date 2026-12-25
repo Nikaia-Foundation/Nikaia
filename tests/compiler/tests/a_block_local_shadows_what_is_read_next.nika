@@ -1,0 +1,25 @@
+// Known defect: A block's own local, given into a constructor, is taken for the outer variable of the same name (#4806)
+//
+// A block given to a variant, a tuple or a list may name its own local as an
+// outer variable is named. The local ends with the block, and it is the local
+// that was handed over: the outer variable is still there to read.
+
+enum Tree { Leaf, Node(Tree, i64, Tree) }
+
+fn sum(t: Tree) -> i64 sync {
+	match t {
+		Tree::Leaf => { return 0 }
+		Tree::Node(l, v, r) => { return sum(l) + v + sum(r) }
+	}
+}
+
+fn of(n: i64) -> Tree sync {
+	return Tree::Node({
+		let n = Tree::Leaf
+		n
+	}, n, Tree::Leaf)
+}
+
+fn main() throws {
+	println(f"{sum(of(2))}")
+}

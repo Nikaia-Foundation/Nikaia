@@ -1799,10 +1799,12 @@ fn check_core_method_cloned(
 		else => return walked,
 	}
 	// **A tuple walked through a view is lent below** (#1303): its type says
-	// no view, the walk does (`lent_walks`), and it hands `&(i64, i64)`.
+	// no view, the walk does (`lent_walks`), and it hands `&(i64, i64)`. So is
+	// a `T?`, handed as `&Option<T>` (#4734).
 	let lent = match item {
 		Ty::Named { view, .. } => view && !copies_as_a_view(item),
 		Ty::Tuple(_) => lent_walk,
+		Ty::Nullable(_) => lent_walk,
 		else => false,
 	}
 	if !lent && !item.is_unknown() && !state.facts.copied_walks.contains(id_of(expr) as i64) {
