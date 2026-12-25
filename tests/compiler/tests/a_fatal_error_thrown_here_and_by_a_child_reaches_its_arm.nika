@@ -1,0 +1,42 @@
+// An error type the function throws itself and a supervised child throws as
+// well arrives on both paths, and the arm that names it takes both.
+use std::supervisor
+
+enum Doom {
+	Over(i64),
+}
+
+impl Error for Doom {
+	fn message(ref self) -> String {
+		return "doom"
+	}
+}
+
+impl Fatal for Doom {}
+
+fn stop() throws {
+	throw Doom::Over(3)
+}
+
+fn watch(early: bool) throws {
+	if early {
+		throw Doom::Over(1)
+	}
+	supervisor::run(
+		[supervisor::child(fn { stop() }; restart: supervisor::Kind::Permanent)],
+	)
+}
+
+fn taken(early: bool) throws {
+	watch(early) catch {
+		match error {
+			Doom::Over(c) => println(f"taken {c}"),
+			else => throw error,
+		}
+	}
+}
+
+fn main() throws {
+	taken(true)
+	taken(false)
+}

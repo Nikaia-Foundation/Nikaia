@@ -799,9 +799,9 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                     let at = *unsafe { nikaia_std::proven::read(&home, (k) as usize) };
                     k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                     let foreign = member_of(world.words, &self.declared_errors, world.library, &self.own_contracts, &arm.pattern);
-                    if at >= 0 || foreign.is_none() || arm.guard.is_some() { continue; }
+                    if foreign.is_none() || arm.guard.is_some() { continue; }
                     let ty = nikaia_std::block::Text::from(nikaia_std::index::or(foreign.as_deref(), || "").to_string());
-                    if ty.contains("::") { continue; }
+                    if ty.contains("::") || at >= 0 && !emit_is_fatal(&self.own_contracts, &ty) { continue; }
                     let mut tested = EmitOut::empty();
                     self.emit_core_pattern_written(world, walk, &mut tested, host, &arm.pattern, false, node_key(&arm.body), false, 0, depth + 2, inside, &inside_scope)?;
                     out.push(&format!("{}#[allow(unused_variables)] {}{}::{}(error) if nikaia_std::error::handed::<{}>(error.held()).is_some_and(|error| matches!(error, ", pad, self.sum_root(), sum, variant, ty));
