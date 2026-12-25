@@ -311,8 +311,9 @@ pub struct CheckProving {
 	/// rule whose action it is; `null` for a `test`.
 	pub function: (String, String?)?,
 	pub steps: Vec[CheckProof],
-	/// How often each node was entered, a statement by `-1 - start`.
-	pub visits: collections::BTreeMap[i64, i64],
+	/// How often each was entered: a node by its number and 0, a statement by
+	/// -1 and its first byte.
+	pub visits: collections::BTreeMap[(i64, i64), i64],
 	/// The step the pass stands in, -1 for none.
 	pub at: i64,
 	/// The last step left that was entered from none, -1 before the first.
@@ -339,24 +340,18 @@ impl CheckProving {
 	/// **An expression is entered**: its step, whose number `left` takes.
 	pub fn entered(mut self, expr: ref Expr) -> i64 sync {
 		let node = id_of(expr) as i64
-		return self.stepped(node, node, 0, 0, constructs_kind(expr))
+		return self.stepped(node, 0, 0, constructs_kind(expr))
 	}
 
 	/// **A statement is entered.**
 	pub fn entered_stmt(mut self, stmt: ref Spanned[Stmt]) -> i64 sync {
 		let start = stmt.span.start as i64
 		let end = stmt.span.end as i64
-		return self.stepped(-1, -1 - start, start, end, constructs_stmt_kind(stmt.node))
+		return self.stepped(-1, start, end, constructs_stmt_kind(stmt.node))
 	}
 
-	fn stepped(
-		mut self,
-		node: i64,
-		key: i64,
-		start: i64,
-		end: i64,
-		kind: String,
-	) -> i64 sync {
+	fn stepped(mut self, node: i64, start: i64, end: i64, kind: String) -> i64 sync {
+		let key = (node, start)
 		let visit = (self.visits.get(key)?.clone() ?? 0).saturating_add(1)
 		self.visits.insert(key, visit)
 		let step = self.steps.len() as i64
@@ -387,7 +382,10 @@ impl CheckProving {
 	/// or not: it belongs to the step the pass stands in, and where it stands
 	/// in none, past the last statement, to the one left last.
 	pub fn questioned(mut self, solver: bool, proved: bool) sync {
-		let step = if self.at < 0 { self.last } else { self.at }
+		let mut step = self.at
+		if step < 0 {
+			step = self.last
+		}
 		return if step < 0 || step >= self.steps.len() as i64
 		self.steps[step].asked = self.steps[step].asked.saturating_add(1)
 		if solver {

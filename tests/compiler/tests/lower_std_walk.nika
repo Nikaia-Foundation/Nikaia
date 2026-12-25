@@ -58,6 +58,31 @@ fn shown(text: String) throws {
 	}
 }
 
+/// The files with a walk of the prover that proves (D9), and whether a step of
+/// one says what it asked.
+fn proved(text: String) throws {
+	let mut file: String = ""
+	let mut proving = false
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut counted = false
+	for line in text.lines() {
+		if line.starts_with("{\"file\": ") {
+			file = file_name(between(line, "{\"file\": \"", "\"") ?? "")
+		}
+		if line.contains("{\"for\": \"") {
+			proving = line.contains("{\"for\": \"prove\"")
+		}
+		if proving && line.starts_with("{\"step\": ") {
+			named.insert(file.clone())
+			counted = counted || line.contains("\"asked\": 1,")
+		}
+	}
+	for name in named {
+		println(f"proved: {name}")
+	}
+	println(f"with the questions asked: {counted}")
+}
+
 /// The last part of `path`.
 fn file_name(path: String) -> String {
 	return (path.split("/").last() ?? "").clone()
@@ -123,6 +148,7 @@ fn main() throws {
 	println(f"== the package: exit {walked.code}")
 	print(walked.stderr)
 	shown(walked.stdout)
+	proved(walked.stdout)
 	println(f"holds code: {walked.stdout.contains("\"code\"")}")
 	println(f"nothing written: {before == files(tmp)}")
 

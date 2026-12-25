@@ -380,7 +380,8 @@ pub enum Command {
         #[arg(long)]
         rustc: bool,
         /// Print the checker's way through the program as one JSON document:
-        /// each expression it entered, in order, with its type and node number
+        /// each expression it entered, in order, with its type and node number,
+        /// and the prover's passes beside it, with the questions each asked
         /// ([ADR-check-walk-v1](../../../docs/specification/adr/adr-check-walk-v1.md)).
         #[arg(long)]
         walk: bool,

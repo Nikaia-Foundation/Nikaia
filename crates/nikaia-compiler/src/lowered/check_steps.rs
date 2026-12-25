@@ -196,7 +196,7 @@ pub struct CheckProving {
     pub opened: bool,
     pub function: Option<(String, Option<String>)>,
     pub steps: Vec<CheckProof>,
-    pub visits: collections::BTreeMap<i64, i64>,
+    pub visits: collections::BTreeMap<(i64, i64), i64>,
     pub at: i64,
     pub last: i64,
 }
@@ -209,18 +209,19 @@ impl CheckProving {
     // this was written - see `contracts::sync`.
     pub fn entered(&mut self, expr: &Expr) -> i64 {
         let node = id_of(expr) as i64;
-        self.stepped(node, node, 0, 0, constructs_kind(expr))
+        self.stepped(node, 0, 0, constructs_kind(expr))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn entered_stmt(&mut self, stmt: &Spanned<Stmt>) -> i64 {
         let start = stmt.span.start as i64;
         let end = stmt.span.end as i64;
-        self.stepped(-1, -1 - start, start, end, constructs_stmt_kind(&stmt.node))
+        self.stepped(-1, start, end, constructs_stmt_kind(&stmt.node))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn stepped(&mut self, node: i64, key: i64, start: i64, end: i64, kind: String) -> i64 {
+    pub(crate) fn stepped(&mut self, node: i64, start: i64, end: i64, kind: String) -> i64 {
+        let key = (node, start);
         let visit = nikaia_std::index::or(match self.visits.get(&key) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -240,11 +241,12 @@ impl CheckProving {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn questioned(&mut self, solver: bool, proved: bool) {
-        let step = if self.at < 0 { self.last } else { self.at };
+        let mut step = self.at;
+        if step < 0 { step = self.last; }
         if step < 0 || step >= self.steps.len() as i64 { return; }
-        self.steps[nikaia_std::index::at(step)].asked = (&self.steps[nikaia_std::index::at(step)]).asked.saturating_add(1);
-        if solver { self.steps[nikaia_std::index::at(step)].solver = (&self.steps[nikaia_std::index::at(step)]).solver.saturating_add(1); }
-        if proved { self.steps[nikaia_std::index::at(step)].proved = (&self.steps[nikaia_std::index::at(step)]).proved.saturating_add(1); }
+        (*unsafe { nikaia_std::proven::slot(&mut self.steps, (step) as usize) }).asked = unsafe { nikaia_std::proven::read(&self.steps, (step) as usize) }.asked.saturating_add(1);
+        if solver { (*unsafe { nikaia_std::proven::slot(&mut self.steps, (step) as usize) }).solver = unsafe { nikaia_std::proven::read(&self.steps, (step) as usize) }.solver.saturating_add(1); }
+        if proved { (*unsafe { nikaia_std::proven::slot(&mut self.steps, (step) as usize) }).proved = unsafe { nikaia_std::proven::read(&self.steps, (step) as usize) }.proved.saturating_add(1); }
     }
 }
 
