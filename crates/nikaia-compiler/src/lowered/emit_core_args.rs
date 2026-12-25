@@ -897,7 +897,22 @@ impl EmitState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             };
+            let (args_held, places_held) = (match walk.hold_args.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, match walk.hold_places.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            });
+            walk.hold_args = None;
+            walk.hold_places = None;
             self.emit_held_value(world, walk, out, host, arg, &joined, &held_buffers, place, &scope.function, depth, inside, scope)?;
+            walk.hold_args = args_held;
+            walk.hold_places = places_held;
+            return Ok(());
+        }
+        if self.facts.lent_fields.contains(&node) {
+            self.emit_core_lent_value(world, walk, out, host, arg, depth, inside, scope)?;
             return Ok(());
         }
         let kept_arity = nikaia_std::index::or(self.facts.kept_args_run_async.get(&node), || -1);

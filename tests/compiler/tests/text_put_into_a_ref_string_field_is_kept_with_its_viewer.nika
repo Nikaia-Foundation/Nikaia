@@ -114,6 +114,32 @@ fn made_in_place() throws {
 	}
 }
 
+fn made_in_a_list() throws {
+	let events = [Event { raw: make(3) }, Event { raw: f"in a list {3}" }]
+	println(events[0].raw)
+	println(events[1].raw)
+}
+
+fn dropped_in_a_loop() throws {
+	let mut named: Vec[Event] = []
+	let mut placed: Vec[Event] = []
+	for i in 0..<5 {
+		let t = make(i)
+		named.push(Event { raw: t })
+		if named.len() > 1 {
+			named.remove(0)
+		}
+	}
+	for i in 0..<5 {
+		placed.push(Event { raw: make(i + 5) })
+		if placed.len() > 1 {
+			placed.remove(0)
+		}
+	}
+	println(named[0].raw)
+	println(placed[0].raw)
+}
+
 fn made_in_place_and_handed_back(n: i64) -> Event {
 	return Event { raw: make(n) }
 }
@@ -128,5 +154,7 @@ fn main() throws {
 	println(handed_back().raw)
 	println(handed_back_in_a_list()[0].raw)
 	made_in_place()
+	made_in_a_list()
+	dropped_in_a_loop()
 	println(made_in_place_and_handed_back(8).raw)
 }

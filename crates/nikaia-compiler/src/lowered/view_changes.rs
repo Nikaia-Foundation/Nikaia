@@ -1284,6 +1284,10 @@ pub(crate) fn vc_stored_in(stmt: &Stmt, at: &Span, top: bool, loops: &collection
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn vc_lent_part(given: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut Vec<Expr>) { if ask.lent_fields.contains(&node_key(given)) { out.push(given.clone()); } else { vc_lent_parts(given, ask, out); } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn vc_lent_parts(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut Vec<Expr>) {
     match value {
         Expr::StructLit { fields, .. } => {
@@ -1295,9 +1299,11 @@ pub(crate) fn vc_lent_parts(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_
                     },
                     Some(v) => v,
                 };
-                if ask.lent_fields.contains(&node_key(given)) { out.push(given.clone()); } else { vc_lent_parts(given, ask, out); }
+                vc_lent_part(given, ask, out);
             }
         },
+        Expr::With { fields, .. } => { for field in fields.iter() { vc_lent_part(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }, ask, out); } },
+        Expr::Call { args, .. } => { for arg in args.iter() { if ask.lent_fields.contains(&node_key(arg)) { out.push(arg.clone()); } } },
         Expr::Tuple(items, _) => { for item in items.iter() { vc_lent_parts(item, ask, out); } },
         Expr::ListLit { items, .. } => { for item in items.iter() { vc_lent_parts(item, ask, out); } },
         _ => { },

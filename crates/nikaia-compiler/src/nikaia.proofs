@@ -8066,6 +8066,7 @@ AT[{[e$+h$33c{5D`cniZwu}Z!uPAN:C/DEK6?W- proved R(h4,h9,h22,c2:1:0:1,c3:1:1:1)
 ATcpO^ADYeeA-ZoYNC2bcy-{G!}*GpS+)@In7@X5 unknown fourier-motzkin-2+sv-1
 trace ATyR8kk`AMT8aBy5bs+J[6sc7J0QE_bSW[F!wgJX
 AU8mM.e{D~mcn{~(QA82Vhw!)W@NPOyAeZ^2*(#$ proved S0[R(h4,h24,c1:1:0:1)|R(h0,h25,c0:1:1:1)]
+trace AUDE=3zeaSz*gmwSG.2ZfEEd1JYW-Nys6w}-qjG/
 AUeEL-L!^9Wl7AT}lCA+E!dJFMFPb:x*v~6!^U%$ proved R(h20,h53,c1:1:0:1)
 AUn8z@$e7:4YBJ)./LeWG0ymN+^-?ziCMu*=D]7V proved R(h0,h9,h12,h19,c3:1:0:1,c2:1:4:1,c1:1:5:1)
 AUrJzDX*%bWPZe/?QEos(bSn3D$yDs5:MM?sZpoT proved R(h0,h3,h20,c0:1:1:1,c3:1:2:1)
@@ -19645,7 +19646,6 @@ be6`QXf61We[IIW6{@dQOO]VNkx/przrK!Xt3!4= proved R(h8,h27,c1:1:0:1)
 bew@wd#Eg-doU[u=rhjWC3xfiyeoGae*0B$N6PEz proved R(h7,h9,c0:1:1:1)
 trace bg+4NlkcdrpDh8mFNHSRf:IWDND!=8?{5OjP#dUF
 bgA}.5X-kedImxwzx)`$e4(5%ZZYS4ok?2Ovm0r. proved S1[R(h10)|R(h3,h11,c1:1:0:1)]
-bh#Tt8V6zNf{-=/~s#XQ=^.LoTUh)v)=kd6VF(AD refuted b6.00
 bhUA6(xk_Ceildd}xKO)yzttSaB@l(uTZ`AZs5$q proved S2[R(h20)|R(h2,h21,c1:1:0:1)]
 bhWgg0v[TBx%4+eLi-N#uBu1Ik6k~H+Z7jIVuYQ5 proved R(h0,h2,h20,h36,h38,c3:1:4:1,c0:1:1:1,c5:1:6:1,c2:1:7:1)
 bhZXDfD@JS0e6OoOD=r}OZ=bA9mNm!AQ=[FthC8J proved R(h7,h8,c0:1:1:1)
@@ -23493,7 +23493,6 @@ trace mT.ZX24G6#]f+n7efIF/nMO?DU9fD#kwj!)JE+nl
 mTLB7uZ4?k/._Kt?R6~Cy22{:5fnoJB*jrb4h)C] proved S0[R(h1,h16,c1:1:0:1)|R(h0,h17,c0:1:1:1)|R(h18)]
 mTNf~)QHsd~6Pq7eiZY:@{F[}LVt0i+*O2]^9*oC refuted b12.d80
 mUJgC^!^$@{C4rr}({7M}CKY6!@xphS7jc~58x{f proved R(h32,h38,c1:1:0:1)
-trace mUdJ[3}L)kgKIK{Tep3?@}e#F4fq^^Hf9xzGa}xo
 trace mUe.KG3NXa~p..GxO{~.JZpI7PNUYXtDD6.a=Fzc
 mV$Y[7cu9hQyP3mV`q^+X#hr%rb``i`]Vve.lvr5 proved R(h3,h10,h11,h15,c3:1:1:1,c4:1:0:1,c2:1:5:1)
 mVJ`qYU:5Gm/iA*3NqH~9T1u9^KB7hlu.`UukB?) proved R(h36,h53,c0:1:1:1)
@@ -25417,7 +25416,6 @@ rv%=Ne8-_]SMOyks29xhm1]Kx!oSWCtI%cJBJO!~ proved R(h23,h27,c1:1:0:1)
 trace rv-/_T!if3GAUh8+9Wr}xJXkVDI5fiu+clGx}}b:
 rvHo[Y%jps/$q:_~Y%iOG-3Y@.IZD?n0dzjZ.b~G proved R(h3,h9,c1:1:0:1)
 rvQ$c~Cw-v~tV)Dok{Ko/+[)THCoulWFy2{W=7Ug proved S0[R(h7)|R(h6,h8,c1:1:0:1)]
-rvQr)8sP8wIaAi/`!/neM8`I4hJAx_6jJrEKgTMB refuted b5.01
 trace rv]%$IwlX6H:k~V-kIvGo@_vM2K2{R-Vp#PUBk{O
 trace rw!_umm-6x*Nmase$-yyFwkG1zu#7JX2hNt{]Xu{
 trace rw)GrwV]eYOO)yeM4.17n3$z]gKVG0~x54`pLss[

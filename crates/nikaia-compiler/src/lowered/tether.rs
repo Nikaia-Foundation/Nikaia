@@ -299,8 +299,11 @@ pub(crate) fn goes_in_the_callers_keep(keep: &KeepAt) -> bool { matches!(keep, K
 
 pub(crate) fn lives_in_a_local_keep(keep: &KeepAt) -> bool { matches!(keep, KeepAt::Local(_)) }
 
+pub(crate) fn a_value_made_here(key: &str) -> bool { key.contains('#') || key.starts_with("clone@") || key.starts_with("held@") || key.starts_with("field@") }
+
 pub(crate) fn an_argument(key: &str) -> String {
     if key.starts_with("clone@") { return String::from("the copy `.clone()` makes of a struct of views"); }
+    if key.starts_with("field@") { return String::from("the text made for a field that views it"); }
     if key.starts_with("held@") { return String::from("the value a call hands back, bound for the views cut from it"); }
     let parts: Vec<&str> = key.split('#').collect::<Vec<_>>();
     if parts.len() < 2 { return format!("what `{}` reads", key); }
@@ -389,7 +392,7 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
         for (id, keep) in plan.calls.iter() {
             let keep = *keep;
             let (_, callee) = id;
-            if (callee.contains('#') || callee.starts_with("clone@") || callee.starts_with("held@")) && goes_in_the_callers_keep(&keep) { names.push(an_argument(callee)); }
+            if a_value_made_here(callee) && goes_in_the_callers_keep(&keep) { names.push(an_argument(callee)); }
         }
         handed.insert(nikaia_std::block::Text::from(plan.key.to_string()), names);
     }
@@ -404,7 +407,7 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
         for (id, keep) in plan.calls.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start(); let keep = *keep;
             let (_, callee) = id;
-            if callee.contains('#') || callee.starts_with("clone@") || callee.starts_with("held@") {
+            if a_value_made_here(callee) {
                 said.push_in(format!("    {} lives {}\n", an_argument(callee), keep_words(&keep)), nikaia_std::block::place::Block);
                 continue;
             }

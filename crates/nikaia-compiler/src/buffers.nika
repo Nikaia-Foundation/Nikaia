@@ -48,6 +48,11 @@ pub enum Source {
 	/// call bound first** for the views cut from it (ADR-278 D21, #1922) is
 	/// one too, filed under `held@<node>`.
 	Copy { at: i64, node: i64, span: Span },
+	/// **Text made where a field written `ref String` is given it** (#5180):
+	/// `Event { raw: make() }` views text nothing else names, so the text at
+	/// `node` lives beside the statement, or in the keep of what keeps the
+	/// struct past it (ADR-tether-v1 D24), filed under `field@<node>`.
+	Field { at: i64, node: i64, span: Span },
 }
 
 /// Who owns the keep a buffer, or a call's buffers, go into: the keep this
@@ -273,7 +278,7 @@ struct Local {
 	number: bool,
 	parts: Vec[bool],
 	/// The type its value's form shows where none is written: `Vec` for
-	/// `let xs = [" x", "y "]` (#3257).
+	/// `let xs = [" x", "y "]` (#3257), the struct for a literal of one.
 	shape: String?,
 	/// It holds a value of its own that is no text: a list, a map, a struct
 	/// (#5179). A view of it kept past its scope puts it in a keep whole.
@@ -3613,11 +3618,14 @@ fn let_statement(
 			else => {}
 		}
 	}
-	// A list built in place is a `Vec`, though no type is written (#3257).
+	// A list built in place is a `Vec`, though no type is written (#3257),
+	// and a struct written out is of its own type.
 	let shape: String? = match names.len() == 1 && ty == null {
 		true => match value {
 			Expr::ListLit { .. } => "Vec",
 			Expr::ListRepeat { .. } => "Vec",
+			// What a `with` over it copies (`copied_struct`, #5180).
+			Expr::StructLit { name, .. } => ask.names.resolve(name).clone(),
 			else => null,
 		},
 		false => null,
@@ -4254,9 +4262,24 @@ fn made_here(
 	unaliased: fn(ref String) -> String sync,
 	walk: ref BufferWalk,
 ) -> Buffer {
-	if names.len() != 1 {
-		return Buffer::None
+	return if names.len() == 1 {
+		made_by(value, ty, mutable, at, ask, unaliased, walk)
+	} else {
+		Buffer::None
 	}
+}
+
+// The buffer a value makes, whatever is given it: a one-name `let`
+// (`made_here`), or a field that views it (`made_for_a_field`).
+fn made_by(
+	value: ref Expr,
+	ty: ref Type?,
+	mutable: bool,
+	at: i64,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	walk: ref BufferWalk,
+) -> Buffer {
 	// **A view a `let mut` grows is copied into text of its own**
 	// (ADR-text-representation-v2 D32, #3135): a buffer of this frame, so a
 	// view of it that leaves lives in the caller's keep (#3632).
@@ -4345,7 +4368,7 @@ fn made_here(
 	// frame's own, built in one arm and moved in the other, as `let help =
 	// guard` moves; it is no view of `guard`, which a later `xs.push(help)`
 	// would otherwise put in the frame's keep as a view.
-	let tails = tails_made_here(names, value, at, ask, unaliased, walk)
+	let tails = tails_made_here(value, at, ask, unaliased, walk)
 	if tails != null {
 		return Buffer::Named(tails ?? "")
 	}
@@ -4381,7 +4404,6 @@ fn optional_buffer_opened(
 // block makes, where each is made here or is a buffer moved whole and at
 // least one is made here; else null.
 fn tails_made_here(
-	names: ref Vec[winnow_grammar::Symbol],
 	value: ref Expr,
 	at: i64,
 	ask: ref BufferAsk,
@@ -4432,10 +4454,10 @@ fn tails_made_here(
 			continue
 		}
 		let inner = match tail {
-			Expr::If { .. } => tails_made_here(names, tail, at, ask, unaliased, walk),
-			Expr::Match { .. } => tails_made_here(names, tail, at, ask, unaliased, walk),
-			Expr::Block(_, _) => tails_made_here(names, tail, at, ask, unaliased, walk),
-			else => match made_here(names, tail, null, false, at, ask, unaliased, walk) {
+			Expr::If { .. } => tails_made_here(tail, at, ask, unaliased, walk),
+			Expr::Match { .. } => tails_made_here(tail, at, ask, unaliased, walk),
+			Expr::Block(_, _) => tails_made_here(tail, at, ask, unaliased, walk),
+			else => match made_by(tail, null, false, at, ask, unaliased, walk) {
 				Buffer::Named(buffer) => buffer.clone(),
 				else => null,
 			},
@@ -6105,15 +6127,18 @@ fn origins_of(
 			origins_of(base, ask, holes_of, unaliased, walk)
 		}
 		// **A buffer handed to a field whole is moved there**, and takes
-		// nothing of this frame's along: `Seg { text }` holds the text.
+		// nothing of this frame's along: `Seg { text }` holds the text. A
+		// field written `ref String` views it (`lending_fields`).
 		Expr::StructLit { name, fields, .. } => {
-			let mut out = field_origins(fields, ask, holes_of, unaliased, walk)
+			let lending = lending_fields(ask.names.resolve(name), ask)
+			let mut out = field_origins(fields, lending, ask, holes_of, unaliased, walk)
 			viewed_fields(ask.names.resolve(name), fields, ask, walk, out)
 			out
 		}
 		Expr::With { base, fields, .. } => {
 			let mut out = origins_of(base, ask, holes_of, unaliased, walk)
-			add_all(field_origins(fields, ask, holes_of, unaliased, walk), out)
+			let lending = lending_fields(copied_struct(base, ask, walk) ?? "", ask)
+			add_all(field_origins(fields, lending, ask, holes_of, unaliased, walk), out)
 			out
 		}
 		// **And into a list or a tuple whole**, for the same reason.
@@ -6196,10 +6221,82 @@ fn add_all(
 	into.extend(from.clone())
 }
 
+// **The fields of a struct of the package that hold a view** (#5180): text
+// given to a field written `ref String` is lent to it, never moved there
+// (ADR-text-representation-v2 D2), so the struct points into it.
+fn lending_fields(name: String, ask: ref BufferAsk) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	let declared = ask.own.types[name] ?? return out
+	for field in declared.fields {
+		if field.ty.is_a_view() {
+			out.insert(field.name.clone())
+		}
+	}
+	return out
+}
+
+// **Text made for a field that views it** (#5180) is a source of its own:
+// `Event { raw: make() }`, where no name holds the text.
+fn made_for_a_field(
+	value: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	mut walk: BufferWalk,
+	mut out: collections::BTreeSet[(i64, String)],
+) {
+	if !made_in_the_call(value) || a_mixed_value(value, ask, unaliased, walk) {
+		return
+	}
+	match made_by(value, null, false, walk.statement, ask, unaliased, walk) {
+		Buffer::Named(ty) => if ty != "String" {
+			return
+		},
+		else => return,
+	}
+	let node = node_key(value)
+	let id = (walk.statement, f"field@{node}")
+	if !walk.sources.contains_key(id) {
+		let source = Source::Field {
+			at: walk.statement,
+			node: node,
+			span: Span { start: walk.statement as u32, end: walk.statement as u32 },
+		}
+		walk.sources.insert(id.clone(), Sourced { source: source, path: walk.path.clone() })
+	}
+	out.insert(id)
+}
+
+// Whether the part at `position` of the variant `callee` names holds a view
+// (#5180): text given to it is lent, as to a field written `ref String`.
+fn a_lending_part(callee: String, position: i64, ask: ref BufferAsk) -> bool {
+	let (owner, variant) = callee.rsplit_once("::") ?? return false
+	let declared = ask.own.types[owner] ?? return false
+	for one in declared.variants {
+		if one.name == variant {
+			return position < one.holds.len() && one.holds[position].ty.is_a_view()
+		}
+	}
+	return false
+}
+
+// The struct a `with` copies, where this walk can see it without types.
+fn copied_struct(base: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> String? {
+	return match base {
+		Expr::StructLit { name, .. } => ask.names.resolve(name).clone(),
+		Expr::Variable(name, _) => {
+			let named = ask.names.resolve(name)
+			written_type_of(named, ask, walk) ?? local_of(named, walk)?.shape?.clone()
+		}
+		else => null,
+	}
+}
+
 // What the values given to the fields of a literal or of a `with` view: a
-// buffer handed over whole is moved into its field and views nothing.
+// buffer handed over whole is moved into its field and views nothing, but
+// where the field is one of `lending`, which views it.
 fn field_origins(
 	fields: ref Vec[FieldInit],
+	lending: ref collections::BTreeSet[String],
 	ask: ref BufferAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	unaliased: fn(ref String) -> String sync,
@@ -6207,15 +6304,19 @@ fn field_origins(
 ) -> collections::BTreeSet[(i64, String)] {
 	let mut out: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
 	for field in fields {
+		let lent = lending.contains(ask.names.resolve(field.name))
 		if field.value == null {
 			let local = local_of(ask.names.resolve(field.name), walk) ?? continue
-			add_all(if local.buffer { local.lends } else { local.origins }, out)
+			add_all(if local.buffer && !lent { local.lends } else { local.origins }, out)
 			continue
 		}
 		let value = field.value ?? continue
 		let of = origins_of(value, ask, holes_of, unaliased, walk)
-		if !is_the_buffer(value, ask, walk) || ask.viewed.contains(node_key(value)) {
+		if lent || !is_the_buffer(value, ask, walk) || ask.viewed.contains(node_key(value)) {
 			add_all(of, out)
+			if lent {
+				made_for_a_field(value, ask, unaliased, walk, out)
+			}
 		} else {
 			add_all(lent_by_the_buffer(value, ask, walk), out)
 		}
@@ -6664,8 +6765,12 @@ fn call_origins(
 		// **Only what the result borrows from is a source** (#735): a
 		// parameter used as a map key or only compared hands nothing back.
 		let lent = borrowed.is_empty() || borrowed.contains(position)
-		if lent && !(variant && is_the_buffer(arg, ask, walk)) {
+		let viewing = variant && a_lending_part(named, position, ask)
+		if lent && (viewing || !(variant && is_the_buffer(arg, ask, walk))) {
 			add_all(of, by_args)
+			if viewing {
+				made_for_a_field(arg, ask, unaliased, walk, by_args)
+			}
 		} else if lent {
 			add_all(lent_by_the_buffer(arg, ask, walk), by_args)
 		}
@@ -7554,6 +7659,13 @@ fn decide_source(
 			// A copy nothing keeps past its scope copies nothing: it stays
 			// the view it is (`.clone()` of the struct).
 			Source::Copy { .. } => return,
+			// Text a field views is kept beside the statement, as an
+			// argument made there is.
+			Source::Field { at, .. } => {
+				let held = walk.hoisted.get(at) ?? at
+				keep = KeepAt::Local(held)
+				plan.local_keeps.insert(held)
+			},
 		}
 	}
 	match source {
@@ -7575,6 +7687,9 @@ fn decide_source(
 		// Filed as it was found: `clone@<node>` for a copy, `held@<node>`
 		// for a call bound first (#1922).
 		Source::Copy { at, .. } => {
+			plan.calls.insert((at, id.1.clone()), keep)
+		}
+		Source::Field { at, .. } => {
 			plan.calls.insert((at, id.1.clone()), keep)
 		}
 	}
@@ -7857,6 +7972,7 @@ fn source_at(source: ref Source) -> i64 {
 		Source::Call { at, .. } => at,
 		Source::Argument { at, .. } => at,
 		Source::Copy { at, .. } => at,
+		Source::Field { at, .. } => at,
 	}
 }
 
@@ -7959,6 +8075,7 @@ fn source_named(source: ref Source) -> String {
 		Source::Call { callee, .. } => f"what `{callee}` returns",
 		Source::Argument { callee, index, .. } => f"the argument {index + 1} made in the call to `{callee}`",
 		Source::Copy { .. } => "the copy `.clone()` makes",
+		Source::Field { .. } => "the text made for a field",
 	}
 }
 
@@ -7973,6 +8090,7 @@ fn source_refusal(
 		Source::Call { span, .. } => span.clone(),
 		Source::Argument { span, .. } => span.clone(),
 		Source::Copy { span, .. } => span.clone(),
+		Source::Field { span, .. } => span.clone(),
 	}
 	let named = capitalised(source_named(source))
 	return refusal("NK2304", span, f"{named} {what}", [why.clone()], help.clone())
