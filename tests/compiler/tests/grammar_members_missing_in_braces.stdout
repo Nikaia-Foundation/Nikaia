@@ -1,0 +1,5 @@
+error: the field `b` is missing at line 1, column 5
+   1 | {a=1}
+           ^
+in __nikaia_members_0
+in read__P

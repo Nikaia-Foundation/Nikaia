@@ -1,0 +1,18 @@
+// A `throw` after a cut is the error (#2624): what the matched part tried one
+// character further on does not compete with it.
+struct Refused { port: String }
+impl Error for Refused {
+	fn message(ref self) -> String { f"`{self.port}` is no port" }
+}
+grammar Ports {
+	rule WS = "" -> { }
+	entry rule port -> String = "port " => s:text(Digit+) -> {
+		if s == "0" { throw Refused { port: s.clone() } }
+		s
+	}
+	rule Digit -> i64 = c:any if(c >= '0' && c <= '9', "a digit") -> { 1 }
+}
+fn main() throws {
+	println(Ports::port("port 80"))
+	println(Ports::port("port 0;") catch { f"{error}" })
+}

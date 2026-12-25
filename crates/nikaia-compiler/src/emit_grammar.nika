@@ -2283,7 +2283,10 @@ impl EmitState {
 				held.extend(self.members_held(world, walk, host, sep, "__wg_sep"))
 				let params = members_held_params(held)
 				let passed = members_held_passed(held)
-				let fail = "return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, "
+				// **A refusal is the error** (#2624): what a value's or the
+				// list's last try recorded further on does not compete with
+				// it, as `external`'s would (winnow-grammar ADR 15).
+				let fail = "return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, "
 				// The fields, from the pieces, by the mapping rule.
 				out.push(f"\n        rule {rule}{params} -> {built} =\n")
 				out.push(f"          pieces:{rule}_all{passed}\n")
@@ -2295,12 +2298,12 @@ impl EmitState {
 				// Each field's check ends in `;`: two `if`s on one line with
 				// nothing between read to clippy as a lost `else` (#2602).
 				// **A double points at its key** (#2625): the error is
-				// moved to the offset where the second key began, and what
-				// the parse recorded further on (the list's end) is dropped,
-				// since a cut error competes with it and the further wins.
-				let twice = "::winnow_grammar::Ctx::cx_mut(&mut input.state).furthest = None; return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::from_parse_error({ let mut e = ::winnow_grammar::error::ParseError::from_stream(input).with_message(::nikaia_std::grammar::member_error("
+				// moved to the offset where the second key began, and is
+				// `decided`, as `refusal` makes the others: what the parse
+				// recorded further on (the list's end) does not compete.
+				let twice = "return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::from_parse_error({ let mut e = ::winnow_grammar::error::ParseError::from_stream(input).with_message(::nikaia_std::grammar::member_error("
 				for i in 0..<fields.len() {
-					out.push(f"if let Some(v) = piece.{i} {{ if f{i}.is_some() {{ {twice}{names[i]}, \"is given twice\").to_string()); e.offset = __wg_at; e.found = None; e }}))); }} f{i} = Some(v); }}; ")
+					out.push(f"if let Some(v) = piece.{i} {{ if f{i}.is_some() {{ {twice}{names[i]}, \"is given twice\").to_string()).decided(); e.offset = __wg_at; e.found = None; e }}))); }} f{i} = Some(v); }}; ")
 				}
 				out.push("} ")
 				let defaults = self.field_defaults(world, owner)
@@ -2601,6 +2604,10 @@ impl EmitState {
 		tail: EmitTail,
 	) sync throws {
 		let mode = if cut { "Cut" } else { "Backtrack" }
+		// **After a cut, the `throw` is the error** (#2624): no failure
+		// recorded before it competes. Before one, the next alternative is
+		// tried, and what it finds may win.
+		let error = if cut { "refusal" } else { "external" }
 		let inside = EmitFlow::plain() with { can_throw: true }
 		// **An action that leaves at its end has no `Ok` after it** (#3573):
 		// `-> { throw … }` refuses what it matched, and an `Ok` after the
@@ -2625,7 +2632,7 @@ impl EmitState {
 			"__nikaia_done"
 		}
 		out.push(if leaves { ")(); " } else { f"; Ok({done}) }})(); " })
-		out.push(f"match __nikaia_acted {{ Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::{mode}(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) }} }}")
+		out.push(f"match __nikaia_acted {{ Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::{mode}(<__WgEr as ::winnow_grammar::error::Diagnostics>::{error}(input, failed))) }} }}")
 	}
 }
 

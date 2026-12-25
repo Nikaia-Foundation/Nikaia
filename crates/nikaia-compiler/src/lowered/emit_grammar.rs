@@ -1144,14 +1144,14 @@ impl EmitState {
                 held.extend(self.members_held(world, walk, host, sep, "__wg_sep")?);
                 let params = members_held_params(&held);
                 let passed = members_held_passed(&held);
-                let fail = "return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, "; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+                let fail = "return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, "; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
                 out.push(&format!("\n        rule {}{} -> {} =\n", rule, params, built));
                 out.push(&format!("          pieces:{}_all{}\n", rule, passed));
                 out.push("            -> { ");
                 for i in 0..fields.len() as i64 { out.push(&format!("let mut f{}: {} = None; ", i, *unsafe { nikaia_std::proven::read(&slots, (i) as usize) })); }
                 out.push("for (__wg_at, piece) in pieces { ");
-                let twice = "::winnow_grammar::Ctx::cx_mut(&mut input.state).furthest = None; return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::from_parse_error({ let mut e = ::winnow_grammar::error::ParseError::from_stream(input).with_message(::nikaia_std::grammar::member_error("; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
-                for i in 0..fields.len() as i64 { out.push(&format!("if let Some(v) = piece.{} {{ if f{}.is_some() {{ {}{}, \"is given twice\").to_string()); e.offset = __wg_at; e.found = None; e }}))); }} f{} = Some(v); }}; ", i, i, twice, *(&names[(i) as usize]), i)); }
+                let twice = "return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::from_parse_error({ let mut e = ::winnow_grammar::error::ParseError::from_stream(input).with_message(::nikaia_std::grammar::member_error("; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+                for i in 0..fields.len() as i64 { out.push(&format!("if let Some(v) = piece.{} {{ if f{}.is_some() {{ {}{}, \"is given twice\").to_string()).decided(); e.offset = __wg_at; e.found = None; e }}))); }} f{} = Some(v); }}; ", i, i, twice, *(&names[(i) as usize]), i)); }
                 out.push("} ");
                 let defaults = self.field_defaults(world, &owner); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
                 let mut built_fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(clippy::redundant_locals)] let defaults = defaults;
@@ -1339,6 +1339,7 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_failing_action<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, action: &Block, cut: bool, either: bool, tail: &EmitTail) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let mode = if cut { "Cut" } else { "Backtrack" };
+        let error = if cut { "refusal" } else { "external" };
         let inside = EmitFlow { can_throw: true, ..EmitFlow::plain() };
         let leaves = emit_a_body_that_leaves(world, &self.facts, action);
         out.push("{ let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| ");
@@ -1346,7 +1347,7 @@ impl EmitState {
         self.emit_core_block(world, walk, out, host, action, 3, inside, &EmitScope { either_rule: either, ..EmitScope::plain() }, &*if emit_is_a_return_tail(&tail) { nikaia_std::arm::Arm::Own(EmitTail::Value) } else { nikaia_std::arm::Arm::View(&*tail) })?;
         let done = if either && !emit_action_ends_in_null(action) { "::nikaia_std::either_text::either(__nikaia_done)" } else { "__nikaia_done" };
         out.push(&if leaves { String::from(")(); ") } else { format!("; Ok({}) }})(); ", done) });
-        out.push(&format!("match __nikaia_acted {{ Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::{}(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) }} }}", mode));
+        out.push(&format!("match __nikaia_acted {{ Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::{}(<__WgEr as ::winnow_grammar::error::Diagnostics>::{}(input, failed))) }} }}", mode, error));
         Ok(())
     }
 }
