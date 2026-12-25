@@ -104,7 +104,7 @@ impl<'a> AsciiClass<'a> {
         let b = s.as_bytes();
         let mut n: i64 = 0;
         loop {
-            n += self.run(&nikaia_std::index::get(&b, nikaia_std::index::at(n..)));
+            n += self.run(&nikaia_std::index::get(&b, nikaia_std::index::part_from(n..)));
             if n == b.len() as i64 || *(&b[nikaia_std::index::at(n)]) < 128 { return n; }
             let at = match nikaia_std::text::forward_bytes(&s, s.start(), n) { Some(__nikaia_value) => __nikaia_value, None => panic("a scan stops at a scalar boundary") };
             let c = match { let __nikaia_at = (at).byte(); unsafe { nikaia_std::proven::text_from(&s, __nikaia_at) } }.chars().next() { Some(__nikaia_value) => __nikaia_value, None => panic("a scalar starts short of the end") };

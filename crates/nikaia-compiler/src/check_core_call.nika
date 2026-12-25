@@ -818,6 +818,9 @@ fn check_core_call_variant_parts[H: CheckHost](
 		// array** (#4097), as one handed to a parameter is
 		// (`check_arguments`): `IpAddr::V4([a, b, c, d])` lowered a `List`.
 		let found_i = state.array_literal(world, found[i], parts[i], arg, span) ?? found[i].clone()
+		// **A number written into a part is of the part's type** (ADR-285
+		// D24, #4749), as one written into a field is.
+		state.constant_fits(world, arg, parts[i], span)
 		if state.text_literal(world, parts[i], arg, true) == null {
 			// **A part holds what it is given** unless the text tiers made it
 			// a view (ADR-views-v5 D5, #1564), as a field does.
@@ -1217,6 +1220,7 @@ fn check_core_call_described[H: CheckHost](
 	state.flow.option_written = []
 	state.flow.call_written = ""
 	check_core_call_options_handed_over(state, world, contract, name, config, typed_options, span)
+	check_core_call_read_ahead(state, world, contract, null, args, found)
 	check_core_call_copied_whole(state, world, key, args, found, name, span)
 	// **What the arguments tell the signature** (ADR-295 D2), and a bound
 	// (D16). A parameter named only in a bound's arguments is then read off
@@ -2839,5 +2843,80 @@ fn check_core_splat_lane_marked(mut state: CheckState, made: ref Ty, arg: ref Ex
 		|| lane_name == "i16"
 	if written_out && marked {
 		state.facts.unsigned_literals.insert(id_of(arg) as i64, lane_name)
+	}
+}
+
+/// **What copies by itself is read before its place is lent `mut`** (ADR-294
+/// D9.1, ADR-views-v5 D11, #4745): `use_rule(c.rules[0], c)` hands a copy of
+/// the element, taken before `c` is lent, where the lowering would lend the
+/// element and `c` at once. An argument after the `mut` one is read under the
+/// loan and stays refused (`NK2305`); at a method the receiver is lent after
+/// its arguments are read. A branch lent whole hands the copy its arms made,
+/// so it is marked wherever it stands. A map's read and a read a test proved set are
+/// views already, and are left out.
+fn check_core_call_read_ahead(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	contract: ref FnContract,
+	receiver: ref Expr?,
+	args: ref Vec[Expr],
+	found: ref Vec[Ty],
+) sync {
+	let signature = contract.signature ?? return
+	let mut changed: Vec[(i64, String)] = []
+	match receiver {
+		null => {
+			if signature.mutable.len() == 0 {
+				return
+			}
+			for i in 0..<args.len() {
+				if i < signature.params.len()
+					&& signature.mutable.contains(signature.params[i].0)
+					&& vc_is_a_place(args[i]) {
+					changed.push((i, vc_path_in(args[i], world.words)))
+				}
+			}
+		},
+		on => {
+			if !contract.mutates {
+				return
+			}
+			changed.push((args.len(), vc_path_in(on, world.words)))
+		},
+	}
+	for j in 0..<args.len() {
+		let node = id_of(args[j]) as i64
+		if j >= found.len() || !state.facts.lent_args.contains(node) {
+			continue
+		}
+		let copies = match found[j] {
+			Ty::OpenInteger => true,
+			ty => state.a_clone_that_copies(world, ty),
+		}
+		if copies && is_a_choice(args[j]) {
+			state.facts.read_ahead.insert(node)
+			continue
+		}
+		if !copies
+			|| !vc_is_a_place(args[j])
+			|| state.facts.narrowed_reads.contains_key(node) {
+			continue
+		}
+		let a_map_read = match args[j] {
+			Expr::Index { index, .. } => state.facts.map_keys.contains_key((
+				node_key(index),
+				false,
+			)),
+			Expr::SafeField { .. } => true,
+			else => false,
+		}
+		if a_map_read {
+			continue
+		}
+		let path = vc_path_in(args[j], world.words)
+		let before = changed.iter().any(fn(c) { j < c.0 && c.1 != "" && vc_paths_meet(path, c.1) })
+		if before {
+			state.facts.read_ahead.insert(node)
+		}
 	}
 }

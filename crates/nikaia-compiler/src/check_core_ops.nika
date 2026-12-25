@@ -862,7 +862,9 @@ fn check_core_ops_binary[H: CheckHost](
 	let ask_left = common == null
 	let ask_right = common == null
 	if !check_core_ops_logical(op) {
-		if ask_left {
+		// **A shift is its left side's type** (ADR-285 D2): the count's says
+		// nothing of `1 << n` (#4749).
+		if ask_left && !check_core_ops_shift(op) {
 			check_core_ops_literal_beside(state, op, lhs, asked_right, false)
 		}
 		if ask_right {
