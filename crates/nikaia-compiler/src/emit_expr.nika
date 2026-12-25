@@ -1928,8 +1928,10 @@ impl EmitState {
 		let text = emit_text(world, name)
 		// **A `mut` lambda parameter is an address** (ADR-281 D12), so every
 		// mention of it is dereferenced; a postfix base puts it in
-		// parentheses, and nothing else needs them (#970).
-		if scope.changed.contains(name) {
+		// parentheses, and nothing else needs them (#970). Handed on to a
+		// `mut` parameter it is the `&mut` that parameter takes
+		// (`relent_args`, #4964).
+		if scope.changed.contains(name) && !self.facts.relent_args.contains(at) {
 			out.push(f"*{self.emit_expr_read_name(world, name, node)}")
 			return
 		}

@@ -1,0 +1,74 @@
+// #4964: a lambda handed to a `fn(mut T)` parameter hands its own `mut`
+// parameter on to a function, a method and other code, and what they change
+// is the caller's value; for a struct, a list, text and a number.
+struct Tally {
+	n: i64,
+}
+
+impl Tally {
+	fn take(ref mut self, mut from: Tally) {
+		self.n += from.n
+		from.n = 0
+	}
+}
+
+fn raise(mut tally: Tally) {
+	tally.n += 1
+}
+
+fn append(mut xs: Vec[i64]) {
+	xs.push(9)
+}
+
+fn grow(mut t: String) {
+	t.push_str("xyz")
+}
+
+fn twice(mut n: i64) {
+	n *= 2
+}
+
+fn on_tally(change: fn(mut Tally) sync) throws {
+	let mut tally = Tally { n: 1 }
+	change(tally)
+	println(tally.n)
+}
+
+fn on_list(change: fn(mut Vec[i64]) sync) throws {
+	let mut xs = [1]
+	change(xs)
+	println(f"{xs:?}")
+}
+
+fn on_text(change: fn(mut String) sync) throws {
+	let one = 1
+	let mut t = f"a{one}"
+	change(t)
+	println(t)
+}
+
+fn on_number(change: fn(mut i64) sync) throws {
+	let mut n = 21
+	change(n)
+	println(n)
+}
+
+/// The code it is handed, run by code of its own that changes more.
+fn wrapped(change: fn(mut Tally) sync) throws {
+	on_tally(fn(mut tally) {
+		tally.n += 10
+		change(tally)
+		change(tally)
+	})
+}
+
+fn main() throws {
+	on_tally(fn(mut tally) { raise(tally) })
+	on_list(fn(mut xs) { append(xs) })
+	on_text(fn(mut t) { grow(t) })
+	on_number(fn(mut n) { twice(n) })
+	wrapped(fn(mut tally) { raise(tally) })
+	let mut sum = Tally { n: 0 }
+	on_tally(fn(mut tally) { sum.take(tally) })
+	println(sum.n)
+}
