@@ -1,0 +1,3 @@
+docs/briefs/sat-search/qa/qa-task.md
+docs/briefs/sat-search/qa/qa-task.md
+/home/user/Nikaia/docs/briefs/sat-search/issue-5407.md
