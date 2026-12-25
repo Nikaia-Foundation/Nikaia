@@ -265,6 +265,19 @@ pub(crate) fn emit_call_named(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, rec
     }
 }
 
+pub(crate) fn emit_call_boxed_name(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, scope: &EmitScope) -> String {
+    match receiver {
+        Expr::Variable(name, _) => {
+            let name = *name;
+            let written = emit_text(world, name);
+            let handler = written == "error" && nikaia_std::index::or(scope.caught_sum.as_deref(), || "-") == "";
+            if handler || nikaia_std::list::contains(&scope.caught_boxed, &written) { return escaped_name(&written); }
+            return String::from("");
+        },
+        _ => return String::from(""),
+    }
+}
+
 pub(crate) fn emit_arity_refused(name: &str, count: i64, flow: &EmitFlow) -> EmitRefused { EmitRefused { message: format!("The compiler met `{}` with {} arguments, which its checker does not let through: this is a defect of the compiler.", name, count), at: flow.refused_at() } }
 
 pub(crate) fn emit_chain_over_stream(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr, allowed: &[String], steps: &mut Vec<Expr>) -> Option<Expr> {
@@ -3933,10 +3946,12 @@ impl EmitState {
             out.push("__nikaia_site.full_of(&error)");
             return Ok(());
         }
-        let boxed_catch = nikaia_std::index::or(scope.caught_sum.as_deref(), || "-") == "";
-        if boxed_catch && name == "message" && args.is_empty() && emit_call_named(world, receiver, "error") {
-            if self.on_block_types() { out.push("nikaia_std::block::Text::from(error.to_string())"); } else { out.push("error.to_string()"); }
-            return Ok(());
+        if name == "message" && args.is_empty() {
+            let held = emit_call_boxed_name(world, receiver, scope);
+            if held != "" {
+                if self.on_block_types() { out.push(&format!("nikaia_std::block::Text::from({}.to_string())", held)); } else { out.push(&format!("{}.to_string()", held)); }
+                return Ok(());
+            }
         }
         let rotation = world.words.resolve(method);
         let counted = rotation == "rotate_left" || rotation == "rotate_right" || rotation == "wrapping_shl" || rotation == "wrapping_shr";
@@ -4036,8 +4051,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple302411| {
-        let (i, word) = __nikaia_tuple302411;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple302754| {
+        let (i, word) = __nikaia_tuple302754;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

@@ -2,11 +2,11 @@
 # ratchet: `nikaia run scripts/unproved.nika -- --check` fails when a count grows,
 # `--refresh` writes it lower when it falls (#4102, ADR-prover-refusals-v1 D5).
 # Then each NK1316 site, and each file as `file PATH index overflow division pub-field`.
-index 10
+index 9
 overflow 52
 division 6
 pub-field 0
-file bigint.nika 10 34 4 0
+file bigint.nika 9 34 4 0
 file supervisor.nika 0 2 1 0
 file task.nika 0 8 1 0
 file text.nika 0 8 0 0

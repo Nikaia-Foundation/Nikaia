@@ -787,9 +787,13 @@ fn panics_stmt(
 			panics_expr(target, items, names, holes_of, facts, own, library, reach)
 			panics_expr(value, items, names, holes_of, facts, own, library, reach)
 		}
-		Stmt::For { iter, body, .. } => {
+		Stmt::For { iter, body, handler, .. } => {
 			panics_expr(iter, items, names, holes_of, facts, own, library, reach)
 			panics_block(body, items, names, holes_of, facts, own, library, reach)
+			match handler {
+				null => {}
+				inner => panics_block(inner, items, names, holes_of, facts, own, library, reach),
+			}
 		}
 		Stmt::While { cond, body, .. } => {
 			panics_expr(cond, items, names, holes_of, facts, own, library, reach)

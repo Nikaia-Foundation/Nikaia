@@ -1,0 +1,191 @@
+# ADR-recursion-depth-v1: A Recursion Never Ends the Program: It Is a Loop, Its Depth Is Proved to Fit, or Its Stack Goes On in Memory
+
+**Status:** Accepted
+**Date:** 2026-12-23
+**Answers:** What does the compiler do about a recursion that may be deeper
+than the stack? ("A recursion never ends the program: a loop, a proved depth,
+or a stack that goes on in memory", #4786)
+**Supersedes / Related:**
+* [ADR-termination-v1](adr-termination-v1.md): asks whether a recursion ends
+  and lists how deep it can stand (`--stack`). It leaves open what is done
+  about a depth and how large a frame is; this record decides both.
+* [ADR-tail-calls-v1](adr-tail-calls-v1.md) (Part I 5.7): a self call that is
+  the last thing done, or the one recursive field of a returned constructor, is
+  a loop. It is D1's first step.
+* [ADR-recursive-drop-v1](adr-recursive-drop-v1.md): how a recursive value is
+  freed without a call per link.
+* [ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md) D4, D8, D11: facts
+  found across a call, by induction over a recursion.
+* [ADR-327](adr-327.md) D5, D6, D14: a task's memory budget, and what a full
+  one does.
+
+## 1. Question
+
+A function called on data that is nested too deep overflows the stack, and the
+operating system ends the whole program. The caller gets no error, a `catch`
+sees nothing, and other tasks end with it. Who prevents that, and what does it
+cost a recursion that is not deep?
+
+It cannot default to "the developer avoids it": the depth often comes from
+outside, and nothing in the program's text shows where the limit is. On the
+machine measured it is 8 MiB for `main` and 2 MiB for a worker thread, so the
+same function on the same value can pass in one and end the program in the
+other.
+
+## 2. How others do it
+
+| Language / tool | Its answer | What it costs there | Source |
+| :--- | :--- | :--- | :--- |
+| Quantitative CompCert (C) | a bound on the stack in terms of the frame sizes, which the compiler supplies afterwards | automatic only without recursion and function pointers; a recursion's bound is proved by hand | [Carbonneaux and others, PLDI 2014](https://www.cs.yale.edu/homes/hoffmann/papers/veristack2014.pdf) |
+| Liquid Haskell | a measure on a type, stated at each constructor, so a rebuilt value has it again | measures are written; the built-in one adds the children up, so it is a size, not a height | [its specification](https://raw.githubusercontent.com/ucsd-progsys/liquidhaskell/develop/docs/mkDocs/docs/specifications.md) |
+| Koka | a call under a constructor becomes a loop; a tree whose nodes are dead is walked in its own nodes, with no stack | the nodes must have one owner at run time | [TRMC](https://www.microsoft.com/en-us/research/uploads/prod/2022/07/trmc.pdf), [FP²](https://www.microsoft.com/en-us/research/uploads/prod/2023/05/fbip.pdf) |
+| Go | the stack grows by copying; each function compares the stack pointer first | the comparison in nearly every function; past 1 GB the program ends, with no way to recover | [stack.go](https://raw.githubusercontent.com/golang/go/master/src/runtime/stack.go), [proc.go](https://raw.githubusercontent.com/golang/go/master/src/runtime/proc.go) |
+| GHC | the stack is made of blocks on the heap; past 80 % of the memory the thread gets an exception | its own calling convention | [user's guide](https://downloads.haskell.org/ghc/latest/docs/users_guide/runtime_control.html) |
+| OCaml 5 | a stack of its own, 1 GiB by default, then the exception `Stack_overflow` | a check when a function starts | [manual](https://ocaml.org/manual/5.3/runtime.html), [config.h](https://raw.githubusercontent.com/ocaml/ocaml/trunk/runtime/caml/config.h) |
+| Rust | none; it dropped growing stacks in 2013 and lets the system map pages as they are touched | an overflow ends the program | [the announcement](https://mail-archive.com/rust-dev@mozilla.org/msg06296.html) |
+| Readers of nested data | a limit on the nesting: serde_json 128, .NET 64, PHP 512, Jackson 1000, simdjson 1024, Go 10000 | an error where the text is read; serde_json's own `Drop` needs care once the limit is lifted | [serde_json](https://raw.githubusercontent.com/serde-rs/json/master/src/de.rs), [Go](https://raw.githubusercontent.com/golang/go/master/src/encoding/json/scanner.go), [simdjson](https://raw.githubusercontent.com/simdjson/simdjson/master/doc/dom.md) |
+
+What does not transfer: Go moves a stack by rewriting the pointers into it.
+Rust code holds such pointers in places nobody lists, so a stack cannot be
+moved here. GHC's and OCaml's stacks are their own; ours is the system's,
+because foreign code runs on it.
+
+## 3. Options, weighed
+
+### Option A — a limit every recursive function throws at
+
+```nika
+fn sum(t: ref Tree) -> i64 throws {    // may fail: nested too deep
+    return match t {
+        Tree::Leaf => 0,
+        Tree::Node(l, v, r) => sum(l) + v + sum(r),
+    }
+}
+```
+
+### Option B — a check in every recursive function that grows the stack
+
+```nika
+fn sum(t: ref Tree) -> i64 {           // nothing written, a check in each call
+    return match t {
+        Tree::Leaf => 0,
+        Tree::Node(l, v, r) => sum(l) + v + sum(r),
+    }
+}
+```
+
+### Option C — the first step that holds: a loop, dead nodes, a proved depth, a stack in memory
+
+The source is option B's; there is no check where a step before the last holds.
+
+### Weighed
+
+| | D1 the special case pays, not the common one | D2 the compiler works, not the developer | D3 no cost for the common case | D4 consistent with itself | If it is wrong |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **A** | everyone who sums a tree handles a failure that hardly ever comes | the developer writes `throws` up the calls | a counter in each call: 14.5 instructions a node against 10.25 | a failure for a thing the program did not do | every signature changes back |
+| **B** | every recursion pays, however shallow | nothing written | 11.75 instructions a node against 10.25 | one rule | the check is taken out again |
+| **C** | only a depth nobody can bound costs anything | nothing written | none where a step holds | the same order for every function | a function moves to a later step; no source changes |
+
+The counts are callgrind's, on a hand-written Rust sum over a balanced tree of
+131 071 nodes, `opt-level = 3`. The base is the same sum without a check.
+
+## 4. Decision
+
+Option C (owner, 2026-12-23). A lost because it hands the developer a failure
+that nearly never happens; B because the shallow recursion pays for the deep
+one.
+
+### D1 — The first step that holds is taken, for each cycle of calls.
+
+1. **A loop**, where a self call is the last thing done, or the one recursive
+   field of a returned constructor (ADR-tail-calls-v1 D1, D2).
+2. **The way back in the old nodes**, where a tree is rebuilt whose old form is
+   dead. It follows the reuse of a node's memory (#4760, #577).
+3. **Proved to fit** (D2 to D5): nothing at run time.
+4. **The stack goes on in memory**, for what is left.
+
+A program writes nothing for any of them. `--stack` names the step of each
+recursive function.
+
+### D2 — The height of a value is a number of the proof.
+
+The **height** of a value of a type that reaches itself is 0 where it holds no
+further value of the type, else one more than the greatest height among those
+it holds, directly, in a list, a map or an option, or through another type. The
+walk holds it of a path as it holds a list's length: a whole number, never
+negative, gone when the path is changed. It has no syntax, and no build
+computes it.
+
+* **Taken apart:** a part a `match`, a field or a `for` hands out is at least
+  one lower than the whole.
+* **Built:** a constructor's height is one more than the greatest of its parts',
+  so a rebuild keeps a bound its parts have.
+* **A list of such values** has one bound for all its elements, kept by what is
+  pushed.
+
+### D3 — A height crosses a call as other found facts do.
+
+A callee's result is found to be no higher than a parameter, or than a
+parameter and a constant (`up(t)` than `t`), or than a constant less a
+parameter (a reader called with the depth it stands at). It is
+ADR-prover-found-facts-v1 D8 with the height as one more number: assumed at the
+recursive call, proved at every return. Going in, D11 carries a bound all
+callers prove. A bound on the height of a `pub` function's result goes into the
+ledger, so a package's reader bounds the value in the program that uses it.
+This is an exception to D14 there (derived is not promised): a package that
+later reads deeper values makes its users' functions take another step, never
+an error.
+
+### D4 — A reader's limit is where the height of outside data comes from.
+
+A reader that builds a nested value counts the nesting and throws past a limit
+the caller may set, as `yaml::parse` does with `Limits.depth`. The result is
+then found to be at most that high, by D3; nothing is declared. The caller
+handles the failure where it already handles a text that is not valid.
+
+### D5 — The size of a frame is read from the build, never estimated.
+
+`rustc` reports each function's stack bytes when asked with `-C
+remark=prolog-epilog`, on the stable toolchain, for x86-64, aarch64 and wasm32,
+also with link-time optimisation. The need of a recursion is its proved depth
+times the frames of one way round its cycle, the largest where there are
+several, plus what the deepest call still calls, plus a reserve for foreign
+code. The functions of the cycle are those of the built program: a call the
+lowering wraps (a region of the task's block opened around a rebuild) counts
+with its wrapper, and one `rustc` put into its caller counts there. It must be
+below the smallest stack the function can run on, which is a
+worker thread's unless it is only reached from `main`.
+
+The report comes after the code is made. So a build takes step 3 for a cycle
+whose depth is proved, reads the sizes, and compares. Where the need does not
+fit, that cycle takes the next step and its crate is compiled a second time.
+The sizes are kept with the build's cache, so only a changed function asks
+again. A frame that cannot be read (a call through a value with unknown
+targets, a function the system supplies) makes the step not hold.
+
+## 5. Consequences
+
+* The common recursion, over a value a reader bounded or one the program built
+  to a known height, is as fast as before and cannot overflow.
+* A build may compile a crate twice. That happens only where a proved depth
+  does not fit, and once.
+* The prover learns the height (D2, D3). Today it finds that a function's
+  result is at most its argument, but not through a recursive call.
+* Limits of readers become part of a program's proof: raising one may move a
+  function from step 3 to step 4.
+* The work: what the prover learns is #4790, #4791, #4792 and #4793; the bytes
+  in the report are #4797; the first step is #4761.
+
+## 6. What this does not decide
+
+* **How the stack goes on in memory (step 4)**, and the new Rust it needs in
+  the runtime: #4795.
+* **A recursion that counts a number from outside down** (`1 + f(n - 1)`). No
+  value in memory stands behind its levels, so step 4 only moves its end to
+  where the memory is used up: #4796.
+* **The limit of a grammar where the program names none**, and where another
+  one is written. A grammar does not count its nesting today: #4794.
+* **wasm32.** A module has no say over the engine's own call stack, so step 4
+  is not open to it; steps 1 to 3 are.
+* **The compiler's own walks** (drop, clone, `==`, hash) of a deep tree:
+  #4595 and #4774.

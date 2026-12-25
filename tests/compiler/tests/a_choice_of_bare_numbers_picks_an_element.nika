@@ -1,0 +1,24 @@
+// **A choice written only in numbers picks an element** (ADR-285 D2): nothing in
+// `if first { 1 } else { 0 }` says which number it is, so it is an `i64`, as a
+// bare number is. `rustc` could not tell the type of what `get` handed out.
+fn pick(xs: ref Vec[String], first: bool) -> String? {
+	return xs.get(if first { 1 } else { 0 })?.clone()
+}
+
+fn chosen(xs: ref Vec[String], at: i64) -> String? {
+	return xs.get(match at {
+		5 => 0,
+		6 => { 1 },
+		else => if at > 6 { 2 } else { 7 },
+	})?.clone()
+}
+
+fn main() throws {
+	let xs = ["a", "b", "c"]
+	println(pick(xs, true) ?? "none")
+	println(pick(xs, false) ?? "none")
+	println(chosen(xs, 5) ?? "none")
+	println(chosen(xs, 6) ?? "none")
+	println(chosen(xs, 9) ?? "none")
+	println(chosen(xs, 1) ?? "none")
+}
