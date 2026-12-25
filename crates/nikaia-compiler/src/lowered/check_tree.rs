@@ -39,9 +39,9 @@ impl<'a> CheckTreeWalk<'a, 'a> {
         let mut high = self.starts.len() as i64;
         while high - low > 1 {
             let width = match high.checked_sub(low) { Some(__nikaia_value) => __nikaia_value, None => break };
-            let middle: i64 = match low.checked_add(width / 2) { Some(__nikaia_value) => __nikaia_value, None => break };
+            let middle = match low.checked_add(width / 2) { Some(__nikaia_value) => __nikaia_value, None => break };
             if middle < 0 || middle >= self.starts.len() as i64 { break; }
-            if *(&self.starts[nikaia_std::index::at(middle)]) <= at { low = middle; } else { high = middle; }
+            if *unsafe { nikaia_std::proven::read(&self.starts, (middle) as usize) } <= at { low = middle; } else { high = middle; }
         }
         nikaia_std::index::or(low.checked_add(1), || low)
     }
@@ -125,7 +125,7 @@ pub fn check_tree_file(path: &str, program: &Program, words: &winnow_grammar::In
     format!("{{\"file\": {}, \"functions\": [{}], \"nodes\": {}}}", project_check_json(path), functions, nodes)
 }
 
-pub(crate) fn check_tree_attributes(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, attributes: &[Attribute]) {
+pub(crate) fn check_tree_attributes<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, attributes: &[Attribute]) {
     for attribute in attributes.iter() {
         let here = walk.other(up, "attributes", "Attribute", Some(&walk.text(attribute.name)), (check_tree_place(&attribute.span)).as_ref());
         check_tree_exprs(walk, &here, "args", &attribute.args);
@@ -133,7 +133,7 @@ pub(crate) fn check_tree_attributes(walk: &mut CheckTreeWalk<'_, '_>, up: &Check
     }
 }
 
-pub(crate) fn check_tree_item(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, role: Option<&str>, item: &Spanned<Item>, target: Option<&str>) {
+pub(crate) fn check_tree_item<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: Option<&str>, item: &Spanned<Item>, target: Option<&str>) {
     let span = check_tree_place(&item.span);
     let here = match &item.node {
         Item::Fn { name, generics, receiver, args, config, ret_type, body, .. } => {
@@ -153,7 +153,7 @@ pub(crate) fn check_tree_item(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreePa
         },
         Item::Enum { name, variants, .. } => {
             let name = *name;
-            let here = ({ let __nikaia_arg4 = Some(&walk.text(name)); check_tree_named_item(walk, up, role, "Enum", __nikaia_arg4, (span).as_ref()) });
+            let here = ({ let __nikaia_arg4 = walk.text(name); check_tree_named_item(walk, up, role, "Enum", Some(&__nikaia_arg4), (span).as_ref()) });
             for variant in variants.iter() {
                 let at = walk.other(&here, "variants", "EnumVariant", Some(&walk.text(variant.name)), (check_tree_place(&variant.span)).as_ref());
                 match &variant.fields {
@@ -167,7 +167,7 @@ pub(crate) fn check_tree_item(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreePa
         },
         Item::Struct { name, generics, fields, rules, .. } => {
             let name = *name;
-            let here = ({ let __nikaia_arg4 = Some(&walk.text(name)); check_tree_named_item(walk, up, role, "Struct", __nikaia_arg4, (span).as_ref()) });
+            let here = ({ let __nikaia_arg4 = walk.text(name); check_tree_named_item(walk, up, role, "Struct", Some(&__nikaia_arg4), (span).as_ref()) });
             check_tree_generics(walk, &here, "generics", generics);
             check_tree_fields(walk, &here, fields);
             for rule in rules.iter() { ({ let __nikaia_arg1 = &check_tree_on_line(&walk, &here, &rule.span); check_tree_expr(walk, __nikaia_arg1, "rules", &rule.node) }); }
@@ -179,7 +179,7 @@ pub(crate) fn check_tree_item(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreePa
             if trait_name.is_some() { named = Some(walk.text(match trait_name { Some(__nikaia_value) => __nikaia_value, None => return })); }
             let here = check_tree_named_item(walk, up, role, "Impl", (named).as_deref(), (span).as_ref());
             check_tree_type(walk, &here, "target", target);
-            for method in methods.iter() { ({ let __nikaia_arg4 = Some(&walk.text(target.name)); check_tree_item(walk, &here, Some("methods"), method, __nikaia_arg4) }); }
+            for method in methods.iter() { ({ let __nikaia_arg4 = walk.text(target.name); check_tree_item(walk, &here, Some("methods"), method, Some(&__nikaia_arg4)) }); }
             check_tree_generics(walk, &here, "bounds", bounds);
             check_tree_types(walk, &here, "trait_args", trait_args);
             check_tree_generics(walk, &here, "generics", generics);
@@ -188,7 +188,7 @@ pub(crate) fn check_tree_item(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreePa
         },
         Item::Trait { name, methods, generics, types, .. } => {
             let name = *name;
-            let here = ({ let __nikaia_arg4 = Some(&walk.text(name)); check_tree_named_item(walk, up, role, "Trait", __nikaia_arg4, (span).as_ref()) });
+            let here = ({ let __nikaia_arg4 = walk.text(name); check_tree_named_item(walk, up, role, "Trait", Some(&__nikaia_arg4), (span).as_ref()) });
             check_tree_signatures(walk, &here, "methods", methods);
             check_tree_generics(walk, &here, "generics", generics);
             check_tree_generics(walk, &here, "types", types);
@@ -213,20 +213,20 @@ pub(crate) fn check_tree_item(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreePa
         },
         Item::Comptime { name, ty, value, bounds, .. } => {
             let name = *name;
-            let here = ({ let __nikaia_arg4 = Some(&walk.text(name)); check_tree_named_item(walk, up, role, "Comptime", __nikaia_arg4, (span).as_ref()) });
+            let here = ({ let __nikaia_arg4 = walk.text(name); check_tree_named_item(walk, up, role, "Comptime", Some(&__nikaia_arg4), (span).as_ref()) });
             check_tree_type_opt(walk, &here, "ty", (ty).as_ref());
             check_tree_expr(walk, &here, "value", value);
             check_tree_config(walk, &here, "bounds", bounds);
             here
         },
-        Item::Import { path, .. } => ({ let __nikaia_arg4 = Some(&walk.texts(path, "::")); check_tree_named_item(walk, up, role, "Import", __nikaia_arg4, (span).as_ref()) }),
+        Item::Import { path, .. } => ({ let __nikaia_arg4 = walk.texts(path, "::"); check_tree_named_item(walk, up, role, "Import", Some(&__nikaia_arg4), (span).as_ref()) }),
     };
     check_tree_attributes(walk, &here, &item.attributes);
 }
 
-pub(crate) fn check_tree_named_item(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, role: Option<&str>, kind: &'static str, name: Option<&str>, span: Option<&Span>) -> CheckTreeParent { walk.enter(up, role, "item", kind, name, None, None, span) }
+pub(crate) fn check_tree_named_item<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: Option<&str>, kind: &'static str, name: Option<&str>, span: Option<&Span>) -> CheckTreeParent { walk.enter(up, role, "item", kind, name, None, None, span) }
 
-pub(crate) fn check_tree_generics(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, role: &str, generics: &[GenericParam]) {
+pub(crate) fn check_tree_generics<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: &str, generics: &[GenericParam]) {
     for param in generics.iter() {
         let here = walk.other(up, role, "GenericParam", Some(&walk.text(param.name)), None);
         for types in param.bound_args.iter() { check_tree_types(walk, &here, "bound_args", types); }
@@ -235,16 +235,16 @@ pub(crate) fn check_tree_generics(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTr
 }
 
 #[inline(always)]
-pub(crate) fn check_tree_fixed(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, role: &str, types: &[FixedType]) {
+pub(crate) fn check_tree_fixed<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: &str, types: &[FixedType]) {
     for fixed in types.iter() {
         let here = walk.other(up, role, "FixedType", Some(&walk.text(fixed.name)), None);
         check_tree_type(walk, &here, "ty", &fixed.ty);
     }
 }
 
-pub(crate) fn check_tree_receiver(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, receiver: Option<&Receiver>) { if receiver.is_some() { walk.other(up, "receiver", "Receiver", Some("self"), None); } }
+pub(crate) fn check_tree_receiver<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, receiver: Option<&Receiver>) { if receiver.is_some() { walk.other(up, "receiver", "Receiver", Some("self"), None); } }
 
-pub(crate) fn check_tree_args(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, args: &[FnArg]) {
+pub(crate) fn check_tree_args<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, args: &[FnArg]) {
     for arg in args.iter() {
         let here = walk.other(up, "args", "FnArg", Some(&walk.text(arg.name)), (check_tree_place(&arg.span)).as_ref());
         check_tree_type(walk, &here, "ty", &arg.ty);
@@ -252,7 +252,7 @@ pub(crate) fn check_tree_args(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreePa
     }
 }
 
-pub(crate) fn check_tree_config_params(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, config: &[ConfigParam]) {
+pub(crate) fn check_tree_config_params<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, config: &[ConfigParam]) {
     for param in config.iter() {
         let here = walk.other(up, "config", "ConfigParam", Some(&walk.text(param.name)), None);
         check_tree_type(walk, &here, "ty", &param.ty);
@@ -260,7 +260,7 @@ pub(crate) fn check_tree_config_params(walk: &mut CheckTreeWalk<'_, '_>, up: &Ch
     }
 }
 
-pub(crate) fn check_tree_config(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, role: &str, config: &[ConfigArg]) {
+pub(crate) fn check_tree_config<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: &str, config: &[ConfigArg]) {
     for option in config.iter() {
         let here = walk.other(up, role, "ConfigArg", Some(&walk.text(option.name)), None);
         check_tree_expr(walk, &here, "value", &option.value);
@@ -268,7 +268,7 @@ pub(crate) fn check_tree_config(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTree
 }
 
 #[inline(always)]
-pub(crate) fn check_tree_fields(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, fields: &[FieldDef]) {
+pub(crate) fn check_tree_fields<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, fields: &[FieldDef]) {
     for field in fields.iter() {
         let here = walk.other(up, "fields", "FieldDef", Some(&walk.text(field.name)), (check_tree_place(&field.span)).as_ref());
         check_tree_type(walk, &here, "ty", &field.ty);
@@ -281,7 +281,7 @@ pub(crate) fn check_tree_fields(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTree
     }
 }
 
-pub(crate) fn check_tree_signatures(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, role: &str, methods: &[Spanned<TraitMethod>]) {
+pub(crate) fn check_tree_signatures<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: &str, methods: &[Spanned<TraitMethod>]) {
     for method in methods.iter() {
         let signature = &method.node;
         let here = walk.other(up, role, "TraitMethod", Some(&walk.text(signature.name)), (check_tree_place(&method.span)).as_ref());
@@ -295,7 +295,7 @@ pub(crate) fn check_tree_signatures(walk: &mut CheckTreeWalk<'_, '_>, up: &Check
     }
 }
 
-pub(crate) fn check_tree_type(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, role: &str, ty: &Type) {
+pub(crate) fn check_tree_type<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: &str, ty: &Type) {
     let name: Option<String> = if ty.is_tuple { None } else { Some(walk.text(ty.name)) };
     let here = walk.enter(up, Some(role), "type", "Type", (name).as_deref(), None, None, None);
     check_tree_types(walk, &here, "generics", &ty.generics);
@@ -306,25 +306,25 @@ pub(crate) fn check_tree_type(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreePa
     }
 }
 
-pub(crate) fn check_tree_type_opt(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, role: &'static str, ty: Option<&Type>) { if ty.is_some() { check_tree_type(walk, up, role, match ty { Some(__nikaia_value) => __nikaia_value, None => return }); } }
+pub(crate) fn check_tree_type_opt<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: &'static str, ty: Option<&Type>) { if ty.is_some() { check_tree_type(walk, up, role, match ty { Some(__nikaia_value) => __nikaia_value, None => return }); } }
 
-pub(crate) fn check_tree_types(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, role: &'static str, types: &[Type]) { for ty in types.iter() { check_tree_type(walk, up, role, ty); } }
+pub(crate) fn check_tree_types<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: &'static str, types: &[Type]) { for ty in types.iter() { check_tree_type(walk, up, role, ty); } }
 
-pub(crate) fn check_tree_block(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, role: &'static str, block: &Block) { for stmt in block.stmts.iter() { check_tree_stmt(walk, up, role, stmt); } }
+pub(crate) fn check_tree_block<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: &'static str, block: &Block) { for stmt in block.stmts.iter() { check_tree_stmt(walk, up, role, stmt); } }
 
-pub(crate) fn check_tree_block_opt(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, role: &'static str, block: Option<&Block>) { if block.is_some() { check_tree_block(walk, up, role, match block { Some(__nikaia_value) => __nikaia_value, None => return }); } }
+pub(crate) fn check_tree_block_opt<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: &'static str, block: Option<&Block>) { if block.is_some() { check_tree_block(walk, up, role, match block { Some(__nikaia_value) => __nikaia_value, None => return }); } }
 
-pub(crate) fn check_tree_stmt(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, role: &'static str, stmt: &Spanned<Stmt>) {
+pub(crate) fn check_tree_stmt<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: &'static str, stmt: &Spanned<Stmt>) {
     let span = check_tree_place(&stmt.span);
     match &stmt.node {
         Stmt::Let { names, ty, value, .. } => {
-            let here = ({ let __nikaia_arg4 = Some(&walk.texts(names, ", ")); check_tree_named_stmt(walk, up, role, "Let", __nikaia_arg4, (span).as_ref()) });
+            let here = ({ let __nikaia_arg4 = walk.texts(names, ", "); check_tree_named_stmt(walk, up, role, "Let", Some(&__nikaia_arg4), (span).as_ref()) });
             check_tree_type_opt(walk, &here, "ty", (ty).as_ref());
             check_tree_expr(walk, &here, "value", value);
         },
         Stmt::Comptime { name, ty, value, bounds } => {
             let name = *name;
-            let here = ({ let __nikaia_arg4 = Some(&walk.text(name)); check_tree_named_stmt(walk, up, role, "Comptime", __nikaia_arg4, (span).as_ref()) });
+            let here = ({ let __nikaia_arg4 = walk.text(name); check_tree_named_stmt(walk, up, role, "Comptime", Some(&__nikaia_arg4), (span).as_ref()) });
             check_tree_type_opt(walk, &here, "ty", (ty).as_ref());
             check_tree_expr(walk, &here, "value", value);
             check_tree_config(walk, &here, "bounds", bounds);
@@ -337,7 +337,7 @@ pub(crate) fn check_tree_stmt(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreePa
             check_tree_expr(walk, &here, "value", value);
         },
         Stmt::For { bindings, iter, body, handler, .. } => {
-            let here = ({ let __nikaia_arg4 = Some(&walk.texts(bindings, ", ")); check_tree_named_stmt(walk, up, role, "For", __nikaia_arg4, (span).as_ref()) });
+            let here = ({ let __nikaia_arg4 = walk.texts(bindings, ", "); check_tree_named_stmt(walk, up, role, "For", Some(&__nikaia_arg4), (span).as_ref()) });
             check_tree_expr(walk, &here, "iter", iter);
             check_tree_block(walk, &here, "body", body);
             check_tree_block_opt(walk, &here, "handler", (handler).as_ref());
@@ -364,13 +364,13 @@ pub(crate) fn check_tree_stmt(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreePa
     }
 }
 
-pub(crate) fn check_tree_named_stmt(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, role: &'static str, kind: &'static str, name: Option<&str>, span: Option<&Span>) -> CheckTreeParent { walk.enter(up, Some(role), "stmt", kind, name, None, None, span) }
+pub(crate) fn check_tree_named_stmt<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: &'static str, kind: &'static str, name: Option<&str>, span: Option<&Span>) -> CheckTreeParent { walk.enter(up, Some(role), "stmt", kind, name, None, None, span) }
 
-pub(crate) fn check_tree_opt(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, role: &'static str, expr: Option<&Expr>) { if expr.is_some() { check_tree_expr(walk, up, role, match expr { Some(__nikaia_value) => __nikaia_value, None => return }); } }
+pub(crate) fn check_tree_opt<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: &'static str, expr: Option<&Expr>) { if expr.is_some() { check_tree_expr(walk, up, role, match expr { Some(__nikaia_value) => __nikaia_value, None => return }); } }
 
-pub(crate) fn check_tree_exprs(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, role: &'static str, exprs: &[Expr]) { for expr in exprs.iter() { check_tree_expr(walk, up, role, expr); } }
+pub(crate) fn check_tree_exprs<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: &'static str, exprs: &[Expr]) { for expr in exprs.iter() { check_tree_expr(walk, up, role, expr); } }
 
-pub(crate) fn check_tree_inits(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, fields: &[FieldInit]) {
+pub(crate) fn check_tree_inits<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, fields: &[FieldInit]) {
     for field in fields.iter() {
         let here = walk.other(up, "fields", "FieldInit", Some(&walk.text(field.name)), None);
         check_tree_opt(walk, &here, "value", (field.value).as_ref());
@@ -385,7 +385,7 @@ pub(crate) fn check_tree_unary(op: &UnaryOp) -> String {
     }
 }
 
-pub(crate) fn check_tree_expr(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, role: &str, expr: &Expr) {
+pub(crate) fn check_tree_expr<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: &str, expr: &Expr) {
     match expr {
         Expr::LitInt { value, negative, .. } => {
             let negative = *negative; let value = *value;
@@ -619,7 +619,7 @@ pub(crate) fn check_tree_expr(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreePa
     }
 }
 
-pub(crate) fn check_tree_pattern(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, role: &str, pattern: &MatchPattern) {
+pub(crate) fn check_tree_pattern<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: &str, pattern: &MatchPattern) {
     match pattern {
         MatchPattern::Otherwise => { walk.pattern(up, role, "Otherwise", None); },
         MatchPattern::Rest => { walk.pattern(up, role, "Rest", None); },
@@ -664,9 +664,9 @@ pub(crate) fn check_tree_path(walk: &CheckTreeWalk<'_, '_>, path: &[winnow_gramm
     Some(walk.texts(path, "::"))
 }
 
-pub(crate) fn check_tree_patterns(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, role: &'static str, patterns: &[MatchPattern]) { for pattern in patterns.iter() { check_tree_pattern(walk, up, role, pattern); } }
+pub(crate) fn check_tree_patterns<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: &'static str, patterns: &[MatchPattern]) { for pattern in patterns.iter() { check_tree_pattern(walk, up, role, pattern); } }
 
-pub(crate) fn check_tree_rule(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, book: &str, rule: &GrammarRule) {
+pub(crate) fn check_tree_rule<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, book: &str, rule: &GrammarRule) {
     let name = walk.text(rule.name);
     let here = walk.grammar_part(up, "rules", "GrammarRule", Some(&name), None, (check_tree_place(&rule.span)).as_ref());
     if rule.frame.is_some() {
@@ -681,7 +681,7 @@ pub(crate) fn check_tree_rule(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreePa
 }
 
 #[inline(always)]
-pub(crate) fn check_tree_alts(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, book: &str, rule: &str, alts: &[GrammarAlt]) {
+pub(crate) fn check_tree_alts<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, book: &str, rule: &str, alts: &[GrammarAlt]) {
     for alt in alts.iter() {
         let here = walk.grammar_part(up, "alts", "GrammarAlt", None, None, None);
         check_tree_grammar(walk, &here, "pattern", book, rule, &alt.pattern);
@@ -693,9 +693,9 @@ pub(crate) fn check_tree_alts(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreePa
     }
 }
 
-pub(crate) fn check_tree_grammars(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, role: &'static str, book: &str, rule: &str, patterns: &[Spanned<Pattern>]) { for pattern in patterns.iter() { check_tree_grammar(walk, up, role, book, rule, pattern); } }
+pub(crate) fn check_tree_grammars<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: &'static str, book: &str, rule: &str, patterns: &[Spanned<Pattern>]) { for pattern in patterns.iter() { check_tree_grammar(walk, up, role, book, rule, pattern); } }
 
-pub(crate) fn check_tree_grammar(walk: &mut CheckTreeWalk<'_, '_>, up: &CheckTreeParent, role: &'static str, book: &str, rule: &str, pattern: &Spanned<Pattern>) {
+pub(crate) fn check_tree_grammar<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, role: &'static str, book: &str, rule: &str, pattern: &Spanned<Pattern>) {
     let span = check_tree_place(&pattern.span);
     match &pattern.node {
         Pattern::Seq(parts) => {
@@ -812,7 +812,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     spans.insert(5u32, Span { start: 28u32, end: 38u32 });
     let source: String = String::from("fn main() {\n\tlet a = 1 + 2\n\tprintln(a)\n}\n");
     let expected = vec!["{'file': 'a.nika', 'functions': [{'name': 'main', 'rule': null}], 'nodes': [", "{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 40},", "{'at': 1, 'up': 0, 'nth': 0, 'role': 'body', 'part': 'stmt', 'kind': 'Let', 'name': 'a', 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': 13, 'end': 26},", "{'at': 2, 'up': 1, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Binary', 'name': '+', 'value': null, 'node': 2, 'fn': 0, 'line': 2, 'start': 21, 'end': 26},", "{'at': 3, 'up': 2, 'nth': 0, 'role': 'lhs', 'part': 'expr', 'kind': 'LitInt', 'name': null, 'value': '1', 'node': 0, 'fn': 0, 'line': 2, 'start': 21, 'end': 22},", "{'at': 4, 'up': 2, 'nth': 1, 'role': 'rhs', 'part': 'expr', 'kind': 'LitInt', 'name': null, 'value': '2', 'node': 1, 'fn': 0, 'line': 2, 'start': 25, 'end': 26},", "{'at': 5, 'up': 0, 'nth': 1, 'role': 'body', 'part': 'stmt', 'kind': 'Expr', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 3, 'start': 28, 'end': 38},", "{'at': 6, 'up': 5, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Call', 'name': null, 'value': null, 'node': 5, 'fn': 0, 'line': 3, 'start': 28, 'end': 38},", "{'at': 7, 'up': 6, 'nth': 0, 'role': 'func', 'part': 'expr', 'kind': 'Variable', 'name': 'println', 'value': null, 'node': 3, 'fn': 0, 'line': 3, 'start': 28, 'end': 35},", "{'at': 8, 'up': 6, 'nth': 1, 'role': 'args', 'part': 'expr', 'kind': 'Variable', 'name': 'a', 'value': null, 'node': 4, 'fn': 0, 'line': 3, 'start': 36, 'end': 37}", "]}"];
-    match (&(check_tree_test_entry(&program, &words, &spans, &source)), &(nikaia_std::block::Text::from(expected.join("\n"))), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(check_tree_test_entry(program, words, spans, source) == expected.join(\"\\n\"))", None, &[("check_tree_test_entry(program, words, spans, source)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("expected.join(\"\\n\")", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    if !(check_tree_test_entry(&program, &words, &spans, &source) == expected.join("\n")) { nikaia_std::abort::assertion_failed("assert(check_tree_test_entry(program, words, spans, source) == expected.join(\"\\n\"))", None, &[("check_tree_test_entry(program, words, spans, source)", (&&nikaia_std::abort::Operand(&(check_tree_test_entry(&program, &words, &spans, &source)))).shown()), ("expected.join(\"\\n\")", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(expected.join("\n"))))).shown()), ]) };
     Ok(())
 }
 
@@ -826,7 +826,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     let spans: collections::BTreeMap<u32, Span> = collections::BTreeMap::new();
     let source: String = String::from("fn main() {\nlet m: HashMap[String, i64] = []\n}\n");
     let expected = vec!["{'file': 'a.nika', 'functions': [{'name': 'main', 'rule': null}], 'nodes': [", "{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 46},", "{'at': 1, 'up': 0, 'nth': 0, 'role': 'body', 'part': 'stmt', 'kind': 'Let', 'name': 'm', 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': 12, 'end': 44},", "{'at': 2, 'up': 1, 'nth': 0, 'role': 'ty', 'part': 'type', 'kind': 'Type', 'name': 'HashMap', 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},", "{'at': 3, 'up': 2, 'nth': 0, 'role': 'generics', 'part': 'type', 'kind': 'Type', 'name': 'String', 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},", "{'at': 4, 'up': 2, 'nth': 1, 'role': 'generics', 'part': 'type', 'kind': 'Type', 'name': 'i64', 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},", "{'at': 5, 'up': 1, 'nth': 1, 'role': 'value', 'part': 'expr', 'kind': 'ListLit', 'name': null, 'value': null, 'node': 0, 'fn': 0, 'line': 2, 'start': null, 'end': null}", "]}"];
-    match (&(check_tree_test_entry(&program, &words, &spans, &source)), &(nikaia_std::block::Text::from(expected.join("\n"))), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(check_tree_test_entry(program, words, spans, source) == expected.join(\"\\n\"))", None, &[("check_tree_test_entry(program, words, spans, source)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("expected.join(\"\\n\")", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    if !(check_tree_test_entry(&program, &words, &spans, &source) == expected.join("\n")) { nikaia_std::abort::assertion_failed("assert(check_tree_test_entry(program, words, spans, source) == expected.join(\"\\n\"))", None, &[("check_tree_test_entry(program, words, spans, source)", (&&nikaia_std::abort::Operand(&(check_tree_test_entry(&program, &words, &spans, &source)))).shown()), ("expected.join(\"\\n\")", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(expected.join("\n"))))).shown()), ]) };
     Ok(())
 }
 
@@ -839,7 +839,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     let spans: collections::BTreeMap<u32, Span> = collections::BTreeMap::new();
     let source: String = String::from("fn main() {\nmatch s {\nShape::Dot(x, y) => x,\nn if ready => 1,\n}\n}\n");
     let expected = vec!["{'file': 'a.nika', 'functions': [{'name': 'main', 'rule': null}], 'nodes': [", "{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 65},", "{'at': 1, 'up': 0, 'nth': 0, 'role': 'body', 'part': 'stmt', 'kind': 'Expr', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': 12, 'end': 63},", "{'at': 2, 'up': 1, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Match', 'name': null, 'value': null, 'node': 4, 'fn': 0, 'line': 2, 'start': null, 'end': null},", "{'at': 3, 'up': 2, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Variable', 'name': 's', 'value': null, 'node': 0, 'fn': 0, 'line': 2, 'start': null, 'end': null},", "{'at': 4, 'up': 2, 'nth': 1, 'role': 'arms', 'part': 'other', 'kind': 'MatchArm', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},", "{'at': 5, 'up': 4, 'nth': 0, 'role': 'pattern', 'part': 'pattern', 'kind': 'Tuple', 'name': 'Shape::Dot', 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},", "{'at': 6, 'up': 5, 'nth': 0, 'role': 'parts', 'part': 'pattern', 'kind': 'Path', 'name': 'x', 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},", "{'at': 7, 'up': 5, 'nth': 1, 'role': 'parts', 'part': 'pattern', 'kind': 'Path', 'name': 'y', 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},", "{'at': 8, 'up': 4, 'nth': 1, 'role': 'body', 'part': 'expr', 'kind': 'Variable', 'name': 'x', 'value': null, 'node': 1, 'fn': 0, 'line': 2, 'start': null, 'end': null},", "{'at': 9, 'up': 2, 'nth': 2, 'role': 'arms', 'part': 'other', 'kind': 'MatchArm', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},", "{'at': 10, 'up': 9, 'nth': 0, 'role': 'pattern', 'part': 'pattern', 'kind': 'Path', 'name': 'n', 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},", "{'at': 11, 'up': 9, 'nth': 1, 'role': 'guard', 'part': 'expr', 'kind': 'Variable', 'name': 'ready', 'value': null, 'node': 2, 'fn': 0, 'line': 2, 'start': null, 'end': null},", "{'at': 12, 'up': 9, 'nth': 2, 'role': 'body', 'part': 'expr', 'kind': 'LitInt', 'name': null, 'value': '1', 'node': 3, 'fn': 0, 'line': 2, 'start': null, 'end': null}", "]}"];
-    match (&(check_tree_test_entry(&program, &words, &spans, &source)), &(nikaia_std::block::Text::from(expected.join("\n"))), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(check_tree_test_entry(program, words, spans, source) == expected.join(\"\\n\"))", None, &[("check_tree_test_entry(program, words, spans, source)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("expected.join(\"\\n\")", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    if !(check_tree_test_entry(&program, &words, &spans, &source) == expected.join("\n")) { nikaia_std::abort::assertion_failed("assert(check_tree_test_entry(program, words, spans, source) == expected.join(\"\\n\"))", None, &[("check_tree_test_entry(program, words, spans, source)", (&&nikaia_std::abort::Operand(&(check_tree_test_entry(&program, &words, &spans, &source)))).shown()), ("expected.join(\"\\n\")", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(expected.join("\n"))))).shown()), ]) };
     Ok(())
 }
 
@@ -853,7 +853,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     let spans: collections::BTreeMap<u32, Span> = collections::BTreeMap::new();
     let source: String = String::from("fn main() {\nif c {\nreturn 1\n} else {\nreturn\nbreak\n}\n}\n");
     let expected = vec!["{'file': 'a.nika', 'functions': [{'name': 'main', 'rule': null}], 'nodes': [", "{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 53},", "{'at': 1, 'up': 0, 'nth': 0, 'role': 'body', 'part': 'stmt', 'kind': 'Expr', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': 12, 'end': 51},", "{'at': 2, 'up': 1, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'If', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},", "{'at': 3, 'up': 2, 'nth': 0, 'role': 'cond', 'part': 'expr', 'kind': 'Variable', 'name': 'c', 'value': null, 'node': 0, 'fn': 0, 'line': 2, 'start': null, 'end': null},", "{'at': 4, 'up': 2, 'nth': 1, 'role': 'then_branch', 'part': 'stmt', 'kind': 'Return', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 3, 'start': 19, 'end': 27},", "{'at': 5, 'up': 4, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'LitInt', 'name': null, 'value': '1', 'node': 1, 'fn': 0, 'line': 3, 'start': null, 'end': null},", "{'at': 6, 'up': 2, 'nth': 2, 'role': 'else_branch', 'part': 'stmt', 'kind': 'Return', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 5, 'start': 37, 'end': 43},", "{'at': 7, 'up': 2, 'nth': 3, 'role': 'else_branch', 'part': 'stmt', 'kind': 'Break', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 6, 'start': 44, 'end': 49}", "]}"];
-    match (&(check_tree_test_entry(&program, &words, &spans, &source)), &(nikaia_std::block::Text::from(expected.join("\n"))), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(check_tree_test_entry(program, words, spans, source) == expected.join(\"\\n\"))", None, &[("check_tree_test_entry(program, words, spans, source)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("expected.join(\"\\n\")", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    if !(check_tree_test_entry(&program, &words, &spans, &source) == expected.join("\n")) { nikaia_std::abort::assertion_failed("assert(check_tree_test_entry(program, words, spans, source) == expected.join(\"\\n\"))", None, &[("check_tree_test_entry(program, words, spans, source)", (&&nikaia_std::abort::Operand(&(check_tree_test_entry(&program, &words, &spans, &source)))).shown()), ("expected.join(\"\\n\")", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(expected.join("\n"))))).shown()), ]) };
     Ok(())
 }
 
@@ -869,7 +869,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
     let spans: collections::BTreeMap<u32, Span> = collections::BTreeMap::new();
     let source: String = String::from("grammar Dates {\nentry rule day -> String\n= n:digit{1,2} -> { n }\n}\n");
     let expected = vec!["{'file': 'a.nika', 'functions': [{'name': 'Dates::day', 'rule': 'day'}], 'nodes': [", "{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Grammar', 'name': 'Dates', 'value': null, 'node': null, 'fn': null, 'line': 1, 'start': 0, 'end': 66},", "{'at': 1, 'up': 0, 'nth': 0, 'role': 'rules', 'part': 'grammar', 'kind': 'GrammarRule', 'name': 'day', 'value': null, 'node': null, 'fn': null, 'line': 2, 'start': 16, 'end': 64},", "{'at': 2, 'up': 1, 'nth': 0, 'role': 'ret_type', 'part': 'type', 'kind': 'Type', 'name': 'String', 'value': null, 'node': null, 'fn': null, 'line': 2, 'start': null, 'end': null},", "{'at': 3, 'up': 1, 'nth': 1, 'role': 'alts', 'part': 'grammar', 'kind': 'GrammarAlt', 'name': null, 'value': null, 'node': null, 'fn': null, 'line': 2, 'start': null, 'end': null},", "{'at': 4, 'up': 3, 'nth': 0, 'role': 'pattern', 'part': 'grammar', 'kind': 'Bind', 'name': 'n', 'value': null, 'node': null, 'fn': null, 'line': 3, 'start': 43, 'end': 55},", "{'at': 5, 'up': 4, 'nth': 0, 'role': 'pat', 'part': 'grammar', 'kind': 'Repeat', 'name': '{1,2}', 'value': null, 'node': null, 'fn': null, 'line': 3, 'start': 45, 'end': 55},", "{'at': 6, 'up': 5, 'nth': 0, 'role': 'pat', 'part': 'grammar', 'kind': 'Ref', 'name': 'digit', 'value': null, 'node': null, 'fn': null, 'line': 3, 'start': 45, 'end': 50},", "{'at': 7, 'up': 3, 'nth': 1, 'role': 'action', 'part': 'stmt', 'kind': 'Expr', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 3, 'start': 61, 'end': 62},", "{'at': 8, 'up': 7, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Variable', 'name': 'n', 'value': null, 'node': 0, 'fn': 0, 'line': 3, 'start': null, 'end': null}", "]}"];
-    match (&(check_tree_test_entry(&program, &words, &spans, &source)), &(nikaia_std::block::Text::from(expected.join("\n"))), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(check_tree_test_entry(program, words, spans, source) == expected.join(\"\\n\"))", None, &[("check_tree_test_entry(program, words, spans, source)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("expected.join(\"\\n\")", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    if !(check_tree_test_entry(&program, &words, &spans, &source) == expected.join("\n")) { nikaia_std::abort::assertion_failed("assert(check_tree_test_entry(program, words, spans, source) == expected.join(\"\\n\"))", None, &[("check_tree_test_entry(program, words, spans, source)", (&&nikaia_std::abort::Operand(&(check_tree_test_entry(&program, &words, &spans, &source)))).shown()), ("expected.join(\"\\n\")", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(expected.join("\n"))))).shown()), ]) };
     Ok(())
 }
 
@@ -880,8 +880,8 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     let one = check_tree_test_main(&words, vec![], 12u32);
     let files: Vec<String> = vec![check_tree_file("src/a \"b\".nika", &empty, &words, &spans, ""), check_tree_file("main.nika", &one, &words, &spans, "fn main() {\n}\n")];
     let expected = vec!["{'format': 1, 'files': [", "{'file': 'src/a \\'b\\'.nika', 'functions': [], 'nodes': []},", "{'file': 'main.nika', 'functions': [{'name': 'main', 'rule': null}], 'nodes': [", "{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 12}", "]}", "]}", ""];
-    match (&(nikaia_std::block::Text::from(check_tree_document(&files).replace("\"", "'"))), &(nikaia_std::block::Text::from(expected.join("\n"))), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(check_tree_document(files).replace(\"\\\"\", \"'\") == expected.join(\"\\n\"))", None, &[("check_tree_document(files).replace(\"\\\"\", \"'\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("expected.join(\"\\n\")", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
-    match (&(check_tree_document(&vec![])), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "{\"format\": 1, \"files\": []}\n") { nikaia_std::abort::assertion_failed("assert(check_tree_document([]) == \"{\\\"format\\\": 1, \\\"files\\\": []}\\n\")", None, &[("check_tree_document([])", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    if !(check_tree_document(&files).replace("\"", "'") == expected.join("\n")) { nikaia_std::abort::assertion_failed("assert(check_tree_document(files).replace(\"\\\"\", \"'\") == expected.join(\"\\n\"))", None, &[("check_tree_document(files).replace(\"\\\"\", \"'\")", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(check_tree_document(&files).replace("\"", "'"))))).shown()), ("expected.join(\"\\n\")", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(expected.join("\n"))))).shown()), ]) };
+    if !(check_tree_document(&vec![]) == "{\"format\": 1, \"files\": []}\n") { nikaia_std::abort::assertion_failed("assert(check_tree_document([]) == \"{\\\"format\\\": 1, \\\"files\\\": []}\\n\")", None, &[("check_tree_document([])", (&&nikaia_std::abort::Operand(&(check_tree_document(&vec![])))).shown()), ]) };
     Ok(())
 }
 
