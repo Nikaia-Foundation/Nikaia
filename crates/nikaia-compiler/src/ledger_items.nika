@@ -1794,6 +1794,7 @@ fn ledger_computed_default[H: LedgerInferHost](
 					computed.option,
 					option.default,
 					written_ty(view.words, view.aliases, option.ty),
+					known,
 				)
 			},
 			// An `entry` rule's option, by the rule's place (#3482).
