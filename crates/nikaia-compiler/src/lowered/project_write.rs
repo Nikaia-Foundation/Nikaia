@@ -28,16 +28,16 @@ impl std::fmt::Display for ProjectWriteRefusal {
 }
 impl std::error::Error for ProjectWriteRefusal {}
 
-pub async fn project_write_ledger(path: &std::path::Path, ledger: &str, locked: bool, whole: &mut impl ::core::ops::FnMut(&std::path::Path, &str) -> Option<String>) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub async fn project_write_ledger(path: &std::path::Path, ledger: &str, locked: bool, whole: &mut impl ::core::ops::FnMut(&std::path::Path, &str) -> Option<String>) -> Result<(), nikaia_std::error::Thrown<ProjectWriteRefusal>> {
     if !locked {
         let failed = match whole(path, ledger) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-        return Err(nikaia_std::error::raise(ProjectWriteRefusal::Failed(failed), &"project_write_ledger"));
+        return Err(nikaia_std::error::throwing(ProjectWriteRefusal::Failed(failed), &"project_write_ledger"));
     }
     let committed = match fs::read_to_string(path, &fs::Root::Anywhere).await {
         Ok(value) => value,
-        Err(error) => { return Err(nikaia_std::error::raise(ProjectWriteRefusal::Failed(format!("{}: {}", project_check_locked_ledger_missing(&nikaia_std::fs::path::display(&(path))), error)), &"project_write_ledger")) },
+        Err(error) => { return Err(nikaia_std::error::throwing(ProjectWriteRefusal::Failed(format!("{}: {}", project_check_locked_ledger_missing(&nikaia_std::fs::path::display(&(path))), error)), &"project_write_ledger")) },
     };
-    if committed != ledger { return Err(nikaia_std::error::raise(ProjectWriteRefusal::Refused(project_check_locked_ledger_changed(&nikaia_std::fs::path::display(&(path)), &nikaia_std::block::Text::from(changed_lines(ledger, &committed).join("\n")))), &"project_write_ledger")); }
+    if committed != ledger { return Err(nikaia_std::error::throwing(ProjectWriteRefusal::Refused(project_check_locked_ledger_changed(&nikaia_std::fs::path::display(&(path)), &nikaia_std::block::Text::from(changed_lines(ledger, &committed).join("\n")))), &"project_write_ledger")); }
     Ok(())
 }
 

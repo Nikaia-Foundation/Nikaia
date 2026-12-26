@@ -52,7 +52,7 @@ impl<'a> CheckTreeWalk<'a, 'a> {
         loop {
             let width = match high.checked_sub(low) { Some(__nikaia_value) => __nikaia_value, None => break };
             if width <= 1 { break; }
-            let middle = match low.checked_add(width / 2) { Some(__nikaia_value) => __nikaia_value, None => break };
+            let middle: i64 = match low.checked_add(width / 2) { Some(__nikaia_value) => __nikaia_value, None => break };
             if middle < 0 || middle >= self.starts.len() as i64 { break; }
             if *unsafe { nikaia_std::proven::read(&self.starts, (middle) as usize) } <= at { low = middle; } else { high = middle; }
         }
@@ -967,7 +967,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
     let bound = Pattern::Bind { name: words.intern_string("n"), pat: nikaia_std::block::Boxed::new(Spanned::documented(many, Span { start: 45u32, end: 55u32 }, None)) };
     let action = Block { stmts: vec![check_tree_test_stmt(Stmt::Expr(check_tree_test_name(&words, "n", 0u32)), 61u32, 62u32)] };
     let rule = GrammarRule { name: words.intern_string("day"), is_entry: true, is_main: false, stream: false, frame: None, ret_type: Some(check_tree_test_type(&words, "String", vec![])), label: None, alts: vec![GrammarAlt { pattern: Spanned::documented(bound, Span { start: 43u32, end: 55u32 }, None), action: Some(action) }], span: Span { start: 16u32, end: 64u32 }, args: vec![], config: vec![], generics: vec![], copied_for: vec![] };
-    let book = Item::Grammar(GrammarDef { name: words.intern_string("Dates"), rules: vec![rule], public: false });
+    let book = Item::Grammar(GrammarDef { name: words.intern_string("Dates"), rules: vec![rule], public: false, closed: vec![] });
     let program = Program { items: vec![Spanned::documented(book, Span { start: 0u32, end: 66u32 }, None)], set_aside: vec![] };
     let spans: collections::BTreeMap<u32, Span> = collections::BTreeMap::new();
     let source: String = String::from("grammar Dates {\nentry rule day -> String\n= n:digit{1,2} -> { n }\n}\n");

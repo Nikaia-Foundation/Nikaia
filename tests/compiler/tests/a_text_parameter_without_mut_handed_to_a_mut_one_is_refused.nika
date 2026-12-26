@@ -1,0 +1,79 @@
+// Known defect: A `String` parameter without `mut` handed to a `mut` parameter is refused as a declared `ref String` (#5155)
+// The compiler lends the text, the author wrote `String`: what is missing is
+// the `mut` (`NK1138`), as for a parameter of any other type.
+struct Step {
+	run: fn(mut String) sync,
+	clear: fn(mut String?) sync,
+}
+
+struct Pen {
+	n: i64,
+}
+
+impl Pen {
+	fn sign(ref self, mut t: String) sync {
+		t.push_str("!")
+	}
+}
+
+fn grow(mut t: String) sync {
+	t.push_str("xyz")
+}
+
+fn drop_it(mut t: String?) sync {
+	t = null
+}
+
+fn through_a_field(s: Step, n: String) {
+	s.run(n)
+}
+
+fn through_an_option_field(s: Step, n: String?) {
+	s.clear(n)
+}
+
+fn through_code(run: fn(mut String?), n: String?) {
+	run(n)
+}
+
+fn through_a_name(n: String) {
+	grow(n)
+}
+
+fn through_a_method(p: Pen, n: String) {
+	p.sign(n)
+}
+
+fn an_option(n: String?) {
+	drop_it(n)
+}
+
+fn a_proved_option(n: String?) {
+	if n != null {
+		grow(n)
+	}
+}
+
+fn a_piece(n: String) {
+	grow(n.trim())
+}
+
+fn a_changed_one(s: Step, mut n: String) {
+	s.run(n)
+	grow(n)
+}
+
+fn main() throws {
+	let s = Step { run: fn(mut t) { grow(t) }, clear: fn(mut t) { t = null } }
+	let p = Pen { n: 1 }
+	through_a_field(s, f"ab{1}")
+	through_an_option_field(s, f"ab{1}")
+	through_code(fn(mut t) { t = null }, f"ab{1}")
+	through_a_name(f"ab{1}")
+	through_a_method(p, f"ab{1}")
+	an_option(f"ab{1}")
+	a_proved_option(f"ab{1}")
+	a_piece(f"ab{1}")
+	let mut n = f"ab{1}"
+	a_changed_one(s, n)
+}

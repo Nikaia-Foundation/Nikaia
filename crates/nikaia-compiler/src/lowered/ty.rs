@@ -1157,6 +1157,7 @@ impl nikaia_std::block::DeepSize for ConfigContract {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Signature {
+    pub type_params: Vec<String>,
     pub bounds: Vec<(String, Vec<String>)>,
     pub params: Vec<(String, Ty)>,
     pub mutable: Vec<String>,
@@ -1169,12 +1170,12 @@ pub struct Signature {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Signature {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.mutable) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.config) + nikaia_std::__nikaia_deep_size!(self.result) + nikaia_std::__nikaia_deep_size!(self.pos_from) + nikaia_std::__nikaia_deep_size!(self.comptime_params)
+        nikaia_std::__nikaia_deep_size!(self.type_params) + nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.mutable) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.config) + nikaia_std::__nikaia_deep_size!(self.result) + nikaia_std::__nikaia_deep_size!(self.pos_from) + nikaia_std::__nikaia_deep_size!(self.comptime_params)
     }
 }
 
 impl Signature {
-    pub fn empty() -> Signature { Signature { bounds: vec![], params: vec![], mutable: vec![], reads: vec![], config: vec![], result: None, pos_from: vec![], comptime_params: vec![] } }
+    pub fn empty() -> Signature { Signature { type_params: vec![], bounds: vec![], params: vec![], mutable: vec![], reads: vec![], config: vec![], result: None, pos_from: vec![], comptime_params: vec![] } }
     pub(crate) fn takes_a_receiver(&self) -> bool { !self.params.is_empty() && unsafe { nikaia_std::proven::read(&self.params, (0) as usize) }.0 == "self" }
     pub(crate) fn result_or_unit(&self) -> Ty {
         nikaia_std::index::or(match self.result.as_ref() {
@@ -1212,11 +1213,20 @@ impl Signature {
                 inside.push_str(&format!("{}: {} = {}", option.name, typed, option.default));
             }
         }
-        let mut before: String = String::from("");
-        if !self.bounds.is_empty() {
+        #[allow(unused_mut)] let mut declared: Vec<(String, Vec<String>)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        if !said {
+            declared.reserve_in(self.type_params.iter().size_hint().0, nikaia_std::block::place::Block); for name in self.type_params.iter() {
+                let mut traits: Vec<String> = vec![];
+                for bound in self.bounds.iter() { if bound.0 == *name { traits = bound.1.copy_owned(); } }
+                declared.push_in((nikaia_std::block::Text::from(name.to_string()), traits), nikaia_std::block::place::Block);
+            }
+        }
+        for bound in self.bounds.iter() { if said || !nikaia_std::list::contains(&self.type_params, &bound.0) { declared.push_in((nikaia_std::block::Text::from(bound.0.to_string()), bound.1.copy_owned()), nikaia_std::block::place::Block); } }
+        let mut before: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
+        if !declared.is_empty() {
             before.push('[');
             let mut first = true;
-            for (name, traits) in self.bounds.iter() {
+            for (name, traits) in declared.iter() {
                 if !first { before.push_str(", "); }
                 first = false;
                 before.push_str(name);

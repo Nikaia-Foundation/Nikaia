@@ -1,0 +1,19 @@
+// Known defect: an error's `message` that pauses is NK1343 (#5045)
+// ADR-288 D25: `Error`'s `message` never pauses, since an error is shown where
+// nothing can wait, so a body that reads a file is refused where it stands.
+use std::fs
+
+struct Broken {
+	path: String,
+}
+
+impl Error for Broken {
+	fn message(ref self) -> String {
+		let text = fs::read_to_string(self.path, fs::Root::Anywhere) catch { return "none" }
+		return f"broken: {text}"
+	}
+}
+
+fn main() throws {
+	println(f"{Broken { path: "/etc/hostname" }}")
+}

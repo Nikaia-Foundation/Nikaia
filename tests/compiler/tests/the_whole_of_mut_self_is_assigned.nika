@@ -1,0 +1,114 @@
+// Known defect: assigning the whole of `mut self` is refused (#5078)
+// `self = v` in a method that takes `mut self` gives the caller's value a new
+// one, as `k = v` does for a parameter `mut k` (ADR-views-v5 D3, D33).
+
+enum Kind {
+	Text(Vec[i64]),
+	None,
+}
+
+impl Kind {
+	fn clear(mut self) {
+		self = Kind::None
+	}
+}
+
+struct P { a: i64, s: String }
+
+enum Copyish { A, B }
+
+struct Small { x: i64 }
+
+struct Box2[T] { items: Vec[T] }
+
+trait Reset {
+	fn reset(mut self)
+}
+
+fn text(n: i64) -> String {
+	let mut s = String()
+	s.push_str(f"t{n}")
+	return s
+}
+
+impl P {
+	fn replace(mut self, n: i64) {
+		self = P { a: n, s: text(n) }
+	}
+
+	fn grow(mut self) {
+		let next = P { a: self.a + 1, s: self.s + "!" }
+		self = next
+	}
+
+	fn both(mut self) -> i64 {
+		self.a = 5
+		self = P { a: self.a * 2, s: text(1) }
+		return self.a
+	}
+
+	fn from(mut self, keep other: P) {
+		self = other
+	}
+
+	fn when(mut self, b: bool) {
+		self = if b { P { a: 1, s: text(1) } } else { P { a: 2, s: text(2) } }
+	}
+}
+
+impl Copyish {
+	fn flip(mut self) {
+		self = match self {
+			Copyish::A => Copyish::B,
+			Copyish::B => Copyish::A,
+		}
+	}
+}
+
+impl Small {
+	fn bump(mut self) {
+		self = Small { x: self.x + 1 }
+	}
+}
+
+impl[T] Box2[T] {
+	fn empty(mut self) {
+		self = Box2 { items: [] }
+	}
+}
+
+impl Reset for P {
+	fn reset(mut self) {
+		self = P { a: 0, s: text(0) }
+	}
+}
+
+fn main() throws {
+	let mut k = Kind::Text([7, 8])
+	k.clear()
+	println(match k {
+		Kind::Text(_) => "text",
+		Kind::None => "none",
+	})
+	let mut p = P { a: 1, s: text(9) }
+	p.replace(3)
+	println(f"{p.a} {p.s}")
+	p.grow()
+	println(f"{p.a} {p.s}")
+	println(p.both())
+	p.from(P { a: 77, s: text(77) })
+	println(f"{p.a} {p.s}")
+	p.when(p.a > 5)
+	println(f"{p.a} {p.s}")
+	p.reset()
+	println(f"{p.a} {p.s}")
+	let mut c = Copyish::A
+	c.flip()
+	println(match c { Copyish::A => "A", Copyish::B => "B" })
+	let mut s = Small { x: 1 }
+	s.bump()
+	println(s.x)
+	let mut b = Box2 { items: [1, 2] }
+	b.empty()
+	println(b.items.len())
+}

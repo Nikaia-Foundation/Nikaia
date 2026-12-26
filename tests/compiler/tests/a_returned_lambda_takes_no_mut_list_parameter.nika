@@ -1,0 +1,32 @@
+// A returned lambda takes no `mut` list parameter, in a struct, bare or through a field (#5136)
+//
+// It takes what it reads (Part I 5.4), and a `mut` parameter is only borrowed.
+
+struct K { run: fn(i64) -> i64 }
+
+struct Bag { items: Vec[i64] }
+
+fn in_a_struct(mut v: Vec[i64]) -> K {
+	v.push(1)
+	return K { run: fn(x) { x + v.len() } }
+}
+
+fn bare(mut v: Vec[i64]) -> fn(i64) -> i64 {
+	v.push(1)
+	return fn(x) { x + v.len() }
+}
+
+fn a_field(mut b: Bag) -> K {
+	b.items.push(1)
+	return K { run: fn(x) { x + b.items.len() } }
+}
+
+fn main() throws {
+	let mut l = [1]
+	let k = in_a_struct(l)
+	println(f"{k.run(3)}")
+	let r = bare(l)
+	println(f"{r(3)}")
+	let mut b = Bag { items: [1] }
+	println(f"{a_field(b).run(3)}")
+}

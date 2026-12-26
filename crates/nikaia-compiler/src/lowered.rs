@@ -1433,6 +1433,17 @@ mod check_values_lowered {
 pub use check_values_lowered::*;
 
 #[allow(unsafe_code)]
+mod check_view_ends_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_view_ends.rs");
+}
+#[allow(unused_imports)]
+pub use check_view_ends_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_visit_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3593,7 +3604,7 @@ pub mod buffers {
 }
 pub mod build_eval {
     #[allow(unused_imports)]
-    pub use super::{BtRan, BtRead, BtHost, BtRefusal, bt_evaluate, bt_may_not_run, bt_known_default};
+    pub use super::{BtRan, BtRead, BtHost, BtRefusal, bt_evaluate, bt_may_not_run, bt_known_default, bt_known_defaults};
 }
 pub mod build_values {
     #[allow(unused_imports)]
@@ -3828,7 +3839,7 @@ pub mod check_state {
 }
 pub mod check_steps {
     #[allow(unused_imports)]
-    pub use super::{CheckCalc, CheckStep, CheckSteps, CheckWalk, CheckWalks, CheckWalked, check_steps_opening, check_steps_closing, check_steps_path};
+    pub use super::{CheckCalc, CheckStep, CheckSteps, CheckWalk, CheckProof, CheckProving, CheckWalks, CheckWalked, check_steps_opening, check_steps_closing, check_steps_path};
 }
 pub mod check_takes {
     #[allow(unused_imports)]
@@ -3848,6 +3859,7 @@ pub mod check_values {
     #[allow(unused_imports)]
     pub use super::{a_view_kept_owner, a_view_kept_help};
 }
+pub mod check_view_ends {}
 pub mod check_visit {}
 pub mod check_walk {}
 pub mod check_walked {
@@ -4286,7 +4298,7 @@ pub mod project_settings {
 }
 pub mod project_tests {
     #[allow(unused_imports)]
-    pub use super::{ProjectTestsOutcome, OutputTest, ProgramTest, output_tests, copy_into, project_tests_is_program, project_tests_tests_of, project_tests_program_manifest, program_tests, project_tests_known, project_tests_known_dir, project_tests_stray_bounds, is_refusal, project_tests_result, project_tests_finish, project_tests_promote_known, project_tests_output_outcome, project_tests_block_outcome, ProjectTestsRefusal, ProjectTestsRan, ProjectTestsProgramHost, ProjectTestsBatchBuilt, ProjectTestsBatched, project_tests_times_file, project_tests_places, project_tests_order, project_tests_remember, project_tests_batches, project_tests_warm_up, ProjectTestsReports, project_tests_reports, project_tests_program_test, ProjectTestsBlessed, ProjectTestsFailed, ProjectTestsHost, project_tests_program_done, project_tests_report_failures, project_tests_run, project_tests_wanted};
+    pub use super::{ProjectTestsOutcome, OutputTest, ProgramTest, output_tests, copy_into, project_tests_is_program, project_tests_tests_of, project_tests_tested_var, project_tests_program_manifest, program_tests, project_tests_known, project_tests_known_dir, project_tests_stray_bounds, is_refusal, project_tests_result, project_tests_finish, project_tests_promote_known, project_tests_output_outcome, project_tests_block_outcome, ProjectTestsRefusal, ProjectTestsRan, ProjectTestsProgramHost, ProjectTestsBatchBuilt, ProjectTestsBatched, project_tests_times_file, project_tests_places, project_tests_order, project_tests_remember, project_tests_batches, project_tests_warm_up, ProjectTestsReports, project_tests_reports, project_tests_program_test, ProjectTestsBlessed, ProjectTestsFailed, ProjectTestsHost, project_tests_program_done, project_tests_report_failures, project_tests_run, project_tests_wanted};
 }
 pub mod project_write {
     #[allow(unused_imports)]
@@ -4596,4 +4608,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "05f6d05aaa02e429bfa29a07105eff1fbba952b4011cf2e4b502e1b5736dcf14";
+pub const LOWERED_DIGEST: &str = "d98eac3b81833bc511de4ce91e47f3da82987d140428080703ed80237d648e61";

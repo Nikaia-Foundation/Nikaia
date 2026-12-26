@@ -1327,9 +1327,9 @@ grammar! {
 
         rule grammar_item -> Item =
             KW_PUB KW_GRAMMAR name:NAME "{" rules:grammar_rule* "}"
-            -> { Item::Grammar(GrammarDef { name, rules, public: true }) }
+            -> { Item::Grammar(GrammarDef { name, rules, public: true, closed: vec![] }) }
           | KW_GRAMMAR name:NAME "{" rules:grammar_rule* "}"
-            -> { Item::Grammar(GrammarDef { name, rules, public: false }) }
+            -> { Item::Grammar(GrammarDef { name, rules, public: false, closed: vec![] }) }
 
         rule grammar_rule -> GrammarRule =
             (stream_attr?) @ __nikaia_range_from frame_attr? KW_PUB KW_RULE fail("A rule isn't `pub` on its own. Write `entry rule` for a rule the program calls; a grammar's entries are offered to other packages together, by `pub grammar`.") empty @ __nikaia_range_to
@@ -4892,9 +4892,9 @@ grammar! {
 
         rule grammar_item -> Item =
             KW_PUB KW_GRAMMAR name:NAME "{" rules:grammar_rule* "}"
-            -> { Item::Grammar(GrammarDef { name, rules, public: true }) }
+            -> { Item::Grammar(GrammarDef { name, rules, public: true, closed: vec![] }) }
           | KW_GRAMMAR name:NAME "{" rules:grammar_rule* "}"
-            -> { Item::Grammar(GrammarDef { name, rules, public: false }) }
+            -> { Item::Grammar(GrammarDef { name, rules, public: false, closed: vec![] }) }
 
         rule grammar_rule -> GrammarRule =
             (stream_attr?) @ __nikaia_range_from frame_attr? KW_PUB KW_RULE fail("A rule isn't `pub` on its own. Write `entry rule` for a rule the program calls; a grammar's entries are offered to other packages together, by `pub grammar`.") empty @ __nikaia_range_to

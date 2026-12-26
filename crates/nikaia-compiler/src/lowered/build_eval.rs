@@ -598,13 +598,50 @@ pub fn bt_may_not_run(contract: &FnContract) -> Option<String> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn bt_known_default(ledger: &Ledger, package: Option<&str>, key: &str, at: i64) -> Option<String> {
-    let k = match package {
-        None => nikaia_std::block::Text::from(key.to_string()),
-        Some(package) => format!("{}::{}", package, key),
-    };
+pub fn bt_known_default(ledger: &Ledger, package: Option<&str>, key: &str, at: i64, field: bool) -> Option<String> {
+    let k = bt_named_in(package, key);
+    if field {
+        let text = &match match ledger.types.get(nikaia_std::index::as_text(&k)) { Some(__nikaia_value) => __nikaia_value, None => return None }.fields.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None }.default;
+        return if !text.is_empty() { Some(nikaia_std::block::Text::from(text.to_string())) } else { None };
+    }
     let text = &match match match ledger.functions.get(nikaia_std::index::as_text(&k)) { Some(__nikaia_value) => __nikaia_value, None => return None }.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None }.config.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None }.default;
     if !text.is_empty() { Some(nikaia_std::block::Text::from(text.to_string())) } else { None }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn bt_known_defaults(own: &Ledger, home: Option<&str>, library: &Ledger, packages: &collections::BTreeSet<String>) -> Ledger {
+    let mut known = Ledger::blank();
+    if !packages.is_empty() {
+        for (name, contract) in library.functions.iter() { if bt_in_a_package(name, packages) && bt_has_a_default(contract) { known.functions.insert(nikaia_std::block::Text::from(name.to_string()), contract.clone()); } }
+        for (name, contract) in library.types.iter() { if bt_in_a_package(name, packages) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |f| { !f.default.is_empty() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { known.types.insert(nikaia_std::block::Text::from(name.to_string()), contract.clone()); } }
+    }
+    for (name, contract) in own.functions.iter() { if bt_has_a_default(contract) { known.functions.insert(bt_named_in(home, name), contract.clone()); } }
+    for (name, contract) in own.types.iter() { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |f| { !f.default.is_empty() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { known.types.insert(bt_named_in(home, name), contract.clone()); } }
+    known
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn bt_named_in(package: Option<&str>, name: &str) -> String {
+    match package {
+        None => nikaia_std::block::Text::from(name.to_string()),
+        Some(package) => format!("{}::{}", package, name),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn bt_in_a_package(name: &str, packages: &collections::BTreeSet<String>) -> bool {
+    let (package, _) = match name.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => return false };
+    packages.contains(nikaia_std::index::as_text(&package))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn bt_has_a_default(contract: &FnContract) -> bool {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |o| { !o.default.is_empty() }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

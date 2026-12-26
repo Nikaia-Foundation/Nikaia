@@ -2105,7 +2105,7 @@ impl EmitState {
     pub(crate) fn emit_async_stretches(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, block: &Block) {
         if self.facts.async_pooled_lent.is_empty() { return; }
         let mut started: Vec<(String, i64, i64)> = vec![];
-        let mut index = 0;
+        let mut index: i64 = 0;
         for each in block.stmts.iter() {
             match &each.node {
                 Stmt::Let { names, value, .. } => { match value {
@@ -2117,7 +2117,7 @@ impl EmitState {
                 }; },
                 _ => { },
             }
-            index += 1;
+            index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
         }
         for task in started.iter() {
             if !self.facts.async_pooled_lent.contains(&task.1) { continue; }
@@ -2845,7 +2845,7 @@ impl EmitState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if signature_type_variables(&signature).len() != 1 { return None; }
+        if signature_type_variables(&signature).is_empty() { return None; }
         self.emit_call_types_written(world, walk, host, index)
     }
     pub(crate) fn type_argument_named(&self, name: String, overlaps: bool) -> String {

@@ -36,6 +36,7 @@ def source(name):
 # serves.
 COMPILER_NIKA = {
     "spelling.nika": "check: *did you mean* (0.0.238)",
+    "check_view_ends.nika": "check: where a list of views ends on each path through a statement (#5077)",
     "dsl.nika": "dsl: a body's parameters, the shadow types, the drivers and the check of a call (0.0.248, 0.0.335)",
     "rust.nika": "describe: reading a crate's Rust (ADR-rust-boundary-1)",
     "fixed.nika": "fixed: FNV-1a and CHD (0.0.250)",

@@ -179,6 +179,7 @@ fn bounds_run(
 		fn(function, at, texts, how) {
 			proofs::in_function(function, at, fn() { proofs::walked(texts, how) })
 		},
+		fn(mut pass) { proofs::walk_passed(parsed, pass) },
 		fn(handed) { fold_bound::proven_counters(parsed, facts.arithmetic, handed) },
 	)
 }
@@ -513,6 +514,7 @@ pub fn bounds_found_walked(
 		fn(function, at, texts, how) {
 			proofs::in_function(function, at, fn() { proofs::walked(texts, how) })
 		},
+		fn(mut pass) { proofs::walk_passed(parsed, pass) },
 	)
 }
 
@@ -579,6 +581,7 @@ fn bounds_walks_read() -> bool sync {
 		project::kani_asked(),
 		proofs::locked(),
 		proofs::searching_unproved(),
+		proofs::walks_asked(),
 	)
 }
 

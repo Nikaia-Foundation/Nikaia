@@ -333,6 +333,21 @@ sync = true
 throws = []
 signature = "() -> bool"
 
+[fn."proofs::walks_asked"]
+pub = false
+panics = false
+sync = true
+throws = []
+signature = "() -> bool"
+
+# A pass of the prover over a body begins or ends, for `--walk`
+# (ADR-check-walk-v1 D9).
+[fn."proofs::walk_passed"]
+pub = false
+sync = true
+throws = []
+signature = "(parsed: ref Parsed, mut pass: compiler::CheckProving)"
+
 [fn."proofs::book_open"]
 pub = false
 sync = true
