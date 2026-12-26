@@ -202,7 +202,12 @@ pub fn proven_for_lowering(
         }
     };
     callers_put(parsed, &out);
-    let question = question_asked(parsed, beside, &asked, ledger_reads(ledgers, Some(hashed)));
+    let question = question_asked(
+        parsed,
+        beside,
+        asked.read[0],
+        ledger_reads(ledgers, Some(hashed)),
+    );
     if let Ok(mut kept) = LEDGER_PROOFS.lock() {
         kept.get_or_insert_with(HashMap::new)
             .insert(unit_of(parsed), (question, out.clone()));
@@ -1109,14 +1114,14 @@ fn question_of(
     question_asked(
         parsed,
         beside,
-        &asked_of(facts, ledgers, None),
+        facts_hashes(facts, ledgers)[0],
         ledger_reads(ledgers, None),
     )
 }
 
 /// [`question_of`] of what the walk reads, worked out ([`asked_of`],
 /// [`ledger_reads`]).
-fn question_asked(parsed: &Parsed, beside: &[&Parsed], asked: &Asked, reads: u64) -> Vec<u64> {
+fn question_asked(parsed: &Parsed, beside: &[&Parsed], facts: u64, reads: u64) -> Vec<u64> {
     use std::fmt::Write as _;
     use std::hash::Hasher as _;
     let mut files = Digest(std::hash::DefaultHasher::new());
@@ -1132,7 +1137,7 @@ fn question_asked(parsed: &Parsed, beside: &[&Parsed], asked: &Asked, reads: u64
     for other in beside.iter().filter(|p| !std::ptr::eq(**p, parsed)) {
         let _ = write!(files, " {}", unit_of(other));
     }
-    vec![files.0.finish(), asked.read[0], reads]
+    vec![files.0.finish(), facts, reads]
 }
 
 /// **What the walk reads of `layers`**, as one number (#4276): each
@@ -1223,14 +1228,8 @@ fn asked_of(
     ledgers: &[&crate::contracts::Ledger],
     hashed: Option<&Hashed>,
 ) -> Asked {
-    use nikaia_compiler::bounds_proven::bp_facts_text;
     Asked {
-        // The facts the walks are handed, and no other (#4776).
-        read: hashed_thrice(|out| {
-            use std::fmt::Write as _;
-            let alike = text_twins_alike(ledgers);
-            let _ = out.write_str(&bp_facts_text(facts, alike));
-        }),
+        read: facts_hashes(facts, ledgers),
         // **The ledgers before the last read as one** (#4174): a unit's
         // published contracts before the package's ledger ask what the
         // package's ledger with them added asks, as the lowering hands it.
@@ -1243,6 +1242,21 @@ fn asked_of(
             ],
         },
     }
+}
+
+/// The facts the walks are handed, and no other (#4776), hashed
+/// ([`hashed_thrice`]). [`question_of`] reads this alone: it reads the
+/// ledgers by [`ledger_reads`], so [`asked_of`]'s hashes of them are not its.
+fn facts_hashes(
+    facts: &crate::check::CheckFacts,
+    ledgers: &[&crate::contracts::Ledger],
+) -> [u64; 3] {
+    use nikaia_compiler::bounds_proven::bp_facts_text;
+    hashed_thrice(|out| {
+        use std::fmt::Write as _;
+        let alike = text_twins_alike(ledgers);
+        let _ = out.write_str(&bp_facts_text(facts, alike));
+    })
 }
 
 /// What `write` writes, hashed plain and twice salted: the salts follow the
