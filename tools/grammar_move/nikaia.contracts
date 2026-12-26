@@ -218,8 +218,8 @@ signature = "(inner: ref Vec[parser_generator::Tok], scope: ref Scope) -> String
 sync = "inferred"
 panics = true
 touches = []
-views = ["ts: borrowed", "d: borrowed"]
-signature = "(ts: ref Vec[parser_generator::Tok], i: i64, d: String) -> Vec[parser_generator::Tok]?"
+views = ["ts: borrowed", "d: borrowed", "<result>: borrowed"]
+signature = "(ts: ref Vec[parser_generator::Tok], i: i64, d: String) -> Vec[parser_generator::Tok]? from ts"
 
 [fn."hand_rules"]
 sync = "inferred"
@@ -508,6 +508,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+touches = []
 signature = "(ref self) -> collections::HashMap[String, Vec[Vec[parser_generator::Tok]]]"
 
 [fn."parser_generator::Codegen::compute_shelve_rules"]
@@ -1164,6 +1165,7 @@ signature = "(ref self) -> Vec[parser_generator::Tok]"
 sync = "inferred"
 locks = "?"
 panics = true
+touches = []
 views = ["name: borrowed"]
 signature = "(ref self, name: String) -> parser_generator::Rule"
 
@@ -1315,6 +1317,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+touches = []
 views = ["path: borrowed", "view: borrowed"]
 signature = "(ref mut self, path: ref parser_generator::StreamPath, j: i64, view: ref Vec[parser_generator::Tok], mut helpers: Vec[parser_generator::Tok], each: bool) -> Vec[parser_generator::Tok]"
 
@@ -1323,6 +1326,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+touches = []
 views = ["stream_rule: borrowed", "item_rule: borrowed", "pattern: borrowed", "step: borrowed"]
 signature = "(ref mut self, stream_rule: String, item_rule: String, pattern: ref parser_generator::ModelPattern, sep: parser_generator::ModelPattern?, step: ref Vec[parser_generator::Tok], lexical: bool, mut helpers: Vec[parser_generator::Tok]) -> bool"
 
@@ -1330,6 +1334,7 @@ signature = "(ref mut self, stream_rule: String, item_rule: String, pattern: ref
 sync = "inferred"
 locks = "?"
 panics = true
+touches = []
 views = ["rule: borrowed", "path: borrowed", "body: borrowed", "finish: borrowed", "params: borrowed"]
 signature = "(ref self, rule: ref parser_generator::Rule, path: ref parser_generator::StreamPath, body: ref Vec[parser_generator::Tok], finish: ref Vec[parser_generator::Tok], params: ref Vec[Vec[parser_generator::Tok]]) -> Vec[parser_generator::Tok]"
 
@@ -1338,6 +1343,7 @@ pub = true
 sync = "inferred"
 locks = "?"
 panics = true
+touches = []
 views = ["path: borrowed"]
 maps = ["self.consuming_rules: keyed", "self.emit_bounds: keyed", "self.first_bytes.memo: keyed", "self.first_bytes.rules: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref self, path: ref parser_generator::StreamPath) -> Vec[parser_generator::Tok]"
@@ -1353,6 +1359,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+touches = []
 views = ["path: borrowed", "view: borrowed"]
 signature = "(ref mut self, path: ref parser_generator::StreamPath, j: i64, view: ref Vec[parser_generator::Tok], mut helpers: Vec[parser_generator::Tok], each: bool) -> Vec[parser_generator::Tok]"
 
@@ -1361,6 +1368,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+touches = []
 views = ["path: borrowed", "view: borrowed"]
 signature = "(ref mut self, path: ref parser_generator::StreamPath, j: i64, view: ref Vec[parser_generator::Tok], mut helpers: Vec[parser_generator::Tok]) -> (Vec[parser_generator::Tok], bool)"
 
@@ -1377,6 +1385,7 @@ keeps = ["binding", "path_param"]
 locks = "?"
 panics = true
 places = true
+touches = []
 views = ["path: borrowed", "view: borrowed"]
 signature = "(ref mut self, path: ref parser_generator::StreamPath, j: i64, view: ref Vec[parser_generator::Tok], mut helpers: Vec[parser_generator::Tok], keep binding: String?, keep path_param: Vec[parser_generator::Tok]?) -> Vec[parser_generator::Tok]"
 
@@ -2293,6 +2302,7 @@ keeps = ["frames", "grammar_", "streams"]
 locks = "?"
 panics = true
 places = true
+touches = ["env read"]
 maps = ["<result>.consuming_rules: keyed", "<result>.emit_bounds: from()", "<result>.first_bytes.memo: keyed", "<result>.first_bytes.rules: keyed", "<result>.frames.bounded | frames.bounded: from()", "<result>.frames.frames | frames.frames: from()", "<result>.frames.par_folds | frames.par_folds: from()", "<result>.literal_rules: keyed", "<result>.shelve_rules: from()", "<result>.streams.paths | streams.paths: keyed", "<result>.tracked_rules: keyed", "<result>.user_rules: from(grammar_)"]
 signature = "(keep grammar_: parser_generator::GrammarDefinition, keep frames: parser_generator::Frames, keep streams: parser_generator::Streams) -> parser_generator::Codegen"
 
@@ -4705,6 +4715,7 @@ signature = "(params: ref Vec[parser_generator::RuleParameter]) -> Vec[bool]"
 sync = "inferred"
 locks = "?"
 panics = true
+touches = []
 views = ["rule: borrowed"]
 signature = "(rule: ref parser_generator::Rule) -> Vec[(String, Vec[parser_generator::Tok])]"
 
@@ -5018,12 +5029,14 @@ compares = true
 equates = true
 hashes = true
 copies = true
+functions = ["insert", "insert_range", "union", "contains", "is_full", "members"]
 
 [type."parser_generator::Codegen"]
 pub = true
 fields = ["pub grammar_: parser_generator::GrammarDefinition", "pub user_rules: collections::HashSet[String]", "pub input_ident: String", "pub frames: parser_generator::Frames", "pub current_boundary: String?", "pub literal_rules: collections::HashMap[String, Vec[String]]", "pub consuming_rules: collections::HashSet[String]", "pub first_bytes: parser_generator::FirstBytes", "pub cut_counter: i64", "pub streams: parser_generator::Streams", "pub streaming: bool", "pub inexact: bool", "pub plain_steps: bool", "pub plain_calls: bool", "pub plain_items: bool", "pub each_body: bool", "pub held_body: bool", "pub shelf_body: bool", "pub async_body: bool", "pub current_rule: String", "pub emit_bounds: collections::HashMap[String, Vec[Vec[parser_generator::Tok]]]", "pub shelve_rules: collections::HashSet[String]", "pub dual: bool", "pub generic_ctx: bool", "pub tracked_rules: collections::HashSet[String]", "pub edge_k: i64", "pub reach: bool", "pub ws_empty: bool"]
 compares = true
 equates = true
+functions = ["state_bound", "collection", "ws", "step_name", "with_plain_calls", "edge_copy", "inner_name", "is_bytes", "input_ty", "held_input_ty", "ctx_ty", "ctx_param", "rule_emit_items", "emits_bound", "path_emits_bound", "shelves", "shelves_bound", "state_binding", "rt_error", "rts", "generate", "in_repetition_begin", "in_repetition_end", "edge", "moves_spans", "origin", "generate_sequence_steps", "cut_scope_stmts", "generate_sequence_steps_unscoped", "skip_stmt", "generate_step", "generate_delimited_step", "generate_argument_expr", "scan_terminator", "generate_rule_call_parser", "is_char_class", "generate_parser_expr", "generate_sequence_parser", "generate_delimited_expr", "field_run", "field_run_steps", "fixed_sequence_steps", "generate_rule", "generate_stream_fns", "stream_item_type", "generate_variants_body", "generate_recursive_loop_body"]
 
 [type."parser_generator::Crossings"]
 fields = ["carried: Vec[(String, Vec[parser_generator::Tok])]", "returned: Vec[(String, Vec[parser_generator::Tok])]"]
@@ -5084,6 +5097,7 @@ pub = true
 fields = ["rules: collections::HashMap[String, parser_generator::Rule]", "memo: collections::HashMap[String, parser_generator::Start]"]
 compares = true
 equates = true
+functions = ["alternative"]
 
 [type."parser_generator::FirstBytesWork"]
 fields = ["memo: collections::HashMap[String, parser_generator::Start]", "visiting: collections::HashSet[String]"]
@@ -5128,6 +5142,7 @@ pub = true
 fields = ["pub frames: collections::HashMap[String, String]", "pub bounded: collections::HashMap[String, String]", "pub par_folds: collections::HashMap[String, String]"]
 compares = true
 equates = true
+functions = ["boundary_for", "frame_names", "par_fold_names"]
 
 [type."parser_generator::GrammarAnalysis"]
 pub = true
@@ -5226,6 +5241,7 @@ fields = ["pub lits: Vec[String]", "pub line_ending: bool", "pub class: String?"
 compares = true
 equates = true
 hashes = true
+functions = ["needles"]
 
 [type."parser_generator::Scope"]
 pub = true
@@ -5255,6 +5271,7 @@ fields = ["pub ts: Vec[parser_generator::Tok]", "pub pos: i64"]
 compares = true
 equates = true
 hashes = true
+functions = ["is_empty", "nth", "peek_word", "peek_ident", "peek_punct_at", "peek_punct", "peek_group_at", "peek_group", "peek_lit", "peek_lit_str_at", "peek_lit_int", "next", "punct", "word", "ident", "ident_any", "ident_error", "group", "error", "lit", "lit_str", "since", "rest"]
 
 [type."parser_generator::StreamFlags"]
 fields = ["each: bool", "asynch: bool"]
@@ -5281,6 +5298,7 @@ pub = true
 fields = ["pub paths: collections::HashMap[String, parser_generator::StreamPath]"]
 compares = true
 equates = true
+functions = ["any"]
 
 [type."parser_generator::TermAlt"]
 variants = ["Lit(String)", "LineEnding", "Eof", "FrameEnd"]

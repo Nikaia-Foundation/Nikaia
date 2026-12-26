@@ -9476,7 +9476,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_506319 = nikaia_std::tether::Keep::new();
+    let __keep_506324 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,
@@ -10102,6 +10102,7 @@ pub fn copied_hand_back(item: &Item, plain: &collections::BTreeSet<String>, priv
             if !generics.is_empty() || !ret_from.is_empty() { return None; }
             if !hb_nullable_may_be_a_view((ret_type).as_ref(), words, plain) && !hb_result_may_be_a_view((ret_type).as_ref(), words, plain) && !hb_text_result((ret_type).as_ref(), words) { return None; }
             if copies_handed_back(body, words).is_empty() { return None; }
+            if hb_text_result((ret_type).as_ref(), words) && hb_binds_a_dependency_variant(body) { return None; }
             let mut views: collections::BTreeMap<String, Vec<i64>> = collections::BTreeMap::new();
             let mut lent: Vec<FnArg> = vec![];
             lent.reserve(args.iter().size_hint().0); for arg in args.iter() {
@@ -10136,6 +10137,25 @@ pub fn copied_hand_back(item: &Item, plain: &collections::BTreeSet<String>, priv
         },
         _ => None,
     }
+}
+
+pub(crate) fn hb_binds_a_dependency_variant(body: &Block) -> bool {
+    for inner in visited_in_block(body) {
+        match inner {
+            Expr::Match { arms, .. } => {
+                for arm in arms.iter() {
+                    let segments = match &arm.pattern {
+                        MatchPattern::Tuple { path, .. } => path.len() as i64,
+                        MatchPattern::Named { path, .. } => path.len() as i64,
+                        _ => 0,
+                    };
+                    if segments > 2 { return true; }
+                }
+            },
+            _ => { },
+        }
+    }
+    false
 }
 
 pub(crate) fn hb_lent_without_the_copy(arg: &FnArg, args: &[FnArg], body: &Block, private: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
