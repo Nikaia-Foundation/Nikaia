@@ -1,0 +1,19 @@
+== source
+QUEUED <the lane work> on queue/bugs, 0 reports
+QUEUED <the lane work> before the merge: origin/develop conflicts in crates/src/a.nika
+queued ahead
+on the remote: refs/heads/develop refs/heads/queue-reports/bugs refs/heads/queue/bugs
+queued: the lane work
+unpushed: 
+== generated
+QUEUED <the lane work> on queue/bugs, 0 reports
+QUEUED <the lane work> before the merge: origin/develop conflicts in generated files
+queued ahead
+on the remote: refs/heads/develop refs/heads/queue-reports/bugs refs/heads/queue/bugs
+queued: the lane work
+unpushed: briefs/bugs/issue-7.md
+== clean
+left to the merge
+on the remote: refs/heads/develop
+queued: nothing
+unpushed: briefs/bugs/issue-7.md

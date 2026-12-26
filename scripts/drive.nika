@@ -1386,6 +1386,27 @@ fn drive_queue_push(dir: String, sha: String) -> String throws {
 	return "queued"
 }
 
+// SHA, whose short checks are green, handed to the integrator before
+// `origin/develop` is merged into it (#5519): where the two conflict, the
+// merge may stop the driver for hours, and on 2026-12-26 five green commits in
+// a row never reached the queue. The ref may then hold a commit that
+// conflicts with develop, as `--queue-list` says; the mark is not set by it. A
+// conflict in a source always stops the driver, so nothing is left unpushed;
+// one only in generated files is mostly settled, and QA needs the list of
+// briefs where the merge is red, so there `unpushed.txt` stays. Returns
+// whether SHA was queued.
+fn drive_queue_ahead(dir: String, sha: String) -> bool throws {
+	if drive_integrates() { return false }
+	if !process::command("git", ["fetch", "-q", "origin", "+refs/heads/develop:refs/remotes/origin/develop"]).run().ok { return false }
+	if process::command("git", ["merge-tree", "--write-tree", "--no-messages", sha.clone(), "origin/develop"]).run().ok { return false }
+	let sources = drive_merge_sources(sha.clone(), "origin/develop")
+	if drive_queue_push(dir.clone(), sha.clone()) != "queued" { return false }
+	let paths = if sources.len() == 0 { "generated files" } else { sources.join(" ") }
+	drive_log(f"QUEUED {drive_short(sha)} before the merge: origin/develop conflicts in {paths}")
+	if sources.len() > 0 { fs::write(f"{dir}/unpushed.txt", drive_here(), "") }
+	return true
+}
+
 // The integrator's view of the queue (#3826), `--queue-list`: the queue refs
 // fetched (`origin/queue/*`, `origin/queue-reports/*`, pruned), and for each
 // one line: `<lane> landed` when `origin/develop` holds it, else `<lane>
@@ -4709,6 +4730,7 @@ fn drive_land(dir: String, sha: String, covered: i64) throws {
 	let head = drive_operand(state.split(" ").collect()[1].clone())
 	// A pinned lane merges `origin/develop` only on demand (#4192, --repin).
 	if !drive_pinned(dir) && !process::command("git", ["merge-base", "--is-ancestor", head, sha.clone()]).run().ok {
+		drive_queue_ahead(dir.clone(), sha.clone())
 		drive_pull("merging origin/develop before the push", drive_merge_lower(), drive_merge_build(), "python3 scripts/badges.py")
 		push = drive_operand(process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone())
 		// After drive_push_cheap_after rejected pushes in a row, pushed
@@ -11085,6 +11107,8 @@ fn main() throws {
 	// into HEAD with its reports into DIR, and HEAD landed on develop as the
 	// integrating driver lands it, its CI run followed. `--queue-push DIR`
 	// queues HEAD as a lane's landing does, without its checks (for tests);
+	// `--queue-ahead DIR` does so only where `origin/develop` conflicts with it
+	// (#5519, for tests);
 	// `--queue-merge-using LOWER BUILD BADGES DIR LANE...` merges with those
 	// commands (for tests).
 	// `--check DIR`: what the driver does about lane DIR's check for its mark
@@ -11152,7 +11176,7 @@ fn main() throws {
 		drive_package(integrate, push, name, lanes, commands)
 		return
 	}
-	if (args.len() >= 4 && args[1] == "--queue-merge") || (args.len() >= 7 && args[1] == "--queue-merge-using") || (args.len() == 3 && (args[1] == "--land" || args[1] == "--repair" || args[1] == "--queue-push")) {
+	if (args.len() >= 4 && args[1] == "--queue-merge") || (args.len() >= 7 && args[1] == "--queue-merge-using") || (args.len() == 3 && (args[1] == "--land" || args[1] == "--repair" || args[1] == "--queue-push" || args[1] == "--queue-ahead")) {
 		let using = args[1] == "--queue-merge-using"
 		// Past the command: [LOWER BUILD BADGES] DIR LANE...
 		let mut rest: Vec[String] = []
@@ -11179,6 +11203,11 @@ fn main() throws {
 		if args[1] == "--queue-push" {
 			let head = drive_operand(process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone())
 			println(drive_queue_push(lane, head))
+			return
+		}
+		if args[1] == "--queue-ahead" {
+			let head = drive_operand(process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone())
+			println(if drive_queue_ahead(lane, head) { "queued ahead" } else { "left to the merge" })
 			return
 		}
 		// Before the refresh's compiler is built.

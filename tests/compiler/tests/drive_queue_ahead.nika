@@ -1,0 +1,52 @@
+// scripts/drive.nika hands a lane's green commit to the integrator before it
+// merges a `develop` that conflicts with it (#5519, `--queue-ahead DIR`): a
+// conflict in a source stops the driver, so the commit is on `queue/<lane>` and
+// nothing is left unpushed; one only in a generated file is queued too and the
+// list of briefs stays; without a conflict the landing queues it as before. In
+// a temp repository with a bare remote. No mark is set.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+    let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+    if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+    return out.stdout.trim().clone()
+}
+
+// One lane whose commit changes FILE to `lane`, while develop changes THEIRS.
+fn case(base: String, name: String, file: String, theirs: String) throws {
+    println(f"== {name}")
+    let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
+    let at = f"{base}/{name}"
+    sh(base, f"mkdir {name}; cd {name}; git init -q --bare origin.git; git init -q -b develop lane; cd lane; {id}; mkdir -p crates/nikaia-compiler/src/lowered crates/src; echo base > crates/src/a.nika; echo base > crates/nikaia-compiler/src/lowered/a.rs; echo base > b.md; git add -A; git commit -q -m base; git remote add origin ../origin.git; git push -q origin develop; echo briefs/ >> .git/info/exclude")
+    let lane = f"{at}/lane"
+    sh(lane, f"echo develop > {theirs}; git commit -q -am 'develop moves'; git push -q origin develop; git reset -q --hard HEAD~1; echo lane > {file}; git commit -q -am 'the lane work'; mkdir -p briefs/bugs; echo briefs/bugs/issue-7.md > briefs/bugs/unpushed.txt")
+    let head = sh(lane, "git rev-parse HEAD")
+    let said = process::command(
+        toolchain(),
+        ["run", f"{root()}/scripts/drive.nika", "--", "--queue-ahead", "briefs/bugs"],
+    ).dir(lane).run().stdout.trim().clone()
+    println(said.replace(head.bytes[0..<8].text(), "<the lane work>"))
+    println("on the remote: " + sh(lane, "git ls-remote origin | sed 's/^[0-9a-f]*\\t//' | grep refs/heads | sort | tr '\\n' ' '"))
+    println("queued: " + sh(lane, "git fetch -q origin; git log -1 --format=%s origin/queue/bugs 2>/dev/null || echo nothing"))
+    println("unpushed: " + sh(lane, "cat briefs/bugs/unpushed.txt"))
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let base = tmp.path().to_text()
+    case(base, "source", "crates/src/a.nika", "crates/src/a.nika")
+    case(base, "generated", "crates/nikaia-compiler/src/lowered/a.rs", "crates/nikaia-compiler/src/lowered/a.rs")
+    case(base, "clean", "crates/src/a.nika", "b.md")
+}

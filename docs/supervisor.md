@@ -286,6 +286,9 @@ reports under *Briefs and reports*.
   to the lane's own ref `queue/<lane>` (the last name of its `DIR`, `main`
   for `docs/briefs`) and its builder reports due for it to
   `queue-reports/<lane>`, releases nothing and goes on with the next issue.
+  Where `develop` conflicts with that HEAD, it is queued with its green checks
+  before the merge is tried (#5519), so a queue ref may hold a commit that
+  still conflicts with `develop`; the mark is not set by it.
   Only the integrator lands, one package at a time through `ci/integrator`
   (*Packages*, above). The integrator is a model that decides, not an
   automatism. It decides what goes into a package, in which order, what to do
