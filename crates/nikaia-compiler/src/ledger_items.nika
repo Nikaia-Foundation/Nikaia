@@ -845,6 +845,14 @@ fn declare_items(
 						fields,
 						is_extern,
 					)
+					// The order a consumer binds the arguments of
+					// `Pair[i64, String]` in, where the fields do not say it.
+					let declared: Vec[String] = generics.iter().map(fn(generic) {
+						view.text(generic.name)
+					}).collect()
+					if type_params(contract) != declared {
+						contract.params = declared
+					}
 					for (at, f) in fields.iter().enumerate() {
 						// A literal is its own text; anything else is
 						// computed with the options' defaults (ADR-331 D5,

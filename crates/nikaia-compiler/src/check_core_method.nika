@@ -2641,7 +2641,7 @@ fn check_core_method_walked[H: CheckHost](
 	// consumers of a sequence** (ADR-iterator-v2 D2); its own methods stay
 	// its own.
 	let before: Ty = on.clone()
-	let bound = state.arguments_of(on)
+	let bound = state.arguments_of(world, on)
 	on = check_core_method_declared_walk(world, name, on, bound)
 	if before != on {
 		check_core_stmt_declared_reached(state, before, on)

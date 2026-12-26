@@ -1514,7 +1514,7 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
     on = check_core_method_literal(state, receiver, on);
     on = check_core_method_stream_walked(world, receiver, &name, on);
     let before: Ty = on.clone();
-    let bound = state.arguments_of(&on);
+    let bound = state.arguments_of(world, &on);
     on = check_core_method_declared_walk(world, &name, on, &bound);
     if before != on { check_core_stmt_declared_reached(state, &before, &on); }
     state.open_receiver_placed(world, receiver, &on, span);

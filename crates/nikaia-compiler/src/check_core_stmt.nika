@@ -1193,7 +1193,7 @@ fn check_core_stmt_open_fields(
 		return opens
 	}
 	let name: String = world.here.unaliased(f"{world.words.resolve(written)}")
-	let parameters: Vec[String] = state.struct_parameters.get(name)?.clone() ?? return opens
+	let parameters: Vec[String] = state.parameters_of(world, name)
 	let declared: Vec[FieldContract] = state.fields_of(world, name) ?? return opens
 	for init in fields {
 		let item: ref Expr = init.value ?? continue
@@ -5341,7 +5341,7 @@ fn check_core_stmt_for[H: CheckHost](
 	if walked_empty.0 >= 0 {
 		state.flow.empty_lists.insert(walked_empty.0, walked_empty.1.clone())
 	}
-	let declared = check_core_stmt_declared_walk(world, written, state.arguments_of(written))
+	let declared = check_core_stmt_declared_walk(world, written, state.arguments_of(world, written))
 	let a_declared_walk = declared != null
 	// **A `for` over a receiver waits for each value** (ADR-wait-order-v1
 	// D1, Part II 12.5): a sequence of the channel's values whose step

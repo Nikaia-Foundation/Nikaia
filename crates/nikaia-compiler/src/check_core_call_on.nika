@@ -2547,7 +2547,7 @@ fn check_core_call_on_described[H: CheckHost](
 	// What the receiver's own type tells the signature (ADR-288), and a
 	// generic type of the program's own by position (#497).
 	let mut bound = receiver_bindings(contract, on)
-	for (name, ty) in state.arguments_of(on) {
+	for (name, ty) in state.arguments_of(world, on) {
 		bound.entry(name).or_insert(ty)
 	}
 	check_core_call_on_named_types(world, key, contract, named_types, bound)

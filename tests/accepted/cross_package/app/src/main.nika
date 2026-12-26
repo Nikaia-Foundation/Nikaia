@@ -30,6 +30,25 @@ fn first(name: ref String, other: ref String) -> i64 {
 	return tags::listed(all)
 }
 
+// A field of a dependency's generic struct has the type its arguments give it
+// (ADR-288, ADR-295 D2), whichever order its fields name them in.
+fn count(program: ref tags::Program) -> i64 {
+	let mut n = 0
+	for item in program.items {
+		match item.node {
+			tags::Item::Named(_) => n += item.at,
+			else => {},
+		}
+	}
+	for pair in program.pairs {
+		match pair.second {
+			tags::Item::Plain => n += pair.first,
+			else => {},
+		}
+	}
+	return n
+}
+
 fn main() throws {
 	let t = tags::tag(f"app")
 	let mut all: Vec[tags::Tag] = []
@@ -42,4 +61,5 @@ fn main() throws {
 	println(f"{t.label} {all.len()} {all[0].label} {all[1].label} {u.label}")
 	let names: Vec[String] = [f"a{1}", f"b{2}", f"c{3}"]
 	println(f"{asked(Ask { names: names }, 1)} {first(names[0], names[1])}")
+	println(f"{count(tags::program())}")
 }

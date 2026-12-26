@@ -747,11 +747,11 @@ fn project_members_crate_root_of(root: ref fs::Path) -> fs::Path throws {
 }
 
 /// What a build's foreign boundary asks of the compiler (P4b): the ledger's
-/// reading stays Rust (`LedgerOps`); the merging is `absorb_into` (#1498).
+/// reading stays Rust (`contracts::read_beside`); the merging is `absorb_into` (#1498).
 pub trait ProjectMembersForeignHost {
-	/// The ledger at `path`, where it is there and parses (`Ledger::read_beside`).
+	/// The ledger at `path`, where it is there and parses (`contracts::read_beside`).
 	fn read_beside(ref self, path: ref fs::Path) -> Ledger? sync
-	/// A ledger of this toolchain with no entries (`Ledger::empty`).
+	/// A ledger of this toolchain with no entries (`ledger_empty`).
 	fn empty_ledger(ref self) -> Ledger sync
 	/// Where the sources of the Rust crate `name` are (`describe::crate_root`).
 	fn crate_root(ref self, root: ref fs::Path, name: String) -> fs::Path? sync

@@ -267,6 +267,7 @@ pub(crate) fn type_text(contract: &TypeContract) -> String {
     let mut out: String = String::from("");
     if contract.public { out.push_str("pub = true\n"); }
     if !contract.fields.is_empty() {
+        if !contract.params.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("params = [{}]\n", quoted_all(&contract.params))); }; }
         let mut fields: Vec<String> = vec![];
         fields.reserve(contract.fields.iter().size_hint().0); for field in contract.fields.iter() {
             let word = if field.public { "pub " } else { "" };

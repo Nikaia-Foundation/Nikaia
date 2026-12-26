@@ -2145,7 +2145,7 @@ pub(crate) fn ends_in_made_text(block: &Block, ask: &TierAsk<'_, '_, '_, '_, '_,
         let made = match end {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let __keep_122573 = nikaia_std::tether::Keep::new();
+                let __keep_122550 = nikaia_std::tether::Keep::new();
                 let bound = match hb_let_value(block, ask.names.resolve(name), ask.names) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let mut values: Vec<&Expr> = vec![];
                 choice_ends(bound, &mut values);
@@ -4349,6 +4349,7 @@ pub(crate) struct TierLate {
     pub(crate) moved: collections::BTreeMap<i64, (String, String)>,
     pub(crate) changing_methods: collections::BTreeSet<String>,
     pub(crate) text_fields: collections::BTreeSet<String>,
+    pub(crate) lent_positions: collections::BTreeSet<String>,
     pub(crate) held: collections::BTreeMap<String, Vec<(i64, (String, String))>>,
     pub(crate) held_moves: collections::BTreeSet<i64>,
     pub(crate) temporaries: collections::BTreeSet<String>,
@@ -4362,7 +4363,7 @@ pub(crate) struct TierLate {
 }
 
 pub(crate) fn late_arms(program: &Program, declared: &TextDeclared, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> TierLateFound {
-    let mut late = TierLate { bound: collections::BTreeMap::new(), frames: vec![], serial: 0, loops: 0, leaving: 0, leaves: vec![], pending: vec![], found: collections::BTreeSet::new(), args: collections::BTreeSet::new(), params: collections::BTreeSet::new(), params_from: 0, params_upto: 0, branch_args: vec![], alone: vec![], branches: 0, viewing: collections::BTreeSet::new(), viewing_methods: collections::BTreeSet::new(), viewing_library: collections::BTreeMap::new(), variants: collections::BTreeSet::new(), views: collections::BTreeMap::new(), viewers: collections::BTreeMap::new(), moved: collections::BTreeMap::new(), changing_methods: collections::BTreeSet::new(), text_fields: collections::BTreeSet::new(), held: collections::BTreeMap::new(), held_moves: collections::BTreeSet::new(), temporaries: collections::BTreeSet::new(), lendable: collections::BTreeSet::new(), lent: collections::BTreeSet::new(), cuts: collections::BTreeSet::new(), made: collections::BTreeSet::new(), cut_pushes: collections::BTreeMap::new(), literal_parts: collections::BTreeMap::new(), kept_parts: collections::BTreeSet::new() };
+    let mut late = TierLate { bound: collections::BTreeMap::new(), frames: vec![], serial: 0, loops: 0, leaving: 0, leaves: vec![], pending: vec![], found: collections::BTreeSet::new(), args: collections::BTreeSet::new(), params: collections::BTreeSet::new(), params_from: 0, params_upto: 0, branch_args: vec![], alone: vec![], branches: 0, viewing: collections::BTreeSet::new(), viewing_methods: collections::BTreeSet::new(), viewing_library: collections::BTreeMap::new(), variants: collections::BTreeSet::new(), views: collections::BTreeMap::new(), viewers: collections::BTreeMap::new(), moved: collections::BTreeMap::new(), changing_methods: collections::BTreeSet::new(), text_fields: collections::BTreeSet::new(), lent_positions: collections::BTreeSet::new(), held: collections::BTreeMap::new(), held_moves: collections::BTreeSet::new(), temporaries: collections::BTreeSet::new(), lendable: collections::BTreeSet::new(), lent: collections::BTreeSet::new(), cuts: collections::BTreeSet::new(), made: collections::BTreeSet::new(), cut_pushes: collections::BTreeMap::new(), literal_parts: collections::BTreeMap::new(), kept_parts: collections::BTreeSet::new() };
     for (key, function) in declared.fns.iter() {
         let result = match function.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         if late_holds_text(result, declared, ask, 0) && !function.makes_its_text { late.viewing.insert(nikaia_std::block::Text::from(key.to_string())); }
@@ -4393,7 +4394,17 @@ pub(crate) fn late_arms(program: &Program, declared: &TextDeclared, ask: &TierAs
         }
         if every && !from.is_empty() { late.viewing_library.insert(nikaia_std::block::Text::from(name.to_string()), from); }
     }
-    for (key, field) in declared.fields.iter() { if !field.ty.is_nullable && plain_string(ask.names, &field.ty) { late.text_fields.insert(format!("{}.{}", key.0, key.1)); } }
+    for (key, field) in declared.fields.iter() {
+        if !field.ty.is_nullable && plain_string(ask.names, &field.ty) { late.text_fields.insert(format!("{}.{}", key.0, key.1)); }
+        if field.ty.is_view && !plain_string(ask.names, &field.ty) { late.lent_positions.insert(position_word(&TextOwner::Field(nikaia_std::block::Text::from(key.0.to_string()), nikaia_std::block::Text::from(key.1.to_string())), &no_path())); }
+    }
+    for (callee, parts) in declared.variants.iter() {
+        let (of, variant) = variant_named(callee);
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, part) = __nikaia_item; 
+            if part.is_view && !plain_string(ask.names, part) { late.lent_positions.insert(position_word(&TextOwner::Variant(nikaia_std::block::Text::from(of.to_string()), nikaia_std::block::Text::from(variant.to_string()), at), &no_path())); }
+        } } } }
+    }
     for (key, _) in declared.variants.iter() { late.variants.insert(nikaia_std::block::Text::from(key.to_string())); }
     for item in program.items.iter() {
         match &item.node {
@@ -5065,7 +5076,11 @@ pub(crate) fn late_viewing(name: &str, sources: &[String], alias: Option<&str>, 
 
 pub(crate) fn late_all_moved(values: &[Expr], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, late: &mut TierLate) { for value in values.iter() { late_moved(value, None, ask, late); } }
 
-pub(crate) fn late_moved_into(value: &Expr, owner: &TextOwner, written: String, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, late: &mut TierLate) { late_moved(value, Some(&(position_word(&owner, &no_path()), written)), ask, late); }
+pub(crate) fn late_moved_into(value: &Expr, owner: &TextOwner, written: String, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, late: &mut TierLate) {
+    let word = position_word(&owner, &no_path());
+    if late.lent_positions.contains(nikaia_std::index::as_text(&word)) { late.held_moves.insert(node_key(value)); }
+    late_moved(value, Some(&(word, written)), ask, late);
+}
 
 #[inline(always)]
 pub(crate) fn late_holding(name: &str, value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, late: &mut TierLate) {
@@ -9283,7 +9298,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_494569 = nikaia_std::tether::Keep::new();
+    let __keep_495488 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,
