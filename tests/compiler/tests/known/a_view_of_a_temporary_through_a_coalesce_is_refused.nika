@@ -1,0 +1,13 @@
+// Known defect: a view of a temporary returned through `??` stops as NK1343, where NK1104 is due (#5409)
+// The text `text(n)` makes is dropped when `second` returns, so the word cut
+// out of it cannot leave: refused as `return text(n).trim()` is, with
+// `.clone()` as the way out (6.6).
+fn text(n: i64) -> String { return f"a b{n}" }
+
+fn second(n: i64) -> String {
+	return text(n).split(" ").nth(1) ?? ""
+}
+
+fn main() throws {
+	println(second(2))
+}
