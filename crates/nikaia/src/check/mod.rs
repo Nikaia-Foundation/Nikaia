@@ -34,7 +34,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::assets::Reads;
 use crate::ast::{Expr, Item};
-use crate::contracts::{FieldContract, Ledger};
+use crate::contracts::Ledger;
 use crate::fold::Constant;
 use crate::parser::Parsed;
 use nikaia_compiler::check_flow::{CheckConstant, CheckFlow};
@@ -230,7 +230,8 @@ pub fn check_against<'a>(
 /// it each check works them out where it needs them.
 pub struct PackageFacts<'u> {
     /// The package's files, in the order the facts were made in.
-    pub(crate) files: Vec<nikaia_compiler::parsed_view::ParsedView<'u, 'u, 'u, 'u, 'u, 'u, 'u, 'u>>,
+    pub(crate) files:
+        Vec<nikaia_compiler::parsed_view::ParsedView<'u, 'u, 'u, 'u, 'u, 'u, 'u, 'u, 'u>>,
     pub(crate) results: nikaia_compiler::views::ResultPackage,
     pub(crate) check: nikaia_compiler::check_state::CheckPackage,
     pub(crate) keep: nikaia_compiler::keep::KeepContext,
@@ -377,7 +378,7 @@ fn instantiations_in<'a>(
     // and an instantiation it misses is a copy nobody writes.
     modules: &BTreeSet<String>,
     reads: &'a Reads,
-) -> BTreeMap<(String, String), Vec<FieldContract>> {
+) -> CheckFacts {
     walked(
         parsed,
         beside,
@@ -393,7 +394,6 @@ fn instantiations_in<'a>(
         "instantiations",
     )
     .facts
-    .unrolled
 }
 
 /// The walk both entry points above share.

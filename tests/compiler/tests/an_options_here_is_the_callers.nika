@@ -1,0 +1,61 @@
+// As an option's whole default, `meta::here()` is the place of the call
+// (ADR-option-default-v1 D8, #4753): of a function, of a method and of a
+// function of another file.
+
+use std::meta
+use compiler_tests
+
+fn line_file(at: meta::Place = meta::here()) -> String {
+    return f"Line {at.line} of file {at.file}, in {at.function}"
+}
+
+fn log(text: String; times: i64 = 1, at: meta::Place = meta::here()) -> String {
+    return f"{at.line}:{at.column} {text} {times}"
+}
+
+fn maybe(at: meta::Place? = meta::here()) -> i64 {
+    return at?.line ?? 0
+}
+
+struct Log { prefix: String }
+
+impl Log {
+    fn say(ref self, text: String; at: meta::Place = meta::here()) -> String {
+        return f"{self.prefix}{at.line} {text}, in {at.function}"
+    }
+
+    fn twice(ref self) -> String {
+        return self.say("from a method")
+    }
+}
+
+/// Hands its caller's place on.
+fn hands_on(at: meta::Place = meta::here()) -> String {
+    return line_file(at: at)
+}
+
+/// Does not: the place is this line's.
+fn keeps_its_own() -> String {
+    return line_file()
+}
+
+fn main() throws {
+    println(line_file())
+    println(line_file())
+    println(log("text"))
+    println(log("text"; times: 2))
+    println(maybe())
+    println(maybe(at: null))
+    let log_to = Log { prefix: "> " }
+    println(log_to.say("one"))
+    println(log_to.say("two"))
+    println(log_to.twice())
+    println(hands_on())
+    println(keeps_its_own())
+    let own = meta::here()
+    println(line_file(at: own))
+    println(f"{line_file()}")
+    println([1, 2].iter().map(fn(n) { f"{n} {line_file()}" }).collect().join("; "))
+    println(compiler_tests::here_beside_line())
+    println(compiler_tests::here_beside_through())
+}

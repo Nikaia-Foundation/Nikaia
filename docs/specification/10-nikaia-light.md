@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1828 (Draft)
-**Date:** 2026-12-25
+**Version:** 0.0.1833 (Draft)
+**Date:** 2026-12-26
 
 ---
 
@@ -2669,7 +2669,9 @@ changes the binding itself ([ADR-views-v5](adr/adr-views-v5.md) D17). A field th
 struct has no method of that name. Any other expression of a function type is
 called where it stands, its `(` on its line, `adder(3)(1)` or `fs[0](2)`
 ([ADR-callable-v1](adr/adr-callable-v1.md)). A named function stands where a function
-value is wanted. A kept value handed to a parameter that only runs it is lent.
+value is wanted, and its options take their defaults: a function type has no
+options, so who wants another value writes the lambda, `fn(n) { kept(n; by: 5) }`
+([ADR-option-default-v1](adr/adr-option-default-v1.md) D9). A kept value handed to a parameter that only runs it is lent.
 Two values of a type that holds a function are not compared (`NK1188`).
 
 ```nika

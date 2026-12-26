@@ -1,0 +1,23 @@
+// An index the checker folds stops as the compiled run does: `NK1244`, in the
+// words the program would print (ADR-321 D17, #525). A negative index has the
+// run's own sentence.
+
+comptime XS: Array[i64, 3] = [1, 2, 3]
+comptime Y = XS[7]
+comptime N = XS[-1]
+
+fn at(i: i64) -> i64 {
+	let xs: Array[i64, 3] = [1, 2, 3]
+	return xs[i]
+}
+
+comptime CALLED = at(7)
+comptime CALLED_N = at(-1)
+
+fn with_default(a: i64 = XS[3]) -> i64 {
+	return a
+}
+
+fn main() throws {
+	println(f"{Y} {N} {CALLED} {CALLED_N} {with_default()}")
+}

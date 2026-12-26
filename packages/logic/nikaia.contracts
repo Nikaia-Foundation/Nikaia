@@ -5703,6 +5703,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+touches = []
 views = ["arena: borrowed", "facts: borrowed", "fm: borrowed"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, fm: ref LgAnswer) -> ref String"
 
@@ -11000,6 +11001,7 @@ fields = ["pub held: collections::BTreeSet[i64]", "pub open: collections::BTreeS
 compares = true
 equates = true
 hashes = true
+functions = ["absorb"]
 
 [type."LgClosed"]
 variants = ["Refuted(LgRefutation)", "Consistent { found: bool, values: collections::BTreeMap[String, i64] }", "Unknown(LgUnknown)"]
@@ -11098,6 +11100,7 @@ fields = ["pub holds_at_entry: bool", "pub kept_by_a_turn: bool", "pub gives_the
 compares = true
 equates = true
 hashes = true
+functions = ["proved"]
 
 [type."LgModel"]
 pub = true
@@ -11109,6 +11112,7 @@ hashes = true
 [type."LgNormal"]
 pub = true
 fields = ["pub arena: TermArena", "pub facts: Vec[i64]", "pub goal: i64", "pub names: Vec[String]"]
+functions = ["text", "named"]
 
 [type."LgNow"]
 fields = ["in_now: Vec[bool]", "count: i64", "heads: Vec[i64]", "next: Vec[i64]", "occ: Vec[Vec[i64]]", "present: Vec[bool]", "ups: Vec[i64]", "downs: Vec[i64]", "reads: i64"]
@@ -11565,6 +11569,7 @@ fields = ["at: i64", "made_by: Vec[i64]", "done: bool", "pub refused: String"]
 compares = true
 equates = true
 hashes = true
+functions = ["next"]
 
 [type."SvDriven"]
 pub = true
@@ -11586,6 +11591,7 @@ fields = ["func: Vec[i64]", "arg_at: Vec[i64]", "arg_len: Vec[i64]", "args: Vec[
 compares = true
 equates = true
 hashes = true
+functions = ["add_node", "nodes", "find", "watch_eq", "mark", "assert_eq", "assert_neq", "close", "undo_to", "explain", "neq_of", "eq_sides"]
 
 [type."SvEncoded"]
 pub = true
@@ -11813,6 +11819,7 @@ fields = ["steps: SvSteps", "entries: u32", "atoms: u32", "columns: u32", "limit
 compares = true
 equates = true
 hashes = true
+functions = ["delete"]
 
 [type."SvMark"]
 fields = ["steps: i64", "entries: u32", "columns: u32"]
@@ -12062,6 +12069,7 @@ fields = ["book: SvBook", "stats: SvSatStats", "refuted: bool", "reduce_first: i
 compares = true
 equates = true
 hashes = true
+functions = ["holds", "model", "solve", "xor_judge", "xor_dense_components", "xor_model_holds"]
 
 [type."SvSatAnswer"]
 pub = true
@@ -12093,6 +12101,7 @@ fields = ["names: Vec[String]", "col_var: collections::BTreeMap[u32, i64]", "var
 compares = true
 equates = true
 hashes = true
+functions = ["find_var"]
 
 [type."SvSmt"]
 pub = true
@@ -12178,6 +12187,7 @@ fields = ["kinds: Vec[u8]", "starts: Vec[i64]", "words: Vec[u32]", "rich: Vec[Sv
 compares = true
 equates = true
 hashes = true
+functions = ["len", "is_empty", "push", "at", "truncate", "pop", "list"]
 
 [type."SvStream"]
 pub = true
@@ -12313,6 +12323,7 @@ fields = ["at: i64", "last: i64", "fresh: i64", "id: Vec[i64]", "twin: Vec[i64]"
 compares = true
 equates = true
 hashes = true
+functions = ["next"]
 
 [type."SvViolation"]
 pub = true
@@ -12386,6 +12397,7 @@ hashes = true
 [type."TermArena"]
 pub = true
 fields = ["pub nodes: Vec[SolverTerm]", "var_ids: collections::BTreeMap[String, i64]", "var_nodes: Vec[i64]", "reads: Vec[lock::Once[Vec[i64]]]"]
+functions = ["variable_ids", "kept_lists", "variable_numbers", "by_name", "variable_name", "variable_node", "variable_id", "counted", "var_number", "variable_count", "at", "boolean", "int", "var", "add", "sub", "neg", "mul", "quot", "read", "le", "lt", "ge", "gt", "equal", "unequal", "and", "or", "not", "mentions_numbered", "mentions", "variables", "constant", "int_value", "substitute", "size", "text", "adopt", "nodes_of", "is_the_variable"]
 
 [const."SV_ASK_COMPARE"]
 type = "ref String"

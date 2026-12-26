@@ -212,12 +212,10 @@ fn declared_extern(
 		for source in extern_view_of(words, declaration.node) {
 			declared.contract.borrows.push(source)
 		}
-		// **Its `?` is the run's absence** (D15): a null address is `None`.
-		// D14 reads a `?` on a `ref Array[T]` as the elements' where C is
-		// lent one for the call; memory handed back is either a run or none.
-		if declaration.node.ret_len != null {
-			declared.contract.signature = extern_run_result(declared.contract.signature)
-		}
+		// **A parameter's `?` is the elements'** (D14): C is lent a run for
+		// the call, never none. A result's is the run's absence, as anywhere
+		// (D15): a null address is `None`.
+		declared.contract.signature = extern_run_parameters(declared.contract.signature)
 		out.push(DeclaredFn {
 			key: words.resolve(declaration.node.name).clone(),
 			contract: declared.contract,
@@ -238,28 +236,29 @@ fn extern_view_of(
 	}
 }
 
-/// A run's result read as a run that may be absent (ADR-c-boundary-v2 D15):
-/// `Pointed { item: T? }`, as `ref Array[T]?` is read where C is lent one,
-/// becomes `Pointed { item: T }?`.
-fn extern_run_result(signature: Signature?) -> Signature? {
+/// Each `ref Array[T]?` parameter read as a run of `T?` (ADR-c-boundary-v2
+/// D14), where every other declaration reads a run that may be absent.
+fn extern_run_parameters(signature: Signature?) -> Signature? {
 	let mut written = signature ?? return null
-	let result: Ty = written.result?.clone() ?? return written
-	match result {
-		Ty::Pointed { item, slice, mutable } => {
-			match item {
-				Ty::Nullable(element) => {
-					written.result = Ty::Nullable(Ty::Pointed {
-						item: element.clone(),
-						slice: slice,
-						mutable: mutable,
-					})
-				},
-				else => {},
-			}
-		},
-		else => {},
-	}
+	written.params = written.params.iter().map(fn(param) {
+		(param.0.clone(), extern_run_parameter(param.1))
+	}).collect()
 	return written
+}
+
+// One parameter's type, as `extern_run_parameters` reads it.
+fn extern_run_parameter(ty: ref Ty) -> Ty {
+	return match ty {
+		Ty::Nullable(run) => match run {
+			Ty::Pointed { item, slice, mutable } if slice => Ty::Pointed {
+				item: Ty::Nullable(item.clone()),
+				slice: true,
+				mutable: mutable,
+			},
+			else => ty.clone(),
+		},
+		else => ty.clone(),
+	}
 }
 
 /// **Every `entry` rule of a grammar is an entry** (ADR-grammar-syntax-v1 D6): it is entered
@@ -325,7 +324,7 @@ fn declared_grammar(
 			options.push(ConfigContract {
 				name: words.resolve(option.name).clone(),
 				ty: written_ty(words, aliases, option.ty),
-				default: default_text(option.default),
+				default: option_default_text(words, aliases, option.default),
 			})
 		}
 		contract.signature = Signature {
@@ -663,6 +662,9 @@ fn declare_items(
 	}
 	let mut defaults: Vec[ComputedAt] = []
 	let mut entries: Vec[String] = []
+	// What `S::functions` lists: an `impl` may stand before its struct, or in
+	// another file of the package.
+	let mut listed: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	for (u, view) in units.iter().enumerate() {
 		for (i, item) in view.items.iter().enumerate() {
 			match item.node {
@@ -749,6 +751,12 @@ fn declare_items(
 							?? continue
 						entry.contract.twin_of = ledger_items_twin_of(view, method.attributes)
 						computed_defaults(defaults, entry.key, u, i, m, view, method.node)
+						if trait_name == null && ledger_items_is_listed(entry.contract) {
+							listed
+								.entry(target.clone())
+								.or_default()
+								.push(ledger_items_fn_name(view, method.node))
+						}
 						ledger.functions.insert(entry.key, entry.contract)
 					}
 				},
@@ -786,13 +794,22 @@ fn declare_items(
 						}).collect()
 						ledger.trait_types.insert(own.clone(), declared_types)
 					}
-					for method in methods {
+					for (m, method) in methods.iter().enumerate() {
 						let entry = declared_trait_method(
 							view.words,
 							view.aliases,
 							own,
 							method.node,
 							is_public,
+						)
+						computed_defaults_of(
+							defaults,
+							entry.key,
+							u,
+							i,
+							m,
+							view,
+							method.node.config,
 						)
 						ledger.functions.insert(entry.key, entry.contract)
 					}
@@ -887,6 +904,12 @@ fn declare_items(
 			}
 		}
 	}
+	for (owner, names) in listed {
+		let mut contract = ledger.types[owner] ?? continue
+		if contract.variants.is_empty() {
+			contract.functions = names.clone()
+		}
+	}
 	// **A package's own `ParseError` is its own** (the specification does
 	// not reserve the name): its entries then fail with the grammar's error
 	// under the name no declaration can take, so the two stay apart in every
@@ -903,6 +926,16 @@ fn declare_items(
 		}
 	}
 	return defaults
+}
+
+/// **Whether `S::functions` lists a method of an `impl` of the struct's own**
+/// (ADR-function-reflection-v1 D2): it is `pub` and takes `self`.
+fn ledger_items_is_listed(contract: ref FnContract) -> bool {
+	let signature = contract.signature ?? return false
+	if !contract.public || !contract.twin_of.is_empty() || signature.params.is_empty() {
+		return false
+	}
+	return signature.params[0].0 == "self"
 }
 
 /// The name a grammar's entry fails with (ADR-grammar-actions-v1 D4).
@@ -972,18 +1005,41 @@ fn computed_defaults(
 	view: ref ParsedView,
 	function: ref Item,
 ) {
-	let config = match function {
-		Item::Fn { config, .. } => config,
-		else => return,
+	match function {
+		Item::Fn { config, .. } => computed_defaults_of(
+			into,
+			key,
+			unit,
+			item,
+			method,
+			view,
+			config,
+		),
+		else => {},
 	}
-	for at in computed_options(function) {
+}
+
+/// Those of `config`, a function's or a trait method's.
+fn computed_defaults_of(
+	mut into: Vec[ComputedAt],
+	key: String,
+	unit: i64,
+	item: i64,
+	method: i64?,
+	view: ref ParsedView,
+	config: ref Vec[ConfigParam],
+) {
+	for (at, option) in config.iter().enumerate() {
+		if a_literal(option.default) || source_is_here(view.words, view.aliases, option.default) {
+			continue
+		}
 		into.push(ComputedAt {
 			key: key.clone(),
 			at: at,
 			unit: unit,
 			item: item,
 			method: method,
-			option: view.text(config[at].name),
+			option: view.text(option.name),
 			field: false,
 		})
 	}
@@ -1005,7 +1061,8 @@ fn grammar_computed_defaults(
 			continue
 		}
 		for (at, option) in rule.config.iter().enumerate() {
-			if !a_literal(option.default) {
+			if !a_literal(option.default)
+				&& !source_is_here(view.words, view.aliases, option.default) {
 				into.push(ComputedAt {
 					key: f"{owner}::{view.text(rule.name)}",
 					at: at,
@@ -1035,8 +1092,62 @@ pub fn attribute_values(
 	// Where each value goes, as `apply_attribute` takes it: the type itself
 	// (0), a field (1) or a variant (2), and its place.
 	let mut found: Vec[(String, i64, i64, String)] = []
+	// A function's, by its name: `parameter: value`.
+	let mut of_parameters: Vec[(String, String)] = []
+	// The function's own.
+	let mut of_functions: Vec[(String, String)] = []
 	for (u, view) in units.iter().enumerate() {
 		for item in view.items {
+			match item.node {
+				Item::Fn { .. } => {
+					for text in parameter_attribute_texts(
+						ledger,
+						library,
+						view,
+						u,
+						item.node,
+						computed,
+					) {
+						of_parameters.push((ledger_items_fn_name(view, item.node), text))
+					}
+					for text in attribute_texts(
+						ledger,
+						library,
+						view,
+						u,
+						item.attributes,
+						computed,
+					) {
+						of_functions.push((ledger_items_fn_name(view, item.node), text))
+					}
+				},
+				Item::Impl { target, methods, .. } => {
+					for method in methods {
+						let key = f"{view.text(target.name)}::{ledger_items_fn_name(view, method.node)}"
+						for text in parameter_attribute_texts(
+							ledger,
+							library,
+							view,
+							u,
+							method.node,
+							computed,
+						) {
+							of_parameters.push((key.clone(), text))
+						}
+						for text in attribute_texts(
+							ledger,
+							library,
+							view,
+							u,
+							method.attributes,
+							computed,
+						) {
+							of_functions.push((key.clone(), text))
+						}
+					}
+				},
+				else => {},
+			}
 			let owner = match item.node {
 				Item::Struct { name, .. } => view.text(name),
 				Item::Enum { name, .. } => view.text(name),
@@ -1081,6 +1192,52 @@ pub fn attribute_values(
 	for (owner, kind, place, text) in found {
 		apply_attribute(ledger, owner, kind, place, text)
 	}
+	for (key, text) in of_parameters {
+		let mut contract = ledger.functions[key] ?? continue
+		contract.parameter_attributes.push(text)
+	}
+	for (key, text) in of_functions {
+		let mut contract = ledger.functions[key] ?? continue
+		contract.attributes.push(text)
+	}
+}
+
+/// The name a function is declared with, `""` for any other item.
+fn ledger_items_fn_name(view: ref ParsedView, item: ref Item) -> String {
+	match item {
+		Item::Fn { name, .. } => {
+			let written = name ?? return ""
+			return view.text(written)
+		},
+		else => return "",
+	}
+}
+
+/// **What a function's parameters' attributes come to**
+/// (ADR-function-reflection-v1 D1), each with its parameter in front.
+fn parameter_attribute_texts(
+	ledger: ref Ledger,
+	library: ref Ledger,
+	view: ref ParsedView,
+	unit: i64,
+	item: ref Item,
+	computed: fn(i64, ref Ty, ref Expr) -> String? sync,
+) -> Vec[String] {
+	let mut out: Vec[String] = []
+	match item {
+		Item::Fn { args, .. } => {
+			for arg in args {
+				if arg.attributes.is_empty() {
+					continue
+				}
+				for text in attribute_texts(ledger, library, view, unit, arg.attributes, computed) {
+					out.push(f"{view.text(arg.name)}: {text}")
+				}
+			}
+		},
+		else => {},
+	}
+	return out
 }
 
 /// The values of one item's attributes, the mark left out.
@@ -1596,6 +1753,17 @@ fn ledger_computed_default[H: LedgerInferHost](
 			Item::Impl { methods, .. } => {
 				let method = methods.get(m) ?? return null
 				ledger_option_default(view, computed, method.node, host)
+			},
+			// A trait's method, whose default a call through a bound takes.
+			Item::Trait { methods, .. } => {
+				let option = (methods.get(m) ?? return null).node.config.get(computed.at)
+					?? return null
+				host.computed_literal(
+					computed.unit,
+					computed.option,
+					option.default,
+					written_ty(view.words, view.aliases, option.ty),
+				)
 			},
 			// An `entry` rule's option, by the rule's place (#3482).
 			Item::Grammar(def) => {

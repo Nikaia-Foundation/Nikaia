@@ -1,0 +1,108 @@
+// The `?` of a `ref Array[T]?` is the view's, which may be absent (Part I 2.3,
+// #4201), not each element's: a run of `T?` is `ref Array[T?]`. It is lent from
+// a list, an array, a `T?` of one, a map's read and a field, and a `comptime`
+// of one arrives as the view of the run the build fixed (Part II 10.2,
+// ADR-views-v5 D11).
+
+use std::collections
+
+comptime LITERAL: ref Array[i64]? = [6, 7]
+comptime NONE: ref Array[i64]? = null
+comptime UNWRITTEN: Array[i64]? = [6]
+comptime TEXTS: Array[String]? = ["a", "bc"]
+comptime COUNTED: Array[i64, 2]? = [8, 9]
+comptime RUN: ref Array[i64]? = upto(3)
+comptime PRESENT: ref Array[i64]? = maybe(4)
+comptime ABSENT: ref Array[i64]? = maybe(-1)
+comptime READ: i64 = LITERAL?.len() ?? 0
+
+struct Holder {
+	list: Vec[i64]?,
+	own: Vec[i64],
+}
+
+struct Part {
+	run: ref Array[i64]?,
+}
+
+fn upto(n: i64) -> Vec[i64] {
+	let mut out = Vec()
+	for i in 0..<n {
+		out.push(i)
+	}
+	out
+}
+
+fn maybe(n: i64) -> Vec[i64]? {
+	if n < 0 {
+		return null
+	}
+	upto(n)
+}
+
+fn size(run: ref Array[i64]?) -> i64 {
+	run?.len() ?? -1
+}
+
+fn present(run: ref Array[i64?]) -> i64 {
+	let mut n = 0
+	for one in run {
+		n += one ?? 100
+	}
+	n
+}
+
+fn pick(run: ref Array[i64], yes: bool) -> ref Array[i64]? from run {
+	if yes {
+		return run
+	}
+	null
+}
+
+fn of_list(h: ref Holder) -> ref Array[i64]? from h {
+	h.list
+}
+
+fn of_own(h: ref Holder) -> ref Array[i64]? from h {
+	return h.own
+}
+
+fn of_map(
+	m: ref collections::HashMap[String, Vec[i64]],
+	key: String,
+) -> ref Array[i64]? from m {
+	m[key]
+}
+
+fn part(run: ref Array[i64]) -> Part from run {
+	Part { run: run }
+}
+
+fn main() throws {
+	println(f"{size(LITERAL)} {size(NONE)} {size(UNWRITTEN)} {COUNTED?.len() ?? 0}")
+	println(f"{size(RUN)} {size(PRESENT)} {size(ABSENT)} {READ}")
+	for text in TEXTS ?? [] {
+		println(text)
+	}
+	let v = [1, 2, 3]
+	println(f"{size(v)} {size(v[0..1])} {size(null)} {size(maybe(2))}")
+	println(f"{size(pick(v, true))} {size(pick(v, false))} {size(part(v).run)}")
+	let whole: ref Array[i64]? = v
+	let array: Array[i64, 2] = [8, 9]
+	let counted: ref Array[i64]? = array
+	println(f"{size(whole)} {size(counted)} {v.len()}")
+	let optional: Vec[i64]? = [4, 5]
+	let lent: ref Array[i64]? = optional
+	println(f"{size(lent)} {size(optional)} {optional?.len() ?? 0}")
+	let h = Holder { list: [1, 2], own: [3] }
+	println(f"{size(of_list(h))} {size(of_own(h))}")
+	let mut m: collections::HashMap[String, Vec[i64]] = collections::HashMap()
+	m.insert("a", [1, 2])
+	let read: ref Array[i64]? = m["a"]
+	println(f"{size(m["a"])} {size(m["b"])} {size(of_map(m, "a"))} {size(read)}")
+	let some: Vec[i64?] = [1, null]
+	println(f"{present(some)}")
+	let lists: Vec[Vec[i64]?] = [[1, 2, 3], null]
+	let element: ref Array[i64]? = lists[0]
+	println(f"{size(element)}")
+}

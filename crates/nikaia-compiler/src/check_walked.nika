@@ -343,7 +343,10 @@ fn check_walked_seed(mut state: CheckState, world: ref CheckWorld) sync {
 							}
 							// A `comptime? self` alone marks it too, with no slot.
 							if slots.len() > 0 || (receiver?.maybe_comptime ?? false) {
-								state.comptime_params.insert(f"{owner}::{world.here.text(called)}", slots)
+								state.comptime_params.insert(
+									f"{owner}::{world.here.text(called)}",
+									slots,
+								)
 							}
 						}
 						else => {}
@@ -509,6 +512,8 @@ fn check_walked_proved(
 				written: written.clone(),
 				left: null,
 				right: null,
+				left_word: false,
+				right_word: false,
 				assumed: false,
 				before_call: false,
 			},
@@ -582,6 +587,7 @@ pub trait CheckWalkedPasses {
 		lent_args: ref collections::BTreeSet[i64],
 		read_ahead: ref collections::BTreeSet[i64],
 		handed_as: ref collections::BTreeMap[i64, HandedAs],
+		copied: ref collections::BTreeSet[i64],
 	) -> Vec[CheckFinding] sync
 	/// The buffer plans, kept for the emitter where they are made against
 	/// `std` alone, as it makes them (#727), and the tether's refusals
@@ -738,6 +744,7 @@ fn check_walked_views[P: CheckWalkedPasses](mut state: CheckState, passes: ref P
 		lent_args,
 		state.facts.read_ahead,
 		state.facts.handed_as,
+		state.facts.copied_apart,
 	))
 	// A view handed back that points into a buffer the body owns (`NK2303`).
 	let (plans, refused) = passes.tethered()
@@ -773,6 +780,7 @@ pub fn check_walked_walk[H: CheckHost, P: CheckWalkedPasses](
 	// different question at a cost the asking unit has already paid for
 	// itself (ADR-304 D6).
 	if harvesting {
+		check_program_slot_calls_said(state, world)
 		return
 	}
 	// **The calls that stand in the program's other files**, before the turns

@@ -1,13 +1,47 @@
 // An index on a value read from an http request's query string, not proved, is
-// refused with NK1302, the note naming the read (ADR-prover-refusals-v1 D6, ADR-010 D2, #1572).
-use std::http1
-use std::text
+// refused with NK1302, the note naming the read (ADR-prover-refusals-v1 D6,
+// ADR-010 D2, #1572). The head is read by the package `http1`, which is told
+// nothing of where its bytes came from: that `http::Request::query` hands back
+// data from outside is `packages/http`'s to know, from the socket it read
+// (#4656).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
 
 fn main() throws {
-	let names = ["red", "green", "blue"]
-	let mut buffer = http1::Buffer()
-	buffer.take("GET /?pick=1 HTTP/1.1\r\nhost: x\r\n\r\n")
-	let head = buffer.head()
-	let pick = text::parse_i64(head.query("pick") ?? "0") ?? 0
-	println(names[pick])
+	let repo = process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
+	let tmp = fs::scratch()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/app/src"]).run()
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		f"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nhttp = {{ path = \"{repo}/packages/http\" }}\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use http\nuse std::text\n\nfn picked(request: http::Request) -> String {\n\tlet names = [\"red\", \"green\", \"blue\"]\n\tlet pick = text::parse_i64(request.query(\"pick\") ?? \"0\") ?? 0\n\treturn names[pick].clone()\n}\n\nfn main() throws {\n\thttp::listen(\"127.0.0.1:0\") fn(request) {\n\t\treturn http::Response::text(picked(request))\n\t}\n}\n",
+	)
+	let out = process::command(toolchain(), ["build"]).dir(f"{tmp.path().to_text()}/app").run()
+	// The warnings before it are `packages/http`'s own lines, not this test's.
+	let mut refused = false
+	for line in out.stderr.replace(tmp.path().to_text(), "TMP").lines() {
+		if line.starts_with("error[") {
+			refused = true
+		} else if line.starts_with("warning[") {
+			refused = false
+		}
+		if refused {
+			println(line)
+		}
+	}
+	println(f"exit {out.code}")
 }

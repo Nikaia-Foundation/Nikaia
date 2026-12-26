@@ -78,7 +78,7 @@ pub(crate) fn function_views(item: &Item, target: Option<&str>, names: &winnow_g
     held
 }
 
-pub fn tether_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger) {
+pub fn tether_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger) {
     let mut solved: collections::BTreeMap<String, Vec<Held>> = collections::BTreeMap::new();
     let mut package = PackageTypes::empty();
     for view in units.iter() { declare_unit(view.words, view.items, &mut package); }
@@ -299,8 +299,11 @@ pub(crate) fn goes_in_the_callers_keep(keep: &KeepAt) -> bool { matches!(keep, K
 
 pub(crate) fn lives_in_a_local_keep(keep: &KeepAt) -> bool { matches!(keep, KeepAt::Local(_)) }
 
+pub(crate) fn a_value_made_here(key: &str) -> bool { key.contains('#') || key.starts_with("clone@") || key.starts_with("held@") || key.starts_with("field@") }
+
 pub(crate) fn an_argument(key: &str) -> String {
     if key.starts_with("clone@") { return String::from("the copy `.clone()` makes of a struct of views"); }
+    if key.starts_with("field@") { return String::from("the text made for a field that views it"); }
     if key.starts_with("held@") { return String::from("the value a call hands back, bound for the views cut from it"); }
     let parts: Vec<&str> = key.split('#').collect::<Vec<_>>();
     if parts.len() < 2 { return format!("what `{}` reads", key); }
@@ -389,7 +392,7 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
         for (id, keep) in plan.calls.iter() {
             let keep = *keep;
             let (_, callee) = id;
-            if (callee.contains('#') || callee.starts_with("clone@") || callee.starts_with("held@")) && goes_in_the_callers_keep(&keep) { names.push(an_argument(callee)); }
+            if a_value_made_here(callee) && goes_in_the_callers_keep(&keep) { names.push(an_argument(callee)); }
         }
         handed.insert(nikaia_std::block::Text::from(plan.key.to_string()), names);
     }
@@ -404,7 +407,7 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
         for (id, keep) in plan.calls.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start(); let keep = *keep;
             let (_, callee) = id;
-            if callee.contains('#') || callee.starts_with("clone@") || callee.starts_with("held@") {
+            if a_value_made_here(callee) {
                 said.push_in(format!("    {} lives {}\n", an_argument(callee), keep_words(&keep)), nikaia_std::block::place::Block);
                 continue;
             }
@@ -495,8 +498,9 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let arms: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let pushes: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let weights: collections::BTreeMap<i64, bool> = collections::BTreeMap::new();
+    let origin = source_nowhere();
     let spreads: collections::BTreeMap<i64, SpreadCall> = collections::BTreeMap::new();
-    let units: Vec<ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>> = vec![ParsedView { words: &words, aliases: &aliases, items: &items, package: None, spans: &spans, viewed_arms: &arms, given_pushes: &pushes, weights: &weights, spreads: &spreads, copied_from: None }];
+    let units: Vec<ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>> = vec![ParsedView { words: &words, aliases: &aliases, items: &items, package: None, spans: &spans, viewed_arms: &arms, given_pushes: &pushes, weights: &weights, origin: &origin, spreads: &spreads, copied_from: None }];
     let mut whole = own.clone();
     tether_infer(&mut whole, &units, &Ledger::blank());
     let borrowing: collections::BTreeSet<String> = collections::BTreeSet::new();

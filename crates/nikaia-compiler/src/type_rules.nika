@@ -1512,7 +1512,7 @@ pub fn tr_expand(
 	// **A function handed to a step by its name is the lambda that calls
 	// it** (#2985): the other rewrite right after the parse, in
 	// `named_steps.nika`, run here so every reader after it sees the lambda.
-	named_steps_expand(words, intern, items)
+	named_steps_expand(words, intern, items, spans)
 	let sized = tr_sized_of(words, items)
 	if sized.refusal != null {
 		return sized.refusal
@@ -1750,11 +1750,12 @@ fn tr_rewrite_leaving(
 			},
 		}
 		if !returns && falls_through {
-			let at = match body.stmts.last() {
-				null => tr_span(span),
-				last => tr_span(last.span),
+			// At the `}` the method's own place ends with.
+			let end = if span.end > span.start {
+				Span { start: span.end - 1, end: span.end }
+			} else {
+				tr_span(span)
 			}
-			let end = Span { start: at.end, end: at.end }
 			body.stmts.extend(tr_leaving_asserts(
 				words,
 				intern,

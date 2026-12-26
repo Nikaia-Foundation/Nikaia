@@ -473,6 +473,7 @@ impl Parsed {
             next_id: nikaia_std::lock::Crossing::new(self.next_id.get()),
             expr_spans: self.expr_spans.clone(),
             weights: self.weights.clone(),
+            origin: self.origin.clone(),
             spreads: self.spreads.clone(),
             spread_left: self.spread_left,
             comments: self.comments.clone(),
@@ -877,6 +878,7 @@ pub fn parse_spread(input: &str, spreads: &Spreads) -> Result<Parsed> {
         next_id: nikaia_std::lock::Crossing::new(after_ids),
         expr_spans,
         weights,
+        origin: nikaia_compiler::source_place::source_nowhere(),
         spreads,
         spread_left: numbered.spread_left,
         comments,
@@ -917,14 +919,13 @@ impl std::fmt::Debug for TypedRules {
 /// (`grammar_packages.nika`), and copied as one the caller declares. Each such
 /// file is handed back ([`CopiedFile`]). So is a function that hands its type
 /// to such a rule (`grammar_types_functions`), and one that walks a type's
-/// shape (`grammar_types_walks`, #4619).
+/// shape (`walks_taken`, #4619, #5012).
 pub fn complete_packages(
     packages: &mut [PackageFiles<'_>],
 ) -> std::result::Result<Vec<CopiedFile>, ((usize, usize), anyhow::Error)> {
     use nikaia_compiler::grammar_types as types;
     let words = InternerContext::default();
-    let more = packages.len() > 1;
-    let read: Vec<types::GrammarTypesPackage> = packages
+    let mut read: Vec<types::GrammarTypesPackage> = packages
         .iter()
         .map(|package| {
             let mut said = types::grammar_types_package();
@@ -937,24 +938,25 @@ pub fn complete_packages(
                     &mut said,
                 );
             }
-            // Its own walks of a type's shape matter to the others alone.
-            if more {
-                let views: Vec<_> = package.files.iter().map(|file| file.view()).collect();
-                types::grammar_types_walks(&views, &mut said);
-            }
             said
         })
         .collect();
+    if packages.len() > 1 {
+        walks_taken(packages, &mut read);
+    }
     let mut copied = Vec::new();
     if read.iter().any(types::grammar_types_needed) {
         let read = with_forwards(read, packages, &words);
         let mut known = Vec::new();
         for (at, package) in packages.iter_mut().enumerate() {
-            let mut said = beside(&read, at, &package.called, &words);
+            let mut said = read[at].clone();
+            beside(&mut said, &read, package, false, &words);
             for (file, parsed) in package.files.iter_mut().enumerate() {
                 call_copies(parsed, file, &words, &mut said)
                     .map_err(|error| ((at, file), error))?;
             }
+            // What only the copies it takes name (#5085).
+            beside(&mut said, &read, package, true, &words);
             known.push(said);
         }
         // The library's files as they were written, before their own copies.
@@ -964,7 +966,7 @@ pub fn complete_packages(
         for (at, mut said) in known.into_iter().enumerate() {
             let mut files;
             loop {
-                let asked = (said.asked.len(), said.taken.len());
+                let asked = said.asked.len();
                 for file in 0..packages[at].files.len() {
                     let parsed = &mut *packages[at].files[file];
                     if let Some(refusal) = function_copies(parsed, "", &words, &mut said) {
@@ -973,16 +975,8 @@ pub fn complete_packages(
                     }
                 }
                 files = Vec::new();
-                for from in 0..packages.len() {
-                    let Some(called) = packages[at].called[from].clone() else {
-                        continue;
-                    };
-                    let wanted = types::grammar_types_asked_of_package(&said, &called);
-                    if wanted.is_empty() {
-                        continue;
-                    }
-                    let theirs = taken(&packages[from].files, wanted, &called, &read[from])
-                        .map_err(|(file, error)| ((from, file), error))?;
+                for (from, theirs) in taken_by(packages, at, &said, &read)? {
+                    let called = packages[at].called[from].clone().unwrap_or_default();
                     for (file, mut parsed) in theirs {
                         if let Some(refusal) =
                             function_copies(&mut parsed, &called, &words, &mut said)
@@ -995,7 +989,7 @@ pub fn complete_packages(
                         files.push((from, file, parsed));
                     }
                 }
-                if (said.asked.len(), said.taken.len()) == asked {
+                if said.asked.len() == asked {
                     break;
                 }
             }
@@ -1048,7 +1042,11 @@ fn with_forwards(
 ) -> Vec<nikaia_compiler::grammar_types::GrammarTypesPackage> {
     use nikaia_compiler::grammar_types as types;
     let mut said: Vec<_> = (0..packages.len())
-        .map(|at| beside(&read, at, &packages[at].called, words))
+        .map(|at| {
+            let mut said = read[at].clone();
+            beside(&mut said, &read, &packages[at], false, words);
+            said
+        })
         .collect();
     let mut met = true;
     while met {
@@ -1068,11 +1066,12 @@ fn with_forwards(
         for (from, own) in read.iter_mut().enumerate() {
             own.forwards = said[from].forwards.clone();
             own.forwards.retain(|(of, _), _| of.is_empty());
-            own.walks = said[from].walks.clone();
-            own.walks.retain(|(of, _), _| of.is_empty());
             own.made = said[from].made.clone();
             for (at, package) in packages.iter().enumerate() {
-                if let Some(called) = &package.called[from] {
+                if let Some(called) = package.called[from]
+                    .as_ref()
+                    .filter(|_| !package.unnamed[from])
+                {
                     met |= types::grammar_types_forwards_beside(&mut said[at], own, called);
                 }
             }
@@ -1081,19 +1080,23 @@ fn with_forwards(
     read
 }
 
-/// What the package `at` says, with what each other says it may call
-/// (`grammar_types_beside`), by the names it `called` them.
+/// What a package `said`, with what each other says it may call
+/// (`grammar_types_beside`), by the names it calls them: those its own files
+/// name, or those `unnamed` there (#5085).
 fn beside(
+    said: &mut nikaia_compiler::grammar_types::GrammarTypesPackage,
     read: &[nikaia_compiler::grammar_types::GrammarTypesPackage],
-    at: usize,
-    called: &[Option<String>],
+    package: &PackageFiles<'_>,
+    unnamed: bool,
     words: &InternerContext,
-) -> nikaia_compiler::grammar_types::GrammarTypesPackage {
-    let mut said = read[at].clone();
-    for (theirs, called) in read.iter().zip(called) {
-        if let Some(called) = called {
+) {
+    for (from, theirs) in read.iter().enumerate() {
+        if let Some(called) = package.called[from]
+            .as_ref()
+            .filter(|_| package.unnamed[from] == unnamed)
+        {
             nikaia_compiler::grammar_types::grammar_types_beside(
-                &mut said,
+                said,
                 theirs,
                 called,
                 words,
@@ -1101,14 +1104,15 @@ fn beside(
             );
         }
     }
-    said
 }
 
 /// One package of a build: its files, and what it calls each package of the
-/// build, by its place, `None` for itself and for the program.
+/// build, by its place, `None` for itself and for the program; `unnamed` marks
+/// each that its own files do not name, only a copy it takes (#5085).
 pub struct PackageFiles<'a> {
     pub files: Vec<&'a mut Parsed>,
     pub called: Vec<Option<String>>,
+    pub unnamed: Vec<bool>,
 }
 
 /// **The grammars of a library's file as the package that calls them has
@@ -1119,21 +1123,78 @@ pub struct CopiedFile {
     pub parsed: Parsed,
 }
 
-/// Whether the file declares what another package takes from its source: a
-/// grammar with rules that take types, or a function that walks a type's shape.
-pub fn offers_typed_rules(parsed: &Parsed) -> bool {
+/// **The calls of functions that exist only as copies, each made the call of
+/// the calling package's own** (ADR-specialization-1 D9, #5012), until no
+/// package calls one more: a function that hands its type parameter to
+/// another package's shape walk is one itself.
+fn walks_taken(
+    packages: &mut [PackageFiles<'_>],
+    read: &mut [nikaia_compiler::grammar_types::GrammarTypesPackage],
+) {
+    use nikaia_compiler::grammar_types as types;
+    loop {
+        for (package, said) in packages.iter().zip(read.iter_mut()) {
+            let views: Vec<_> = package.files.iter().map(|file| file.view()).collect();
+            let walked =
+                nikaia_compiler::check_program::check_program_walks(&views, &said.shapes_beside);
+            types::grammar_types_walked(said, walked);
+        }
+        let theirs = read.to_vec();
+        let mut met = false;
+        for (package, said) in packages.iter_mut().zip(read.iter_mut()) {
+            let named = package.called.iter().zip(&package.unnamed);
+            for (theirs, (called, unnamed)) in theirs.iter().zip(named) {
+                if let Some(called) = called.as_ref().filter(|_| !unnamed) {
+                    types::grammar_types_copied_beside(said, theirs, called);
+                }
+            }
+            for file in &mut package.files {
+                met |= take_walks(file, said);
+            }
+        }
+        if !met {
+            return;
+        }
+    }
+}
+
+/// The calls one file makes of functions that exist only as copies, each made
+/// the call of the package's own; whether it made one.
+fn take_walks(
+    file: &mut Parsed,
+    package: &mut nikaia_compiler::grammar_types::GrammarTypesPackage,
+) -> bool {
+    let interner = file.interner.clone();
+    nikaia_compiler::grammar_types::grammar_types_take(
+        &mut file.program.items,
+        &interner,
+        &file.aliases,
+        &mut |text| interner.intern_string(text),
+        package,
+    )
+}
+
+/// Whether the package of `files` has something that is copied where another
+/// package calls it.
+pub fn offers_typed_rules(files: &[Parsed]) -> bool {
     use nikaia_compiler::grammar_types as types;
     let words = InternerContext::default();
     let mut said = types::grammar_types_package();
-    types::grammar_types_read(
-        &parsed.program.items,
-        &parsed.interner,
-        &parsed.aliases,
-        &mut |text| words.intern_string(text),
-        &mut said,
-    );
-    types::grammar_types_walks(&[parsed.view()], &mut said);
-    !said.rules.is_empty() || !said.walks.is_empty()
+    for parsed in files {
+        types::grammar_types_read(
+            &parsed.program.items,
+            &parsed.interner,
+            &parsed.aliases,
+            &mut |text| words.intern_string(text),
+            &mut said,
+        );
+    }
+    // The packages it calls are not read here, so each may be a walk.
+    let views: Vec<_> = files.iter().map(Parsed::view).collect();
+    let beside = types::grammar_types_paths_called(&views);
+    let walked = nikaia_compiler::check_program::check_program_walks(&views, &beside);
+    types::grammar_types_walked(&mut said, walked);
+    types::grammar_types_copied_elsewhere(&said)
 }
 
 /// [`complete_packages`] of one package alone.
@@ -1141,21 +1202,99 @@ pub fn complete_package(
     files: &mut [&mut Parsed],
 ) -> std::result::Result<(), (usize, anyhow::Error)> {
     let files = files.iter_mut().map(|file| &mut **file).collect();
-    let called = vec![None];
-    complete_packages(&mut [PackageFiles { files, called }])
+    let package = PackageFiles {
+        files,
+        called: vec![None],
+        unnamed: vec![false],
+    };
+    complete_packages(&mut [package])
         .map(|_| ())
         .map_err(|((_, file), error)| (file, error))
 }
 
-/// The grammars `wanted` of a library's `files` and what they need copied
-/// with them (`grammar_packages_taken`), for a package that calls the library
-/// `called`: each file that declares some of it, by its place.
+/// The files of one package that declare what another takes of it, by their
+/// places.
+type TakenFiles = Vec<(usize, Parsed)>;
+
+/// **What the package at `at` takes of each other one**: what its files call,
+/// and what the functions it takes call of a third package.
+fn taken_by(
+    packages: &[PackageFiles<'_>],
+    at: usize,
+    package: &nikaia_compiler::grammar_types::GrammarTypesPackage,
+    read: &[nikaia_compiler::grammar_types::GrammarTypesPackage],
+) -> std::result::Result<Vec<(usize, TakenFiles)>, ((usize, usize), anyhow::Error)> {
+    use nikaia_compiler::grammar_types as types;
+    let called = &packages[at].called;
+    let mut wanted: Vec<std::collections::BTreeSet<String>> = called
+        .iter()
+        .map(|called| match called {
+            Some(called) => types::grammar_types_asked_of_package(package, called),
+            None => Default::default(),
+        })
+        .collect();
+    loop {
+        let before = wanted.clone();
+        let mut out = Vec::new();
+        for from in 0..packages.len() {
+            let Some(word) = called[from].as_ref().filter(|_| !wanted[from].is_empty()) else {
+                continue;
+            };
+            let mut on = std::collections::BTreeMap::new();
+            let mut thirds = std::collections::BTreeMap::new();
+            for (there, here) in packages[from].called.iter().zip(called) {
+                if let (Some(there), Some(here)) = (there, here) {
+                    types::grammar_types_handed_on(&read[from], there, here, &mut on);
+                    thirds.insert(there.clone(), here.clone());
+                }
+            }
+            let asked = std::mem::take(&mut wanted[from]);
+            let (files, met) = taken(
+                &packages[from].files,
+                asked,
+                word,
+                &read[from],
+                &on,
+                &thirds,
+            )
+            .map_err(|(file, error)| ((from, file), error))?;
+            for named in met {
+                match named.split_once("::") {
+                    Some((third, named)) => {
+                        let third = called
+                            .iter()
+                            .position(|word| word.as_deref() == Some(third));
+                        if let Some(third) = third {
+                            wanted[third].insert(named.to_text());
+                        }
+                    }
+                    None => {
+                        wanted[from].insert(named);
+                    }
+                }
+            }
+            out.push((from, files));
+        }
+        // What was met of a package already read: once more, with it.
+        if wanted == before {
+            return Ok(out);
+        }
+    }
+}
+
+/// The grammars and functions `wanted` of a library's `files` and what they
+/// need copied with them (`grammar_packages_taken`), for a package that calls
+/// the library `called`: each file that declares some of it, by its place,
+/// and every name met, one of a third package (`on`) by its path. `thirds` is
+/// what the package calls each third one, by the library's word for it.
 fn taken(
     files: &[&mut Parsed],
     mut wanted: std::collections::BTreeSet<String>,
     called: &str,
     library: &nikaia_compiler::grammar_types::GrammarTypesPackage,
-) -> std::result::Result<Vec<(usize, Parsed)>, (usize, anyhow::Error)> {
+    on: &std::collections::BTreeMap<String, String>,
+    thirds: &std::collections::BTreeMap<String, String>,
+) -> std::result::Result<(TakenFiles, std::collections::BTreeSet<String>), (usize, anyhow::Error)> {
     // Written out beside the library's own types, which the copy's file has not.
     let mut whole = Vec::new();
     for (at, theirs) in files.iter().enumerate() {
@@ -1174,6 +1313,8 @@ fn taken(
                 called,
                 &library.declared,
                 &library.made,
+                on,
+                thirds,
                 &interner,
                 &mut |text| interner.intern_string(text),
                 &mut read,
@@ -1182,7 +1323,9 @@ fn taken(
                 .iter()
                 .any(|item| !matches!(item.node, ast::Item::Import { .. }))
             {
+                let aliases = nikaia_compiler::parsed_tree::aliases_of(&items, &interner);
                 let mut copy = file.with_items(items);
+                copy.aliases = aliases;
                 copy.copied_from = Some(called.to_text());
                 out.push((at, copy));
             }
@@ -1191,7 +1334,7 @@ fn taken(
         let met = wanted.len();
         wanted.extend(read);
         if wanted.len() == met {
-            return Ok(out);
+            return Ok((out, wanted));
         }
     }
 }
@@ -1220,7 +1363,8 @@ pub fn complete_again(again: &mut Parsed, was: &Parsed) -> anyhow::Result<()> {
         let mut package = nikaia_compiler::grammar_types::grammar_types_package();
         package.rules = typed.package.rules.clone();
         package.forwards = typed.package.forwards.clone();
-        package.walks = typed.package.walks.clone();
+        package.copied = typed.package.copied.clone();
+        take_walks(again, &mut package);
         call_copies(again, 0, &typed.words, &mut package)?;
         let mut package = typed.package.clone();
         if let Some(refusal) = function_copies(again, "", &typed.words, &mut package) {
@@ -1478,8 +1622,10 @@ grammar! {
         // `grammar` and `struct` come before `fn`: all three are keyword-led,
         // and the order is what keeps `grammar` from being read as an
         // identifier.
-        // `@=` puts the byte range this rule matched into `Span::from(_span)`, which is
-        // how every node below gets the place in the `.nika` file it came from.
+        // `@=` puts the byte range this rule matched into `_span`, which is how
+        // every node below gets the place in the `.nika` file it came from. The
+        // range runs on to the next token, over the space and comments between;
+        // `cut` ends it at the node's own last token (#5052).
         // Without it a diagnostic can only name generated Rust.
         // Labelled, here and below: where one of these fails at the position
         // it started at, none of its alternatives got anywhere, and listing
@@ -1497,17 +1643,17 @@ grammar! {
         // D1). Any item takes them here; where one may stand is the checker's
         // question (`NK1235`), so a misplaced one is said in words.
         rule item -> Spanned<Item> # "item" @=
-            d:doc_here a:attribute* g:grammar_item -> { Spanned::attributed(g, Span::from(_span), d, a) }
-          | d:doc_here a:attribute* s:struct_item -> { Spanned::attributed(s, Span::from(_span), d, a) }
-          | d:doc_here a:attribute* e:enum_item -> { Spanned::attributed(e, Span::from(_span), d, a) }
-          | d:doc_here a:attribute* im:impl_item -> { Spanned::attributed(im, Span::from(_span), d, a) }
-          | d:doc_here a:attribute* t:trait_item -> { Spanned::attributed(t, Span::from(_span), d, a) }
-          | d:doc_here a:attribute* u:use_item -> { Spanned::attributed(u, Span::from(_span), d, a) }
-          | d:doc_here a:attribute* c:comptime_item -> { Spanned::attributed(c, Span::from(_span), d, a) }
-          | d:doc_here a:attribute* i:immutable_item -> { Spanned::attributed(i, Span::from(_span), d, a) }
-          | d:doc_here a:attribute* e:extern_item -> { Spanned::attributed(e, Span::from(_span), d, a) }
-          | d:doc_here a:attribute* i:fn_item -> { Spanned::attributed(i, Span::from(_span), d, a) }
-          | d:doc_here a:attribute* t:test_item -> { Spanned::attributed(t, Span::from(_span), d, a) }
+            d:doc_here a:attribute* g:grammar_item -> { Spanned::attributed(g, _state.user().cut(_span), d, a) }
+          | d:doc_here a:attribute* s:struct_item -> { Spanned::attributed(s, _state.user().cut(_span), d, a) }
+          | d:doc_here a:attribute* e:enum_item -> { Spanned::attributed(e, _state.user().cut(_span), d, a) }
+          | d:doc_here a:attribute* im:impl_item -> { Spanned::attributed(im, _state.user().cut(_span), d, a) }
+          | d:doc_here a:attribute* t:trait_item -> { Spanned::attributed(t, _state.user().cut(_span), d, a) }
+          | d:doc_here a:attribute* u:use_item -> { Spanned::attributed(u, _state.user().cut(_span), d, a) }
+          | d:doc_here a:attribute* c:comptime_item -> { Spanned::attributed(c, _state.user().cut(_span), d, a) }
+          | d:doc_here a:attribute* i:immutable_item -> { Spanned::attributed(i, _state.user().cut(_span), d, a) }
+          | d:doc_here a:attribute* e:extern_item -> { Spanned::attributed(e, _state.user().cut(_span), d, a) }
+          | d:doc_here a:attribute* i:fn_item -> { Spanned::attributed(i, _state.user().cut(_span), d, a) }
+          | d:doc_here a:attribute* t:test_item -> { Spanned::attributed(t, _state.user().cut(_span), d, a) }
 
         // `@json::Name("createdAt"; case: snake)` (ADR-331 D1, D4): the
         // struct's path, then arguments as a call writes them. `(; case: …)`
@@ -1516,7 +1662,7 @@ grammar! {
         rule attribute -> Attribute @=
             "@" name:type_name args:attribute_args? -> {
                 let (args, config) = args.unwrap_or_default();
-                Attribute { name, args, config, span: Span::from(_span) }
+                Attribute { name, args, config, span: _state.user().cut(_span) }
             }
 
         rule attribute_args -> (Vec<Expr>, Vec<ConfigArg>) =
@@ -1641,7 +1787,7 @@ grammar! {
         // this position can say that sentence without taking the word away.
         rule opaque_item -> Spanned<OpaqueType> @=
             KW_OPAQUE KW_TYPE name:NAME KW_RELEASED KW_BY released_by:NAME
-            -> { Spanned::new(OpaqueType { name, released_by }, Span::from(_span)) }
+            -> { Spanned::new(OpaqueType { name, released_by }, _state.user().cut(_span)) }
 
         // Kap 4.2: behaviour lives in an `impl`, never in the struct.
         // Kap 4.2 and 4.7: `impl User` gives a type behaviour of its own,
@@ -1802,7 +1948,7 @@ grammar! {
                     ret_released: None,
                     ret_grown: None,
                     ret_len: None,
-                }, Span::from(_span), d, a)
+                }, _state.user().cut(_span), d, a)
             }
 
         // **A method takes its prose too**
@@ -1811,7 +1957,7 @@ grammar! {
         // method's entry is in the ledger under `Type::name`, so a consumer
         // reads it there or nowhere.
         rule impl_method -> Spanned<Item> @=
-            d:doc_here a:attribute* f:fn_item -> { Spanned::attributed(f, Span::from(_span), d, a) }
+            d:doc_here a:attribute* f:fn_item -> { Spanned::attributed(f, _state.user().cut(_span), d, a) }
 
         // **`async` before a function's declaration is read and refused**
         // (`NK2115`, ADR-async-v7 D5): whether a function pauses is inferred.
@@ -2061,7 +2207,7 @@ grammar! {
             }
 
         // The default and where it is written (ADR-option-default-v1 D7).
-        rule option_default -> (Expr, Span) @= default:expr -> { (default, Span::from(_span)) }
+        rule option_default -> (Expr, Span) @= default:expr -> { (default, _state.user().cut(_span)) }
 
         // The default is required, and that is what makes this an *option*: a
         // caller may leave it out, and leaving it out is never a question about
@@ -2081,7 +2227,7 @@ grammar! {
                     name,
                     ty,
                     default: Expr::LitBool(false, NodeId::parsed()),
-                    default_span: Span::from(_span),
+                    default_span: _state.user().cut(_span),
                 }
             }
 
@@ -2224,7 +2370,7 @@ grammar! {
         // its `:` keeps the field's message (tests/errors A1, C1).
         rule struct_rule -> Spanned<Expr> @=
             not((NAME ":")) not((NAME KW_REF)) not((NAME NAME))
-            e:expr ","? -> { Spanned::new(e, Span::from(_span)) }
+            e:expr ","? -> { Spanned::new(e, _state.user().cut(_span)) }
 
         // Kap 4.4. The three shapes the specification shows and no others: a
         // name, a name with positional types, a name with named fields.
@@ -2251,13 +2397,13 @@ grammar! {
 
         rule enum_variant -> EnumVariant @=
             attributes:attribute* name:NAME "(" types:type_refs ")" -> {
-                EnumVariant { name, fields: VariantFields::Tuple(types), attributes, span: Span::from(_span) }
+                EnumVariant { name, fields: VariantFields::Tuple(types), attributes, span: _state.user().cut(_span) }
             }
           | attributes:attribute* name:NAME "{" fields:variant_field_defs "}" -> {
-                EnumVariant { name, fields: VariantFields::Named(fields), attributes, span: Span::from(_span) }
+                EnumVariant { name, fields: VariantFields::Named(fields), attributes, span: _state.user().cut(_span) }
             }
           | attributes:attribute* name:NAME -> {
-                EnumVariant { name, fields: VariantFields::Unit, attributes, span: Span::from(_span) }
+                EnumVariant { name, fields: VariantFields::Unit, attributes, span: _state.user().cut(_span) }
             }
 
         rule field_defs -> Vec<FieldDef> =
@@ -2277,7 +2423,7 @@ grammar! {
         // (ADR-298 D4).
         rule field_def -> FieldDef @=
             doc:doc_here attributes:attribute* vis:kw_pub? name:NAME ":" ty:type_ref default:field_default? -> {
-                FieldDef { name, ty, is_public: vis.is_some(), span: Span::from(_span), default, attributes, doc }
+                FieldDef { name, ty, is_public: vis.is_some(), span: _state.user().cut(_span), default, attributes, doc }
             }
 
         // `size: i64 = 50` (ADR-331 D5): the default and where it is written,
@@ -2300,10 +2446,10 @@ grammar! {
                 "A variant's field has no default; only a struct's field may have one \
                  (Part I 4.1). Remove the `= …`."
             ) -> {
-                FieldDef { name, ty, is_public: false, span: Span::from(_span), default: None, attributes: Vec::new(), doc: None }
+                FieldDef { name, ty, is_public: false, span: _state.user().cut(_span), default: None, attributes: Vec::new(), doc: None }
             }
           | attributes:attribute* vis:kw_pub? name:NAME ":" ty:type_ref -> {
-                FieldDef { name, ty, is_public: vis.is_some(), span: Span::from(_span), default: None, attributes, doc: None }
+                FieldDef { name, ty, is_public: vis.is_some(), span: _state.user().cut(_span), default: None, attributes, doc: None }
             }
 
         // --- Argumente & Typen ---
@@ -2335,25 +2481,25 @@ grammar! {
             // argument. `keep` is no reserved word (D13): when no name follows,
             // this arm fails and `keep: i64` is a parameter called `keep`.
             attributes:attribute* KW_KEEP name:NAME ":" ty:type_ref -> {
-                FnArg { name, ty, mutable: false, is_ref: false, keep: true, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: false, is_ref: false, keep: true, is_comptime: false, maybe_comptime: false, from_param: None, span: _state.user().cut(_span), attributes }
             }
             // **`comptime? n: i64`** (ADR-specialization-1 D1): a copy per
             // build-time value a call hands it, the function as written for
             // the rest.
           | attributes:attribute* KW_COMPTIME "?" name:NAME ":" ty:type_ref -> {
-                FnArg { name, ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: true, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: true, from_param: None, span: _state.user().cut(_span), attributes }
             }
             // **`comptime n: i64`** (ADR-333 D3): the argument is a build-time
             // value and the function is emitted once per value.
           | attributes:attribute* KW_COMPTIME name:NAME ":" ty:type_ref -> {
-                FnArg { name, ty, mutable: false, is_ref: false, keep: false, is_comptime: true, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: false, is_ref: false, keep: false, is_comptime: true, maybe_comptime: false, from_param: None, span: _state.user().cut(_span), attributes }
             }
             // **`ref stmt: sqlite3_stmt`** (ADR-c-boundary-v2 D20): a C
             // declaration's claim that the call only reads the handle. Parsed
             // wherever a parameter stands, so the checker can say where it
             // belongs (`NK1406`) rather than the parser stopping at the `:`.
           | attributes:attribute* KW_REF name:NAME ":" ty:type_ref -> {
-                FnArg { name, ty, mutable: false, is_ref: true, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: false, is_ref: true, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: _state.user().cut(_span), attributes }
             }
           | attributes:attribute* mutable:kw_mut? name:NAME ":" ty:type_ref from_param:param_from? -> {
                 // **`mut p: ref T` is `mut p: T`** (Part I, 6.5): a `ref` in a
@@ -2364,20 +2510,20 @@ grammar! {
                 if mutable.is_some() && ty.is_view && !ty.is_mut {
                     ty.is_view = false;
                 }
-                FnArg { name, ty, mutable: mutable.is_some(), is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: mutable.is_some(), is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param, span: _state.user().cut(_span), attributes }
             }
           | attributes:attribute* UNDERSCORE ":" ty:type_ref -> {
-                FnArg { name: _state.intern("_"), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name: _state.intern("_"), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: _state.user().cut(_span), attributes }
             }
           // **A type in the parameter list** (ADR-type-kinds-v1 D1): `fn schema[T](T)`,
           // a slot the call fills with a type rather than a value. It has no
           // name, and the empty name, which no program can write, is what
           // marks the slot for the checker and the emitter.
           | attributes:attribute* ty:type_ref peek(",") -> {
-                FnArg { name: _state.intern(""), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name: _state.intern(""), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: _state.user().cut(_span), attributes }
             }
           | attributes:attribute* ty:type_ref peek(")") -> {
-                FnArg { name: _state.intern(""), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name: _state.intern(""), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: _state.user().cut(_span), attributes }
             }
 
         // **`p: text::Pos from a`** (ADR-text-positions-v3 D10): the text
@@ -2770,7 +2916,7 @@ grammar! {
                     ret_type: None,
                     label: None,
                     alts: Vec::new(),
-                    span: Span::from(_span),
+                    span: _state.user().cut(_span),
                     args: Vec::new(),
                     config: Vec::new(),
                     generics: Vec::new(),
@@ -2792,7 +2938,7 @@ grammar! {
                     ret_type: None,
                     label: None,
                     alts: Vec::new(),
-                    span: Span::from(_span),
+                    span: _state.user().cut(_span),
                     args: Vec::new(),
                     config: Vec::new(),
                     generics: Vec::new(),
@@ -2821,7 +2967,7 @@ grammar! {
                     ret_type: ret,
                     label,
                     alts,
-                    span: Span::from(_span),
+                    span: _state.user().cut(_span),
                     args: values.args,
                     config: values.config,
                     generics: generics.unwrap_or_default(),
@@ -2851,7 +2997,7 @@ grammar! {
                     ret_type: ret,
                     label,
                     alts,
-                    span: Span::from(_span),
+                    span: _state.user().cut(_span),
                     args: values.args,
                     config: values.config,
                     // **A rule may take types** (ADR-grammar-typed-read-v2 D1), in
@@ -2898,7 +3044,7 @@ grammar! {
                 } else {
                     let mut parts = vec![head];
                     parts.extend(tail);
-                    Spanned::new(Pattern::Seq(parts), Span::from(_span))
+                    Spanned::new(Pattern::Seq(parts), _state.user().cut(_span))
                 }
             }
 
@@ -3015,12 +3161,12 @@ grammar! {
         // `grammar_types.nika`'s.
         rule g_choose -> Spanned<Pattern> @=
             KW_MATCH value:head_expr "{" arms:g_arm+ "}" -> {
-                Spanned::new(Pattern::Choose { value, arms }, Span::from(_span))
+                Spanned::new(Pattern::Choose { value, arms }, _state.user().cut(_span))
             }
 
         rule g_arm -> GrammarArm @=
             pattern:match_pattern "=>" alts:g_arm_alts ","? -> {
-                GrammarArm { pattern, alts, span: Span::from(_span) }
+                GrammarArm { pattern, alts, span: _state.user().cut(_span) }
             }
 
         rule g_arm_alts -> Vec<GrammarAlt> =
@@ -3054,7 +3200,7 @@ grammar! {
                 } else {
                     let mut parts = vec![head];
                     parts.extend(tail);
-                    Spanned::new(Pattern::Seq(parts), Span::from(_span))
+                    Spanned::new(Pattern::Seq(parts), _state.user().cut(_span))
                 }
             }
 
@@ -3081,7 +3227,7 @@ grammar! {
                 } else {
                     let mut parts = vec![head];
                     parts.extend(tail);
-                    Spanned::new(Pattern::Seq(parts), Span::from(_span))
+                    Spanned::new(Pattern::Seq(parts), _state.user().cut(_span))
                 }
             }
 
@@ -3100,17 +3246,17 @@ grammar! {
 
         // Part II, 10.1: the commit point. Once passed, a later failure is an
         // error rather than a reason to try the next alternative.
-        rule g_cut -> Spanned<Pattern> @= "=>" -> { Spanned::new(Pattern::Cut, Span::from(_span)) }
+        rule g_cut -> Spanned<Pattern> @= "=>" -> { Spanned::new(Pattern::Cut, _state.user().cut(_span)) }
 
         rule g_bind -> Spanned<Pattern> @=
             // **`x:[ p ]` binds what `p` yields** (Part II 10.8, #3854); a
             // repeat or a bound after it makes it an element of a list, as below.
             name:NAME ":" d:g_delimited not(g_repeat) not("{") -> {
                 let (open, p, close) = d;
-                delimited_pattern(open, p, close, Some(name), Span::from(_span))
+                delimited_pattern(open, p, close, Some(name), _state.user().cut(_span))
             }
           | name:NAME ":" p:g_postfix -> {
-                Spanned::new(Pattern::Bind { name, pat: nikaia_std::block::Boxed::new(p) }, Span::from(_span))
+                Spanned::new(Pattern::Bind { name, pat: nikaia_std::block::Boxed::new(p) }, _state.user().cut(_span))
             }
 
         rule g_postfix -> Spanned<Pattern> @=
@@ -3121,11 +3267,11 @@ grammar! {
                     Some(h) => (true, h),
                     None => (false, None),
                 };
-                counted_pattern(a, low, comma, high, Span::from(_span))
+                counted_pattern(a, low, comma, high, _state.user().cut(_span))
             }
           | a:g_atom rep:g_repeat? -> {
                 match rep {
-                    Some(r) => Spanned::new(Pattern::Repeat { pat: nikaia_std::block::Boxed::new(a), rep: r }, Span::from(_span)),
+                    Some(r) => Spanned::new(Pattern::Repeat { pat: nikaia_std::block::Boxed::new(a), rep: r }, _state.user().cut(_span)),
                     None => a,
                 }
             }
@@ -3145,11 +3291,11 @@ grammar! {
         rule g_atom -> Spanned<Pattern> @=
             f:g_fold -> { f }
           | g:g_guard -> { g }
-          | s:STRING -> { Spanned::new(Pattern::Literal(s), Span::from(_span)) }
+          | s:STRING -> { Spanned::new(Pattern::Literal(s), _state.user().cut(_span)) }
           | g:g_group -> { g }
           | d:g_delimited -> {
                 let (open, p, close) = d;
-                delimited_pattern(open, p, close, None, Span::from(_span))
+                delimited_pattern(open, p, close, None, _state.user().cut(_span))
             }
           | m:g_members -> { m }
           | r:g_ref -> { r }
@@ -3191,7 +3337,7 @@ grammar! {
                         on_name: name,
                         fields: Vec::new(),
                     },
-                    Span::from(_span),
+                    _state.user().cut(_span),
                 )
             }
 
@@ -3211,13 +3357,13 @@ grammar! {
 
         rule g_group -> Spanned<Pattern> @=
             "(" p:g_choice ")" -> {
-                Spanned::new(Pattern::Group(nikaia_std::block::Boxed::new(p)), Span::from(_span))
+                Spanned::new(Pattern::Group(nikaia_std::block::Boxed::new(p)), _state.user().cut(_span))
             }
 
         // **`if(cond)`, `if(cond, "what was expected")`** (ADR-grammar-syntax-v1 D14).
         rule g_guard -> Spanned<Pattern> @=
             KW_IF "(" => cond:expr expected:g_guard_expected? ")" -> {
-                Spanned::new(Pattern::Guard { cond, expected }, Span::from(_span))
+                Spanned::new(Pattern::Guard { cond, expected }, _state.user().cut(_span))
             }
 
         rule g_guard_expected -> String = "," text:STRING -> { text }
@@ -3236,7 +3382,7 @@ grammar! {
                         args,
                         config,
                     },
-                    Span::from(_span),
+                    _state.user().cut(_span),
                 )
             }
           // **A built-in takes no type arguments** (Part II 10.8, #3967):
@@ -3247,20 +3393,20 @@ grammar! {
                 let (args, config) = values;
                 Spanned::new(
                     Pattern::Call { name, generics: Vec::new(), args, config },
-                    Span::from(_span),
+                    _state.user().cut(_span),
                 )
             }
           | name:G_PLAIN_BUILTIN -> {
                 Spanned::new(
                     Pattern::Ref { name, generics: Vec::new(), args: Vec::new(), config: Vec::new() },
-                    Span::from(_span),
+                    _state.user().cut(_span),
                 )
             }
           | name:NAME generics:generic_type_args? values:called -> {
                 let (args, config) = values;
                 Spanned::new(
                     Pattern::Call { name, generics: generics.unwrap_or_default(), args, config },
-                    Span::from(_span),
+                    _state.user().cut(_span),
                 )
             }
           | name:NAME generics:generic_type_args? -> {
@@ -3271,7 +3417,7 @@ grammar! {
                         args: Vec::new(),
                         config: Vec::new(),
                     },
-                    Span::from(_span),
+                    _state.user().cut(_span),
                 )
             }
 
@@ -3315,7 +3461,7 @@ grammar! {
                 } else {
                     let mut parts = vec![head];
                     parts.extend(tail);
-                    Spanned::new(Pattern::Choice(parts), Span::from(_span))
+                    Spanned::new(Pattern::Choice(parts), _state.user().cut(_span))
                 }
             }
 
@@ -3330,8 +3476,8 @@ grammar! {
             // nothing but a fold, so a wrong argument count is said at the
             // call, and not as *expected `->`* where the rule's reading
             // finally gave up a line later.
-            KW_PAR_FOLD "(" => spec:par_fold_args -> { Spanned::new(spec, Span::from(_span)) }
-          | KW_FOLD "(" => spec:fold_args -> { Spanned::new(spec, Span::from(_span)) }
+            KW_PAR_FOLD "(" => spec:par_fold_args -> { Spanned::new(spec, _state.user().cut(_span)) }
+          | KW_FOLD "(" => spec:fold_args -> { Spanned::new(spec, _state.user().cut(_span)) }
 
         // The rule is a name or a call with its values (Part II 10.7, #3282):
         // `fold(Item(2), init, step)`.
@@ -3415,18 +3561,18 @@ grammar! {
 
         rule stmt -> Spanned<Stmt> # "statement" @=
             async_before_stmt s:stmt -> { s }
-          | c:comptime_stmt -> { Spanned::new(c, Span::from(_span)) }
-          | l:let_stmt -> { Spanned::new(l, Span::from(_span)) }
-          | i:immutable_stmt -> { Spanned::new(i, Span::from(_span)) }
-          | r:return_stmt -> { Spanned::new(r, Span::from(_span)) }
-          | t:throw_stmt -> { Spanned::new(t, Span::from(_span)) }
-          | w:while_stmt -> { Spanned::new(w, Span::from(_span)) }
-          | f:for_stmt -> { Spanned::new(f, Span::from(_span)) }
-          | m:emit_stmt -> { Spanned::new(m, Span::from(_span)) }
-          | a:assign_stmt -> { Spanned::new(a, Span::from(_span)) }
-          | e:expr_stmt -> { Spanned::new(e, Span::from(_span)) }
-          | b:break_stmt -> { Spanned::new(b, Span::from(_span)) }
-          | c:continue_stmt -> { Spanned::new(c, Span::from(_span)) }
+          | c:comptime_stmt -> { Spanned::new(c, _state.user().cut(_span)) }
+          | l:let_stmt -> { Spanned::new(l, _state.user().cut(_span)) }
+          | i:immutable_stmt -> { Spanned::new(i, _state.user().cut(_span)) }
+          | r:return_stmt -> { Spanned::new(r, _state.user().cut(_span)) }
+          | t:throw_stmt -> { Spanned::new(t, _state.user().cut(_span)) }
+          | w:while_stmt -> { Spanned::new(w, _state.user().cut(_span)) }
+          | f:for_stmt -> { Spanned::new(f, _state.user().cut(_span)) }
+          | m:emit_stmt -> { Spanned::new(m, _state.user().cut(_span)) }
+          | a:assign_stmt -> { Spanned::new(a, _state.user().cut(_span)) }
+          | e:expr_stmt -> { Spanned::new(e, _state.user().cut(_span)) }
+          | b:break_stmt -> { Spanned::new(b, _state.user().cut(_span)) }
+          | c:continue_stmt -> { Spanned::new(c, _state.user().cut(_span)) }
 
         // **A jump may carry its condition after it**, on its own line
         // ([ADR-276](../../../docs/specification/adr/adr-276.md)):
@@ -3439,11 +3585,11 @@ grammar! {
         // of an `if` expression, as it always was (D2).
         rule return_stmt -> Stmt @=
             KW_RETURN cond:exit_guard semi? -> {
-                guarded(Stmt::Return(None), cond, Span::from(_span))
+                guarded(Stmt::Return(None), cond, _state.user().cut(_span))
             }
           | KW_RETURN value:expr? cond:exit_guard? semi? -> {
                 match cond {
-                    Some(cond) => guarded(Stmt::Return(value), cond, Span::from(_span)),
+                    Some(cond) => guarded(Stmt::Return(value), cond, _state.user().cut(_span)),
                     None => Stmt::Return(value),
                 }
             }
@@ -3497,7 +3643,7 @@ grammar! {
             KW_THROW value:expr cond:exit_guard? semi? -> {
                 let jump = Stmt::Expr(Expr::Throw(nikaia_std::block::Boxed::new(value), NodeId::parsed()));
                 match cond {
-                    Some(cond) => guarded(jump, cond, Span::from(_span)),
+                    Some(cond) => guarded(jump, cond, _state.user().cut(_span)),
                     None => jump,
                 }
             }
@@ -3748,7 +3894,7 @@ grammar! {
                 let at = _state.user().cut(_span.clone());
                 let value = ast::spanned(Expr::Variable(_state.intern("error"), NodeId::parsed()), at);
                 let matched = Expr::Match { value: nikaia_std::block::Boxed::new(value), arms, id: NodeId::parsed() };
-                Block { stmts: vec![Spanned::new(Stmt::Expr(ast::spanned(matched, at)), Span::from(_span))] }
+                Block { stmts: vec![Spanned::new(Stmt::Expr(ast::spanned(matched, at)), at)] }
             }
 
         // **A `for` head is a `let`'s pattern** (ADR-356): `for (_, bucket) in
@@ -3798,10 +3944,10 @@ grammar! {
         // costs a keyword compare, and only on a statement no earlier arm took.
         rule expr_stmt -> Stmt @=
             KW_BREAK cond:exit_guard semi? -> {
-                guarded(Stmt::Break, cond, Span::from(_span))
+                guarded(Stmt::Break, cond, _state.user().cut(_span))
             }
           | KW_CONTINUE cond:exit_guard semi? -> {
-                guarded(Stmt::Continue, cond, Span::from(_span))
+                guarded(Stmt::Continue, cond, _state.user().cut(_span))
             }
           | e:expr semi? -> {
                 match e {
@@ -3967,7 +4113,7 @@ grammar! {
                     _state.user().a_mut_name(*at);
                 }
                 let hidden = _state.intern(&format!("__nikaia_tuple{}", _span.start));
-                (false, hidden, Some((flat_shape((names, shape)), Span::from(_span))), ty)
+                (false, hidden, Some((flat_shape((names, shape)), _state.user().cut(_span))), ty)
             }
 
         rule closure_param_type -> Type = ":" ty:type_ref -> { ty }
@@ -4027,7 +4173,7 @@ grammar! {
         rule or_expr_bare -> Expr @=
             head:and_expr tail:or_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule or_tail -> (BinaryOp, Expr, Span, u32) @= "||" e:and_expr -> { (BinaryOp::Or, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
+        rule or_tail -> (BinaryOp, Expr, Span, u32) @= "||" e:and_expr -> { (BinaryOp::Or, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule and_expr -> Expr @=
             e:and_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4035,7 +4181,7 @@ grammar! {
         rule and_expr_bare -> Expr @=
             head:cmp_expr tail:and_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule and_tail -> (BinaryOp, Expr, Span, u32) @= "&&" e:cmp_expr -> { (BinaryOp::And, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
+        rule and_tail -> (BinaryOp, Expr, Span, u32) @= "&&" e:cmp_expr -> { (BinaryOp::And, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule cmp_expr -> Expr @=
             e:cmp_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4045,7 +4191,7 @@ grammar! {
                 fold_binary(head, _state.user().cut(_span).start, tail.into_iter().collect::<Vec<_>>())
             }
 
-        rule cmp_tail -> (BinaryOp, Expr, Span, u32) @= op:cmp_op e:bit_or_expr -> { (op, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
+        rule cmp_tail -> (BinaryOp, Expr, Span, u32) @= op:cmp_op e:bit_or_expr -> { (op, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         // **The bit operators, below the comparisons and above the sums**
         // ([ADR-285](../../../../docs/specification/adr/adr-285.md) D10): Rust's
@@ -4060,7 +4206,7 @@ grammar! {
             head:bit_xor_expr tail:bit_or_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
         rule bit_or_tail -> (BinaryOp, Expr, Span, u32) @=
-            "|" not("|") not("=") e:bit_xor_expr -> { (BinaryOp::BitOr, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
+            "|" not("|") not("=") e:bit_xor_expr -> { (BinaryOp::BitOr, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule bit_xor_expr -> Expr @=
             e:bit_xor_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4069,7 +4215,7 @@ grammar! {
             head:bit_and_expr tail:bit_xor_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
         rule bit_xor_tail -> (BinaryOp, Expr, Span, u32) @=
-            "^" not("=") e:bit_and_expr -> { (BinaryOp::BitXor, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
+            "^" not("=") e:bit_and_expr -> { (BinaryOp::BitXor, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule bit_and_expr -> Expr @=
             e:bit_and_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4078,7 +4224,7 @@ grammar! {
             head:shift_expr tail:bit_and_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
         rule bit_and_tail -> (BinaryOp, Expr, Span, u32) @=
-            "&" not("&") not("=") e:shift_expr -> { (BinaryOp::BitAnd, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
+            "&" not("&") not("=") e:shift_expr -> { (BinaryOp::BitAnd, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule shift_expr -> Expr @=
             e:shift_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4086,7 +4232,7 @@ grammar! {
         rule shift_expr_bare -> Expr @=
             head:add_expr tail:shift_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule shift_tail -> (BinaryOp, Expr, Span, u32) @= op:shift_op e:add_expr -> { (op, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
+        rule shift_tail -> (BinaryOp, Expr, Span, u32) @= op:shift_op e:add_expr -> { (op, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule shift_op -> BinaryOp =
             "<<" not("=") -> { BinaryOp::Shl }
@@ -4108,7 +4254,7 @@ grammar! {
         rule add_expr_bare -> Expr @=
             head:mul_expr tail:add_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule add_tail -> (BinaryOp, Expr, Span, u32) @= op:add_op e:mul_expr -> { (op, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
+        rule add_tail -> (BinaryOp, Expr, Span, u32) @= op:add_op e:mul_expr -> { (op, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule add_op -> BinaryOp =
             "+" -> { BinaryOp::Add }
@@ -4124,7 +4270,7 @@ grammar! {
         rule mul_expr_bare -> Expr @=
             head:cast_expr tail:mul_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule mul_tail -> (BinaryOp, Expr, Span, u32) @= op:mul_op e:cast_expr -> { (op, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
+        rule mul_tail -> (BinaryOp, Expr, Span, u32) @= op:mul_op e:cast_expr -> { (op, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule cast_expr -> Expr @=
             e:cast_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4684,7 +4830,7 @@ grammar! {
         rule head_or_bare -> Expr @=
             head:head_and tail:head_or_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule head_or_tail -> (BinaryOp, Expr, Span, u32) @= "||" e:head_and -> { (BinaryOp::Or, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
+        rule head_or_tail -> (BinaryOp, Expr, Span, u32) @= "||" e:head_and -> { (BinaryOp::Or, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_and -> Expr @=
             e:head_and_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4692,7 +4838,7 @@ grammar! {
         rule head_and_bare -> Expr @=
             head:head_cmp tail:head_and_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule head_and_tail -> (BinaryOp, Expr, Span, u32) @= "&&" e:head_cmp -> { (BinaryOp::And, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
+        rule head_and_tail -> (BinaryOp, Expr, Span, u32) @= "&&" e:head_cmp -> { (BinaryOp::And, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_cmp -> Expr @=
             e:head_cmp_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4702,7 +4848,7 @@ grammar! {
                 fold_binary(head, _state.user().cut(_span).start, tail.into_iter().collect::<Vec<_>>())
             }
 
-        rule cmp_head_tail -> (BinaryOp, Expr, Span, u32) @= op:cmp_op e:head_bit_or -> { (op, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
+        rule cmp_head_tail -> (BinaryOp, Expr, Span, u32) @= op:cmp_op e:head_bit_or -> { (op, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         // The head's copy of the bit and shift levels, `bit_or_expr` down to
         // `shift_expr`, with the same operators and guards (#939): without
@@ -4715,7 +4861,7 @@ grammar! {
             head:head_bit_xor tail:head_bit_or_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
         rule head_bit_or_tail -> (BinaryOp, Expr, Span, u32) @=
-            "|" not("|") not("=") e:head_bit_xor -> { (BinaryOp::BitOr, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
+            "|" not("|") not("=") e:head_bit_xor -> { (BinaryOp::BitOr, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_bit_xor -> Expr @=
             e:head_bit_xor_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4724,7 +4870,7 @@ grammar! {
             head:head_bit_and tail:head_bit_xor_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
         rule head_bit_xor_tail -> (BinaryOp, Expr, Span, u32) @=
-            "^" not("=") e:head_bit_and -> { (BinaryOp::BitXor, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
+            "^" not("=") e:head_bit_and -> { (BinaryOp::BitXor, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_bit_and -> Expr @=
             e:head_bit_and_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4733,7 +4879,7 @@ grammar! {
             head:head_shift tail:head_bit_and_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
         rule head_bit_and_tail -> (BinaryOp, Expr, Span, u32) @=
-            "&" not("&") not("=") e:head_shift -> { (BinaryOp::BitAnd, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
+            "&" not("&") not("=") e:head_shift -> { (BinaryOp::BitAnd, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_shift -> Expr @=
             e:head_shift_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4741,7 +4887,7 @@ grammar! {
         rule head_shift_bare -> Expr @=
             head:head_add tail:head_shift_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule head_shift_tail -> (BinaryOp, Expr, Span, u32) @= op:shift_op e:head_add -> { (op, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
+        rule head_shift_tail -> (BinaryOp, Expr, Span, u32) @= op:shift_op e:head_add -> { (op, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_add -> Expr @=
             e:head_add_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4749,7 +4895,7 @@ grammar! {
         rule head_add_bare -> Expr @=
             head:head_mul tail:head_add_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule head_add_tail -> (BinaryOp, Expr, Span, u32) @= op:add_op e:head_mul -> { (op, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
+        rule head_add_tail -> (BinaryOp, Expr, Span, u32) @= op:add_op e:head_mul -> { (op, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_mul -> Expr @=
             e:head_mul_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4757,7 +4903,7 @@ grammar! {
         rule head_mul_bare -> Expr @=
             head:head_cast tail:head_mul_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule head_mul_tail -> (BinaryOp, Expr, Span, u32) @= op:mul_op e:head_cast -> { (op, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
+        rule head_mul_tail -> (BinaryOp, Expr, Span, u32) @= op:mul_op e:head_cast -> { (op, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         // `as` names a type ([ADR-285](../../../../docs/specification/adr/adr-285.md)),
         // and a type is not brace-led either - `i64`, `&str`, `Vec[T]`, `T?`.
@@ -5166,7 +5312,7 @@ grammar! {
         // statement, as `=> { bad += 1 }` is.
         rule assigned_arm -> Expr @=
             a:assign_stmt -> {
-                Expr::Block(Block { stmts: vec![Spanned::new(a, Span::from(_span))] }, NodeId::parsed())
+                Expr::Block(Block { stmts: vec![Spanned::new(a, _state.user().cut(_span))] }, NodeId::parsed())
             }
 
         // **The catch-all arm is `else`**
@@ -5623,7 +5769,7 @@ grammar! {
         rule else_branch -> Block @=
             KW_ELSE b:block -> { b }
           | KW_ELSE i:if_expr -> {
-                Block { stmts: vec![Spanned::new(Stmt::Expr(i), Span::from(_span))] }
+                Block { stmts: vec![Spanned::new(Stmt::Expr(i), _state.user().cut(_span))] }
             }
 
         // Blocks are expressions (Part I, 3.1).
@@ -5724,10 +5870,13 @@ grammar! {
         // `[…]` is read only where a `(` follows it on the line, and kept as
         // the index of the name it follows, so the checker tells a generic
         // function's type arguments from an index into a value.
-        rule path_expr -> Expr =
+        rule path_expr -> Expr @=
             head:NAME tail:path_segment* types:type_arguments? args:called?
             lambda:trailing_lambda?
             -> {
+                // A call stands where its callee begins, in a chain and in an
+                // operation too, which span only themselves (#4753).
+                let at = _state.user().cut(_span);
                 let mut segments = vec![head];
                 segments.extend(tail);
                 let mut base = if segments.len() == 1 {
@@ -5744,13 +5893,13 @@ grammar! {
                         Expr::Call {
                             func: nikaia_std::block::Boxed::new(base),
                             args,
-                            config, id: NodeId::parsed()
+                            config, id: NodeId::parsed().at(at.start, at.end)
                         }
                     }
                     (None, Some(lambda)) => Expr::Call {
                         func: nikaia_std::block::Boxed::new(base),
                         args: vec![lambda],
-                        config: Vec::new(), id: NodeId::parsed()
+                        config: Vec::new(), id: NodeId::parsed().at(at.start, at.end)
                     },
                     (None, None) => base,
                 }

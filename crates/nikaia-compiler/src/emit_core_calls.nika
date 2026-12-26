@@ -285,7 +285,13 @@ fn emit_call_span_function(callee: String) -> String sync {
 fn emit_call_reached_value(callee: String) -> String sync {
 	let (named, _) = callee.split_once("::") ?? return "__nikaia_it"
 	let ty = if callee.starts_with("time::Duration::") { "::core::time::Duration" } else { named }
-	if ty == named && ty != "f64" && ty != "i32" && ty != "i64" && ty != "u8" && ty != "u32" && ty != "u64" {
+	if ty == named
+		&& ty != "f64"
+		&& ty != "i32"
+		&& ty != "i64"
+		&& ty != "u8"
+		&& ty != "u32"
+		&& ty != "u64" {
 		return "__nikaia_it"
 	}
 	return f"*::core::borrow::Borrow::<{ty}>::borrow(&__nikaia_it)"
@@ -962,18 +968,24 @@ fn emit_par_chain(facts: ref CheckFacts, expr: ref Expr) -> bool {
 			if named == "Vec::par_iter" {
 				return args.len() == 0 && config.len() == 0
 			}
-			if !["Seq::map", "Seq::filter", "Seq::take", "Seq::skip", "Seq::step_by"].contains(named) {
+			if ![
+				"Seq::map",
+				"Seq::filter",
+				"Seq::take",
+				"Seq::skip",
+				"Seq::step_by",
+			].contains(named) {
 				return false
 			}
 			if (facts.failing_through_calls.get(node_key(receiver)) ?? 0) != 0
 				|| (facts.failing_through_calls.get(node_key(expr)) ?? 0) != 0 {
-					return false
-				}
+				return false
+			}
 			for arg in args {
 				if facts.failing_lambdas.contains(node_key(arg))
 					|| facts.pausing_lambdas.contains_key(node_key(arg)) {
-						return false
-					}
+					return false
+				}
 			}
 			emit_par_chain(facts, receiver)
 		},
@@ -1144,14 +1156,279 @@ impl EmitWalk {
 		return pair.second.clone()
 	}
 
-	/// The parameter the walk of a copy is specialised on, where it is.
-	fn specialised_on(ref self) -> String? {
+	/// The type the copy under way has for its walked parameter `parameter`,
+	/// `null` where the copy is not made on that one (ADR-304 D6).
+	fn specialised_for(ref self, parameter: String) -> String? {
 		let pair = self.specialising ?? return null
-		return pair.first.clone()
+		for (name, one) in check_walk_pairs(pair.first, pair.second) {
+			if name == parameter {
+				return one.clone()
+			}
+		}
+		return null
+	}
+
+	/// The type whose member the binding `base` stands at in this turn: the
+	/// one the loop that binds it walks.
+	fn reflected_owner(ref self, world: ref EmitWorld, base: ref Expr) -> String? {
+		return match base {
+			Expr::Variable(name, _) => self.field_owners.get(emit_text(world, name))?.clone()
+				?? self.specialised_to(),
+			else => self.specialised_to(),
+		}
+	}
+}
+
+/// Whether an expression is a name or a field of one.
+fn emit_call_a_place(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::Variable(_, _) => true,
+		Expr::Path(_, _) => true,
+		Expr::Field { base, .. } => emit_call_a_place(base),
+		else => false,
+	}
+}
+
+/// **Whether a side of a claim may hand a value over** (#4324), so that it
+/// cannot be written twice: a call, a value made of others, a joined text.
+/// Not a name, a field, an element, arithmetic of those, or the length of one.
+fn emit_call_may_hand_over(facts: ref CheckFacts, expr: ref Expr) -> bool {
+	if facts.run_views.contains_key(node_key(expr)) {
+		return false
+	}
+	return match expr {
+		Expr::LitInt { .. } => false,
+		Expr::LitFloat(_, _) => false,
+		Expr::LitStr { .. } => false,
+		Expr::LitChar(_, _) => false,
+		Expr::LitBool(_, _) => false,
+		Expr::LitNull(_) => false,
+		Expr::Variable(_, _) => false,
+		Expr::Path(_, _) => false,
+		Expr::Field { base, .. } => emit_call_may_hand_over(facts, base),
+		Expr::Index { base, index, .. } => emit_call_may_hand_over(facts, base)
+			|| emit_call_may_hand_over(facts, index),
+		Expr::Range { start, end, .. } => emit_call_may_hand_over(facts, start)
+			|| emit_call_may_hand_over(facts, end),
+		Expr::Unary { expr: inner, .. } => emit_call_may_hand_over(facts, inner),
+		Expr::Cast { expr: inner, .. } => emit_call_may_hand_over(facts, inner),
+		Expr::Binary { lhs, rhs, span, .. } => facts.concatenations.contains(span.start as i64)
+			|| emit_call_may_hand_over(facts, lhs)
+			|| emit_call_may_hand_over(facts, rhs),
+		Expr::MethodCall { receiver, .. } => !facts.std_lengths.contains(node_key(receiver))
+			|| emit_call_may_hand_over(facts, receiver),
+		else => true,
 	}
 }
 
 impl EmitState {
+	/// What a ledger says of the function `key`: this unit's own first, then
+	/// the library's.
+	fn listed_contract(ref self, world: ref EmitWorld, key: String) -> FnContract? {
+		return self.own_contracts.functions.get(key)?.clone()
+			?? world.library.functions.get(key)?.clone()
+	}
+
+	/// The value `at`, a result of type `ty` that points into something, as a
+	/// value of its own: text is copied, in an option, a tuple or a list too.
+	/// `String::from` takes text of its own as it is.
+	fn emit_listed_owned(ref self, ty: ref Ty, at: String) -> String {
+		return match ty {
+			Ty::Nullable(inner) => {
+				let one = self.emit_listed_owned(inner, "one")
+				if one == "one" { at.clone() } else { f"{at}.map(|one| {one})" }
+			},
+			Ty::Tuple(parts) => {
+				let mut each: Vec[String] = []
+				for i in 0..<parts.len() {
+					each.push(self.emit_listed_owned(parts[i], f"{at}.{i}"))
+				}
+				f"({each.join(", ")},)"
+			},
+			Ty::Named { name, args, view } => {
+				if name == "String" || name == "str" {
+					return f"String::from({at})"
+				}
+				if name == "Vec" && args.len() == 1 && !view {
+					let one = self.emit_listed_owned(args[0], "one")
+					if one != "one" {
+						return f"{at}.into_iter().map(|one| {one}).collect::<Vec<_>>()"
+					}
+				}
+				if view { f"{at}.copy_owned()" } else { at.clone() }
+			},
+			else => at.clone(),
+		}
+	}
+
+	/// **A listed function's call in the turn it stands at**
+	/// (ADR-function-reflection-v1 D3): `{ let a0: T0 = …; service.name(&a0) }`,
+	/// the lambda's body once per parameter, each before the call, so an
+	/// error there leaves before the function runs. `false` for any other call.
+	fn emit_core_a_listed_call[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		receiver: ref Expr,
+		method: winnow_grammar::Symbol,
+		args: ref Vec[Expr],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		let called = walk.reflected(world, receiver, method, "call") ?? return false
+		if args.len() != 2 {
+			return false
+		}
+		let at = node_key(args[1])
+		let returns = self.facts.listed_calls.get(at) ?? return false
+		let owner = walk.reflected_owner(world, receiver) ?? return false
+		let on = owner.strip_suffix("::functions") ?? return false
+		let key = f"{on}::{called}"
+		let contract = self.listed_contract(world, key) ?? return false
+		let signature = contract.signature?.clone() ?? return false
+		let list = self.facts.type_fields[check_functions_params(on, called)] ?? return false
+		let positional = call_arguments(signature).len() as i64
+		// **A result that points into something is handed on as its own**: the
+		// arguments made here end with the call, and the type the call has is
+		// the declared one.
+		let result = signature.result?.clone() ?? Ty::Unknown
+		let points = holds_a_view(result) || !contract.borrows.is_empty() || contract.returns != ""
+		let owned = if points { self.emit_listed_owned(result, "__nikaia_called") } else {
+			"__nikaia_called"
+		}
+		// The arguments stand in a block of their own, and the result leaves it
+		// by a name: a result written last would still borrow them there.
+		let framed = !list.is_empty() || owned != "__nikaia_called"
+		if framed {
+			out.push("{ ")
+		}
+		let mut handed: Vec[String] = []
+		match args[1] {
+			Expr::Closure { params, body, .. } => {
+				let first = if params.len() > 0 { emit_text(world, params[0]) } else { "" }
+				let outer_name = walk.field_names.get(first)?.clone()
+				let outer_type = walk.field_types.get(first)?.clone()
+				let outer_owner = walk.field_owners.get(first)?.clone()
+				let outer_at = walk.at_field?.clone()
+				walk.field_owners.insert(first.clone(), check_functions_params(on, called))
+				let inside = if returns { flow with { value_to: at } } else { flow }
+				let mut i = 0
+				for field in list {
+					let plain = check_reflect_plain(field.ty)
+					let is_text = match plain {
+						Ty::Named { name, .. } => name == "String",
+						else => false,
+					}
+					let wrapped = self.facts.listed_wrapped.contains(f"{at} {key} {field.name}")
+					let changed = signature.mutable.contains(field.name)
+					let local = f"__nikaia_arg_{i}"
+					let how = if changed { "mut " } else { "" }
+					out.push(f"#[allow(unused_braces)] let {how}{local}: {self.copy_type_spelled(plain)} = ")
+					if wrapped {
+						out.push("::std::option::Option::Some(")
+					} else if is_text {
+						out.push("(")
+					}
+					if returns {
+						out.push(f"'__nikaia_value_{at}: ")
+					}
+					walk.at_field = EmitPair { first: first.clone(), second: field.name.clone() }
+					walk.field_names.insert(first.clone(), field.name.clone())
+					walk.field_types.insert(first.clone(), check_reflect_written(field.ty))
+					self.emit_core_block(
+						world,
+						walk,
+						out,
+						host,
+						body,
+						depth,
+						inside,
+						scope,
+						EmitTail::Value,
+					)
+					if wrapped {
+						out.push(")")
+					} else if is_text {
+						out.push(").into()")
+					}
+					out.push("; ")
+					// How the function takes it, as its contract says.
+					let option = i - positional
+					let lent = if option < 0 {
+						emit_arg_lends_own(contract, i + 1, world.library, self.described)
+					} else if option < signature.config.len() {
+						lends_option(contract, signature.config[option])
+					} else {
+						false
+					}
+					let opening = if emit_arg_plain_option(field.ty) && lent {
+						emit_arg_opening_plain(field.ty)
+					} else {
+						""
+					}
+					if changed {
+						handed.push(f"&mut {local}")
+					} else if opening != "" {
+						handed.push(f"{local}{opening}")
+					} else if lent {
+						handed.push(f"&{local}")
+					} else {
+						handed.push(local)
+					}
+					i += 1
+				}
+				walk.at_field = outer_at
+				walk.field_names.remove(first)
+				walk.field_types.remove(first)
+				walk.field_owners.remove(first)
+				if outer_owner != null {
+					walk.field_owners.insert(first.clone(), (outer_owner ?? "").clone())
+				}
+				if outer_name != null {
+					walk.field_names.insert(first.clone(), (outer_name ?? "").clone())
+					walk.field_types.insert(first, (outer_type ?? "").clone())
+				}
+			},
+			else => return false,
+		}
+		if framed {
+			out.push("let __nikaia_called = ")
+		}
+		let fails = contract.fails_with.len() > 0
+		let leaves = fails && flow.breaks_to >= 0
+		if leaves {
+			out.push("match ")
+		}
+		let boxed = self.closes_a_pausing_cycle(scope.function, key)
+		if boxed {
+			out.push("std::boxed::Box::pin(")
+		}
+		self.emit_core_postfix_base(world, walk, out, host, args[0], depth, flow, scope)
+		out.push(f".{escaped_name(called)}({handed.join(", ")})")
+		if boxed {
+			out.push(")")
+		}
+		if self.lowered_pausing(key) {
+			out.push(emit_async_pause_in(walk, key))
+		}
+		if fails {
+			out.push(self.dependency_sum_opened(world, key))
+		}
+		if leaves {
+			self.emit_expr_break_close(out, flow)
+		} else if fails && flow.can_throw && !flow.caught {
+			out.push(emit_async_settle(walk))
+			out.push("?")
+		}
+		if framed {
+			out.push(f"; {owned} }}")
+		}
+		return true
+	}
+
 	/// **Whether a `par_iter()` or `par_pieces` walk runs on every core**:
 	/// where tasks run on threads, except in the Kani mode (ADR-proof-kani-v1
 	/// D6 amendment 3, #4415). kani-compiler cannot compile rayon, whose
@@ -1410,7 +1687,7 @@ impl EmitState {
 	/// being written.
 	fn emit_call_names_code_taken(ref self, function: String, name: String) -> bool {
 		let contract = self.own_contracts.functions.get(function) ?? return false
-		let signature = contract.signature ?? return false
+		let signature = contract.signature?.clone() ?? return false
 		return signature.params.iter().any(fn(param) {
 			param.0 == name && match param.1 {
 				Ty::Fn { .. } => true,
@@ -1439,12 +1716,8 @@ impl EmitState {
 			Expr::Path(segments, _) => {
 				if segments.len() == 2 {
 					let member = emit_text(world, segments[1])
-					let walked = walk.specialised_on()
-					let on = walk.specialised_to()
-					if (member == "attribute" || member == "attributes")
-						&& walked != null
-						&& on != null
-						&& (walked ?? "") == emit_text(world, segments[0]) {
+					let on = walk.specialised_for(emit_text(world, segments[0]))
+					if (member == "attribute" || member == "attributes") && on != null {
 						let contract = self.type_contract(world, on ?? "")
 						let mut texts: Vec[String] = []
 						if contract != null {
@@ -1842,6 +2115,17 @@ impl EmitState {
 			out.push("()")
 			return true
 		}
+		let held = self.emit_call_claim_bound(
+			world,
+			walk,
+			out,
+			host,
+			claim,
+			condition,
+			depth,
+			flow,
+			scope,
+		)
 		out.push("if !(")
 		self.emit_expr(world, walk, out, host, condition, depth, flow, scope)
 		out.push(f") {{ nikaia_std::abort::{failed}({rust_string(claim.written)}, ")
@@ -1867,7 +2151,111 @@ impl EmitState {
 			else => {},
 		}
 		out.push("]) }")
+		if held.len() > 0 {
+			out.push(" }")
+		}
+		for node in held {
+			walk.held.remove(node)
+		}
 		return true
+	}
+
+	/// **A side of a claim that may hand a value over is worked out once**
+	/// (#4324): `match (&(l), &(r)) { (__nikaia_left, __nikaia_right) => `,
+	/// and the comparison and the message of a false claim both read the
+	/// names, since what the side handed over is gone after it. A side before
+	/// it is bound too where it does more than read a name, so that the two
+	/// run in the order written, and where it is a number, which the other
+	/// side may take away. The nodes that read as names, none where nothing
+	/// is bound.
+	fn emit_call_claim_bound[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		claim: ref FactClaim,
+		condition: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> Vec[i64] sync throws {
+		if self.facts.kind_compares.contains(node_key(condition)) {
+			return []
+		}
+		let (lhs, rhs) = match condition {
+			Expr::Binary { lhs, rhs, .. } => (lhs, rhs),
+			else => return [],
+		}
+		let right = claim.right != null && emit_call_may_hand_over(self.facts, rhs)
+		let left = claim.left != null
+			&& (emit_call_may_hand_over(self.facts, lhs)
+					|| (right && (claim.left_word || !emit_call_a_place(lhs))))
+		if !left && !right {
+			return []
+		}
+		let mut held: Vec[i64] = []
+		out.push("match (")
+		if left {
+			self.emit_call_claim_side(
+				world,
+				walk,
+				out,
+				host,
+				claim.left_word,
+				lhs,
+				depth,
+				flow,
+				scope,
+			)
+		}
+		if right {
+			self.emit_call_claim_side(
+				world,
+				walk,
+				out,
+				host,
+				claim.right_word,
+				rhs,
+				depth,
+				flow,
+				scope,
+			)
+		}
+		out.push(") { (")
+		if left {
+			out.push("__nikaia_left, ")
+			let read = if claim.left_word { "__nikaia_left" } else { "(*__nikaia_left)" }
+			walk.held.insert(node_key(lhs), read)
+			held.push(node_key(lhs))
+		}
+		if right {
+			out.push("__nikaia_right, ")
+			let read = if claim.right_word { "__nikaia_right" } else { "(*__nikaia_right)" }
+			walk.held.insert(node_key(rhs), read)
+			held.push(node_key(rhs))
+		}
+		out.push(") => ")
+		return held
+	}
+
+	/// One side `emit_call_claim_bound` binds: a value that copies as it is,
+	/// any other lent.
+	fn emit_call_claim_side[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		word: bool,
+		side: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		out.push(if word { "(" } else { "&(" })
+		self.emit_expr(world, walk, out, host, side, depth, flow, scope)
+		out.push("), ")
 	}
 
 	/// One operand of a failed claim, by the label the prover gave it.
@@ -2019,7 +2407,9 @@ impl EmitState {
 		// ADR-grammar-typed-read-v2 D11), its types written after the callee's name.
 		match func {
 			Expr::Index { base, index, .. } => {
-				let types: String = self.emit_call_path_types(world, walk, host, base, index) ?? ""
+				let types: String = self.emit_call_path_types(world, walk, host, base, index)
+					?? self.emit_call_name_types(world, walk, host, base, index)
+					?? ""
 				if types != "" {
 					walk.path_types = types
 					self.emit_core_call_inner(
@@ -2231,7 +2621,10 @@ impl EmitState {
 		// callee's contract must **say** it can fail. A lambda's body is emitted
 		// with `Flow::PLAIN`, so a fallible call inside one never takes a `?` from
 		// the function around it.
+		// In a copy made for a function handed in, that function's own `throws`
+		// answers, not another copy's (ADR-function-reflection-v1 D1).
 		let code_fails = self.facts.run_code_fails.contains(node_key(func))
+			&& !self.a_copys_function_is_sure(world, walk, func)
 		if flow.can_throw
 			&& !flow.caught
 			&& (code_fails || call_can_fail(
@@ -4775,6 +5168,14 @@ impl EmitState {
 				&& args.len() == 0
 				&& self.facts.text_slot_collects.contains(on_node) {
 				out.push(f".map({{ {emit_slot_text_trait()}|s| __NikaiaSlotText::__nikaia_text(s) }})")
+			}
+			// **A method copied on its own type parameters** is called by the
+			// copy's name (#4711); one copied on its owner's keeps its own.
+			if receiver != null {
+				let copy = self.copy_called(walk, on_node)
+				if copy != null {
+					written = emit_copy_own_name(copy ?? "")
+				}
 			}
 			out.push(f".{written}")
 			// **The copy for a build-time receiver** (ADR-specialization-1
@@ -7377,8 +7778,8 @@ impl EmitState {
 		for value in values {
 			if walk.plain_variants.contains_key(node_key(value))
 				|| !emit_par_chain(self.facts, value) {
-					return false
-				}
+				return false
+			}
 		}
 		let last = values.len() - 1
 		let mut at = 0
@@ -8973,11 +9374,27 @@ impl EmitState {
 		) {
 			return
 		}
+		// **`f.call(service) fn(p) { … }` is the call a program would have
+		// written by hand** (ADR-function-reflection-v1 D3).
+		if self.emit_core_a_listed_call(
+			world,
+			walk,
+			out,
+			host,
+			receiver,
+			method,
+			args,
+			depth,
+			flow,
+			scope,
+		) {
+			return
+		}
 		// **`variant.is(value)` is the pattern test a program would have written
 		// by hand**: `matches!(value, Op::Add { .. })`, which fits a variant of
 		// every shape.
 		let variant = walk.reflected(world, receiver, method, "is")
-		let on = walk.specialised_to()
+		let on = walk.reflected_owner(world, receiver)
 		if variant != null && args.len() > 0 && on != null {
 			out.push("matches!(")
 			self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
@@ -8992,7 +9409,7 @@ impl EmitState {
 		let wanted: Vec[String] = ["attribute", "attributes"]
 		for each in wanted {
 			let field = walk.reflected(world, receiver, method, each)
-			let owner = walk.specialised_to()
+			let owner = walk.reflected_owner(world, receiver)
 			if field != null && owner != null {
 				// A field's, or a variant's where the walk is over `T::variants`.
 				let texts = self.emit_call_attributes_of(world, owner ?? "", field ?? "")

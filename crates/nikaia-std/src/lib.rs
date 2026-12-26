@@ -63,7 +63,6 @@ pub mod graphemes;
 pub mod hash;
 pub mod hint;
 pub mod html;
-pub mod http1;
 pub mod index;
 pub mod io;
 pub mod kind;
@@ -230,6 +229,9 @@ pub mod text {
     include!("text_pos.rs");
     /// The bytes a grammar's `span(p)` covered (ADR-grammar-syntax-v1 D16).
     pub use crate::grammar::Span;
+    /// Text the build fixed, a view of the program's own constants: what a
+    /// `meta::Place` and a `meta::Package` hold (ADR-source-place-v1).
+    pub type Fixed = &'static str;
     /// One match of a search, a view of the searched text (ADR-text-positions-v3, without
     /// its positions until that is built): what `std::regex` hands back.
     pub use crate::regex::Match;
@@ -240,17 +242,51 @@ pub mod text {
 
 /// **`std::meta`, what a program may keep of reflection at run time**
 /// ([ADR-type-kinds-v1](../../../docs/specification/adr/adr-type-kinds-v1.md) D8): `Access`, how a
-/// value is reached, written in `runtime/meta.nika`. `meta::Type` stays at
+/// value is reached, and `Place` and `Package`, what `meta::here()` and
+/// `meta::package()` are (ADR-source-place-v1), written in `runtime/meta.nika`. `meta::Type` stays at
 /// build time (D6) and has no Rust here.
 pub mod meta {
-    pub use crate::runtime::Access;
+    pub use crate::runtime::{Access, Package, Place};
+
+    use crate::text::Fixed;
+
+    /// What the lowering writes for `meta::here()` (ADR-source-place-v1 D1):
+    /// a `const fn`, so a `comptime` holds one.
+    impl Place {
+        #[doc(hidden)]
+        pub const fn new(
+            file: Fixed,
+            line: i64,
+            column: i64,
+            function: Fixed,
+            module: Fixed,
+            package: Fixed,
+        ) -> Place {
+            Place {
+                file,
+                line,
+                column,
+                function,
+                module,
+                package,
+            }
+        }
+    }
+
+    /// What the lowering writes for `meta::package()` (D4).
+    impl Package {
+        #[doc(hidden)]
+        pub const fn new(name: Fixed, version: Fixed) -> Package {
+            Package { name, version }
+        }
+    }
 }
 
 /// **`std`'s own Nikaia, which every program runs** (#723): one package in
 /// `src/runtime`, lowered by `nikaia lower-std` into its `lowered.rs` (one file per `.nika` beside it) the way
 /// the tools are, and kept apart from them because a program compiles this
 /// half and never the compiler's. Unpublished: `std.contracts` does not list
-/// it, and `std`'s Rust is its only caller: `http1.rs` calls it, and
+/// it, and `std`'s Rust is its only caller:
 /// `env.rs` re-exports `vars` as `env::vars`, whose entry `std.contracts`
 /// writes by hand for its provenance (#1601).
 ///
@@ -345,23 +381,6 @@ pub mod runtime {
     /// `scalar`, which the lowered files write for one character (ADR-320).
     #[allow(unused_imports)]
     use crate::prelude::scalar;
-
-    // --- http1.nika ---
-
-    /// **The one call a Rust caller makes into the grammar**, for
-    /// `rust::file`'s reason: the generated `Http1::parse_head()` hands
-    /// back a parser rather than a result, and a Rust caller has no
-    /// emitter to write the four lines that turn one into the other.
-    pub fn written(text: &str) -> Result<Written<'_, '_>, crate::grammar::ParseError> {
-        use winnow::Parser;
-        let mut stream = winnow_grammar::ParseInput::<()> {
-            state: winnow_grammar::ParseContext::<()>::default(),
-            input: winnow::stream::LocatingSlice::new(text),
-        };
-        Http1::parse_head()
-            .parse_next(&mut stream)
-            .map_err(|error| crate::grammar::failed(error.render(text), error))
-    }
 }
 
 /// What a `use std::…` in a Nikaia program brings into scope.
@@ -476,14 +495,9 @@ pub mod prelude {
     // **What an `impl Hash`'s `hash` feeds** (ADR-010 D12): any hasher of the
     // standard library's, behind the `mut` reference the parameter lowers to.
     pub type Hasher<'a> = dyn std::hash::Hasher + 'a;
-    // **HTTP/1.1's text half** ([ADR-http-v1](../../../docs/specification/adr/adr-http-v1.md)
-    // D1), which the `http` package calls. **Not named `http`**: a program
-    // reaches a *package* by that word, and a `std` module of the same name
-    // would make `http::Response` mean two things.
     // `hash::crc32c` (ADR-371 D5).
     pub use crate::hash;
     // `target::has(target::Instruction::Crc32c)` (ADR-371 D6).
-    pub use crate::http1;
     pub use crate::io;
     pub use crate::list::ListExt;
     // `meta::Access::Owned`, what `T::access` is (ADR-type-kinds-v1 D8).
