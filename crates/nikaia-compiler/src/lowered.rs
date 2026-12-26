@@ -4399,7 +4399,7 @@ pub mod types {
 }
 pub mod view_changes {
     #[allow(unused_imports)]
-    pub use super::{VcGiveUps, VcAnswer, VcAsk, vc_analyse};
+    pub use super::{VcGiveUps, VcAnswer, VcAsk, vc_analyse, vc_entry_map};
 }
 pub mod views {
     #[allow(unused_imports)]
@@ -4511,4 +4511,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "3ea4b909e556d570d0f69453194edd8d944ae96f068d5cd605d2086f2b8c3743";
+pub const LOWERED_DIGEST: &str = "1de9ce34c1f1cad833209586322a2dd4a7743be951c489fade236593fa57c0ff";

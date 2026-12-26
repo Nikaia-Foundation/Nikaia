@@ -1,0 +1,25 @@
+//! `or_insert` expects the map's value wherever the map is reached: text is
+//! built as the map's own through a field too.
+
+use std::collections
+
+struct Names { ids: collections::HashMap[i64, String] }
+
+fn text(n: i64) -> String {
+	let mut s = String()
+	s.push_str(f"t{n}")
+	return s
+}
+
+fn main() throws {
+	let mut names = Names { ids: collections::HashMap() }
+	names.ids.insert(1, text(1))
+	names.ids.entry(1).or_insert("a")
+	names.ids.entry(2).or_insert("b")
+	let entry = names.ids.entry(3)
+	entry.or_insert("c")
+	let mut deep: collections::HashMap[i64, collections::HashMap[i64, String]] = collections::HashMap()
+	deep.entry(1).or_insert(collections::HashMap()).entry(2).or_insert("d")
+	deep.entry(1).or_insert(collections::HashMap()).insert(3, text(3))
+	println(f"{names.ids[1] ?? "-"} {names.ids[2] ?? "-"} {names.ids[3] ?? "-"} {deep[1]?.len() ?? 0}")
+}

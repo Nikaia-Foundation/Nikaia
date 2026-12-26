@@ -2156,7 +2156,7 @@ fn check_core_call_on_extend_literal(
 
 /// **Which argument of a list, set or map method is one of its elements,
 /// keys or values** (#964): `push`, `insert`, `contains`, `contains_key`,
-/// `remove`, `get`, `entry`.
+/// `remove`, `get`, `entry`, and `or_insert` on what that names.
 fn check_core_call_on_member(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -2186,6 +2186,8 @@ fn check_core_call_on_member(
 			|| entry == "remove"
 			|| entry == "entry") {
 				check_core_call_on_member_one(state, world, key, bound, args, found, 0, "K", span)
+			} else if key == "Entry::or_insert" {
+				check_core_call_on_member_one(state, world, key, bound, args, found, 0, "V", span)
 			}
 }
 

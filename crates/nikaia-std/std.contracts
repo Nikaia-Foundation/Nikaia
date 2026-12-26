@@ -4571,7 +4571,7 @@ panics = false
 sync = true
 touches = []
 keeps = ["value"]
-signature = "[V](self: Entry[V], value: ?) -> ref V"
+signature = "[V](self: Entry[V], value: V) -> ref V"
 
 # Also runs its lambda, before it returns.
 # The same as `or_insert`, with the value built only where one is needed.
