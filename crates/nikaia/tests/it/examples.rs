@@ -176,7 +176,13 @@ fn every_example_package_passes_its_own_tests() {
         let lowered = |run: &str| {
             let trace = trace_dir.join(format!("{name}-{run}.log"));
             let out = Command::new(env!("CARGO_BIN_EXE_nikaia"))
-                .args(["test", "--both-settings", "--locked", "--project"])
+                .args([
+                    "test",
+                    "--run-all",
+                    "--both-settings",
+                    "--locked",
+                    "--project",
+                ])
                 .arg(&package)
                 // A cache of its own: in the shared one the tests running
                 // beside it (gate.nika sets NIKAIA_CACHE_LIMIT=2G) evicted
