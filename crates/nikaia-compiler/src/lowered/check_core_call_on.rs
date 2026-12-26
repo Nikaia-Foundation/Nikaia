@@ -513,7 +513,7 @@ pub(crate) fn check_core_call_on_map_part(state: &mut CheckState, world: &CheckW
     if !state.number_shaped(world, given) { return held.clone(); }
     let mut at = span.start as i64;
     if keys { at = span.end as i64; }
-    state.flow.open_numbers.insert(at, CheckOpenNumber { name: nikaia_std::block::Text::from(map_name.to_string()), element: true, levels: 1, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![] });
+    state.flow.open_numbers.insert(at, CheckOpenNumber { name: nikaia_std::block::Text::from(map_name.to_string()), element: true, levels: 1, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![], lets: vec![], arms: vec![] });
     state.flow.open_map_parts.insert(at, (keys, other));
     if give || keys { state.open_number_given(world, at, given, span); }
     if keys { state.flow.open_keys.insert(id, at); } else { state.flow.open_elements.insert(id, at); }
@@ -909,7 +909,7 @@ pub(crate) fn check_core_call_on_pushed(state: &mut CheckState, world: &CheckWor
         let local = match state.binding(&pushed_name) { Some(__nikaia_value) => __nikaia_value, None => return };
         let id = local.id;
         let at = span.start as i64;
-        state.flow.open_numbers.insert(at, CheckOpenNumber { name: nikaia_std::block::Text::from(pushed_name.to_string()), element: true, levels: 1, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![] });
+        state.flow.open_numbers.insert(at, CheckOpenNumber { name: nikaia_std::block::Text::from(pushed_name.to_string()), element: true, levels: 1, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![], lets: vec![], arms: vec![] });
         state.open_number_given(world, at, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
         state.flow.open_elements.insert(id, at);
     } else if open >= 0 && one_pushed {
@@ -1345,7 +1345,7 @@ pub(crate) fn check_core_call_on_member(state: &mut CheckState, world: &CheckWor
     if list && (entry == "push" || entry == "contains") { check_core_call_on_member_one(state, world, key, bound, args, found, 0, "T", span); } else if list && entry == "insert" { check_core_call_on_member_one(state, world, key, bound, args, found, 1, "T", span); } else if set && (entry == "insert" || entry == "contains" || entry == "remove") { check_core_call_on_member_one(state, world, key, bound, args, found, 0, "T", span); } else if map && entry == "insert" {
         check_core_call_on_member_one(state, world, key, bound, args, found, 0, "K", span);
         check_core_call_on_member_one(state, world, key, bound, args, found, 1, "V", span);
-    } else if map && (entry == "get" || entry == "contains_key" || entry == "remove" || entry == "entry") { check_core_call_on_member_one(state, world, key, bound, args, found, 0, "K", span); }
+    } else if map && (entry == "get" || entry == "contains_key" || entry == "remove" || entry == "entry") { check_core_call_on_member_one(state, world, key, bound, args, found, 0, "K", span); } else if key == "Entry::or_insert" { check_core_call_on_member_one(state, world, key, bound, args, found, 0, "V", span); }
 }
 
 pub(crate) fn check_core_call_on_joined_set(state: &CheckState, on: &Ty, key: &str) -> Option<collections::BTreeSet<String>> {

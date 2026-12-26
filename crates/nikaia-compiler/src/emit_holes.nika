@@ -593,8 +593,8 @@ fn emit_holes_comptimes[H: EmitHolesHost](
 }
 
 /// **The functions of this file the build calls** (#446): what a `comptime`
-/// and an option's default call, and what those call in turn. Their values
-/// reach the Rust as literals, so the Rust may never call them, and `rustc`
+/// and the default of an option or a field call, and what those call in turn.
+/// Their values reach the Rust as literals, so the Rust may never call them, and `rustc`
 /// would say *never used* about a function the program used. Each gets
 /// `#[allow(dead_code)]`; a function nothing calls is still warned. `read` is
 /// what the checker saw a build-time value read (`folded_comptimes`): the
@@ -619,6 +619,19 @@ fn emit_holes_built_at_build_time[H: EmitHolesHost](
 			Item::Impl { methods, .. } => {
 				for method in methods {
 					emit_holes_fn_builds(host, words, method.node, waiting)
+				}
+			},
+			Item::Struct { fields, .. } => {
+				for field in fields {
+					let default = field.default ?? continue
+					emit_holes_names_deep(host, words, default.value, 1, waiting)
+				}
+			},
+			Item::Grammar(def) => {
+				for rule in def.rules {
+					for option in rule.config {
+						emit_holes_names_deep(host, words, option.default, 1, waiting)
+					}
 				}
 			},
 			Item::Fn { name, .. } => {

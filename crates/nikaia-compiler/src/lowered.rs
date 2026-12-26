@@ -113,6 +113,17 @@ mod bounds_body_lowered {
 pub use bounds_body_lowered::*;
 
 #[allow(unsafe_code)]
+mod bounds_callers_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/bounds_callers.rs");
+}
+#[allow(unused_imports)]
+pub use bounds_callers_lowered::*;
+
+#[allow(unsafe_code)]
 mod bounds_derived_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -507,6 +518,17 @@ mod check_buildtime2_lowered {
 }
 #[allow(unused_imports)]
 pub use check_buildtime2_lowered::*;
+
+#[allow(unsafe_code)]
+mod check_bytes_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_bytes.rs");
+}
+#[allow(unused_imports)]
+pub use check_bytes_lowered::*;
 
 #[allow(unsafe_code)]
 mod check_calls_lowered {
@@ -1400,6 +1422,17 @@ mod check_tree_lowered {
 pub use check_tree_lowered::*;
 
 #[allow(unsafe_code)]
+mod check_tree_files_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_tree_files.rs");
+}
+#[allow(unused_imports)]
+pub use check_tree_files_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_types_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -1453,6 +1486,17 @@ mod check_walk_lowered {
 }
 #[allow(unused_imports)]
 pub use check_walk_lowered::*;
+
+#[allow(unsafe_code)]
+mod check_walk_files_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_walk_files.rs");
+}
+#[allow(unused_imports)]
+pub use check_walk_files_lowered::*;
 
 #[allow(unsafe_code)]
 mod check_walked_lowered {
@@ -3473,13 +3517,17 @@ pub mod bounds_body {
     #[allow(unused_imports)]
     pub use super::{breaks};
 }
+pub mod bounds_callers {
+    #[allow(unused_imports)]
+    pub use super::{BoundsCallerFile};
+}
 pub mod bounds_derived {
     #[allow(unused_imports)]
     pub use super::{DerivedClaim, DerivedFunction, DerivedGrowth, Derived, BoundsMentions, bounds_mentions, bounds_offered, derived_standing, derived_asks, derived_floored_params, DerivedCount, DerivedCounted};
 }
 pub mod bounds_frame {
     #[allow(unused_imports)]
-    pub use super::{FieldsSeen, BoundsBeside, bounds_beside};
+    pub use super::{BoundsShared, BoundsSharedMethod, bounds_unshared, bounds_shared, FieldsSeen, BoundsBeside, bounds_beside};
 }
 pub mod bounds_height {
     #[allow(unused_imports)]
@@ -3587,6 +3635,10 @@ pub mod check_boxes {
 }
 pub mod check_buildtime {}
 pub mod check_buildtime2 {}
+pub mod check_bytes {
+    #[allow(unused_imports)]
+    pub use super::{check_bytes_head, check_bytes_number, check_bytes_signed, check_bytes_from, check_bytes_folded, check_bytes_text, check_bytes_index, CheckTexts};
+}
 pub mod check_calls {
     #[allow(unused_imports)]
     pub use super::{check_callees, check_package_callees};
@@ -3758,7 +3810,7 @@ pub mod check_state {
 }
 pub mod check_steps {
     #[allow(unused_imports)]
-    pub use super::{CheckCalc, CheckStep, CheckSteps, CheckWalk, CheckProof, CheckProving, CheckWalks, CheckWalked, check_steps_opening, check_steps_closing, check_steps_path};
+    pub use super::{CheckCalc, CheckStep, CheckSteps, CheckWalk, CheckProof, CheckProving, CheckWalks, CheckWalked, check_steps_path};
 }
 pub mod check_takes {
     #[allow(unused_imports)]
@@ -3768,7 +3820,11 @@ pub mod check_task_pauses {}
 pub mod check_texts {}
 pub mod check_tree {
     #[allow(unused_imports)]
-    pub use super::{CheckTreeFunctions, check_tree_file, check_tree_functions, check_tree_document};
+    pub use super::{CheckTreeFunctions, check_tree_file, check_tree_functions};
+}
+pub mod check_tree_files {
+    #[allow(unused_imports)]
+    pub use super::{CheckTrees, CheckTreeHost, check_tree_package};
 }
 pub mod check_types {
     #[allow(unused_imports)]
@@ -3781,6 +3837,10 @@ pub mod check_values {
 pub mod check_view_ends {}
 pub mod check_visit {}
 pub mod check_walk {}
+pub mod check_walk_files {
+    #[allow(unused_imports)]
+    pub use super::{check_walk_files_of, CheckWalkFailed};
+}
 pub mod check_walked {
     #[allow(unused_imports)]
     pub use super::{check_walked_kept_call, check_walked_unrolling_report, CheckWalkedProved, CheckWalkedPasses, check_walked_walk, check_walked_with_described, CheckMultiLock};
@@ -4399,7 +4459,7 @@ pub mod types {
 }
 pub mod view_changes {
     #[allow(unused_imports)]
-    pub use super::{VcGiveUps, VcAnswer, VcAsk, vc_analyse};
+    pub use super::{VcGiveUps, VcAnswer, VcAsk, vc_analyse, vc_entry_map};
 }
 pub mod views {
     #[allow(unused_imports)]
@@ -4443,9 +4503,9 @@ pub mod nkpkg {
 pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
     all.extend(ast_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(bounds_frame_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(bounds_proven_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(bounds_rules_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
-    all.extend(check_tree_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(crossing_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(emit_sums_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(facts_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -4512,4 +4572,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "0375c84a4b5cfc213304fefabb0e6c2fb9ddd486b7ee623e23260e84a4c6a263";
+pub const LOWERED_DIGEST: &str = "f85da2c3a6efd60762f9ef94c2301ee6f2d170926811c87ccf379901f87e2164";

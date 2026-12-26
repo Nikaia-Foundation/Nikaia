@@ -1,0 +1,79 @@
+//! **What `or_insert` hands back holds the map while it is used** (#4928,
+//! ADR-views-v5 D38): a read or a change of the map before the last use is
+//! refused, whichever way the entry is held.
+
+use std::collections
+
+struct Item { n: i64, name: String }
+
+struct Store { items: collections::HashMap[i64, Item], reads: i64 }
+
+fn text(n: i64) -> String {
+	let mut s = String()
+	s.push_str(f"t{n}")
+	return s
+}
+
+fn both(a: String, n: i64) -> i64 { return a.bytes.len() + n }
+
+fn trimmed(s: String) -> ref String from s { return s.trim() }
+
+impl Store {
+	fn field(ref mut self) throws {
+		let item = self.items.entry(1).or_insert(Item { n: 1, name: text(1) })
+		self.reads += 1
+		let name = item.name
+		let n = self.items.len()
+		println(f"{name} {n}")
+	}
+}
+
+fn named(mut t: collections::HashMap[i64, String]) throws {
+	let id = t.entry(1).or_insert_with fn { "one" }
+	t.insert(2, "two")
+	println(id)
+	let other = t.entry(1).or_default()
+	let cut = trimmed(other)
+	t.remove(1)
+	println(cut)
+	let last = t.entry(1).or_insert(text(3))
+	println(f"{last} {t.len()}")
+}
+
+fn inline(mut t: collections::HashMap[i64, String]) throws {
+	println(f"{both(t.entry(1).or_insert(text(1)), t.len())}")
+}
+
+fn listed(mut t: collections::HashMap[i64, Vec[i64]]) throws {
+	t.entry(1).or_insert([]).push(t.len())
+	let mut list = t.entry(2).or_insert([])
+	list.push(t.len())
+	for n in t.entry(1).or_insert([]) {
+		println(f"{n} {t.len()}")
+	}
+}
+
+fn matched(mut t: collections::HashMap[i64, String]) throws {
+	match t.entry(1).or_insert(text(1)) {
+		s => {
+			println(f"{t.len()}")
+			println(s)
+		}
+	}
+}
+
+fn handed(mut t: collections::HashMap[i64, String]) {
+	t.entry(1).or_insert(t[2] ?? "")
+}
+
+fn main() throws {
+	let mut store = Store { items: collections::HashMap(), reads: 0 }
+	store.field()
+	let mut t: collections::HashMap[i64, String] = collections::HashMap()
+	named(t)
+	inline(t)
+	matched(t)
+	handed(t)
+	let mut lists: collections::HashMap[i64, Vec[i64]] = collections::HashMap()
+	listed(lists)
+}

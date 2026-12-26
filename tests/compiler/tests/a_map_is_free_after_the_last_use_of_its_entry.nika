@@ -1,0 +1,65 @@
+//! **A map is free after the last use of what its entry holds** (#4928,
+//! ADR-views-v5 D38), within one statement too, and where that copies.
+
+use std::collections
+
+struct Item { n: i64, name: String }
+
+fn text(n: i64) -> String {
+	let mut s = String()
+	s.push_str(f"t{n}")
+	return s
+}
+
+fn add(a: i64, b: i64) -> i64 { return a + b }
+
+fn main() throws {
+	let mut t: collections::HashMap[i64, String] = collections::HashMap()
+	let id = t.entry(7).or_insert(text(7))
+	println(f"{id} {id.bytes.len()}")
+	println(f"{t.len()}")
+
+	// Used up before the map is read.
+	let again = t.entry(7).or_insert(text(8))
+	println(f"{again.bytes.len() + t.len()}")
+	let copied = t.entry(8).or_insert(text(8)).clone()
+	t.insert(9, copied.clone())
+	println(f"{copied} {t.len()}")
+	let tested = t.entry(8).or_insert(text(9))
+	if tested == "t8" && t.len() > 1 {
+		println(f"{t.len()}")
+	}
+	match t.entry(8).or_insert(text(9)) {
+		"t8" => println(f"{t.len()}"),
+		else => {},
+	}
+
+	// A number of a struct, and fields beside each other.
+	let mut items: collections::HashMap[i64, Item] = collections::HashMap()
+	let item = items.entry(1).or_insert(Item { n: 1, name: text(1) })
+	println(f"{add(item.n, items.len())}")
+	let mut changed = items.entry(1).or_insert(Item { n: 1, name: text(1) })
+	let name = changed.name
+	println(f"{changed.n} {name}")
+	changed.n += 1
+	println(f"{items[1]?.n ?? 0}")
+
+	// What an entry holds, copied into the same map.
+	let first = t.entry(1).or_insert(text(1))
+	t.entry(2).or_insert(first.clone())
+	t.insert(3, t.entry(2).or_insert("z").clone())
+	println(f"{t[3] ?? "-"}")
+
+	// A view the map holds copies.
+	let mut views: collections::HashMap[i64, ref String] = collections::HashMap()
+	let view = views.entry(1).or_insert("view")
+	println(f"{view} {views.len()}")
+	views.entry(2).or_insert(views[1] ?? "")
+	println(f"{views[2] ?? "-"}")
+
+	// Each turn is done with its entry.
+	while t.len() < 8 {
+		let entry = t.entry(t.len() + 20).or_insert(f"e{t.len()}")
+		println(entry)
+	}
+}
