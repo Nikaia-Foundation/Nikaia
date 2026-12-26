@@ -187,6 +187,17 @@ binding handed to a call or changed from a lambda stays outside: another piece
 of code could change it while the prover believes a value. A claim decided
 without these names never pays for them (D2, ADR-258 D2).
 
+**A change inside a statement counts from where it runs** (#5417). Where a
+block or a call in an expression changes a followed name, its value is unknown
+to everything that runs after it: the parts to its right (operands run left to
+right, Part I), the branches, arms and turns the expression decides, and the
+statements after. A condition says of such a name only what an operand of its
+`&&` (of its `||`, where it fails) reads after the last change:
+`self.step() && self.at < n` says `self.at < n`, and `self.at < n &&
+self.step()` says nothing of `self.at`. A `while`'s condition that reads what a
+turn changes is asked at the head of any turn, not only of the first. The walk
+of ADR-prover-walk-v1 reads a condition the same way.
+
 ### D10 — The checks the compiler writes itself are asked through a loop too.
 
 ```nika

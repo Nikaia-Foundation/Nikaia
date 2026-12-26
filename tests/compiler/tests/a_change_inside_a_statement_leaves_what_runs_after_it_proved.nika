@@ -1,0 +1,176 @@
+// **What a condition reads after a change still holds past it** (#5417):
+// only the operands that ran before the change say nothing any more, and a
+// branch knows what was so until it changes it itself. Past an `if` or a
+// `match` that is a value, a name is one side's value or the other's.
+struct Cursor { at: i64, end: i64 }
+
+impl Cursor {
+	fn step(ref mut self) -> bool {
+		self.at = self.at + 1
+		return self.at < self.end
+	}
+}
+
+fn drop_one(mut xs: Vec[i64]) -> bool {
+	xs.pop()
+	return xs.len() > 0
+}
+
+fn two(a: i64, b: i64) -> i64 {
+	return a + b
+}
+
+fn and_after() throws {
+	let mut r = Cursor { at: 1, end: 9 }
+	if r.step() && r.at > 1 {
+		assert(r.at >= 2; message: "and_after")
+		println(f"and {r.at}")
+	}
+}
+
+fn or_after() throws {
+	let mut r = Cursor { at: 1, end: 9 }
+	if !r.step() || r.at < 2 {
+		return
+	}
+	assert(r.at > 1; message: "or_after")
+	println(f"or {r.at}")
+}
+
+fn while_after() throws {
+	let mut r = Cursor { at: 1, end: 4 }
+	let mut turns = 0
+	while r.step() && r.at > 1 {
+		assert(r.at >= 2; message: "while_after")
+		turns += 1
+	}
+	assert(turns >= 0; message: "while_after turns")
+	println(f"while {turns}")
+}
+
+fn list_after() throws {
+	let mut xs = [1, 2, 3]
+	if drop_one(xs) && xs.len() == 2 {
+		assert(xs.len() == 2; message: "list_after")
+		println(f"list {xs.len()}")
+	}
+}
+
+fn branches(c: bool) throws {
+	let mut n = 1
+	let y = if c {
+		assert(n == 1; message: "branches before")
+		n = 2
+		assert(n == 2; message: "branches after")
+		3
+	} else {
+		assert(n == 1; message: "branches else")
+		0
+	}
+	println(f"changed to {n}")
+	n = 5
+	assert(n == 5; message: "given again")
+	println(f"branches {y} {n}")
+}
+
+fn earlier_argument(c: bool) throws {
+	let mut n = 1
+	let y = two(if n > 0 {
+		assert(n > 0; message: "earlier_argument")
+		n
+	} else {
+		0
+	}, if c {
+		n = -1
+		3
+	} else {
+		0
+	})
+	println(f"argument {y} {n}")
+}
+
+fn guarded_after(c: bool) throws {
+	let mut n = 1
+	let y = if c {
+		n = -1
+		3
+	} else {
+		0
+	}
+	if n >= 0 {
+		assert(n > -1; message: "guarded_after")
+	}
+	println(f"guarded {y} {n}")
+}
+
+fn small(k: i64) -> bool {
+	assert(k >= 0; message: "small")
+	return k < 5
+}
+
+fn condition_again() throws {
+	let mut n = 4
+	while n >= 0 && small(n) {
+		n = n - 1
+	}
+	println(f"again {n}")
+}
+
+struct Level {
+	n: i64,
+
+	assert(n >= 0; message: "never negative"),
+}
+
+impl Level {
+	// Each side leaves the rule kept, as an `if` that is a statement does.
+	fn chosen(mut self, c: bool) -> i64 {
+		let y = two(if c {
+			self.n = self.n + 1
+			4
+		} else {
+			self.n = 7
+			0
+		}, 1)
+		return y
+	}
+
+	fn matched(mut self, k: i64) -> i64 {
+		let y = match k {
+			1 => {
+				self.n = -1
+				self.n = 1
+				4
+			},
+			else => 0,
+		}
+		return y
+	}
+}
+
+fn sides(c: bool) throws {
+	let mut n = 1
+	let y = if c {
+		n = 5
+		3
+	} else {
+		n = 6
+		0
+	}
+	assert(n >= 5; message: "sides")
+	println(f"sides {y} {n}")
+}
+
+fn main() throws {
+	and_after()
+	or_after()
+	while_after()
+	list_after()
+	branches(true)
+	earlier_argument(true)
+	guarded_after(true)
+	condition_again()
+	sides(true)
+	let mut level = Level { n: 2 }
+	println(f"level {level.chosen(true)} {level.matched(1)} {level.n}")
+}

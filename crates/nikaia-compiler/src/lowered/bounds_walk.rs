@@ -2796,25 +2796,30 @@ pub(crate) fn bounding_calls_returned(expr: &Expr, out: &mut Vec<i64>) {
     }
 }
 
-pub(crate) fn bounding_calls_decided(cond: &Expr, holds: bool, out: &mut Vec<i64>) {
+pub(crate) fn bounding_calls_decided(cond: &Expr, holds: bool, later: &[&Expr], context: &BoundsContext, words: &winnow_grammar::InternerContext, out: &mut Vec<i64>) {
     match cond {
-        Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); match op {
-            UnaryOp::Not => { bounding_calls_decided(expr, !holds, out); },
-            _ => { bounding_calls_returned(cond, out); },
-        }; },
-        Expr::Binary { op, lhs, rhs, .. } => {
-            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
-            if *op != BinaryOp::And && *op != BinaryOp::Or {
-                bounding_calls_returned(cond, out);
+        Expr::Unary { op, expr, .. } => {
+            let expr = nikaia_std::boxed::open(expr);
+            if *op == UnaryOp::Not {
+                bounding_calls_decided(expr, !holds, later, context, words, out);
                 return;
             }
-            if holds == (*op == BinaryOp::And) {
-                bounding_calls_decided(lhs, holds, out);
-                bounding_calls_decided(rhs, holds, out);
-            } else { bounding_calls_returned(lhs, out); }
         },
-        _ => { bounding_calls_returned(cond, out); },
+        Expr::Binary { op, lhs, rhs, .. } => {
+            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+            if *op == BinaryOp::And || *op == BinaryOp::Or {
+                if holds == (*op == BinaryOp::And) {
+                    let mut after = later.copy_owned();
+                    after.push(rhs);
+                    bounding_calls_decided(lhs, holds, &after, context, words, out); ::core::mem::drop(after);
+                    bounding_calls_decided(rhs, holds, later, context, words, out);
+                } else if !bounding_overtaken_by(lhs, later, context, words) { bounding_calls_returned(lhs, out); }
+                return;
+            }
+        },
+        _ => { },
     }
+    if !bounding_overtaken_by(cond, later, context, words) { bounding_calls_returned(cond, out); }
 }
 
 pub(crate) fn bounding_args_returned(args: &[Expr]) -> Vec<i64> {
@@ -6105,7 +6110,7 @@ pub(crate) fn bounding_claim<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::has
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             match op {
                 BinaryOp::And => {
-                    let l = bounding_claim(walk, lhs, facts, context, program, words);
+                    let l = bounding_said_past(walk, lhs, true, &vec![rhs], facts, context, program, words);
                     let r = bounding_claim(walk, rhs, facts, context, program, words);
                     if l.is_some() && r.is_some() { return Some(walk.arena.and(vec![nikaia_std::index::or(l, || 0), nikaia_std::index::or(r, || 0)])); }
                     if l.is_some() { return std::convert::identity(l); }
@@ -6314,7 +6319,7 @@ pub(crate) fn bounding_denial<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::ha
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             match op {
                 BinaryOp::Or => {
-                    let l = bounding_denial(walk, lhs, facts, context, program, words);
+                    let l = bounding_said_past(walk, lhs, false, &vec![rhs], facts, context, program, words);
                     let r = bounding_denial(walk, rhs, facts, context, program, words);
                     if l.is_some() && r.is_some() { return Some(walk.arena.and(vec![nikaia_std::index::or(l, || 0), nikaia_std::index::or(r, || 0)])); }
                     if l.is_some() { return std::convert::identity(l); }
@@ -6419,7 +6424,66 @@ pub(crate) fn bounding_flag_holds<__S0: nikaia_std::hash::Seed, __S1: nikaia_std
 
 pub(crate) fn most_flagged() -> i64 { 24 }
 
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bounding_said_past<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, expr: &Expr, holds: bool, later: &[&Expr], facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
+    if !bounding_overtaken_by(expr, later, context, words) {
+        if holds { return bounding_claim(walk, expr, facts, context, program, words); }
+        return bounding_denial(walk, expr, facts, context, program, words);
+    }
+    match expr {
+        Expr::Unary { op, expr: inner, .. } => {
+            let inner = nikaia_std::boxed::open(inner);
+            if *op == UnaryOp::Not { return bounding_said_past(walk, inner, !holds, later, facts, context, program, words); }
+        },
+        Expr::Binary { op, lhs, rhs, .. } => {
+            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+            if *op == BinaryOp::And && holds || *op == BinaryOp::Or && !holds {
+                let mut after = later.copy_owned();
+                after.push(rhs);
+                let l = bounding_said_past(walk, lhs, holds, &after, facts, context, program, words); ::core::mem::drop(after);
+                let r = bounding_said_past(walk, rhs, holds, later, facts, context, program, words);
+                if l.is_some() && r.is_some() { return Some(walk.arena.and(vec![nikaia_std::index::or(l, || 0), nikaia_std::index::or(r, || 0)])); }
+                return if l.is_some() { std::convert::identity(l) } else { r };
+            }
+        },
+        _ => { },
+    }
+    None
+}
+
+pub(crate) fn bounding_overtaken_by(first: &Expr, later: &[&Expr], context: &BoundsContext, words: &winnow_grammar::InternerContext) -> bool {
+    for one in later.iter() {
+        let one = *one;
+        if bounding_overtaken(first, one, context, words) { return true; }
+    }
+    false
+}
+
+pub(crate) fn bounding_overtaken(first: &Expr, later: &Expr, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> bool {
+    if !prover_may_change(later) { return false; }
+    let changed = bounding_changed_in_expr(later, context, words);
+    bounding_read_changed(first, &changed, words)
+}
+
+pub(crate) fn bounding_read_changed(expr: &Expr, changed: &BoundsChanged, words: &winnow_grammar::InternerContext) -> bool {
+    let place = path_of(expr, words);
+    if place.is_some() {
+        let read = nikaia_std::index::or(place, || "".into());
+        return bounding_changes_name(changed, &read) || bounding_changes_name(changed, &length_of(&read));
+    }
+    match expr {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let list = nikaia_std::index::or(path_of(receiver, words), || "".into());
+            if args.is_empty() && list != "" && words.resolve(method) == "len" { return bounding_changes_name(changed, &length_of(&list)); }
+        },
+        _ => { },
+    }
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_children(expr).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { bounding_read_changed(part, changed, words) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
 pub(crate) fn bounding_compared_sides<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, lhs: &Expr, rhs: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<(i64, i64)> {
+    if bounding_overtaken(lhs, rhs, context, words) { return None; }
     let was = walk.comparing;
     walk.comparing = true;
     let a = bounding_lin(walk, lhs, facts, context, program, words);
@@ -6456,8 +6520,8 @@ pub(crate) fn bounding_comparison<__S0: nikaia_std::hash::Seed, __S1: nikaia_std
 
 pub(crate) fn bounding_assume<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, cond: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) {
     let mut returned: Vec<i64> = vec![];
-    bounding_calls_decided(cond, true, &mut returned);
-    bounding_name_calls(walk, facts, cond, &returned, context, program, words);
+    bounding_calls_decided(cond, true, &vec![], context, words, &mut returned);
+    bounding_name_calls(walk, facts, cond, &vec![], &returned, context, program, words);
     facts.ran.extend(returned);
     let holds = bounding_claim(walk, cond, &facts, context, program, words);
     walk.call_names = collections::BTreeMap::new();
@@ -6466,26 +6530,29 @@ pub(crate) fn bounding_assume<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::ha
 
 pub(crate) fn bounding_assume_not<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, cond: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) {
     let mut returned: Vec<i64> = vec![];
-    bounding_calls_decided(cond, false, &mut returned);
-    bounding_name_calls(walk, facts, cond, &returned, context, program, words);
+    bounding_calls_decided(cond, false, &vec![], context, words, &mut returned);
+    bounding_name_calls(walk, facts, cond, &vec![], &returned, context, program, words);
     facts.ran.extend(returned);
     let holds = bounding_denial(walk, cond, &facts, context, program, words);
     walk.call_names = collections::BTreeMap::new();
     if holds.is_some() { bounding_push(&walk, facts, nikaia_std::index::or(holds, || 0)); }
 }
 
-pub(crate) fn bounding_name_calls<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, cond: &Expr, returned: &[i64], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bounding_name_calls<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, cond: &Expr, later: &[&Expr], returned: &[i64], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) {
     match cond {
         Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); match op {
-            UnaryOp::Not => { bounding_name_calls(walk, facts, expr, returned, context, program, words); },
+            UnaryOp::Not => { bounding_name_calls(walk, facts, expr, later, returned, context, program, words); },
             _ => { },
         }; },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             if *op == BinaryOp::And || *op == BinaryOp::Or {
-                bounding_name_calls(walk, facts, lhs, returned, context, program, words);
-                bounding_name_calls(walk, facts, rhs, returned, context, program, words);
-            } else if *op == BinaryOp::Lt || *op == BinaryOp::Le || *op == BinaryOp::Gt || *op == BinaryOp::Ge || *op == BinaryOp::Eq || *op == BinaryOp::Ne {
+                let mut after = later.copy_owned();
+                after.push(rhs);
+                bounding_name_calls(walk, facts, lhs, &after, returned, context, program, words); ::core::mem::drop(after);
+                bounding_name_calls(walk, facts, rhs, later, returned, context, program, words);
+            } else if bounding_overtaken_by(cond, later, context, words) { } else if *op == BinaryOp::Lt || *op == BinaryOp::Le || *op == BinaryOp::Gt || *op == BinaryOp::Ge || *op == BinaryOp::Eq || *op == BinaryOp::Ne {
                 bounding_name_call(walk, facts, lhs, returned, context, program, words);
                 bounding_name_call(walk, facts, rhs, returned, context, program, words);
             }

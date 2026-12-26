@@ -552,7 +552,7 @@ fn check_arguments[H: CheckHost](
 				&& option.ty.is_a_view()
 				&& !found_option.is_a_view()
 				&& check_steps_fits(state, found_option, option.ty.owned()) {
-				let value = state.flow.option_values[at]
+				let value = state.flow.option_values.get(at) ?? continue
 				state.facts.lent_options.insert(value)
 				continue
 			}
