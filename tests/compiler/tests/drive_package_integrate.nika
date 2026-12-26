@@ -62,7 +62,7 @@ struct Bench {
 // One `--integrate-package-using` with ARGS: its lines, the steps run and what
 // `ci/integrator` has.
 fn integrate(bench: ref Bench, title: String, args: Vec[String]) throws {
-	let work = bench.work.clone()
+	let work = bench.work
 	println(f"== {title}")
 	sh(work, "rm -f bin/ran")
 	let mut all: Vec[String] = [
