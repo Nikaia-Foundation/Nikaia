@@ -1,0 +1,113 @@
+error[NK1131]: You can't give away `b[0][0]` here: it is an element of `b[0]`, which keeps it.
+   --> tests/an_element_of_an_element_given_away_is_refused.nika:23:2
+    |
+ 23 | 	a.push(b[0][0])
+    |  ^^^^^^^^^^^^^^^
+    |
+    = note: `b[0][0]` reads an element `b[0]` keeps, and what `b[0]` keeps is lent, whether `b[0]` is owned here or borrowed. Giving it away by value would take it out of `b[0]`, and Nikaia never copies behind your back.
+    = help: Write `b[0][0].clone()` for a copy.
+error[NK1131]: You can't give away `w[0][0]` here: it is an element of `w[0]`, which keeps it.
+   --> tests/an_element_of_an_element_given_away_is_refused.nika:27:2
+    |
+ 27 | 	a.push(w[0][0])
+    |  ^^^^^^^^^^^^^^^
+    |
+    = note: `w[0][0]` reads an element `w[0]` keeps, and what `w[0]` keeps is lent, whether `w[0]` is owned here or borrowed. Giving it away by value would take it out of `w[0]`, and Nikaia never copies behind your back.
+    = help: Write `w[0][0].clone()` for a copy.
+error[NK1131]: You can't give away `b[0].cell` here: it is part of an element of `b`, which keeps it.
+   --> tests/an_element_of_an_element_given_away_is_refused.nika:31:2
+    |
+ 31 | 	return b[0].cell
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: `b[0]` reads an element `b` keeps, and what `b` keeps is lent, whether `b` is owned here or borrowed. Giving it away by value would take it out of `b`, and Nikaia never copies behind your back.
+    = help: Write `b[0].cell.clone()` for a copy.
+error[NK1131]: You can't give away `b[0][0]` here: it is an element of `b[0]`, which keeps it.
+   --> tests/an_element_of_an_element_given_away_is_refused.nika:36:2
+    |
+ 36 | 	return b[0][0]
+    |  ^^^^^^^^^^^^^^
+    |
+    = note: `b[0][0]` reads an element `b[0]` keeps, and what `b[0]` keeps is lent, whether `b[0]` is owned here or borrowed. Giving it away by value would take it out of `b[0]`, and Nikaia never copies behind your back.
+    = help: Write `b[0][0].clone()` for a copy.
+error[NK1131]: You can't give away `b[0][0]` here: it is an element of `b[0]`, which keeps it.
+   --> tests/an_element_of_an_element_given_away_is_refused.nika:40:2
+    |
+ 40 | 	return b[0][0]
+    |  ^^^^^^^^^^^^^^
+    |
+    = note: `b[0][0]` reads an element `b[0]` keeps, and what `b[0]` keeps is lent, whether `b[0]` is owned here or borrowed. Giving it away by value would take it out of `b[0]`, and Nikaia never copies behind your back.
+    = help: Write `b[0][0].clone()` for a copy.
+error[NK1131]: You can't give away `b[0][0]` here: it is an element of `b[0]`, which keeps it.
+   --> tests/an_element_of_an_element_given_away_is_refused.nika:47:2
+    |
+ 47 | 	a.push(b[0][0])
+    |  ^^^^^^^^^^^^^^^
+    |
+    = note: `b[0][0]` reads an element `b[0]` keeps, and what `b[0]` keeps is lent, whether `b[0]` is owned here or borrowed. Giving it away by value would take it out of `b[0]`, and Nikaia never copies behind your back.
+    = help: Write `b[0][0].clone()` for a copy.
+error[NK1131]: You can't give away `w[1][0]` here: it is an element of `w[1]`, which keeps it.
+   --> tests/an_element_of_an_element_given_away_is_refused.nika:49:2
+    |
+ 49 | 	w[0].push(w[1][0])
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: `w[1][0]` reads an element `w[1]` keeps, and what `w[1]` keeps is lent, whether `w[1]` is owned here or borrowed. Giving it away by value would take it out of `w[1]`, and Nikaia never copies behind your back.
+    = help: Write `w[1][0].clone()` for a copy.
+error[NK1131]: You can't give away `d[0][0][0]` here: it is an element of `d[0][0]`, which keeps it.
+   --> tests/an_element_of_an_element_given_away_is_refused.nika:51:2
+    |
+ 51 | 	a.push(d[0][0][0])
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: `d[0][0][0]` reads an element `d[0][0]` keeps, and what `d[0][0]` keeps is lent, whether `d[0][0]` is owned here or borrowed. Giving it away by value would take it out of `d[0][0]`, and Nikaia never copies behind your back.
+    = help: Write `d[0][0][0].clone()` for a copy.
+error[NK1131]: You can't give away `r[0].cells[0]` here: it is an element of `r[0].cells`, which keeps it.
+   --> tests/an_element_of_an_element_given_away_is_refused.nika:53:2
+    |
+ 53 | 	a.push(r[0].cells[0])
+    |  ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `r[0].cells[0]` reads an element `r[0].cells` keeps, and what `r[0].cells` keeps is lent, whether `r[0].cells` is owned here or borrowed. Giving it away by value would take it out of `r[0].cells`, and Nikaia never copies behind your back.
+    = help: Write `r[0].cells[0].clone()` for a copy.
+error[NK1131]: You can't give away `g[0][0].name` here: it is part of an element of `g[0]`, which keeps it.
+   --> tests/an_element_of_an_element_given_away_is_refused.nika:55:2
+    |
+ 55 | 	a.push(g[0][0].name)
+    |  ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `g[0][0]` reads an element `g[0]` keeps, and what `g[0]` keeps is lent, whether `g[0]` is owned here or borrowed. Giving it away by value would take it out of `g[0]`, and Nikaia never copies behind your back.
+    = help: Write `g[0][0].name.clone()` for a copy.
+error[NK1131]: You can't give away `rows(n)[0][0]` here: it is an element of `rows(n)[0]`, which keeps it.
+   --> tests/an_element_of_an_element_given_away_is_refused.nika:56:2
+    |
+ 56 | 	a.push(rows(n)[0][0])
+    |  ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `rows(n)[0][0]` reads an element `rows(n)[0]` keeps, and what `rows(n)[0]` keeps is lent, whether `rows(n)[0]` is owned here or borrowed. Giving it away by value would take it out of `rows(n)[0]`, and Nikaia never copies behind your back.
+    = help: Write `rows(n)[0][0].clone()` for a copy.
+error[NK1131]: You can't give away `b[0][0]` here: it is an element of `b[0]`, which keeps it.
+   --> tests/an_element_of_an_element_given_away_is_refused.nika:57:2
+    |
+ 57 | 	let c = Cell { text: b[0][0] }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `b[0][0]` reads an element `b[0]` keeps, and what `b[0]` keeps is lent, whether `b[0]` is owned here or borrowed. Giving it away by value would take it out of `b[0]`, and Nikaia never copies behind your back.
+    = help: Write `b[0][0].clone()` for a copy.
+error[NK1131]: You can't give away `b[0][0]` here: it is an element of `b[0]`, which keeps it.
+   --> tests/an_element_of_an_element_given_away_is_refused.nika:58:2
+    |
+ 58 | 	let l: Vec[String] = [b[0][0]]
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `b[0][0]` reads an element `b[0]` keeps, and what `b[0]` keeps is lent, whether `b[0]` is owned here or borrowed. Giving it away by value would take it out of `b[0]`, and Nikaia never copies behind your back.
+    = help: Write `b[0][0].clone()` for a copy.
+error[NK1131]: You can't give away `b[0][0]` here: it is an element of `b[0]`, which keeps it.
+   --> tests/an_element_of_an_element_given_away_is_refused.nika:60:2
+    |
+ 60 | 	t.push((1, b[0][0]))
+    |  ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `b[0][0]` reads an element `b[0]` keeps, and what `b[0]` keeps is lent, whether `b[0]` is owned here or borrowed. Giving it away by value would take it out of `b[0]`, and Nikaia never copies behind your back.
+    = help: Write `b[0][0].clone()` for a copy.
+14 type errors

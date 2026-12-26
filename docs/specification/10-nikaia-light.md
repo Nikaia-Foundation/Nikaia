@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1843 (Draft)
+**Version:** 0.0.1845 (Draft)
 **Date:** 2026-12-26
 
 ---
@@ -3696,6 +3696,13 @@ let r = longest(x, y)
 y.push_str("er")            // NK2305: `r` may point into `y` (`longest`: `return b`)
 println(r)
 ```
+
+**What a map's `or_insert` hands back holds the map while it is used**
+([ADR-views-v5](adr/adr-views-v5.md) D38): with `let id = m.entry(k).or_insert(v)`
+of a value that does not copy, the map is neither changed nor read before the
+last use of `id` (`NK2305`). Read what you need of the map first, or read the
+value afterwards with `m[k]`. The argument `v` is read before the entry is made,
+so it may read the map.
 
 **A tether keeps the whole buffer alive**, not just the part pointed at.
 `--tethers` (on `nikaia build` and `nikaia lower`) names every buffer kept this way and what keeps it;

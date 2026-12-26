@@ -1,0 +1,25 @@
+use compiler_tests
+
+// A dependency's option left out by a call at build time takes the default its
+// ledger recorded (ADR-option-default-v1 D3): in a `comptime`, in a default and
+// in a grammar's action, called straight and from inside the dependency (#5013).
+grammar Size {
+	entry rule size -> i64 = n:dec[i64](digit+) -> { compiler_tests::more_beside(n) }
+}
+
+comptime STRAIGHT: i64 = compiler_tests::more_beside(1)
+comptime INSIDE: i64 = compiler_tests::held_beside()
+comptime PARSED: i64 = Size::size("20")
+
+fn sum(
+	x: i64;
+	a: i64 = compiler_tests::more_beside(5),
+	b: i64 = compiler_tests::most_beside(1),
+) -> i64 {
+	x + a + b
+}
+
+fn main() throws {
+	println(f"{STRAIGHT} {INSIDE} {PARSED}")
+	println(f"{sum(1)}")
+}

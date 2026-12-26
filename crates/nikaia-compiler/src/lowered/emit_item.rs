@@ -254,7 +254,7 @@ impl EmitState {
                             let mut i: i64 = 0;
                             parts.reserve_in(types.iter().size_hint().0, nikaia_std::block::place::Block); for t in types.iter() {
                                 let member = boxed_member(&owner, i, "");
-                                let lowered = self.emit_fn_ty(world, walk, host, t, &EmitLifetimes::Named, "<field>", &variant_slot(&enum_name, &owner, i));
+                                let lowered = a_list_read_as_a_slice(self.emit_fn_ty(world, walk, host, t, &EmitLifetimes::Named, "<field>", &variant_slot(&enum_name, &owner, i)));
                                 parts.push_in(self.boxed_ty(&enum_name, &member, lowered), nikaia_std::block::place::Block);
                                 i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                             }
@@ -264,7 +264,7 @@ impl EmitState {
                             let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                             parts.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for f in fields.iter() {
                                 let member = boxed_member(&owner, -1, &emit_text(world, f.name));
-                                let lowered = self.emit_item_ty(world, walk, host, &f.ty, &EmitLifetimes::Named);
+                                let lowered = a_list_read_as_a_slice(self.emit_item_ty(world, walk, host, &f.ty, &EmitLifetimes::Named));
                                 parts.push_in(format!("{}: {}", escaped_name(&emit_text(world, f.name)), self.boxed_ty(&enum_name, &member, lowered)), nikaia_std::block::place::Block);
                             }
                             out.push(&format!("    {} {{ {} }},\n", vname, nikaia_std::block::Text::from(parts.join(", "))));

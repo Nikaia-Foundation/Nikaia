@@ -302,6 +302,24 @@ impl CheckState {
                     }
                 }
             }
+            if is_whole_number(&held) {
+                for member in members.iter() {
+                    for (value, at) in member.1.lets.iter() {
+                        let value = *value;let at = *at;
+                        self.facts.whole_fields.insert(value);
+                        self.facts.whole_lets.insert(at, nikaia_std::block::Text::from(held.to_string()));
+                    }
+                    for (body, name) in member.1.arms.iter() {
+                        let body = *body;
+                        let mut wholes = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.whole_arms, &body) {
+                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                            None => None,
+                        }, || collections::BTreeMap::new().into());
+                        wholes.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(held.to_string()));
+                        self.facts.whole_arms.insert(body, wholes);
+                    }
+                }
+            }
             if decided.is_some() || typed {
                 let ty = held;
                 if sums.contains_key(&head_at) {

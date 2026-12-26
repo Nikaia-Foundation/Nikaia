@@ -1,6 +1,6 @@
 // crates/nikaia-compiler/src/reuse_report.nika
 //
-// **`--reuse`** (ADR-views-v5 D38, #4762): where a function that builds a list
+// **`--reuse`** (ADR-views-v5 D39, #4762): where a function that builds a list
 // or a tree works in the memory of the value it consumes, and why where it does
 // not. One line per place, then the count of both:
 //

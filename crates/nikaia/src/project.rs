@@ -1142,9 +1142,9 @@ pub fn lower_explaining(
         &open,
         false,
         want,
-        |host, in_project| match crate::proofs::with_walks(want.walk, || {
-            project_lower::project_lower_reading(host, in_project)
-        }) {
+        |host, in_project| match crate::proofs::with_walks(want.walk_folder(), || {
+            block_on(project_lower::project_lower_reading(host, in_project))
+        })? {
             Ok(out) => {
                 host.bound(&out.rust)?;
                 Ok((
@@ -1267,7 +1267,7 @@ pub fn diagnose(
                 use project_lower::ProjectLowerHost;
                 host.read_program()
                     .and_then(|()| host.infer_program())
-                    .and_then(|()| project_lower::project_lower_check(host).map(|_| ()))
+                    .and_then(|()| block_on(project_lower::project_lower_check(host)).map(|_| ()))
                     .map_err(|error| host.failed.take().unwrap_or_else(|| anyhow!("{error}")))
             },
         )?
@@ -1350,7 +1350,7 @@ fn checked_unit<R>(
                 host.read_program().ok()?;
                 host.infer_program().ok()?;
                 // A refusal still leaves the facts of what was checked.
-                let _ = project_lower::project_lower_check(host);
+                let _ = block_on(project_lower::project_lower_check(host));
                 let program = host.program.borrow();
                 let program = program.as_ref()?;
                 let at = program.units.iter().position(|unit| unit.path == input)?;
@@ -1518,7 +1518,7 @@ struct LowerHost<'a> {
     /// The program's files as read, until its ledger is inferred (#2395).
     gathered: RefCell<Option<modules::Gathered>>,
     /// Its files' syntax trees, where `check --tree` asked for them.
-    trees: RefCell<Vec<String>>,
+    trees: RefCell<Vec<modules::Tree>>,
     program: RefCell<Option<modules::Program>>,
     key_source: RefCell<String>,
     cache: RefCell<Option<Cache>>,
@@ -1659,6 +1659,10 @@ struct Checking {
     /// name, and what each promised. `modules` and `promised` are then without
     /// those, which no file the program wrote may name.
     copied: Option<(BTreeSet<String>, Ledger)>,
+    /// What the bounds walks of the program's own units read alike, built
+    /// once for the check by the first of them (#5048); `None` where the
+    /// library could not be read, which each unit's check then says.
+    alike: std::sync::OnceLock<Option<crate::bounds::Alike>>,
 }
 
 type HostResult<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -1704,6 +1708,20 @@ fn check_unit_of(
             },
         ),
         _ => (&checking.modules, &checking.promised, around),
+    };
+    // A unit `taken` is checked against a ledger of its own.
+    let around = Around {
+        alike: match taken || around.beside.len() < 2 {
+            true => None,
+            false => checking
+                .alike
+                .get_or_init(|| {
+                    let library = foreign_library(around.foreign).ok()?;
+                    Some(crate::bounds::alike(promised, &library, around.beside))
+                })
+                .as_ref(),
+        },
+        ..around
     };
     // Which ledger (issue #159) is Nikaia's (`project_check.nika`).
     let contracts = nikaia_compiler::project_check::project_check_contracts_of(
@@ -2331,6 +2349,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             promised,
             facts_reusable,
             copied,
+            alike: std::sync::OnceLock::new(),
         });
         *self.checked_facts.borrow_mut() = BTreeMap::new();
         *self.par_sites.borrow_mut() = Vec::new();
@@ -2370,6 +2389,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             reads: self.reads,
             tested: &checking.tested,
             package: None,
+            alike: None,
         };
         let lsp = diagnostics::is_collecting();
         let keep = checking.facts_reusable && unit.package.is_none();
@@ -2480,6 +2500,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             reads: self.reads,
             tested: &checking.tested,
             package: None,
+            alike: None,
         };
         let program = &*program;
         // **The package's own units**, on every core with the build's book
@@ -2652,8 +2673,14 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         self.want.tree
     }
 
-    fn trees(&self) -> Vec<String> {
+    fn trees(&self) -> Vec<modules::Tree> {
         self.trees.borrow_mut().split_off(0)
+    }
+
+    // ADR-platform-layer-v1: the folder made and handed through.
+    fn tree_folder(&self) -> HostResult<nikaia_std::fs::Root> {
+        let folder = TREE_FOLDER.get().map_or("", |folder| folder.as_str());
+        self.held(crate::proofs::folder_made(folder, "the syntax tree"))
     }
 
     fn check_close(&self, refused: &[String]) -> HostResult<()> {
@@ -2972,6 +2999,9 @@ pub struct Around<'a> {
     /// them** (#2685, #3110), for an own unit checked against
     /// `checking.promised`; `None` where each check works it out itself.
     pub package: Option<&'a check::PackageFacts<'a>>,
+    /// What the bounds walks of the program's own units read alike
+    /// (`Checking::alike`), for a unit checked against `checking.promised`.
+    pub alike: Option<&'a crate::bounds::Alike>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3003,6 +3033,7 @@ pub fn check(
         reads,
         tested,
         package: package_facts,
+        alike,
     } = around;
     let host = CheckHost {
         parsed,
@@ -3018,6 +3049,7 @@ pub fn check(
         foreign,
         tested,
         package_facts,
+        alike,
         // A check made without its steps is made again (ADR-check-walk-v1 D1).
         before: std::cell::RefCell::new(before.filter(|_| !crate::proofs::walks_asked())),
         facts: std::cell::RefCell::new(None),
@@ -3064,6 +3096,8 @@ struct CheckHost<'a> {
     tested: &'a BTreeSet<String>,
     /// The package's facts made once for its own units (#2685, #3110).
     package_facts: Option<&'a check::PackageFacts<'a>>,
+    /// What the bounds walks of those units read alike (#5048).
+    alike: Option<&'a crate::bounds::Alike>,
     /// The check asked already with these inputs (#727), taken once.
     before: std::cell::RefCell<Option<check::Checked>>,
     /// The walk's facts, for the caller's `facts_out`.
@@ -3112,6 +3146,7 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
                 facts,
                 self.own,
                 &self.library,
+                self.alike,
                 refuses,
             ),
             None => Vec::new(),
@@ -3343,18 +3378,27 @@ pub struct Explain {
     /// #3666's report: each syntax construct a file uses, with its line.
     pub constructs: bool,
     /// #4762's report: where a function works in the memory of the value it
-    /// consumes, and why where it does not (ADR-views-v5 D38).
+    /// consumes, and why where it does not (ADR-views-v5 D39).
     pub reuse: bool,
     /// ADR-check-walk-v1's `check --walk`: the steps of the check itself, so
-    /// it is no report made before it ([`Explain::asked`]).
+    /// it is no report made before it ([`Explain::asked`]). Where they go is
+    /// [`WALK_FOLDER`].
     pub walk: bool,
-    /// ADR-check-tree-v1's `check --tree`: the files' syntax trees as read.
+    /// ADR-check-tree-v1's `check --tree`: the files' syntax trees as read,
+    /// into [`TREE_FOLDER`].
     pub tree: bool,
 }
 
 /// What `--races` keeps, as `project_check_races` reads it: set once by the
 /// command line, which `Explain` cannot hold and stay `Copy`.
 pub static RACES_ASKED: std::sync::OnceLock<std::string::String> = std::sync::OnceLock::new();
+
+/// The folder `check --walk` writes into: set once by the command line, as
+/// [`RACES_ASKED`] is.
+pub static WALK_FOLDER: std::sync::OnceLock<std::string::String> = std::sync::OnceLock::new();
+
+/// The folder `check --tree` writes into: set as [`WALK_FOLDER`] is.
+pub static TREE_FOLDER: std::sync::OnceLock<std::string::String> = std::sync::OnceLock::new();
 
 /// **`--kani` was asked** (#2721, `Settings::kani`): each test program
 /// `nikaia test` builds is asked for it too, and built alone.
@@ -3366,6 +3410,12 @@ pub(crate) fn kani_asked() -> bool {
 }
 
 impl Explain {
+    /// Where the checker's walks go, `None` where they were not asked for.
+    fn walk_folder(self) -> Option<&'static str> {
+        self.walk
+            .then(|| WALK_FOLDER.get().map_or("", |folder| folder.as_str()))
+    }
+
     pub fn asked(&self) -> bool {
         self.comptime || !self.kinds().is_empty()
     }
@@ -3587,7 +3637,7 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
                 &unit.source,
             ),
             // What the check's walk recorded, handed through as it is
-            // (ADR-views-v5 D38, ADR-platform-layer-v1).
+            // (ADR-views-v5 D39, ADR-platform-layer-v1).
             "reuse" => nikaia_compiler::reuse_report(
                 &unit.parsed.view(),
                 &program.contracts,

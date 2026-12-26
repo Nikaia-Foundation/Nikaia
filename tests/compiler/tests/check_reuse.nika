@@ -1,7 +1,7 @@
 // #4762: `nikaia check --reuse FILE` lists, by line, each place that builds a
 // value on its own memory: `reused`, with the value whose memory it takes, or
 // `new`, with the line or the reason that stops it, and counts both (Part III
-// 14.1, ADR-views-v5 D38). The program holds one function of each kind:
+// 14.1, ADR-views-v5 D39). The program holds one function of each kind:
 // `once` hands its tree over, `twice` reads it again, `longer` builds one node
 // more, `wide` makes larger elements, `handed` has only a parameter to give.
 use std::env

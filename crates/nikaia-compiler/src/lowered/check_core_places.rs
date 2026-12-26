@@ -528,7 +528,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
             state.a_handle_stored_by_name(field, &given, id_of(expr) as i64, span);
         } else {
             let v: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
-            check_core_places_store_handle(state, v, &given);
+            check_core_places_store_handle(state, world, v, &given);
             state.a_handle_handed_on(world, v, &given, span);
         }
     }
@@ -556,43 +556,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
         state.a_run_this_body_owns(name, field, &found.text(), span);
         return true;
     }
-    let owned_text = match found {
-        Ty::Named { ref name, ref args, view } => !view && args.is_empty() && type_last_segment(name) == "String",
-        _ => false,
-    };
-    let text_view = match want {
-        Ty::Named { ref name, ref args, view } => view && args.is_empty() && (name == TEXT_VIEW || type_last_segment(name) == "String"),
-        _ => false,
-    };
-    if text_view && owned_text && state.facts.lent_fields.contains(&key) { found = want.clone(); }
-    if !owned_text {
-        let local = match value {
-            None => state.binding(field).is_some(),
-            Some(v) => check_core_places_a_local_lent(&state, world, v),
-        };
-        if state.facts.lent_fields.contains(&key) && local && check_core_places_viewed_as(&found, &want) { found = want.clone(); }
-        let plain = !matches!(want, Ty::Nullable(_));
-        let read = match value {
-            None => false,
-            Some(v) => plain && check_core_stmt_element_view(&state, world, v, &found, &want) == 1,
-        };
-        if read && state.facts.lent_fields.contains(&key) { found = want.clone(); }
-        let opening = match value {
-            None => check_core_places_opening_of(&state, state.binding_id(field), &found, &want),
-            Some(v) => check_core_places_opening_at(&state, world, v, &found, &want),
-        };
-        let placed = match value {
-            None => local,
-            Some(v) => local || check_core_stmt_a_place(&state, v),
-        };
-        if !opening.is_empty() && placed {
-            state.facts.lent_fields.insert(key);
-            state.facts.opened_fields.insert(key, opening);
-            let shorthand = if value.is_none() { state.binding_id(field) } else { None };
-            if shorthand.is_some() { state.facts.declared.insert(key, CheckDeclared::Binding(nikaia_std::index::or(shorthand, || -1))); }
-            found = want.clone();
-        }
-    }
+    found = check_core_places_lent_to(state, world, value, field, key, &found, &want);
     if state.lends_where_a_function_type_reads(world, value, &found, &want) { found = want.clone(); }
     let keeper = format!("`{}` keeps its `{}` after this line", name, field);
     if value.is_some() {
@@ -612,6 +576,53 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
     state.flow.field_either = either_field(&world.here, name, field) || a_mixed_field_of_the_ledger(world, name, field);
     state.expect_kept_asked(world, &found, &want, value, &keeper, span, "field", &mut |was, wanted| { format!("`{}.{}` holds `{}`, but you're giving it `{}`.", name, field, wanted, was) });
     true
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_places_lent_to(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: Option<&Expr>, field: &str, key: i64, given: &Ty, want: &Ty) -> Ty {
+    let mut found = given.clone();
+    let owned_text = match found {
+        Ty::Named { ref name, ref args, view } => !view && args.is_empty() && type_last_segment(name) == "String",
+        _ => false,
+    };
+    let text_view = match want {
+        Ty::Named { name, args, view } => { let view = *view; view && args.is_empty() && (name == TEXT_VIEW || type_last_segment(name) == "String") },
+        _ => false,
+    };
+    if text_view && owned_text && state.facts.lent_fields.contains(&key) { found = want.clone(); }
+    if !owned_text {
+        let local = match value {
+            None => state.binding(field).is_some(),
+            Some(v) => check_core_places_a_local_lent(&state, world, v),
+        };
+        if state.facts.lent_fields.contains(&key) && local && check_core_places_viewed_as(&found, want) { found = want.clone(); } else if state.facts.lent_fields.contains(&key) && local {
+            let view = nikaia_std::index::or(a_view_of_type(&found), || Ty::Unknown);
+            if !view.is_unknown() && view.fits(want) { found = view; }
+        }
+        let plain = !matches!(want, Ty::Nullable(_));
+        let read = match value {
+            None => false,
+            Some(v) => plain && check_core_stmt_element_view(&state, world, v, &found, want) == 1,
+        };
+        if read && state.facts.lent_fields.contains(&key) { found = want.clone(); }
+        let opening = match value {
+            None => check_core_places_opening_of(&state, state.binding_id(field), &found, want),
+            Some(v) => check_core_places_opening_at(&state, world, v, &found, want),
+        };
+        let placed = match value {
+            None => local,
+            Some(v) => local || check_core_stmt_a_place(&state, v),
+        };
+        if !opening.is_empty() && placed {
+            state.facts.lent_fields.insert(key);
+            state.facts.opened_fields.insert(key, opening);
+            let shorthand = if value.is_none() { state.binding_id(field) } else { None };
+            if shorthand.is_some() { state.facts.declared.insert(key, CheckDeclared::Binding(nikaia_std::index::or(shorthand, || -1))); }
+            found = want.clone();
+        }
+    }
+    found
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -706,10 +717,17 @@ pub(crate) fn check_core_places_a_handle(ty: &Ty) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(never)]
-pub(crate) fn check_core_places_store_handle(state: &mut CheckState, value: &Expr, ty: &Ty) {
+pub(crate) fn check_core_places_store_handle(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &Ty) {
     if !check_core_places_a_handle(ty) { return; }
     let place = matches!(value, Expr::Variable(_, _) | Expr::Field { .. });
-    if place { state.facts.stored_handles.insert(id_of(value) as i64); }
+    if place {
+        state.facts.stored_handles.insert(id_of(value) as i64);
+        return;
+    }
+    for leaf in state.value_leaves(world, value) {
+        let named = check_peeled(leaf);
+        if check_arm_is_a_place(named) { state.facts.kept_fn_copies.insert(id_of(named) as i64); }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -717,7 +735,7 @@ pub(crate) fn check_core_places_store_handle(state: &mut CheckState, value: &Exp
 #[inline(never)]
 pub(crate) fn check_core_places_give_handle(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &Ty, span: &Span) {
     if !check_core_places_a_handle(ty) { return; }
-    check_core_places_store_handle(state, value, ty);
+    check_core_places_store_handle(state, world, value, ty);
     state.a_handle_handed_on(world, value, ty, span);
 }
 
@@ -792,7 +810,16 @@ pub(crate) fn check_core_with<H: CheckHost>(state: &mut CheckState, world: &Chec
     let declared: Vec<FieldContract> = match fields_of { Some(__nikaia_value) => __nikaia_value, None => return found };
     if fields.is_empty() { state.a_with_that_changes_nothing(&name, span); }
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for init in fields.iter() { check_core_places_a_with_field(state, world, host, expr, &name, &declared, init, field_key(expr, fields, init), &mut seen, span); }
+    for init in fields.iter() {
+        let key = field_key(expr, fields, init);
+        check_core_places_a_with_field(state, world, host, expr, &name, &declared, init, key, &mut seen, span);
+    }
+    let kept_views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match declared.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |held| { !seen.contains(nikaia_std::index::as_text(&held.name)) && (state.copy_holds_a_view(&held.ty) || either_field(&world.here, &name, &held.name) || a_mixed_field_of_the_ledger(world, &name, &held.name)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+    let of_views = match found {
+        Ty::Named { ref args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { state.copy_holds_a_view(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        _ => true,
+    };
+    if !kept_views && !of_views { state.facts.copied_apart.insert(id_of(base) as i64); }
     state.facts.with_types.insert(id_of(expr) as i64, name);
     state.facts.field_owners.insert(id_of(base) as i64, written);
     found

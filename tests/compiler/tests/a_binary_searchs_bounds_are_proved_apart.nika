@@ -1,0 +1,55 @@
+// #5396: a binary search whose `low` and `high` are both set from a `middle`
+// guarded between them passes at `unproved-checks = "error"`: the loop's
+// invariant search offers `low <= high`, and of each what held of the other
+// where the loop is reached (ADR-prover-loops-v1 D5). `low` has no written
+// type, so `middle` is a whole number of the prover once its uses decide it.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn checked(tmp: ref fs::Root, name: String, body: String) throws {
+	let main = f"struct Walk {{\n\tstarts: Vec[i64],\n}}\n\nimpl Walk {{\n\tfn line(ref self, at: i64) -> i64 {{\n{body}\t}}\n}}\n\nfn main() throws {{\n\tlet walk = Walk {{ starts: [0, 10, 20] }}\n\tprintln(f\"{{walk.line(12)}} {{walk.line(-1)}} {{walk.line(99)}}\")\n}}\n"
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/{name}/src"]).run()
+	fs::write(
+		f"{name}/nikaia.toml",
+		tmp,
+		"[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\nunproved-checks = \"error\"\n",
+	)
+	fs::write(f"{name}/src/main.nika", tmp, main)
+	let out = process::command(toolchain(), ["check", "src/main.nika"])
+		.dir(f"{tmp.path().to_text()}/{name}")
+		.run()
+	println(f"{name}: {out.stdout.trim()}{out.stderr.trim()} exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let head = "\t\tlet mut low = 0\n\t\tlet mut high = self.starts.len()\n"
+	let turn = "\t\t\tif self.starts[middle] <= at {\n\t\t\t\tlow = middle\n\t\t\t} else {\n\t\t\t\thigh = middle\n\t\t\t}\n\t\t}\n"
+	let guard = "\t\t\tif middle < 0 || middle >= self.starts.len() { break }\n"
+	let steps = "\t\t\tlet width = high.checked_sub(low) ?? break\n\t\t\tlet middle = low.checked_add(width / 2) ?? break\n"
+	let back = "\t\treturn low.checked_add(1) ?? low\n"
+	checked(tmp, "guarded", f"{head}\t\twhile high - low > 1 {{\n{steps}{guard}{turn}{back}")
+	checked(
+		tmp,
+		"plain",
+		f"{head}\t\twhile high - low > 1 {{\n\t\t\tlet middle = low + (high - low) / 2\n{turn}{back}",
+	)
+	checked(
+		tmp,
+		"inside",
+		f"{head}\t\twhile true {{\n\t\t\tlet width = high.checked_sub(low) ?? break\n\t\t\tif width <= 1 {{ break }}\n\t\t\tlet middle = low.checked_add(width / 2) ?? break\n{guard}{turn}{back}",
+	)
+	let past = "\t\t\tif self.starts[middle] <= at {\n\t\t\t\tlow = middle + 1\n\t\t\t} else {\n\t\t\t\thigh = middle\n\t\t\t}\n\t\t}\n"
+	checked(
+		tmp,
+		"past",
+		f"{head}\t\twhile high - low > 0 {{\n\t\t\tlet middle = low + (high - low) / 2\n{past}\t\treturn low\n",
+	)
+}

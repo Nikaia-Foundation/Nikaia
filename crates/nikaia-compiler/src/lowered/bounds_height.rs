@@ -623,8 +623,8 @@ pub(crate) fn tall_moved(node: &Expr, words: &winnow_grammar::InternerContext, m
 pub(crate) fn tall_lost_method(receiver: &Expr, method: &str, args: &[Expr], context: &BoundsContext, words: &winnow_grammar::InternerContext, lost: &mut collections::BTreeSet<String>) {
     let own = matches!(receiver, Expr::Variable(_, _));
     let writes = method == "fill" || method.ends_with("_mut") || !own && !keeps_items(method);
-    if writes || context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) { tall_lost_root(receiver, words, lost); }
-    if context.around.changing_methods.contains(nikaia_std::index::as_text(&method)) { for at in 0..args.len() as i64 { if changes_argument(&context.around, method, at) { tall_lost_root(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, words, lost); } } }
+    if writes || around_receiver(&context.around, method) { tall_lost_root(receiver, words, lost); }
+    if around_changes(&context.around, method) { for at in 0..args.len() as i64 { if changes_argument(&context.around, method, at) { tall_lost_root(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, words, lost); } } }
 }
 
 pub(crate) fn tall_lost_root(place: &Expr, words: &winnow_grammar::InternerContext, lost: &mut collections::BTreeSet<String>) {
