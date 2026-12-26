@@ -159,6 +159,15 @@ fn check_program_program[H: CheckHost](
 				state.names_declared_once(world, item.node)
 				state.an_extern_struct(world, item.node, item.span)
 			},
+			// **A trait's method has options too**, and a call through a bound
+			// reads their defaults from here (#4812).
+			Item::Trait { methods, .. } => {
+				for method in methods {
+					for option in method.node.config {
+						check_defaults_an_option_default(state, world, host, option)
+					}
+				}
+			},
 			Item::Enum { .. } => {
 				state.names_declared_once(world, item.node)
 				state.an_extern_enum(world, item.node, item.span)
@@ -267,7 +276,8 @@ fn check_program_instantiations_beside[H: CheckHost](
 			Item::Fn { name, .. } => {
 				let written = name ?? continue
 				let spelled = world.here.text(written)
-				if state.walks_fields.contains_key(spelled) {
+				if state.walks_fields.contains_key(spelled)
+					|| check_core_takes_a_field(world, spelled) {
 					mine.insert(spelled)
 				}
 			},
@@ -277,6 +287,27 @@ fn check_program_instantiations_beside[H: CheckHost](
 	if mine.len() == 0 {
 		return
 	}
+	// **And through the walks that reach one of them** (#4690): a copy of a
+	// walk in another file calls the copy here, and the call that says for
+	// which type names the walk.
+	let through = check_program_calls_between(state, world)
+	let mut asked = mine.clone()
+	let mut grew = true
+	while grew {
+		grew = false
+		for call in through {
+			if asked.contains(call.callee) && !asked.contains(call.caller) {
+				asked.insert(call.caller.clone())
+				grew = true
+			}
+		}
+	}
+	let mut pending: Vec[(String, String)] = []
+	for (key, _) in state.facts.unrolled {
+		if asked.contains(key.0) {
+			pending.push(key.clone())
+		}
+	}
 	// **This unit's own calls win**, because they were typed by the walk that
 	// also holds the spans: the two agree, and a harvest that disagreed would
 	// be a second answer to a question already answered.
@@ -285,12 +316,48 @@ fn check_program_instantiations_beside[H: CheckHost](
 			continue
 		}
 		for (key, fields) in host.instantiations_beside(at, state.modules) {
+			if !asked.contains(key.0) {
+				continue
+			}
+			pending.push(key.clone())
 			if mine.contains(key.0) {
-				// **The type's kind and parts too** (ADR-type-kinds-v1 D2, #4619),
-				// which the call's own file knows: the copy's `match T::kind` is
-				// decided here.
-				check_core_instantiate(state, world, key.0, -1, parse(key.1), false)
+				// **The type's kind and parts too** (ADR-type-kinds-v1 D2,
+				// #4619), which the call's own file knows: the copy's
+				// `match T::kind` is decided here.
+				check_program_record(state, world, key.1)
 				state.facts.unrolled.entry(key).or_insert(fields)
+			}
+		}
+	}
+	let mut seen: collections::BTreeSet[(String, String)] = collections::BTreeSet()
+	while pending.len() > 0 {
+		let (name, on) = pending.pop() ?? break
+		if !seen.insert((name.clone(), on.clone())) {
+			continue
+		}
+		for call in through {
+			if call.caller != name || !asked.contains(call.callee) {
+				continue
+			}
+			check_program_record(state, world, on)
+			let reached: Vec[String] = if call.held { check_program_reached(state, on) } else {
+				[on.clone()]
+			}
+			for given in reached {
+				pending.push((call.callee.clone(), given.clone()))
+				if !mine.contains(call.callee) {
+					continue
+				}
+				if check_core_takes_a_field(world, call.callee) {
+					check_core_field_copies_on(state, world, call.callee, given)
+				} else {
+					let key: (String, String) = (call.callee.clone(), given.clone())
+					if !state.facts.unrolled.contains_key(key) {
+						let fields: Vec[FieldContract] = state.shape_of(world.here, world, given)
+							?? []
+						state.facts.unrolled.insert(key, fields)
+					}
+				}
 			}
 		}
 	}
@@ -371,6 +438,86 @@ fn check_program_grammars_beside[H: CheckHost](
 			else => {},
 		}
 	}
+}
+
+/// **A call one copied function makes to another** (#4690), in any file of the
+/// package: `held` where it writes a type its body holds, `schema(field.ty)`,
+/// which may be any type the caller's own is made of.
+struct CheckCopyCall {
+	caller: String,
+	callee: String,
+	held: bool,
+}
+
+/// The calls between the package's functions that are written as copies: a
+/// shape walk that hands its type parameter, or a type it holds, to another
+/// (ADR-type-kinds-v1 D1, D11), and a call of a function that takes a reflected
+/// field (Part II 10.3), from a walk or from another such function.
+fn check_program_calls_between(
+	state: ref CheckState,
+	world: ref CheckWorld,
+) -> Vec[CheckCopyCall] sync {
+	let mut out: Vec[CheckCopyCall] = []
+	for file in world.beside {
+		for item in file.items {
+			match item.node {
+				Item::Fn { name, args: own, body, .. } => {
+					let written = name ?? continue
+					let caller = file.text(written).clone()
+					let walked: String = state.walks_fields.get(caller)?.clone() ?? ""
+					if walked == "" && !check_core_takes_a_field(world, caller) {
+						continue
+					}
+					// What stands for the type parameter: itself and its values.
+					let mut typed: collections::BTreeSet[String] = collections::BTreeSet()
+					if walked != "" {
+						typed.insert(walked.clone())
+						for arg in own {
+							if arg.ty.generics.len() == 0 && file.text(arg.ty.name) == walked {
+								typed.insert(file.text(arg.name).clone())
+							}
+						}
+					}
+					for expr in visited_in_block(body) {
+						match expr {
+							Expr::Call { func, args, .. } => {
+								let callee = check_function_callee(file, func)
+								let mut handed = check_core_takes_a_field(world, callee)
+								let mut held = false
+								if !handed {
+									if !state.walks_fields.contains_key(callee) {
+										continue
+									}
+									for given in check_function_handed(file, func, args) {
+										if typed.contains(given) {
+											handed = true
+										}
+									}
+									held = check_program_holds(state, world, file, callee, args)
+								}
+								if handed || held {
+									out.push(CheckCopyCall {
+										caller: caller.clone(),
+										callee: callee,
+										held: held,
+									})
+								}
+							},
+							else => {},
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return out
+}
+
+/// The kind, the parts and the fields of a type another file's call gave
+/// (ADR-type-kinds-v1 D3), as `check_core_instantiate` keeps them for a call here.
+fn check_program_record(mut state: CheckState, world: ref CheckWorld, on: String) sync {
+	check_reflect_record(state, world, check_reflect_plain(parse(on)))
 }
 
 /// One function's body, once per field of the type it is unrolled over.
@@ -755,25 +902,10 @@ fn check_program_slot_calls(
 								Expr::Variable(symbol, _) => world.here.text(symbol).clone(),
 								else => continue,
 							}
-							let slot = check_core_slot_index(world, callee)
-							if slot < 0
-								|| slot >= args.len() as i64
-								|| out.contains(callee)
-								|| !check_program_declares(world, callee) {
+							if out.contains(callee) || !check_program_declares(world, callee) {
 								continue
 							}
-							let held = match args[slot] {
-								Expr::Variable(symbol, _) => {
-									let ty = world.here.text(symbol)
-									!(state.structs.contains_key(ty) || state.enums.contains_key(ty) || check_reflect_named_kind(
-										state,
-										ty,
-										[],
-									) != "Opaque")
-								},
-								Expr::Field { .. } => true,
-								else => false,
-							}
+							let held = check_program_holds(state, world, world.here, callee, args)
 							if held {
 								out.push(callee)
 							}
@@ -786,6 +918,32 @@ fn check_program_slot_calls(
 		}
 	}
 	return out
+}
+
+/// Whether a call of `callee` in `file` writes, where the parameter list has
+/// a type, one the body holds rather than one it names.
+fn check_program_holds(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	file: ref ParsedView,
+	callee: String,
+	args: ref Vec[Expr],
+) -> bool sync {
+	let slot = check_core_slot_index(world, callee)
+	if slot < 0 || slot >= args.len() as i64 {
+		return false
+	}
+	return match args[slot] {
+		Expr::Variable(symbol, _) => {
+			let ty = file.text(symbol)
+			!(state.structs.contains_key(ty)
+					|| state.enums.contains_key(ty)
+					|| state.shape_of(file, world, ty) != null
+					|| check_reflect_named_kind(state, ty, []) != "Opaque")
+		},
+		Expr::Field { .. } => true,
+		else => false,
+	}
 }
 
 /// Whether this unit declares a function of this name.

@@ -98,30 +98,58 @@ pub(crate) fn an_integer_type(ty: &str) -> Option<String> {
     }
 }
 
-pub(crate) fn owned_text(ty: &Ty) -> bool {
-    match ty {
-        Ty::Named { name, view, .. } => { let view = *view; an_owned_text_name(name, view) },
-        _ => false,
-    }
-}
-
 pub(crate) fn an_owned_text_name(name: &str, view: bool) -> bool {
     if view { return false; }
     name == "String"
 }
 
+pub(crate) fn option_left_out(default: &str, ty: &Ty) -> String {
+    if a_written_absence(default) { return String::from("None"); }
+    match ty {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); format!("Some({})", option_left_out(&a_written_present(default), inner)) },
+        Ty::Named { name, view, .. } => {
+            let view = *view;
+            if default.starts_with('[') {
+                let lent = if view { "&" } else { "" };
+                let built = if name == "Array" { "" } else { "vec!" };
+                return format!("{}{}{}", lent, built, default);
+            }
+            held_text(default, name, view)
+        },
+        _ => nikaia_std::block::Text::from(default.to_string()),
+    }
+}
+
+pub(crate) fn a_written_absence(literal: &str) -> bool { literal == "null" || literal == "None" || literal == "Option::None" }
+
+pub(crate) fn a_written_present(literal: &str) -> String {
+    let held = match literal.strip_prefix("Option::Some(") { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(literal.to_string()) };
+    let present = match held.strip_suffix(')') { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(literal.to_string()) };
+    nikaia_std::block::Text::from(present.to_string())
+}
+
+pub(crate) fn held_text(literal: &str, name: &str, view: bool) -> String {
+    if !literal.starts_with("\"") { return nikaia_std::block::Text::from(literal.to_string()); }
+    if name == "fs::Path" { return if view { format!("std::path::Path::new({})", literal) } else { format!("std::path::PathBuf::from({})", literal) }; }
+    if an_owned_text_name(name, view) { return format!("String::from({})", literal); }
+    nikaia_std::block::Text::from(literal.to_string())
+}
+
 pub(crate) fn held_literal(literal: &str, ty: &Ty) -> String {
-    if owned_text(ty) && literal.starts_with("\"") { return format!("String::from({})", literal); }
     match ty {
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); held_nullable(literal, inner) },
+        Ty::Named { name, view, .. } => { let view = *view; held_text(literal, name, view) },
         _ => nikaia_std::block::Text::from(literal.to_string()),
     }
 }
 
 pub(crate) fn held_nullable(literal: &str, inner: &Ty) -> String {
-    if literal == "None" || literal == "null" { return String::from("None"); }
-    if owned_text(inner) && literal.starts_with("\"") { return format!("Some(String::from({}))", literal); }
-    format!("Some({})", literal)
+    if a_written_absence(literal) { return String::from("None"); }
+    let present = a_written_present(literal);
+    match inner {
+        Ty::Named { name, view, .. } => { let view = *view; format!("Some({})", held_text(&present, name, view)) },
+        _ => format!("Some({})", present),
+    }
 }
 
 pub(crate) fn plain_rust_spelling(ty: &Ty) -> String {

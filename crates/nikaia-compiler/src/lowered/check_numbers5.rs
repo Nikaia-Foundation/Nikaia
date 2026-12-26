@@ -30,7 +30,10 @@ pub(crate) fn a_list_named(name: &str) -> bool {
 // this was written - see `contracts::sync`.
 pub(crate) fn named_beside(want: Option<&Ty>) -> Option<String> {
     let ty = match want { Some(__nikaia_value) => __nikaia_value, None => return None };
-    integer_named(ty)
+    match ty {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); integer_named(inner) },
+        _ => integer_named(ty),
+    }
 }
 
 pub(crate) fn an_unsigned(named: Option<&str>) -> Option<String> {
@@ -162,9 +165,14 @@ impl CheckState {
         }
         let folded = match self.constant_of(world, value) { Some(__nikaia_value) => __nikaia_value, None => return };
         let ty = match self.type_it_answers_to((named).as_deref(), &folded) { Some(__nikaia_value) => __nikaia_value, None => return };
+        self.a_folded_number_fits(world, value, &folded, &ty, span);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_folded_number_fits(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, folded: &CheckConstant, ty: &str, span: &Span) {
         let before = self.findings.len() as i64;
-        self.a_number_not_fitting(&folded, a_lit_int(value), &ty, span, None);
-        if (self.findings.len() as i64) > before { self.labelled_with_its_comptime(world, value, &ty, span); }
+        self.a_number_not_fitting(folded, a_lit_int(value), ty, span, None);
+        if (self.findings.len() as i64) > before { self.labelled_with_its_comptime(world, value, ty, span); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
