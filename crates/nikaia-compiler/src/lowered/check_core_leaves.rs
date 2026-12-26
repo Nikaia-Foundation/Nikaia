@@ -323,8 +323,21 @@ pub(crate) fn check_core_a_kept_lambda<H: CheckHost>(state: &mut CheckState, wor
                 }
             }
         },
+        Ty::Tuple(ref wants) => {
+            match value {
+                Expr::Tuple(parts, _) => {
+                    let mut at: i64 = 0;
+                    for part in parts.iter() {
+                        if ((at) as usize) < wants.len() && holds_kept_code(unsafe { nikaia_std::proven::read(&wants, (at) as usize) }) { check_core_a_kept_lambda(state, world, host, unsafe { nikaia_std::proven::read(&wants, (at) as usize) }, part, span); }
+                        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+                    }
+                },
+                _ => { },
+            }
+        },
         Ty::Fn { ref params, ref result, is_sync, can_throw, .. } => {
             let result = nikaia_std::boxed::open(result);
+            if state.facts.kept_code_types.contains_key(&(id_of(value) as i64)) { state.facts.kept_code_types.insert(id_of(value) as i64, inner.clone()); }
             match value {
                 Expr::Closure { .. } => {
                     state.facts.kept_lambdas.insert(id_of(value) as i64, (!is_sync, can_throw));
@@ -366,6 +379,61 @@ pub(crate) fn check_core_a_kept_lambda<H: CheckHost>(state: &mut CheckState, wor
     }
 }
 
+impl CheckState {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn code_is_kept_as(&mut self, want: &Ty, value: &Expr) {
+        match want {
+            Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); self.code_is_kept_as(held, value); },
+            Ty::Named { args, .. } => {
+                match value {
+                    Expr::ListLit { items, .. } => { if !args.is_empty() { for item in items.iter() { self.code_is_kept_as(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, item); } } },
+                    _ => { },
+                }
+            },
+            Ty::Tuple(wants) => {
+                match value {
+                    Expr::Tuple(parts, _) => {
+                        let mut at: i64 = 0;
+                        for part in parts.iter() {
+                            if ((at) as usize) < wants.len() { self.code_is_kept_as(unsafe { nikaia_std::proven::read(&wants, (at) as usize) }, part); }
+                            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+                        }
+                    },
+                    _ => { },
+                }
+            },
+            Ty::Fn { .. } => {
+                let id = id_of(value) as i64;
+                if self.facts.kept_lambdas.contains_key(&id) || self.facts.kept_functions.contains_key(&id) { self.facts.kept_code_types.insert(id, want.clone()); }
+            },
+            _ => { },
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn holds_kept_code(ty: &Ty) -> bool {
+    match ty {
+        Ty::Fn { .. } => true,
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); holds_kept_code(inner) },
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { holds_kept_code(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Named { name, args, view } => { let view = *view; !view && (name == "Vec" || name == "List" || name == ARRAY) && !args.is_empty() && holds_kept_code(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn a_list_of_code_wanted(value: &Expr, want: &Ty) -> Option<Ty> {
+    let list = matches!(value, Expr::ListLit { .. });
+    if !list || !holds_kept_code(want) { return None; }
+    let mut variables: Vec<String> = vec![];
+    check_core_call_variables_in(want, &mut variables);
+    if variables.is_empty() { Some(want.clone()) } else { None }
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_kept_let_lambda<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, want: &Ty, params: &[Ty], named: &str, span: &Span) -> bool {
@@ -374,6 +442,7 @@ pub(crate) fn check_core_a_kept_let_lambda<H: CheckHost>(state: &mut CheckState,
     if !state.facts.kept_lambdas.contains_key(&node_key(&closure)) {
         check_core_a_kept_lambda(state, world, host, want, &closure, span);
         state.facts.let_kept_lambdas.insert(node_key(&closure));
+        state.code_is_kept_as(want, &closure);
         if !state.facts.lambda_params_by_use.contains_key(&node_key(&closure)) { state.facts.lambda_params_by_use.insert(node_key(&closure), params.copy_owned()); }
     }
     state.run_code.remove(nikaia_std::index::as_text(&named))
@@ -673,8 +742,8 @@ pub(crate) fn check_core_lambda_leave(state: &mut CheckState, outer: Option<&Ty>
     if state.flow.lambda_lent_tail { tail = walked.as_a_view(); }
     state.flow.lambda_lent_tail = false;
     state.flow.last_lambda_returns = returns.copy_owned();
-    let mut ends_in_a_return = false;
-    if !body.stmts.is_empty() { ends_in_a_return = matches!(unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) }.node, Stmt::Return(_)); }
+    let mut ends_in_a_return = !returns.is_empty() && (tail.is_never() || a_body_never_ends(body));
+    if !ends_in_a_return && !body.stmts.is_empty() { ends_in_a_return = matches!(unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) }.node, Stmt::Return(_)); }
     let mut first: Option<Ty> = None;
     let mut seen: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if !ends_in_a_return { seen.push_in(tail.clone(), nikaia_std::block::place::Block); }
@@ -714,11 +783,17 @@ pub(crate) fn check_core_lambda_plain(ty: &Ty) -> bool { wholly_known(ty) && !ch
 pub(crate) fn check_core_lambda_results_agree(a: &Ty, b: &Ty) -> bool {
     let x = a.unseen();
     let y = b.unseen();
+    if x.is_open_integer() && check_core_lambda_no_number(&y) || y.is_open_integer() && check_core_lambda_no_number(&x) { return false; }
     if !wholly_known(&x) || !wholly_known(&y) || check_core_lambda_a_unit(&x) || check_core_lambda_a_unit(&y) { return true; }
     if integer_named(&x).is_some() && integer_named(&y).is_some() { return true; }
     let vx = view_of_type(&check_core_lambda_held(&x));
     let vy = view_of_type(&check_core_lambda_held(&y));
     vx == vy
+}
+
+pub(crate) fn check_core_lambda_no_number(ty: &Ty) -> bool {
+    let held = check_core_lambda_held(ty);
+    is_text_type(&held) || held.text() == "bool"
 }
 
 pub(crate) fn check_core_lambda_a_unit(ty: &Ty) -> bool {
@@ -757,6 +832,21 @@ pub(crate) fn check_core_a_text_option_into_a_view(found: &Ty, expected: &Ty) ->
     match found {
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
             Ty::Named { name, args, .. } => args.is_empty() && (name == TEXT || name == TEXT_VIEW),
+            _ => false,
+        } },
+        _ => false,
+    }
+}
+
+pub(crate) fn check_core_a_run_option_into_a_view(found: &Ty, expected: &Ty) -> bool {
+    let wanted = match expected {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); slice_element(inner).is_some() },
+        _ => false,
+    };
+    if !wanted { return false; }
+    match found {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
+            Ty::Named { name, .. } => name == "Vec" || name == "List" || name == ARRAY,
             _ => false,
         } },
         _ => false,
@@ -858,6 +948,10 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || Ty::Unknown)) { state.facts.text_option_results.insert(node_key(given)); }
+        if check_core_a_run_option_into_a_view(&found, &nikaia_std::index::or(match state.expected.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || Ty::Unknown)) { state.facts.run_option_results.insert(node_key(given)); }
     }
     state.flow.lambda_expected = None;
     let inside = state.flow.lambda_returns.len() as i64;
@@ -1043,7 +1137,14 @@ pub(crate) fn check_core_an_assert<H: CheckHost>(state: &mut CheckState, world: 
     }
     let condition = unsafe { nikaia_std::proven::read(&args, (0) as usize) };
     state.stored_frames.push(CheckStoredCode::empty());
+    state.flow.claimed_words = (false, false);
+    state.flow.claimed_at = match condition {
+        Expr::Binary { span: operator, .. } => operator.start as i64,
+        _ => -1,
+    };
     let found = check_core_expr(state, world, host, condition, span);
+    state.flow.claimed_at = -1;
+    let (left_word, right_word) = state.flow.claimed_words;
     let frame: CheckStoredCode = nikaia_std::index::or(state.stored_frames.pop(), || CheckStoredCode::empty());
     let at = check_span_at(world, condition, span);
     state.expect_bool(&found, &at, "An `assert` checks a `bool`.");
@@ -1097,7 +1198,7 @@ pub(crate) fn check_core_an_assert<H: CheckHost>(state: &mut CheckState, world: 
     let mut claimed: String = format!("{}({}", word, written_expression(world.words, condition));
     if message >= 0 { claimed = format!("{}; message: {}", claimed, written_expression(world.words, &(&config[nikaia_std::index::at(message)]).value)); }
     claimed = format!("{})", claimed);
-    state.facts.claims.insert((span.start as i64, id_of(condition) as i64), FactClaim { held: None, written: claimed, left, right, assumed, before_call });
+    state.facts.claims.insert((span.start as i64, id_of(condition) as i64), FactClaim { held: None, written: claimed, left, right, left_word, right_word, assumed, before_call });
     unit
 }
 

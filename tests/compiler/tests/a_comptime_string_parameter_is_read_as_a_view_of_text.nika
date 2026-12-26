@@ -1,0 +1,40 @@
+// Regression: a `comptime` `String` parameter crosses as a view of text built
+// in (ADR-311 D1, ADR-333 D3), so its body may write it into an `f"…"` as it
+// may hand it back (#4066).
+struct Times {
+	n: i64,
+}
+
+impl Times {
+	fn greet(ref self, comptime who: String) -> String {
+		return f"{who} x{self.n}"
+	}
+}
+
+fn greet(comptime who: String, times: i64) -> String {
+	return f"{who} x{times}"
+}
+
+fn same(comptime who: String) -> String {
+	return who
+}
+
+fn perhaps(comptime who: String?, times: i64) -> String {
+	return f"{who ?? "none"} x{times}"
+}
+
+fn twice(comptime who: String) -> String {
+	return greet(who, 2) + who
+}
+
+fn main() throws {
+	comptime NAME: String = "eve"
+	let times = Times { n: 4 }
+	println(greet("ada", 2))
+	println(greet(NAME, 3))
+	println(times.greet("ada"))
+	println(same("ada"))
+	println(perhaps("ada", 2))
+	println(perhaps(null, 2))
+	println(twice("bob"))
+}
