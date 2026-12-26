@@ -1,0 +1,12 @@
+1. **Most time:** waiting on the one `lower-std`/build cycle, about 10 minutes, during which I did nothing useful. After that came about 4 turns spent making an `fs` probe compile: `fs::Reach::read` was NK1245, a `main` taking `fs::Root` was NK1273, and `fs::scratch()` was the form that worked.
+2. **Looked up:** where the handler binds the box (`emit_core_try_catch` in `emit_core_flow.nika`, `scope.caught_sum == ""`), and the `Full` trait for the box in `error.rs`, which has no `message` twin. Also the fact that every error's `Display` is its message (emit_item writes `Display` from `message`; `Raised` and `Thrown` display the inner error). A pointer to `emit_core_method_arm`'s `error.full()` case would have handed me the fix site.
+3. **Checks run:** the issue's probe, plus a control without `.clone()`. A function-field probe, which widened the cause. The new test on `$NIKAIA_OLD` (fails before the fix), the cycle, a third `lower-std` for the fixpoint, the test with `--both-settings`, `--filter catch` (17 passed), clippy on `nikaia-std --features compiler`, and `pre-push`. Wasted: the two failed `fs` probe shapes.
+4. **One change:** say in the facts that `scripts/probe.nika --file` takes only a path below the checkout, so a scratchpad probe runs with `target/fast/nikaia run F.nika` from the scratchpad directory. My first call was lost to that.
+5. **What the issue lacked:**
+   - `wrong I7`: the suspected cause was the `.clone()` wrapping. In fact any handler that gets the boxed error lacks `message()`; a call through a function field fails the same way.
+   - `broke I7`: it named no suspected file or function. `emit_core_flow.nika`'s nested catch (the `'__nikaia_caught` label) was findable with one grep.
+6. Traps the next builder will meet too:
+   - Fact: Probes | `scripts/probe.nika --file` refuses a path outside the checkout, so run a scratchpad probe with `target/fast/nikaia run F.nika` from its directory.
+   - Fact: Probes | A file-reading probe gets its root from `let root = fs::scratch()`; `main` cannot take an `fs::Root` (NK1273), and `fs::Reach::read([...])` is NK1245.
+   - Fact: Lowering and lower-std | A catch handler that gets the boxed error (a nested failing call, a function-field call, a scope, a fallback) has `scope.caught_sum == ""`, and a method of `error` in it must be written for `Box<dyn Error>` (`Full` for `full()`, `to_string()` for `message()`).
+7. Fact: none

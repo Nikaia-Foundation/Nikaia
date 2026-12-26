@@ -1,0 +1,20 @@
+Result: blocked
+Files: none
+Commit: none
+Body: Reproduced on HEAD 9832c489e ($NIKAIA_OLD): the issue's `Words` grammar walked with `for b in Words::items("é;é;é;") { print(f"{b} ") }` in `fn main() throws` prints `2 2 4 `; ADR-text-positions-v3 D11 and the supervisor's 2026-12-13 comment ask for `2 4 6`. Traced: the window is owned by winnow-grammar's stream driver (`src/rt/stream.rs` `items_once` sets `ctx.origin = self.base + self.pos`; `scan_window` hands actions a `Held` over the window that starts at `self.pos`; `self.pos += at` at line 1267 and `reclaim` (`self.base += shift`) drop the text before it). The only thing the engine exposes to an action is `ParseContext::origin`, a byte count. `nikaia_std::grammar::position_scalars` (crates/nikaia-std/src/grammar.rs:377) can count only inside that window, and nikaia-std never sees the dropped bytes, so it cannot keep the running count the decision asks for. The counter has to live in the engine: `ParseContext` gets something like `origin_scalars: usize` plus an opt-in flag set by the generated code. While the flag is on, the stream adds the scalars of `window[..at]` where `self.pos += at`, and puts the total into the context at the start of each step. `position_scalars` then adds `Ctx::cx(&input.state).origin_scalars`, and `emit_core_calls.nika` (the `pos_input_scalars` branch) or the grammar emitter sets the flag only for a grammar that reads `scalars()`. CLAUDE.md allows winnow-grammar work only through a pull request the owner merges, and Nikaia pins only a commit on its `main`. This run has no GitHub, so it cannot open that pull request. The pin da60154 is also far behind winnow-grammar `main` 0b71269: the runtime has since been split into the `winnow-grammar-rt` crate (Merge #86), so the change has to be made against that crate, and the pin moved over the split.
+Pushed: none
+Tests: the issue's probe on $NIKAIA_OLD (HEAD 9832c489e) prints `2 2 4`, so the defect is still there on develop; nothing built, so no tests were run
+Gate: green
+Deviation: none
+Found: `p.scalars()` in a `@stream` step after the first counts from the step's window: the issue's grammar over `"é;é;é;"` prints `2 2 4` and should print `2 4 6` (ADR-text-positions-v3 D11); traced to winnow-grammar `src/rt/stream.rs` (`items_once`/`scan_window` set only a byte `origin`, and the window drops what is before `self.pos`). The fix needs a winnow-grammar pull request with a running scalar count before the window (a `ParseContext` field plus an opt-in flag), merged on its `main` and pinned in both Cargo.toml files, and then nikaia-std `position_scalars` adds that count
+Needs: a winnow-grammar pull request (on winnow-grammar-rt, after the runtime split) that keeps a running scalar count before each `@stream` window, merged by the owner, and an issue that moves Nikaia's pin from da60154 to that `main`
+Changelog: none
+Issue: broke I9: the fix needs a winnow-grammar pull request the owner merges, plus a pin bump over the winnow-grammar-rt split, and a builder without GitHub can do neither; the issue does not say so, and its decision comment does not say that the counter lives in the engine
+Owner: none
+Comment: #3577 Blocked on the engine. The window and the text it drops belong to winnow-grammar's stream driver (`rt/stream.rs` `items_once`: `ctx.origin = self.base + self.pos`), and nikaia-std only gets the byte `origin`. So the running scalar count has to go into winnow-grammar(-rt): a `ParseContext` field such as `origin_scalars`, plus an opt-in flag, raised where `self.pos += at`. That needs a pull request the owner merges, and the pin has to move from da60154 to the `main` after the runtime split. After that, `position_scalars` adds the count and the emitter sets the flag for grammars that read `scalars()`.
+Friction: none
+Disk freed: removed my scratch clone of winnow-grammar; target/nikaia-project-tests 1.3G, / has 30G free (58% used), no new cache entries
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EPffhgskzGuiCAfdnXkWw9
+Needs: #4304
