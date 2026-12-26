@@ -9597,7 +9597,7 @@ pub(crate) fn hb_bound_root(name: &str, body: &Block, args: &[FnArg], plain_self
                     if bindings.len() != 1 || mutable || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match mut_names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |one| { one }) { __nikaia_found = true; break; } } __nikaia_found } } }) || !hb_walks_elements(iter, args, words) { return None; }
                     let walked = if pieces { hb_piece_root(iter, body, args, words, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }) } else { hb_root_within(iter, body, args, plain_self, words, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }) };
                     let root = match walked { Some(__nikaia_value) => __nikaia_value, None => return None };
-                    if found.is_some() && *found.as_ref().unwrap() != root { return None; }
+                    if found.is_some() && ::core::convert::AsRef::<str>::as_ref(&(found.as_ref().unwrap())) != ::core::convert::AsRef::<str>::as_ref(&(root)) { return None; }
                     found = Some(root);
                 },
                 _ => { if rebinds_in_statement_itself(&stmt.node, name, words) { return None; } },
@@ -9614,7 +9614,7 @@ pub(crate) fn hb_bound_root(name: &str, body: &Block, args: &[FnArg], plain_self
                     if !bound.contains(nikaia_std::index::as_text(&name)) { continue; }
                     let matched = if pieces { hb_piece_root(value, body, args, words, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }) } else { hb_matched_root(value, &arm.pattern, body, args, plain_self, words, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }) };
                     let root = match matched { Some(__nikaia_value) => __nikaia_value, None => return None };
-                    if found.is_some() && *found.as_ref().unwrap() != root { return None; }
+                    if found.is_some() && ::core::convert::AsRef::<str>::as_ref(&(found.as_ref().unwrap())) != ::core::convert::AsRef::<str>::as_ref(&(root)) { return None; }
                     found = Some(root);
                 }
             },

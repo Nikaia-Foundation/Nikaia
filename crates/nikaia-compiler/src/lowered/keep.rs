@@ -135,7 +135,7 @@ pub(crate) fn std_method_result_type(library: &Ledger, methods: &MethodIndex, me
             Ty::Seq { .. } => String::from("Seq"),
             _ => return None,
         };
-        if found.is_some() && *found.as_ref().unwrap() != name { return None; }
+        if found.is_some() && ::core::convert::AsRef::<str>::as_ref(&(found.as_ref().unwrap())) != ::core::convert::AsRef::<str>::as_ref(&(name)) { return None; }
         found = Some(name);
     }
     found

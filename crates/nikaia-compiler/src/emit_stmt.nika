@@ -252,6 +252,14 @@ impl EmitState {
 		}
 	}
 
+	/// Whether `node` is a name read as proved not `null`.
+	fn a_narrowed_name(ref self, node: ref Expr) -> bool sync {
+		return match node {
+			Expr::Variable(_, _) => self.facts.narrowed_reads.contains_key(node_key(node)),
+			else => false,
+		}
+	}
+
 	/// A block, with `opening` (one line) written before its statements where
 	/// there is one.
 	///

@@ -1094,8 +1094,15 @@ impl EmitState {
 		// not compare, so both are read as `str` there too.
 		let kept_side = self.emit_stmt_a_kept_name(world, walk, lhs)
 			|| self.emit_stmt_a_kept_name(world, walk, rhs)
+		// **Text compared with a name proved not `null`**: the name's
+		// `Option<&str>` lends a `&&str`, which no `&str` compares with.
+		let of_a_buffer_or_an_option = kept_side
+			|| self.a_narrowed_name(lhs)
+			|| self.a_narrowed_name(rhs)
 		if self.facts.ordered_texts.contains(site)
-			|| ((op == BinaryOp::Eq || op == BinaryOp::Ne) && kept_side && self.facts.text_equalities.contains(site)) {
+			|| ((op == BinaryOp::Eq || op == BinaryOp::Ne)
+				&& of_a_buffer_or_an_option
+				&& self.facts.text_equalities.contains(site)) {
 			let symbol = binary_op(op)
 			out.push("::core::convert::AsRef::<str>::as_ref(&(")
 			self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)

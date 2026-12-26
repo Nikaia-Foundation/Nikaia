@@ -2560,7 +2560,7 @@ pub(crate) fn keeps_a_whole_copy(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
                     Stmt::Expr(e) => match keeps_a_pushed_copy(view, e, &element, places) { Some(__nikaia_value) => __nikaia_value, None => return None },
                     _ => return None,
                 };
-                if place.is_some() && *place.as_ref().unwrap() != into { return None; }
+                if place.is_some() && ::core::convert::AsRef::<str>::as_ref(&(place.as_ref().unwrap())) != ::core::convert::AsRef::<str>::as_ref(&(into)) { return None; }
                 place = Some(into);
             }
             return Some(format!("{}:{}:{}", parameter, match place { Some(__nikaia_value) => __nikaia_value, None => return None }, element));

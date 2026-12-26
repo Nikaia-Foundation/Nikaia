@@ -529,7 +529,8 @@ impl EmitState {
             if compared { return Ok(()); }
         }
         let kept_side = self.emit_stmt_a_kept_name(world, &walk, lhs) || self.emit_stmt_a_kept_name(world, &walk, rhs);
-        if self.facts.ordered_texts.contains(&site) || (op == BinaryOp::Eq || op == BinaryOp::Ne) && kept_side && self.facts.text_equalities.contains(&site) {
+        let of_a_buffer_or_an_option = kept_side || self.a_narrowed_name(lhs) || self.a_narrowed_name(rhs);
+        if self.facts.ordered_texts.contains(&site) || (op == BinaryOp::Eq || op == BinaryOp::Ne) && of_a_buffer_or_an_option && self.facts.text_equalities.contains(&site) {
             let symbol = binary_op(&op);
             out.push("::core::convert::AsRef::<str>::as_ref(&(");
             self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)?;
@@ -1628,8 +1629,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple116741| {
-        let (name, spelled) = __nikaia_tuple116741;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple117004| {
+        let (name, spelled) = __nikaia_tuple117004;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
     }).collect::<Vec<_>>()
 }
