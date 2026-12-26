@@ -2764,7 +2764,7 @@ fn check_core_call_filled[H: CheckHost](
 			if parameter == walked && at < filled.len() as i64 {
 				if !filled[at].is_unknown() {
 					part = check_core_part(state, world, filled[at], false)
-				} else {
+				} else if at < written.len() as i64 {
 					part = check_core_call_own_part(state, world, written[at])
 				}
 			}

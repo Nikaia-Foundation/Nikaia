@@ -1537,7 +1537,7 @@ pub(crate) fn check_core_call_filled<H: CheckHost>(state: &mut CheckState, world
         let mut part: (String, Vec<FieldContract>) = (String::from(""), vec![]);
         at = 0;
         for parameter in parameters.iter() {
-            if *parameter == walked && at < filled.len() as i64 { if !(*unsafe { nikaia_std::proven::read(&filled, (at) as usize) }).is_unknown() { part = check_core_part(state, world, unsafe { nikaia_std::proven::read(&filled, (at) as usize) }, false); } else { part = check_core_call_own_part(state, world, unsafe { nikaia_std::proven::read(&written, (at) as usize) }); } }
+            if *parameter == walked && at < filled.len() as i64 { if !(*unsafe { nikaia_std::proven::read(&filled, (at) as usize) }).is_unknown() { part = check_core_part(state, world, unsafe { nikaia_std::proven::read(&filled, (at) as usize) }, false); } else if at < written.len() as i64 { part = check_core_call_own_part(state, world, unsafe { nikaia_std::proven::read(&written, (at) as usize) }); } }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         parts.push(part);
