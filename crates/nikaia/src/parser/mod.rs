@@ -1212,16 +1212,15 @@ pub fn complete_package(
     files: &mut [&mut Parsed],
 ) -> std::result::Result<(), (usize, anyhow::Error)> {
     let files = files.iter_mut().map(|file| &mut **file).collect();
-    let unnamed = vec![false];
-    let tests = vec![false];
-    complete_packages(&mut [PackageFiles {
+    let package = PackageFiles {
         files,
-        called,
-        unnamed,
-        tests,
-    }])
-    .map(|_| ())
-    .map_err(|((_, file), error)| (file, error))
+        called: vec![None],
+        unnamed: vec![false],
+        tests: vec![false],
+    };
+    complete_packages(&mut [package])
+        .map(|_| ())
+        .map_err(|((_, file), error)| (file, error))
 }
 
 /// The files of one package that declare what another takes of it, by their
