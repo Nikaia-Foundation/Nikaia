@@ -1,0 +1,456 @@
+// packages/logic/src/sv_probsat.nika
+//
+// **The local walk of the SAT search** (#4496): a rephasing of the stable
+// mode (`rephase`, `sv_sat.nika`) that improves the target phases by a
+// ProbSAT walk over the irredundant clauses, after kissat 4.0.5 (`walk.c`).
+//
+// * **The walk.** It starts from the target phases, all variables set. While
+//   a clause is false it takes the next false one in turn, and flips one of
+//   its variables, drawn with the weight `cb^-breaks`, `breaks` the clauses
+//   that would turn false. `cb` is fitted to the average clause length on
+//   every second walk, as ProbSAT's, and 2 on the others.
+// * **How long.** A clause read is a step. A walk takes at most `effort` per
+//   mille of the propagations since the last one, which count as `floor`
+//   where they are fewer (kissat's `walkeffort` and `mineffort`).
+// * **What it gives.** The assignment with the fewest false clauses becomes
+//   the saved phases where it has fewer than the start, and nothing else
+//   changes: the walk never answers, for it knows neither the native XORs
+//   nor the pseudo-Boolean rows. `sat` is the search's, which then decides by
+//   these phases.
+//
+// The walk runs at level zero. A clause a level-zero literal satisfies is
+// left out, and so is a false level-zero literal.
+
+/// The walk: its knobs, what it did, and its lists while one runs.
+pub struct SvProbsat {
+	/// The steps of a walk per mille of the search's propagations; `0`
+	/// leaves the walk out of the rephasing cycle.
+	pub effort: i64,
+	/// The propagations a walk may always count on.
+	pub floor: i64,
+	/// The propagations at the end of the last walk.
+	propagated: i64,
+	/// Walks run, those that improved the phases, the variables they
+	/// flipped, the steps they took, and the fewest false clauses of the
+	/// last one.
+	pub walks: i64,
+	pub improved: i64,
+	pub flips: i64,
+	pub steps: i64,
+	pub least: i64,
+	/// Per literal: whether it is true.
+	truth: Vec[bool],
+	/// The clauses' literals one after the other, and where each clause
+	/// starts, the end last.
+	lits: Vec[u32],
+	starts: Vec[u32],
+	/// The clauses of each literal one after the other, and where each
+	/// literal's start, the end last.
+	occurs: Vec[u32],
+	occurs_at: Vec[u32],
+	/// Per clause: its true literals, and its place in `broken` where none is.
+	holding: Vec[u32],
+	place: Vec[u32],
+	broken: Vec[u32],
+	/// The assignment with the fewest false clauses, once the first `kept`
+	/// literals of `trail`, those made true since it was written, hold.
+	/// `kept` is `-1` where the trail grew too long and was dropped.
+	best: Vec[bool],
+	trail: Vec[u32],
+	kept: i64,
+	/// The weight by the number of clauses broken; past the end it is 1.
+	weights: Vec[i64],
+}
+
+/// The walk, left out until it is given an effort (kissat's is 50).
+fn sv_probsat() -> SvProbsat {
+	return SvProbsat {
+		effort: 0,
+		floor: 10000000,
+		propagated: 0,
+		walks: 0,
+		improved: 0,
+		flips: 0,
+		steps: 0,
+		least: 0,
+		truth: [],
+		lits: [],
+		starts: [],
+		occurs: [],
+		occurs_at: [],
+		holding: [],
+		place: [],
+		broken: [],
+		best: [],
+		trail: [],
+		kept: 0,
+		weights: [],
+	}
+}
+
+/// ProbSAT's `cb` times 1000 for clauses of `size / 1000` literals on
+/// average: straight between its measured points, and on past the last.
+fn sv_probsat_cb(size: i64) -> i64 {
+	let points = [(0, 2000), (3000, 2500), (4000, 2850), (5000, 3700), (6000, 5100), (7000, 7400)]
+	let mut i = 0
+	while i + 2 < points.len() && points[i + 1].0 < size {
+		i += 1
+	}
+	let (x1, y1) = points[i]
+	let (x2, y2) = points[i + 1]
+	return (y2 - y1) * (size - x1) / (x2 - x1) + y1
+}
+
+/// The weights for `cb / 1000`, from `2^40` down to the last above one.
+fn sv_probsat_weights(cb: i64) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	let mut w: i64 = 1099511627776
+	while w > 1 {
+		out.push(w)
+		w = w * 1000 / cb
+	}
+	return out
+}
+
+impl SvProbsat {
+	/// Adds the clause of the literals pushed since the last one.
+	fn close(ref mut self) {
+		self.starts.push(self.lits.len() as u32)
+	}
+
+	/// Lists the clauses of each of `count` literals, counts the true
+	/// literals of each clause and collects the false clauses.
+	fn connect(ref mut self, count: i64) {
+		let mut at: Vec[u32] = []
+		at.resize(count + 1, 0)
+		for l in self.lits {
+			at[l as i64 + 1] += 1
+		}
+		for l in 0..<count {
+			at[l + 1] += at[l]
+		}
+		self.occurs_at = at.clone()
+		self.occurs.resize(self.lits.len(), 0)
+		for c in 0..<self.starts.len() - 1 {
+			let mut n: u32 = 0
+			for k in (self.starts[c] as i64)..<(self.starts[c + 1] as i64) {
+				let l = self.lits[k] as i64
+				self.occurs[at[l] as i64] = c as u32
+				at[l] += 1
+				if self.truth[l] {
+					n += 1
+				}
+			}
+			self.holding.push(n)
+			self.place.push(0)
+			if n == 0 {
+				self.fail(c as u32)
+			}
+		}
+	}
+
+	/// Clause `c` turned false.
+	fn fail(ref mut self, c: u32) {
+		self.place[c as i64] = self.broken.len() as u32
+		self.broken.push(c)
+	}
+
+	/// Clause `c` turned true: the last false clause takes its place.
+	fn mend(ref mut self, c: u32) {
+		let last = self.broken.pop() ?? return
+		if last != c {
+			let at = self.place[c as i64]
+			self.place[last as i64] = at
+			self.broken[at as i64] = last
+		}
+	}
+
+	/// The clauses that turn false where the false literal `l` is made true:
+	/// those its negation alone holds.
+	fn breaks(ref mut self, l: u32) -> i64 {
+		let n = (l ^ 1) as i64
+		let from = self.occurs_at[n] as i64
+		let to = self.occurs_at[n + 1] as i64
+		self.steps += to - from + 1
+		let mut count = 0
+		for k in from..<to {
+			if self.holding[self.occurs[k] as i64] == 1 {
+				count += 1
+			}
+		}
+		return count
+	}
+
+	/// The literal of the false clause in turn to make true.
+	fn choose(ref mut self, mut random: SvRandom) -> u32 {
+		let c = self.broken[self.flips % self.broken.len()] as i64
+		let from = self.starts[c] as i64
+		let to = self.starts[c + 1] as i64
+		let mut weights: Vec[i64] = []
+		let mut sum = 0
+		for k in from..<to {
+			let b = self.breaks(self.lits[k])
+			let w = if b < self.weights.len() { self.weights[b] } else { 1 }
+			weights.push(w)
+			sum += w
+		}
+		// `sum * r / 2^29` for a random `r < 2^29`, in two halves.
+		let r = random.below(536870912)
+		let mut left = sum / 536870912 * r + sum % 536870912 * r / 536870912
+		for k in from..<to {
+			left -= weights[k - from]
+			if left < 0 {
+				return self.lits[k]
+			}
+		}
+		return self.lits[from]
+	}
+
+	/// Makes the false literal `l` true.
+	fn flip(ref mut self, l: u32) {
+		let n = l ^ 1
+		self.truth[l as i64] = true
+		self.truth[n as i64] = false
+		let made = self.occurs_at[l as i64] as i64
+		let made_end = self.occurs_at[l as i64 + 1] as i64
+		for k in made..<made_end {
+			let c = self.occurs[k]
+			self.holding[c as i64] += 1
+			if self.holding[c as i64] == 1 {
+				self.mend(c)
+			}
+		}
+		let lost = self.occurs_at[n as i64] as i64
+		let lost_end = self.occurs_at[n as i64 + 1] as i64
+		for k in lost..<lost_end {
+			let c = self.occurs[k]
+			self.holding[c as i64] -= 1
+			if self.holding[c as i64] == 0 {
+				self.fail(c)
+			}
+		}
+		self.steps += made_end - made + lost_end - lost + 2
+		self.flips += 1
+	}
+
+	/// Writes the first `kept` literals of the trail into `best`, and keeps
+	/// the others.
+	fn settle(ref mut self) {
+		for k in 0..<self.kept {
+			let l = self.trail[k]
+			self.best[sv_sat_var(l)] = (l & 1) == 0
+		}
+		self.trail = self.trail[self.kept..].clone()
+		self.kept = 0
+	}
+
+	/// Notes the flip that made `l` true. The trail holds a quarter of the
+	/// variables: a full one is written into `best` up to the last best
+	/// assignment, or dropped where that was at its start.
+	fn note(ref mut self, l: u32) {
+		if self.kept < 0 {
+			return
+		}
+		if self.trail.len() > self.best.len() / 4 {
+			if self.kept == 0 {
+				self.trail = []
+				self.kept = -1
+				return
+			}
+			self.settle()
+		}
+		self.trail.push(l)
+	}
+
+	/// Walks at most `limit` steps from `truth`; whether the assignment in
+	/// `best` has fewer false clauses than the start.
+	fn run(ref mut self, limit: i64) -> bool {
+		let start = self.broken.len()
+		self.least = start
+		self.trail = []
+		self.kept = 0
+		let mut random = sv_random(self.walks * 7919 + 1)
+		let end = self.steps + limit
+		while self.least > 0 && self.steps < end {
+			let l = self.choose(random)
+			self.flip(l)
+			self.note(l)
+			if self.broken.len() < self.least {
+				self.least = self.broken.len()
+				if self.kept < 0 {
+					for v in 0..<self.best.len() {
+						self.best[v] = self.truth[v * 2]
+					}
+					self.kept = 0
+				} else {
+					self.kept = self.trail.len()
+				}
+			}
+		}
+		if self.kept > 0 {
+			self.settle()
+		}
+		return self.least < start
+	}
+
+	/// Frees the lists of a walk.
+	fn clear(ref mut self) {
+		self.truth = []
+		self.lits = []
+		self.starts = []
+		self.occurs = []
+		self.occurs_at = []
+		self.holding = []
+		self.place = []
+		self.broken = []
+		self.best = []
+		self.trail = []
+	}
+}
+
+impl SvSat {
+	/// Walks from the target phases, at level zero, and saves the phases of
+	/// the best assignment where it has fewer false clauses than they.
+	fn probsat_walk(ref mut self) {
+		let since = self.stats.propagations - self.walk.propagated
+		let limit = (if since > self.walk.floor { since } else { self.walk.floor })
+			* self.walk.effort
+			/ 1000
+		self.walk.propagated = self.stats.propagations
+		self.probsat_load()
+		if self.walk.run(limit) {
+			self.walk.improved += 1
+			for v in 0..<self.phase.len() {
+				self.phase[v] = self.walk.best[v]
+			}
+		}
+		self.walk.clear()
+	}
+
+	/// Copies the irredundant clauses no level-zero literal satisfies, their
+	/// open literals only, and connects them under the target phases.
+	fn probsat_load(ref mut self) {
+		self.walk.clear()
+		self.walk.walks += 1
+		self.walk.best = self.target.clone()
+		for t in self.target {
+			self.walk.truth.push(t)
+			self.walk.truth.push(!t)
+		}
+		self.walk.close()
+		let mut c: i64 = 0
+		while c < self.arena.len() {
+			let size = self.arena[c] as i64
+			if (self.arena[c + 1] & 3) == 0 {
+				let from = self.walk.lits.len()
+				let mut satisfied = false
+				for k in 0..<size {
+					let l = self.arena[c + 3 + k]
+					let value = self.lit_value(l)
+					if value > 0 {
+						satisfied = true
+						break
+					}
+					if value == 0 {
+						self.walk.lits.push(l)
+					}
+				}
+				if satisfied {
+					self.walk.lits.truncate(from)
+				} else if self.walk.lits.len() > from {
+					self.walk.close()
+				}
+			}
+			c += size + 3
+		}
+		let clauses = self.walk.starts.len() - 1
+		let size = if clauses > 0 { self.walk.lits.len() * 1000 / clauses } else { 0 }
+		self.walk.weights = sv_probsat_weights(if self.walk.walks % 2 == 1 {
+			sv_probsat_cb(size)
+		} else {
+			2000
+		})
+		self.walk.connect(self.target.len() * 2)
+	}
+}
+
+test "the weight of a break follows ProbSAT's cb" {
+	assert(sv_probsat_cb(3000) == 2500 && sv_probsat_cb(3500) == 2675)
+	assert(sv_probsat_cb(7000) == 7400 && sv_probsat_cb(8000) == 9700)
+	let weights = sv_probsat_weights(2000)
+	assert(weights.len() == 40 && weights[0] == 1099511627776 && weights[39] == 2)
+}
+
+// The clauses of `q` that `phase` leaves false.
+fn sv_probsat_test_false(q: ref SvQuery, phase: ref Vec[bool]) -> i64 {
+	let mut n = 0
+	for clause in q.clauses {
+		if !clause.iter().any(fn(l) { phase[sv_sat_var(l)] == ((l & 1) == 0) }) {
+			n += 1
+		}
+	}
+	return n
+}
+
+test "the best assignment of a walk becomes the saved phases" {
+	// Satisfiable, as the search then says; the walk alone finds a model.
+	let q = sv_sat_test_random3(60, 200, 3)
+	let mut s = sv_sat_of(q) ?? return
+	assert(sv_probsat_test_false(q, s.target) == 25)
+	s.walk.effort = 50
+	s.probsat_walk()
+	assert(s.walk.walks == 1 && s.walk.improved == 1)
+	assert(s.walk.least == 0 && sv_probsat_test_false(q, s.phase) == 0)
+	// No value was set and nothing was learned.
+	assert(s.trail.len() == 0 && s.stats.conflicts == 0)
+	assert(s.walk.lits.len() == 0 && s.walk.occurs.len() == 0)
+}
+
+test "the saved phases have the false clauses a walk counted" {
+	let mut improved = 0
+	for seed in 1..<31 {
+		// Past the threshold, so that most walks end at their limit; the
+		// short trail of 40 variables is written and dropped many times.
+		let q = sv_sat_test_random3(40, 240, seed)
+		let mut s = sv_sat_of(q) ?? return
+		let start = sv_probsat_test_false(q, s.target)
+		s.walk.effort = 50
+		s.walk.floor = 20000 * seed
+		s.probsat_walk()
+		assert(sv_probsat_test_false(q, s.phase) == s.walk.least && s.walk.least <= start)
+		improved += s.walk.improved
+	}
+	assert(improved == 30)
+}
+
+test "a walk without an improvement keeps the saved phases" {
+	// Each of the four assignments of x0 and x1 makes one clause false.
+	let q = sv_sat_test_query(2, [
+		[sv_sat_test_pos(0), sv_sat_test_pos(1)],
+		[sv_sat_test_pos(0), sv_sat_test_neg(1)],
+		[sv_sat_test_neg(0), sv_sat_test_pos(1)],
+		[sv_sat_test_neg(0), sv_sat_test_neg(1)],
+	])
+	let mut s = sv_sat_of(q) ?? return
+	s.walk.effort = 50
+	s.walk.floor = 10000
+	s.phase = [true, false]
+	s.probsat_walk()
+	assert(s.walk.least == 1 && s.walk.improved == 0)
+	assert(s.phase[0] && !s.phase[1])
+	let answer = s.solve(1000)
+	assert(answer == SvSatAnswer::Unsat)
+}
+
+test "a walk leaves out what level zero settled" {
+	// x0; -x0 | x1 | x2; x0 | -x1.
+	let q = sv_sat_test_query(3, [
+		[sv_sat_test_pos(0)],
+		[sv_sat_test_neg(0), sv_sat_test_pos(1), sv_sat_test_pos(2)],
+		[sv_sat_test_pos(0), sv_sat_test_neg(1)],
+	])
+	let mut s = sv_sat_of(q) ?? return
+	assert(s.lit_value(sv_sat_test_pos(0)) == 1)
+	s.probsat_load()
+	assert(s.walk.starts.len() == 2 && s.walk.lits.len() == 2 && s.walk.broken.len() == 1)
+}

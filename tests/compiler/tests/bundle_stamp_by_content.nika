@@ -1,0 +1,45 @@
+// #5454: the bundle a `nikaia run` program links against is part of its key by
+// content: one whose files only got a new time (a rebuild to the same bytes, a
+// restored cache) keeps its stamp, so the program is found again.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	return process::command("sh", ["-c", script]).dir(dir).run().stdout.trim().clone()
+}
+
+fn run(dir: String) throws {
+	let out = process::command(toolchain(), ["run", "hello.nika"]).dir(dir).env(
+		"NIKAIA_CACHE_DIR",
+		f"{dir}/cache",
+	).run()
+	println(f"exit {out.code}: {out.stdout.trim()}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	fs::write("hello.nika", tmp, "fn main() throws {\n    println(\"hello\")\n}\n")
+	run(at)
+	// The keys of the kept run, and the files of the bundle: the library on the
+	// record's second line, then the crates it names, `name=path` each.
+	let keys = "head -qn1 cache/run/*/ran/*"
+	let files = "sed -n '2p;/^[a-z_]*=/s/^[a-z_]*=//p' cache/run-plain-bundle/*/built"
+	let before = sh(at, keys.clone())
+	println(f"a key: {before.bytes.len() == 64}")
+	println(f"files: {sh(at, f"{files} | wc -l")}")
+	sh(at, f"sleep 1; {files} | xargs touch")
+	run(at)
+	// The digests of files that are not new are kept, and read the next time.
+	sh(at, "sleep 3")
+	run(at)
+	println(f"new times keep the key: {sh(at, keys) == before}")
+	println(f"digests kept: {sh(at, "test -s cache/run-plain-bundle/*/built.digests && echo yes")}")
+}

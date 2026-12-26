@@ -276,11 +276,11 @@ learns of it at the next check.
 **A new key waits.** The index records the fingerprint of the key that signed
 each version. A version signed with a key already recorded for one of its
 owners is merged when every check is green. A version signed with a key not
-yet recorded is held for a waiting period during which the owners are told,
-unless the change is signed once with a key already recorded; then the new
-key counts at once. Whoever takes over a GitHub account and adds a key of
-their own there does not get a version through before the owners have heard
-of it.
+yet recorded is held for a waiting period of 72 hours during which the owners
+are told, unless the change is signed once with a key already recorded; then
+the new key counts at once. 72 hours span a weekend (owner, 2026-12-25).
+Whoever takes over a GitHub account and adds a key of their own there does
+not get a version through before the owners have heard of it.
 
 **The registry signs the index.** The workflow that merges (D3) signs each
 commit of the index with the registry's own key, held only by that workflow.
@@ -500,8 +500,8 @@ Two major versions side by side are a case of this rule, not a separate one.
 * A transparency log or TUF metadata for the index itself; until then the
   client accepts only fast-forwards of the index.
 * How a private registry authenticates access.
-* The length of D5's waiting period for a new key, how the owners are told,
-  and how the registry's own key is replaced and announced to clients.
+* How the owners are told of a new key (D5), and how the registry's own key
+  is replaced and announced to clients.
 * Which compression a mirror may offer besides zstd, and the values of D4's
   limits on archive size, file size, file count and path length.
 * Who keeps the registry: its maintainers, its reviewers, who decides a
