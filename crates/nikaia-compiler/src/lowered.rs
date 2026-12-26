@@ -3948,7 +3948,7 @@ pub mod emit_reach {
 }
 pub mod emit_seeds {
     #[allow(unused_imports)]
-    pub use super::{EmitSeedsTables, emit_seeds_tables, EmitSeedsCall, EmitSeedsBody, EmitSeedsDeclared, emit_seeds_read, emit_seeds_fill_calls, emit_seeds_key, EmitSeedsSeen, EmitSeedsPlace, EmitSeedsShape, emit_seeds_returned_names, emit_seeds_flowing, emit_seeds_joined, emit_seeds_held, emit_seeds_pinned, emit_seeds_seeded, emit_seeds_open, emit_seeds_write};
+    pub use super::{EmitSeedsTables, emit_seeds_tables, EmitSeedsCall, EmitSeedsBody, EmitSeedsDeclared, emit_seeds_read, emit_seeds_fill_calls, emit_seeds_key, EmitSeedsSeen, EmitSeedsPlace, EmitSeedsShape, emit_seeds_returned_names, emit_seeds_branches, emit_seeds_flowing, emit_seeds_joined, emit_seeds_held, emit_seeds_pinned, emit_seeds_seeded, emit_seeds_open, emit_seeds_write};
 }
 pub mod emit_state {
     #[allow(unused_imports)]

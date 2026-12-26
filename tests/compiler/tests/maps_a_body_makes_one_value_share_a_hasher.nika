@@ -1,0 +1,197 @@
+// The maps a body makes one value are one type, whatever form makes them one
+// (ADR-010 D9, #5416): the hidden parameters of a `pub` function join them, and
+// a type whose own method joins two of its maps declares none.
+use std::collections
+
+pub struct Two {
+	pub a: collections::HashMap[String, i64],
+	pub b: collections::HashMap[String, i64],
+}
+
+fn two() -> Two {
+	let mut t = Two { a: collections::HashMap(), b: collections::HashMap() }
+	t.a.insert("x", 1)
+	t.b.insert("x", 2)
+	return t
+}
+
+// A branch handed on, returned, or stored in what is returned.
+pub fn look(m: ref collections::HashMap[String, i64], name: String) -> i64 {
+	return m[name] ?? 0
+}
+
+pub fn handed_on(t: ref Two, name: String, first: bool) -> i64 {
+	return look(match first {
+		true => t.a
+		else => t.b
+	}, name)
+}
+
+pub fn picked(t: ref Two, first: bool) -> ref collections::HashMap[String, i64] {
+	return if first { t.a } else { t.b }
+}
+
+pub fn flipped(t: ref Two, first: bool) -> Two {
+	return Two { a: if first { t.b.clone() } else { t.a.clone() }, b: t.b.clone() }
+}
+
+// An alias, nested branches, a turn of a loop, a list, an assignment.
+pub fn alike(
+	one: ref collections::HashMap[String, i64],
+	other: ref collections::HashMap[String, i64],
+) -> bool {
+	return one == other
+}
+
+pub fn alias(t: ref Two) -> bool {
+	let m = t.a
+	return alike(m, t.b)
+}
+
+pub fn nested(t: ref Two, name: String, n: i64) -> i64 {
+	let m = if n == 0 { t.a } else if n == 1 { t.b } else { if n == 2 { t.a } else { t.b } }
+	return m[name] ?? 0
+}
+
+pub fn turns(t: ref Two, name: String) -> i64 {
+	let mut sum = 0
+	for i in 0..<2 {
+		let m = if i == 0 { t.a } else { t.b }
+		sum += m[name] ?? 0
+	}
+	return sum
+}
+
+pub fn listed(t: ref Two, name: String) -> i64 {
+	let all = [t.a.clone(), t.b.clone()]
+	return all[1][name] ?? 0
+}
+
+pub fn assigned(mut t: Two) {
+	t.a = t.b.clone()
+}
+
+pub fn put(t: ref Two, mut out: Vec[collections::HashMap[String, i64]], first: bool) {
+	out.push(if first { t.a.clone() } else { t.b.clone() })
+}
+
+pub fn through(t: ref Two, name: String, first: bool) -> i64 {
+	let pick = fn(k: bool) {
+		let m = if k { t.a } else { t.b }
+		m[name] ?? 0
+	}
+	return pick(first)
+}
+
+// A call that makes a map beside one the function is handed.
+fn made() -> collections::HashMap[String, i64] {
+	let mut m: collections::HashMap[String, i64] = collections::HashMap()
+	m.insert("x", 9)
+	return m
+}
+
+pub fn or_made(t: ref Two, name: String, first: bool) -> i64 {
+	let m = if first { t.a.clone() } else { made() }
+	return m[name] ?? 0
+}
+
+// A private function that takes the struct.
+fn private_one(t: ref Two, name: String, first: bool) -> i64 {
+	let m = if first { t.a } else { t.b }
+	return of_its_own(m, name)
+}
+
+fn of_its_own(m: ref collections::HashMap[String, i64], name: String) -> i64 {
+	return m[name] ?? 0
+}
+
+// Maps in a list, and behind `null`.
+pub struct Held {
+	pub many: Vec[collections::HashMap[String, i64]],
+	pub more: Vec[collections::HashMap[String, i64]],
+	pub maybe: collections::HashMap[String, i64]?,
+	pub sure: collections::HashMap[String, i64],
+}
+
+pub fn element(h: ref Held, name: String, n: i64) -> i64 {
+	let m = match n {
+		0 => h.many[0]
+		1 => h.more[0]
+		else => h.sure
+	}
+	return m[name] ?? 0
+}
+
+pub fn or_sure(h: ref Held, name: String) -> i64 {
+	let m = match h.maybe {
+		found => found.clone()
+		null => h.sure.clone()
+	}
+	return m[name] ?? 0
+}
+
+// Two keys are no map: their maps stay two.
+pub fn counted(t: ref Two, name: String, first: bool) -> i64 {
+	let n = if first { t.a[name] } else { t.b[name] }
+	return n ?? 0
+}
+
+// A struct of maps; a private method, a trait's method, a set.
+pub struct Tally {
+	pub counts: collections::HashMap[String, i64],
+}
+
+pub struct Tallies {
+	pub a: Tally,
+	pub b: Tally,
+}
+
+impl Tallies {
+	fn one(ref self, first: bool) -> i64 {
+		let m = if first { self.a } else { self.b }
+		return m.counts["x"] ?? 0
+	}
+}
+
+pub struct Seen {
+	pub one: collections::HashSet[String],
+	pub two: collections::HashSet[String],
+}
+
+trait Has {
+	fn has(ref self, name: String, first: bool) -> bool
+}
+
+impl Has for Seen {
+	fn has(ref self, name: String, first: bool) -> bool {
+		let m = if first { self.one } else { self.two }
+		return m.contains(name)
+	}
+}
+
+fn main() throws {
+	let mut t = two()
+	println(f"{handed_on(t, "x", true)} {handed_on(t, "x", false)}")
+	println(f"{picked(t, true)["x"] ?? 0} {picked(t, false)["x"] ?? 0}")
+	println(f"{flipped(t, true).a["x"] ?? 0} {flipped(t, false).a["x"] ?? 0}")
+	println(f"{alias(t)}")
+	println(f"{nested(t, "x", 0)} {nested(t, "x", 1)} {nested(t, "x", 2)} {nested(t, "x", 3)}")
+	println(f"{turns(t, "x")} {listed(t, "x")}")
+	println(f"{through(t, "x", true)} {through(t, "x", false)}")
+	println(f"{or_made(t, "x", true)} {or_made(t, "x", false)}")
+	println(f"{private_one(t, "x", true)} {private_one(t, "x", false)}")
+	println(f"{counted(t, "x", true)} {counted(t, "x", false)}")
+	let mut out: Vec[collections::HashMap[String, i64]] = []
+	put(t, out, true)
+	put(t, out, false)
+	println(f"{out[0]["x"] ?? 0} {out[1]["x"] ?? 0}")
+	assigned(t)
+	println(f"{t.a["x"] ?? 0}")
+	let h = Held { many: [two().a], more: [two().b], maybe: null, sure: two().b }
+	println(f"{element(h, "x", 0)} {element(h, "x", 1)} {element(h, "x", 2)} {or_sure(h, "x")}")
+	let all = Tallies { a: Tally { counts: two().a }, b: Tally { counts: two().b } }
+	println(f"{all.one(true)} {all.one(false)}")
+	let mut seen = Seen { one: collections::HashSet(), two: collections::HashSet() }
+	seen.one.insert("k")
+	println(f"{seen.has("k", true)} {seen.has("k", false)}")
+}
