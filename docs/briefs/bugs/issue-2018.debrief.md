@@ -1,0 +1,10 @@
+1. **Most time:** a second build cycle, about 15 minutes. My first fix typed every closure parameter, which broke the `Bytes` case in `a_function_type_lends_a_struct_or_a_type_variable_parameter`. A probe with a concrete-type slot on the draft binary would have shown that before the first build.
+2. **Looked up:** where the emitter writes the `__nikaia_a{n}` closures (`emit_arg_value` in `emit_core_args.nika`); where the checker records `named_fn_values` (`check_core_args_other`); and that `expected` there is the callee's signature before substitution, so a slot's type variable shows as `Ty::Var`.
+3. **Checks run:** the probe; the new test against `$NIKAIA_OLD` (fails before); two lower-std/build cycles; the fixpoint by md5 comparison; 10 neighbouring tests in both settings; fmt, clippy, pre-push. Wasted: the first cycle's tests. Grepping `lowered/` for `__nikaia_a0` was cheap and useful: it showed the change moves no std lowering.
+4. **One change that would save the most:** in the builder.md probe matrix, require one probe per slot kind for an emitter change keyed on a function's parameters: a type variable, a written type whose lent form differs from `&T` (`Bytes`, `String`), and a number.
+5. **What the issue lacked:**
+   - `wrong I7`: the suspected cause, the text tiers, was false. The cause is the untyped closure `emit_arg_value` writes, from which rustc infers `T`.
+   - `knowledge: Lowering and lower-std | a named function handed as a value is wrapped in an untyped closure in emit_core_args.nika emit_arg_value, so rustc infers the slot's type variable from the function's lowered view.`
+6. Fact: Lowering and lower-std | A lent `Bytes`, `String` or `Vec` lowers to its view (`&[u8]`, `&str`, `&[T]`), so a closure-parameter annotation written `&Owned` fits only a slot whose parameter is a type variable, not a concrete `fn(Bytes)` slot.
+   Fact: Lowering and lower-std | In `check_core_args_other`, `expected` is the callee's unsubstituted signature, so a generic slot's parameters can be told apart there as `Ty::Var`.
+7. Fact: none
