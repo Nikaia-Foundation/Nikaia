@@ -1,4 +1,4 @@
-// Known defect: A kept lambda and a detached task take no `mut` parameter that does not copy, not an internal compiler error (#5135)
+// A kept lambda and a detached task take no `mut` parameter that does not copy (#5135)
 //
 // It takes what it reads (Part I 5.4), and a `mut` parameter is only borrowed.
 

@@ -1,4 +1,4 @@
-// Known defect: A kept lambda and a detached task copy a `mut` parameter that copies, not an internal compiler error (#5135)
+// A kept lambda and a detached task copy a `mut` parameter that copies (#5135)
 //
 // A kept lambda moves what it captures, a number as its own copy (Part I 5.4
 // C): what the parameter becomes afterwards is not the lambda's, and the
