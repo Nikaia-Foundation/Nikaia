@@ -1,26 +1,26 @@
 asserts in tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika: 32 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 32 (proved 32, preconditions proved at every call 0); derived from the callers 2; type rules 3 (written 2, found 1, not found 0)
   tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:15  assert(self.mask >= 0 && self.mask < 1099511627776)  proved
   tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:15  assert(self.items >= 0 && self.items <= self.mask + 1)  proved
+  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:29  assert(t.mask >= 0 && t.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:29  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:30  assert(t.mask == 3)  proved
-  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:30  assert(t.mask >= 0 && t.mask < 1099511627776)  proved
-  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:30  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
+  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:31  assert(t.mask >= 0 && t.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:31  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:32  assert(t.items <= t.mask + 1)  proved
-  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:32  assert(t.mask >= 0 && t.mask < 1099511627776)  proved
-  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:32  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
+  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:38  assert(t.mask >= 0 && t.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:38  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:38  assert(t.mask >= 0 && t.mask < 1099511627776)  proved
   tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:38  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:39  assert(t.items == 0)  proved
-  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:39  assert(t.mask >= 0 && t.mask < 1099511627776)  proved
-  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:39  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
+  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:40  assert(t.mask >= 0 && t.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:40  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:41  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
-  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:41  assert(t.mask >= 0 && t.mask < 1099511627776)  proved
-  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:41  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
+  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:47  assert(t.mask >= 0 && t.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:47  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:48  assert(t.mask >= 0)  proved
-  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:48  assert(t.mask >= 0 && t.mask < 1099511627776)  proved
-  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:48  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
+  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:49  assert(t.mask >= 0 && t.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:49  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:50  assert(t.items <= t.mask + 1)  proved
-  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:50  assert(t.mask >= 0 && t.mask < 1099511627776)  proved
-  tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika:50  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika  derived  called: 0 <= n, n < 1152921504606846976, proved at the calls on lines 57
   tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika  derived  made: 0 <= m, m < 1152921504606846976, proved at the calls on lines 47
   tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika  written  the rule of `T`: items: checked at 5 points

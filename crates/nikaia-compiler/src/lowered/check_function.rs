@@ -4,6 +4,7 @@
 pub(crate) fn check_function_shape_member(bound: &str) -> Option<&'static str> {
     if bound == "Struct" { return Some("fields"); }
     if bound == "Enum" { return Some("variants"); }
+    if bound == "Fn" { return Some("params"); }
     None
 }
 
@@ -15,7 +16,7 @@ pub(crate) fn check_function_walks_the_fields_of(here: &ParsedView<'_, '_, '_, '
                 if segments.len() == 2 {
                     let ty = here.text(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
                     let member = here.text(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) });
-                    if ty == parameter && (member == shape || member == "attribute" || member == "attributes") { return true; }
+                    if ty == parameter && (member == shape || member == "attribute" || member == "attributes" || member == "functions" && shape == "fields") { return true; }
                 }
             },
             _ => { },
@@ -110,48 +111,117 @@ pub(crate) fn check_function_compared(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
     compare_declared(&asking, &world.here)
 }
 
+pub(crate) fn check_function_declared(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam]) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    out.reserve(generics.iter().size_hint().0); for g in generics.iter() { out.push(nikaia_std::block::Text::from(file.text(g.name).to_string())); }
+    out
+}
+
+pub(crate) fn check_function_taken(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[FnArg]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = vec![];
+    out.reserve(args.iter().size_hint().0); for arg in args.iter() {
+        let written = if arg.ty.generics.is_empty() { nikaia_std::block::Text::from(file.text(arg.ty.name).to_string()) } else { String::from("") };
+        out.push((nikaia_std::block::Text::from(file.text(arg.name).to_string()), written));
+    }
+    out
+}
+
+pub(crate) fn check_function_walked_by(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam], args: &[FnArg], body: &Block) -> collections::BTreeSet<String> {
+    let mut walked: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for g in generics.iter() {
+        let parameter = file.text(g.name);
+        for (name, written) in check_function_taken(file, args) { if name == "" && written == parameter { walked.insert(nikaia_std::block::Text::from(parameter.to_string())); } }
+        if check_function_bound_walks(file, g, body) { walked.insert(nikaia_std::block::Text::from(parameter.to_string())); }
+        if !walked.contains(nikaia_std::index::as_text(&parameter)) && check_function_reflects_on(file, body, &parameter) { walked.insert(nikaia_std::block::Text::from(parameter.to_string())); }
+    }
+    walked
+}
+
+#[inline(always)]
+pub(crate) fn check_function_bound_walks(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, generic: &GenericParam, body: &Block) -> bool {
+    for b in generic.bounds.iter() {
+        let b = *b;
+        let bound = file.text(b);
+        let member = match check_function_shape_member(&bound) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if bound == "Fn" || check_function_walks_the_fields_of(file, body, &file.text(generic.name), member) { return true; }
+    }
+    false
+}
+
+#[inline(always)]
+pub(crate) fn check_function_keep_functions(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walks: &mut collections::BTreeMap<String, String>, key: &str, body: &Block, walked: &collections::BTreeSet<String>) {
+    #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut beside: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+    for expr in visited_in_block(body) {
+        match expr {
+            Expr::Path(segments, _) => {
+                if segments.len() == 2 {
+                    let ty = here.text(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
+                    let member = here.text(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) });
+                    if walked.contains(nikaia_std::index::as_text(&ty)) {
+                        if member == "functions" && !nikaia_std::list::contains(&names, &ty) { names.push_in(nikaia_std::block::Text::from(ty.to_string()), nikaia_std::block::place::Block); }
+                        if (member == "fields" || member == "variants") && !nikaia_std::list::contains(&beside, &ty) { beside.push_in(nikaia_std::block::Text::from(ty.to_string()), nikaia_std::block::place::Block); }
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    if !names.is_empty() {
+        walks.insert(format!("$functions {}", key), nikaia_std::block::Text::from(names.join(", ")));
+        if !beside.is_empty() { walks.insert(format!("$beside {}", key), nikaia_std::block::Text::from(beside.join(", "))); }
+    }
+}
+
+pub(crate) fn check_function_keep_walk(walks: &mut collections::BTreeMap<String, String>, key: String, declared: &[String], walked: &collections::BTreeSet<String>, taken: &[(String, String)]) {
+    #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut places: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+    for parameter in declared.iter() {
+        if !walked.contains(nikaia_std::index::as_text(&parameter)) { continue; }
+        let mut place = -1;
+        let mut at = 0;
+        for (name, written) in taken.iter() {
+            if written == parameter && (place < 0 || name == "") {
+                place = at;
+                if name == "" { break; }
+            }
+            at += 1;
+        }
+        names.push_in(nikaia_std::block::Text::from(parameter.to_string()), nikaia_std::block::place::Block);
+        places.push_in(format!("{}", place), nikaia_std::block::place::Block);
+    }
+    walks.insert(format!("$at {}", key), nikaia_std::block::Text::from(places.join(", ")));
+    walks.insert(key, nikaia_std::block::Text::from(names.join(", ")));
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_function_field_walks(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walks: &mut collections::BTreeMap<String, String>) {
     for item in file.items.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         match &item.node {
             Item::Fn { name, generics, args, body, ret_type, .. } => {
                 let name = *name;
                 let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let mut walked: Option<String> = None;
-                for arg in args.iter() {
-                    if walked.is_none() && file.text(arg.name) == "" && arg.ty.generics.is_empty() {
-                        let written = file.text(arg.ty.name);
-                        for g in generics.iter() { if file.text(g.name) == written { walked = Some(nikaia_std::block::Text::from(written.to_string())); } }
-                    }
-                }
-                for g in generics.iter() {
-                    if walked.is_some() { continue; }
+                let mut walked = check_function_walked_by(file, generics, args, body);
+                let mut tested: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+                tested.reserve_in(generics.iter().size_hint().0, nikaia_std::block::place::Block); for g in generics.iter() {
                     let parameter = file.text(g.name);
-                    for b in g.bounds.iter() {
-                        let b = *b;
-                        let member = match check_function_shape_member(&file.text(b)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                        if check_function_walks_the_fields_of(file, body, &parameter, member) { walked = Some(nikaia_std::block::Text::from(parameter.to_string())); }
-                    }
+                    if walked.contains(nikaia_std::index::as_text(&parameter)) || !check_function_tests_kind_of(file, body, &parameter) { continue; }
+                    tested.push_in(nikaia_std::block::Text::from(parameter.to_string()), nikaia_std::block::place::Block);
+                    let handed = match ret_type {
+                        None => false,
+                        Some(written) => file.text(written.name) == parameter,
+                    };
+                    if handed && check_function_tests_text_or_bytes(file, body, &parameter) { walked.insert(nikaia_std::block::Text::from(parameter.to_string())); }
                 }
-                for g in generics.iter() { if walked.is_none() && check_function_reflects_on(file, body, &file.text(g.name)) { walked = Some(nikaia_std::block::Text::from(file.text(g.name).to_string())); } }
-                if walked.is_none() {
-                    for g in generics.iter() {
-                        let parameter = file.text(g.name);
-                        if !check_function_tests_kind_of(file, body, &parameter) { continue; }
-                        let handed = match ret_type {
-                            None => false,
-                            Some(written) => file.text(written.name) == parameter,
-                        };
-                        if handed && check_function_tests_text_or_bytes(file, body, &parameter) {
-                            walked = Some(nikaia_std::block::Text::from(parameter.to_string()));
-                            continue;
-                        }
-                        walks.insert(format!("$test {}", file.text(called)), parameter);
-                    }
+                if walked.is_empty() {
+                    for parameter in tested.iter() { walks.insert(format!("$test {}", file.text(called)), nikaia_std::block::Text::from(parameter.to_string())); }
+                    continue;
                 }
-                let parameter = match walked { Some(__nikaia_value) => __nikaia_value, None => continue };
-                walks.insert(file.text(called), parameter);
+                for parameter in tested.iter() { walked.insert(nikaia_std::block::Text::from(parameter.to_string())); }
+                check_function_keep_walk(walks, file.text(called), &check_function_declared(file, generics), &walked, &check_function_taken(file, args));
+                check_function_keep_functions(file, walks, &file.text(called), body, &walked);
             },
             _ => { },
         }
@@ -1292,6 +1362,7 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
             if state.a_way_out_writes_no_reference(value, &Span { start: last.span.start, end: last.span.end }) { return; }
             if !lending && !tail_view && check_core_a_lent_value_last(state, world, value, expected, span) { return; }
             if !state.flow.expected_either && check_core_a_text_option_into_a_view(&shown, expected) { state.facts.text_option_results.insert(node_key(value)); }
+            if check_core_a_run_option_into_a_view(&shown, expected) { state.facts.run_option_results.insert(node_key(value)); }
             if lending && nullable && tail_nullable && check_core_a_part_read(&state, value) {
                 state.facts.lent_option_results.insert(node_key(value));
                 if check_core_an_element_read(&state, value) { state.facts.lent_reads.insert(id_of(value) as i64); }
@@ -1309,6 +1380,7 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
                 shown = nikaia_std::index::or(result, || shown.into());
             }
             check_function_wrap_tail(state, world, host, &shown, expected, value, span);
+            shown = check_core_ops_past_its_slot(&state, value, &shown, expected);
             state.expect_kept_asked(world, &shown, expected, Some(value), "the function returns it, and the caller keeps it after the call ends", span, "returns", &mut |found, want| { format!("This function returns `{}`, but it's declared to return `{}`.", found, want) });
         },
         _ => { state.expect_kept_asked(world, &shown, expected, None, "the function returns it, and the caller keeps it after the call ends", span, "returns", &mut |found, want| { format!("This function returns `{}`, but it's declared to return `{}`.", found, want) }); },
@@ -1543,7 +1615,11 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
         None => None,
     }, || true) {
         let last = tail_value_of(body);
-        if last.is_some() { state.leaves_handed_back(world, match last { Some(__nikaia_value) => __nikaia_value, None => return }); }
+        if last.is_some() {
+            let value: &Expr = match last { Some(__nikaia_value) => __nikaia_value, None => return };
+            state.leaves_given_out(world, value, "handed back to the caller");
+            check_core_kept_values(state, world, nikaia_std::index::or(expected.as_ref(), || &Ty::Unknown), value, &nikaia_std::index::or(check_function_last_span(body), || at.clone()));
+        }
     }
     let outer_value = state.flow.tail_value;
     state.flow.tail_value = check_function_tail_value(body);
@@ -1612,8 +1688,11 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.needless_clones_said();
     state.reads_on_paths.clear();
     state.flow.parts_given_out.clear();
+    state.flow.parts_assigned.clear();
+    state.flow.part_within.clear();
+    state.flow.part_subjects.clear();
     state.flow.in_place_parts.clear();
-    state.flow.returned_leaves.clear();
+    state.flow.given_leaves.clear();
     state.flow.read_index.clear();
     state.flow.statement_changes.clear();
     state.flow.landings.clear();
@@ -1802,20 +1881,25 @@ pub(crate) fn check_function_callee(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_
 }
 
 #[inline(always)]
-pub(crate) fn check_function_handed(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr, args: &[Expr]) -> Vec<String> {
-    let mut out: Vec<String> = vec![];
-    for arg in args.iter() { check_function_name_in(file, arg, &mut out); }
+pub(crate) fn check_function_handed_in_brackets(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr, typed: &collections::BTreeMap<String, String>, through: &mut collections::BTreeSet<String>) {
+    let mut named: Vec<String> = vec![];
     match func {
         Expr::Index { index, .. } => {
             let index = nikaia_std::boxed::open(index);
             match index {
-                Expr::Tuple(parts, _) => { for part in parts.iter() { check_function_name_in(file, part, &mut out); } },
-                _ => { check_function_name_in(file, index, &mut out); },
+                Expr::Tuple(parts, _) => { for part in parts.iter() { check_function_name_in(file, part, &mut named); } },
+                _ => { check_function_name_in(file, index, &mut named); },
             }
         },
         _ => { },
     }
-    out
+    for name in named.iter() {
+        let parameter = match match typed.get(nikaia_std::index::as_text(&name)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        through.insert(parameter);
+    }
 }
 
 pub(crate) fn check_function_name_in(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, out: &mut Vec<String>) {
@@ -1835,39 +1919,53 @@ pub(crate) fn check_function_walks_through(file: &ParsedView<'_, '_, '_, '_, '_,
                 let name = *name;
                 let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let own = file.text(called);
-                if generics.is_empty() || walks.contains_key(nikaia_std::index::as_text(&own)) { continue; }
-                let mut typed: collections::BTreeMap<String, String> = collections::BTreeMap::new();
-                for g in generics.iter() { typed.insert(nikaia_std::block::Text::from(file.text(g.name).to_string()), nikaia_std::block::Text::from(file.text(g.name).to_string())); }
-                for arg in args.iter() {
-                    let written = file.text(arg.ty.name);
-                    if arg.ty.generics.is_empty() && typed.contains_key(nikaia_std::index::as_text(&written)) { typed.insert(nikaia_std::block::Text::from(file.text(arg.name).to_string()), written); }
+                let declared = check_function_declared(file, generics);
+                let mut walked = check_function_walked_already(&walks, &own); #[allow(clippy::redundant_locals)] let declared = declared;
+                if (walked.len() as i64) == declared.len() as i64 { continue; }
+                let before = walked.len() as i64;
+                let taken = check_function_taken(file, args);
+                let mut held: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+                check_function_brackets(file, args, &declared, &mut held);
+                let handed = check_function_handed_to_a_walk(file, body, &check_function_typed(&declared, &taken), &held, &check_function_holders(&taken, ""), &walks);
+                for parameter in handed.iter() { walked.insert(nikaia_std::block::Text::from(parameter.to_string())); }
+                if (walked.len() as i64) == before { continue; }
+                if before == 0 {
+                    for parameter in declared.iter() { if check_function_tests_kind_of(file, body, parameter) { walked.insert(nikaia_std::block::Text::from(parameter.to_string())); } }
+                    walks.remove(nikaia_std::index::as_text(&(format!("$test {}", own))));
                 }
-                let mut through: Option<String> = None;
-                for expr in visited_in_block(body) {
-                    match expr {
-                        Expr::Call { func, args: given, .. } => {
-                            let func = nikaia_std::boxed::open(func);
-                            let callee = check_function_callee(file, func);
-                            if !walks.contains_key(nikaia_std::index::as_text(&callee)) { continue; }
-                            for handed in check_function_handed(file, func, given) {
-                                let parameter: String = match match typed.get(nikaia_std::index::as_text(&handed)) {
-                                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                                    None => None,
-                                } { Some(__nikaia_value) => __nikaia_value, None => continue };
-                                through = Some(parameter);
-                            }
-                        },
-                        _ => { },
-                    }
-                }
-                let parameter = match through { Some(__nikaia_value) => __nikaia_value, None => continue };
-                walks.insert(own, parameter);
+                check_function_keep_walk(walks, own, &declared, &walked, &taken);
                 added = true;
             },
             _ => { },
         }
     }
     added
+}
+
+#[inline(always)]
+pub(crate) fn check_function_walked_already(walks: &collections::BTreeMap<String, String>, key: &str) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for parameter in check_walk_names(&nikaia_std::index::or(match walks.get(nikaia_std::index::as_text(&key)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into())) { out.insert(parameter); }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn check_function_typed(declared: &[String], taken: &[(String, String)]) -> collections::BTreeMap<String, String> {
+    let mut typed: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    for parameter in declared.iter() { typed.insert(nikaia_std::block::Text::from(parameter.to_string()), nikaia_std::block::Text::from(parameter.to_string())); }
+    for (name, written) in taken.iter() { if nikaia_std::list::contains(&declared, &written) { typed.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(written.to_string())); } }
+    typed
+}
+
+#[inline(always)]
+pub(crate) fn check_function_holders(taken: &[(String, String)], owner: &str) -> collections::BTreeMap<String, String> {
+    let mut out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    for (name, written) in taken.iter() { out.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(written.to_string())); }
+    if owner != "" { out.insert(String::from("self"), nikaia_std::block::Text::from(owner.to_string())); }
+    out
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1877,39 +1975,61 @@ pub(crate) fn check_function_methods_through(file: &ParsedView<'_, '_, '_, '_, '
     let mut added = false;
     for item in file.items.iter() {
         match &item.node {
-            Item::Impl { trait_name, target, methods, .. } => {
+            Item::Impl { trait_name, target, methods, bounds, generics, .. } => {
                 let trait_name = *trait_name;
                 if trait_name.is_some() { continue; }
                 let parameters = impl_parameters(file.words, target, &declared);
-                if parameters.is_empty() { continue; }
+                let head = impl_head_bounds(generics, bounds);
                 let owner = file.text(target.name); #[allow(clippy::redundant_locals)] let parameters = parameters;
-                let held = check_function_fields_of_parameters(file, &owner, target); #[allow(clippy::redundant_locals)] let parameters = parameters;
+                let mut held = check_function_fields_of_parameters(file, &owner, target); #[allow(clippy::redundant_locals)] let parameters = parameters;
+                check_function_bracketed(file, "self", &target.generics, &parameters, &mut held);
                 for method in methods.iter() {
+                    let _nikaia_turn = nikaia_std::block::Turn::start();
                     match &method.node {
-                        Item::Fn { name, args, body, .. } => {
+                        Item::Fn { name, generics: own, args, body, .. } => {
                             let name = *name;
+                            if (unsafe { nikaia_std::proven::add::<i64>(parameters.len() as i64, own.len() as i64) }) == 0 { continue; }
                             let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                             let key = format!("{}::{}", owner, file.text(called));
-                            if walks.contains_key(nikaia_std::index::as_text(&key)) { continue; }
-                            let mut through: Option<String> = None;
-                            for parameter in parameters.iter() { if through.is_none() && check_function_reflects_on(file, body, parameter) { through = Some(nikaia_std::block::Text::from(parameter.to_string())); } }
-                            if through.is_none() {
-                                let mut typed: collections::BTreeMap<String, String> = collections::BTreeMap::new();
-                                for parameter in parameters.iter() { typed.insert(nikaia_std::block::Text::from(parameter.to_string()), nikaia_std::block::Text::from(parameter.to_string())); }
-                                for arg in args.iter() {
-                                    let written = file.text(arg.ty.name);
-                                    if arg.ty.generics.is_empty() && typed.contains_key(nikaia_std::index::as_text(&written)) { typed.insert(nikaia_std::block::Text::from(file.text(arg.name).to_string()), written); }
+                            #[allow(unused_mut)] let mut names = parameters.copy_owned();
+                            names.extend(check_function_declared(file, own));
+                            let mut walked = check_function_walked_already(&walks, &key); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+                            if (walked.len() as i64) == names.len() as i64 { continue; }
+                            let before = walked.len() as i64;
+                            let taken = check_function_taken(file, args);
+                            if before == 0 {
+                                walked = check_function_walked_by(file, own, args, body);
+                                for parameter in parameters.iter() { if check_function_reflects_on(file, body, parameter) { walked.insert(nikaia_std::block::Text::from(parameter.to_string())); } }
+                                for g in head.iter() { if nikaia_std::list::contains(&parameters, &file.text(g.name)) && check_function_bound_walks(file, g, body) { walked.insert(nikaia_std::block::Text::from(file.text(g.name).to_string())); } }
+                            }
+                            let mut within = held.copy_owned();
+                            check_function_brackets(file, args, &names, &mut within);
+                            let handed = check_function_handed_to_a_walk(file, body, &check_function_typed(&names, &taken), &within, &check_function_holders(&taken, &owner), &walks);
+                            for parameter in handed.iter() { walked.insert(nikaia_std::block::Text::from(parameter.to_string())); }
+                            if (walked.len() as i64) == before { continue; }
+                            check_function_keep_walk(walks, nikaia_std::block::Text::from(key.to_string()), &names, &walked, &taken);
+                            check_function_keep_functions(file, walks, &nikaia_std::block::Text::from(key.to_string()), body, &walked);
+                            let mut slots: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+                            slots.reserve_in(names.iter().size_hint().0, nikaia_std::block::place::Block); for parameter in names.iter() {
+                                if !walked.contains(nikaia_std::index::as_text(&parameter)) { continue; }
+                                let mut slot: String = String::from("-");
+                                let mut at = 0;
+                                for g in target.generics.iter() {
+                                    if slot == "-" && nikaia_std::list::contains(&parameters, &parameter) && file.text(g.name) == *parameter { slot = format!("{}", at); }
+                                    at += 1;
                                 }
-                                through = check_function_handed_to_a_walk(file, body, &typed, &held, &walks);
+                                slots.push_in(slot, nikaia_std::block::place::Block);
                             }
-                            let parameter = match through { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            let mut slot = 0;
-                            for g in target.generics.iter() {
-                                if file.text(g.name) == parameter { break; }
-                                slot += 1;
+                            walks.insert(format!("$slot {}", key), nikaia_std::block::Text::from(slots.join(", ")));
+                            let method_name = format!("$method {}", file.text(called));
+                            let mut beside = check_walk_names(&nikaia_std::index::or(match walks.get(nikaia_std::index::as_text(&method_name)) {
+                                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                                None => None,
+                            }, || "".into()));
+                            if !nikaia_std::list::contains(&beside, &key) {
+                                beside.push(key);
+                                walks.insert(method_name, nikaia_std::block::Text::from(beside.join(", ")));
                             }
-                            walks.insert(format!("$slot {}", key), format!("{}", slot));
-                            walks.insert(key, parameter);
                             added = true;
                         },
                         _ => { },
@@ -1947,43 +2067,104 @@ pub(crate) fn check_function_fields_of_parameters(file: &ParsedView<'_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_function_handed_to_a_walk(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, typed: &collections::BTreeMap<String, String>, held: &collections::BTreeMap<String, String>, walks: &collections::BTreeMap<String, String>) -> Option<String> {
-    let mut through: Option<String> = None;
+pub(crate) fn check_function_handed_to_a_walk(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, typed: &collections::BTreeMap<String, String>, held: &collections::BTreeMap<String, String>, holders: &collections::BTreeMap<String, String>, walks: &collections::BTreeMap<String, String>) -> collections::BTreeSet<String> {
+    let mut through: collections::BTreeSet<String> = collections::BTreeSet::new();
     for expr in visited_in_block(body) {
         match expr {
             Expr::Call { func, args: given, .. } => {
                 let func = nikaia_std::boxed::open(func);
                 let callee: String = match func {
-                    Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(file.text(symbol).to_string()) },
-                    _ => continue,
+                    Expr::Path(segments, _) => path_text(segments, file.words),
+                    _ => check_function_callee(file, func),
                 };
-                if !walks.contains_key(nikaia_std::index::as_text(&callee)) { continue; }
-                for arg in given.iter() {
-                    let parameter: String = match arg {
-                        Expr::Variable(symbol, _) => { let symbol = *symbol; match match typed.get(nikaia_std::index::as_text(&(file.text(symbol)))) {
-                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                            None => None,
-                        } { Some(__nikaia_value) => __nikaia_value, None => continue } },
-                        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; match base {
-                            Expr::Variable(symbol, _) => {
-                                let symbol = *symbol;
-                                if file.text(symbol) != "self" { continue; }
-                                match match held.get(nikaia_std::index::as_text(&(file.text(name)))) {
-                                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                                    None => None,
-                                } { Some(__nikaia_value) => __nikaia_value, None => continue }
-                            },
-                            _ => continue,
-                        } },
-                        _ => continue,
-                    };
-                    through = Some(parameter);
+                if walks.contains_key(nikaia_std::index::as_text(&callee)) { check_function_handed_in_brackets(file, func, typed, &mut through); }
+                check_function_handed_by(file, given, &callee, typed, held, walks, &mut through);
+            },
+            Expr::MethodCall { receiver, method, args: given, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                let called = match walks.get(nikaia_std::index::as_text(&(format!("$method {}", file.text(method))))) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let holder: String = match receiver {
+                    Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::index::or(match holders.get(nikaia_std::index::as_text(&(file.text(symbol)))) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || "".into()) },
+                    _ => String::from(""),
+                };
+                for callee in check_walk_names(&called) {
+                    if holder == "" || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(callee)), ::core::convert::AsRef::<str>::as_ref(&(holder)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() }) {
+                        check_function_handed_by(file, given, &callee, typed, held, walks, &mut through);
+                        check_function_handed_by_receiver(file, receiver, &callee, held, walks, &mut through);
+                    }
                 }
             },
             _ => { },
         }
     }
     through
+}
+
+#[inline(always)]
+pub(crate) fn check_function_brackets(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[FnArg], declared: &[String], held: &mut collections::BTreeMap<String, String>) { for arg in args.iter() { check_function_bracketed(file, &file.text(arg.name), &arg.ty.generics, declared, held); } }
+
+#[inline(always)]
+pub(crate) fn check_function_bracketed(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &str, brackets: &[Type], declared: &[String], held: &mut collections::BTreeMap<String, String>) {
+    let mut at = 0;
+    for one in brackets.iter() {
+        if one.generics.is_empty() && nikaia_std::list::contains(&declared, &file.text(one.name)) { held.insert(format!("$of {} {}", value, at), nikaia_std::block::Text::from(file.text(one.name).to_string())); }
+        at += 1;
+    }
+}
+
+#[inline(always)]
+pub(crate) fn check_function_handed_by_receiver(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, callee: &str, held: &collections::BTreeMap<String, String>, walks: &collections::BTreeMap<String, String>, through: &mut collections::BTreeSet<String>) {
+    let value: String = match receiver {
+        Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(file.text(symbol).to_string()) },
+        _ => return,
+    };
+    for slot in check_walk_names(&nikaia_std::index::or(match walks.get(nikaia_std::index::as_text(&(format!("$slot {}", callee)))) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into())) {
+        let parameter = match match held.get(nikaia_std::index::as_text(&(format!("$of {} {}", value, slot)))) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        through.insert(parameter);
+    }
+}
+
+#[inline(always)]
+pub(crate) fn check_function_handed_by(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, given: &[Expr], callee: &str, typed: &collections::BTreeMap<String, String>, held: &collections::BTreeMap<String, String>, walks: &collections::BTreeMap<String, String>, through: &mut collections::BTreeSet<String>) {
+    if !walks.contains_key(nikaia_std::index::as_text(&callee)) { return; }
+    let places = check_walk_names(&nikaia_std::index::or(match walks.get(nikaia_std::index::as_text(&(format!("$at {}", callee)))) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "-1".into()));
+    let mut at = 0;
+    for arg in given.iter() {
+        let decides = nikaia_std::list::contains(&places, &format!("{}", at)) || nikaia_std::list::contains(&places, &"-1");
+        at += 1;
+        if !decides { continue; }
+        let parameter: String = match arg {
+            Expr::Variable(symbol, _) => { let symbol = *symbol; match match typed.get(nikaia_std::index::as_text(&(file.text(symbol)))) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => continue } },
+            Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; match base {
+                Expr::Variable(symbol, _) => {
+                    let symbol = *symbol;
+                    if file.text(symbol) != "self" { continue; }
+                    match match held.get(nikaia_std::index::as_text(&(file.text(name)))) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    } { Some(__nikaia_value) => __nikaia_value, None => continue }
+                },
+                _ => continue,
+            } },
+            _ => continue,
+        };
+        through.insert(parameter);
+    }
 }
 
 pub fn check_function_public_shape_walks(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walks: &collections::BTreeMap<String, String>) -> Vec<CheckFinding> {
@@ -1995,7 +2176,10 @@ pub fn check_function_public_shape_walks(file: &ParsedView<'_, '_, '_, '_, '_, '
                 let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let own = file.text(called);
                 if !is_public || generics.is_empty() { continue; }
-                let parameter: String = match match walks.get(nikaia_std::index::as_text(&own)) {
+                let parameter: String = match match check_walk_names(&nikaia_std::index::or(match walks.get(nikaia_std::index::as_text(&own)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into())).get(0) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 } { Some(__nikaia_value) => __nikaia_value, None => continue };

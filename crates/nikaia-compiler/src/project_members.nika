@@ -64,6 +64,10 @@ pub trait ProjectMembersHost {
 	/// directory each under its name
 	/// ([ADR-338](../../../docs/specification/adr/adr-338.md) D2).
 	fn shipped(ref self) -> fs::Path sync
+	/// Whether the package at `root` offers what is copied where it is called
+	/// ([ADR-specialization-1](../../../docs/specification/adr/adr-specialization-1.md)
+	/// D9): a function that exists only as copies, a grammar that takes types.
+	fn offers_copies(ref self, root: ref fs::Path) -> bool sync
 }
 
 /// **The official packages, and the version of each this toolchain ships**
@@ -182,6 +186,13 @@ pub struct ProjectMembersDependency {
 	/// its surface and generated as no crate of this build. Null for every
 	/// other package (D4).
 	pub lowered: String?,
+	/// **Whether the program reaches it only through another package**
+	/// (#5085): it is read for the copies this program holds of the other's
+	/// functions
+	/// ([ADR-specialization-1](../../../docs/specification/adr/adr-specialization-1.md)
+	/// D9), and the program's own files do not name it
+	/// ([ADR-286](../../../docs/specification/adr/adr-286.md) D21).
+	pub beneath: bool,
 }
 
 /// **The packages a project depends on by path**
@@ -244,9 +255,17 @@ fn project_members_packages_in[H: ProjectMembersHost](
 	// whichever of the two was resolved first
 	// ([ADR-286](../../docs/specification/adr/adr-286.md) D20).
 	let mut here: collections::HashMap[fs::Path, String] = collections::HashMap()
+	let mut named: Vec[fs::Path] = []
 	for (name, path) in located.iter() {
-		here.insert(project_members_canonical(root.join(path)), name.clone())
+		let at = project_members_canonical(root.join(path))
+		if project_members_lowered_crate(manifest, name) == null {
+			named.push(at.clone())
+		}
+		here.insert(at, name.clone())
 	}
+	// And the packages under them that a copy may reach (#5085), after
+	// every one the program names itself.
+	let beneath = project_members_beneath(manifest, named, here, fetched, host)
 
 	for (name, path) in located.iter() {
 		let root = project_members_canonical(root.join(path))
@@ -273,25 +292,121 @@ fn project_members_packages_in[H: ProjectMembersHost](
 			eprintln(f"note: `{name}`'s own `[build]` is ignored: a package is built with the settings of the program that uses it.")
 		}
 
-		// **Its own keys**, so its `use` lines are read the way its own
-		// build would read them (ADR-286 D21).
-		// A Rust crate among them under the name a call writes it by.
-		let mut reachable: collections::BTreeSet[String] = dependency.keys.iter().chain(
-			dependency.foreign.iter(),
-		).map(fn(x) { x.clone() }).collect()
-		// And the official packages it takes in by a `use` (ADR-338 D3).
-		reachable.extend(project_members_taken_in(dependency, root, host).iter().map(fn(pair) {
-			pair.0.clone()
-		}))
 		out.push(ProjectMembersDependency {
 			name: name.clone(),
 			renames: project_members_renames_in(dependency, root, here, fetched, host),
+			reachable: project_members_reachable(dependency, root, host),
 			root: root,
-			reachable: reachable,
 			lowered: project_members_lowered_crate(manifest, name),
+			beneath: false,
+		})
+	}
+	out.extend(beneath)
+	return out
+}
+
+/// The names a package may reach, **its own keys**, so its `use` lines are
+/// read the way its own build would read them (ADR-286 D21): a Rust crate
+/// among them under the name a call writes it by, and the official packages
+/// it takes in by a `use` (ADR-338 D3).
+fn project_members_reachable[H: ProjectMembersHost](
+	dependency: ref ProjectMembersManifest,
+	root: ref fs::Path,
+	host: ref H,
+) -> collections::BTreeSet[String] {
+	let mut reachable: collections::BTreeSet[String] = dependency.keys.iter().chain(
+		dependency.foreign.iter(),
+	).map(fn(x) { x.clone() }).collect()
+	reachable.extend(project_members_taken_in(dependency, root, host).iter().map(fn(pair) {
+		pair.0.clone()
+	}))
+	return reachable
+}
+
+/// **The packages a copy may reach that the program does not name** (#5085),
+/// each entered in `here` under the word this build uses for it. A package's
+/// function that exists only as copies is copied into this program
+/// ([ADR-specialization-1](../../../docs/specification/adr/adr-specialization-1.md)
+/// D9), and what it calls of the package's own dependencies may be one too, so
+/// the packages of each package that offers copies are read, and theirs in
+/// turn, from `named`, the roots of the program's own.
+///
+/// The word is the package's `[package] name`, as `project_members_renames_in`
+/// names a package the program does not; where another package or a crate of
+/// this build has it, its parent's word goes in front.
+fn project_members_beneath[H: ProjectMembersHost](
+	manifest: ref ProjectMembersManifest,
+	named: Vec[fs::Path],
+	mut here: collections::HashMap[fs::Path, String],
+	fetched: ref collections::BTreeMap[String, fs::Path],
+	host: ref H,
+) -> Vec[ProjectMembersDependency] throws {
+	let mut taken: collections::BTreeSet[String] = manifest.foreign.iter().map(fn(x) {
+		x.clone()
+	}).collect()
+	taken.extend(here.values().map(fn(word) { word.clone() }))
+	let mut found: Vec[fs::Path] = []
+	let mut crates: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for at in named {
+		project_members_beneath_of(at, here, taken, found, crates, fetched, host)
+	}
+	// Each package's words after all of them have theirs.
+	let mut out: Vec[ProjectMembersDependency] = []
+	for at in found {
+		let dependency = host.manifest_at(at.join("nikaia.toml"))
+			?? throw ProjectMembersRefusal::Manifest
+		let word = here.get(at) ?? continue
+		out.push(ProjectMembersDependency {
+			name: word.clone(),
+			renames: project_members_renames_in(dependency, at, here, fetched, host),
+			reachable: project_members_reachable(dependency, at, host),
+			root: at.clone(),
+			lowered: crates.get(word)?.clone(),
+			beneath: true,
 		})
 	}
 	return out
+}
+
+/// The packages under the one at `root`, and theirs in turn, each entered in
+/// `found` and under its word in `here` and `taken`; the ones already lowered
+/// into a crate in `crates`, and nothing under those.
+fn project_members_beneath_of[H: ProjectMembersHost](
+	root: ref fs::Path,
+	mut here: collections::HashMap[fs::Path, String],
+	mut taken: collections::BTreeSet[String],
+	mut found: Vec[fs::Path],
+	mut crates: collections::BTreeMap[String, String],
+	fetched: ref collections::BTreeMap[String, fs::Path],
+	host: ref H,
+) throws {
+	let read = host.manifest_at(root.join("nikaia.toml"))
+		?? throw ProjectMembersRefusal::Manifest
+	let theirs = project_members_located(read, root, fetched, host)
+	if theirs.is_empty() || !host.offers_copies(root) {
+		return
+	}
+	for (key, path) in theirs.iter() {
+		let at = project_members_canonical(root.join(path))
+		continue if here.contains_key(at)
+		let package = host.manifest_at(at.join("nikaia.toml"))
+			?? throw ProjectMembersRefusal::Manifest
+		let mut word: String = package.name?.clone() ?? key.clone()
+		if taken.contains(word) {
+			let parent = here.get(root) ?? ""
+			word = f"{parent}_{key}"
+		}
+		while taken.contains(word) {
+			word.push('_')
+		}
+		taken.insert(word.clone())
+		here.insert(at.clone(), word.clone())
+		found.push(at.clone())
+		match project_members_lowered_crate(read, key) {
+			null => project_members_beneath_of(at, here, taken, found, crates, fetched, host),
+			lowered => crates.insert(word, lowered),
+		}
+	}
 }
 
 /// The crate `manifest` says dependency `name` is already lowered into
@@ -326,9 +441,9 @@ fn project_members_lowered_crate(
 /// refused to let two packages share. Either way it is a function of the
 /// directory and not of who asked.
 ///
-/// One level deep, because one level is what is read: a dependency's own
-/// dependencies are its crate's business (D3), and nothing below it is in this
-/// program's ledger to be renamed.
+/// `here` holds every package this build reads: the program's own, and those a
+/// copy may reach (`project_members_beneath`). What lies below them is its
+/// crate's business (D3), and not in this program's ledger to be renamed.
 fn project_members_renames_in[H: ProjectMembersHost](
 	dependency: ref ProjectMembersManifest,
 	dependency_root: ref fs::Path,

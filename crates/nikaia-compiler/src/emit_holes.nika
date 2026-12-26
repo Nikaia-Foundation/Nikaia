@@ -596,13 +596,19 @@ fn emit_holes_comptimes[H: EmitHolesHost](
 /// and an option's default call, and what those call in turn. Their values
 /// reach the Rust as literals, so the Rust may never call them, and `rustc`
 /// would say *never used* about a function the program used. Each gets
-/// `#[allow(dead_code)]`; a function nothing calls is still warned.
+/// `#[allow(dead_code)]`; a function nothing calls is still warned. `read` is
+/// what the checker saw a build-time value read (`folded_comptimes`): the
+/// argument of a `comptime` parameter is one no declaration shows (#4066).
 fn emit_holes_built_at_build_time[H: EmitHolesHost](
 	host: ref H,
 	words: ref winnow_grammar::InternerContext,
 	items: ref Vec[Spanned[Item]],
+	read: ref collections::BTreeSet[String],
 ) -> collections::BTreeSet[String] sync {
 	let mut waiting: Vec[String] = []
+	for name in read {
+		waiting.push(name.clone())
+	}
 	// A free function's place among the items, by name; the last one written
 	// wins, as a second definition would.
 	let mut free: collections::BTreeMap[String, i64] = collections::BTreeMap()

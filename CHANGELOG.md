@@ -8,6 +8,52 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1833] — 2026-12-26
+
+**A choice stands wherever its value does: between lambdas, in a field that holds a view, beside a value made there**
+- An `if`, a `match` or a block whose arms are lambdas or named functions is a function value wherever a lambda alone is one: handed back, bound to a declared type, assigned, stored, or handed to a function that keeps it. It was an internal compiler error, as was a lambda as a function's last value without `return`. (#5056)
+- A field that holds a view takes an `if`, a `match` or a block as it takes a name, `Holds { p: if c { a } else { b } }`; so does `let q: ref Part = if c { a } else { b }`. It was NK1106 or an internal compiler error. A returned struct may view several values the function made. (#5055)
+- A `let` over a choice, one arm a part of a `mut` place and one a value made there, builds: the name is a view of the part, or takes it where the body keeps the name. (#5076)
+- An arm beside a `null` arm, and one over a tuple or with a guard, takes its parts out of a `mut` place. A part an arm assigns (`list = []`) reaches the caller; the value was lost silently, or it was an internal compiler error. `return match` over a `mut` parameter whose arms give it a new value is no longer NK2108. (#5075)
+- `a ?? if c { 7 } else { return 100 }` returns 100 from the function; it took 100 as the value of the `??`. The same for a `match`, a block, `break` and `continue`. An argument that makes an option of its own and reads what the call changes builds. (#4991)
+- Text made by a function can be given to a field or an `enum` part written `ref String`, also with `with`, and lives as long as the value that views it; it was NK1343 or NK1106. (#5180, #4872)
+- Text made on the spot beside a view in a `??` chain that ends in a jump works in either order and copies nothing; kept past its block it is NK1102, NK1104 or NK1105 instead of NK1343. (#5178)
+- A list, a map or a struct made in an inner block or a loop can be viewed by a value outside it, also through a function that stores the view; it was NK1343. A list of such structs that removes entries inside the loop is NK2304. (#5179)
+- A function can store a view it reads out of one struct parameter in another, `mut` one; a change of the list it points into while it is read is NK2305. (#5070) Giving a `ref` field a new view is no longer NK2305 because something else views the list it was first given. (#5202)
+- A struct of views can be lent to a method of a loop variable: NK2302 knows the type of a `for` variable, a call's result, an element, an arm's name and a lambda's parameter. A local that hides a parameter is read as itself, so a kept struct is refused there, where the check passed it before. (#5071)
+- A task, a kept function and a supervisor's child may have a variable of their own with the name of one outside; correct programs were refused with NK2101, NK2105, NK2501 or NK1229. (#4970)
+- A caret ends where the statement it points at ends, not under a comment behind it. (#5052) The syntax tree as JSON says what is written with each node: `pub`, `mut`, `throws`, `ref` and `?` of a type, an alias, further bounds. (#5054)
+
+## [0.0.1832] — 2026-12-26
+
+**A function lists its parameters and a struct its functions while building, and HTTP/1.1 is a package**
+- `[F: Fn]` takes a function, and `F::params` lists its parameters while the program is built: `p.default` is the default or `null`, `p.attribute(X)` and `p.attributes(X)` read its attributes. `F::result` is the type it returns, and `T::kind` of a function type is `Fn(F)`. A function with defaulted parameters can be handed on by its name. (#4654)
+- `S::functions` lists the public functions of a struct; `f.call(service) fn(p) { .. }` calls one with an argument per parameter, and `f.changes` says whether it writes. One that takes `mut self` or `keep self`, or has type parameters of its own, is listed and its call is NK1180. (#4657)
+- A function walks the shape of every type parameter it bounds by `Struct`, `Enum` or `Fn`, several in one function, in free functions and in methods; a method was refused with NK1171 before. (#4711)
+- A function that walks a type works when another package calls it with a type of its own, also where its copy reaches a package that only its own package names. (#5012, #5085)
+- A method handed over by its path, `call(Counter::add)`, is adapted as a free function is, with its receiver as first parameter, instead of an internal compiler error. (#4653)
+- The HTTP server is the package `packages/http` and the HTTP/1.1 parser the package `packages/http1`; `std::http1` is gone. A field read through a loan, and one after `?? return`, is handed back as a view. A package that depends on another can hand on the views its methods return. (#4656)
+- The HTTP/1.1 parser answers 400 to a head two servers could read differently, and `Expect: 100-continue` is answered. (#4626) An answer keeps its status, a file body that ends early closes the connection, and a line break in `content_type` is a logged 500. (#4625)
+- `tools/registry` reads and writes a package's index file: `format FILE` prints it in its one spelling, `add FILE ENTRY` prints it with a version added; both refuse what ADR-registry-1 D1 does not allow. (#4609)
+- A document value of the wrong type is refused naming only what could stand there, not the compiler's own guards (`i == 1`). (#5379)
+
+## [0.0.1831] — 2026-12-26
+
+**A list holds lambdas without a written type, an untyped number takes its type from its uses, and a pattern reads a name through a module's alias**
+- Lambdas and named functions in a list, a tuple or a nested list run without a written type (`let fs = [fn(x: i64) { x * 2 }, fn(x: i64) { x + 1 }]`). (#4236)
+- A lambda or task whose last statement is an `if` or `match` with a `return` in every branch, or a `panic` after a `return`, has the type of its `return`s; text or a `bool` in one place and a number in another is NK1104. (#4072)
+- The counter of a `for` over a range or list of literals, and an untyped number whose method is given a `u8`, `u32`, `u64` or `i32`, take the type their uses give; it is rotated and shifted by a count of any integer type. (#4163, #4126)
+- `m.get(k) ?? (if wide { "a" } else { "b" })` compiles. (#4163)
+- A walk bound to a name is summed like one written in a chain, also from `par_iter()`, `zip`, `windows` and `chunks`. (#4237)
+- After `use std::process as proc`, `proc::Exit::Code(c)` matches and is thrown as the type it names; a pattern over a struct of a module gives each field its type, and one that leaves fields out without `..` is NK1234. (#4034, #4035)
+- The short form of a one-variant enum works in f-string holes, `comptime` values, `async(race)` arms, grammar rules and defaults. (#4034)
+- `ref Array[T]?` is a view that may be absent wherever it is written; a run of optional elements is `ref Array[T?]`. (#4201)
+- A `comptime`, or a field's default, whose call can fail and is not caught is NK2605, which names the error and the two ways out. (#4125)
+- What only a `comptime` parameter's argument, a hole or a block of a `comptime` uses is no longer warned "never used". (#4066)
+- An unproved `assert` whose comparison hands a value over builds under `unproved-claims = "warn"`. (#4324)
+- Checking a loop that adds up `a.max(b)`, `a.min(b)` or a function's result takes seconds where it took half a minute. (#4576)
+- `io::stdout().whole fn { ... }` writes what its block prints as one piece, also where the block throws; a `std` method written in Nikaia takes a lambda that changes what it captures or throws. (#3837)
+
 ## [0.0.1830] — 2026-12-26
 
 **Test programs that need only std build without Cargo**
@@ -42,6 +88,7 @@ has no heading here; `CLAUDE.md` draws the line.
 - A list a C function hands back is followed when it is bound or assigned to another name, without a copy; a `return` or an assignment of such a list inside a branch is NK2509 instead of an internal compiler error. (#4489)
 - The help of NK1110 names what makes the item public, `pub grammar Priv` or `pub fn of` in the `impl`, and a private generic called with its types in brackets is NK1110, not NK1117. (#5124)
 - Calling a rule of a package's grammar, or of one in another file, that is no entry says so and proposes `entry rule`; it was NK1245. (#5125)
+
 
 ## [0.0.1827] — 2026-12-25
 

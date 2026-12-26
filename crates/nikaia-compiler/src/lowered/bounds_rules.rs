@@ -5209,7 +5209,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut values: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     values.insert(String::from("o"), String::from("Outer"));
     let fields = rules_plain_fields(&types);
-    if !(rules_places(&values, "Inner", &fields) == vec!["o.inner", "o.inner.deep.inner"]) { nikaia_std::abort::assertion_failed("assert(rules_places(values, \"Inner\", fields) == [\"o.inner\", \"o.inner.deep.inner\"])", None, &[("rules_places(values, \"Inner\", fields)", (&&nikaia_std::abort::Operand(&(rules_places(&values, "Inner", &fields)))).shown()), ("[\"o.inner\", \"o.inner.deep.inner\"]", (&&nikaia_std::abort::Operand(&(vec!["o.inner", "o.inner.deep.inner"]))).shown()), ]) };
+    match (&(rules_places(&values, "Inner", &fields)), &(vec!["o.inner", "o.inner.deep.inner"]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(rules_places(values, \"Inner\", fields) == [\"o.inner\", \"o.inner.deep.inner\"])", None, &[("rules_places(values, \"Inner\", fields)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"o.inner\", \"o.inner.deep.inner\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     if !(rules_places(&values, "Outers", &fields).is_empty()) { nikaia_std::abort::assertion_failed("assert(rules_places(values, \"Outers\", fields).is_empty())", None, &[]) };
     Ok(())
 }

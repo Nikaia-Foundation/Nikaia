@@ -249,7 +249,6 @@ fn every_module_the_ledger_declares_is_importable() {
         "foreign",
         "fs",
         "html",
-        "http1",
         "io",
         "net",
         "text",

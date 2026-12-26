@@ -231,6 +231,11 @@ pub struct TierAsk {
 	/// `.name` (`tier_beside_views`, #585): a call of one in another file on
 	/// a lent receiver hands back a view of it, as one of this file's does.
 	pub beside_views: ref collections::BTreeSet[String],
+	/// **The methods of the packages this one depends on** (#4656), as this
+	/// package writes them, `http1::Head::path`, and whether each hands back
+	/// a view of text (`tier_beneath_views`, `tier_ledger_views`): a call of
+	/// one is answered as a call of a method of `std` is.
+	pub beneath: ref collections::BTreeMap[String, bool],
 	/// **The structs a `members[S]` of the package's grammars fills**
 	/// (`tier_beside_members`): each field is given text of its own there
 	/// (ADR-text-representation-v2 D12, D13).
@@ -381,6 +386,85 @@ pub fn tier_beside_views(files: ref Vec[ParsedView]) -> collections::BTreeSet[St
 		}
 	}
 	return out
+}
+
+/// **The methods of other packages, read off their files** (#4656), each file
+/// already decided: `http1::Head::path`, and whether its result is a view of
+/// text, a nullable one too. `TierAsk.beneath` for the program's own files,
+/// which see the files of every package they depend on.
+pub fn tier_beneath_views(files: ref Vec[ParsedView]) -> collections::BTreeMap[String, bool] {
+	let mut out: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	for file in files {
+		let package = file.package ?? continue
+		for item in file.items {
+			match item.node {
+				Item::Impl { target, methods, .. } => {
+					let owner = f"{package}::{file.words.resolve(target.name)}"
+					for method in methods {
+						match method.node {
+							Item::Fn { name, ret_type, receiver, .. } => {
+								if receiver == null {
+									continue
+								}
+								let view = match ret_type {
+									null => false,
+									returned => a_text_view(file.words, returned),
+								}
+								out.insert(f"{owner}::{own_name(name, file.words)}", view)
+							},
+							else => {},
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return out
+}
+
+/// A view of text as the pass writes it: `ref String`, a nullable one too.
+fn a_text_view(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+	return ty.is_view
+		&& names.resolve(ty.name) == "String"
+		&& ty.generics.len() == 0
+		&& !ty.is_tuple
+		&& !ty.is_slice
+		&& ty.code == null
+}
+
+/// `tier_beneath_views`, read off what a package's ledger says of the packages
+/// beneath it (`entries_beneath`): a dependency's own files are decided with these,
+/// since this build need not have the files of those packages (ADR-286 D21).
+pub fn tier_ledger_views(ledger: ref Ledger) -> collections::BTreeMap[String, bool] {
+	let mut out: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	for (key, contract) in ledger.functions {
+		let signature = contract.signature ?? continue
+		if signature.takes_a_receiver() {
+			out.insert(key.clone(), views_text(signature))
+		}
+	}
+	return out
+}
+
+/// Whether a signature's result is a view of text, a nullable one too.
+fn views_text(signature: ref Signature) -> bool {
+	let result = signature.result ?? return false
+	let text = match result {
+		Ty::Nullable(inner) => inner.clone(),
+		else => result.clone(),
+	}
+	return text.is_a_view() && text.owned().text() == "String"
+}
+
+/// Whether the package beneath that declares this method on the receiver's
+/// type hands back a view of text there; `null` where none declares it. The
+/// receiver's type is as the file writes it, `h::Head` under `use http1 as h`.
+fn beneath_views(method: String, of: String?, ask: ref TierAsk) -> bool? {
+	let written = of ?? return null
+	let (word, ty) = written.split_once("::") ?? return null
+	let package = ask.aliases[word] ?? word
+	return ask.beneath[f"{package}::{ty}::{method}"]
 }
 
 /// A list type of text of its own, as written: `Vec[String]`.
@@ -3065,7 +3149,7 @@ fn bind_static_payloads(pattern: ref MatchPattern, ask: ref TierAsk, mut walk: T
 			if path.is_empty() {
 				return false
 			}
-			let written = unaliased_in(ask.aliases, joined_segments(path, ask.names))
+			let written = joined_segments(path, ask.names)
 			let declared = walk.declared.variants[written]?.clone() ?? return false
 			let (of, variant) = variant_named(written)
 			let mut at = 0
@@ -3086,7 +3170,7 @@ fn bind_static_payloads(pattern: ref MatchPattern, ask: ref TierAsk, mut walk: T
 			}
 		}
 		MatchPattern::Named { path, fields, .. } => {
-			let owner = unaliased_in(ask.aliases, joined_segments(path, ask.names))
+			let owner = joined_segments(path, ask.names)
 			for field in fields {
 				let name = ask.names.resolve(field.name).clone()
 				let key = (owner.clone(), name.clone())
@@ -3281,7 +3365,7 @@ fn bind_lent_payloads(
 			if path.is_empty() || joined_segments(path, ask.names) == "Some" {
 				return
 			}
-			let written = unaliased_in(ask.aliases, joined_segments(path, ask.names))
+			let written = joined_segments(path, ask.names)
 			if !lent_root(scrutinee, ask, walk) {
 				return
 			}
@@ -3299,7 +3383,7 @@ fn bind_lent_payloads(
 			if !lent_root(scrutinee, ask, walk) {
 				return
 			}
-			let owner = unaliased_in(ask.aliases, joined_segments(path, ask.names))
+			let owner = joined_segments(path, ask.names)
 			for field in fields {
 				let text = payload_text(owner, ask.names.resolve(field.name).clone(), -1, ask, walk)
 					?? continue
@@ -4324,7 +4408,7 @@ fn program_method_keys(
 		let own = f"{of ?? ""}::{method}"
 		if keys.contains(own) {
 			keys = [own]
-		} else if std_declares(method, of, ask) {
+		} else if std_declares(method, of, ask) || beneath_views(method, of, ask) != null {
 			keys = []
 		}
 	}
@@ -4932,6 +5016,15 @@ fn tier_let(
 				bound = kinds_of(list.at.owner, list.at.ty, list.path.clone(), ask, walk)
 			}
 		}
+		let mut lent_walk: Type? = null
+		if !written && declared == null {
+			let read = lent_struct_read(value, ask, walk)
+			if read != null {
+				let (held, element) = read ?? return
+				of = held
+				lent_walk = element
+			}
+		}
 		let local = TierLocal {
 			kinds: bound,
 			of: of,
@@ -4951,7 +5044,7 @@ fn tier_let(
 			text_items: text_items,
 			called: !written && a_function_call(value),
 			inner: inner,
-			lent_walk: null,
+			lent_walk: lent_walk,
 			walked_list: null,
 		}
 		bind_tier_local(ask.names.resolve(names[0]).clone(), local, walk)
@@ -6141,6 +6234,59 @@ fn made_element(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 	}
 }
 
+/// **The list a call reads one element off as it stands**: `xs` of
+/// `xs.first()`, `xs.last()`, `xs.iter().next()` and `xs.iter().find(…)`.
+/// The element is a place of the list, as `xs[0]` is; null for any other call.
+pub fn list_read_for_one(
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> ref Expr? {
+	return match value {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let called = words.resolve(method)
+			if (called == "first" || called == "last") && args.is_empty() {
+				return receiver
+			}
+			if called != "find" && called != "next" {
+				return null
+			}
+			match receiver {
+				Expr::MethodCall { receiver: list, method: walk, args: none, .. } => if words.resolve(walk)
+					== "iter"
+					&& none.is_empty() {
+					list
+				} else {
+					null
+				},
+				else => null,
+			}
+		},
+		else => null,
+	}
+}
+
+/// **A struct a `let` reads out of a lent list past a jump**: `h` of `let h
+/// = self.headers.iter().find(…) ?? return null` is a place of the list, as
+/// a `for`'s element is (`lent_walked_list`, ADR-views-v5 D5). The struct's
+/// name and the element's type; null for any other value.
+fn lent_struct_read(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> (String, Type)? {
+	let read = match value {
+		Expr::Coalesce { value: first, fallback, .. } => if tier_a_jump(fallback) {
+			first
+		} else {
+			return null
+		},
+		else => return null,
+	}
+	let list = list_read_for_one(read, ask.names) ?? return null
+	let element = lent_walked_list(list, ask, walk) ?? return null
+	if element.is_nullable {
+		return null
+	}
+	let held = walked_struct(list, ask, walk) ?? return null
+	return (held, element)
+}
+
 /// The list of a list the body made whose element `value` reads whole
 /// (`let e = xs[0]`), for `element_of`; a `ref` parameter's is not one: a
 /// view of it handed back as text of its own is refused (ADR-text-representation-v2 D8).
@@ -6630,7 +6776,7 @@ fn cut_bytes(base: ref Expr, index: ref Expr, ask: ref TierAsk, mut walk: TierWa
 }
 
 /// The type a field holds, by its written name, where that is one name: a
-/// struct of the program's or a type of `std` (`http1::Head`).
+/// struct of the program's or a type of `std` (`net::Connection`).
 fn field_struct(
 	base: ref Expr,
 	field: String,
@@ -9948,7 +10094,7 @@ fn method_kinds(
 	if hands_back_an_element(method) {
 		return received
 	}
-	if std_method_views(method, of, ask) {
+	if std_method_views(method, of, ask) || (beneath_views(method, of, ask) ?? false) {
 		return view_kinds()
 	}
 	return owned_kinds()
@@ -10086,8 +10232,8 @@ fn read_off_a_call(value: ref Expr, ask: ref TierAsk) -> bool {
 	}
 }
 
-/// Whether `std` declares this method on the receiver's type: `self.head.path()`
-/// on an `http1::Head` is `std`'s, whatever `path` the program declares too.
+/// Whether `std` declares this method on the receiver's type: `self.from.read()`
+/// on a `net::Connection` is `std`'s, whatever `read` the program declares too.
 fn std_declares(method: String, of: String?, ask: ref TierAsk) -> bool {
 	let receiver = of ?? return false
 	let own = f"{last_segment(receiver)}::{method}"
@@ -10124,12 +10270,7 @@ fn std_method_views(method: String, of: String?, ask: ref TierAsk) -> bool {
 		if !signature.takes_a_receiver() {
 			continue
 		}
-		let result = signature.result ?? return false
-		let text = match result {
-			Ty::Nullable(inner) => inner.clone(),
-			else => result.clone(),
-		}
-		if !text.is_a_view() || text.owned().text() != "String" {
+		if !views_text(signature) {
 			return false
 		}
 		any = true

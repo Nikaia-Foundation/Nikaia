@@ -36,6 +36,7 @@ fn emit_flow_a_jumping_coalesce(
 ) -> bool {
 	return match node {
 		Expr::Coalesce { fallback, .. } => jumps_at_the_end(fallback)
+			|| leaves_expr(fallback, fn(e) { false }, prover_no_holes, true)
 			|| emit_flow_never_returns(world, facts, fallback),
 		else => false,
 	}
@@ -298,6 +299,61 @@ impl EmitState {
 	fn emit_flow_owned(ref self, key: i64) -> Vec[String] {
 		let found = self.facts.kept_owned.get(key) ?? return []
 		return found.clone()
+	}
+
+	/// **The `Arc<dyn Fn>` kept code is bound as** where nothing around it
+	/// names its type (#1043, #4236), else none. A `let` and not a cast: only
+	/// a type that is expected ties a view the code hands back to the
+	/// parameter it is of. What plain Rust cannot spell is left open for a
+	/// lambda a `let` bound, and elsewhere leaves the whole type out.
+	fn emit_kept_code_type[H: EmitHost](
+		ref self,
+		host: ref H,
+		key: i64,
+		pauses: bool,
+		fails: bool,
+		from_a_let: bool,
+	) -> String? {
+		let code = self.facts.kept_code_types.get(key) ?? return null
+		let given: Vec[Ty] = match code {
+			Ty::Fn { params, .. } => params.clone(),
+			else => return null,
+		}
+		let handed: Ty = match code {
+			Ty::Fn { result, .. } => result?.clone() ?? Ty::Unknown,
+			else => Ty::Unknown,
+		}
+		let mut params: Vec[String] = []
+		let mut lent = false
+		for one in given {
+			let spelled = kept_code_part(one)
+			if (spelled == "_" || spelled == "&mut _") && !from_a_let {
+				return null
+			}
+			if spelled.contains("&") {
+				lent = true
+			}
+			params.push(spelled)
+		}
+		let mut outcome: String = (kept_result_spelling(handed) ?? "_").clone()
+		if lent && kept_code_part(handed).starts_with("&") {
+			outcome = kept_code_part(handed)
+		}
+		if fails {
+			outcome = f"{self.rust_result()}<{outcome}, std::boxed::Box<dyn std::error::Error>>"
+		}
+		let overlaps = host.overlaps_user_code()
+		if pauses {
+			outcome = f"{emit_boxed_future_in(overlaps)}<{if lent { "'call" } else { "'static" }}, {outcome}>"
+		}
+		let mut of_a_call: String = ""
+		if lent {
+			of_a_call = "for<'call> "
+			params = params.iter().map(fn(one) { one.replace("&", "&'call ") }).collect()
+			outcome = outcome.replace("&", "&'call ")
+		}
+		let crossing = if overlaps { " + std::marker::Send + std::marker::Sync" } else { "" }
+		return f"std::sync::Arc<dyn {of_a_call}::core::ops::Fn({params.join(", ")}) -> {outcome}{crossing}>"
 	}
 
 	/// The scope inside a lambda: nothing around it but the `mut` names.
@@ -588,8 +644,9 @@ impl EmitState {
 		// **One its function type lends `mut` is that address** (Part I 5.4 C):
 		// bound as it comes, every mention dereferenced, as a run lambda's is.
 		let lent: Vec[bool] = self.facts.lent_lambda_params.get(node_key(node))?.clone() ?? []
-		// **One an untyped `let` bound** (#1043) is cast below, so its
-		// parameters' types are written, as nothing else says them.
+		// **One an untyped `let` bound** (#1043), or one in a list no type is
+		// declared for (#4236), is bound as the `dyn Fn` it is kept as, since
+		// nothing else says it.
 		let from_a_let = self.facts.let_kept_lambdas.contains(node_key(node))
 		let mut spelled: Vec[String] = names.clone()
 		let mut types: Vec[String] = []
@@ -615,7 +672,12 @@ impl EmitState {
 				bound.push(name)
 			}
 		}
-		out.push(f"nikaia_std::func::Kept(std::sync::Arc::new(move |{bound.join(", ")}| ")
+		let named = self.emit_kept_code_type(host, node_key(node), pauses, fails, from_a_let)
+		out.push("nikaia_std::func::Kept(")
+		if named != null {
+			out.push(f"{{ let __nikaia_code: {named ?? ""} = ")
+		}
+		out.push(f"std::sync::Arc::new(move |{bound.join(", ")}| ")
 		let mut changed: Vec[winnow_grammar::Symbol] = []
 		for each in scope.changed {
 			if !params.contains(each) {
@@ -708,17 +770,7 @@ impl EmitState {
 				out.push(" }")
 			}
 		}
-		// **One an untyped `let` bound** (#1043) names no type for the
-		// closure to be unsized to: cast to the `dyn Fn` of its parameters.
-		if from_a_let {
-			let mut crossing: String = ""
-			if host.overlaps_user_code() {
-				crossing = " + std::marker::Send + std::marker::Sync"
-			}
-			out.push(f") as std::sync::Arc<dyn ::core::ops::Fn({types.join(", ")}) -> _{crossing}>)")
-		} else {
-			out.push("))")
-		}
+		out.push(if named != null { "); __nikaia_code })" } else { "))" })
 		if block {
 			out.push(" }")
 		}
@@ -847,7 +899,9 @@ impl EmitState {
 		// **A text compared with an `f"…"` of text parts** (#2405): the
 		// lengths, then the parts, in place; the formatted text never built.
 		if (op == BinaryOp::Eq || op == BinaryOp::Ne)
-			&& self.facts.compared_formats.contains(site) {
+			&& self.facts.compared_formats.contains(site)
+			&& !walk.held.contains_key(node_key(lhs))
+			&& !walk.held.contains_key(node_key(rhs)) {
 			let kind: String = if op == BinaryOp::Eq { "==" } else { "!=" }
 			if self.emit_format_compared(
 				world,
@@ -1360,14 +1414,15 @@ impl EmitState {
 		// the handler's label is refused there too. A fallback that goes into
 		// a slot (below) is in a `match` already. **And one whose fallback
 		// pauses** (#4582): its `.await` is refused inside the closure. **And
-		// one that may leave before it comes to a value** (`jumps_within`).
+		// one that jumps on some way** (#5055): the `return` of `a ?? if c { 7 }
+		// else { return 100 }` left the closure, and 100 became the value.
 		let slotted = self.facts.slot_fallbacks.contains_key(node_key(node))
 			&& walk.statements_open > 0
 			&& !flow.in_lambda
 		let fails = !slotted
 			&& (self.branch_can_fail(world, node_key(node), fallback)
 					|| self.task_pauses(world, fallback)
-					|| jumps_within(fallback))
+					|| leaves_expr(fallback, fn(e) { false }, prover_no_holes, true))
 		if jumps_at_the_end(fallback)
 			|| emit_flow_never_returns(world, self.facts, fallback)
 			|| fails {
@@ -1465,17 +1520,33 @@ impl EmitState {
 			// `get` that copies its element out hands the number itself
 			// (#947): read out again, one whose type nothing has settled
 			// yet has no type below.
-			if self.facts.copied_jump_reads.contains(node_key(node))
+			if self.facts.jump_lefts.contains_key(node_key(node)) {
+				// **Text of its own beside a view answers a view** (#5178):
+				// one made here goes into a slot, as a fallback does. In a
+				// lambda, which has no statement to declare one before, each
+				// side is an `EitherText`.
+				let made = self.facts.jump_lefts.get(node_key(node)) ?? false
+				if walk.statements_open == 0 || flow.in_lambda {
+					out.push(" { Some(__nikaia_value) => nikaia_std::either_text::either(__nikaia_value), None => ")
+				} else if made && opened_jump == "" {
+					let slot = f"__nikaia_slot_{walk.slot_count}"
+					walk.slot_count += 1
+					walk.slots.push(slot.clone())
+					out.push(f" {{ Some(__nikaia_value) => {slot}.insert(__nikaia_value).as_str(), None => ")
+				} else {
+					out.push(" { Some(__nikaia_value) => std::convert::AsRef::<str>::as_ref(__nikaia_value), None => ")
+				}
+			} else if self.facts.copied_jump_reads.contains(node_key(node))
 				&& !self.facts.copied_walks.contains(node_key(value)) {
-				out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => ")
-			} else if fails && !jumps_at_the_end(fallback) {
-				// **A value a failing fallback comes beside is read as
-				// `index::or` reads it** (#3077): a number out of a view of
-				// a map is the number, whose type the fallback's arm decides.
-				out.push(" { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => ")
-			} else {
-				out.push(" { Some(__nikaia_value) => __nikaia_value, None => ")
-			}
+					out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => ")
+				} else if fails && !jumps_at_the_end(fallback) {
+					// **A value a failing fallback comes beside is read as
+					// `index::or` reads it** (#3077): a number out of a view of
+					// a map is the number, whose type the fallback's arm decides.
+					out.push(" { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => ")
+				} else {
+					out.push(" { Some(__nikaia_value) => __nikaia_value, None => ")
+				}
 			self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
 			out.push(" }")
 			return
@@ -2077,7 +2148,9 @@ impl EmitState {
 		// has none of.
 		let mut opened_as: String = ""
 		if caught && nested && !fallback && !fell_here && hold == "" {
-			let single = self.facts.caught_errors.get(at) ?? ""
+			let single = self.facts.turn_errors.get(f"{at} {self.turn_named(walk)}")
+				?? self.facts.caught_errors.get(at)
+				?? ""
 			if single != "" && !self.borrows_named(world, single) {
 				let kind = self.name_of_error(world, single)
 				if kind == 1 {
@@ -2348,6 +2421,12 @@ impl EmitState {
 	) sync throws {
 		if value != null {
 			let held = value ?? return
+			if flow.value_to >= 0 {
+				out.push(f"break '__nikaia_value_{flow.value_to} (")
+				self.emit_expr(world, walk, out, host, held, depth, flow, scope)
+				out.push(")")
+				return
+			}
 			// **A `return` inside an expression hands back what a `return`
 			// statement does** (#1185's probe): `?? return binary` in a function
 			// whose text result is either kind wraps the value as the statement
@@ -2536,10 +2615,9 @@ impl EmitState {
 			// path or literal names, `errs[0].clone()` or a local, is this
 			// package's error as much as `GErr { .. }` is, and goes in the
 			// envelope that picks its variant.
-			let mut thrown: String = host.error_type(inner)?.clone() ?? ""
-			if thrown == "" {
-				thrown = self.facts.thrown_types[node_key(inner)]?.clone() ?? ""
-			}
+			let thrown: String = self.facts.thrown_types[node_key(inner)]?.clone()
+				?? host.error_type(inner)?.clone()
+				?? ""
 			let own = thrown != "" && self.name_of_error(world, thrown) != 0
 			if own {
 				// A struct of views raised in a lambda owns its text, as one
@@ -2610,7 +2688,9 @@ impl EmitState {
 		host: ref H,
 		inner: ref Expr,
 	) -> String {
-		let written: String = host.error_type(inner)?.clone() ?? ""
+		let written: String = self.facts.thrown_types[node_key(inner)]?.clone()
+			?? host.error_type(inner)?.clone()
+			?? ""
 		if written != "" {
 			return written
 		}
@@ -3042,9 +3122,20 @@ fn emit_join_receiver(world: ref EmitWorld, guarded: ref Expr) -> String {
 }
 
 impl EmitState {
-	/// Whether a `catch` guards a call through a function field (ADR-351).
+	/// Whether a `catch` guards a call that fails as the code it is given does
+	/// (`from(body)`, ADR-351), which it hands on in the box: a free call, or a
+	/// method of `std`'s written in Nikaia (#3837).
 	fn emit_catch_calls_given_code(ref self, world: ref EmitWorld, guarded: ref Expr) -> bool {
-		let name = call_callee_name(world.words, world.aliases, guarded) ?? return false
+		let name: String = match guarded {
+			Expr::MethodCall { receiver, .. } => {
+				let key: String = self.facts.method_callees[node_key(receiver)]?.clone() ?? ""
+				if self.own_contracts.functions.contains_key(key) {
+					return false
+				}
+				key
+			},
+			else => (call_callee_name(world.words, world.aliases, guarded) ?? return false).clone(),
+		}
 		let mut set: Vec[String] = []
 		let own = self.own_contracts.functions.get(name)
 		if own != null {
@@ -3204,5 +3295,23 @@ impl EmitState {
 		walk.in_parameter = inside
 		walk.code_parameter_runs = runs
 		return (spelled.strip_prefix("impl ") ?? "").clone()
+	}
+}
+
+/// A parameter or a view a kept function type names, as plain Rust spells it:
+/// a list lent is a slice, as in a function type written out, and `_` is what
+/// it cannot spell. A `mut` parameter is lent `&mut` (#1134).
+fn kept_code_part(ty: ref Ty) -> String {
+	let changed = lent_mut(ty)
+	if changed != null {
+		return f"&mut {plain_rust_spelling(changed)}"
+	}
+	return match ty {
+		Ty::Named { name, args, view } => if view && name != "str" && name != "String" {
+			a_list_read_as_a_slice(f"&{plain_named(name, args, false)}")
+		} else {
+			plain_rust_spelling(ty)
+		},
+		else => plain_rust_spelling(ty),
 	}
 }

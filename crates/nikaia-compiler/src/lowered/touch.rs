@@ -124,12 +124,12 @@ pub struct TouchGraph {
 pub(crate) fn unit_touches(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, own: &Ledger, library: &Ledger, graph: &mut TouchGraph) {
     for item in items.iter() {
         match &item.node {
-            Item::Fn { name, args, body, .. } => {
+            Item::Fn { name, generics, args, body, .. } => {
                 let name = *name;
                 let key = key_of_function((name).as_ref(), "", names);
                 let mut reach = Reach { unknown: false, outside: vec![], calls: collections::BTreeSet::new(), passes: vec![] };
                 let doors = lock_doors(args, body, names, &mut *holes_of, own);
-                reached_by(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), args, body, items, names, own, library, &handed_on(&doors), &mut reach);
+                reached_by(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), generics, args, body, items, names, own, library, &handed_on(&doors), &mut reach);
                 methods_reach(*nikaia_std::index::get(&graph.methods, &key), own, library, &doors, &mut reach);
                 graph.reaches.insert(key, reach);
             },
@@ -137,12 +137,12 @@ pub(crate) fn unit_touches(items: &[Spanned<Item>], names: &winnow_grammar::Inte
                 let owner = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
                 for method in methods.iter() {
                     match &method.node {
-                        Item::Fn { name, args, body, .. } => {
+                        Item::Fn { name, generics, args, body, .. } => {
                             let name = *name;
                             let key = key_of_function((name).as_ref(), &owner, names);
                             let mut reach = Reach { unknown: false, outside: vec![], calls: collections::BTreeSet::new(), passes: vec![] };
                             let doors = lock_doors(args, body, names, &mut *holes_of, own);
-                            reached_by(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), args, body, items, names, own, library, &handed_on(&doors), &mut reach);
+                            reached_by(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), generics, args, body, items, names, own, library, &handed_on(&doors), &mut reach);
                             methods_reach(*nikaia_std::index::get(&graph.methods, &key), own, library, &doors, &mut reach);
                             graph.reaches.insert(key, reach);
                         },
@@ -156,7 +156,7 @@ pub(crate) fn unit_touches(items: &[Spanned<Item>], names: &winnow_grammar::Inte
                 for rule in def.rules.iter() {
                     for alt in rule.alts.iter() {
                         let action = match alt.action.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-                        reached_by(&seen_in(action, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), &vec![], action, items, names, own, library, &none, &mut whole);
+                        reached_by(&seen_in(action, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), &vec![], &vec![], action, items, names, own, library, &none, &mut whole);
                     }
                 }
                 rules_into(def, names, &whole, own, library, graph);
@@ -381,10 +381,10 @@ pub(crate) fn rules_into(def: &GrammarDef, names: &winnow_grammar::InternerConte
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn reached_by(seen: &[Seen], args: &[FnArg], body: &Block, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, locks: &collections::BTreeSet<String>, reach: &mut Reach) {
+pub(crate) fn reached_by(seen: &[Seen], generics: &[GenericParam], args: &[FnArg], body: &Block, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, locks: &collections::BTreeSet<String>, reach: &mut Reach) {
     for one in seen.iter() {
         match one {
-            Seen::Call { name, literals, bindings, .. } => { reached_call((callee_named(names, nikaia_std::block::Text::from(name.to_string()), own, library, items)).as_ref(), literals, bindings, args, body, names, own, library, locks, reach); },
+            Seen::Call { name, literals, bindings, .. } => { reached_call((callee_named(names, nikaia_std::block::Text::from(name.to_string()), own, library, items)).as_ref(), literals, bindings, generics, args, body, names, own, library, locks, reach); },
             Seen::Spawn { .. } => { reach.unknown = true; },
             Seen::Opaque { .. } => { reach.unknown = true; },
             _ => { },
@@ -393,7 +393,7 @@ pub(crate) fn reached_by(seen: &[Seen], args: &[FnArg], body: &Block, items: &[S
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn reached_call(callee: Option<&Callee>, literals: &[Option<String>], bindings: &[Option<String>], args: &[FnArg], body: &Block, names: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, locks: &collections::BTreeSet<String>, reach: &mut Reach) {
+pub(crate) fn reached_call(callee: Option<&Callee>, literals: &[Option<String>], bindings: &[Option<String>], generics: &[GenericParam], args: &[FnArg], body: &Block, names: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, locks: &collections::BTreeSet<String>, reach: &mut Reach) {
     let known = match callee { Some(__nikaia_value) => __nikaia_value, None => return };
     match known {
         Callee::Own(name) => {
@@ -401,7 +401,7 @@ pub(crate) fn reached_call(callee: Option<&Callee>, literals: &[Option<String>],
             reach.passes.push(TouchPass { callee: nikaia_std::block::Text::from(name.to_string()), params: locks_handed(*nikaia_std::index::get(&own.functions, name), bindings, locks) });
         },
         Callee::Library { key, .. } => { absorb(*nikaia_std::index::get(&library.functions, key), literals, &locks_handed(*nikaia_std::index::get(&library.functions, key), bindings, locks), reach); },
-        Callee::Opaque(name) => { if !reach.unknown && !a_stop((name).as_deref(), &code_of(args, body, names)) { reach.unknown = true; } },
+        Callee::Opaque(name) => { if !reach.unknown && !a_stop((name).as_deref(), &code_of(generics, args, body, names)) { reach.unknown = true; } },
         _ => { },
     }
 }
@@ -638,6 +638,8 @@ pub(crate) fn literal_for(contract: &FnContract, parameter: &str, literals: &[Op
     None
 }
 
+pub fn touches_change(contract: &FnContract) -> bool { !contract.touches_known || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.touches.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.write && one.kind != "stdout" && one.kind != "stderr" }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+
 pub(crate) fn touches_said(contract: Option<&FnContract>) -> bool {
     let known = match contract { Some(__nikaia_value) => __nikaia_value, None => return false };
     known.touches_known
@@ -659,7 +661,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
                 return Ok(());
             },
         };
-        if !(::core::convert::AsRef::<str>::as_ref(&(touch.text())) == ::core::convert::AsRef::<str>::as_ref(&(written))) { nikaia_std::abort::assertion_failed("assert(touch.text() == written)", None, &[("touch.text()", (&&nikaia_std::abort::Operand(&(touch.text()))).shown()), ("written", (&&nikaia_std::abort::Operand(&(written))).shown()), ]) };
+        match (&(touch.text()), ) { (__nikaia_left, ) => if !(::core::convert::AsRef::<str>::as_ref(&((*__nikaia_left))) == ::core::convert::AsRef::<str>::as_ref(&(written))) { nikaia_std::abort::assertion_failed("assert(touch.text() == written)", None, &[("touch.text()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("written", (&&nikaia_std::abort::Operand(&(written))).shown()), ]) } };
     }
     Ok(())
 }
@@ -673,7 +675,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
         },
     };
     if !(touch.kind == "file") { nikaia_std::abort::assertion_failed("assert(touch.kind == \"file\")", None, &[("touch.kind", (&&nikaia_std::abort::Operand(&(touch.kind))).shown()), ]) };
-    if !(nikaia_std::index::or(touch.parameter.as_deref(), || "") == "path") { nikaia_std::abort::assertion_failed("assert((touch.parameter ?? \"\") == \"path\")", None, &[("touch.parameter ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(touch.parameter.as_deref(), || "")))).shown()), ]) };
+    match (&(nikaia_std::index::or(touch.parameter.as_deref(), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "path") { nikaia_std::abort::assertion_failed("assert((touch.parameter ?? \"\") == \"path\")", None, &[("touch.parameter ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     if !(!touch.write) { nikaia_std::abort::assertion_failed("assert(!touch.write)", None, &[]) };
     let out = match touch_of("stdout write") {
         Ok(value) => value,
@@ -804,22 +806,16 @@ pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Er
             if !(false) { nikaia_std::abort::assertion_failed("assert(false)", None, &[]) };
             continue;
         } };
-        if !(touch_test_texts(touches) == touch_test_texts(&mine)) { nikaia_std::abort::assertion_failed("assert(touch_test_texts(touches) == touch_test_texts(mine))", None, &[("touch_test_texts(touches)", (&&nikaia_std::abort::Operand(&(touch_test_texts(touches)))).shown()), ("touch_test_texts(mine)", (&&nikaia_std::abort::Operand(&(touch_test_texts(&mine)))).shown()), ]) };
+        match (&(touch_test_texts(touches)), &(touch_test_texts(&mine)), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(touch_test_texts(touches) == touch_test_texts(mine))", None, &[("touch_test_texts(touches)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("touch_test_texts(mine)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     }
-    if !(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "a") {
+    match (&(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "a") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || vec![].into())) == vec!["stderr write", "stdout write"]) { nikaia_std::abort::assertion_failed("assert(touch_test_texts(first[\"a\"]?.clone() ?? []) == [\"stderr write\", \"stdout write\"])", None, &[("touch_test_texts(first[\"a\"]?.clone() ?? [])", (&&nikaia_std::abort::Operand(&(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "a") {
+    }, || vec![].into()))), &(vec!["stderr write", "stdout write"]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(touch_test_texts(first[\"a\"]?.clone() ?? []) == [\"stderr write\", \"stdout write\"])", None, &[("touch_test_texts(first[\"a\"]?.clone() ?? [])", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"stderr write\", \"stdout write\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "q") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || vec![].into()))))).shown()), ("[\"stderr write\", \"stdout write\"]", (&&nikaia_std::abort::Operand(&(vec!["stderr write", "stdout write"]))).shown()), ]) };
-    if !(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "q") {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || vec![].into())) == vec!["args write", "lock write", "stdout write"]) { nikaia_std::abort::assertion_failed("assert(touch_test_texts(first[\"q\"]?.clone() ?? []) == [\"args write\", \"lock write\", \"stdout write\"])", None, &[("touch_test_texts(first[\"q\"]?.clone() ?? [])", (&&nikaia_std::abort::Operand(&(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "q") {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || vec![].into()))))).shown()), ("[\"args write\", \"lock write\", \"stdout write\"]", (&&nikaia_std::abort::Operand(&(vec!["args write", "lock write", "stdout write"]))).shown()), ]) };
+    }, || vec![].into()))), &(vec!["args write", "lock write", "stdout write"]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(touch_test_texts(first[\"q\"]?.clone() ?? []) == [\"args write\", \"lock write\", \"stdout write\"])", None, &[("touch_test_texts(first[\"q\"]?.clone() ?? [])", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"args write\", \"lock write\", \"stdout write\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     for lost in ["x", "y", "w", "r"] { if !(!first.contains_key(nikaia_std::index::as_text(&lost))) { nikaia_std::abort::assertion_failed("assert(!first.contains_key(lost))", None, &[]) }; }
     let mut pair = 0;
     for unit in touch_units(&graph.reaches) { if unit.len() > 1 { pair = pair + 1; } }
@@ -828,19 +824,13 @@ pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Er
     stored.insert(String::from("b"), vec![Touch { kind: String::from("stdout"), parameter: None, named: None, write: true, how: String::from("") }]);
     let alone: Vec<String> = vec![String::from("a")];
     let head = touches_of_unit(&alone, &graph.reaches, &stored);
-    if !(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&head, "a") {
+    match (&(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&head, "a") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || vec![].into())) == touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&whole, "a") {
+    }, || vec![].into()))), &(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&whole, "a") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || vec![].into()))) { nikaia_std::abort::assertion_failed("assert(touch_test_texts(head[\"a\"]?.clone() ?? []) == touch_test_texts(whole[\"a\"]?.clone() ?? []))", None, &[("touch_test_texts(head[\"a\"]?.clone() ?? [])", (&&nikaia_std::abort::Operand(&(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&head, "a") {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || vec![].into()))))).shown()), ("touch_test_texts(whole[\"a\"]?.clone() ?? [])", (&&nikaia_std::abort::Operand(&(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&whole, "a") {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || vec![].into()))))).shown()), ]) };
+    }, || vec![].into()))), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(touch_test_texts(head[\"a\"]?.clone() ?? []) == touch_test_texts(whole[\"a\"]?.clone() ?? []))", None, &[("touch_test_texts(head[\"a\"]?.clone() ?? [])", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("touch_test_texts(whole[\"a\"]?.clone() ?? [])", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 
@@ -871,34 +861,22 @@ pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::E
     again.calls.insert(String::from("again"));
     graph.reaches.insert(String::from("again"), again);
     let first = touches_callees_first(&graph);
-    if !(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "work") {
+    match (&(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "work") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || vec![].into())) == vec!["lock(ran) write"]) { nikaia_std::abort::assertion_failed("assert(touch_test_texts(first[\"work\"]?.clone() ?? []) == [\"lock(ran) write\"])", None, &[("touch_test_texts(first[\"work\"]?.clone() ?? [])", (&&nikaia_std::abort::Operand(&(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "work") {
+    }, || vec![].into()))), &(vec!["lock(ran) write"]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(touch_test_texts(first[\"work\"]?.clone() ?? []) == [\"lock(ran) write\"])", None, &[("touch_test_texts(first[\"work\"]?.clone() ?? [])", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"lock(ran) write\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "outer") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || vec![].into()))))).shown()), ("[\"lock(ran) write\"]", (&&nikaia_std::abort::Operand(&(vec!["lock(ran) write"]))).shown()), ]) };
-    if !(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "outer") {
+    }, || vec![].into()))), &(vec!["lock(r) write"]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(touch_test_texts(first[\"outer\"]?.clone() ?? []) == [\"lock(r) write\"])", None, &[("touch_test_texts(first[\"outer\"]?.clone() ?? [])", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"lock(r) write\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "main") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || vec![].into())) == vec!["lock(r) write"]) { nikaia_std::abort::assertion_failed("assert(touch_test_texts(first[\"outer\"]?.clone() ?? []) == [\"lock(r) write\"])", None, &[("touch_test_texts(first[\"outer\"]?.clone() ?? [])", (&&nikaia_std::abort::Operand(&(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "outer") {
+    }, || vec![].into()))), &(vec!["lock write"]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(touch_test_texts(first[\"main\"]?.clone() ?? []) == [\"lock write\"])", None, &[("touch_test_texts(first[\"main\"]?.clone() ?? [])", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"lock write\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "again") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || vec![].into()))))).shown()), ("[\"lock(r) write\"]", (&&nikaia_std::abort::Operand(&(vec!["lock(r) write"]))).shown()), ]) };
-    if !(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "main") {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || vec![].into())) == vec!["lock write"]) { nikaia_std::abort::assertion_failed("assert(touch_test_texts(first[\"main\"]?.clone() ?? []) == [\"lock write\"])", None, &[("touch_test_texts(first[\"main\"]?.clone() ?? [])", (&&nikaia_std::abort::Operand(&(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "main") {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || vec![].into()))))).shown()), ("[\"lock write\"]", (&&nikaia_std::abort::Operand(&(vec!["lock write"]))).shown()), ]) };
-    if !(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "again") {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || vec![].into())) == vec!["lock read"]) { nikaia_std::abort::assertion_failed("assert(touch_test_texts(first[\"again\"]?.clone() ?? []) == [\"lock read\"])", None, &[("touch_test_texts(first[\"again\"]?.clone() ?? [])", (&&nikaia_std::abort::Operand(&(touch_test_texts(&nikaia_std::index::or(match *nikaia_std::index::get(&first, "again") {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || vec![].into()))))).shown()), ("[\"lock read\"]", (&&nikaia_std::abort::Operand(&(vec!["lock read"]))).shown()), ]) };
+    }, || vec![].into()))), &(vec!["lock read"]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(touch_test_texts(first[\"again\"]?.clone() ?? []) == [\"lock read\"])", None, &[("touch_test_texts(first[\"again\"]?.clone() ?? [])", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"lock read\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 

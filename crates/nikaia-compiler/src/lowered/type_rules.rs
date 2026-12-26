@@ -1017,11 +1017,7 @@ pub(crate) fn tr_rewrite_leaving(words: &winnow_grammar::InternerContext, intern
             Some(ref last) => !matches!(last.node, Stmt::Return(_)),
         };
         if !returns && falls_through {
-            let at = match body.stmts.last() {
-                None => tr_span(span),
-                Some(ref last) => tr_span(&last.span),
-            };
-            let end = Span { start: at.end, end: at.end };
+            let end = if span.end > span.start { Span { start: unsafe { nikaia_std::proven::sub::<u32>(span.end, 1u32) }, end: span.end } } else { tr_span(span) };
             body.stmts.extend(tr_leaving_asserts(words, &mut *intern, &mut *renew, &checked, &kept, type_name, &base, &end));
         }
         if returns {
@@ -2380,22 +2376,22 @@ pub(crate) fn tr_leaving(expr: &mut Expr, words: &winnow_grammar::InternerContex
     let mut stmts = tr_leaving_asserts(words, &mut *intern, &mut *renew, checked, kept, type_name, base, &tr_span(&at));
     match expr {
         Expr::MethodCall { receiver: _, method: _, types: _, args: _, config: _, id: _ } => {
-            let Expr::MethodCall { receiver, method, types, args, config, id } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let receiver = nikaia_std::boxed::open(receiver);
+            #[allow(irrefutable_let_patterns)] let Expr::MethodCall { receiver, method, types, args, config, id } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let receiver = nikaia_std::boxed::open(receiver);
             stmts.push(Spanned::new(Stmt::Expr(Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(receiver), method, types, args, config, id }), at));
             *expr = Expr::Block(Block { stmts }, node_id::NodeId::fresh());
         },
         Expr::Call { func: _, args: _, config: _, id: _ } => {
-            let Expr::Call { func, args, config, id } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let func = nikaia_std::boxed::open(func);
+            #[allow(irrefutable_let_patterns)] let Expr::Call { func, args, config, id } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let func = nikaia_std::boxed::open(func);
             stmts.push(Spanned::new(Stmt::Expr(Expr::Call { func: nikaia_std::block::Boxed::new(func), args, config, id }), at));
             *expr = Expr::Block(Block { stmts }, node_id::NodeId::fresh());
         },
         Expr::Return(_, _) => {
-            let Expr::Return(value, id) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let value = nikaia_std::boxed::open(value);
+            #[allow(irrefutable_let_patterns)] let Expr::Return(value, id) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let value = nikaia_std::boxed::open(value);
             stmts.push(Spanned::new(Stmt::Expr(Expr::Return(nikaia_std::block::Boxed::new(value), id)), at));
             *expr = Expr::Block(Block { stmts }, node_id::NodeId::fresh());
         },
         Expr::Throw(_, _) => {
-            let Expr::Throw(value, id) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let value = nikaia_std::boxed::open(value);
+            #[allow(irrefutable_let_patterns)] let Expr::Throw(value, id) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let value = nikaia_std::boxed::open(value);
             stmts.push(Spanned::new(Stmt::Expr(Expr::Throw(nikaia_std::block::Boxed::new(value), id)), at));
             *expr = Expr::Block(Block { stmts }, node_id::NodeId::fresh());
         },
@@ -2418,7 +2414,7 @@ pub(crate) fn tr_literal(expr: &mut Expr, words: &winnow_grammar::InternerContex
     };
     match expr {
         Expr::StructLit { name: _, fields: _, id: _ } => {
-            let Expr::StructLit { name, fields, id } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
+            #[allow(irrefutable_let_patterns)] let Expr::StructLit { name, fields, id } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             let literal = Expr::StructLit { name, fields, id };
             *expr = Expr::Block(Block { stmts: tr_checked_literal(words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span, rules, &type_name, literal, values, &at) }, node_id::NodeId::fresh());
         },

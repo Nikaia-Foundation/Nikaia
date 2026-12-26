@@ -7,5 +7,5 @@ main.nika:32  assert(h <= 5)  refused, not proved: nothing before it shows it, a
 main.nika:39  assert(s.hi == 9)  refused, not proved: nothing before it shows it
 main.nika:40  assert(s.lo == s.hi)  refused, not proved: nothing before it shows it
 main.nika:15  assert(h.span.lo <= h.span.hi)  proved
-main.nika:25  assert(s.span.lo <= s.span.hi)  proved
-main.nika:26  assert(t.lo <= t.hi)  proved
+main.nika:24  assert(s.span.lo <= s.span.hi)  proved
+main.nika:25  assert(t.lo <= t.hi)  proved

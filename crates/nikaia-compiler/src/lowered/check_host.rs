@@ -56,7 +56,7 @@ pub trait CheckHost {
     fn type_of(&self, ty: &Type) -> Ty;
     fn constants_beside(&self) -> Vec<(String, Ty)>;
     fn impl_parameters(&self, target: &Type) -> Vec<String>;
-    fn instantiations_beside(&self, at: i64, modules: &collections::BTreeSet<String>) -> Vec<((String, String), Vec<FieldContract>)>;
+    fn instantiations_beside(&self, at: i64, modules: &collections::BTreeSet<String>) -> CheckFacts;
 }
 
 pub(crate) fn host_known(local: &CheckLocal) -> Option<BuildValue> {
@@ -171,6 +171,26 @@ pub(crate) fn host_grammar_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
         };
         if named != "" { out.insert(named); }
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn host_grammars_and_enums(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> (collections::BTreeSet<String>, collections::BTreeSet<String>) {
+    let mut grammars: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let package: String = nikaia_std::index::or(match world.here.package.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into());
+    let mut enums: collections::BTreeSet<String> = collections::BTreeSet::new();
+    if world.here_at < 0 {
+        host_grammar_names(&world.here, &package, &mut grammars);
+        host_enum_names(&world.here, &mut enums);
+    }
+    for file in world.beside.iter() {
+        host_grammar_names(file, &package, &mut grammars);
+        host_enum_names(file, &mut enums);
+    }
+    (grammars, enums)
 }
 
 pub(crate) fn host_runs_a_grammar(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, grammars: &collections::BTreeSet<String>) -> bool {
@@ -456,20 +476,7 @@ impl CheckState {
         }
         let mut here = world.here_at;
         if here < 0 { here = 0; }
-        let mut grammars: collections::BTreeSet<String> = collections::BTreeSet::new();
-        let package: String = nikaia_std::index::or(match world.here.package.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || "".into());
-        let mut enums: collections::BTreeSet<String> = collections::BTreeSet::new();
-        if world.here_at < 0 {
-            host_grammar_names(&world.here, &package, &mut grammars);
-            host_enum_names(&world.here, &mut enums);
-        }
-        for file in world.beside.iter() {
-            host_grammar_names(file, &package, &mut grammars);
-            host_enum_names(file, &mut enums);
-        }
+        let (grammars, enums) = host_grammars_and_enums(world);
         if host_runs_a_grammar(world, value, &grammars) { return nothing; }
         if host_folds(world, value, &enums) { return nothing; }
         if !host.somewhere() {

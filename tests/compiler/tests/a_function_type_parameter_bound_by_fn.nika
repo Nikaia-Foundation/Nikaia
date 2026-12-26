@@ -1,0 +1,56 @@
+// **`Fn` is a bound** (ADR-function-reflection-v1 D1, #4654): a lambda and a
+// function by its name both meet it, and the function that takes it calls it
+// with the parameters that one has.
+
+struct Odd {
+	n: i64,
+}
+
+impl Error for Odd {
+	fn message(self) -> String {
+		return f"{self.n} is odd"
+	}
+}
+
+fn add(a: i64, b: i64) -> i64 {
+	return a + b
+}
+
+fn greeting(name: String) -> String {
+	return f"hello {name}"
+}
+
+fn halve(n: i64) -> i64 throws {
+	if n % 2 != 0 {
+		throw Odd { n: n }
+	}
+	return n / 2
+}
+
+fn called_with_two[F: Fn](f: F) -> i64 {
+	return f(20, 22)
+}
+
+fn called_with_text[F: Fn](f: F, name: String) -> String {
+	return f(name)
+}
+
+fn called_and_failing[F: Fn](n: i64, f: F) -> i64 throws {
+	return f(n)
+}
+
+fn handed_on[F: Fn](f: F) -> i64 {
+	return called_with_two(f)
+}
+
+fn main() throws {
+	println(called_with_two(add))
+	println(called_with_two(fn(x: i64, y: i64) { x * y }))
+	println(called_with_text(greeting, "Ada"))
+	println(called_and_failing(8, halve))
+	println(called_and_failing(8, fn(n: i64) { n + 1 }))
+	println(called_and_failing(7, halve) catch { -1 })
+	println(handed_on(add))
+	let by = 3
+	println(handed_on(fn(x: i64, y: i64) { x * by + y }))
+}

@@ -366,11 +366,7 @@ fn pointed(item: ref Ty, slice: bool, mutable: bool) -> String {
 		out.push_str(ref text(item))
 		return out
 	}
-	let written = match item {
-		Ty::Nullable(inner) => f"{ARRAY}[{text(inner)}]?",
-		else => f"{ARRAY}[{text(item)}]",
-	}
-	out.push_str(ref written)
+	out.push_str(ref f"{ARRAY}[{text(item)}]")
 	return out
 }
 
@@ -1056,7 +1052,7 @@ pub fn parse(written: String) -> Ty {
 	let is_a_view = viewed != null
 	let marked: String = viewed ?? ""
 	// **The two boundary shapes are read before the `?`** (ADR-c-boundary-v2 D14): on a
-	// `ref mut T` or a `ref Array[T]` the trailing `?` is the pointee's.
+	// `ref mut T` the trailing `?` is the pointee's, on a `ref Array[T]` the view's.
 	if is_a_view {
 		let pointer = pointed_at(marked)
 		if pointer != null {
@@ -1227,7 +1223,8 @@ fn word_off(tail: String, word: String) -> String? {
 /// **What the C boundary lends, read out of its text** (ADR-c-boundary-v2 D5):
 /// `ref mut T`, `ref Array[T]` and the two together. A plain `ref T` is not
 /// one: it is the view every other declaration writes. The `?` at the end is
-/// the pointee's (ADR-c-boundary-v2 D14).
+/// the pointee's (ADR-c-boundary-v2 D14), and a run's is the view's (Part I
+/// 2.3): a run of `T?` is `ref Array[T?]`.
 fn pointed_at(viewed: String) -> Ty? {
 	let mut rest: String = viewed.clone()
 	let mut mutable = false
@@ -1264,6 +1261,9 @@ fn pointed_at(viewed: String) -> Ty? {
 		inner = rest
 	}
 	let item = parse(inner)
+	if absent && slice {
+		return Ty::Nullable(Ty::Pointed { item: item, slice: slice, mutable: mutable })
+	}
 	if absent {
 		return Ty::Pointed { item: Ty::Nullable(item), slice: slice, mutable: mutable }
 	}
@@ -2060,8 +2060,10 @@ pub struct FnContract {
 	/// **Views of a parameter kept in a place another parameter holds**
 	/// (ADR-tether-v1 D27): `v:s` where a view of `s` is pushed, inserted or
 	/// assigned into `mut v`'s place, `self:s` into the receiver's; `v:v`
-	/// where a view `v` holds goes back into its own place. Worked
-	/// out from the body for this unit's own functions; not spelled.
+	/// where a view `v` holds goes back into its own place; `v:*s` where
+	/// only what the views in the struct `s` point into is kept there, not a
+	/// view of `s` itself. Worked out from the body for this unit's own
+	/// functions; not spelled.
 	pub stores: Vec[String],
 	/// **Parameters of this unit's own method lowered by value though the
 	/// body does not keep them** (ADR-views-v5 D1, #1213): one whose type holds
@@ -2120,6 +2122,14 @@ pub struct FnContract {
 	/// time, takes a lambda that changes what it captures; one of these
 	/// refuses it (`NK2104`), whichever file or package calls.
 	pub at_once: Vec[String],
+	/// **A function of `std` written in Nikaia** (`in_nikaia = true`, Part
+	/// III 13.5, #3837): what it is handed is lent as in a call of another
+	/// package's function, a method's plain parameter too (ADR-views-v5 D1),
+	/// and code goes `&mut` and may fail (D17), where `std`'s Rust takes a
+	/// lambda as it stands. Written by hand in `std.contracts` on an entry
+	/// where that differs. `false` for every other function: a package's own
+	/// ledger holds nothing else.
+	pub in_nikaia: bool,
 	/// **How each `par_iter` call of its body runs** (ADR-async-v7 D25, D32;
 	/// Part III 13.5 `par_iter`): `"pieces"` on the cores, or `"tasks"`, one
 	/// task per element, in the order the calls stand. The build reads the
@@ -2221,6 +2231,13 @@ pub struct FnContract {
 	/// parameters - for the package's own prover; a consumer in another
 	/// package reads it as absent, and `NK1208` does not compare it.
 	pub inferred: Vec[String],
+	/// **What its parameters' attributes came to** (ADR-function-reflection-v1
+	/// D1, ADR-331 D6, `parameter_attributes = [...]`): `id: lib::Name { ... }`,
+	/// the parameter in front, in written order. Empty where none carries one.
+	pub parameter_attributes: Vec[String],
+	/// **What its own attributes came to** (ADR-function-reflection-v1 D2,
+	/// ADR-331 D6, `attributes = [...]`), as a field's are.
+	pub attributes: Vec[String],
 	/// For each entry of `requires` and then of `ensures`, the `assert` it was
 	/// computed from, as written (ADR-269 D18).
 	pub from: Vec[String],
@@ -2258,6 +2275,8 @@ impl FnContract {
 			returns: "",
 			stores: [],
 			by_value: [],
+			parameter_attributes: [],
+			attributes: [],
 			keeps: [],
 			copies_whole: [],
 			copies_run: [],
@@ -2265,6 +2284,7 @@ impl FnContract {
 			lands: [],
 			held_whole: [],
 			at_once: [],
+			in_nikaia: false,
 			par_iter: [],
 			os_text: [],
 			mixed: [],
@@ -2352,6 +2372,10 @@ pub struct TypeContract {
 	/// Absent means it has none (`NK1191`), as a `struct` of the program's
 	/// own has none.
 	pub operators: Vec[String],
+	/// **The functions `S::functions` lists** (ADR-function-reflection-v1 D2),
+	/// by their names in the order they are declared: each `pub` one with
+	/// `self` in an `impl` of the struct's own.
+	pub functions: Vec[String],
 }
 
 impl TypeContract {
@@ -2377,6 +2401,7 @@ impl TypeContract {
 			attributes: [],
 			rules: [],
 			operators: [],
+			functions: [],
 		}
 	}
 }
