@@ -384,13 +384,15 @@ pub enum Command {
         /// Needs a FILE.
         #[arg(long)]
         rustc: bool,
-        /// Print the checker's way through the program as one JSON document:
-        /// each expression it entered, in order, with its type and node number,
-        /// and the prover's passes beside it, with the questions each asked
+        /// Write the checker's way through the program into FOLDER, as small
+        /// binary files: each expression it entered, in order, with its type
+        /// and node number, and the prover's passes beside it, with the
+        /// questions each asked. `nikaia run tools/check_json.nika -- FOLDER` makes
+        /// JSON of them
         /// ([ADR-check-walk-v1](../../../docs/specification/adr/adr-check-walk-v1.md)).
         /// Needs a FILE.
-        #[arg(long)]
-        walk: bool,
+        #[arg(long, value_name = "FOLDER")]
+        walk: Option<String>,
     },
     /// The language server an editor starts (#1347): LSP's JSON-RPC on
     /// standard input and output, until the editor sends `exit`.
@@ -618,18 +620,18 @@ pub enum Command {
     /// alone prints only those blocks), so the claims are counted as well.
     /// `nikaia run scripts/proved.nika -- REPORT` sums a saved report.
     ///
-    /// With `--walk` it writes nothing and reads no cache either, and prints
-    /// what `check --walk` prints, for the toolchain's package
+    /// With `--walk` it lowers nothing and reads no cache either, and writes
+    /// what `check --walk` writes, for the toolchain's package
     /// ([ADR-check-walk-v1](../../../docs/specification/adr/adr-check-walk-v1.md) D8).
     LowerStd {
         /// The sysroot. Defaults to `NIKAIA_SYSROOT`, or the checkout this
         /// compiler was built from.
         #[arg(long)]
         sysroot: Option<PathBuf>,
-        /// Print the checker's way through the compiler's own package as one
-        /// JSON document, and write nothing.
-        #[arg(long)]
-        walk: bool,
+        /// Write the checker's way through the compiler's own package into
+        /// FOLDER, and no other file.
+        #[arg(long, value_name = "FOLDER")]
+        walk: Option<String>,
     },
     /// Write a draft ledger for a Rust crate's boundary
     /// ([ADR-rust-boundary-1](../../../docs/specification/adr/adr-rust-boundary-1.md) D2).
@@ -1046,13 +1048,13 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
         }
         Command::LowerStd {
             sysroot,
-            walk: true,
+            walk: Some(folder),
         } => {
             let asked = reports_named(args);
             if let Some(why) = cli_commands::cli_commands_walk_refusal(&asked) {
                 refuse!("{why}");
             }
-            sysroot::walk_std(&sysroot_of(sysroot.clone()))?;
+            sysroot::walk_std(&sysroot_of(sysroot.clone()), folder)?;
             return Ok(0);
         }
         Command::LowerStd { sysroot, .. } if args.bounds || args.asserts || args.findings => {
@@ -1456,10 +1458,7 @@ fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()
                     std::process::exit(code);
                 }
             }
-            // The document is all of standard output (ADR-check-walk-v1 D1).
-            if !walk {
-                println!("Checked {}", input.display());
-            }
+            println!("Checked {}", input.display());
             Ok(())
         }
     }
@@ -1562,7 +1561,10 @@ fn run() -> Result<()> {
             },
         ),
         Command::Check { file, rustc, walk } => {
-            let (rustc, walk) = (*rustc, *walk);
+            if let Some(folder) = walk {
+                let _ = project::WALK_FOLDER.set(folder.clone().into());
+            }
+            let (rustc, walk) = (*rustc, walk.is_some());
             if let Some(file) = file {
                 return single_file(&args, file, Verb::Check { rustc, walk });
             }
@@ -1573,7 +1575,7 @@ fn run() -> Result<()> {
             };
             let one_file = match (rustc, walk) {
                 (true, _) => Some("--rustc"),
-                (_, true) => Some("--walk"),
+                (_, true) => Some("--walk FOLDER"),
                 _ => None,
             };
             let code = nikaia_compiler::project_check::project_check_project(&host, one_file)

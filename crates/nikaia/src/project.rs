@@ -1143,9 +1143,9 @@ pub fn lower_explaining(
         &open,
         false,
         want,
-        |host, in_project| match crate::proofs::with_walks(want.walk, || {
-            project_lower::project_lower_reading(host, in_project)
-        }) {
+        |host, in_project| match crate::proofs::with_walks(want.walk_folder(), || {
+            block_on(project_lower::project_lower_reading(host, in_project))
+        })? {
             Ok(out) => {
                 host.bound(&out.rust)?;
                 Ok((
@@ -1268,7 +1268,7 @@ pub fn diagnose(
                 use project_lower::ProjectLowerHost;
                 host.read_program()
                     .and_then(|()| host.infer_program())
-                    .and_then(|()| project_lower::project_lower_check(host).map(|_| ()))
+                    .and_then(|()| block_on(project_lower::project_lower_check(host)).map(|_| ()))
                     .map_err(|error| host.failed.take().unwrap_or_else(|| anyhow!("{error}")))
             },
         )?
@@ -1351,7 +1351,7 @@ fn checked_unit<R>(
                 host.read_program().ok()?;
                 host.infer_program().ok()?;
                 // A refusal still leaves the facts of what was checked.
-                let _ = project_lower::project_lower_check(host);
+                let _ = block_on(project_lower::project_lower_check(host));
                 let program = host.program.borrow();
                 let program = program.as_ref()?;
                 let at = program.units.iter().position(|unit| unit.path == input)?;
@@ -3314,13 +3314,18 @@ pub struct Explain {
     /// #3666's report: each syntax construct a file uses, with its line.
     pub constructs: bool,
     /// ADR-check-walk-v1's `check --walk`: the steps of the check itself, so
-    /// it is no report made before it ([`Explain::asked`]).
+    /// it is no report made before it ([`Explain::asked`]). Where they go is
+    /// [`WALK_FOLDER`].
     pub walk: bool,
 }
 
 /// What `--races` keeps, as `project_check_races` reads it: set once by the
 /// command line, which `Explain` cannot hold and stay `Copy`.
 pub static RACES_ASKED: std::sync::OnceLock<std::string::String> = std::sync::OnceLock::new();
+
+/// The folder `check --walk` writes into: set once by the command line, as
+/// [`RACES_ASKED`] is.
+pub static WALK_FOLDER: std::sync::OnceLock<std::string::String> = std::sync::OnceLock::new();
 
 /// **`--kani` was asked** (#2721, `Settings::kani`): each test program
 /// `nikaia test` builds is asked for it too, and built alone.
@@ -3332,6 +3337,12 @@ pub(crate) fn kani_asked() -> bool {
 }
 
 impl Explain {
+    /// Where the checker's walks go, `None` where they were not asked for.
+    fn walk_folder(self) -> Option<&'static str> {
+        self.walk
+            .then(|| WALK_FOLDER.get().map_or("", |folder| folder.as_str()))
+    }
+
     pub fn asked(&self) -> bool {
         self.comptime || !self.kinds().is_empty()
     }

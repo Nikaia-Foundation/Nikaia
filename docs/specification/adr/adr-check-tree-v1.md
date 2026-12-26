@@ -16,7 +16,7 @@ The compiler reads a program into a tree and shows it to nobody.
 `check --constructs` lists which forms a file contains, not how they are
 nested. The first reader is the website: it draws a program's tree as a
 landscape. A viewer, a metric or a teaching page would need the same data. A
-second command, `check --walk` (#5021), prints the type checker's way through
+second command, `check --walk` (#5021), writes the type checker's way through
 the program, and its steps have to be found in this tree.
 
 ## 2. How others do it
@@ -137,7 +137,7 @@ are written with (`within`, `limit`, `admission`, `on`, `race`).
 Items, statements, expressions, types where they are written, patterns, the
 rules of a grammar, and the parts between them (arms, parameters, fields)
 are nodes. A type the program does not write is not in the tree: it is what
-`--walk` prints.
+`--walk` writes.
 
 The parser keeps no place for a type, a pattern and some of the parts. Such a
 node has `start` and `end` `null` and the `line` of the nearest node above it
@@ -163,7 +163,7 @@ add them later.
 
 `node` is the number the parser gave the expression (ADR-383), the same in
 every run on the same source. `check --walk` names its places by the same
-`file` and `node`, and every number it prints is in this tree. An expression
+`file` and `node`, and every number it writes is in this tree. An expression
 the compiler built itself has `null`. `at` belongs to this document alone.
 
 ### D6: The form may grow

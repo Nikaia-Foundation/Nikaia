@@ -133,10 +133,23 @@ thread_local! {
 /// for all its workers: what stands in it is Nikaia's (`check_steps.nika`).
 type Walks = std::sync::Arc<std::sync::Mutex<CheckWalks>>;
 
-/// `run` with every walk recorded where `asked`, and none otherwise.
-pub fn with_walks<R>(asked: bool, run: impl FnOnce() -> R) -> R {
-    let walks = asked.then(|| std::sync::Arc::new(std::sync::Mutex::new(CheckWalks::none())));
-    with_held_walks(walks, run)
+/// `run` with every walk recorded for the files of `folder`, and none where
+/// there is no folder. The folder is made here and handed to the checker as
+/// the root its files stay below (ADR-raw-sinks-1 D17, ADR-platform-layer-v1).
+pub fn with_walks<R>(folder: Option<&str>, run: impl FnOnce() -> R) -> anyhow::Result<R> {
+    let walks = match folder {
+        Some(folder) => {
+            std::fs::create_dir_all(folder).map_err(|e| {
+                anyhow::anyhow!("the folder {folder} for the checker's way could not be made: {e}")
+            })?;
+            let at = nikaia_std::fs::Root::Dir(folder.into());
+            Some(std::sync::Arc::new(std::sync::Mutex::new(
+                CheckWalks::into(at),
+            )))
+        }
+        None => None,
+    };
+    Ok(with_held_walks(walks, run))
 }
 
 /// `run` with the walks it makes left out of the record.
@@ -169,13 +182,25 @@ pub fn walks_asked() -> bool {
 
 /// The walks recorded so far, taken out of the record.
 pub fn walks_taken() -> CheckWalks {
-    of_walks(|walks| std::mem::replace(walks, CheckWalks::none())).unwrap_or_else(CheckWalks::none)
+    of_walks(|walks| {
+        let next = CheckWalks::into(walks.at.clone());
+        std::mem::replace(walks, next)
+    })
+    .unwrap_or_else(|| CheckWalks::into(nikaia_std::fs::Root::Anywhere))
 }
 
-/// `files`' entries of `lower-std --walk`'s document printed, where walks are
-/// recorded (`CheckWalks::written`, ADR-check-walk-v1 D8).
+/// `files`' walks written into the folder, where walks are recorded
+/// (`CheckWalks::written`, ADR-check-walk-v1 D8).
 pub(crate) fn walks_written(files: &[CheckWalked]) -> anyhow::Result<()> {
-    of_walks(|walks| walks.written(files))
+    of_walks(|walks| block_on(walks.written(files)))
+        .transpose()
+        .map(|_| ())
+        .map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+/// `walk.index`, written last (`CheckWalks::indexed`, ADR-check-walk-v1 D10).
+pub(crate) fn walks_indexed() -> anyhow::Result<()> {
+    of_walks(|walks| block_on(walks.indexed()))
         .transpose()
         .map(|_| ())
         .map_err(|e| anyhow::anyhow!("{e}"))
