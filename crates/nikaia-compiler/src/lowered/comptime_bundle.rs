@@ -582,7 +582,7 @@ pub(crate) async fn comptime_bundle_stamp_of<H: ComptimeBundleHost>(host: &H, at
             Ok(value) => value,
             Err(error) => { return Err(nikaia_std::error::throwing(ComptimeBundleFailed::Said(format!("{}: {}", nikaia_std::fs::path::display(&(file)), error)), &"comptime_bundle_stamp_of")) },
         }).iter().copied().collect::<Vec<_>>()) };
-        if started - meta.modified().in_nanos() > 2000000000 { { use ::core::fmt::Write as _; let _ = keep.write_fmt(format_args!("{} {}", digest, stat)); }; }
+        if started.saturating_sub(meta.modified().in_nanos()) > 2000000000 { { use ::core::fmt::Write as _; let _ = keep.write_fmt(format_args!("{} {}", digest, stat)); }; }
         lines.push_in(format!("{}:{}", nikaia_std::fs::path::display(&(file)), digest), nikaia_std::block::place::Block);
     }
     if keep != kept {
