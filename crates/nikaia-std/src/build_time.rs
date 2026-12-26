@@ -197,3 +197,30 @@ impl Parts for std::time::Duration {
         ]
     }
 }
+
+/// `meta::Place::new(file, line, column, function, module, package)`
+/// (ADR-source-place-v1).
+impl Parts for crate::meta::Place {
+    fn parts(&self) -> Vec<String> {
+        vec![
+            text(self.file),
+            format!("(i {})", self.line),
+            format!("(i {})", self.column),
+            text(self.function),
+            text(self.module),
+            text(self.package),
+        ]
+    }
+}
+
+/// `meta::Package::new(name, version)`.
+impl Parts for crate::meta::Package {
+    fn parts(&self) -> Vec<String> {
+        vec![text(self.name), text(self.version)]
+    }
+}
+
+/// A text part, `(s "…")`, escaped in Nikaia (`runtime/meta.nika`).
+fn text(part: &str) -> String {
+    String::from(crate::runtime::text_part(part).as_str())
+}

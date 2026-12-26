@@ -1,0 +1,20 @@
+// A `u8?` holds the numbers a `u8` does (Part I 2.2, `NK1116`): at a `let`,
+// an argument, a field and a `return`, as at a default (#4814).
+// A field of a struct literal is held to its type as an argument is.
+
+struct Row { a: u8?, b: u8 }
+
+fn take(at: u8?) -> u8 {
+	return at ?? 0
+}
+
+fn give() -> u8? {
+	return 300
+}
+
+fn main() throws {
+	let a: u8? = 300
+	let row = Row { a: -1, b: 0 }
+	let other = Row { a: 1, b: 300 }
+	println(f"{a ?? 0} {row.a ?? 0} {other.b} {take(256)} {give() ?? 0}")
+}
