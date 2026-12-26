@@ -301,7 +301,59 @@ impl EmitState {
 		return found.clone()
 	}
 
-	/// The scope inside a lambda: nothing around it but the `mut` names.
+	/// **Each `mut` parameter a lambda that pauses changes, borrowed again
+	/// where its body opens** (#5137), `let s = &mut *s; `: a bare read of the
+	/// name (`f"{s}"`, `s == ""`) would capture the parameter's `&mut` itself,
+	/// which the future of a call may not borrow out of the closure.
+	fn emit_flow_borrowed_again(ref self, key: i64) -> String {
+		let found = self.facts.reborrowed_captures.get(key) ?? return ""
+		return found.iter().map(fn(each) {
+			let name = emit_local_name(self.facts.comptime_names, each)
+			f"let {name} = &mut *{name}; "
+		}).collect().join("")
+	}
+
+	/// **A lambda's body with `opening` as its first statements**, none where
+	/// that is empty. They open the body's own block, so a body of one
+	/// expression is not a block in a block (rustc's `unused_braces`); a group
+	/// keeps its own around it.
+	fn emit_flow_block_opened[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		body: ref Block,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+		tail: EmitTail,
+		opening: String,
+	) sync throws {
+		if opening != "" && self.emit_async_body_group(body) == 0 {
+			self.emit_stmt_block_opening_with(
+				world,
+				walk,
+				out,
+				host,
+				body,
+				depth,
+				flow,
+				scope,
+				tail,
+				opening,
+			)
+			return
+		}
+		if opening != "" {
+			out.push(f"{{ {opening} ")
+		}
+		self.emit_core_block(world, walk, out, host, body, depth, flow, scope, tail)
+		if opening != "" {
+			out.push(" }")
+		}
+	}
+
 	/// The places changed for their owner a kept lambda or a task copies
 	/// (#5135), each as it is written below.
 	fn emit_flow_copies(ref self, key: i64) -> Vec[String] {
@@ -309,6 +361,7 @@ impl EmitState {
 		return found.iter().map(fn(name) { escaped_name(name) }).collect()
 	}
 
+	/// The scope inside a lambda: nothing around it but the `mut` names.
 	fn emit_flow_inside_scope(
 		ref self,
 		changed: Vec[winnow_grammar::Symbol],
@@ -492,6 +545,7 @@ impl EmitState {
 		let return_tail = if valueless { EmitTail::Statement } else { EmitTail::Return }
 		// **A body that leaves at its end has no `Ok` after it** (#1369).
 		let leaves = emit_a_body_that_leaves(world, self.facts, body)
+		let again = if pauses { self.emit_flow_borrowed_again(node_key(node)) } else { "" }
 		if !copied && self.facts.failing_lambdas.contains(node_key(node)) {
 			// **A lambda a `std` step fails through names its `Result`**
 			// (#2736): the walk below takes any, so nothing else says which.
@@ -513,7 +567,8 @@ impl EmitState {
 					fails_with: thrown.clone(),
 				}
 			}
-			out.push(if leaves { "{ " } else { "{ let __nikaia_done = " })
+			out.push(f"{{ {again}")
+			out.push(if leaves { "" } else { "let __nikaia_done = " })
 			self.emit_core_block(
 				world,
 				walk,
@@ -534,7 +589,18 @@ impl EmitState {
 			}
 			return
 		}
-		self.emit_core_block(world, walk, out, host, body, depth, inside, inside_scope, return_tail)
+		self.emit_flow_block_opened(
+			world,
+			walk,
+			out,
+			host,
+			body,
+			depth,
+			inside,
+			inside_scope,
+			return_tail,
+			again,
+		)
 		if blocked {
 			out.push(")")
 		}
@@ -700,42 +766,18 @@ impl EmitState {
 			out.push(if leaves { " }" } else { "; Ok(__nikaia_done) }" })
 		} else {
 			let tail = if valueless { EmitTail::Statement } else { EmitTail::Return }
-			// The views open the body's own block, so a body of one
-			// expression is not a block in a block (rustc's
-			// `unused_braces`); a group keeps its own around it.
-			let group = self.emit_async_body_group(body) != 0
-			if copies.len() > 0 && !group {
-				self.emit_stmt_block_opening_with(
-					world,
-					walk,
-					out,
-					host,
-					body,
-					depth,
-					inside,
-					inside_scope,
-					tail,
-					views,
-				)
-			} else {
-				if copies.len() > 0 {
-					out.push(f"{{ {views} ")
-				}
-				self.emit_core_block(
-					world,
-					walk,
-					out,
-					host,
-					body,
-					depth,
-					inside,
-					inside_scope,
-					tail,
-				)
-				if copies.len() > 0 {
-					out.push(" }")
-				}
-			}
+			self.emit_flow_block_opened(
+				world,
+				walk,
+				out,
+				host,
+				body,
+				depth,
+				inside,
+				inside_scope,
+				tail,
+				views,
+			)
 		}
 		if pauses {
 			walk.in_a_pausing_kept_lambda -= 1

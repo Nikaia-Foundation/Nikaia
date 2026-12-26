@@ -1,4 +1,3 @@
-// Known defect: a lambda that may pause and assigns a text `mut` parameter an f-string that reads it is NK1343 (#5137)
 // A lambda that may pause reads the `mut` parameter it changes: in a hole, in
 // a comparison, lent to a function, handed on as `mut`, in a lambda in it, in
 // one that fails or hands a value back, and in a `sort_by_key` that pauses

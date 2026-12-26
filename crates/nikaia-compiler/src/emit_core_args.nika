@@ -1802,10 +1802,13 @@ impl EmitState {
 						)
 					}
 				}
+				// What it reaches through an `AtomicPtr` is borrowed there.
+				let again = if owns { "" } else { self.emit_flow_borrowed_again(node_key(arg)) }
 				if self.facts.failing_lambdas.contains(node_key(arg)) {
 					let plain = EmitFlow::plain().at(inside.statement)
 					let failing = plain with { can_throw: true }
-					out.push(if leaves { "{ " } else { "{ let __nikaia_done = " })
+					out.push(f"{{ {again}")
+					out.push(if leaves { "" } else { "let __nikaia_done = " })
 					self.emit_core_block(
 						world,
 						walk,
@@ -1819,7 +1822,7 @@ impl EmitState {
 					)
 					out.push(if leaves { " }" } else { "; Ok(__nikaia_done) }" })
 				} else {
-					self.emit_core_block(
+					self.emit_flow_block_opened(
 						world,
 						walk,
 						out,
@@ -1829,6 +1832,7 @@ impl EmitState {
 						EmitFlow::plain().at(inside.statement),
 						inner,
 						if valueless { EmitTail::Statement } else { EmitTail::Return },
+						again,
 					)
 				}
 				if !reached.is_empty() {

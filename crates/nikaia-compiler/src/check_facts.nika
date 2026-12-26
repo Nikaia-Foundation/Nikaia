@@ -1186,6 +1186,10 @@ pub struct CheckFacts {
 	/// tasks run on threads, its closure reaches each through a
 	/// `func::Lent` (`emit_arg_future`).
 	pub changed_captures: collections::BTreeMap[i64, Vec[String]],
+	/// **Those of them that are `mut` parameters read as the `&mut` they
+	/// are** (#5137), not one that copies, which is read as its value: a
+	/// lambda that pauses borrows each again where its body opens.
+	pub reborrowed_captures: collections::BTreeMap[i64, Vec[String]],
 	/// The parameters of code a run lambda runs, by the lambda's node.
 	pub lambda_runs: collections::BTreeMap[i64, Vec[String]],
 	/// **Code parameters run from tasks at once** (ADR-views-v5 D17),
@@ -2137,6 +2141,7 @@ impl CheckFacts {
 			run_lambda_calls: collections::BTreeSet(),
 			changing_lambdas: collections::BTreeMap(),
 			changed_captures: collections::BTreeMap(),
+			reborrowed_captures: collections::BTreeMap(),
 			lambda_runs: collections::BTreeMap(),
 			code_at_once: collections::BTreeSet(),
 			code_hands: collections::BTreeSet(),

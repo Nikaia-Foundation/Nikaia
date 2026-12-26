@@ -875,13 +875,15 @@ impl EmitState {
                     out.push("{ ");
                     for local in reached.iter() { out.push(&format!("let {} = unsafe {{ &mut *{}.load(std::sync::atomic::Ordering::Relaxed) }}; ", local, local)); }
                 }
+                let again = if owns { String::from("") } else { self.emit_flow_borrowed_again(node_key(arg)) };
                 if self.facts.failing_lambdas.contains(&node_key(arg)) {
                     let plain = EmitFlow::plain().at(inside.statement);
                     let failing = EmitFlow { can_throw: true, ..plain };
-                    out.push(&if leaves { String::from("{ ") } else { String::from("{ let __nikaia_done = ") });
+                    out.push(&format!("{{ {}", again));
+                    out.push(&if leaves { String::from("") } else { String::from("let __nikaia_done = ") });
                     self.emit_core_block(world, walk, out, host, body, depth, failing, &inner, &if valueless { EmitTail::Statement } else { EmitTail::Value })?;
                     out.push(&if leaves { String::from(" }") } else { String::from("; Ok(__nikaia_done) }") });
-                } else { self.emit_core_block(world, walk, out, host, body, depth, EmitFlow::plain().at(inside.statement), &inner, &if valueless { EmitTail::Statement } else { EmitTail::Return })?; }
+                } else { self.emit_flow_block_opened(world, walk, out, host, body, depth, EmitFlow::plain().at(inside.statement), &inner, &if valueless { EmitTail::Statement } else { EmitTail::Return }, again)?; }
                 if !reached.is_empty() { out.push(" }"); }
                 if !runs { out.push(")"); }
                 if owns { out.push(" }"); }
