@@ -8,6 +8,18 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1845] — 2026-12-26
+
+**Eleven lanes land together: views and moves that ended in an internal compiler error, more bounds proved, and the syntax tree as small binary files**
+- A function that walks a type's fields is copied for its own type parameter also where it has others beside it (#5302), and called with its type in brackets it hands its arguments over as the call without them does (#5303).
+- An element a `for` walks of a `ref` list may be returned through a name or a choice, and one of a list made in the function may be bound to a name and returned (#5468, #5547).
+- A view kept through `with` is watched, so a change of what it views is refused (#5208); a variant whose part is a view lends a plain name as a struct's field does and is watched too (#5209).
+- A view field cut and then moved on is no longer refused as if the cut viewed the moved value (#3953), a text parameter put into a list declared `Vec[String]` can be handed on (#3950), and a struct may be lent into two values (#4863).
+- Text given away from an element of an element is refused with NK1131, not left to an internal compiler error (#4927).
+- `or_insert` reads its argument before the entry is made and expects the map's value type; a map read while its entry is in use is NK2305 (#4928).
+- A binary search's bounds and its `high - low` are proved (#5396), and `check --bounds` names the claim, the call and the reason where a parameter's callers do not prove its bound (#5216, ADR-prover-found-facts-v1 D14).
+- `--tree FOLDER` writes the syntax tree of a program, and of the compiler itself, as small binary files (#5037); the checker writes its way as binary files, and a tool makes JSON of them (#5524).
+
 ## [0.0.1844] — 2026-12-26
 
 **nikaia check builds the bounds tables once for a package**
