@@ -1,0 +1,51 @@
+// #5432: a program's files are checked side by side, so the `dsl` blocks of
+// two files run their grammars at the same time. Neither is inside the other,
+// whether they name two grammars or one. The number each grammar adds is new
+// in every run, so its parser is built here and not found in the cache.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// The program's two lines without the number its grammars add.
+fn said(tmp: ref fs::Root, other: String) throws {
+	let at = tmp.path().to_text()
+	let added = process::command("date", ["+1%N"]).run().stdout.trim()
+	fs::write(
+		"lib/src/main.nika",
+		tmp,
+		f"pub grammar Led {{\n\tentry rule n -> i64 = d:dec[i64](digit+) -> {{ d + {added} }}\n}}\n\npub grammar Num {{\n\tentry rule n -> i64 = d:dec[i64](digit+) -> {{ d + 10 + {added} }}\n}}\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		f"use lib\n\nfn main() throws {{\n\tprintln(f\"{{dsl lib::Led {{ 3 }} eod - {added}}} {{other() - {added}}}\")\n}}\n",
+	)
+	fs::write(
+		"app/src/other.nika",
+		tmp,
+		f"use lib\n\nfn other() -> i64 throws {{\n\treturn dsl lib::{other} {{ 4 }} eod\n}}\n",
+	)
+	let out = process::command(toolchain(), ["run"]).dir(f"{at}/app").run()
+	print(out.stdout)
+	if out.code != 0 { print(out.stderr.replace(at, "TMP")) }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/lib/src", f"{at}/app/src"]).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	said(tmp, "Num")
+	said(tmp, "Led")
+}
