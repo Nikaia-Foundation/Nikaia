@@ -69,6 +69,7 @@ verdict: refuse
 exit 1
 another owner, still waiting:
 verdict: wait
+owners: ada
 - hello: the owners change from [ada] to [ada, grace]
 - hello: accepted by grace, who approved HEAD
 - hello: the list of owners is new: it waits 72 hours, until 2100-01-04T00:00:00Z

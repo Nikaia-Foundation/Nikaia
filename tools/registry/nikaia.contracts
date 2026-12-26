@@ -223,6 +223,13 @@ provenance = "untrusted"
 views = ["index: borrowed", "name: borrowed"]
 signature = "(index: String, name: String) -> IndexFile?"
 
+[fn."is_account"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["name: borrowed"]
+signature = "(name: String) -> bool"
+
 [fn."is_commit"]
 sync = "inferred"
 panics = false
@@ -703,6 +710,14 @@ touches = []
 views = ["value: borrowed", "key: borrowed"]
 signature = "(value: ref json::Value, key: String) -> String"
 
+[fn."told"]
+sync = "inferred"
+keeps = ["verdict"]
+panics = false
+touches = []
+views = ["owners: borrowed"]
+signature = "(keep verdict: Verdict, owners: ref Vec[String]) -> Verdict"
+
 [fn."toml::KeyTwice::message"]
 sync = "inferred"
 panics = false
@@ -1145,7 +1160,7 @@ equates = true
 hashes = true
 
 [type."Verdict"]
-fields = ["word: ref String", "reasons: Vec[String]"]
+fields = ["word: ref String", "reasons: Vec[String]", "owners: Vec[String]"]
 compares = true
 equates = true
 hashes = true

@@ -15,8 +15,9 @@
 //   --keys FILE [--since SECONDS] [--reviews FILE --head COMMIT] [--out FILE]
 //   [--static]` prints the verdict
 //   for the pull request LOGIN opened on the index (`check.nika`), `verdict: merge`,
-//   `wait`, `review` or `refuse` and the reasons, and writes the same to the
-//   file at `--out`. FILE holds LOGIN's public SSH keys, SECONDS says when the
+//   `wait`, `review` or `refuse`, a line `owners: ada, grace` where the owners
+//   are to be told of a new key or a change of owners, and the reasons, and
+//   writes the same to the file at `--out`. FILE holds LOGIN's public SSH keys, SECONDS says when the
 //   pull request was opened. `--reviews` is the list GitHub answers for
 //   `pulls/N/reviews`, and COMMIT the pull request's newest commit: where a
 //   reviewer of the index has approved it, `review` becomes `merge` or `wait`.

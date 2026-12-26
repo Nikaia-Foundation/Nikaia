@@ -68,12 +68,15 @@ struct Reviewers {
 struct Verdict {
 	word: String,
 	reasons: Vec[String],
+	/// The accounts to be told, since they can object: the package's owners at
+	/// `--base` where a new key waits or the owners are to change (D5, #5525).
+	owners: Vec[String],
 }
 
 /// **The verdict**: whatever cannot be shown to be right is refused.
 fn check(asked: ref Asked) -> Verdict {
 	let mut verdict = judged(asked) catch {
-		Verdict { word: "refuse", reasons: [f"{error}"] }
+		Verdict { word: "refuse", reasons: [f"{error}"], owners: [] }
 	}
 	if asked.static && verdict.word != "refuse" {
 		verdict.reasons.push(f"{asked.package}: `nikaia build` and `nikaia test` were not run (--static)")
@@ -81,15 +84,35 @@ fn check(asked: ref Asked) -> Verdict {
 	return verdict
 }
 
-/// The verdict as it is printed: its word on the first line, then one line for
-/// each reason, whatever a package's text holds.
+/// The verdict as it is printed: its word on the first line, `owners:` and the
+/// accounts to be told on the second where there are any, then one line for
+/// each reason, whatever a package's text holds. The workflow writes the
+/// accounts with `@`, so what is no account's name is left out.
 fn verdict_text(verdict: ref Verdict) -> String {
 	let mut out = f"verdict: {verdict.word}\n"
+	let owners: Vec[String] = verdict.owners.iter().filter(is_account).cloned().collect()
+	if !owners.is_empty() {
+		out.push_str(f"owners: {owners.join(", ")}\n")
+	}
 	for reason in verdict.reasons {
 		let line = reason.lines().next() ?? ""
 		out.push_str(f"- {line}\n")
 	}
 	return out
+}
+
+/// Whether a text can be a GitHub account's name.
+fn is_account(name: String) -> bool {
+	return !name.is_empty() && name.scalars.all(fn(c) { c == '-' || c.is_ascii_alphanumeric() })
+}
+
+/// The verdict with the owners to be told, unless the change is merged at once
+/// and nothing is left to object to.
+fn told(verdict: Verdict, owners: ref Vec[String]) -> Verdict {
+	if verdict.word == "merge" {
+		return verdict
+	}
+	return Verdict { word: verdict.word, reasons: verdict.reasons, owners: owners.clone() }
 }
 
 fn judged(asked: ref Asked) -> Verdict throws {
@@ -148,9 +171,11 @@ fn judged(asked: ref Asked) -> Verdict throws {
 		return Verdict {
 			word: "merge",
 			reasons: [f"{name} {number}: signed by {asked.author} with the key {key}, which signed a version before"],
+			owners: [],
 		}
 	}
-	return waiting(asked, f"{name} {number}: the key {key} is new for the package")
+	let verdict = waiting(asked, f"{name} {number}: the key {key} is new for the package")
+	return told(verdict, before.package.owners)
 }
 
 /// What is new waits, so that who is robbed of an account can object (D5):
@@ -167,11 +192,13 @@ fn waiting(asked: ref Asked, what: String) -> Verdict throws {
 		return Verdict {
 			word: "merge",
 			reasons: [f"{what} and has waited {waiting_hours()} hours"],
+			owners: [],
 		}
 	}
 	return Verdict {
 		word: "wait",
 		reasons: [f"{what}: it waits {waiting_hours()} hours, until {time::utc_text(until)}"],
+		owners: [],
 	}
 }
 
@@ -231,14 +258,16 @@ fn changed_head(asked: ref Asked, before: ref IndexFile, after: ref IndexFile) -
 	if reasons.is_empty() {
 		throw Refused { why: f"{name}: the change adds no version" }
 	}
-	return reviewed(asked, reasons, waits)
+	let owners_change = waits != null
+	let verdict = reviewed(asked, reasons, waits)
+	return if owners_change { told(verdict, before.package.owners) } else { verdict }
 }
 
 /// **What a person decides, as the reviews have it** (D5, #5525): `review`
 /// with `reasons` until it is accepted. Then it is merged, or waits first
 /// where `waits` says what is new.
 fn reviewed(asked: ref Asked, reasons: Vec[String], waits: String?) -> Verdict throws {
-	let file = asked.reviews ?? return Verdict { word: "review", reasons: reasons }
+	let file = asked.reviews ?? return Verdict { word: "review", reasons: reasons, owners: [] }
 	let answers = answers_in(file)
 	let listed = reviewers_at(asked)
 	let author = asked.author.to_lowercase()
@@ -258,15 +287,15 @@ fn reviewed(asked: ref Asked, reasons: Vec[String], waits: String?) -> Verdict t
 			}
 		}
 	}
-	let reviewer = by ?? return Verdict { word: "review", reasons: said }
+	let reviewer = by ?? return Verdict { word: "review", reasons: said, owners: [] }
 	if against {
-		return Verdict { word: "review", reasons: said }
+		return Verdict { word: "review", reasons: said, owners: [] }
 	}
 	said.push(f"{asked.package}: accepted by {reviewer}, who approved {asked.head}")
-	let what = waits ?? return Verdict { word: "merge", reasons: said }
+	let what = waits ?? return Verdict { word: "merge", reasons: said, owners: [] }
 	let then = waiting(asked, what)
 	said.extend(then.reasons)
-	return Verdict { word: then.word, reasons: said }
+	return Verdict { word: then.word, reasons: said, owners: [] }
 }
 
 /// The accounts that may accept, in lowercase: the list as it stands at
