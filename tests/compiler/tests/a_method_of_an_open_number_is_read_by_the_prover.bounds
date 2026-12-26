@@ -1,0 +1,11 @@
+bounds in tests/a_method_of_an_open_number_is_read_by_the_prover.nika: 8 indexes, 6 proved; 2 operations, 0 proved
+    11  xs[middle]                  proved
+    20  xs[middle]                  proved
+    28  xs[middle]                  proved
+    37  xs[middle]                  proved
+    45  xs[middle]                  proved
+    55  xs[middle]                  proved
+    65  xs[middle]                  checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+    75  (…) - (…) - 2000000000      checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)
+    75  (…) - (…)                   checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)
+    77  xs[rest]                    checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)

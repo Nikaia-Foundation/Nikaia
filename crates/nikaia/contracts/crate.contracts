@@ -308,14 +308,14 @@ touches = []
 throws = []
 signature = "(proved: ref Parsed, lowered: ref Parsed)"
 
-# The two ledgers a package's files are proved against, each by its digest,
-# where an answer to them is kept (`lower-std`); none in any other run.
+# The two ledgers a package's files are proved against, as an answer kept to
+# them reads them (`lower-std`); nothing in any other run.
 [fn."bounds::ledgers_told"]
 pub = false
 sync = true
 touches = []
 throws = []
-signature = "(own: ref compiler::Ledger, library: ref compiler::Ledger) -> Vec[String]"
+signature = "(own: ref compiler::Ledger, library: ref compiler::Ledger, apart: bool) -> compiler::ProveTold"
 
 # **The file at `at` proved for the ledger** (ADR-100 D8): as an earlier run
 # kept it where it was handed the same, else now, and kept.
@@ -324,7 +324,7 @@ pub = false
 sync = true
 touches = []
 throws = []
-signature = "(parsed: ref Parsed, at: i64, own: ref compiler::Ledger, library: ref compiler::Ledger, told: ref Vec[String], claims: ref collections::BTreeSet[(i64, i64)], comptimes: ref compiler::ProveComptimes) -> prove::Proved"
+signature = "(parsed: ref Parsed, at: i64, own: ref compiler::Ledger, library: ref compiler::Ledger, told: ref compiler::ProveTold, claims: ref collections::BTreeSet[(i64, i64)], comptimes: ref compiler::ProveComptimes) -> prove::Proved"
 
 # What each pass over the package proved and took, said on request
 # (`NIKAIA_LOWER_TIMES`).

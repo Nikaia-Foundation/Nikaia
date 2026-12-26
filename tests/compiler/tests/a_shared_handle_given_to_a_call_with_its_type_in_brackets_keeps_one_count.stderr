@@ -1,0 +1,16 @@
+warning[NK1233]: `plus[…]` names a type the arguments of the call already say.
+   --> tests/a_shared_handle_given_to_a_call_with_its_type_in_brackets_keeps_one_count.nika:18:2
+    |
+ 18 | 	println(f"{plus[i64](1, here)} {plus[String]("a", here)} {here.b}")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Brackets after a function's name are allowed while their uses are collected; here the arguments already say the type.
+    = help: Leave the brackets out, `plus(…)`, or add your use case to https://github.com/Nikaia-Foundation/Nikaia/issues/514.
+warning[NK1233]: `crossing[…]` names a type the arguments of the call already say.
+   --> tests/a_shared_handle_given_to_a_call_with_its_type_in_brackets_keeps_one_count.nika:21:2
+    |
+ 21 | 	println(f"{crossing[i64](1, there)}")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Brackets after a function's name are allowed while their uses are collected; here the arguments already say the type.
+    = help: Leave the brackets out, `crossing(…)`, or add your use case to https://github.com/Nikaia-Foundation/Nikaia/issues/514.

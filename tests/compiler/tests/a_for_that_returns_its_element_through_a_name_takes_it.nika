@@ -1,0 +1,151 @@
+// Known defect: An element of a list made in the function, walked and bound to a name, is refused when returned (#5547)
+// A `for` over a list the function owns, at the list's last use, takes the
+// elements, so a body may return one (ADR-views-v5 D34): by its own name, by
+// another name bound to it, or by a choice one of whose ends it is.
+
+struct Person { name: String, age: i64 }
+
+fn named(line: String) -> String {
+	let words = [f"{line}!", "d"]
+	for word in words {
+		let last = word
+		return last
+	}
+	return ""
+}
+
+fn named_twice(line: String) -> String {
+	let words = [f"{line}!", "d"]
+	for word in words {
+		let first = word
+		let last: String = first
+		return last
+	}
+	return ""
+}
+
+fn changed(line: String) -> String {
+	let words = [f"{line}!", "d"]
+	for word in words {
+		let mut last = word
+		last.push_str("?")
+		return last
+	}
+	return ""
+}
+
+fn kept(keep words: Vec[String]) -> String {
+	for word in words {
+		let last = word
+		return last
+	}
+	return ""
+}
+
+fn found(line: String, wanted: String) -> String? {
+	let words = [f"{line}!", f"{line}?"]
+	for word in words {
+		let last = word
+		if last == wanted {
+			return last
+		}
+	}
+	return null
+}
+
+fn found_in_a_turn(line: String) -> String {
+	let words = [f"{line}!", "d"]
+	for word in words {
+		let last = word
+		for turn in 0..<3 {
+			if turn == 1 {
+				return last
+			}
+		}
+	}
+	return ""
+}
+
+fn chosen(line: String) -> String {
+	let words = [f"{line}!", "d"]
+	for word in words {
+		return if line == "z" { "no" } else { word }
+	}
+	return ""
+}
+
+fn matched(line: String) -> String {
+	let words = [f"{line}!", "d"]
+	for word in words {
+		let last = match line {
+			"z" => "no",
+			else => word,
+		}
+		return last
+	}
+	return ""
+}
+
+fn oldest(name: String) -> Person {
+	let people = [Person { name: f"{name}!", age: 7 }]
+	for person in people {
+		let last = person
+		return last
+	}
+	return Person { name: "", age: 0 }
+}
+
+fn row(n: i64) -> Vec[i64] {
+	let rows = [[n, 2], [3]]
+	for one in rows {
+		let last = one
+		return last
+	}
+	return []
+}
+
+// Named again, the name is another value's, and the loop lends as before.
+fn named_anew(line: String) -> String {
+	let words = [f"{line}!", "d"]
+	for word in words {
+		let last = word
+		println(f"{last} {word}") catch {}
+		if word == "d" {
+			let last = f"{line} {word}"
+			return last
+		}
+	}
+	return ""
+}
+
+// A lambda may run again, so a `return` in it takes nothing.
+fn in_a_lambda(line: String) -> i64 {
+	let words = [f"{line}!", "d"]
+	let mut all = 0
+	for word in words {
+		let same = [1, 2].iter().map(fn(x) {
+			let last = word
+			return last
+		}).collect()
+		all += same.len()
+		println(word) catch {}
+	}
+	return all
+}
+
+fn main() throws {
+	println(named("c"))
+	println(named_twice("c"))
+	println(changed("c"))
+	println(kept([named("k"), "d"]))
+	println(found("c", "c?") ?? "none")
+	println(found("c", "c") ?? "none")
+	println(found_in_a_turn("c"))
+	println(chosen("c"))
+	println(matched("c"))
+	let person = oldest("c")
+	println(f"{person.name} {person.age}")
+	println(row(7).len())
+	println(named_anew("c"))
+	println(in_a_lambda("c"))
+}

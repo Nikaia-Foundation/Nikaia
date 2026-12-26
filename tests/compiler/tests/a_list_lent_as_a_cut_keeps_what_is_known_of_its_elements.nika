@@ -1,0 +1,85 @@
+// What every caller knows of a list's elements reaches the function it lends
+// the list to, through a cast around the element and through a cut of the
+// list (ADR-prover-found-facts-v1 D11, #5521).
+struct S { items: Vec[u32], value: Vec[u8] }
+
+impl S {
+	fn add(ref mut self, l: u32) {
+		if l as i64 < self.value.len() {
+			self.items.push(l)
+		}
+	}
+
+	// The read by which the walk finds `items[..] < value.len()` of the type.
+	fn in_method(ref self) -> i64 {
+		let mut n = 0
+		for w in self.items {
+			if self.value[w as i64] == 2 { n += 1 }
+		}
+		return n
+	}
+
+	fn whole(ref self) -> i64 {
+		return by_cast(self.items, self.value)
+	}
+
+	fn lent(ref self) -> i64 {
+		return by_cut(self.items[0..<self.items.len()], self.value[0..<self.value.len()])
+	}
+
+	fn part(ref self) -> i64 {
+		if self.items.len() < 4 {
+			return 0
+		}
+		return by_name(self.items[1..3], self.value)
+	}
+
+	// The cut of `value` is one shorter than the elements are known to be
+	// below: the check stays.
+	fn short(ref self) -> i64 {
+		if self.value.len() < 1 {
+			return 0
+		}
+		return too_short(self.items[0..<self.items.len()], self.value[0..<self.value.len() - 1])
+	}
+}
+
+fn by_cast(items: ref Array[u32], value: ref Array[u8]) -> i64 {
+	let mut n = 0
+	for w in items {
+		if value[w as i64] == 2 { n += 1 }
+	}
+	return n
+}
+
+fn by_cut(items: ref Array[u32], value: ref Array[u8]) -> i64 {
+	let mut n = 0
+	for w in items {
+		if value[w as i64] == 2 { n += 1 }
+	}
+	return n
+}
+
+fn by_name(items: ref Array[u32], value: ref Array[u8]) -> i64 {
+	let mut n = 0
+	for w in items {
+		let at = w as i64
+		if value[at] == 2 { n += 1 }
+	}
+	return n
+}
+
+fn too_short(items: ref Array[u32], value: ref Array[u8]) -> i64 {
+	let mut n = 0
+	for w in items {
+		if value[w as i64] == 2 { n += 1 }
+	}
+	return n
+}
+
+fn main() throws {
+	let mut s = S { items: [], value: [] }
+	for i in 0..<10 { s.value.push((i % 3) as u8) }
+	for i in 0..<9 { s.add(i as u32) }
+	println(f"{s.in_method()} {s.whole()} {s.lent()} {s.part()} {s.short()}")
+}

@@ -784,7 +784,12 @@ pub fn bounds_tools(
         );
     }
     let units: Vec<&crate::parser::Parsed> = parsed.iter().collect();
-    let (mut own, _) = crate::contracts::infer_package_checked(&units, &library);
+    // Each file proved in its place, as `lower-std` does: a reason names the
+    // file a call stands in (#5216).
+    let files = paths.iter().cloned().zip(texts.iter().cloned()).collect();
+    let (mut own, _) = crate::proofs::with_units(files, || {
+        crate::contracts::infer_package_checked(&units, &library)
+    });
     for (name, ledger) in theirs {
         nikaia_compiler::ledger_ops::absorb_into(
             &mut own,
@@ -1418,7 +1423,7 @@ fn lower_package_in_book(
     // On the book's copies, merged after (ADR-270 D4).
     let results = crate::proofs::in_parallel_deep(&order, threads, true, lower_one);
     timer.lap("files");
-    // **`--walk`'s document**, a refused file's walks too (ADR-check-walk-v1 D8).
+    // **`--walk`'s files**, a refused file's walks too (ADR-check-walk-v1 D8).
     if crate::proofs::walks_asked() {
         let here = std::env::current_dir().context("finding the working directory")?;
         let walked: Vec<_> = (0..paths.len())
@@ -1429,6 +1434,10 @@ fn lower_package_in_book(
                     .chain(proved_as[at])
                     .map(crate::proofs::walk_unit)
                     .collect(),
+                functions: nikaia_compiler::check_tree::check_tree_functions(
+                    &parsed[at].program,
+                    &parsed[at].interner,
+                ),
             })
             .collect();
         crate::proofs::walks_written(&walked)?;
@@ -1871,13 +1880,75 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
     Ok(changed)
 }
 
+/// **`nikaia lower-std --tree`** (ADR-check-tree-v1 D8): the syntax tree of the
+/// compiler's package written into `folder` (`check_tree_package`).
+pub fn tree_std(sysroot: &Sysroot, folder: &str) -> Result<()> {
+    let here = std::env::current_dir().context("finding the working directory")?;
+    let host = TreeHost {
+        folder,
+        failed: std::cell::RefCell::new(None),
+    };
+    block_on(nikaia_compiler::check_tree_files::check_tree_package(
+        &sysroot.tools_dir(),
+        &here,
+        &host,
+    ))
+    .map_err(|error| {
+        host.failed
+            .take()
+            .unwrap_or_else(|| anyhow::anyhow!("{error}"))
+    })
+}
+
+/// What `check_tree_package` needs of Rust: the folder, one file read, no
+/// choice (ADR-platform-layer-v1 D2), and the parser.
+struct TreeHost<'a> {
+    folder: &'a str,
+    /// The error of a step below, as it was thrown.
+    failed: std::cell::RefCell<Option<anyhow::Error>>,
+}
+
+impl TreeHost<'_> {
+    fn held<T>(&self, result: Result<T>) -> std::result::Result<T, Box<dyn std::error::Error>> {
+        result.map_err(|error| {
+            let said = format!("{error:#}");
+            *self.failed.borrow_mut() = Some(error);
+            said.into()
+        })
+    }
+}
+
+impl nikaia_compiler::check_tree_files::CheckTreeHost for TreeHost<'_> {
+    fn tree_folder(&self) -> std::result::Result<nikaia_std::fs::Root, Box<dyn std::error::Error>> {
+        self.held(crate::proofs::folder_made(self.folder, "the syntax tree"))
+    }
+
+    fn tree_source(
+        &self,
+        file: &Path,
+    ) -> std::result::Result<nikaia_std::block::Text, Box<dyn std::error::Error>> {
+        self.held(
+            std::fs::read_to_string(file)
+                .map(Into::into)
+                .with_context(|| format!("reading {}", file.display())),
+        )
+    }
+
+    fn tree_of(
+        &self,
+        path: &str,
+        source: &str,
+    ) -> std::result::Result<Vec<u8>, Box<dyn std::error::Error>> {
+        self.held(crate::modules::tree_alone(path, source))
+    }
+}
+
 /// **`nikaia lower-std --walk`** (ADR-check-walk-v1 D8): everything
 /// [`lower_std`] checks and lowers, with the walks over the compiler's package
-/// printed as one document; no cache is read or kept and no file written. The
+/// written into `folder`; no cache is read or kept and no other file written. The
 /// first refusal is the one `lower-std` says, and the package is walked
 /// though `std`'s own modules are refused.
-pub fn walk_std(sysroot: &Sysroot) -> Result<()> {
-    use nikaia_compiler::check_steps::{check_steps_closing, check_steps_opening};
+pub fn walk_std(sysroot: &Sysroot, folder: &str) -> Result<()> {
     UNKEPT.store(true, std::sync::atomic::Ordering::Relaxed);
     let modules = sysroot.std_modules().and_then(|modules| {
         modules
@@ -1906,9 +1977,10 @@ pub fn walk_std(sysroot: &Sysroot) -> Result<()> {
         .map(|(_, ledger)| Some(std::sync::Arc::new(ledger)))
     };
     let tools = sysroot.tools_dir();
-    print!("{}", check_steps_opening());
-    let walked = crate::proofs::with_walks(true, || lower(&tools, None));
-    print!("{}", check_steps_closing());
+    let walked = crate::proofs::with_walks(Some(folder), || {
+        let walked = lower(&tools, None);
+        crate::proofs::walks_indexed().map(|()| walked)
+    })??;
     modules?;
     let ledger = walked?;
     for package in sysroot.toolchain_packages() {

@@ -1834,10 +1834,13 @@ impl EmitState {
 						)
 					}
 				}
+				// What it reaches through an `AtomicPtr` is borrowed there.
+				let again = if owns { "" } else { self.emit_flow_borrowed_again(node_key(arg)) }
 				if self.facts.failing_lambdas.contains(node_key(arg)) {
 					let plain = EmitFlow::plain().at(inside.statement)
 					let failing = plain with { can_throw: true }
-					out.push(if leaves { "{ " } else { "{ let __nikaia_done = " })
+					out.push(f"{{ {again}")
+					out.push(if leaves { "" } else { "let __nikaia_done = " })
 					self.emit_core_block(
 						world,
 						walk,
@@ -1851,7 +1854,7 @@ impl EmitState {
 					)
 					out.push(if leaves { " }" } else { "; Ok(__nikaia_done) }" })
 				} else {
-					self.emit_core_block(
+					self.emit_flow_block_opened(
 						world,
 						walk,
 						out,
@@ -1861,6 +1864,7 @@ impl EmitState {
 						EmitFlow::plain().at(inside.statement),
 						inner,
 						if valueless { EmitTail::Statement } else { EmitTail::Return },
+						again,
 					)
 				}
 				if !reached.is_empty() {
@@ -1927,9 +1931,18 @@ impl EmitState {
 			walk.hold_places = places_held
 			return
 		}
-		// **Text of its own lent to a variant's part that views it** (#5180), as
-		// to a field.
-		if self.facts.lent_fields.contains(node) {
+		// **What a variant's part that holds a view is given is lent to it**
+		// (#5180, #5209), as to a field; a `T?` of its own is opened (#4290).
+		let opened: String = self.facts.opened_fields.get(node)?.clone() ?? ""
+		if opened != "" {
+			out.push("(")
+			self.emit_expr(world, walk, out, host, arg, depth, inside, scope)
+			out.push(f"){opened}")
+			return
+		}
+		// One put into a `ref T?` part is lent inside its `Some`, which is written
+		// around the value itself.
+		if self.facts.lent_fields.contains(node) && !self.facts.wrapped.contains_key(node) {
 			self.emit_core_lent_value(world, walk, out, host, arg, depth, inside, scope)
 			return
 		}
@@ -5551,16 +5564,6 @@ impl EmitState {
 		return false
 	}
 
-	/// **Whether an argument a copy's function lends takes the `&`**
-	/// (ADR-views-v5 D2, #1342): a type variable it lends is `&T` there, and a
-	/// text literal is a view already unless the checker lends it as one.
-	fn a_copy_lends(ref self, arg: ref Expr) -> bool {
-		let node = node_key(arg)
-		return self.facts.lent_args.contains(node)
-			&& (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(node))
-					|| self.facts.lent_literals.contains(node))
-	}
-
 	/// Whether an argument is `f.of(v)`, a field of `v` in this turn.
 	fn a_reflected_read(ref self, world: ref EmitWorld, walk: ref EmitWalk, arg: ref Expr) -> bool {
 		return match arg {
@@ -5688,17 +5691,21 @@ impl EmitState {
 			return false
 		}
 		out.push(f"{written}(")
-		let mut at = 0
-		for arg in args {
-			if at > 0 {
-				out.push(", ")
-			}
-			at += 1
-			if self.a_copy_lends(arg) {
-				out.push("&")
-			}
-			self.emit_expr(world, walk, out, host, arg, depth, flow, scope)
-		}
+		// The arguments go as the call without the brackets writes them: one
+		// lent, one changed, one put into an option, a handle's copy (#5303).
+		let takes = self.takes_a_handle_at(world, base)
+		self.emit_core_args(
+			world,
+			walk,
+			out,
+			host,
+			self.emit_call_callee(world, base),
+			args,
+			takes,
+			depth,
+			flow,
+			scope,
+		)
 		out.push(")")
 		return true
 	}

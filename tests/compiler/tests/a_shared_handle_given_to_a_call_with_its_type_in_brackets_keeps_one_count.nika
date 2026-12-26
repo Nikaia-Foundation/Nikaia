@@ -1,0 +1,24 @@
+// A shared handle handed to a generic function called with its type in
+// brackets is the parameter's handle (ADR-type-kinds-v1 D9, #5303): both have
+// one count, as in the call without the brackets. A task's use of the handle
+// makes that count atomic at both places.
+
+struct Held { b: i64 }
+
+fn plus[T](_value: ref T, held: Shared[Held]) -> i64 {
+	return held.b + 1
+}
+
+fn crossing[T](_value: ref T, held: Shared[Held]) -> i64 {
+	return held.b + 2
+}
+
+fn main() throws {
+	let here = Shared(Held { b: 3 })
+	println(f"{plus[i64](1, here)} {plus[String]("a", here)} {here.b}")
+
+	let there = Shared(Held { b: 5 })
+	println(f"{crossing[i64](1, there)}")
+	let task = async(detached) fn { there.b }
+	println(f"{task.join()} {there.b}")
+}

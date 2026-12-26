@@ -4,26 +4,26 @@ error[NK1102]: This value is a part of `local`, which this body owns, but `push`
  22 | 	out.push(local.body)
     |           ^^^^^^^^^^
     |
-    = help: Hand over a copy with `.clone()`, or declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4).
+    = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), and hand over the part itself or a copy of it with `.clone()`.
 error[NK1102]: This value is a part of `local`, which this body owns, but `push` keeps a view of it where a view of a `String` is declared, and `out` outlives `local`.
    --> tests/own_part_kept_in_outer_views.nika:27:11
     |
  27 | 	out.push(local.name)
     |           ^^^^^^^^^^
     |
-    = help: Hand over a copy with `.clone()`, or declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4).
+    = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), and hand over the part itself or a copy of it with `.clone()`.
 error[NK1102]: This value is a part of `arms`, which this body owns, but `push` keeps a view of it where a view of a `String` is declared, and `out` outlives `arms`.
    --> tests/own_part_kept_in_outer_views.nika:32:11
     |
  32 | 	out.push(arms[0].name)
     |           ^^^^^^^^^^^^
     |
-    = help: Hand over a copy with `.clone()`, or declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4).
+    = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), and hand over the part itself or a copy of it with `.clone()`.
 error[NK1102]: This value is a part of `local`, which this body owns, but `push` keeps a view of it where a view of a `String` is declared, and `names` outlives `local`.
    --> tests/own_part_kept_in_outer_views.nika:42:13
     |
  42 | 	names.push(local.name)
     |             ^^^^^^^^^^
     |
-    = help: Hand over a copy with `.clone()`, or declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4).
+    = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), and hand over the part itself or a copy of it with `.clone()`.
 4 type errors
