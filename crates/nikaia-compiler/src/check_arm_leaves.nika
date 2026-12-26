@@ -259,6 +259,24 @@ impl CheckState {
 		return if nulls > 0 { Ty::Nullable(view) } else { view }
 	}
 
+	/// Whether every way `value` comes out is a place this body was lent: a
+	/// parameter it lends or a part of one, which outlives whatever the body
+	/// puts it into (#5213). A local of the body, or a view of one, does not.
+	fn chosen_from_what_is_lent(
+		ref self,
+		world: ref CheckWorld,
+		value: ref Expr,
+	) -> bool sync {
+		for leaf in self.value_leaves(world, value) {
+			if !ends_in_null(check_peeled(leaf))
+				&& !self.a_lent_parameter(world, leaf)
+				&& !self.a_place_of_a_lent_parameter(world, leaf) {
+				return false
+			}
+		}
+		return true
+	}
+
 	/// Whether the name a place is read from still means, here, what it meant
 	/// where the place was written: not a name a block or an arm bound, which
 	/// is gone once the block or the arm ends.

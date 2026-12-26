@@ -848,6 +848,23 @@ pub(crate) fn check_core_args_element(declared: Option<&Ty>) -> Option<Ty> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_args_lent_elements(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, declared: Option<&Ty>, items: &[Expr], walked: &mut Vec<Ty>) {
+    let want = match check_core_args_element(declared) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let is_view = match want {
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_a_view() },
+        _ => want.is_a_view(),
+    };
+    if !is_view || is_text_type(&want) || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |item| { state.chosen_from_what_is_lent(world, item) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return; }
+    let mut held: Vec<Ty> = vec![];
+    for (item, found) in items.iter().zip(walked.iter()) {
+        let chosen = state.lent_choice_viewed(world, item, found, &want);
+        if chosen.is_some() { held.push(nikaia_std::index::or(chosen, || found.clone().into())); } else if want.is_a_view() && state.a_lent_parameter(world, item) && check_core_stmt_read_viewed(&state, world, found, &want) == 1 { held.push(want.clone()); } else { held.push(found.clone()); }
+    }
+    *walked = held;
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, items: &[Expr], span: &Span) -> Ty {
     let mut agreed: Ty = Ty::Unknown;
     let mut has_kind = false;
@@ -875,10 +892,11 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
         state.flow.lambda_expected = None;
         walked.push(found);
     }
+    check_core_args_lent_elements(state, world, (declared).as_ref(), items, &mut walked);
     check_core_args_copied_elements(state, world, (declared).as_ref(), items, &mut walked);
     let mut at: i64 = 0;
     for item in items.iter() {
-        state.hands_over(world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }, "put into a list", span);
+        state.hands_over(world, item, (&walked[(at) as usize]), "put into a list", span);
         check_core_places_store_handle(state, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
         if check_core_places_a_handle(unsafe { nikaia_std::proven::read(&walked, (at) as usize) }) { state.a_handle_handed_on(world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }, span); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
@@ -894,7 +912,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
         let mut arms: Vec<CheckArm<'_>> = vec![];
         let mut i: i64 = 0;
         arms.reserve(items.iter().size_hint().0); for item in items.iter() {
-            arms.push(CheckArm { tail: Some(item), ty: (*unsafe { nikaia_std::proven::read(&walked, (i) as usize) }).clone() });
+            arms.push(CheckArm { tail: Some(item), ty: (*(&walked[(i) as usize])).clone() });
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
         let met = state.arms_meet_at_null(world, &arms);

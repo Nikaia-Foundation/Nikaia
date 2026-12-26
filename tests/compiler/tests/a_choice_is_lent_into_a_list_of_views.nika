@@ -25,6 +25,13 @@ fn beside(c: bool, a: Part, b: Part) -> i64 {
 	return q[1].n[0] * 10 + r[0].n[0]
 }
 
+// The list only looks, so the names go into a second one.
+fn twice(c: bool, a: Part, b: Part) -> i64 {
+	let q: Vec[ref Part] = [a, if c { a } else { b }]
+	let r: Vec[ref Part] = [if c { b } else { a }, a]
+	return q[1].n[0] * 10 + r[0].n[0]
+}
+
 fn matched(w: Which, c: bool, a: Part, b: Part) -> i64 {
 	let q: Vec[ref Part] = [match w {
 		Which::First => a,
@@ -73,6 +80,7 @@ fn main() throws {
 	let b = made(2)
 	println(f"{chosen(true, a, b)} {chosen(false, a, b)}")
 	println(f"{beside(true, a, b)} {beside(false, a, b)}")
+	println(f"{twice(true, a, b)} {twice(false, a, b)}")
 	println(f"{matched(Which::First, true, a, b)} {matched(Which::Second, false, a, b)}")
 	println(matched(Which::Neither, true, a, b))
 	let x = Two { p: made(3), ps: [made(4)] }

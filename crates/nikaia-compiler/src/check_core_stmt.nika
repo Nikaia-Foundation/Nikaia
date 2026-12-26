@@ -1605,7 +1605,7 @@ fn check_core_stmt_element_view(
 /// type with those parts as declared, or null where a part is not such a
 /// parameter: text built in the function stays its own, and `NK1103`'s.
 fn check_core_stmt_lent_parts_viewed(
-	state: ref CheckState,
+	mut state: CheckState,
 	world: ref CheckWorld,
 	value: ref Expr,
 	found: ref Ty,
@@ -1684,6 +1684,14 @@ fn check_core_stmt_lent_parts_viewed(
 				}
 			}
 			return Ty::Named { name: name, args: out, view: view }
+		},
+		// **A choice of what the function was lent is the view it comes to**
+		// (#5213).
+		Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _) => {
+			if !state.chosen_from_what_is_lent(world, value) {
+				return null
+			}
+			return state.lent_choice_viewed(world, value, found, want)
 		},
 		else => return null,
 	}

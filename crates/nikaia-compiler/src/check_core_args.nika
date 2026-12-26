@@ -1630,6 +1630,44 @@ fn check_core_args_element(declared: ref Ty?) -> Ty? sync {
 	}
 }
 
+/// **A list declared to hold views takes a choice as it takes a name**
+/// (ADR-views-v5 D5, #5213): where every element is what the function was
+/// lent, a choice of it is lent arm by arm, as into a field, and a parameter
+/// is the view already. With any other element the list stays what it was
+/// found as.
+fn check_core_args_lent_elements(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	declared: ref Ty?,
+	items: ref Vec[Expr],
+	mut walked: Vec[Ty],
+) sync {
+	let want = check_core_args_element(declared) ?? return
+	let is_view = match want {
+		Ty::Nullable(inner) => inner.is_a_view(),
+		else => want.is_a_view(),
+	}
+	if !is_view
+		|| is_text_type(want)
+		|| !items.iter().all(fn(item) { state.chosen_from_what_is_lent(world, item) }) {
+		return
+	}
+	let mut held: Vec[Ty] = []
+	for (item, found) in items.iter().zip(walked.iter()) {
+		let chosen = state.lent_choice_viewed(world, item, found, want)
+		if chosen != null {
+			held.push(chosen ?? found.clone())
+		} else if want.is_a_view()
+			&& state.a_lent_parameter(world, item)
+			&& check_core_stmt_read_viewed(state, world, found, want) == 1 {
+				held.push(want.clone())
+			} else {
+				held.push(found.clone())
+			}
+	}
+	walked = held
+}
+
 /// **A list literal**: one element type, the elements' agreed type, with a
 /// `null` meeting the rest at `T?` (#312), a text literal taking its
 /// neighbours' text (ADR-text-representation-v2 D4), and two integer types their common one
@@ -1672,6 +1710,7 @@ fn check_core_list_literal[H: CheckHost](
 		state.flow.lambda_expected = null
 		walked.push(found)
 	}
+	check_core_args_lent_elements(state, world, declared, items, walked)
 	check_core_args_copied_elements(state, world, declared, items, walked)
 	let mut at = 0
 	for item in items {
