@@ -155,11 +155,11 @@ pub(crate) fn stands_at(c: &[scalar], at: i64, w: &[scalar]) -> bool {
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let lib = module_of("src/lib.rs");
-    if !(nikaia_std::index::or(lib.as_deref(), || "none") == "") { nikaia_std::abort::assertion_failed("assert((lib ?? \"none\") == \"\")", None, &[("lib ?? \"none\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(lib.as_deref(), || "none")))).shown()), ]) };
+    match (&(nikaia_std::index::or(lib.as_deref(), || "none")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "") { nikaia_std::abort::assertion_failed("assert((lib ?? \"none\") == \"\")", None, &[("lib ?? \"none\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let nested = module_of("src/a/b.rs");
-    if !(nikaia_std::index::or(nested.as_deref(), || "none") == "a::b") { nikaia_std::abort::assertion_failed("assert((nested ?? \"none\") == \"a::b\")", None, &[("nested ?? \"none\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(nested.as_deref(), || "none")))).shown()), ]) };
+    match (&(nikaia_std::index::or(nested.as_deref(), || "none")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "a::b") { nikaia_std::abort::assertion_failed("assert((nested ?? \"none\") == \"a::b\")", None, &[("nested ?? \"none\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let dir = module_of("src/a/mod.rs");
-    if !(nikaia_std::index::or(dir.as_deref(), || "none") == "a") { nikaia_std::abort::assertion_failed("assert((dir ?? \"none\") == \"a\")", None, &[("dir ?? \"none\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(dir.as_deref(), || "none")))).shown()), ]) };
+    match (&(nikaia_std::index::or(dir.as_deref(), || "none")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "a") { nikaia_std::abort::assertion_failed("assert((dir ?? \"none\") == \"a\")", None, &[("dir ?? \"none\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let main = module_of("src/main.rs");
     if !(main.is_none()) { nikaia_std::abort::assertion_failed("assert(main == null)", None, &[("main", (&&nikaia_std::abort::Operand(&(main))).shown()), ]) };
     let bin = module_of("src/bin/tool.rs");
@@ -192,15 +192,15 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let rooted = bases(&Export { at: String::from("a::b"), prefix: String::from("crate::x"), name: None });
-    if !(rooted == vec!["x"]) { nikaia_std::abort::assertion_failed("assert(rooted == [\"x\"])", None, &[("rooted", (&&nikaia_std::abort::Operand(&(rooted))).shown()), ("[\"x\"]", (&&nikaia_std::abort::Operand(&(vec!["x"]))).shown()), ]) };
+    match (&(vec!["x"]), ) { (__nikaia_right, ) => if !(rooted == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(rooted == [\"x\"])", None, &[("rooted", (&&nikaia_std::abort::Operand(&(rooted))).shown()), ("[\"x\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let root = bases(&Export { at: String::from("a::b"), prefix: String::from("crate"), name: None });
-    if !(root == vec![""]) { nikaia_std::abort::assertion_failed("assert(root == [\"\"])", None, &[("root", (&&nikaia_std::abort::Operand(&(root))).shown()), ("[\"\"]", (&&nikaia_std::abort::Operand(&(vec![""]))).shown()), ]) };
+    match (&(vec![""]), ) { (__nikaia_right, ) => if !(root == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(root == [\"\"])", None, &[("root", (&&nikaia_std::abort::Operand(&(root))).shown()), ("[\"\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let own = bases(&Export { at: String::from("a::b"), prefix: String::from("self::x"), name: None });
-    if !(own == vec!["a::b::x"]) { nikaia_std::abort::assertion_failed("assert(own == [\"a::b::x\"])", None, &[("own", (&&nikaia_std::abort::Operand(&(own))).shown()), ("[\"a::b::x\"]", (&&nikaia_std::abort::Operand(&(vec!["a::b::x"]))).shown()), ]) };
+    match (&(vec!["a::b::x"]), ) { (__nikaia_right, ) => if !(own == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(own == [\"a::b::x\"])", None, &[("own", (&&nikaia_std::abort::Operand(&(own))).shown()), ("[\"a::b::x\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let parent = bases(&Export { at: String::from("a::b"), prefix: String::from("super::x"), name: None });
-    if !(parent == vec!["a::x"]) { nikaia_std::abort::assertion_failed("assert(parent == [\"a::x\"])", None, &[("parent", (&&nikaia_std::abort::Operand(&(parent))).shown()), ("[\"a::x\"]", (&&nikaia_std::abort::Operand(&(vec!["a::x"]))).shown()), ]) };
+    match (&(vec!["a::x"]), ) { (__nikaia_right, ) => if !(parent == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(parent == [\"a::x\"])", None, &[("parent", (&&nikaia_std::abort::Operand(&(parent))).shown()), ("[\"a::x\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let bare = bases(&Export { at: String::from("a::b"), prefix: String::from("x"), name: None });
-    if !(bare == vec!["a::b::x", "x"]) { nikaia_std::abort::assertion_failed("assert(bare == [\"a::b::x\", \"x\"])", None, &[("bare", (&&nikaia_std::abort::Operand(&(bare))).shown()), ("[\"a::b::x\", \"x\"]", (&&nikaia_std::abort::Operand(&(vec!["a::b::x", "x"]))).shown()), ]) };
+    match (&(vec!["a::b::x", "x"]), ) { (__nikaia_right, ) => if !(bare == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(bare == [\"a::b::x\", \"x\"])", None, &[("bare", (&&nikaia_std::abort::Operand(&(bare))).shown()), ("[\"a::b::x\", \"x\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let longer = after("crated", "crate");
     if !(longer.is_none()) { nikaia_std::abort::assertion_failed("assert(longer == null)", None, &[("longer", (&&nikaia_std::abort::Operand(&(longer))).shown()), ]) };
     Ok(())
@@ -208,7 +208,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let parts = split_top_level("a: Vec<(u8, u8)>, b: [u8; 2] ,");
-    if !(parts == vec!["a: Vec<(u8, u8)>", "b: [u8; 2]"]) { nikaia_std::abort::assertion_failed("assert(parts == [\"a: Vec<(u8, u8)>\", \"b: [u8; 2]\"])", None, &[("parts", (&&nikaia_std::abort::Operand(&(parts))).shown()), ("[\"a: Vec<(u8, u8)>\", \"b: [u8; 2]\"]", (&&nikaia_std::abort::Operand(&(vec!["a: Vec<(u8, u8)>", "b: [u8; 2]"]))).shown()), ]) };
+    match (&(vec!["a: Vec<(u8, u8)>", "b: [u8; 2]"]), ) { (__nikaia_right, ) => if !(parts == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(parts == [\"a: Vec<(u8, u8)>\", \"b: [u8; 2]\"])", None, &[("parts", (&&nikaia_std::abort::Operand(&(parts))).shown()), ("[\"a: Vec<(u8, u8)>\", \"b: [u8; 2]\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let only_name = joined("", "x");
     if !(only_name == "x") { nikaia_std::abort::assertion_failed("assert(only_name == \"x\")", None, &[("only_name", (&&nikaia_std::abort::Operand(&(only_name))).shown()), ]) };
     let only_at = joined("a", "");

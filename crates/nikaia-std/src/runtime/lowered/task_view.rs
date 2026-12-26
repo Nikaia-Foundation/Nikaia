@@ -67,7 +67,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(dump.contains("task 1 `main`, started at w.nika:1, 1.500 s ago\n")) { nikaia_std::abort::assertion_failed("assert(dump.contains(\"task 1 `main`, started at w.nika:1, 1.500 s ago\\n\"))", None, &[]) };
     if !(dump.contains("  task 2 `waiter`, started at w.nika:4, 0.007 s ago\n    waits at w.nika:5 in `recv` (channel) for 0.007 s\n")) { nikaia_std::abort::assertion_failed("assert(dump.contains(\"  task 2 `waiter`, started at w.nika:4, 0.007 s ago\\n    waits at w.nika:5 in `recv` (channel) for 0.007 s\\n\"))", None, &[]) };
     if !(dump.contains("  task 3 `busy`, started at w.nika:6, 0.002 s ago\n    running\n")) { nikaia_std::abort::assertion_failed("assert(dump.contains(\"  task 3 `busy`, started at w.nika:6, 0.002 s ago\\n    running\\n\"))", None, &[]) };
-    if !(task_wait_kind("time::sleep") == "timer") { nikaia_std::abort::assertion_failed("assert(task_wait_kind(\"time::sleep\") == \"timer\")", None, &[("task_wait_kind(\"time::sleep\")", (&&nikaia_std::abort::Operand(&(task_wait_kind("time::sleep")))).shown()), ]) };
+    match (&(task_wait_kind("time::sleep")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "timer") { nikaia_std::abort::assertion_failed("assert(task_wait_kind(\"time::sleep\") == \"timer\")", None, &[("task_wait_kind(\"time::sleep\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 
