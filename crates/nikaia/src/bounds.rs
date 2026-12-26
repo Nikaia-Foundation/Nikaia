@@ -320,7 +320,20 @@ impl Entry {
         hashed: &Hashed,
         view: Option<&WalkView>,
     ) -> Option<Entry> {
-        let view = view?;
+        let source = hashed
+            .place_of(parsed)
+            .and_then(crate::proofs::unit_text_here);
+        Entry::over(parsed, pass, source, view?.reads.clone())
+    }
+
+    /// The entry of `parsed`, whose text is `source`, for a `pass` that is
+    /// handed `reads`.
+    fn over(
+        parsed: &Parsed,
+        pass: &'static str,
+        source: Option<String>,
+        mut reads: Vec<nikaia_compiler::facts_kept::FactsRead>,
+    ) -> Option<Entry> {
         let key = nikaia_compiler::walker_kept::walker_facts_key(
             WALKER.get().map(|walker| &**walker),
             pass,
@@ -333,13 +346,9 @@ impl Entry {
             crate::proofs::book_open(),
             parsed.program.items.len() as i64,
             crate::proofs::file_here(),
-            hashed
-                .place_of(parsed)
-                .and_then(crate::proofs::unit_text_here)
-                .as_deref(),
+            source.as_deref(),
         )?;
         let numbered = parsed.next_id.get();
-        let mut reads = view.reads.clone();
         reads.push(nikaia_compiler::facts_kept::FactsRead {
             name: "numbered".to_text(),
             told: Some(numbered.to_string().into()),
@@ -376,6 +385,77 @@ impl Entry {
             crate::sysroot::kept_put(&facts_root(), &self.key, &entry);
         }
     }
+}
+
+/// The two ledgers a package's files are proved against, each by its digest:
+/// in `lower-std`, which keeps what a proof read by them, and in no other run.
+pub fn ledgers_told(ledgers: [&crate::contracts::Ledger; 2]) -> Option<[String; 2]> {
+    WALKER.get()?;
+    let told = |ledger| nikaia_compiler::facts_kept::facts_digest(&format!("{ledger:?}"));
+    Some(ledgers.map(told))
+}
+
+/// **The file at `at` proved for the ledger** (`prove_kept.nika`, ADR-100
+/// D8): as an earlier run kept it where it was handed the same, else now, and
+/// kept. `told` is [`ledgers_told`], `None` where nothing is kept.
+pub fn required(
+    parsed: &Parsed,
+    at: usize,
+    ledgers: [&crate::contracts::Ledger; 2],
+    told: Option<&[String; 2]>,
+    claims: &BTreeSet<(i64, i64)>,
+    comptimes: &crate::prove::Comptimes,
+) -> crate::prove::Proved {
+    use nikaia_compiler::prove_kept::{
+        ProveLedgered, prove_ledgered_of_text, prove_ledgered_text, prove_reads,
+    };
+    let [own, library] = ledgers;
+    let entry = told.and_then(|[own, library]| {
+        let reads = prove_reads(
+            parsed.walk_read(parsed.interner.len() as u32),
+            &format!("{claims:?}{comptimes:?}"),
+            &format!("{:?}", crate::proofs::invariants_here()),
+            &format!("{:?}", crate::proofs::rules_here()),
+            own.clone(),
+            library.clone(),
+        );
+        let source = crate::proofs::unit_text_here(at);
+        Entry::over(parsed, "requires", source, reads)
+    });
+    let kept = entry
+        .as_ref()
+        .and_then(Entry::taken)
+        .and_then(|text| prove_ledgered_of_text(&text));
+    if let Some(kept) = kept {
+        return crate::prove::Proved {
+            published: kept.published,
+            asked: kept.asked,
+            summaries: kept.summaries,
+            ..Default::default()
+        };
+    }
+    let mut proved = crate::prove::prove(
+        parsed,
+        own,
+        library,
+        claims,
+        comptimes,
+        None,
+        &BTreeMap::new,
+    );
+    if let Some(entry) = entry {
+        let found = ProveLedgered {
+            published: std::mem::take(&mut proved.published),
+            asked: std::mem::take(&mut proved.asked),
+            summaries: std::mem::take(&mut proved.summaries),
+        };
+        let text = prove_ledgered_text(&found);
+        entry.put(parsed, format!("{text}recorded\n{}", walk_recorded()));
+        proved.published = found.published;
+        proved.asked = found.asked;
+        proved.summaries = found.summaries;
+    }
+    proved
 }
 
 /// The files each pass proved, with what woke them, and those it took.
