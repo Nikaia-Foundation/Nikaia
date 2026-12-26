@@ -1,0 +1,8 @@
+lib test --filter own: exit 0
+app build: exit 0
+app check src/main.nika: exit 1
+error[NK1110]: You can't use `Num::show` from here: it's private to `lib`.
+   = help: Write `pub trait Show` in `lib`, or use something it makes public.
+app check src/main.nika: exit 1
+error[NK1110]: You can't use `Num::plain` from here: it's private to `lib`.
+   = help: Write `pub fn plain` in the `impl` of `Num` in `lib`, or use something it makes public.

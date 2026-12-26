@@ -1,0 +1,7 @@
+-- promised by a trait: exit 0
+> false false 2
+> 7
+> outer fault 3
+-- a function that promises nothing: exit 1
+error[NK1129]: `Broken::message` can pause, but `Error`'s `message` is `sync`.
+error[NK2202]: `named` is `sync`, but it calls `lib::Key::name`, which can pause.

@@ -120,6 +120,25 @@ fn check_core_ops_null(value: ref Expr) -> bool sync {
 	}
 }
 
+/// The mark of the untyped `null` `==` or `!=` compares with `null`, `-1`
+/// none (#5237).
+fn check_core_ops_untyped_null_beside_null(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	op: BinaryOp,
+	lhs: ref Expr,
+	rhs: ref Expr,
+) -> (i64, (String, Span)) sync {
+	let compares = op == BinaryOp::Eq || op == BinaryOp::Ne
+	if compares && check_core_ops_null(rhs) {
+		return check_core_stmt_an_untyped_null(state, world, lhs)
+	}
+	if compares && check_core_ops_null(lhs) {
+		return check_core_stmt_an_untyped_null(state, world, rhs)
+	}
+	return (-1, (String(), Span { start: 0, end: 0 }))
+}
+
 /// A whole-number literal.
 fn check_core_ops_lit_int(value: ref Expr) -> bool sync {
 	return match value {
@@ -760,6 +779,9 @@ fn check_core_ops_binary[H: CheckHost](
 		reach = reached
 	}
 	state.flow.reaching = reach?.clone()
+	// **`a == null` says nothing of what `a` holds** (#5237): the mark of a
+	// `null` nothing has typed yet is put back after the read.
+	let untyped_null = check_core_ops_untyped_null_beside_null(state, world, op, lhs, rhs)
 	let walked_left = check_core_expr(state, world, host, lhs, span)
 	state.flow.reaching = reach?.clone()
 	let mut walked_right: Ty = Ty::Unknown
@@ -787,6 +809,9 @@ fn check_core_ops_binary[H: CheckHost](
 		if made_right {
 			state.flow.lambda_expected = null
 		}
+	}
+	if untyped_null.0 >= 0 {
+		state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone())
 	}
 	// **A `'…'` beside a byte is a byte** (ADR-320, Part I 2.6).
 	let byte = check_core_ops_named("u8")

@@ -1,0 +1,10 @@
+error[NK1129]: `Broken::message` can pause, but `Error`'s `message` is `sync`.
+   --> tests/a_message_that_pauses_is_refused.nika:11:2
+    |
+ 11 | 	fn message(ref self) -> String {
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Error` is the language's: an error's text is read wherever the error is shown, such as in `f"{error}"`, which cannot wait for anything.
+    = note: A call into another package counts as one that can pause unless its source says `sync`.
+    = help: Do what waits (a read, a lock, a call that pauses) before the error is made, and keep its result in a field.
+1 type error

@@ -980,6 +980,11 @@ fn check_core_holes_an_empty_element(
 	world: ref CheckWorld,
 	hole: ref Expr,
 ) -> (i64, (String, Span)) sync {
+	// A `null` nothing has typed yet, printed, says no type either (#5237).
+	let untyped_null = check_core_stmt_an_untyped_null(state, world, hole)
+	if untyped_null.0 >= 0 {
+		return untyped_null
+	}
 	let none = (-1, (String(), Span { start: 0, end: 0 }))
 	let name: String = match hole {
 		Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),

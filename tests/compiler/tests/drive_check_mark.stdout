@@ -46,7 +46,9 @@ the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 1> 
 == a claim whose process is gone
 CHECK <issue 2> incomplete, no mark: its process ended without a result
 CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
-exit 0, result: green <merge of issue 2>
+CHECK runs alone: the next issue waits for it
+CHECK <merge of issue 2> green: checked/lane
+exit 0, result: none
 the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 2> <beside 2>> checked/lane <merge of issue 2>
 == the check changes a lock's toolchain only
 CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
