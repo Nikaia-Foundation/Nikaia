@@ -1,0 +1,100 @@
+Gate: red short-checks
+2 steps red: nikaia run scripts/ledgers.nika -- --refresh; nikaia test --project packages/logic-sound
+
+nikaia run scripts/ledgers.nika -- --refresh
+examples/hello-http: built in 53 s
+examples/http: built in 0 s
+benches/lowering: built in 2 s
+examples/access-log: built in 55 s
+examples/c-library: built in 42 s
+examples/calc: built in 1 s
+examples/config: built in 1 s
+packages/logic/competition: built in 138 s
+packages/logic/rod: built in 25 s
+examples/escaping: built in 1 s
+examples/crate-ledger: built in 62 s
+examples/foreign-runtime/serve: built in 35 s
+examples/inventory: built in 2 s
+examples/json: built in 1 s
+examples/k-nucleotide: built in 1 s
+examples/n-body: built in 1 s
+examples/report: built in 1 s
+examples/sqlite: built in 1 s
+examples/tally: built in 1 s
+packages/db: built in 0 s
+examples/trend: built in 1 s
+packages/json: built in 0 s
+packages/gzip: built in 12 s
+packages/toml: built in 0 s
+packages/yaml: built in 2 s
+packages/parser-generator: built in 25 s
+tests/compiler: built in 1 s
+tests/language: built in 4 s
+tests/page-examples: built in 1 s
+tests/build-time: built in 34 s
+
+(ledgers.nika -- --check and the work gate not run: they need the refresh green)
+
+nikaia test --project packages/logic-sound
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /home/user/Nikaia/target/drive-sound/packages/logic/src/sv_ask.nika:397:17
+     |
+ 397 | fn sv_step_from(kind: ref String, fields: ref Vec[ref String]) -> SvStep? {
+     |                 ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /home/user/Nikaia/target/drive-sound/packages/logic/src/sv_ask.nika:534:14
+     |
+ 534 | fn sv_u32_of(word: ref String) -> u32? {
+     |              ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /home/user/Nikaia/target/drive-sound/packages/logic/src/sv_ask.nika:539:15
+     |
+ 539 | fn sv_u32s_of(word: ref String) -> Vec[u32]? {
+     |               ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /home/user/Nikaia/target/drive-sound/packages/logic/src/sv_ask.nika:550:15
+     |
+ 550 | fn sv_i64s_of(word: ref String) -> Vec[i64]? {
+     |               ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /home/user/Nikaia/target/drive-sound/packages/logic/src/sv_ask.nika:561:15
+     |
+ 561 | fn sv_bigs_of(word: ref String) -> Vec[bigint::BigInt]? {
+     |               ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /home/user/Nikaia/target/drive-sound/packages/logic/src/sv_ask.nika:572:15
+     |
+ 572 | fn sv_srcs_of(word: ref String) -> Vec[SvSrc]? {
+     |               ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /home/user/Nikaia/target/drive-sound/packages/logic/src/sv_ask.nika:589:16
+     |
+ 589 | fn sv_row_from(word: ref String) -> SvRow? {
+     |                ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+2 type errors
+
+2 steps red: nikaia run scripts/ledgers.nika -- --refresh; nikaia test --project packages/logic-sound
