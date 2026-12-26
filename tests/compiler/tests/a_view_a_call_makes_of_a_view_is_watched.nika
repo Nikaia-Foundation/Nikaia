@@ -1,0 +1,12 @@
+//! What a call hands back of a view points into what the view points into
+//! (Part I 6.6): `cut` of `x`, `x` of `xs`.
+
+fn trimmed(s: String) -> ref String from s { return s.trim() }
+
+fn main() throws {
+	let mut xs = [f"a{1}", "b"]
+	let x = xs[0]
+	let cut = trimmed(x)
+	xs.push("c")
+	println(cut)
+}

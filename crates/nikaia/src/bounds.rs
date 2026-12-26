@@ -871,11 +871,12 @@ pub fn proven_kept(
     beside: &[&Parsed],
     facts: &crate::check::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
-    alike: Option<&Alike>,
+    alike: Option<(&Alike, i64)>,
 ) -> Option<Proven> {
     let kept = LEDGER_PROOFS.lock().ok()?;
     let (question, proven) = kept.as_ref()?.get(&unit_of(parsed))?;
-    (*question == question_of(parsed, beside, facts, ledgers, alike)).then(|| proven.clone())
+    (*question == question_of(parsed, beside, facts, ledgers, alike.map(|(a, _)| a)))
+        .then(|| proven.clone())
 }
 
 /// **The report's proof, kept for the lowering after it** (#3114): the
@@ -884,7 +885,8 @@ pub fn proven_kept(
 /// which asks what the report asked, takes it ([`proven_taken`]) rather than
 /// walking the unit a third time. The ledger's check types a `String`
 /// parameter before `keeps` is inferred, so a parameter `keeps` moves in is
-/// a view there and owned here, and its question differs.
+/// a view there and owned here, and its question differs. `alike` is what
+/// every walk of the package reads alike, where the caller holds it (#5048).
 pub fn proven_kept_or_walked(
     parsed: &Parsed,
     beside: &[&Parsed],
@@ -892,8 +894,7 @@ pub fn proven_kept_or_walked(
     ledgers: &[&crate::contracts::Ledger],
     alike: Option<(&Alike, i64)>,
 ) -> Proven {
-    let tables = alike.map(|(a, _)| a);
-    if let Some(kept) = proven_kept(parsed, beside, facts, ledgers, tables) {
+    if let Some(kept) = proven_kept(parsed, beside, facts, ledgers, alike) {
         return kept;
     }
     WALKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -910,7 +911,7 @@ pub fn proven_kept_or_walked(
         false,
         false,
     );
-    let question = question_of(parsed, beside, facts, ledgers, tables);
+    let question = question_of(parsed, beside, facts, ledgers, alike.map(|(a, _)| a));
     if let Ok(mut kept) = LEDGER_PROOFS.lock() {
         kept.get_or_insert_with(HashMap::new)
             .insert(unit_of(parsed), (question, out.clone()));

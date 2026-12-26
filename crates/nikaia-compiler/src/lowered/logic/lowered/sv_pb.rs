@@ -535,7 +535,7 @@ impl SvSat {
         let k = sv_pb_reason() - unsafe { nikaia_std::proven::read(&self.vars, (v) as usize) }.reason;
         let l = if self.var_value(v) > 0 { u32::try_from(v << 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } else { u32::try_from(v << 1 | 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
         let name = self.pb_clause(k, l, unsafe { nikaia_std::proven::read(&self.vars, (v) as usize) }.place as i64);
-        self.vars[nikaia_std::index::at(v)].reason = name;
+        (*unsafe { nikaia_std::proven::slot(&mut self.vars, (v) as usize) }).reason = name;
         name
     }
     pub(crate) fn pb_clause_bound(&mut self, v: i64) -> i64 {
@@ -681,7 +681,7 @@ impl SvSat {
                 self.book.bounds.remove(&id);
                 self.book.log.delete(id);
             }
-            id += 1;
+            id = unsafe { nikaia_std::proven::add::<u32>(id, 1) };
         }
         learned
     }

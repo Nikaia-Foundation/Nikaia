@@ -1023,10 +1023,10 @@ impl SvSat {
             let mut i: i64 = 1;
             while i < size {
                 let prev: i64 = base + (i & unsafe { nikaia_std::proven::sub::<i64>(i, 1) });
-                let q = *(&prow[nikaia_std::index::at(unsafe { nikaia_std::proven::mul::<i64>(8, g) } + i.trailing_zeros() as i64)]);
+                let q = *(&prow[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(8, g), i.trailing_zeros() as i64) })]);
                 let to: i64 = base + i;
                 sv_xor_table_row(table, to * tw, prev * tw, &self.gauss.bits, *(&self.gauss.bits_at[nikaia_std::index::at(q)]), *(&span[0]), *(&span[1]));
-                sv_xor_table_row(table, to * tw + words, prev * tw + words, &self.gauss.comb, *(&self.gauss.comb_at[nikaia_std::index::at(q)]), *(&span[2]), *(&span[3]));
+                sv_xor_table_row(table, to * tw + words, prev * tw + words, &self.gauss.comb, *unsafe { nikaia_std::proven::read(&self.gauss.comb_at, (q) as usize) }, *(&span[2]), *(&span[3]));
                 { let __nikaia_stored = *(&tpar[nikaia_std::index::at(prev)]) != *(&self.gauss.odd[nikaia_std::index::at(q)]); (tpar)[nikaia_std::index::at(to)] = __nikaia_stored; }
                 i += 1;
             }
@@ -1456,7 +1456,7 @@ impl SvSat {
         self.stats.learned += 1;
         let name = self.attach(&lits, id, 0, false);
         self.gauss.reasons.push(name);
-        self.vars[nikaia_std::index::at(v)].reason = name as i64;
+        (*unsafe { nikaia_std::proven::slot(&mut self.vars, (v) as usize) }).reason = name as i64;
         name as i64
     }
     pub(crate) fn xor_row_size(&self, r: i64) -> i64 {
@@ -1698,7 +1698,7 @@ impl SvSat {
         let mut at = self.gauss.elim_var.len() as i64;
         while at > 0 {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-            let v = *(&self.gauss.elim_var[nikaia_std::index::at(at)]) as i64;
+            let v = *unsafe { nikaia_std::proven::read(&self.gauss.elim_var, (at) as usize) } as i64;
             let mut parity = false;
             for w in (&self.gauss.elim[nikaia_std::index::at(at)]).vars.iter() {
                 let w = *w;

@@ -32,6 +32,7 @@ pub struct RulesChecked {
 pub struct Around {
     pub shared: std::sync::Arc<BoundsShared>,
     pub shared_at: i64,
+    pub shadowed: collections::BTreeSet<String>,
     pub functions: collections::BTreeMap<String, Vec<bool>>,
     pub changing_methods: collections::BTreeSet<String>,
     pub changing_params: collections::BTreeMap<String, Vec<bool>>,
@@ -382,6 +383,7 @@ pub(crate) fn changes_argument(around: &Around, method: &str, at: i64) -> bool {
 }
 
 pub(crate) fn around_function(around: &Around, name: &str) -> Option<Vec<bool>> {
+    if around.shadowed.contains(nikaia_std::index::as_text(&name)) { return None; }
     let own = around.functions.get(nikaia_std::index::as_text(&name));
     if own.is_some() {
         return match own {
@@ -400,6 +402,7 @@ pub(crate) fn around_changes(around: &Around, name: &str) -> bool { around.chang
 pub(crate) fn around_receiver(around: &Around, name: &str) -> bool { around.changing_receivers.contains(nikaia_std::index::as_text(&name)) || around.shared.changing_receivers.contains(nikaia_std::index::as_text(&name)) }
 
 pub(crate) fn around_lands(around: &Around, key: &str) -> Option<Vec<i64>> {
+    if around.shadowed.contains(nikaia_std::index::as_text(&key)) { return None; }
     let own = around.lands.get(nikaia_std::index::as_text(&key));
     if own.is_some() {
         return match own {
@@ -414,6 +417,7 @@ pub(crate) fn around_lands(around: &Around, key: &str) -> Option<Vec<i64>> {
 }
 
 pub(crate) fn around_frame(around: &Around, key: &str) -> Option<BoundsChanged> {
+    if around.shadowed.contains(nikaia_std::index::as_text(&key)) { return None; }
     let own = around.frames.get(nikaia_std::index::as_text(&key));
     if own.is_some() {
         return match own {

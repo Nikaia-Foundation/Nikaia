@@ -183,7 +183,9 @@ pub fn report_checked(
     // again apart from it, only to show the goals and facts.
     let ledgers = [&published, library];
     let proven = match through_loops {
-        true => crate::bounds::proven_kept_or_walked(parsed, beside, &checked.facts, &ledgers, None),
+        true => {
+            crate::bounds::proven_kept_or_walked(parsed, beside, &checked.facts, &ledgers, None)
+        }
         false => crate::bounds::proven(
             parsed,
             beside,

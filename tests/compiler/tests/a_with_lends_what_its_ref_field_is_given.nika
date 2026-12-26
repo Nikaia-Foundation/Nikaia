@@ -1,0 +1,133 @@
+// A `with` lends a `ref` field what it is given, as a struct literal does
+// (ADR-views-v5 D5, #5208): a place, a name by the shorthand, each arm of a
+// choice, an element, a part of a `T?`. A copy whose every field that views is
+// named leaves the base's place free, and so does one no longer used, or a
+// variable given another value.
+
+struct Part {
+	n: Vec[i64],
+}
+
+struct Holds {
+	p: ref Part,
+	k: i64,
+}
+
+struct Maybe {
+	p: ref Part?,
+	k: i64,
+}
+
+struct Own {
+	p: Part?,
+	k: i64,
+}
+
+struct Name {
+	s: String,
+	k: i64,
+}
+
+fn text(n: i64) -> String { return f" {n} " }
+
+// every field that views is named: the base's place is free
+fn replaced() -> i64 {
+	let mut x = Part { n: [1] }
+	let y = Part { n: [1, 2] }
+	let g = Holds { p: x, k: 1 }
+	let h = g with { p: y }
+	x.n.push(3)
+	return h.p.n.len() * 10 + x.n.len()
+}
+
+fn shorthand(p: Part) -> i64 {
+	let y = Part { n: [1, 2] }
+	let g = Holds { p: y, k: 1 }
+	let h = g with { p }
+	return h.p.n.len()
+}
+
+fn chosen(c: bool, a: Part, b: Part) -> i64 {
+	let g = Holds { p: a, k: 1 }
+	let h = g with { p: if c { a } else { b } }
+	return h.p.n.len()
+}
+
+fn element() -> i64 {
+	let all = [Part { n: [] }, Part { n: [1] }]
+	let g = Holds { p: all[0], k: 1 }
+	let h = g with { p: all[1] }
+	return h.p.n.len()
+}
+
+fn optional(a: Part) -> i64 {
+	let g = Maybe { p: null, k: 1 }
+	let o = Own { p: Part { n: [1, 2, 3, 4] }, k: 1 }
+	let h = g with { p: a }
+	let i = g with { p: o.p }
+	return (h.p?.n?.len() ?? 0) * 10 + (i.p?.n?.len() ?? 0)
+}
+
+// the copy no longer used when the place changes
+fn done() -> i64 {
+	let mut x = Part { n: [1] }
+	let g = Holds { p: x, k: 1 }
+	let h = g with { k: 2 }
+	let was = h.p.n.len() + h.k
+	x.n.push(3)
+	return was + x.n.len()
+}
+
+fn assigned() -> i64 {
+	let mut x = Part { n: [1] }
+	let y = Part { n: [1, 2] }
+	let mut h = Holds { p: x, k: 1 }
+	println(h.p.n.len()) catch {}
+	h = Holds { p: y, k: 1 }
+	x.n.push(3)
+	h = h with { k: 5 }
+	x.n.push(3)
+	return h.p.n.len() + h.k + x.n.len()
+}
+
+// handed back: the locals it views go into the caller's keep
+fn handed_back() -> Holds {
+	let w = Part { n: [1] }
+	let x = Part { n: [1, 5] }
+	let g = Holds { p: w, k: 1 }
+	return g with { p: x }
+}
+
+fn handed_back_by_name() -> Holds {
+	let w = Part { n: [1] }
+	let x = Part { n: [1, 5, 6] }
+	let g = Holds { p: w, k: 1 }
+	let h = g with { p: x }
+	return h with { k: 2 }
+}
+
+fn texts() -> String {
+	let mut t = text(1)
+	let u = text(2)
+	let g = Name { s: t.trim(), k: 1 }
+	let h = g with { s: u.trim() }
+	t.push_str("x")
+	return f"{h.s}{t}"
+}
+
+fn main() throws {
+	let a = Part { n: [1] }
+	let b = Part { n: [1, 2, 3] }
+	let c = Part { n: [1, 2, 3] }
+	let d = Part { n: [1, 2, 3] }
+	println(replaced())
+	println(shorthand(b))
+	println(chosen(false, a, c))
+	println(element())
+	println(optional(d))
+	println(done())
+	println(assigned())
+	println(handed_back().p.n.len())
+	println(handed_back_by_name().p.n.len())
+	println(texts())
+}

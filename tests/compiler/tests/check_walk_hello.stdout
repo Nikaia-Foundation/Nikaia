@@ -1,0 +1,43 @@
+Checked hello.nika
+walk.index: 17 bytes
+N W I X 1 1 10 h e l l o 46 n i k
+a
+0.walk: 146 bytes
+N W L K 1 10 h e l l o 46 n i k a
+11 130 171 42 205 224 14 E 162 = 34 e i N 208 138
+33 149 27 229 191 V 51 160 < J 131 226 p 133 32 23
+8 4 C a l l 6 L i t S t r 6 l e
+d g e r 5 c h e c k 4 E x p r 8
+V a r i a b l e 5 p r o v e 4 m
+a i n 1 7 0 4 1 5 0 40 25 4 1 0 2
+2 2 0 0 4 32 40 32 41 4 0 2 0 0 0 1
+0 3 0 0 2 1 1 6 3 0 2 1 1 6 7 0
+2 1
+0.facts: 77 bytes
+N F C T 1 4 0 19 27 2 6 2 40 41 6 S
+t r i n g 1 ? 4 C a l l 6 L i t
+S t r 8 V a r i a b l e 40 25 3 1
+16 16 4 1 15 25 5 1 2 13 1 2 0 2 1 2
+1 0 2 1 2 1 2 1 0 0 0 1 1
+{"files": [
+{"file": "hello.nika", "sha256": "0b82ab2acde00e45a23d2265694ed08a21951be5bf5633a03c4a83e270852017", "functions": [{"name": "main"}], "walks": [{"for": "ledger", "worker": 0, "began": 0, "ended": 1, "steps": [
+{"step": 0, "up": null, "pass": 1, "node": 0, "start": 20, "end": 45, "line": 2, "code": "println(\"Hello, Nikaia!\")", "kind": "Call", "fn": 0, "type": "()", "calc": [{"is": "compare", "after": 2, "found": "String", "expected": "?", "fits": true}, {"is": "compare", "after": 2, "found": "String", "expected": "?", "fits": true}]},
+{"step": 1, "up": 0, "pass": 1, "node": 2, "start": 28, "end": 44, "line": 2, "code": "\"Hello, Nikaia!\"", "kind": "LitStr", "fn": 0, "type": "String", "calc": []}
+]},
+{"for": "check", "worker": 0, "began": 2, "ended": 3, "steps": [
+{"step": 0, "up": null, "pass": 1, "node": 0, "start": 20, "end": 45, "line": 2, "code": "println(\"Hello, Nikaia!\")", "kind": "Call", "fn": 0, "type": "()", "calc": [{"is": "compare", "after": 2, "found": "String", "expected": "?", "fits": true}, {"is": "compare", "after": 2, "found": "String", "expected": "?", "fits": true}]},
+{"step": 1, "up": 0, "pass": 1, "node": 2, "start": 28, "end": 44, "line": 2, "code": "\"Hello, Nikaia!\"", "kind": "LitStr", "fn": 0, "type": "String", "calc": []}
+]},
+{"for": "prove", "answers": "searched", "through_loops": false, "opened": false, "worker": 0, "began": 4, "ended": 5, "steps": [
+{"step": 0, "up": null, "pass": 1, "node": null, "start": 20, "end": 45, "line": 2, "code": "println(\"Hello, Nikaia!\")", "kind": "Expr", "fn": 0, "type": null, "calc": [], "asked": 0, "solver": 0, "proved": 0},
+{"step": 1, "up": 0, "pass": 1, "node": 0, "start": 20, "end": 45, "line": 2, "code": "println(\"Hello, Nikaia!\")", "kind": "Call", "fn": 0, "type": null, "calc": [], "asked": 0, "solver": 0, "proved": 0},
+{"step": 2, "up": 1, "pass": 1, "node": 1, "start": 20, "end": 45, "line": 2, "code": "println(\"Hello, Nikaia!\")", "kind": "Variable", "fn": 0, "type": null, "calc": [], "asked": 0, "solver": 0, "proved": 0},
+{"step": 3, "up": 1, "pass": 1, "node": 2, "start": 28, "end": 44, "line": 2, "code": "\"Hello, Nikaia!\"", "kind": "LitStr", "fn": 0, "type": null, "calc": [], "asked": 0, "solver": 0, "proved": 0}
+]},
+{"for": "prove", "answers": "searched", "through_loops": true, "opened": false, "worker": 0, "began": 6, "ended": 7, "steps": [
+{"step": 0, "up": null, "pass": 1, "node": null, "start": 20, "end": 45, "line": 2, "code": "println(\"Hello, Nikaia!\")", "kind": "Expr", "fn": 0, "type": null, "calc": [], "asked": 0, "solver": 0, "proved": 0},
+{"step": 1, "up": 0, "pass": 1, "node": 0, "start": 20, "end": 45, "line": 2, "code": "println(\"Hello, Nikaia!\")", "kind": "Call", "fn": 0, "type": null, "calc": [], "asked": 0, "solver": 0, "proved": 0},
+{"step": 2, "up": 1, "pass": 1, "node": 1, "start": 20, "end": 45, "line": 2, "code": "println(\"Hello, Nikaia!\")", "kind": "Variable", "fn": 0, "type": null, "calc": [], "asked": 0, "solver": 0, "proved": 0},
+{"step": 3, "up": 1, "pass": 1, "node": 2, "start": 28, "end": 44, "line": 2, "code": "\"Hello, Nikaia!\"", "kind": "LitStr", "fn": 0, "type": null, "calc": [], "asked": 0, "solver": 0, "proved": 0}
+]}]}
+]}

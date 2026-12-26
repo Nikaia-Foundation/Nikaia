@@ -168,7 +168,7 @@ pub(crate) fn callers_failed(files: &[BoundsCallerFile], at: i64, function: &str
 pub(crate) fn callers_row(row: &str, file: i64) -> Option<CallersRefusal> {
     let mut parts: Vec<String> = vec![];
     for part in row.split("\t") { parts.push(nikaia_std::block::Text::from(part.to_string())); }
-    Some(CallersRefusal { file, own: (match parts.get(0) { Some(__nikaia_value) => __nikaia_value, None => return None }) == "own", function: nikaia_std::block::Text::from(match parts.get(1) { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string()), claim: nikaia_std::block::Text::from(match parts.get(2) { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string()), left: match callers_side(&parts, 3) { Some(__nikaia_value) => __nikaia_value, None => return None }, right: match callers_side(&parts, 6) { Some(__nikaia_value) => __nikaia_value, None => return None }, calls: match text::parse_i64(match parts.get(9) { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None }, failed: callers_calls(match parts.get(10) { Some(__nikaia_value) => __nikaia_value, None => return None }) })
+    Some(CallersRefusal { file, own: ::core::convert::AsRef::<str>::as_ref(&(match parts.get(0) { Some(__nikaia_value) => __nikaia_value, None => return None })) == ::core::convert::AsRef::<str>::as_ref(&("own")), function: nikaia_std::block::Text::from(match parts.get(1) { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string()), claim: nikaia_std::block::Text::from(match parts.get(2) { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string()), left: match callers_side(&parts, 3) { Some(__nikaia_value) => __nikaia_value, None => return None }, right: match callers_side(&parts, 6) { Some(__nikaia_value) => __nikaia_value, None => return None }, calls: match text::parse_i64(match parts.get(9) { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None }, failed: callers_calls(match parts.get(10) { Some(__nikaia_value) => __nikaia_value, None => return None }) })
 }
 
 #[inline(always)]
@@ -178,7 +178,7 @@ pub(crate) fn callers_calls(written: &str) -> Vec<CallersFailed> {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for part in one.split('@') { parts.push_in(nikaia_std::block::Text::from(part.to_string()), nikaia_std::block::place::Block); }
-        out.push(CallersFailed { node: match text::parse_i64(match parts.get(0) { Some(__nikaia_value) => __nikaia_value, None => continue }) { Some(__nikaia_value) => __nikaia_value, None => continue }, at: match text::parse_i64(match parts.get(1) { Some(__nikaia_value) => __nikaia_value, None => continue }) { Some(__nikaia_value) => __nikaia_value, None => continue }, unwalked: (match parts.get(2) { Some(__nikaia_value) => __nikaia_value, None => continue }) == "unwalked" });
+        out.push(CallersFailed { node: match text::parse_i64(match parts.get(0) { Some(__nikaia_value) => __nikaia_value, None => continue }) { Some(__nikaia_value) => __nikaia_value, None => continue }, at: match text::parse_i64(match parts.get(1) { Some(__nikaia_value) => __nikaia_value, None => continue }) { Some(__nikaia_value) => __nikaia_value, None => continue }, unwalked: ::core::convert::AsRef::<str>::as_ref(&(match parts.get(2) { Some(__nikaia_value) => __nikaia_value, None => continue })) == ::core::convert::AsRef::<str>::as_ref(&("unwalked")) });
     }
     out
 }
@@ -237,7 +237,7 @@ pub(crate) fn callers_none(files: &[BoundsCallerFile], at: i64, function: &str, 
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for part in row.split("\t") { parts.push_in(nikaia_std::block::Text::from(part.to_string()), nikaia_std::block::place::Block); }
-        if (match parts.get(0) { Some(__nikaia_value) => __nikaia_value, None => continue }) != function { continue; }
+        if ::core::convert::AsRef::<str>::as_ref(&(match parts.get(0) { Some(__nikaia_value) => __nikaia_value, None => continue })) != ::core::convert::AsRef::<str>::as_ref(&(function)) { continue; }
         for claim in match parts.get(1) { Some(__nikaia_value) => __nikaia_value, None => continue }.split(", ") { if !callers_paths(claim, param).is_empty() && callers_reads(claim, param, list, text) { held.push_in(format!("`{}`", claim), nikaia_std::block::place::Block); } }
     }
     let mut read = nikaia_std::block::Text::from(param.to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut held = held;
