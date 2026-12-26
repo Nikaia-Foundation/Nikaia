@@ -1,0 +1,63 @@
+// Known defect: Two fields of one element, one changed and one lent, are refused by rustc (#4926)
+//
+// Two fields of two elements, or of one the call may not show to be one, both
+// borrow the list: `NK2305`, never an internal error (#4926).
+
+struct C { n: i64, s: String }
+
+impl C {
+	fn both(ref mut self, mut o: C) {
+		o.n += self.n
+	}
+
+	fn take(ref mut self, o: ref C) {
+		self.n += o.n
+		self.s.push_str(o.s)
+	}
+}
+
+struct P { a: C, b: C }
+
+fn made(n: i64) -> P {
+	return P { a: C { n: n, s: f"a{n}" }, b: C { n: n + 1, s: f"b{n}" } }
+}
+
+fn add(mut x: C, y: ref C) {
+	x.n += y.n
+}
+
+fn by_two_names(mut ps: Vec[P], i: i64, j: i64) {
+	ps[i].a.take(ps[j].b)
+}
+
+fn by_a_sum(mut ps: Vec[P], i: i64) {
+	ps[i + 1].a.take(ps[i + 1].b)
+}
+
+fn the_same_field(mut ps: Vec[P], i: i64) {
+	ps[i].a.take(ps[i].a)
+}
+
+fn to_a_function(mut ps: Vec[P], i: i64, j: i64) {
+	add(ps[i].a, ps[j].b)
+}
+
+fn a_cut(mut ls: Vec[Vec[P]], i: i64, j: i64) {
+	ls[i][0].a.s.push_str(ls[j][0].b.s.trim())
+}
+
+fn a_changed_argument(mut ps: Vec[P], i: i64, j: i64) {
+	ps[i].a.both(ps[j].b)
+}
+
+fn main() throws {
+	let mut ps: Vec[P] = [made(1), made(5)]
+	by_two_names(ps, 0, 1)
+	by_a_sum(ps, 0)
+	the_same_field(ps, 0)
+	to_a_function(ps, 0, 1)
+	a_changed_argument(ps, 0, 1)
+	let mut ls: Vec[Vec[P]] = [[made(1)], [made(2)]]
+	a_cut(ls, 0, 1)
+	println(f"{ps[0].a.n} {ls.len()}")
+}

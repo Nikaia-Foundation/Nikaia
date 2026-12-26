@@ -721,6 +721,10 @@ pub struct TextTiers {
 	/// nodes: the local is a buffer of its frame, and a view of it that
 	/// leaves lives in the caller's keep (#3632).
 	pub grown_lets: collections::BTreeSet[i64],
+	/// **The views handed back of text dropped before the caller has them**,
+	/// by their nodes: each is refused where the result takes both kinds
+	/// (ADR-text-representation-v2 D14, #5467).
+	pub dropped_views: collections::BTreeSet[i64],
 }
 
 /// A move into a position that must hold text of its own while a view of
@@ -1069,8 +1073,19 @@ fn declare_function(
 			fed.push(at as i64)
 		}
 	}
-	for arg in args {
-		params.push(arg.ty.clone())
+	for (at, arg) in args.iter().enumerate() {
+		let mut ty = arg.ty.clone()
+		// **What a trait's `from` names is a view, whatever the body does**
+		// (ADR-views-v5 D32, #3798): the trait lowers it as one, so what is
+		// put into a field from it is a view, as from one written `ref`.
+		if of_a_trait
+			&& fed.contains(at as i64)
+			&& !arg.keep
+			&& !arg.mutable
+			&& arg.ty.code == null {
+			ty.is_view = true
+		}
+		params.push(ty)
 		changes.push(arg.mutable)
 		keeps.push(arg.keep)
 	}
@@ -1266,6 +1281,17 @@ struct TierLocal {
 	/// element handed to a parameter that holds text inside a tuple makes
 	/// the list's text its own, as `first(t[0])` does (`elements_handed`).
 	walked_list: Declaring?,
+	/// The empty list or set a `let` without a type binds it to (#3889).
+	empty_run: EmptyRun?,
+	/// The one a `for` walks to bind it, an element of it (`adopt_walked`).
+	of_empty_run: EmptyRun?,
+}
+
+/// An empty list or set, not a map, that a `let` without a type binds: the
+/// byte the `let` stands at and the container's name as written, "" for `[]`.
+struct EmptyRun {
+	at: i64,
+	name: String,
 }
 
 /// A list, a set or a map inside a declared position: the declared
@@ -1367,6 +1393,9 @@ struct Flows {
 	/// The values of the `let mut`s that grow a view, made text of their
 	/// own (#3135, #3632).
 	grown_lets: collections::BTreeSet[i64],
+	/// The values handed back that view text dropped before the caller has
+	/// them, and the sides of them that do, by their nodes (#5467).
+	dropped_views: collections::BTreeSet[i64],
 	/// The arms that are a `String` parameter of the function walked, in a
 	/// choice handed to a parameter that keeps its text, by their nodes, and
 	/// the parameter's word (#716).
@@ -1413,6 +1442,7 @@ fn no_flows() -> Flows {
 		viewed_arms: collections::BTreeSet(),
 		given_cuts: collections::BTreeSet(),
 		grown_lets: collections::BTreeSet(),
+		dropped_views: collections::BTreeSet(),
 		param_arm_into: collections::BTreeMap(),
 		kept_through: collections::BTreeSet(),
 		forced: collections::BTreeMap(),
@@ -1644,6 +1674,8 @@ fn plain_local(kinds: Kinds) -> TierLocal {
 		inner: null,
 		lent_walk: null,
 		walked_list: null,
+		empty_run: null,
+		of_empty_run: null,
 	}
 }
 
@@ -1996,6 +2028,7 @@ fn flow_value(
 	let ty = going.ty.clone()
 	let path = going.path.clone()
 	let plain = plain_string(ask.names, ty)
+	adopt_walked(value, ty, ask, walk)
 	if a_followed_tuple(ask.names, ty) && value != null {
 		let whole = value ?? return
 		if flow_tuple_parts(going, whole, kinds, ask, walk) {
@@ -2079,9 +2112,28 @@ fn flow_value(
 			// An element a `for` walks of a name, or a field of it, read
 			// whole, stays the view it is (ADR-views-v5 D5, #2478): the name
 			// holds it past the loop.
-			if views_a_temporary(given, ask, walk)
-				|| (unkept_root(given, ask, walk) && !walked_part(given, ask, walk)) {
-				flowed = owned_kinds()
+			if views_dropped_text(given, ask, walk) {
+				// **What a function hands back may still be both kinds**
+				// (#5467): beside a real view, `return s.trim()`, the result
+				// takes that one as it is, and only this one is refused, by
+				// its mark. A list's element or a tuple's part has no node
+				// the checker asks alone, so there the text is never both.
+				let handed_back = match owner {
+					TextOwner::Returned(_) => true,
+					else => false,
+				}
+				if handed_back && path.len() == 0 {
+					flowed = kinds_beside_dropped(given, kinds, ask, walk)
+					mark_dropped_views(given, ask, walk)
+				} else {
+					flowed = owned_kinds()
+					// Only beside a view that is refused: a call's own text,
+					// `arg.clone()`, moves in and may be either kind.
+					if handed_back && a_dropped_side(given, ask, walk) {
+						let word = seen(owner, path, walk)
+						walk.flows.unlinked.insert(word)
+					}
+				}
 			}
 		}
 		flow_type(owner, ty, path.clone(), flowed, ask, walk)
@@ -2198,6 +2250,156 @@ fn adopt(value: ref Expr?, going: ref TierGoing, ask: ref TierAsk, mut walk: Tie
 		at,
 		Declaring { owner: going.owner.clone(), ty: present_type(going.ty) },
 	)
+}
+
+/// **The element a `for` walks of an empty list, going into a declared
+/// position, says what the list holds** (ADR-135 D2, #3889): the `let` that
+/// bound it is declared `Vec` of the position's type, as the program could
+/// have written it. The first such use decides it.
+fn adopt_walked(value: ref Expr?, want: ref Type, ask: ref TierAsk, mut walk: TierWalk) {
+	let given = value ?? return
+	let name = match given {
+		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+		else => return,
+	}
+	let local = tier_local(name, walk) ?? return
+	let run = local.of_empty_run ?? return
+	if walk.flows.adopted.contains_key(run.at)
+		|| (run.name == "" && a_scalar_written(ask.names, want)) {
+		return
+	}
+	let element = part_written(present_type(unviewed_written(want)), ask, walk) ?? return
+	let ty = Type {
+		name: ask.names.intern_string(if run.name == "" { "Vec" } else { run.name }),
+		generics: [element],
+		is_view: false,
+		is_tuple: false,
+		is_nullable: false,
+		code: null,
+		count: null,
+		is_mut: false,
+		is_slice: false,
+		either: false,
+		lasting: false,
+	}
+	walk.flows.adopted.insert(run.at, Declaring { owner: TextOwner::Let(run.at), ty: ty })
+}
+
+/// A type without its `ref`.
+fn unviewed_written(ty: ref Type) -> Type {
+	let mut out = ty.clone()
+	out.is_view = false
+	out.is_slice = false
+	return out
+}
+
+/// A number or a `bool`: the checker types a walked `[]` of them by itself
+/// (`check_core_stmt_an_empty_element_typed`, #3458).
+fn a_scalar_written(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+	let name = names.resolve(ty.name)
+	return ty.generics.len() == 0
+		&& !ty.is_tuple
+		&& ty.code == null
+		&& (a_number_name(name) || name == "bool")
+}
+
+/// The type of an element that goes into a position declared `want`, as a
+/// `let` of this file writes it: its own, never a view, and a run lent as an
+/// `Array[T]` is a list. `null` for a name this file does not declare, which
+/// may be a type parameter of the callee.
+fn element_written(want: ref Type, ask: ref TierAsk, walk: ref TierWalk) -> Type? {
+	if want.code != null || want.count != null {
+		return null
+	}
+	let mut parts: Vec[Type] = []
+	for part in want.generics {
+		parts.push(part_written(part, ask, walk) ?? return null)
+	}
+	let name = ask.names.resolve(want.name)
+	let run = parts.len() == 1 && (name == "Vec" || name == "Array")
+	let known = want.is_tuple
+		|| run
+		|| (parts.len() == 0
+				&& (name == "String" || name == "Bytes" || walk.declared.types.contains(name)))
+	if !known {
+		return null
+	}
+	let mut out = present_type(want)
+	out.generics = parts
+	out.is_view = false
+	out.is_mut = false
+	out.is_slice = false
+	if run {
+		out.name = ask.names.intern_string("Vec")
+	}
+	return out
+}
+
+/// A type inside `element_written`'s: also a number, a `bool`, a `T?`.
+fn part_written(part: ref Type, ask: ref TierAsk, walk: ref TierWalk) -> Type? {
+	if part.is_view || part.is_slice {
+		return null
+	}
+	if a_scalar_written(ask.names, part) {
+		return part.clone()
+	}
+	let mut out = element_written(part, ask, walk) ?? return null
+	out.is_nullable = part.is_nullable
+	return out
+}
+
+/// The empty list or set `value` makes (#3889): `[]`, `Vec()`,
+/// `collections::HashSet()`; `null` for a map and anything else.
+fn empty_run_made(value: ref Expr, at: i64, ask: ref TierAsk) -> EmptyRun? {
+	return match value {
+		Expr::ListLit { items, .. } => if items.len() == 0 {
+			EmptyRun { at: at, name: "" }
+		} else {
+			null
+		},
+		Expr::Call { func, args, .. } => {
+			let callee = tier_callee(func, ask) ?? return null
+			let known = callee == "Vec"
+				|| callee == "collections::HashSet"
+				|| callee == "collections::BTreeSet"
+			if args.len() > 0 || !known {
+				return null
+			}
+			EmptyRun { at: at, name: callee }
+		},
+		else => null,
+	}
+}
+
+/// The empty list or set a `for` walks (#3889): `p`, `p.iter()`, and
+/// `p.iter().enumerate()` where the head binds two names, the element the
+/// last; `null` for anything else.
+fn empty_run_walked(
+	iter: ref Expr,
+	width: i64,
+	ask: ref TierAsk,
+	walk: ref TierWalk,
+) -> EmptyRun? {
+	return match iter {
+		Expr::Variable(name, _) => if width == 1 {
+			tier_local(ask.names.resolve(name), walk)?.empty_run?.clone()
+		} else {
+			null
+		},
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let called = ask.names.resolve(method)
+			if args.len() != 0 {
+				null
+			} else if called == "iter" && width == 1 {
+				empty_run_walked(receiver, 1, ask, walk)
+			} else if called == "enumerate" && width == 2 {
+				empty_run_walked(receiver, 1, ask, walk)
+			} else {
+				null
+			}
+		},
+		else => null,
+	}
 }
 
 /// The type a `T?` is once it is there: the list a `let` holds that goes into
@@ -3045,7 +3247,7 @@ fn views_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> b
 		Expr::MethodCall { receiver, method, .. } => {
 			let name = ask.names.resolve(method)
 			if views_what_it_is_called_on(name) || hands_back_an_element(name) {
-				return views_a_temporary(receiver, ask, walk)
+				return receiver_is_a_temporary(receiver, ask, walk)
 			}
 			// The text form of text is the text itself (ADR-text-representation-v2 D8), no copy.
 			owns_its_text(name) && name != "to_string"
@@ -3054,6 +3256,131 @@ fn views_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> b
 		Expr::Try(inner, _) => views_a_temporary(inner, ask, walk),
 		else => false,
 	}
+}
+
+/// Whether a value is a view of text dropped before a position it goes into
+/// is: of a temporary, itself or as a side of a choice, or of a name no keep
+/// holds that is not an element a `for` walks of a place (#1287, #5409).
+fn views_dropped_text(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
+	return views_a_temporary(value, ask, walk)
+		|| a_side_views_a_temporary(value, ask, walk)
+		|| (unkept_root(value, ask, walk) && !walked_part(value, ask, walk))
+}
+
+/// **Whether a method is called on text the statement drops**: on a
+/// temporary, or on a choice with one among its sides,
+/// `(name(n) ?? "").trim()` (#5409).
+fn receiver_is_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
+	let sides = choice_sides(value)
+	if sides.len() == 0 {
+		return views_a_temporary(value, ask, walk)
+	}
+	for side in sides {
+		if receiver_is_a_temporary(side, ask, walk) {
+			return true
+		}
+	}
+	return false
+}
+
+/// The values a choice hands on: both sides of a `??`, the call and the
+/// handler of a `catch`, a block's last value, and the arms of an `if` or a
+/// `match`. Empty for any other expression.
+fn choice_sides(value: ref Expr) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	match value {
+		Expr::Coalesce { value: first, fallback, .. } => {
+			out.push(first)
+			out.push(fallback)
+		}
+		Expr::TryCatch { expr: guarded, handler, .. } => {
+			out.push(guarded)
+			out.extend(block_tail(handler))
+		}
+		Expr::Block(block, _) => out.extend(block_tail(block)),
+		else => return tail_arms(value),
+	}
+	return out
+}
+
+/// **Whether a side of a choice views text dropped before the choice is
+/// handed on** (#5409): `text(n).split(" ").nth(1) ?? ""` views the text of
+/// `text(n)` as `text(n).trim()` does. Only a view counts: a side that is
+/// the call's own text, or an element taken out (`names(n).pop() ?? ""`),
+/// is moved on whole. False for a value that is no choice, which
+/// `views_a_temporary` answers.
+fn a_side_views_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
+	for side in choice_sides(value) {
+		if a_dropped_side(side, ask, walk) {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether one side of a choice is a view of text dropped before the choice
+/// is handed on, itself or as a choice of its own.
+fn a_dropped_side(side: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
+	let dropped = match side {
+		Expr::MethodCall { method, .. } => {
+			let name = ask.names.resolve(method)
+			(views_what_it_is_called_on(name) || hands_back_an_element(name))
+				&& name != "pop"
+				&& name != "remove"
+				&& name != "drain"
+				&& views_a_temporary(side, ask, walk)
+		}
+		else => a_side_views_a_temporary(side, ask, walk),
+	}
+	return dropped || (unkept_root(side, ask, walk) && !walked_part(side, ask, walk))
+}
+
+/// **Marks a value handed back that views dropped text** (#5467), and each
+/// side of it that does: the checker refuses these where the result takes
+/// both kinds, and takes the real views beside them as they are.
+fn mark_dropped_views(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
+	walk.flows.dropped_views.insert(node_key(value))
+	for side in choice_sides(value) {
+		if a_dropped_side(side, ask, walk) {
+			mark_dropped_views(side, ask, walk)
+		}
+	}
+}
+
+/// **The kinds a value that views dropped text hands back** (#5467): the
+/// dropped view counts as text of its own, as its refusal asks for. The arms
+/// of an `if` or a `match` are asked one by one, so a real view in another
+/// arm stays the view it is.
+fn kinds_beside_dropped(
+	value: ref Expr,
+	kinds: ref Kinds,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) -> Kinds {
+	for arm in tail_arms(value) {
+		if a_kept_arm(arm, ask, walk) {
+			return kinds_joined(kinds, owned_kinds())
+		}
+	}
+	return owned_kinds()
+}
+
+/// Whether an arm holds text that outlives the statement: neither a literal,
+/// nor `null`, nor a call's own text or a view of it.
+fn a_kept_arm(arm: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
+	let inner = tail_arms(arm)
+	if inner.len() == 0 {
+		return !a_literal_text(arm)
+			&& !a_null(arm)
+			&& !views_a_temporary(arm, ask, walk)
+			&& !a_dropped_side(arm, ask, walk)
+	}
+	for one in inner {
+		if a_kept_arm(one, ask, walk) {
+			return true
+		}
+	}
+	return false
 }
 
 /// **Whether the `for` at `at` takes the text it walks** (ADR-views-v5
@@ -4654,8 +4981,11 @@ fn tier_block(block: ref Block, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 						// **A name no keep holds, as the last value** (#2182):
 						// asked here, while its `let` is still in scope, as
 						// `flow_value` asks it of a `return`.
-						if tail.view && unkept_root(last, ask, walk) {
-							tail = owned_kinds()
+						if tail.view
+							&& (unkept_root(last, ask, walk)
+								|| a_side_views_a_temporary(last, ask, walk)) {
+							tail = kinds_beside_dropped(last, tail, ask, walk)
+							mark_dropped_views(last, ask, walk)
 						}
 					},
 					else => {},
@@ -4774,6 +5104,7 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 			let takes = !streamed
 				&& a_taking_text_walk_here(at, bindings, iter, body, kinds, ask, walk)
 			let from = element_word(iter, ask, walk)
+			let of_empty_run = empty_run_walked(iter, bindings.len() as i64, ask, walk)
 			let mut walked: String? = null
 			if bindings.len() == 1 {
 				walked = walked_struct(iter, ask, walk)
@@ -4827,6 +5158,9 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 					if at == 1 {
 						local.inner = inner_element(InnerList { at: found, path: [] }, ask)
 					}
+				}
+				if at == bindings.len() as i64 - 1 {
+					local.of_empty_run = of_empty_run?.clone()
 				}
 				bind_tier_local(ask.names.resolve(binding).clone(), local, walk)
 				at += 1
@@ -4936,6 +5270,7 @@ fn tier_let(
 	let mut of = tier_struct_of(value, ask, walk)
 	let mut literal = -1
 	let mut empty = -1
+	let mut empty_run: EmptyRun? = null
 	let mut listed = -1
 	let mut adopted_list = false
 	let mut declared: Declaring? = null
@@ -4965,6 +5300,7 @@ fn tier_let(
 			empty = at
 			walk.reads.adopted.insert(at)
 			declared = walk.adopted[at]?.clone()
+			empty_run = empty_run_made(value, at, ask)
 		}
 		if !an_empty_container(value, ask) && is_a_list_literal_expr(value) {
 			listed = at
@@ -5007,7 +5343,9 @@ fn tier_let(
 		// `return s.replace(")", "").trim()` does (#1287), and is refused
 		// with NK1104, not left to rustc.
 		let unkept = bound.view
-			&& (unkept_root(value, ask, walk) || views_a_temporary(value, ask, walk))
+			&& (unkept_root(value, ask, walk)
+				|| views_a_temporary(value, ask, walk)
+				|| a_side_views_a_temporary(value, ask, walk))
 		let mut inner: InnerList? = null
 		if declared == null {
 			inner = read_list(value, ask, walk)
@@ -5046,6 +5384,8 @@ fn tier_let(
 			inner: inner,
 			lent_walk: lent_walk,
 			walked_list: null,
+			empty_run: empty_run,
+			of_empty_run: null,
 		}
 		bind_tier_local(ask.names.resolve(names[0]).clone(), local, walk)
 		return
@@ -5059,7 +5399,9 @@ fn tier_let(
 	// into a `String` is refused with NK1105, not left to rustc.
 	if !written && !(bound.owned && (bound.view || bound.still)) && !bound.either {
 		let unkept = bound.view
-			&& (unkept_root(value, ask, walk) || views_a_temporary(value, ask, walk))
+			&& (unkept_root(value, ask, walk)
+				|| views_a_temporary(value, ask, walk)
+				|| a_side_views_a_temporary(value, ask, walk))
 		for name in names {
 			let mut local = plain_local(bound)
 			local.unkept = unkept
@@ -5214,6 +5556,13 @@ fn tier_assign(
 			// Nor the list a call handed back (#1481).
 			local.called = false
 			if local.declared == null {
+				// **A view of a temporary assigned to a name leaves it as
+				// unkept as a `let` does** (#5409): the text is dropped
+				// before the name can be handed back, and the name stays
+				// one of its frame when it is assigned again.
+				if !compound && kinds.view && views_dropped_text(value, ask, walk) {
+					local.unkept = true
+				}
 				local.kinds = kinds_joined(local.kinds, kinds)
 				// Below, the name is of the type of the position it was read
 				// out of (ADR-text-representation-v2 D29).
@@ -5693,8 +6042,8 @@ fn lendable_parameter(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> 
 	}
 	let function = walk.declared.fns[key]?.clone() ?? return null
 	// A trait's method lends only what a `mut` parameter's `from` names
-	// (ADR-views-v5 D32): the trait lowers it as a view.
-	if (function.of_a_trait && !function.fed.contains(at))
+	// (ADR-views-v5 D32), which `declare_function` made a view already.
+	if function.of_a_trait
 		|| at >= function.params.len()
 		|| function.changes[at] {
 		return null
@@ -9247,6 +9596,20 @@ fn tier_struct_field(
 		}
 	}
 	kinds = part_read_in_place(field.value, shorthand, found.ty, kinds, back, ask, walk)
+	// **A view of dropped text in a struct handed back** is refused in the
+	// field as it is in the result itself (#5467).
+	if back && kinds.view && plain_string(ask.names, found.ty) {
+		if field.value == null {
+			if views_dropped_text(shorthand, ask, walk) {
+				mark_dropped_views(shorthand, ask, walk)
+			}
+		} else {
+			let value = field.value ?? return
+			if views_dropped_text(value, ask, walk) {
+				mark_dropped_views(value, ask, walk)
+			}
+		}
+	}
 	flow_value(going_into(into, found.ty, [], false), field.value, kinds, ask, walk)
 	if field.value == null {
 		kept_literal(shorthand, into, no_path(), found.ty, ask, walk)
@@ -10978,6 +11341,7 @@ fn merge_flows(mut into: Flows, from: ref Flows) {
 	into.viewed_arms.extend(from.viewed_arms.clone())
 	into.given_cuts.extend(from.given_cuts.clone())
 	into.grown_lets.extend(from.grown_lets.clone())
+	into.dropped_views.extend(from.dropped_views.clone())
 	into.kept_through.extend(from.kept_through.clone())
 	for (word, count) in from.arm_uses {
 		let before = into.arm_uses[word] ?? 0
@@ -11522,12 +11886,12 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 	let mut at = 0
 	for arg in args {
 		let owner = TextOwner::Param(key.clone(), at)
-		let kinds = kinds_of(owner, arg.ty, [], ask, walk)
 		let of: String = ask.names.resolve(arg.ty.name).clone()
 		let mut ty = arg.ty.clone()
 		if lent_fields.contains(ask.names.resolve(arg.name)) {
 			ty.is_view = true
 		}
+		let kinds = kinds_of(owner, if of_a_trait { ty } else { arg.ty }, [], ask, walk)
 		let local = TierLocal {
 			kinds: kinds,
 			of: of,
@@ -11549,6 +11913,8 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 			inner: null,
 			lent_walk: null,
 			walked_list: null,
+			empty_run: null,
+			of_empty_run: null,
 		}
 		bind_tier_local(ask.names.resolve(arg.name).clone(), local, walk)
 		at += 1
@@ -11583,6 +11949,8 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 			inner: null,
 			lent_walk: null,
 			walked_list: null,
+			empty_run: null,
+			of_empty_run: null,
 		}
 		bind_tier_local("self", local, walk)
 	}
@@ -12587,6 +12955,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		refused_moves: refused_moves,
 		given_pushes: walk.flows.given_cuts.clone(),
 		grown_lets: walk.flows.grown_lets.clone(),
+		dropped_views: walk.flows.dropped_views.clone(),
 	}
 }
 

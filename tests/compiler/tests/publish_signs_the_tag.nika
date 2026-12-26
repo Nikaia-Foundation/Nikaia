@@ -23,7 +23,7 @@ fn copy_tool(repo: String, tmp: ref fs::Root) throws {
 	fs::create_dir("tool/src", tmp; recursive: true)
 	let manifest = fs::read_to_string("nikaia.toml", tool)
 	fs::write("tool/nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
-	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika"] {
+	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika"] {
 		fs::write(f"tool/{name}", tmp, fs::read_to_string(name, tool))
 	}
 }

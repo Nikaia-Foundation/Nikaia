@@ -13,8 +13,11 @@ It was written as a port of the macro (keywan-ghadami/winnow-grammar#85, at
 831e1c2), moved here by #4133 and brought up to winnow-grammar 6dfda8e by
 #4532 (a run of fields is one `rt::fields` scan, an error's positions are
 the context's, `WINNOW_GRAMMAR_EDGES` keeps a stream grammar generic over
-its context, an empty `WS` is skipped nowhere). For every grammar of the
-crate (294 of 294) it writes the same Rust as the macro.
+its context, an empty `WS` is skipped nowhere), and to fd0ec50 by #1216 (a
+cut inside `recover` commits within its rule, `until(t; max: n)` and
+`until(t; keep: n)`, a covered rule's tracked copy checks only its failures,
+a `peek` gives an alternative its first byte). For every grammar of the crate
+(330 of 330) it writes the same Rust as the macro.
 
 ## How a grammar is written
 
@@ -60,11 +63,12 @@ name an error uses for what was expected. The notation is winnow-grammar's
 | :--- | :--- |
 | `winnow-grammar-model/src/parser.rs` (the DSL, read through `syn`) | `src/parser.nika`, over the tokens of `src/rust.nika` |
 | `winnow-grammar-model/src/model.rs`, `model/backend.rs` | `src/model.nika`, `src/builtins.nika` |
-| `analysis.rs`, `first_bytes.rs`, `frame.rs`, `stream.rs`, `validator.rs` | `src/analysis.nika`, `first_bytes.nika`, `frame.nika`, `streams.nika`, `validator.nika` |
+| `analysis.rs`, `first_bytes.rs`, `frame.rs`, `stream.rs`, `validator.rs` | `src/analysis.nika`, `first_bytes.nika`, `frame.nika`, `streams.nika` and `keeps.nika`, `validator.nika` |
+| `recover.rs` | `src/recover.nika` |
 | `winnow-grammar-macros/src/codegen/{mod,rule,expr,variants,edge,fixed,fields,stream}.rs` | `src/codegen.nika`, `codegen_rule.nika`, `codegen_expr.nika`, `codegen_variants.nika`, `codegen_edge.nika`, `codegen_fixed.nika`, `codegen_fields.nika`, `codegen_stream.nika` |
 | `quote!`, `syn`'s printing, `proc_macro`'s `to_string` | `q`, `ty_toks`, `expr_toks`, `display`, `rustc_display` in `src/codegen.nika` |
 
-The package has about 16,000 lines of Nikaia, against about 14,900 lines of
+The package has about 18,800 lines of Nikaia, against about 16,600 lines of
 Rust in the files it replaces.
 
 ## Running it
@@ -77,7 +81,7 @@ nikaia run -- expand WG/tests/values_test.rs     # each grammar! of the file as 
 nikaia run -- check  examples/recursion.grammar  # each grammar! read and checked: the macro's error, or nothing
 nikaia run -- show   examples/calc.grammar       # each grammar! as the reader read it, written back
 nikaia run -- transplant WG/tests/args.rs        # the file with each grammar! replaced by its expansion
-nikaia test                                      # tests/: show, check and expand on the examples, a field run and an empty `WS`
+nikaia test                                      # tests/: show, check and expand on the examples, a field run, an empty `WS`, `recover` and `keep:`
 ./compare.sh WG                                  # every grammar! of the crate, this package against the macro
 ./transplant.sh WG                               # the crate's tests on this package's Rust
 ```
@@ -91,8 +95,8 @@ error: Indirect left recursion detected (unsupported): a -> b -> a
 ## How it is checked
 
 **`compare.sh`** takes every file of `tests/`, `tests/ui/`, `benches/` and
-`examples/` that holds a `grammar!`: 122 files with 293 grammars. 63 of
-them are in `tests/ui`, and the macro refuses 54 of those. For each grammar
+`examples/` that holds a `grammar!`: 130 files with 330 grammars. 69 of
+them are in `tests/ui`, and the macro refuses 60 of those. For each grammar
 it compares:
 
 * **`expand`**: the port's Rust against the macro's, read as tokens. A grammar
@@ -107,24 +111,23 @@ as `` `super :: plain(x, flow)` ``, which no program outside rustc does.
 `oracle/` holds the same generator outside rustc, for a quick look at one
 file (`oracle expand FILE.rs`).
 
-Result: **293 of 293 grammars the same, 122 of 122 files the same in
-`check`** (winnow-grammar e3ae08f). The grammar of `tests/field_run_test.rs`
-is written inside a `macro_rules!` (`grammar $name`), which neither side
-reads; written out for its two inputs into a copy of the crate, its two
-grammars are the same too, with `WINNOW_GRAMMAR_EDGES=1` as well, and
-`tests/expand_fields` expands a field run.
+Result: **330 of 330 grammars the same, 130 of 130 files the same in
+`check`** (winnow-grammar fd0ec50), with `WINNOW_GRAMMAR_EDGES=1` as well.
+The grammars of `tests/field_run_test.rs` and `tests/empty_ws_test.rs` are
+written inside a `macro_rules!` (`grammar $name`), which neither side reads;
+`tests/expand_fields` and `tests/expand_empty_ws` expand such grammars here.
 
 **`transplant.sh`** copies the crate and replaces each `grammar!` in its
 tests, benches and examples with the port's Rust. A grammar the macro
-refuses becomes the `compile_error!` the macro writes. It then runs
+refuses becomes the `compile_error!` the macro writes, and a file whose
+grammar is written inside a `macro_rules!` keeps the macro. It then runs
 `cargo test --features rayon` on the copy. The copy is built in edition
 2024, the edition of the macro crate. The tokens the macro writes carry that
 edition (`Span::mixed_site()`), and with it the lifetimes their
 `impl Parser` results capture. The same tokens in a 2021 file would capture
 none (`ref_param_test`, E0700).
 
-Result: **604 passed, 0 failed, 38 ignored**, the same as the crate with
-the macro. The 8 benches also build (`cargo bench --no-run`).
+Result: **624 passed, 0 failed, 38 ignored** (winnow-grammar fd0ec50).
 
 ## What the package does not carry
 

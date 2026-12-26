@@ -1,0 +1,117 @@
+error[NK1138]: You're changing `e` through `a`, but `e` wasn't declared as mutable.
+   --> tests/a_part_an_arm_binds_out_of_a_place_not_mut_is_not_changed.nika:39:29
+    |
+ 37 | fn handed(e: Item) {
+    |           - declared here without `mut`
+    ...
+ 39 | 		Item::If { a, .. } => add(a, 2),
+    |                             ^ handed to a `mut` parameter here
+    |
+    = note: `a` is a part of `e` that a `match` arm binds, so a change to it would reach `e` (ADR-views-v5 D3).
+    = note: A parameter declared `mut e` is changed in place, so the caller sees the change too.
+    = help: Write `mut e` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut a_own = a.clone()`.
+error[NK1138]: You're changing `e` through `a`, but `e` wasn't declared as mutable.
+   --> tests/a_part_an_arm_binds_out_of_a_place_not_mut_is_not_changed.nika:46:27
+    |
+ 44 | fn assigned(e: Item) {
+    |             - declared here without `mut`
+    ...
+ 46 | 		Item::If { a, .. } => { a.n += 1 },
+    |                           ^ one of its parts is changed here
+    |
+    = note: `a` is a part of `e` that a `match` arm binds, so a change to it would reach `e` (ADR-views-v5 D3).
+    = note: A parameter declared `mut e` is changed in place, so the caller sees the change too.
+    = help: Write `mut e` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut a_own = a.clone()`.
+error[NK1138]: You're changing `e` through `a`, but `e` wasn't declared as mutable.
+   --> tests/a_part_an_arm_binds_out_of_a_place_not_mut_is_not_changed.nika:53:27
+    |
+ 51 | fn replaced(e: Item) {
+    |             - declared here without `mut`
+    ...
+ 53 | 		Item::If { a, .. } => { a = Block { text: "y", n: 3 } },
+    |                           ^ changed here
+    |
+    = note: `a` is a part of `e` that a `match` arm binds, so a change to it would reach `e` (ADR-views-v5 D3).
+    = note: A parameter declared `mut e` is changed in place, so the caller sees the change too.
+    = help: Write `mut e` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut a_own = a.clone()`.
+error[NK1138]: You're changing `e` through `a`, but `e` wasn't declared as mutable.
+   --> tests/a_part_an_arm_binds_out_of_a_place_not_mut_is_not_changed.nika:59:2
+    |
+ 58 | fn called(e: Item) {
+    |           - declared here without `mut`
+ 59 | 	match e {
+    |  ^ changed here, by `up`
+    |
+    = note: `a` is a part of `e` that a `match` arm binds, so a change to it would reach `e` (ADR-views-v5 D3).
+    = note: A parameter declared `mut e` is changed in place, so the caller sees the change too.
+    = help: Write `mut e` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut a_own = a.clone()`.
+error[NK1138]: You're changing `e` through `a`, but `e` wasn't declared as mutable.
+   --> tests/a_part_an_arm_binds_out_of_a_place_not_mut_is_not_changed.nika:69:5
+    |
+ 65 | fn proved(e: Item) {
+    |           - declared here without `mut`
+    ...
+ 69 | 				a.n += 1
+    |     ^ one of its parts is changed here
+    |
+    = note: `a` is a part of `e` that a `match` arm binds, so a change to it would reach `e` (ADR-views-v5 D3).
+    = note: A parameter declared `mut e` is changed in place, so the caller sees the change too.
+    = help: Write `mut e` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut a_own = a.clone()`.
+error[NK1138]: You're changing `e` through `a`, but `e` wasn't declared as mutable.
+   --> tests/a_part_an_arm_binds_out_of_a_place_not_mut_is_not_changed.nika:79:10
+    |
+ 76 | fn beside_null(e: Block?) {
+    |                - declared here without `mut`
+    ...
+ 79 | 		a => { a.n += 1 },
+    |          ^ one of its parts is changed here
+    |
+    = note: `a` is a part of `e` that a `match` arm binds, so a change to it would reach `e` (ADR-views-v5 D3).
+    = note: A parameter declared `mut e` is changed in place, so the caller sees the change too.
+    = help: Write `mut e` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut a_own = a.clone()`.
+error[NK1138]: You're changing `o` through `a`, but `o` wasn't declared as mutable.
+   --> tests/a_part_an_arm_binds_out_of_a_place_not_mut_is_not_changed.nika:86:30
+    |
+ 83 | fn part_of_a_part(o: Outer) {
+    |                   - declared here without `mut`
+    ...
+ 86 | 			Item::If { a, .. } => add(a, 1),
+    |                              ^ handed to a `mut` parameter here
+    |
+    = note: `a` is a part of `item` that a `match` arm binds, so a change to it would reach `o` (ADR-views-v5 D3).
+    = note: A parameter declared `mut o` is changed in place, so the caller sees the change too.
+    = help: Write `mut o` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut a_own = a.clone()`.
+error[NK1138]: You're changing `h` through `a`, but `h` wasn't declared as mutable.
+   --> tests/a_part_an_arm_binds_out_of_a_place_not_mut_is_not_changed.nika:95:29
+    |
+ 93 | fn of_a_field(h: Holder) {
+    |               - declared here without `mut`
+    ...
+ 95 | 		Item::If { a, .. } => add(a, 1),
+    |                             ^ handed to a `mut` parameter here
+    |
+    = note: `a` is a part of `h.item` that a `match` arm binds, so a change to it would reach `h` (ADR-views-v5 D3).
+    = note: A parameter declared `mut h` is changed in place, so the caller sees the change too.
+    = help: Write `mut h` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut a_own = a.clone()`.
+error[NK1138]: You're changing `self` through `a`, but `self` wasn't declared as mutable.
+    --> tests/a_part_an_arm_binds_out_of_a_place_not_mut_is_not_changed.nika:103:30
+     |
+ 103 | 			Item::If { a, .. } => add(a, 1),
+     |                              ^ handed to a `mut` parameter here
+     |
+     = note: `a` is a part of `self.item` that a `match` arm binds, so a change to it would reach `self` (ADR-views-v5 D3).
+     = note: A method declared with `mut self` changes its subject in place, so the caller sees the change too.
+     = help: Write `mut self` in the parameter list. If `self` should stay as it was, change a copy instead: `let mut a_own = a.clone()`.
+error[NK1139]: You're changing `e` through `a`, but `e` wasn't declared as mutable.
+    --> tests/a_part_an_arm_binds_out_of_a_place_not_mut_is_not_changed.nika:111:3
+     |
+ 110 | 	for e in items {
+     |      - bound here by the `for`, without `mut`
+ 111 | 		match e {
+     |   ^ changed here, by `up`
+     |
+     = note: `a` is a part of `e` that a `match` arm binds, so a change to it would reach `e` (ADR-views-v5 D3).
+     = note: A `for` binding is the element of this turn, and it changes only if the head says `mut`.
+     = note: `for mut e in items` makes `e` the element of `items` itself, and a change to it reaches `items`.
+     = help: To change `items`, write `for mut e in items`. For a change meant for this turn only, change a copy instead: `let mut a_own = a.clone()`.
+10 type errors
