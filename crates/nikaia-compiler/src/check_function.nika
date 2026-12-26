@@ -2118,6 +2118,8 @@ fn check_function_tail_checks[H: CheckHost](
 				shown = result ?? shown
 			}
 			check_function_wrap_tail(state, world, host, shown, expected, value, span)
+			// **A view of a slot does not leave the function** (#5178).
+			shown = check_core_ops_past_its_slot(state, value, shown, expected)
 			state.expect_kept_asked(
 				world,
 				shown,
@@ -2533,7 +2535,16 @@ fn check_function_fn[H: CheckHost](
 		// **The last value is a `return` written without the word** (#4969).
 		let last = tail_value_of(body)
 		if last != null {
-			state.leaves_handed_back(world, last ?? return)
+			let value: ref Expr = last ?? return
+			state.leaves_given_out(world, value, "handed back to the caller")
+			// **Code it hands back is kept**, as a `return`'s is (#5056).
+			check_core_kept_values(
+				state,
+				world,
+				expected ?? Ty::Unknown,
+				value,
+				check_function_last_span(body) ?? at.clone(),
+			)
 		}
 	}
 	let outer_value = state.flow.tail_value
@@ -2643,8 +2654,11 @@ fn check_function_fn[H: CheckHost](
 	state.needless_clones_said()
 	state.reads_on_paths.clear()
 	state.flow.parts_given_out.clear()
+	state.flow.parts_assigned.clear()
+	state.flow.part_within.clear()
+	state.flow.part_subjects.clear()
 	state.flow.in_place_parts.clear()
-	state.flow.returned_leaves.clear()
+	state.flow.given_leaves.clear()
 	state.flow.read_index.clear()
 	state.flow.statement_changes.clear()
 	state.flow.landings.clear()
