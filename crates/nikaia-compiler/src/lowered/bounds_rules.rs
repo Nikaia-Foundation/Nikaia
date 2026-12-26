@@ -288,9 +288,9 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, move |f| { nikaia_std::block::
         for (owner, fields) in every_field.iter() { if nikaia_std::list::contains(&fields, &named) { dropped.insert(format!("{}.{}{}", owner, named, part)); } }
     }
     let mut written = lost.copy_owned();
-    for name in bounds_fields_changed(program, &context.around, words) { written.insert(rules_changed_name(&name, &returns, &types)); }
+    for name in bounds_fields_changed(program, &context.around, words) { written.insert(rules_changed_name(&name, returns, types)); }
     for (of, fields) in parts.copy_owned() {
-        let kept: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&f| { !rules_part_written(&written, &of, f, &types) }) { continue; } 
+        let kept: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&f| { !rules_part_written(&written, &of, f, types) }) { continue; } 
 let __nikaia_item = __nikaia_apply(__nikaia_item, |f| { nikaia_std::block::Text::from(f.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         parts.insert(nikaia_std::block::Text::from(of.to_string()), kept);
     }
