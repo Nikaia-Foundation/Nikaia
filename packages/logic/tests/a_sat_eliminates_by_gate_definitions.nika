@@ -4,10 +4,12 @@
 // random 3-SAT kernel, which takes the search past the 500 conflicts and the
 // restart before the first inprocessing round, and variables that gates define
 // over it, each used in a few random clauses more. Without the definitions
-// (`elim=1`) few variables are cheap enough to go in the first rounds; with
-// them (`elim=2`) nearly all 60 go, and where plain distribution eliminates as
-// many it needs more resolvents. The answers are the same. A sat answer is printed only where
-// the model holds against the file's own clauses, an unsat one only where
+// (`elim=1`) few variables are cheap enough to go; with them (`elim=2`) most
+// of the 60 go, but for an XOR of three, whose definition is eight clauses,
+// so that up to 16 resolvents replace 12 clauses, over the bound of 2. Where plain
+// distribution eliminates as many it needs more resolvents. The answers are
+// the same. A sat answer is printed only where the model holds against the
+// file's own clauses, an unsat one only where
 // `sv_check` accepts the log.
 use logic
 use std::text

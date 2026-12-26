@@ -17,7 +17,9 @@
 //   variables with the fewest pairs first, those of at most `occ_limit`
 //   clauses and clauses of at most `size_limit` literals; one that failed
 //   is tried again once a clause of it went. The bound starts at zero and
-//   is raised (1, 2, 4, 8, 16) by a round that left nothing to try.
+//   is raised (1, 2) by a round that left nothing to try. kissat raises it
+//   to 16; here that doubled the conflicts of a file whose variables all
+//   need more than one (#5111, `docs/solver-research.md` §7.8).
 // * **Gates.** Where some clauses of `v` define it (`sv_gates.nika`), only
 //   the pairs with one of them are resolved.
 // * **What stays.** A variable of an XOR that no clauses spell out is
@@ -106,7 +108,7 @@ fn sv_inproc() -> SvInproc {
 		satisfied: 0,
 		elim: 2,
 		bound: 0,
-		bound_limit: 16,
+		bound_limit: 2,
 		occ_limit: 2000,
 		size_limit: 100,
 		ticks: 0,
@@ -656,6 +658,18 @@ test "a round propagates the units and drops what they satisfy" {
 	let answer = s.solve(1000)
 	assert(answer == SvSatAnswer::Sat)
 	assert(sv_sat_test_satisfied(q, s) == 4)
+}
+
+test "the bound on added clauses stops at two" {
+	let q = sv_sat_test_random3(60, 225, 1)
+	let mut s = sv_sat_of(q) ?? return
+	s.inproc.effort = 1000000000
+	let mut bounds: Vec[i64] = []
+	for _ in 0..<6 {
+		s.inprocess()
+		bounds.push(s.inproc.bound)
+	}
+	assert(bounds == [1, 2, 2, 2, 2, 2])
 }
 
 test "an eliminated definition is set again so that its clauses hold" {

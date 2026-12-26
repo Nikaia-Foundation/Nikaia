@@ -1345,8 +1345,9 @@ only these eight files (`T` is a timeout):
 
 So the files solved in every run are 16 without elimination and 21 with
 gates (the files not run again count by their one run). The last three
-losses are not noise: elimination takes these files from about half the limit
-to beyond it. Why is not found.
+losses repeat because the search is deterministic, which does not make them
+the work of elimination. #5111 took them apart, below: two are chance, and
+the third is part chance, part the growth of the clauses.
 
 **Average learned-clause length** at 30,000 conflicts
 (`--stats "xor:budget=30000,elim=N"`), after minimising and shrinking,
@@ -1364,6 +1365,77 @@ first file (9323 variables eliminated, 9165 of them by a gate) and all of it
 on the third. The rest of the first file's gap, 62.9 against 27, is open.
 The runs are in `target/research/issue-4435-elim{0,1,2}.rec` and
 `near-{0,1,2}-{2,3}.rec`, which are not committed.
+
+**The three lost files (#5111).** Measured 2026-12-25 on c06eda3b83. Each
+file was shuffled, its variables renamed and its clauses reordered, and every
+shuffle ran under `elim=0` and `elim=2`, three runs at once. A run stopped at
+600,000 (influence-maximization), 1,200,000 (summle) or 3,000,000 conflicts
+(hamiltonian), or after 500 s; a run without an answer counts as the largest
+in the median.
+
+| file | shuffles | solved, none | solved, gates | median conflicts, none | median conflicts, gates | median time, none | median time, gates |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| influence-maximization/931621d9 | 20 | 19 | 17 | 140,530 | 111,326 | 72 s | 37 s |
+| summle/6ef090a1 | 20 | 20 | 20 | 190,191 | 220,013 | 95 s | 54 s |
+| hamiltonian/22df1827 | 50 | 50 | 45 | 635,833 | 1,206,648 | 46 s | 67 s |
+
+* **influence-maximization/931621d9 is chance.** Elimination needs fewer
+  conflicts in 12 of 20 shuffles, and its median time is half. The file as
+  it is written happens to be quick without elimination and slow with it.
+* **summle/6ef090a1 is chance** in the same way: fewer conflicts with
+  elimination in 12 of 20 shuffles, and 0.6 times the median time.
+* **hamiltonian/22df1827 is harmed, by the clause growth**, but far less than
+  the one file suggests: 1.9 times the median conflicts, not 13 times. The
+  rest of the 13 is chance.
+
+A round may leave more clauses than it removes, up to a bound that was raised
+to 16, as in kissat. No variable of the hamiltonian file can go without
+adding at least two clauses. With a bound of 2, 24 variables go, with 4 it is
+70, and with 16 it is 90, which removes 1805 clauses and adds 2223. The same
+30 shuffles under each bound:
+
+| bound | solved | within 60 s | median conflicts |
+| :--- | ---: | ---: | ---: |
+| no elimination | 30 | 19 | 754,517 |
+| 2 | 30 | 21 | 769,730 |
+| 4 | 26 | 16 | 935,340 |
+| 16 | 27 | 13 | 1,410,496 |
+
+When the rounds run, the occurrence bound and the saved phases were not
+varied, since the bound alone accounts for the difference on this file.
+
+**The bound is 2 since #5111.** On the 128 files as they are written (60 s,
+three at once, one run each) a bound of 2 solves 25 and 16 solves 23. One of
+the 25, oddball-weighing/296fd43e, had its proof rejected in that run by the
+defect of #5407; with the fix, the same search is accepted. A bound of 2
+solves summle/6ef090a1 in 15 s, but neither of the other two within 60 s.
+
+Because the bound was chosen on the hamiltonian file, it was then tried on
+four new shuffles of the 34 files that any recorded run had solved (136 runs
+per setting, 60 s, measured 2026-12-25 on 6571077e9f):
+
+| setting | solved | PAR-2 |
+| :--- | ---: | ---: |
+| no elimination | 71 | 65.3 s |
+| bound 16 | 76 | 61.6 s |
+| bound 2 | 79 | 59.4 s |
+
+So the sample does not lose by the lower bound, which is why it is kept. That
+it gains is not shown: 13 runs are solved only with 2 and 10 only with 16,
+which chance explains as well. The same holds for elimination as a whole on
+these shuffles, 71 against 79. Some files do lose: the two of
+polynomial-multiplication are solved in 4 of 8 runs with 16 and in none with
+2, and termination-analysis/ad9eb96b needs 67 s in place of 35 s (PAR-2).
+
+Learned clauses get longer again with a bound of 2. At 30,000 conflicts the
+average is 64.0 literals on the bitvector file of the table above (62.9 with
+16), 45.2 on hardware-verification (38.0, and 44.6 without elimination) and
+29.2 on termination-analysis (26.7). The tables further up were measured with
+16.
+
+The SMT solver runs the same rounds. What the lower bound does to its
+benchmarks was not measured. The runs are in `target/research/issue-5111/`,
+which is not committed.
 
 ### 7.9 A local walk in the rephasing cycle (#4496): off by default
 
