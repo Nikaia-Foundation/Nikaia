@@ -1173,6 +1173,7 @@ fn reports_asked(args: &Cli) -> project::Explain {
 /// every test run against them. The steps are `cli_commands_test`
 /// (`tools/cli_commands.nika`); the project and the tests read from it stay
 /// here, behind `TestHost`.
+#[allow(clippy::too_many_arguments)]
 fn test_command(
     args: &Cli,
     directory: Option<PathBuf>,
