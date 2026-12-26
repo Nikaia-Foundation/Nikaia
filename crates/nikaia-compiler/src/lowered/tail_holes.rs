@@ -254,7 +254,7 @@ impl CheckState {
     pub(crate) fn tail_hole_shorthand_after(&self, judge: &TailJudge<'_, '_, '_, '_>, cell: &Expr, at: i64, call: &Expr, names: &[TailName<'_>]) -> bool {
         let name = match cell {
             Expr::StructLit { fields, .. } => {
-                let field = match fields.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                let field = match fields.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 judge.world.words.resolve(field.name)
             },
             _ => return false,
@@ -269,7 +269,7 @@ impl CheckState {
         for local in scope.iter() { if local.name == name { a_copy = below == names.len() as i64 && copies_plainly(&local.ty) && !local.ty.is_a_view(); } }
         let bound = self.tail_bound(names, name, below);
         if bound < 0 { return false; }
-        let place = match names.get(nikaia_std::count::of(bound)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let place = match names.get::<usize>(nikaia_std::count::of(bound)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let param = place.param;
         if param >= 0 { return param >= judge.mutable.len() as i64 || !*unsafe { nikaia_std::proven::read(&judge.mutable, (param) as usize) }; }
         if a_copy { return true; }

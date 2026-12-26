@@ -319,8 +319,8 @@ pub(crate) fn measures_loop<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash
                 let pair = *pair;
                 let a = pair.0;
                 let b = pair.1;
-                let one = &match candidates.get(nikaia_std::count::of(a)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let other = &match candidates.get(nikaia_std::count::of(b)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let one = &match candidates.get::<usize>(nikaia_std::count::of(a)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let other = &match candidates.get::<usize>(nikaia_std::count::of(b)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let first = walk.arena.var(&format!("measure{}~{}", a, start));
                 let second = walk.arena.var(&format!("measure{}~{}", b, start));
                 let less = walk.arena.lt(one.0, first);
@@ -359,8 +359,8 @@ pub(crate) fn measures_loop<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash
             }
             for k in 0..pairs.len() as i64 {
                 let (a, b) = *unsafe { nikaia_std::proven::read(&pairs, (k) as usize) };
-                let (one, one_kind) = &match candidates.get(nikaia_std::count::of(a)) { Some(__nikaia_value) => __nikaia_value, None => continue }; let one = nikaia_std::num::value(one);
-                let (two, two_kind) = &match candidates.get(nikaia_std::count::of(b)) { Some(__nikaia_value) => __nikaia_value, None => continue }; let two = nikaia_std::num::value(two);
+                let (one, one_kind) = &match candidates.get::<usize>(nikaia_std::count::of(a)) { Some(__nikaia_value) => __nikaia_value, None => continue }; let one = nikaia_std::num::value(one);
+                let (two, two_kind) = &match candidates.get::<usize>(nikaia_std::count::of(b)) { Some(__nikaia_value) => __nikaia_value, None => continue }; let two = nikaia_std::num::value(two);
                 let floors = unsafe { nikaia_std::proven::add::<i64>(held.len() as i64, 1) };
                 if !turned.failed.contains(&(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(held.len() as i64, nikaia_std::proven::mul::<i64>(2, candidates.len() as i64)), k) })) && !turned.failed.contains(&a.saturating_mul(2).saturating_add(floors)) && !turned.failed.contains(&b.saturating_mul(2).saturating_add(floors)) {
                     let first = measures_shown(&walk.arena.text(one));

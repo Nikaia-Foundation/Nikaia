@@ -162,8 +162,8 @@ impl EmitState {
         for place in 0..names.len() as i64 { if adds.again == "" && !planned.changed.contains(&place) && emit_tail_words(&used, unsafe { nikaia_std::proven::read(&names, (place) as usize) }).is_empty() { { lets.write_fmt_in(format_args!("{}let _ = &{};\n", pad, *unsafe { nikaia_std::proven::read(&names, (place) as usize) }), nikaia_std::block::place::Block); }; } }
         types.reserve_in(planned.changed.iter().size_hint().0, nikaia_std::block::place::Block); for place in planned.changed.iter() {
             let place = *place;
-            let param = match planned.params.get(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let named = match names.get(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let param = match planned.params.get::<usize>(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let named = match names.get::<usize>(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let name = emit_tail_name(&param);
             let part = if planned.changed.len() == 1 { String::from("") } else { format!(".{}", types.len() as i64) };
             types.push_in(emit_tail_type(&param), nikaia_std::block::place::Block);
@@ -308,7 +308,7 @@ impl EmitState {
         let mut types: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         types.reserve_in(planned.changed.iter().size_hint().0, nikaia_std::block::place::Block); for place in planned.changed.iter() {
             let place = *place;
-            types.push_in(emit_tail_type(match planned.params.get(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => continue }), nikaia_std::block::place::Block);
+            types.push_in(emit_tail_type(match planned.params.get::<usize>(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => continue }), nikaia_std::block::place::Block);
         }
         let ty = if types.len() == 1 { nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&types, (0) as usize) }).to_string()) } else { format!("({})", nikaia_std::block::Text::from(types.join(", "))) };
         out.push(&format!("let __nikaia_put: {} = ", ty));

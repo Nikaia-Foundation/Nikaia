@@ -1604,6 +1604,11 @@ impl EmitState {
 		if kept || self.facts.text_bytes_typed_lets.contains(at) {
 			return ""
 		}
+		// A list in a C library's place: its owner is the declaration's, which
+		// the value says (ADR-c-boundary-v2 D16).
+		if self.facts.c_owned_lets.contains(at) {
+			return ""
+		}
 		let own = ty ?? return ""
 		let mut written = self.emit_core_ty_counted(
 			world,
@@ -4713,6 +4718,9 @@ impl EmitState {
 		let is_statement = match tail {
 			EmitTail::Statement => true,
 			else => false,
+		}
+		if is_statement {
+			walk.dropped_value = node_key(expr)
 		}
 		// An `if` in *statement* position is not a value: emitting its branches
 		// as tails would stop a `return` at the end of a branch returning.

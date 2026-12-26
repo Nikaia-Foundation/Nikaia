@@ -16,8 +16,8 @@ pub fn recursion_stack_report(graph: &RecGraph, levels: &[collections::BTreeMap<
         let function = unsafe { nikaia_std::proven::read(&graph.functions, (k) as usize) };
         let unit = function.unit;
         if unit < 0 || unit >= out.len() as i64 { continue; }
-        let starts = match graph.starts.get(nikaia_std::count::of(unit)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let path = match graph.paths.get(nikaia_std::count::of(unit)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let starts = match graph.starts.get::<usize>(nikaia_std::count::of(unit)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let path = match graph.paths.get::<usize>(nikaia_std::count::of(unit)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut class: String = String::from("A");
         let mut reason: String = String::from("not recursive");
         let answer = answers.get(&rec_known(graph, k));
@@ -63,19 +63,19 @@ pub fn recursion_stack_report(graph: &RecGraph, levels: &[collections::BTreeMap<
 }
 
 pub(crate) fn rec_unknown(graph: &RecGraph, k: i64) -> (String, bool) {
-    let group = match graph.group.get(nikaia_std::count::of(k)).copied() { Some(__nikaia_value) => __nikaia_value, None => return (String::from("a call"), false) };
-    let asked = match graph.functions.get(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => return (String::from("a call"), false) };
+    let group = match graph.group.get::<usize>(nikaia_std::count::of(k)).copied() { Some(__nikaia_value) => __nikaia_value, None => return (String::from("a call"), false) };
+    let asked = match graph.functions.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => return (String::from("a call"), false) };
     for call in asked.opaque.iter() { return (format!("{}", call.said), call.value); }
     for site in asked.sites.iter() {
         let why = graph.open.get(nikaia_std::index::as_text(&site.callee));
         if why.is_some() { return (format!("the function value `{}`: {}", site.callee, nikaia_std::index::or(why, || "")), true); }
     }
     for other in 0..graph.functions.len() as i64 {
-        if nikaia_std::index::or(graph.group.get(nikaia_std::count::of(other)).copied(), || -1) != group || other == k { continue; }
+        if nikaia_std::index::or(graph.group.get::<usize>(nikaia_std::count::of(other)).copied(), || -1) != group || other == k { continue; }
         for call in unsafe { nikaia_std::proven::read(&graph.functions, (other) as usize) }.opaque.iter() { return (format!("{} (in `{}`)", call.said, unsafe { nikaia_std::proven::read(&graph.functions, (other) as usize) }.key), call.value); }
     }
     for p in 0..graph.places.len() as i64 {
-        if nikaia_std::index::or(graph.group.get(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(graph.functions.len() as i64, p) })).copied(), || -1) == group {
+        if nikaia_std::index::or(graph.group.get::<usize>(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(graph.functions.len() as i64, p) })).copied(), || -1) == group {
             let why = graph.open.get(nikaia_std::index::as_text(&(*unsafe { nikaia_std::proven::read(&graph.places, (p) as usize) })));
             if why.is_some() { return (format!("the function value `{}`: {}", *unsafe { nikaia_std::proven::read(&graph.places, (p) as usize) }, nikaia_std::index::or(why, || "")), true); }
         }
@@ -85,7 +85,7 @@ pub(crate) fn rec_unknown(graph: &RecGraph, k: i64) -> (String, bool) {
 
 pub(crate) fn rec_through_unknown(graph: &RecGraph, k: i64) -> bool {
     let unknown = match graph.group.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let mine = match graph.group.get(nikaia_std::count::of(k)).copied() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let mine = match graph.group.get::<usize>(nikaia_std::count::of(k)).copied() { Some(__nikaia_value) => __nikaia_value, None => return false };
     mine == unknown
 }
 

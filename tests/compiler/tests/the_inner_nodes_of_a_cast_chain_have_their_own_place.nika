@@ -1,0 +1,34 @@
+// ADR-check-walk-v1 D2 (#5042): the inner node of `a as i32 as i64` is
+// `a as i32`, from the start of the chain to the end of its own type, in the
+// head of an `if` too.
+use std::env
+use std::fs
+use std::process
+
+/// The place of every cast in a `main` holding `line`.
+fn places(line: String) throws {
+	let scratch = fs::scratch()
+	let exe = env::current_exe()?.display() ?? ""
+	let nikaia = if exe.is_empty() { "target/fast/nikaia" } else { exe }
+	fs::write("b.nika", scratch, f"fn main() throws {{\n\tlet a = 1\n\t{line}\n\tprintln(c)\n}}\n")
+	let out = process::command(
+		nikaia,
+		["check", "--walk", "b.nika"],
+	).dir(scratch.path().to_text()).run()
+	println(f"exit {out.code}")
+	print(out.stderr)
+	for step in out.stdout.lines() {
+		if step.contains("\"kind\": \"Cast\"") {
+			let from = step.find("\"start\"") ?? continue
+			let to = step.find(", \"kind\"") ?? continue
+			println(step.between(from.start, to.start))
+		}
+	}
+}
+
+fn main() throws {
+	places("let c = a as i32 as i64")
+	places("let c = a as i32 as u32 as i64")
+	places("let c = a as i32 // first\n\t\tas i64")
+	places("let c = if a as i32 as i64 > 4 { a } else { 2 }")
+}

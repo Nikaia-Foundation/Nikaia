@@ -257,7 +257,7 @@ impl EmitState {
         #[allow(unused_mut)] let mut types: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         types.reserve_in(planned.changed.iter().size_hint().0, nikaia_std::block::place::Block); for place in planned.changed.iter() {
             let place = *place;
-            types.push_in(emit_tail_type(match planned.params.get(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => continue }), nikaia_std::block::place::Block);
+            types.push_in(emit_tail_type(match planned.params.get::<usize>(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => continue }), nikaia_std::block::place::Block);
         }
         let several = types.len() > 1;
         let empty = if held.facts.option { String::from("None") } else {

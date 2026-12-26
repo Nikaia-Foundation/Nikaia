@@ -15,7 +15,8 @@ pub use nikaia_compiler::parse_errors::RESERVED_WORDS;
 /// a head and its tails - is `tools/tree_build.nika`'s (ADR-294, #125).
 pub use nikaia_compiler::tree_build::{
     Postfix, bracket_arguments, counted_pattern, delimited_pattern, flat_shape, fold_binary,
-    fold_postfix, grouped, guarded, lambda, marked_names, params_of, split_mut, unpacked,
+    fold_casts, fold_postfix, grouped, guarded, lambda, marked_names, params_of, split_mut,
+    unpacked,
 };
 
 /// A lambda's parameter: written `mut`, its name, and - for a tuple pattern -
@@ -473,6 +474,8 @@ impl Parsed {
             next_id: nikaia_std::lock::Crossing::new(self.next_id.get()),
             expr_spans: self.expr_spans.clone(),
             weights: self.weights.clone(),
+            spreads: self.spreads.clone(),
+            spread_left: self.spread_left,
             comments: self.comments.clone(),
             dumped_source: None,
             typed_rules: self.typed_rules.clone(),
@@ -789,6 +792,16 @@ pub fn parse_to_ast(input: &str) -> Result<Parsed> {
 /// fields of the others (`text_tiers::refine_package`,
 /// [ADR-text-representation-v2](../../../../docs/specification/adr/adr-text-representation-v2.md) D17, #956).
 pub fn parse_unrefined(input: &str) -> Result<Parsed> {
+    parse_spread(input, &Spreads::new())
+}
+
+/// How wide the spreads of a file's calls are, by the byte each stands at
+/// (`CheckFacts::spreads`).
+pub type Spreads = std::collections::BTreeMap<i64, nikaia_compiler::spread::SpreadWidth>;
+
+/// [`parse_unrefined`], each call with a spread in `spreads` written out
+/// (ADR-call-spread-v1 D1, `spread.nika`).
+pub fn parse_spread(input: &str, spreads: &Spreads) -> Result<Parsed> {
     fits(input.len())?;
     // Generated parsers run on a `Stateful` stream: `LocatingSlice` supplies the
     // spans, `ParseContext` carries the shared parser state including the
@@ -821,9 +834,18 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
         interner.intern_string("@likely"),
         interner.intern_string("@unlikely"),
     ];
-    let numbered =
-        nikaia_compiler::node_numbers::node_numbers_items(program.items, 0, weight_words);
+    let plan = nikaia_compiler::spread::spread_plan(
+        &mut |text| interner.intern_string(text),
+        spreads.clone(),
+    );
+    let numbered = nikaia_compiler::node_numbers::node_numbers_items(
+        program.items,
+        0,
+        weight_words,
+        Some(plan),
+    );
     let weights = numbered.weights.into_iter().collect();
+    let spreads = numbered.spreads.into_iter().collect();
     let program = ast::Program {
         items: numbered.items,
         set_aside: program.set_aside,
@@ -857,6 +879,8 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
         next_id: nikaia_std::lock::Crossing::new(after_ids),
         expr_spans,
         weights,
+        spreads,
+        spread_left: numbered.spread_left,
         comments,
         dumped_source: crate::check::accepted_dump_dir().map(|_| input.to_text()),
         typed_rules: None,
@@ -1802,7 +1826,11 @@ grammar! {
         rule kw_pub -> () = KW_PUB -> { () }
         // `entry rule file` (ADR-grammar-syntax-v1 D6). A word of the grammar sublanguage,
         // like `rule`: a name everywhere else.
-        rule kw_entry -> () = KW_ENTRY -> { () }
+        // Whether it is the `main entry rule`, which a `dsl` block that names
+        // no entry runs (ADR-database-v2 D21).
+        rule entry_words -> bool =
+            KW_MAIN KW_ENTRY -> { true }
+          | KW_ENTRY -> { false }
 
         // **`sync` and `throws` stand after the result type**
         // ([ADR-140](../../../../docs/specification/adr/adr-140.md) D4), which
@@ -2738,6 +2766,7 @@ grammar! {
                 GrammarRule {
                     name: _state.intern(""),
                     is_entry: false,
+                    is_main: false,
                     stream: false,
                     frame: None,
                     ret_type: None,
@@ -2759,6 +2788,7 @@ grammar! {
                 GrammarRule {
                     name: _state.intern(""),
                     is_entry: false,
+                    is_main: false,
                     stream: false,
                     frame: None,
                     ret_type: None,
@@ -2773,7 +2803,7 @@ grammar! {
             }
           | stream_attr
             frame:frame_attr?
-            kw_entry
+            entry:entry_words
             KW_RULE
             name:NAME
             generics:generic_list?
@@ -2787,6 +2817,7 @@ grammar! {
                 GrammarRule {
                     name,
                     is_entry: true,
+                    is_main: entry,
                     stream: true,
                     frame,
                     ret_type: ret,
@@ -2800,7 +2831,7 @@ grammar! {
                 }
             }
           | frame:frame_attr?
-            entry:kw_entry?
+            entry:entry_words?
             KW_RULE
             name:NAME
             generics:generic_list?
@@ -2816,6 +2847,7 @@ grammar! {
                 GrammarRule {
                     name,
                     is_entry: entry.is_some(),
+                    is_main: entry == Some(true),
                     stream: false,
                     frame,
                     ret_type: ret,
@@ -2880,6 +2912,7 @@ grammar! {
         rule g_rule_starts -> u8 =
             KW_RULE -> { 0 }
           | KW_ENTRY -> { 0 }
+          | KW_MAIN KW_ENTRY -> { 0 }
           | KW_PUB -> { 0 }
           | "@frame" -> { 0 }
           | "@stream" -> { 0 }
@@ -3986,31 +4019,35 @@ grammar! {
             ) -> { (true, Expr::LitInt { value: 0, negative: false, id: NodeId::parsed() }) }
           | ".." e:or_expr -> { (true, e) }
 
+        // **Every operator level folds a head and its steps, each step with the
+        // byte its right operand ends at** (#5042): the node the fold builds
+        // for it spans from the chain's start to there, so the inner node of
+        // `a + b + c` is `a + b`, as a postfix step's is (`postfix_expr`).
         rule or_expr -> Expr @=
             e:or_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule or_expr_bare -> Expr =
-            head:and_expr tail:or_tail* -> { fold_binary(head, tail) }
+        rule or_expr_bare -> Expr @=
+            head:and_expr tail:or_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule or_tail -> (BinaryOp, Expr, Span) @= "||" e:and_expr -> { (BinaryOp::Or, e, Span::from(_span)) }
+        rule or_tail -> (BinaryOp, Expr, Span, u32) @= "||" e:and_expr -> { (BinaryOp::Or, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
 
         rule and_expr -> Expr @=
             e:and_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule and_expr_bare -> Expr =
-            head:cmp_expr tail:and_tail* -> { fold_binary(head, tail) }
+        rule and_expr_bare -> Expr @=
+            head:cmp_expr tail:and_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule and_tail -> (BinaryOp, Expr, Span) @= "&&" e:cmp_expr -> { (BinaryOp::And, e, Span::from(_span)) }
+        rule and_tail -> (BinaryOp, Expr, Span, u32) @= "&&" e:cmp_expr -> { (BinaryOp::And, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
 
         rule cmp_expr -> Expr @=
             e:cmp_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule cmp_expr_bare -> Expr =
+        rule cmp_expr_bare -> Expr @=
             head:bit_or_expr tail:cmp_tail? -> {
-                fold_binary(head, tail.into_iter().collect::<Vec<_>>())
+                fold_binary(head, _state.user().cut(_span).start, tail.into_iter().collect::<Vec<_>>())
             }
 
-        rule cmp_tail -> (BinaryOp, Expr, Span) @= op:cmp_op e:bit_or_expr -> { (op, e, Span::from(_span)) }
+        rule cmp_tail -> (BinaryOp, Expr, Span, u32) @= op:cmp_op e:bit_or_expr -> { (op, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
 
         // **The bit operators, below the comparisons and above the sums**
         // ([ADR-285](../../../../docs/specification/adr/adr-285.md) D10): Rust's
@@ -4021,37 +4058,37 @@ grammar! {
         rule bit_or_expr -> Expr @=
             e:bit_or_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule bit_or_expr_bare -> Expr =
-            head:bit_xor_expr tail:bit_or_tail* -> { fold_binary(head, tail) }
+        rule bit_or_expr_bare -> Expr @=
+            head:bit_xor_expr tail:bit_or_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule bit_or_tail -> (BinaryOp, Expr, Span) @=
-            "|" not("|") not("=") e:bit_xor_expr -> { (BinaryOp::BitOr, e, Span::from(_span)) }
+        rule bit_or_tail -> (BinaryOp, Expr, Span, u32) @=
+            "|" not("|") not("=") e:bit_xor_expr -> { (BinaryOp::BitOr, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
 
         rule bit_xor_expr -> Expr @=
             e:bit_xor_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule bit_xor_expr_bare -> Expr =
-            head:bit_and_expr tail:bit_xor_tail* -> { fold_binary(head, tail) }
+        rule bit_xor_expr_bare -> Expr @=
+            head:bit_and_expr tail:bit_xor_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule bit_xor_tail -> (BinaryOp, Expr, Span) @=
-            "^" not("=") e:bit_and_expr -> { (BinaryOp::BitXor, e, Span::from(_span)) }
+        rule bit_xor_tail -> (BinaryOp, Expr, Span, u32) @=
+            "^" not("=") e:bit_and_expr -> { (BinaryOp::BitXor, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
 
         rule bit_and_expr -> Expr @=
             e:bit_and_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule bit_and_expr_bare -> Expr =
-            head:shift_expr tail:bit_and_tail* -> { fold_binary(head, tail) }
+        rule bit_and_expr_bare -> Expr @=
+            head:shift_expr tail:bit_and_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule bit_and_tail -> (BinaryOp, Expr, Span) @=
-            "&" not("&") not("=") e:shift_expr -> { (BinaryOp::BitAnd, e, Span::from(_span)) }
+        rule bit_and_tail -> (BinaryOp, Expr, Span, u32) @=
+            "&" not("&") not("=") e:shift_expr -> { (BinaryOp::BitAnd, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
 
         rule shift_expr -> Expr @=
             e:shift_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule shift_expr_bare -> Expr =
-            head:add_expr tail:shift_tail* -> { fold_binary(head, tail) }
+        rule shift_expr_bare -> Expr @=
+            head:add_expr tail:shift_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule shift_tail -> (BinaryOp, Expr, Span) @= op:shift_op e:add_expr -> { (op, e, Span::from(_span)) }
+        rule shift_tail -> (BinaryOp, Expr, Span, u32) @= op:shift_op e:add_expr -> { (op, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
 
         rule shift_op -> BinaryOp =
             "<<" not("=") -> { BinaryOp::Shl }
@@ -4070,10 +4107,10 @@ grammar! {
         rule add_expr -> Expr @=
             e:add_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule add_expr_bare -> Expr =
-            head:mul_expr tail:add_tail* -> { fold_binary(head, tail) }
+        rule add_expr_bare -> Expr @=
+            head:mul_expr tail:add_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule add_tail -> (BinaryOp, Expr, Span) @= op:add_op e:mul_expr -> { (op, e, Span::from(_span)) }
+        rule add_tail -> (BinaryOp, Expr, Span, u32) @= op:add_op e:mul_expr -> { (op, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
 
         rule add_op -> BinaryOp =
             "+" -> { BinaryOp::Add }
@@ -4086,24 +4123,19 @@ grammar! {
         rule mul_expr -> Expr @=
             e:mul_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule mul_expr_bare -> Expr =
-            head:cast_expr tail:mul_tail* -> { fold_binary(head, tail) }
+        rule mul_expr_bare -> Expr @=
+            head:cast_expr tail:mul_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule mul_tail -> (BinaryOp, Expr, Span) @= op:mul_op e:cast_expr -> { (op, e, Span::from(_span)) }
+        rule mul_tail -> (BinaryOp, Expr, Span, u32) @= op:mul_op e:cast_expr -> { (op, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
 
         rule cast_expr -> Expr @=
             e:cast_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule cast_expr_bare -> Expr =
-            head:unary_expr casts:cast_tail* -> {
-                casts.into_iter().fold(head, |expr, ty| Expr::Cast {
-                    expr: nikaia_std::block::Boxed::new(expr),
-                    ty,
-                    id: NodeId::parsed(),
-                })
-            }
+        rule cast_expr_bare -> Expr @=
+            head:unary_expr casts:cast_tail* -> { fold_casts(head, _state.user().cut(_span).start, casts) }
 
-        rule cast_tail -> Type = KW_AS ty:type_ref -> { ty }
+        rule cast_tail -> (Type, u32) @=
+            KW_AS ty:type_ref -> { (ty, _state.user().cut(_span).end) }
 
         rule mul_op -> BinaryOp =
             "*" -> { BinaryOp::Mul }
@@ -4301,7 +4333,10 @@ grammar! {
         // the `fn` of `fn(user) { … }` and then fails on the `(` with the
         // parameter list already unreachable. The `fn ":"` arm stays last and
         // still wins at a `fn:`, because neither arm above it can match a colon.
-        rule trailing_lambda -> Expr =
+        rule trailing_lambda -> Expr @=
+            e:trailing_lambda_bare -> { ast::spanned(e, _state.user().cut(_span)) }
+
+        rule trailing_lambda_bare -> Expr =
             KW_FN "(" params:closure_params? ")" body:block -> {
                 lambda(&params.unwrap_or_default(), body)
             }
@@ -4376,10 +4411,30 @@ grammar! {
             }
 
         rule call_args -> Vec<Expr> =
-            head:expr tail:call_args_tail* ","? -> {
+            head:call_arg tail:call_arg_tail* ","? -> {
                 let mut args = vec![head];
                 args.extend(tail);
                 args
+            }
+
+        rule call_arg_tail -> Expr = "," e:call_arg -> { e }
+
+        // **A tuple spread, `..t`** (ADR-call-spread-v1 D1): a call of the word
+        // `@spread`, which no program can declare. The numbering pass writes
+        // the values out where the checker has said how many there are
+        // (`spread.nika`).
+        rule call_arg -> Expr =
+            s:call_spread -> { s }
+          | e:expr -> { e }
+
+        rule call_spread -> Expr @=
+            ".." e:expr -> {
+                ast::spanned(Expr::Call {
+                    func: nikaia_std::block::Boxed::new(Expr::Variable(_state.intern("@spread"), NodeId::parsed())),
+                    args: vec![e],
+                    config: Vec::new(),
+                    id: NodeId::parsed(),
+                }, _state.user().cut(_span))
             }
 
         rule call_args_tail -> Expr = "," e:expr -> { e }
@@ -4628,28 +4683,28 @@ grammar! {
         rule head_or -> Expr @=
             e:head_or_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule head_or_bare -> Expr =
-            head:head_and tail:head_or_tail* -> { fold_binary(head, tail) }
+        rule head_or_bare -> Expr @=
+            head:head_and tail:head_or_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule head_or_tail -> (BinaryOp, Expr, Span) @= "||" e:head_and -> { (BinaryOp::Or, e, Span::from(_span)) }
+        rule head_or_tail -> (BinaryOp, Expr, Span, u32) @= "||" e:head_and -> { (BinaryOp::Or, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_and -> Expr @=
             e:head_and_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule head_and_bare -> Expr =
-            head:head_cmp tail:head_and_tail* -> { fold_binary(head, tail) }
+        rule head_and_bare -> Expr @=
+            head:head_cmp tail:head_and_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule head_and_tail -> (BinaryOp, Expr, Span) @= "&&" e:head_cmp -> { (BinaryOp::And, e, Span::from(_span)) }
+        rule head_and_tail -> (BinaryOp, Expr, Span, u32) @= "&&" e:head_cmp -> { (BinaryOp::And, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_cmp -> Expr @=
             e:head_cmp_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule head_cmp_bare -> Expr =
+        rule head_cmp_bare -> Expr @=
             head:head_bit_or tail:cmp_head_tail? -> {
-                fold_binary(head, tail.into_iter().collect::<Vec<_>>())
+                fold_binary(head, _state.user().cut(_span).start, tail.into_iter().collect::<Vec<_>>())
             }
 
-        rule cmp_head_tail -> (BinaryOp, Expr, Span) @= op:cmp_op e:head_bit_or -> { (op, e, Span::from(_span)) }
+        rule cmp_head_tail -> (BinaryOp, Expr, Span, u32) @= op:cmp_op e:head_bit_or -> { (op, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
 
         // The head's copy of the bit and shift levels, `bit_or_expr` down to
         // `shift_expr`, with the same operators and guards (#939): without
@@ -4658,67 +4713,61 @@ grammar! {
         rule head_bit_or -> Expr @=
             e:head_bit_or_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule head_bit_or_bare -> Expr =
-            head:head_bit_xor tail:head_bit_or_tail* -> { fold_binary(head, tail) }
+        rule head_bit_or_bare -> Expr @=
+            head:head_bit_xor tail:head_bit_or_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule head_bit_or_tail -> (BinaryOp, Expr, Span) @=
-            "|" not("|") not("=") e:head_bit_xor -> { (BinaryOp::BitOr, e, Span::from(_span)) }
+        rule head_bit_or_tail -> (BinaryOp, Expr, Span, u32) @=
+            "|" not("|") not("=") e:head_bit_xor -> { (BinaryOp::BitOr, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_bit_xor -> Expr @=
             e:head_bit_xor_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule head_bit_xor_bare -> Expr =
-            head:head_bit_and tail:head_bit_xor_tail* -> { fold_binary(head, tail) }
+        rule head_bit_xor_bare -> Expr @=
+            head:head_bit_and tail:head_bit_xor_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule head_bit_xor_tail -> (BinaryOp, Expr, Span) @=
-            "^" not("=") e:head_bit_and -> { (BinaryOp::BitXor, e, Span::from(_span)) }
+        rule head_bit_xor_tail -> (BinaryOp, Expr, Span, u32) @=
+            "^" not("=") e:head_bit_and -> { (BinaryOp::BitXor, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_bit_and -> Expr @=
             e:head_bit_and_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule head_bit_and_bare -> Expr =
-            head:head_shift tail:head_bit_and_tail* -> { fold_binary(head, tail) }
+        rule head_bit_and_bare -> Expr @=
+            head:head_shift tail:head_bit_and_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule head_bit_and_tail -> (BinaryOp, Expr, Span) @=
-            "&" not("&") not("=") e:head_shift -> { (BinaryOp::BitAnd, e, Span::from(_span)) }
+        rule head_bit_and_tail -> (BinaryOp, Expr, Span, u32) @=
+            "&" not("&") not("=") e:head_shift -> { (BinaryOp::BitAnd, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_shift -> Expr @=
             e:head_shift_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule head_shift_bare -> Expr =
-            head:head_add tail:head_shift_tail* -> { fold_binary(head, tail) }
+        rule head_shift_bare -> Expr @=
+            head:head_add tail:head_shift_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule head_shift_tail -> (BinaryOp, Expr, Span) @= op:shift_op e:head_add -> { (op, e, Span::from(_span)) }
+        rule head_shift_tail -> (BinaryOp, Expr, Span, u32) @= op:shift_op e:head_add -> { (op, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_add -> Expr @=
             e:head_add_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule head_add_bare -> Expr =
-            head:head_mul tail:head_add_tail* -> { fold_binary(head, tail) }
+        rule head_add_bare -> Expr @=
+            head:head_mul tail:head_add_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule head_add_tail -> (BinaryOp, Expr, Span) @= op:add_op e:head_mul -> { (op, e, Span::from(_span)) }
+        rule head_add_tail -> (BinaryOp, Expr, Span, u32) @= op:add_op e:head_mul -> { (op, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_mul -> Expr @=
             e:head_mul_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule head_mul_bare -> Expr =
-            head:head_cast tail:head_mul_tail* -> { fold_binary(head, tail) }
+        rule head_mul_bare -> Expr @=
+            head:head_cast tail:head_mul_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule head_mul_tail -> (BinaryOp, Expr, Span) @= op:mul_op e:head_cast -> { (op, e, Span::from(_span)) }
+        rule head_mul_tail -> (BinaryOp, Expr, Span, u32) @= op:mul_op e:head_cast -> { (op, e, Span::from(_span.clone()), _state.user().cut(_span).end) }
 
         // `as` names a type ([ADR-285](../../../../docs/specification/adr/adr-285.md)),
         // and a type is not brace-led either - `i64`, `&str`, `Vec[T]`, `T?`.
         rule head_cast -> Expr @=
             e:head_cast_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule head_cast_bare -> Expr =
-            head:head_unary casts:cast_tail* -> {
-                casts.into_iter().fold(head, |expr, ty| Expr::Cast {
-                    expr: nikaia_std::block::Boxed::new(expr),
-                    ty,
-                    id: NodeId::parsed(),
-                })
-            }
+        rule head_cast_bare -> Expr @=
+            head:head_unary casts:cast_tail* -> { fold_casts(head, _state.user().cut(_span).start, casts) }
 
         rule head_unary -> Expr @=
             e:head_unary_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4916,9 +4965,8 @@ grammar! {
             // **`async(on: s) { … }` starts one task on the stepper `s`**
             // (ADR-steps-v1 D1): the block is the task's body, as `fn { … }`
             // would be. Without `on:` the options are a group's, read above.
-          | KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" peek("{") body:block -> {
+          | KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" peek("{") l:async_block_task -> {
                 let [within, admission, on] = async_one_options(vec![head], t);
-                let l = Expr::Closure { params: Vec::new(), types: Vec::new(), mutable: Vec::new(), body, id: NodeId::parsed() };
                 Expr::Async(nikaia_std::block::Boxed::new(l), NodeId::parsed(), nikaia_std::block::Boxed::new(within), nikaia_std::block::Boxed::new(admission), nikaia_std::block::Boxed::new(on))
             }
           | KW_ASYNC "(" OPT_HANDLE ")" fail(
@@ -4940,6 +4988,14 @@ grammar! {
             }
           | KW_ASYNC peek(KW_FN) not(async_named_fn) l:trailing_lambda -> {
                 Expr::Async(nikaia_std::block::Boxed::new(l), NodeId::parsed(), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None))
+            }
+
+        // The block of `async(on: s) { … }` as the lambda `fn { … }` would be,
+        // standing where the block does.
+        rule async_block_task -> Expr @=
+            body:block -> {
+                let task = Expr::Closure { params: Vec::new(), types: Vec::new(), mutable: Vec::new(), body, id: NodeId::parsed() };
+                ast::spanned(task, _state.user().cut(_span))
             }
 
         // `async` before a function's declaration is `NK2115` (D5,
@@ -5034,26 +5090,27 @@ grammar! {
         // grammar's business and is decided when it is lowered.
         // **A grammar from a package is `package::Grammar`**
         // ([ADR-database-v2](../../../../docs/specification/adr/adr-database-v2.md) D20); one the
-        // program declares is bare.
+        // program declares is bare. A name after the grammar's is the entry
+        // the block runs (D21); `A::B` is read as `package::Grammar` here, and
+        // the checker, which knows the grammars, tells `Grammar::entry` from it.
         rule dsl_block_expr -> Expr =
-            KW_DSL first:NAME rest:dsl_grammar? "{" body:until("} eod") "} eod" -> {
-                match rest {
-                    Some(grammar) => Expr::Dsl {
-                        target: grammar,
-                        package: Some(first),
-                        context: None,
-                        content: body.to_text(), id: NodeId::parsed()
-                    },
-                    None => Expr::Dsl {
-                        target: first,
-                        package: None,
-                        context: None,
-                        content: body.to_text(), id: NodeId::parsed()
-                    },
+            KW_DSL first:NAME second:dsl_segment? third:dsl_segment?
+            "{" body:until("} eod") "} eod" -> {
+                let (package, target) = match second {
+                    Some(grammar) => (Some(first), grammar),
+                    None => (None, first),
+                };
+                Expr::Dsl {
+                    target,
+                    package,
+                    entry: third,
+                    context: None,
+                    content: body.to_text(),
+                    id: NodeId::parsed(),
                 }
             }
 
-        rule dsl_grammar -> Symbol = "::" name:NAME -> { name }
+        rule dsl_segment -> Symbol = "::" name:NAME -> { name }
 
         // **The form that is gone** ([ADR-grammar-syntax-v1](../../../docs/specification/adr/adr-grammar-syntax-v1.md)
         // D5). A grammar is entered by an ordinary call — `Json::value(input)`,
@@ -5304,6 +5361,7 @@ grammar! {
         rule KW_IMPL = "impl" not(ident)
         rule KW_IN = "in" not(ident)
         rule KW_LET = "let" not(ident)
+        rule KW_MAIN = "main" not(ident)
         rule KW_MATCH = "match" not(ident)
         rule KW_MUT = "mut" not(ident)
         rule KW_NULL = "null" not(ident)
@@ -5705,7 +5763,9 @@ grammar! {
             // (#3610): `make[Slot[i64]](3)` and `make[(i64, String)](3)`; a
             // tuple is one part here, where the list still says how many
             // were written.
-            same_line "[" args:call_args "]" peek("(") -> {
+            same_line "[" head:expr tail:call_args_tail* ","? "]" peek("(") -> {
+                let mut args = vec![head];
+                args.extend(tail);
                 let words = _state.interner.clone();
                 bracket_arguments(args, &words, &mut |text| words.intern_string(text))
             }

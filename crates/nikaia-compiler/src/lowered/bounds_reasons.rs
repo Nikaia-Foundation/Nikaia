@@ -207,7 +207,7 @@ pub(crate) fn lacks_in(top: &Block, block: &Block, name: &str, loop_at: i64, sit
             _ => String::from(""),
         };
         if here != "" { return here; }
-        if at != -2 && !nikaia_std::index::or(index.with_blocks.get(nikaia_std::count::of(k)).copied(), || true) { continue; }
+        if at != -2 && !nikaia_std::index::or(index.with_blocks.get::<usize>(nikaia_std::count::of(k)).copied(), || true) { continue; }
         let looped = loop_around(stmt, loop_at);
         for inner in check_visit_stmt_blocks(&stmt.node) {
             let found = lacks_in(top, inner, name, looped, site, -2, index, args, words, source, gate, deeper);
@@ -328,7 +328,7 @@ pub(crate) fn binding_reason(top: &Block, block: &Block, name: &str, loop_at: i6
         if !scope.sees(k as i64, &stmt.node, name, words) { continue; }
         let here = statement_reason(top, &stmt.node, name, loop_at, words, source);
         if here != "" { return here; }
-        if at != -2 && !nikaia_std::index::or(index.with_blocks.get(nikaia_std::count::of(k)).copied(), || true) { continue; }
+        if at != -2 && !nikaia_std::index::or(index.with_blocks.get::<usize>(nikaia_std::count::of(k)).copied(), || true) { continue; }
         let looped = loop_around(stmt, loop_at);
         for inner in check_visit_stmt_blocks(&stmt.node) {
             let found = binding_reason(top, inner, name, looped, site, -2, index, words, source);

@@ -803,7 +803,7 @@ pub(crate) fn bp_measures(out: &mut BoundsAllProven, bodies: &[&Spanned<Item>], 
                     None => None,
                 }, || "".into());
                 if function.is_empty() && !(context.measures.loops && bp_has_while(body)) { continue; }
-                inner.owner = nikaia_std::block::Text::from(match owners.get(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string());
+                inner.owner = nikaia_std::block::Text::from(match owners.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string());
                 inner.measuring = function;
                 let walked = bounds_aggressive(&walked_params(args, config), body, bp_names(&nonnegative_locals(body, (context.handed).as_ref()), words), &inner, program, words, &mut *ask);
                 for (key, level) in walked.measures.iter() {
