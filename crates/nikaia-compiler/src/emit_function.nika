@@ -1110,13 +1110,18 @@ impl EmitState {
 						// -> Vec<&'r Held>`, the loan and its views over one
 						// lifetime; written with none, rustc finds no source.
 						let mut lent_views = false
-						if at >= 0 && args[at].ty.generics.is_empty() {
-							lent_views = !self.emit_fn_changes(key, emit_text(world, args[at].name))
-								&& (args[at].ty.is_view || self.emit_fn_lends(
-									world,
-									key,
-									(places.get(at) ?? at) + recv,
-								))
+						match args.get(at) {
+							null => {},
+							arg => {
+								if at >= 0 && arg.ty.generics.is_empty() {
+									lent_views = !self.emit_fn_changes(key, emit_text(world, arg.name))
+										&& (arg.ty.is_view || self.emit_fn_lends(
+											world,
+											key,
+											(places.get(at) ?? at) + recv,
+										))
+								}
+							},
 						}
 						if at >= 0
 							&& self.emit_fn_lowered_as_a_view(world, key, recv, at, args[at])
