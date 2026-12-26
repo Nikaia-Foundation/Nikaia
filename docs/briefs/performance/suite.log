@@ -1,0 +1,73 @@
+Gate: red short-checks
+2 steps red: nikaia run scripts/ledgers.nika -- --check; nikaia run scripts/unproved.nika -- --check
+
+nikaia run scripts/ledgers.nika -- --check
+examples/sqlite: built in 1 s
+examples/tally: built in 0 s
+packages/db: built in 0 s
+examples/trend: built in 0 s
+packages/json: built in 0 s
+packages/nkpkg: built in 0 s
+packages/gzip: built in 8 s
+packages/toml: built in 0 s
+packages/yaml: built in 3 s
+packages/parser-generator: built in 22 s
+tests/compiler: built in 1 s
+tests/language: built in 2 s
+tests/page-examples: built in 0 s
+tests/build-time: built in 63 s
+benches/lowering: ledger current
+examples/access-log: ledger current
+examples/c-library: ledger current
+examples/calc: ledger current
+examples/config: ledger current
+examples/crate-ledger: ledger current
+examples/escaping: ledger current
+examples/foreign-runtime/serve: ledger current
+examples/hello-http: ledger current
+examples/inventory: ledger current
+examples/json: ledger current
+examples/k-nucleotide: ledger current
+examples/n-body: ledger current
+examples/report: ledger current
+examples/sqlite: ledger current
+examples/tally: ledger current
+examples/trend: ledger current
+packages/db: ledger current
+packages/gzip: ledger current
+packages/http: ledger current
+packages/http1: ledger current
+packages/json: ledger current
+packages/logic: ledger current
+packages/logic-sound: ledger current
+packages/logic/competition: ledger current
+packages/logic/rod: ledger current
+packages/nkpkg: ledger current
+packages/parser-generator: ledger current
+packages/toml: ledger current
+packages/yaml: ledger current
+tests/build-time: build failed
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-wor
+(the work gate not run: it needs the log of a green check)
+
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 9, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 63, division 1, pub-field 0: current
+crates/nikaia-compiler/src: does not check: error[NK1127]: `COMPTIME_BLOCK_TYPES` can't be computed while the program is built.
+       --> ./comptime_tree.nika:2264:1
+        |
+   2264 | comptime COMPTIME_BLOCK_TYPES = block_type

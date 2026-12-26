@@ -1,0 +1,10 @@
+1. **Most time:** the logic callgrinds, about 35 minutes each. The session broke off and the first callgrind of the new binary died with it, so it ran twice. Next came tracing why 5 units missed the kept proof (per-field digest traces), and an uncached lower-std (5 minutes).
+2. **Looked up:** which `CheckFacts` fields `bounds_proven.nika` reads, and which ledger fields `bounds_matched.nika` reads. Also that the ledger's check pass computes no summaries (#727 in `check_walked.nika`), and how `ContractsHost::proven` builds its ledgers.
+3. **Checks:** the `.bounds` tests (169 ok), uncached lower-std, unit tests, clippy (it caught a type-complexity lint), fmt, pre-push, and callgrinds of logic and of two standalone files. Wasted: the first after-callgrind, lost to the broken-off session. The temporary trace builds were needed, but each one cost a build.
+4. **Best change:** the issue's *Measure* could name its baseline figures (the before Ir of `ContractsHost::proven` and of `panics::infer` on logic), so only the after run is needed. builder.md could also say a callgrind of a whole package takes about 35 minutes under valgrind, so it is started first, in the background.
+5. **What the issue lacked:**
+   - `broke I7`: the issue gave no figure for how much of the lowering's proof the ledger's proof could stand for. The two ask with different checker facts, because the emitter's facts carry summaries and the ledger's do not.
+   - `knowledge: Core | the ledger's check pass has computes=false, so its CheckFacts lack summaries and published, which the emitter's propagation facts have.`
+   - `rules-gap`: no rule asks a performance issue to give the measuring command with its current figure.
+6. `Fact: Core | a callgrind of nikaia check on packages/logic takes about 35 minutes and about 555 G Ir, so start it in the background first.`
+   `Fact: Lowering | the ledger's CheckFacts and the emitter's CheckFacts for the same unit differ in summaries (#727), so a cache keyed on facts misses the large units.`
