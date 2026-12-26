@@ -1,0 +1,31 @@
+// #5407: a proof log that is full while the clauses of the file are still
+// read is checked against those clauses: a unit that shortens a later
+// clause logs a learned clause between two inputs, and the refutation is
+// accepted however few numbers the log keeps.
+use logic
+
+fn answers(name: String, source: String) throws {
+	for keep in [1, 2, 3] {
+		let answer = logic::sv_dimacs_line_set(
+			source,
+			1000,
+			300,
+			5,
+			12,
+			0,
+			true,
+			0,
+			0,
+			2,
+			0,
+			keep,
+			false,
+		)
+		println(f"{name}, keep {keep}: {answer}")
+	}
+}
+
+fn main() throws {
+	answers("units", "p cnf 2 3\n1 0\n-1 2 0\n-2 0\n")
+	answers("units and an XOR", "p cnf 3 4\n1 0\n-1 2 0\n-2 3 0\nx1 2 3 0\nx1 2 0\n")
+}

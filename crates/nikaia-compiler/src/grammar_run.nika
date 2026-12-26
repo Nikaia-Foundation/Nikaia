@@ -5,7 +5,7 @@
 // Cargo and run over the input, moved from `crates/nikaia/src/grammar_run.rs`.
 // What it needs from the compiler - the driver text, the manifest, the shared
 // target directory and where tools start - comes from `GrammarRunHost`; the
-// Rust `BuildTimeDir` keeps the lock that refuses a run inside a run.
+// Rust `BuildTimeDir` refuses a run inside a run of the same thread.
 
 use std::collections
 use std::env

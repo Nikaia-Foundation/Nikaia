@@ -23,7 +23,7 @@ fn passes(package: &str) {
         .join("../../tests")
         .join(package);
     let out = Command::new(env!("CARGO_BIN_EXE_nikaia"))
-        .args(["test", "--both-settings", "--project"])
+        .args(["test", "--run-all", "--both-settings", "--project"])
         .arg(&dir)
         .env_remove("CARGO_TARGET_DIR")
         .output()

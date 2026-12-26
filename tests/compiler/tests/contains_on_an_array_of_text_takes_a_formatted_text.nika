@@ -1,0 +1,19 @@
+// `contains` on an `Array[ref String, N]` compares the elements as text
+// whatever text the argument is, as on a list of it (#2896): an array's type
+// holds its length as well, which the check for a list of text did not expect.
+comptime NAMES: Array[ref String, 2] = ["a::b", "c"]
+
+fn main() throws {
+	let x = "a"
+	println(NAMES.contains(f"{x}::b"))
+	println(!NAMES.contains(f"{x}::c"))
+	println(NAMES.contains("c" + ""))
+	let local: Array[ref String, 2] = ["a::b", "c"]
+	println(local.contains(f"{x}::b"))
+	let owned: Array[String, 2] = [x.clone(), "c"]
+	println(owned.contains(f"{x}"))
+	println(owned.contains(if x == "a" { "c" } else { "" }))
+	// The same of an array of runs asked for a run that is a view.
+	let runs: Array[Bytes, 2] = ["ab".bytes.clone(), "cd".bytes.clone()]
+	println(runs.contains("cd".bytes))
+}

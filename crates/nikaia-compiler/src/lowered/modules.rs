@@ -972,6 +972,21 @@ pub trait ModulesProgramHost<P: EmitHolesHost> {
     fn trust_table(&self) -> Vec<String>;
     fn infer_group(&self, from: i64, to: i64, beside: &[i64], dependency: bool, library: &Ledger) -> ModulesInferred;
     fn render_finding(&self, at: i64, finding: &CheckFinding) -> String;
+    fn unit_in_a_batch(&self, at: i64) -> Option<String>;
+    fn batch_ledger(&self, key: &str, from: i64) -> Option<Ledger>;
+    fn batch_remember_ledger(&self, key: &str, from: i64, to: i64, ledger: &Ledger);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn modules_batch_key(package: &str, paths: &[fs::Path], texts: &[String]) -> String {
+    let mut key = format!("{}\n", package);
+    for (path, text) in paths.iter().zip(texts.iter()) {
+        let bytes: Vec<u8> = text.bytes().collect::<Vec<_>>();
+        key = format!("{}{}\n{}\n", key, nikaia_std::fs::path::text_of(&(path)), hash::sha256_hex(&bytes));
+    }
+    key
 }
 
 pub fn modules_package_ledger<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLedgerHost>(host: &H, dependencies: &[ProjectMembersDependency], package: Option<&str>, from: i64, to: i64, beside: &[i64], library: &Ledger) -> (Ledger, ModulesNoted) {
@@ -985,6 +1000,29 @@ pub fn modules_package_ledger<P: EmitHolesHost, H: ModulesProgramHost<P> + Modul
             own_paths.push(host.unit_path(at));
             texts.push(nikaia_std::block::Text::from(host.unit_source(at).to_string()));
         }
+    }
+    let mut shared: Option<String> = None;
+    match package {
+        Some(name) => {
+            let mut alone = true;
+            let mut spreads = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block);
+            for at in from..to {
+                match host.unit_in_a_batch(at) {
+                    Some(ref widths) => { spreads = format!("{}{}\n", spreads, widths); },
+                    None => { alone = false; },
+                }
+            }
+            if alone {
+                let files = modules_batch_key(name, &own_paths, &texts);
+                let key = format!("{}{}", files, spreads);
+                match host.batch_ledger(&key, from) {
+                    Some(ledger) => { return (ledger, modules_noted_none()); },
+                    None => { },
+                }
+                shared = Some(key);
+            }
+        },
+        None => { },
     }
     let sources = modules_sources_of(&own_paths, &texts, host);
     let mut dependency = false;
@@ -1021,6 +1059,10 @@ pub fn modules_package_ledger<P: EmitHolesHost, H: ModulesProgramHost<P> + Modul
             None => None,
         }, || nikaia_std::fs::path::text_of(&(path)).into());
         mark_trusted(&mut inferred.ledger, &calls, &file, &host.unit_source(at), &trust);
+    }
+    match shared {
+        Some(ref key) => { host.batch_remember_ledger(key, from, to, &inferred.ledger); },
+        None => { },
     }
     (inferred.ledger, inferred.noted)
 }

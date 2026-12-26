@@ -1,0 +1,889 @@
+// **What a test program did the last time it passed** (#5402): `nikaia test`
+// built and ran every program again after any change to the compiler, also
+// where the change left the Rust of the program, of the packages it links and
+// of `std` as it was. Such a program does the same again, so its last run is
+// taken: its exit code and what it wrote, compared with the present
+// expectations as a run of now is. **The run is kept, never the verdict**, and
+// only of a program that passed.
+//
+// The compiler's own part is never skipped: every program is lowered, with its
+// warnings, before its key is known (`project_batch_keyed`). Only `rustc`,
+// the linker and the program are.
+
+use std::collections
+use std::env
+use std::fs
+use std::hash
+use std::path
+use std::process
+use std::text
+
+/// The variable that has a build of `nikaia test` say the keys of its test
+/// programs instead of building them: the list of the programs, as
+/// `project_batch_var` names one. Beside it the build writes `LIST.base`, what
+/// every program of the package shares ([`project_test_runs_base`]), and its
+/// wrapper `LIST.keys`, a `NAME<TAB>KEY` line per program whose last run may
+/// stand for it.
+pub fn project_test_runs_var() -> String {
+	return "NIKAIA_TEST_KEYS"
+}
+
+/// The modules of `std` a program may name and still do the same each time:
+/// none reads a file, the network, a process, the environment, the clock or a
+/// source of randomness. **A module not listed counts as reaching outside**,
+/// so one added to `std` costs a run until it is named here.
+comptime PROJECT_TEST_RUNS_PURE: Array[ref String, 48] = [
+	"abort",
+	"arm",
+	"bigint",
+	"block",
+	"boxed",
+	"build_time",
+	"bytes",
+	"byteset",
+	"channel",
+	"cleanup",
+	"collections",
+	"concat",
+	"count",
+	"either_text",
+	"error",
+	"fixed",
+	"func",
+	"grammar",
+	"graphemes",
+	"hash",
+	"hint",
+	"html",
+	"index",
+	"joined",
+	"kind",
+	"list",
+	"lock",
+	"map",
+	"mem",
+	"meta",
+	"moved_task",
+	"never",
+	"node_id",
+	"num",
+	"par",
+	"prelude",
+	"proven",
+	"range",
+	"raw",
+	"regex",
+	"search",
+	"simd",
+	"string",
+	"task",
+	"task_view",
+	"tether",
+	"text",
+	"__nikaia_deep_size",
+]
+
+/// What a program may name of the other modules: what every program's `main`
+/// is started and ended with, and the writing to and reading from the streams
+/// `nikaia test` gives it.
+comptime PROJECT_TEST_RUNS_ITEMS: Array[ref String, 25] = [
+	"env::stop_a_privileged_start",
+	"io::IoError",
+	"io::LineFailed",
+	"io::LineTooLong",
+	"io::Lines",
+	"io::eprint",
+	"io::eprint_bytes",
+	"io::eprintln",
+	"io::eprintln_bytes",
+	"io::lines",
+	"io::print",
+	"io::print_bytes",
+	"io::println",
+	"io::println_bytes",
+	"io::read_line",
+	"process::ended",
+	"rt::UserCode",
+	"rt::exec",
+	"rt::install_admission",
+	"rt::install_io",
+	"rt::install_pool",
+	"rt::main_body",
+	"rt::on_demand",
+	"runtime::line_breaks",
+	"time::SpanMinus",
+]
+
+/// The modules of Rust's own `std`, `core` and `alloc` a program's Rust names
+/// that reach nothing outside it.
+comptime PROJECT_TEST_RUNS_RUST: Array[ref String, 33] = [
+	"alloc",
+	"any",
+	"array",
+	"borrow",
+	"boxed",
+	"cell",
+	"char",
+	"clone",
+	"cmp",
+	"collections",
+	"convert",
+	"default",
+	"error",
+	"ffi",
+	"fmt",
+	"format",
+	"future",
+	"hash",
+	"hint",
+	"iter",
+	"marker",
+	"mem",
+	"num",
+	"ops",
+	"option",
+	"pin",
+	"ptr",
+	"rc",
+	"result",
+	"slice",
+	"str",
+	"string",
+	"vec",
+]
+
+/// The first segments of a path that name no module: Rust's own types, its
+/// lints, and the grammar crates the emitter writes, which `std` holds.
+comptime PROJECT_TEST_RUNS_PLAIN: Array[ref String, 22] = [
+	"bool",
+	"char",
+	"clippy",
+	"f32",
+	"f64",
+	"i128",
+	"i16",
+	"i32",
+	"i64",
+	"i8",
+	"isize",
+	"scalar",
+	"str",
+	"sync",
+	"u128",
+	"u16",
+	"u32",
+	"u64",
+	"u8",
+	"usize",
+	"winnow",
+	"winnow_grammar",
+]
+
+/// Text no path shows: foreign code, a file read by the build, the build's
+/// environment, and the clock, whose function, types and lengths of time the
+/// prelude names without a module: `within: 30.millis()` waits for the clock
+/// and names no `time`.
+comptime PROJECT_TEST_RUNS_MARKS: Array[ref String, 16] = [
+	"extern \"",
+	"extern crate",
+	"include!",
+	"include_str!",
+	"include_bytes!",
+	"env!(",
+	"asm!(",
+	"#[path",
+	"sleep(",
+	"Duration",
+	"Instant",
+	".hours(",
+	".minutes(",
+	".seconds(",
+	".millis(",
+	".micros(",
+]
+
+/// Whether `c` is part of a Rust name.
+fn project_test_runs_in_name(c: scalar) -> bool {
+	return c.is_alphanumeric() || c == '_'
+}
+
+/// **Whether a path of the Rust reaches outside the program**, by its first
+/// segments: `packages` says of each crate of the build whether it does,
+/// `modules` are the modules the text itself declares. A segment that is empty
+/// stands for a list or a `*`, whose names this does not read. What it does
+/// not know reaches outside.
+fn project_test_runs_path_outside(
+	path: ref Vec[String],
+	packages: ref collections::BTreeMap[String, bool],
+	modules: ref Vec[String],
+) -> bool {
+	let mut at = 0
+	while at < path.len()
+		&& (path[at] == "crate" || path[at] == "self" || path[at] == "super" || project_batch_is_module(path[at])) {
+		at += 1
+	}
+	if at >= path.len() {
+		return false
+	}
+	let first = path[at]
+	let second = if at + 1 < path.len() { path[at + 1].clone() } else { "" }
+	match packages.get(first) {
+		null => {},
+		// Every program's table of places names the package's, which is only
+		// the lines its stops are at.
+		reaches => return reaches && second != "__NIKAIA_PLACES",
+	}
+	if first == "nikaia_std" {
+		if PROJECT_TEST_RUNS_PURE.contains(second) {
+			let third = if at + 2 < path.len() { path[at + 2].clone() } else { "" }
+			// The prelude holds the modules too.
+			if second == "prelude" && !third.is_empty() && !PROJECT_TEST_RUNS_PURE.contains(third) {
+				return !third.scalars.take(1).any(fn(c) { c.is_uppercase() })
+			}
+			return second == "task" && project_test_runs_timed(third)
+		}
+		let item = if at + 2 < path.len() { path[at + 2].clone() } else { "" }
+		return !PROJECT_TEST_RUNS_ITEMS.contains(f"{second}::{item}")
+	}
+	if first == "std" || first == "core" || first == "alloc" {
+		return second != "sync" && !PROJECT_TEST_RUNS_RUST.contains(second)
+	}
+	for c in first.scalars.take(1) {
+		if c == '_' || c.is_uppercase() {
+			return false
+		}
+	}
+	if PROJECT_TEST_RUNS_PLAIN.contains(first) {
+		return false
+	}
+	if PROJECT_TEST_RUNS_PURE.contains(first) {
+		return first == "task" && project_test_runs_timed(second)
+	}
+	if PROJECT_TEST_RUNS_ITEMS.contains(f"{first}::{second}") {
+		return false
+	}
+	return !modules.contains(first)
+}
+
+/// What of `std::task` waits for the clock or asks the machine.
+fn project_test_runs_timed(name: String) -> bool {
+	return name == "Deadline" || name == "TimedOut" || name == "sleep" || name == "cores"
+}
+
+/// **Whether the paths of one line of Rust reach outside**: every run of names
+/// joined by `::`. A name after `>::` belongs to the type before it, which was
+/// read already; one after a `::` nothing stands before names a crate.
+fn project_test_runs_line_outside(
+	line: String,
+	packages: ref collections::BTreeMap[String, bool],
+	modules: ref Vec[String],
+) -> bool {
+	let mut path: Vec[String] = []
+	let mut word = String()
+	// The character before the one read, and whether a `:` waits for its pair.
+	let mut before = ' '
+	let mut colon = false
+	let mut of_a_type = false
+	let mut open = false
+	for c in f"{line} ".scalars {
+		if colon {
+			colon = false
+			if c == ':' {
+				if path.is_empty() && word.is_empty() {
+					of_a_type = before == '>'
+				}
+				if !word.is_empty() {
+					path.push(word)
+					word = String()
+				}
+				open = true
+				continue
+			}
+			// One `:` alone: what stood before it is over.
+			if !path.is_empty() && !of_a_type {
+				if !word.is_empty() {
+					path.push(word)
+				}
+				if project_test_runs_path_outside(path, packages, modules) {
+					return true
+				}
+			}
+			path = []
+			word = String()
+			of_a_type = false
+			open = false
+			before = ':'
+		}
+		if project_test_runs_in_name(c) {
+			word.push(c)
+			continue
+		}
+		if c == ':' {
+			colon = true
+			continue
+		}
+		if open && !of_a_type {
+			// `collect::<T>()`: a lone name before types is a method or a
+			// function, whose module a path would name.
+			let called = c == '<' && word.is_empty() && path.len() == 1
+			if !word.is_empty() || c != '<' {
+				path.push(word)
+			}
+			if !called && project_test_runs_path_outside(path, packages, modules) {
+				return true
+			}
+		}
+		path = []
+		word = String()
+		of_a_type = false
+		open = false
+		before = c
+	}
+	return false
+}
+
+/// **Whether a crate's Rust reaches outside the program** (#5402): it names a
+/// module of `std` that reads files, the network, processes, the environment,
+/// the clock or randomness, a crate that is no Nikaia package, or a package of
+/// the build that does (`packages`, by crate name). The emitter writes a name
+/// from the module it is from, whatever the source called it, so the paths of
+/// the text say it. **In doubt the answer is yes**: a word inside a string that
+/// reads as such a path costs a run, a program that reaches outside unseen
+/// would cost a verdict.
+pub fn project_test_runs_outside(
+	rust: String,
+	packages: ref collections::BTreeMap[String, bool],
+) -> bool {
+	let modules = project_test_runs_modules(rust) ?? return true
+	return rust.lines().any(fn(line) { project_test_runs_reaches(line, packages, modules) })
+}
+
+/// The modules a crate's Rust declares; null where one is in a file of its
+/// own, which is not in this text.
+fn project_test_runs_modules(rust: String) -> Vec[String]? {
+	let mut modules: Vec[String] = []
+	for line in rust.lines() {
+		let at = line.trim()
+		let named = at.strip_prefix("pub mod ") ?? (at.strip_prefix("mod ") ?? continue)
+		if named.ends_with(";") {
+			return null
+		}
+		let (name, _) = named.split_once(" ") ?? continue
+		modules.push(name.clone())
+	}
+	return modules
+}
+
+/// Whether one line of a crate's Rust reaches outside the program.
+fn project_test_runs_reaches(
+	line: String,
+	packages: ref collections::BTreeMap[String, bool],
+	modules: ref Vec[String],
+) -> bool {
+	// A comment, unless a text that began on a line before may end here.
+	if line.trim().starts_with("//") && !line.contains("\"") {
+		return false
+	}
+	if PROJECT_TEST_RUNS_MARKS.iter().any(fn(mark) { line.contains(mark) }) {
+		return true
+	}
+	if !line.contains("::") {
+		// A module under another name would hide it from the paths.
+		let at = line.trim()
+		return at.starts_with("use ") || (at.starts_with("pub") && at.contains(" use "))
+	}
+	return project_test_runs_line_outside(line, packages, modules)
+}
+
+/// **One item of a crate's Rust**: a function's name, empty for an item of
+/// another kind; whether it reaches outside; and every name it writes.
+struct ProjectTestRunsItem {
+	name: String,
+	reaches: bool,
+	names: collections::BTreeSet[String],
+}
+
+/// The function a line at the left edge begins, or an empty name.
+fn project_test_runs_function(line: String) -> String {
+	let mut rest = line.clone()
+	for word in ["pub ", "const ", "async ", "unsafe "] {
+		rest = rest.strip_prefix(word)?.clone() ?? rest
+	}
+	let named = rest.strip_prefix("fn ") ?? return ""
+	return named.scalars.take_while(fn(c) { project_test_runs_in_name(c) }).collect()
+}
+
+/// **Whether every text of the line ends on it**: then no line after it
+/// stands inside one, and a line at the left edge begins an item. What could
+/// hide the end of a text, a raw text, the character `"` and a comment between
+/// `/*` and `*/`, counts as one that does not.
+fn project_test_runs_closed(line: String) -> bool {
+	if line.contains("'\"'") || line.contains("/*") {
+		return false
+	}
+	let mut inside = false
+	let mut escaped = false
+	let mut before = ' '
+	let mut earlier = ' '
+	for c in line.scalars {
+		if escaped {
+			escaped = false
+		} else if c == '\\' {
+			escaped = inside
+		} else if c == '"' {
+			// `r"`, `br"` and `r#"` begin a raw text.
+			if !inside
+				&& (before == '#' || (before == 'r' && (earlier == 'b' || !project_test_runs_in_name(earlier)))) {
+				return false
+			}
+			inside = !inside
+		}
+		earlier = before
+		before = c
+	}
+	return !inside
+}
+
+/// The names a line writes.
+fn project_test_runs_names(line: String, mut names: collections::BTreeSet[String]) {
+	let mut word = String()
+	for c in f"{line} ".scalars {
+		if project_test_runs_in_name(c) {
+			word.push(c)
+			continue
+		}
+		if !word.is_empty() {
+			names.insert(word)
+			word = String()
+		}
+	}
+}
+
+/// **The functions of a crate that reach outside the program, themselves or
+/// by a function they name** (#5454), for a test that runs one function of it
+/// and not the whole. The items are the lines from one at the left edge to the
+/// next; a function counts as naming another wherever its name stands, as a
+/// call, a method or a word of a text. `unread` are the functions no test
+/// asks about (the test build's own `main`). Null where every function counts
+/// as one that does: an item that is no function reaches outside or names one
+/// that does (a method, a static, a module), or a text spans lines.
+pub fn project_test_runs_reaching(
+	rust: String,
+	packages: ref collections::BTreeMap[String, bool],
+	unread: ref Vec[String],
+) -> collections::BTreeSet[String]? {
+	let modules = project_test_runs_modules(rust) ?? return null
+	let mut items: Vec[ProjectTestRunsItem] = []
+	let mut name = String()
+	let mut reaches = false
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	for line in rust.lines() {
+		if !project_test_runs_closed(line) {
+			return null
+		}
+		let goes_on = line.is_empty() || line.scalars.take(1).any(fn(c) {
+			c == ' ' || c == '\t' || c == '}' || c == ')' || c == ']'
+		})
+		if !goes_on {
+			items.push(ProjectTestRunsItem { name: name, reaches: reaches, names: names })
+			name = project_test_runs_function(line)
+			reaches = false
+			names = collections::BTreeSet()
+		}
+		if project_test_runs_reaches(line, packages, modules) {
+			reaches = true
+		}
+		project_test_runs_names(line, names)
+	}
+	items.push(ProjectTestRunsItem { name: name, reaches: reaches, names: names })
+	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut changed = true
+	while changed {
+		changed = false
+		for item in items {
+			if unread.contains(item.name) || found.contains(item.name) {
+				continue
+			}
+			if !item.reaches && !item.names.iter().any(fn(named) { found.contains(named) }) {
+				continue
+			}
+			if item.name.is_empty() {
+				return null
+			}
+			found.insert(item.name.clone())
+			changed = true
+		}
+	}
+	return found
+}
+
+/// What a program's run reads of its environment without naming it: the
+/// variables `std` itself reads (its runtime's file is read by content,
+/// [`project_test_runs_around`]) and the ones Rust's panic report does. A
+/// variable `std` comes to read is added here.
+comptime PROJECT_TEST_RUNS_READ: Array[ref String, 6] = [
+	"NIKAIA_COUNT_MOVED_RUNS",
+	"NIKAIA_COUNT_TASK_RUNS",
+	"NIKAIA_SHOWN",
+	"NIKAIA_TRACE",
+	"RUST_BACKTRACE",
+	"RUST_LIB_BACKTRACE",
+]
+
+/// Every file below `dir` but what a build left in a `target/`, sorted, with
+/// the digest of its content: a line each. Null where one cannot be read.
+fn project_test_runs_tree(dir: ref fs::Path) -> String? {
+	let at = fs::Root::Dir(dir.clone())
+	let top: fs::Path = "."
+	let mut waiting: Vec[fs::Path] = [top]
+	let mut lines: Vec[String] = []
+	while !waiting.is_empty() {
+		let below = waiting.pop() ?? break
+		let names = fs::read_dir(below, at) catch { return null }
+		for name in names {
+			let shown = name.display()
+			if shown == "target" {
+				continue
+			}
+			let path = below.join(name)
+			let is_file = (fs::metadata(path, at) catch { return null }).is_file()
+			if !is_file {
+				waiting.push(path)
+				continue
+			}
+			let bytes = fs::read(path, at) catch { return null }
+			lines.push(f"{path.display()} {hash::sha256_hex(bytes.iter().collect())}\n")
+		}
+	}
+	lines.sort()
+	return lines.join("")
+}
+
+/// **`std` as a program links it, by content** (#5402): the sources of
+/// `nikaia-std` and of the crates under it, below the sysroot's `crates/`. By
+/// content, not by time: a checkout or a rebuilt compiler writes them again as
+/// they were.
+fn project_test_runs_std(sources: ref fs::Path) -> String? {
+	let own = project_test_runs_tree(sources.join("nikaia-std")) ?? return null
+	let under = project_test_runs_tree(sources.join("unsafe")) ?? return null
+	return hash::sha256_hex(f"{own}\n{under}".bytes().collect())
+}
+
+/// **Of each package, a crate's name and its Rust, whether it reaches
+/// outside**. A package that names one that does, does too: each starts as one
+/// that does, and is cleared once all it names are.
+pub fn project_test_runs_packages(
+	crates: ref Vec[(String, String)],
+) -> collections::BTreeMap[String, bool] {
+	let mut packages: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	for (name, _) in crates {
+		packages.insert(name.clone(), true)
+	}
+	let mut changed = true
+	while changed {
+		changed = false
+		for (name, code) in crates {
+			if (packages.get(name) ?? false) && !project_test_runs_outside(code, packages) {
+				packages.insert(name.clone(), false)
+				changed = true
+			}
+		}
+	}
+	return packages
+}
+
+/// **What every test program of the package shares, as `LIST.base`** (#5402):
+/// the digest of `choices` (the switches, the toolchain, the environment and
+/// the manifests, `project_drive_test_base`), of `std` and of the Rust of
+/// every package of the build but the test program itself; then a line per
+/// such package, its crate and whether it reaches outside. `rust` holds each
+/// package's Rust as `members` names them, the entry first. Null where `std`
+/// cannot be read: then no run is taken.
+pub fn project_test_runs_base(
+	choices: String,
+	std_sources: ref fs::Path,
+	members: ref Vec[ProjectMembersMember],
+	rust: ref Vec[String],
+) -> String? {
+	let mut text = f"{choices}\nstd {project_test_runs_std(std_sources) ?? return null}\n"
+	let mut crates: Vec[(String, String)] = []
+	for (member, code) in members.iter().zip(rust.iter()).skip(1) {
+		text.push_str(f"package {member.name} {hash::sha256_hex(code.bytes().collect())}\n")
+		crates.push((member.name.replace("-", "_"), code.clone()))
+	}
+	let packages = project_test_runs_packages(crates)
+	let mut out = f"{hash::sha256_hex(text.bytes().collect())}\n"
+	for (name, reaches) in packages {
+		out.push_str(f"{name}\t{if reaches { 1 } else { 0 }}\n")
+	}
+	return out
+}
+
+/// **What of its surroundings a program's run reads by itself**, whatever it
+/// names: the variables of `std` and the runtime's own configuration, the file
+/// its variable names and the one in the directory the program runs in, the
+/// package's `root`. Null where that directory is not one the operator chose
+/// (`project_test_runs_config`): no run is taken there.
+fn project_test_runs_around(root: ref fs::Path) -> String? {
+	let own = project_test_runs_config(root) ?? return null
+	let mut text = ""
+	for name in PROJECT_TEST_RUNS_READ {
+		text.push_str(f"{name}={env::var(name) ?? ""}\n")
+	}
+	let named: fs::Path = env::var("NIKAIA_RUNTIME_CONFIG") ?? ""
+	let given = fs::read_to_string(named, fs::Root::Anywhere) catch { "" }
+	for config in [given, own] {
+		text.push_str(f"config {hash::sha256_hex(config.bytes().collect())}\n")
+	}
+	return text
+}
+
+/// **The runtime's configuration in `dir`**, empty where there is none, read
+/// through a root the operator chose (ADR-raw-sinks-1 D11, D14): the working
+/// directory, one above it, the home directory or the one for temporary
+/// files. Null for a directory below none of them.
+fn project_test_runs_config(dir: ref fs::Path) -> String? {
+	let shown = dir.display()
+	let mut at = fs::canonical(".", fs::Root::Anywhere) catch { return null }
+	let here = at.display()
+	let below = if shown == here || shown == "" { "." } else {
+		shown.strip_prefix(f"{here}/")?.clone() ?? shown.clone()
+	}
+	if path::is_below(below) {
+		return fs::read_to_string(f"{below}/nikaia-runtime.toml", fs::Root::Dir(".")) catch { "" }
+	}
+	for root in [env::var("HOME") ?? "", env::temp_dir().display()] {
+		let rest = shown.strip_prefix(f"{root}/") ?? continue
+		if root == "" || !path::is_below(rest) {
+			continue
+		}
+		return fs::read_to_string(f"{rest}/nikaia-runtime.toml", fs::Root::Dir(root)) catch { "" }
+	}
+	while at.display() != shown {
+		at = at.parent() ?? return null
+	}
+	return fs::read_to_string(at.join("nikaia-runtime.toml"), fs::Root::Anywhere) catch { "" }
+}
+
+/// The user's cache directory, as the host names it (`Layout::user_cache_dir`),
+/// read here because the environment is the operator's (ADR-397 D1) and a
+/// path the host hands over is not known to be.
+fn project_test_runs_user_cache() -> String {
+	let named = env::var("NIKAIA_CACHE_DIR") ?? ""
+	if named != "" {
+		return named.trim_end_matches("/").clone()
+	}
+	let xdg = env::var("XDG_CACHE_HOME") ?? ""
+	if xdg != "" {
+		return f"{xdg.trim_end_matches("/")}/nikaia"
+	}
+	let home = env::var("HOME") ?? ""
+	if home != "" {
+		return f"{home.trim_end_matches("/")}/.cache/nikaia"
+	}
+	return f"{env::temp_dir().display().trim_end_matches("/")}/nikaia-cache"
+}
+
+/// **`path`, proved below `root`** (ADR-raw-sinks-1 D14): the same path,
+/// written from `root`; empty where it is not below it.
+fn project_test_runs_below(path: ref fs::Path, root: String) -> String {
+	let below = path.display().strip_prefix(f"{root}/")?.clone() ?? ""
+	if below == "" || !path::is_below(below) {
+		return ""
+	}
+	return f"{root}/{below}"
+}
+
+/// `first`, or `second` where it is empty: a path below one of two roots,
+/// each asked with `project_test_runs_below`.
+fn project_test_runs_either(first: String, second: String) -> String {
+	return if first == "" { second.clone() } else { first.clone() }
+}
+
+/// The directory for temporary files, where `nikaia test` works in a place of
+/// its own while another run holds the kept one.
+fn project_test_runs_temporary() -> String {
+	return env::temp_dir().display().trim_end_matches("/").clone()
+}
+
+/// **The file `file` of the places `nikaia test` keeps**, read; null where it
+/// cannot be read or is in no such place. Those places are below the user's
+/// cache or the temporary files (ADR-raw-sinks-1 D14), and this function and
+/// the ones below prove it where they open the file: what a function hands
+/// back is not known to be proved in another file of the package.
+fn project_test_runs_read(file: ref fs::Path) -> Bytes? {
+	let place = project_test_runs_either(
+		project_test_runs_below(file, project_test_runs_user_cache()),
+		project_test_runs_below(file, project_test_runs_temporary()),
+	)
+	if place == "" {
+		return null
+	}
+	return fs::read(place, fs::Root::Anywhere) catch { null }
+}
+
+/// **Write `bytes` to `file` of the places `nikaia test` keeps**
+/// (`project_test_runs_read`) and make its directory, unless they are there:
+/// another setting's programs may be reading it.
+fn project_test_runs_write(file: ref fs::Path, bytes: Bytes) throws {
+	let place = project_test_runs_either(
+		project_test_runs_below(file, project_test_runs_user_cache()),
+		project_test_runs_below(file, project_test_runs_temporary()),
+	)
+	if place == "" {
+		throw ProjectTestsRefusal::Refused(
+			f"{file.display()} is neither in the user's cache nor below the temporary files",
+		)
+	}
+	let at: fs::Path = place
+	match project_test_runs_read(at) {
+		null => {},
+		there => if there == bytes {
+			return
+		},
+	}
+	match at.parent() {
+		null => {},
+		parent => fs::create_dir(parent, fs::Root::Anywhere; recursive: true),
+	}
+	fs::write(at, fs::Root::Anywhere, bytes)
+}
+
+/// Remove `file` of the places `nikaia test` keeps
+/// (`project_test_runs_read`), where it is there.
+fn project_test_runs_remove(file: ref fs::Path) {
+	let place = project_test_runs_either(
+		project_test_runs_below(file, project_test_runs_user_cache()),
+		project_test_runs_below(file, project_test_runs_temporary()),
+	)
+	if place == "" {
+		return
+	}
+	fs::remove(place, fs::Root::Anywhere) catch {}
+}
+
+/// **Keep `text` at `file` of the user's cache**, through `partial` beside it
+/// (`comptime_bundle_write_if_changed`), both proved to be in it; nothing is
+/// kept elsewhere.
+fn project_test_runs_replace(file: ref fs::Path, text: String, partial: ref fs::Path) throws {
+	let place = project_test_runs_below(file, project_test_runs_user_cache())
+	let first = project_test_runs_below(partial, project_test_runs_user_cache())
+	if place == "" || first == "" {
+		return
+	}
+	comptime_bundle_write_if_changed(place, text, first)
+}
+
+/// **Have this compiler lower the package at `entry`** as Cargo has it lower a
+/// program's crate, started in `dir` with `vars` and without `unset`; its exit
+/// code. The package `nikaia test` made for the keys is in a place it keeps
+/// (`project_test_runs_read`); of another nothing is lowered, null, and no
+/// run is taken. The program is this compiler, as `std` names it.
+fn project_test_runs_lowered(
+	entry: ref fs::Path,
+	dir: String,
+	vars: Vec[(String, String)],
+	unset: Vec[String],
+) -> i64? throws {
+	let main = project_test_runs_either(
+		project_test_runs_below(entry, project_test_runs_user_cache()),
+		project_test_runs_below(entry, project_test_runs_temporary()),
+	)
+	if main == "" {
+		return null
+	}
+	let own = env::current_exe() ?? return null
+	let ran = process::command(
+		own.to_text(),
+		["rustc", "--crate-type", "bin", main],
+	).dir(dir).envs(vars).env_removes(unset).stderr(process::Stream::Inherited).run()
+	return ran.code
+}
+
+/// **What `LIST.base` says** ([`project_test_runs_base`]): the digest, and of
+/// each package's crate whether it reaches outside.
+fn project_test_runs_base_read(text: String) -> (String, collections::BTreeMap[String, bool]) {
+	let mut packages: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	let mut digest = String()
+	for (at, line) in text.lines().enumerate() {
+		if at == 0 {
+			digest = line.clone()
+			continue
+		}
+		let (name, reaches) = line.split_once("\t") ?? continue
+		packages.insert(name.clone(), reaches != "0")
+	}
+	return (digest, packages)
+}
+
+/// **A run kept of a program that passed**: what it wrote to its standard
+/// output and, without the warnings of its build, to its standard error (its
+/// path written as the test's), and the code it ended with.
+pub struct ProjectTestRun {
+	pub code: i64,
+	pub stdout: Bytes,
+	pub stderr: Bytes,
+}
+
+/// **The run kept at `file` under `key`**, null where none is, it is of
+/// another key or `file` is not in the user's cache. The files beside it hold
+/// the streams, and it their digests, so a run another process is just writing
+/// is none.
+fn project_test_runs_kept(file: ref fs::Path, key: String) -> ProjectTestRun? {
+	let place = project_test_runs_below(file, project_test_runs_user_cache())
+	if place == "" {
+		return null
+	}
+	let at: fs::Path = place
+	let held = fs::read_to_string(at, fs::Root::Anywhere) catch { return null }
+	let lines: Vec[String] = held.lines().map(fn(line) { line.clone() }).collect()
+	if lines.len() != 4 || lines[0] != key {
+		return null
+	}
+	let code = text::parse_i64(lines[1]) ?? return null
+	let stdout = fs::read(at.with_extension("stdout"), fs::Root::Anywhere) catch { return null }
+	let stderr = fs::read(at.with_extension("stderr"), fs::Root::Anywhere) catch { return null }
+	if hash::sha256_hex(stdout.iter().collect()) != lines[2]
+		|| hash::sha256_hex(stderr.iter().collect()) != lines[3] {
+		return null
+	}
+	return ProjectTestRun { code: code, stdout: stdout, stderr: stderr }
+}
+
+/// **Keep `run` at `file` under `key`**, in place of the one before. One that
+/// cannot be written, or is not in the user's cache, is none: the program runs
+/// again next time.
+fn project_test_runs_keep(file: ref fs::Path, key: String, run: ref ProjectTestRun) {
+	let place = project_test_runs_below(file, project_test_runs_user_cache())
+	if place == "" {
+		return
+	}
+	let at: fs::Path = place
+	let dir = at.parent() ?? return
+	fs::create_dir(dir, fs::Root::Anywhere; recursive: true) catch { return }
+	fs::write(at.with_extension("stdout"), fs::Root::Anywhere, run.stdout.clone()) catch {
+		return
+	}
+	fs::write(at.with_extension("stderr"), fs::Root::Anywhere, run.stderr.clone()) catch {
+		return
+	}
+	fs::write(
+		at,
+		fs::Root::Anywhere,
+		f"{key}\n{run.code}\n{hash::sha256_hex(run.stdout.iter().collect())}\n{hash::sha256_hex(run.stderr.iter().collect())}\n",
+	) catch { return }
+}
+
+/// **The key of a program's Rust** (#5402): with what its package shares, the
+/// `digest` of `LIST.base`; null where it reaches outside, whose run is never
+/// taken.
+fn project_test_runs_key(
+	digest: String,
+	rust: String,
+	packages: ref collections::BTreeMap[String, bool],
+) -> String? {
+	if digest.is_empty() || project_test_runs_outside(rust, packages) {
+		return null
+	}
+	return hash::sha256_hex(f"{digest}\n{rust}".bytes().collect())
+}
