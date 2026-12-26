@@ -368,17 +368,18 @@ pub fn walk_view(own: &WalkOwn, index: &WalkIndex, files: &[&BoundsBeside], at: 
         wv_reached(&index.named, &word, files, at, &mut beside, &mut words);
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ledgers.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, ledger) = __nikaia_item; 
+            if k < 0 || k >= keys.len() as i64 || k >= types.len() as i64 { break; }
             for key in nikaia_std::index::or(match ledger.last.get(nikaia_std::index::as_text(&word)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || vec![].into()) {
-                keys[nikaia_std::index::at(k)].insert(nikaia_std::block::Text::from(key.to_string()));
+                (*unsafe { nikaia_std::proven::slot(&mut keys, (k) as usize) }).insert(nikaia_std::block::Text::from(key.to_string()));
                 words.add_all(match ledger.words.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue });
             }
             for key in nikaia_std::index::or(match ledger.holders.get(nikaia_std::index::as_text(&word)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }, || vec![].into()) { types[nikaia_std::index::at(k)].insert(nikaia_std::block::Text::from(key.to_string())); }
+            }, || vec![].into()) { (*unsafe { nikaia_std::proven::slot(&mut types, (k) as usize) }).insert(nikaia_std::block::Text::from(key.to_string())); }
         } } } }
     }
     let mut read: collections::BTreeMap<String, BoundsReturns> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut words = words;
@@ -389,8 +390,9 @@ pub fn walk_view(own: &WalkOwn, index: &WalkIndex, files: &[&BoundsBeside], at: 
     reads.push(FactsRead { name: String::from("beside"), told: Some(facts_digest(&format!("{:?}", views))) });
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ledgers.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, ledger) = __nikaia_item; 
+        if k < 0 || k >= keys.len() as i64 || k >= types.len() as i64 { break; }
         let mut told: String = String::from("");
-        for key in (*(&keys[nikaia_std::index::at(k)])).iter() { { use ::core::fmt::Write as _; let _ = told.write_fmt(format_args!("{} {}\n", key, nikaia_std::index::or(ledger.told.get(nikaia_std::index::as_text(&key)), || "-"))); }; }
+        for key in (*unsafe { nikaia_std::proven::read(&keys, (k) as usize) }).iter() { { use ::core::fmt::Write as _; let _ = told.write_fmt(format_args!("{} {}\n", key, nikaia_std::index::or(ledger.told.get(nikaia_std::index::as_text(&key)), || "-"))); }; }
         for key in (*unsafe { nikaia_std::proven::read(&types, (k) as usize) }).iter() { { use ::core::fmt::Write as _; let _ = told.write_fmt(format_args!("type {} {}\n", key, nikaia_std::index::or(ledger.told.get(nikaia_std::index::as_text(&(format!("type {}", key)))), || "-"))); }; }
         reads.push(FactsRead { name: format!("ledger {}", k), told: Some(facts_digest(&told)) });
     } } } }

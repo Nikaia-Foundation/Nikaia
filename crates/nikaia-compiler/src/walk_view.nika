@@ -510,6 +510,10 @@ pub fn walk_view(
 		let word = words.next.pop() ?? break
 		wv_reached(index.named, word, files, at, beside, words)
 		for (k, ledger) in ledgers.iter().enumerate() {
+			// One of each per ledger, pushed above.
+			if k < 0 || k >= keys.len() || k >= types.len() {
+				break
+			}
 			for key in ledger.last.get(word)?.clone() ?? [] {
 				keys[k].insert(key.clone())
 				words.add_all(ledger.words.get(key) ?? continue)
@@ -532,6 +536,9 @@ pub fn walk_view(
 	}
 	reads.push(FactsRead { name: "beside", told: facts_digest(f"{views:?}") })
 	for (k, ledger) in ledgers.iter().enumerate() {
+		if k < 0 || k >= keys.len() || k >= types.len() {
+			break
+		}
 		let mut told: String = ""
 		for key in keys[k] {
 			told.push_str(f"{key} {ledger.told.get(key) ?? "-"}\n")
