@@ -223,7 +223,7 @@ fn project_test_runs_path_outside(
 	if at >= path.len() {
 		return false
 	}
-	let first = path[at].clone()
+	let first = path[at]
 	let second = if at + 1 < path.len() { path[at + 1].clone() } else { "" }
 	match packages.get(first) {
 		null => {},

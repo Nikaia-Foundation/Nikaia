@@ -1656,7 +1656,7 @@ fn project_tests_shared_entry(shared: ref fs::Path, name: String) -> fs::Path {
 /// programs have and the carrier's entry.
 fn project_tests_carrier_at(root: ref fs::Path, project: ref fs::Path, manifest: String) throws {
 	fs::create_dir(project.join("src"), fs::Root::Anywhere; recursive: true)
-	project_tests_placed(project.join("nikaia.toml"), manifest.bytes.clone())
+	project_tests_placed(project.join("nikaia.toml"), manifest.bytes)
 	project_tests_contracts_copied(root, project)
 	project_tests_placed(
 		project.join("src").join("main.nika"),
@@ -1685,7 +1685,7 @@ fn project_tests_listed(
 			throw ProjectTestsRefusal::Refused(f"copying {source.display()}: {error}")
 		}
 		let stands = project_tests_stands(file, program.name) + manifest
-		project_tests_placed(at.join("nikaia.toml"), stands.bytes.clone())
+		project_tests_placed(at.join("nikaia.toml"), stands.bytes)
 		project_tests_contracts_copied(root, at)
 		project_tests_placed(entry, text) catch {
 			throw ProjectTestsRefusal::Refused(f"copying {source.display()}: {error}")
@@ -1720,7 +1720,7 @@ pub fn project_tests_keys[H: ProjectTestsProgramHost](
 	let file = host.manifest(root)
 	let manifest = project_tests_program_toml(root, file)
 	let project = shared.join("keys").join("project")
-	project_tests_carrier_at(root, project, manifest.clone())
+	project_tests_carrier_at(root, project, manifest)
 	let list = shared.join("keys.list")
 	let keys = shared.join("keys.keys")
 	project_tests_placed(list, project_tests_listed(wanted, root, shared, file, manifest).bytes.clone())
@@ -1918,7 +1918,7 @@ fn project_tests_batches[H: ProjectTestsProgramHost](
 		// (`project_drive_fresh`).
 		let named = f"batch-{setting}-{made}"
 		made = made + 1
-		project_tests_carrier_at(root, dir.join("project"), manifest.clone())
+		project_tests_carrier_at(root, dir.join("project"), manifest)
 		// The crates the keys were made with are the ones it is built with.
 		let locked = project_tests_lock_at(shared.join("keys").join("project"))
 		match project_tests_written(locked) {
@@ -1929,13 +1929,13 @@ fn project_tests_batches[H: ProjectTestsProgramHost](
 					null => {},
 					parent => fs::create_dir(parent, fs::Root::Anywhere; recursive: true),
 				}
-				project_tests_placed(into, lock.clone())
+				project_tests_placed(into, lock)
 			},
 		}
 		let list = shared.join(f"{named}.list")
 		project_tests_placed(
 			list,
-			project_tests_listed(chunk, root, shared, file, manifest.clone()).bytes.clone(),
+			project_tests_listed(chunk, root, shared, file, manifest).bytes.clone(),
 		)
 		let main = chunk[0].dir.join(f"{chunk[0].name}.nika")
 		let built = host.batched(
