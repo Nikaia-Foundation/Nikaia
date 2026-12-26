@@ -315,7 +315,7 @@ pub(crate) fn check_grammar_entry_interns(world: &CheckWorld<'_, '_, '_, '_, '_,
 }
 
 #[inline(always)]
-pub(crate) fn check_grammar_interns_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, entry: &str) -> Option<bool> {
+pub(crate) fn check_grammar_interns_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, entry: &str) -> Option<bool> {
     for item in view.items.iter() {
         match &item.node {
             Item::Grammar(def) => { if view.text(def.name) == owner { return Some(grammar_entry_interns(view.words, def, entry)); } },
@@ -1111,23 +1111,34 @@ pub(crate) fn check_core_field_copies(state: &mut CheckState, world: &CheckWorld
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
-    let signature: Signature = match match contract.signature.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    } { Some(__nikaia_value) => __nikaia_value, None => return };
-    let mut takes = false;
-    for param in signature.params.iter() { if check_reflect_a_field(&param.1) { takes = true; } }
-    if !takes { return; }
+    if !check_core_field_among(&contract) { return; }
     let mut turn: CheckUnrolling = match match state.flow.unrolling.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
     for arg in args.iter() { if check_core_comptime_a_field_local(&state, world, arg) { turn = match check_core_turn_of(&state, &check_core_local_named(world, arg)) { Some(__nikaia_value) => __nikaia_value, None => return }; } }
-    let (types, _) = check_program_reached(&state, &turn.on);
+    check_core_field_copies_on(state, world, name, &turn.on);
+}
+
+pub(crate) fn check_core_field_among(contract: &FnContract) -> bool {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    for param in signature.params.iter() { if check_reflect_a_field(&param.1) { return true; } }
+    false
+}
+
+pub(crate) fn check_core_takes_a_field(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+    let contract = match world.own.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    check_core_field_among(contract)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_field_copies_on(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, given: &str) {
+    let (types, _) = check_program_reached(&state, given);
     let mut reached = types.copy_owned();
-    if check_functions_is_params(&turn.on) { reached.push(nikaia_std::block::Text::from(turn.on.to_string())); }
+    if check_functions_is_params(given) { reached.push(nikaia_std::block::Text::from(given.to_string())); }
     for on in reached.iter() {
-        let beside = !on.contains("::") && world.own.types.contains_key(nikaia_std::index::as_text(&on)) && !state.enums.contains_key(nikaia_std::index::as_text(&on));
+        let beside = world.own.types.contains_key(nikaia_std::index::as_text(&on)) && !state.enums.contains_key(nikaia_std::index::as_text(&on));
         let mut fields: Vec<FieldContract> = vec![];
         if check_functions_is_key(on) {
             fields = match match state.facts.type_fields.get(nikaia_std::index::as_text(&on)) {

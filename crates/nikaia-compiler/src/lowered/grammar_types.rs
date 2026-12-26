@@ -446,7 +446,7 @@ pub fn grammar_types_may_be_copied(text: &str) -> bool {
     false
 }
 
-pub fn grammar_types_paths_called(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, String> {
+pub fn grammar_types_paths_called(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, String> {
     let mut out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for file in files.iter() {
         for item in file.items.iter() {

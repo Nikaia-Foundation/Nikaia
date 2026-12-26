@@ -159,6 +159,15 @@ fn check_program_program[H: CheckHost](
 				state.names_declared_once(world, item.node)
 				state.an_extern_struct(world, item.node, item.span)
 			},
+			// **A trait's method has options too**, and a call through a bound
+			// reads their defaults from here (#4812).
+			Item::Trait { methods, .. } => {
+				for method in methods {
+					for option in method.node.config {
+						check_defaults_an_option_default(state, world, host, option)
+					}
+				}
+			},
 			Item::Enum { .. } => {
 				state.names_declared_once(world, item.node)
 				state.an_extern_enum(world, item.node, item.span)
@@ -267,7 +276,8 @@ fn check_program_instantiations_beside[H: CheckHost](
 			Item::Fn { name, .. } => {
 				let written = name ?? continue
 				let spelled = world.here.text(written)
-				if state.walks_fields.contains_key(spelled) {
+				if state.walks_fields.contains_key(spelled)
+					|| check_core_takes_a_field(world, spelled) {
 					writes = true
 				}
 			},
@@ -397,13 +407,65 @@ fn check_program_grammars_beside[H: CheckHost](
 	}
 }
 
+/// **A call that a reflected field takes from one copied function to another**
+/// (#4690), in any file of the package; `here` where this unit makes it.
+struct CheckCopyCall {
+	caller: String,
+	callee: String,
+	here: bool,
+}
+
+/// The calls of the package's functions that take a reflected field (Part II
+/// 10.3), from a shape walk or from another function that takes one.
+fn check_program_calls_between(
+	state: ref CheckState,
+	world: ref CheckWorld,
+) -> Vec[CheckCopyCall] sync {
+	let mut out: Vec[CheckCopyCall] = []
+	for (at, file) in world.beside.iter().enumerate() {
+		if file.package != world.here.package {
+			continue
+		}
+		for item in file.items {
+			match item.node {
+				Item::Fn { name, body, .. } => {
+					let written = name ?? continue
+					let caller = file.text(written).clone()
+					if !state.walks_fields.contains_key(caller)
+						&& !check_core_takes_a_field(world, caller) {
+						continue
+					}
+					for expr in visited_in_block(body) {
+						match expr {
+							Expr::Call { func, .. } => {
+								let callee = check_function_callee(file, func)
+								if check_core_takes_a_field(world, callee) {
+									out.push(CheckCopyCall {
+										caller: caller.clone(),
+										callee: callee,
+										here: at as i64 == world.here_at,
+									})
+								}
+							},
+							else => {},
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return out
+}
+
 /// What this unit's shape walks hand on, for the other files' units.
 fn check_program_slot_calls_said(mut state: CheckState, world: ref CheckWorld) sync {
 	for item in world.here.items {
 		match item.node {
 			Item::Fn { name, .. } => {
 				let written = world.here.text(name ?? continue)
-				if !state.walks_fields.contains_key(written) {
+				if !state.walks_fields.contains_key(written)
+					&& !check_core_takes_a_field(world, written) {
 					continue
 				}
 				let said = check_program_slot_calls(state, world, written)
@@ -862,6 +924,10 @@ fn check_program_copies_called(mut state: CheckState, world: ref CheckWorld) syn
 	for (key, _) in state.facts.unrolled {
 		pending.push(key.clone())
 	}
+	// **And the copies for a reflected field** (#4690): a loop in one file may
+	// hand its field to a function of another, which hands it on.
+	let between = check_program_calls_between(state, world)
+	let mut taken: collections::BTreeSet[(String, String)] = collections::BTreeSet()
 	while pending.len() > 0 {
 		let next = pending.pop() ?? break
 		check_functions_record_for(state, world, next.0, next.1)
@@ -918,6 +984,22 @@ fn check_program_copies_called(mut state: CheckState, world: ref CheckWorld) syn
 					state.facts.unrolled.insert(key.clone(), fields)
 					pending.push(key)
 				}
+			}
+		}
+		for call in between {
+			if call.caller != next.0 {
+				continue
+			}
+			for given in next.1.split(" & ") {
+				let key: (String, String) = (call.callee.clone(), given.clone())
+				if !taken.insert(key.clone()) {
+					continue
+				}
+				// A loop of this file asks in its own turns.
+				if !call.here && check_program_declares(world, call.callee) {
+					check_core_field_copies_on(state, world, call.callee, given.clone())
+				}
+				pending.push(key)
 			}
 		}
 	}
@@ -1041,23 +1123,7 @@ fn check_program_slot_calls(
 								if slot >= args.len() as i64 {
 									continue
 								}
-								let held = match args[slot] {
-									Expr::Variable(symbol, _) => {
-										let ty = world.here.text(symbol)
-										!(state.structs.contains_key(ty) || state.enums.contains_key(ty) || check_reflect_named_kind(
-											state,
-											ty,
-											[],
-										) != "Opaque")
-									},
-									Expr::Field { .. } => true,
-									// `F::result`, the copy's own (ADR-function-reflection-v1 D1).
-									Expr::Path(segments, _) => {
-										segments.len() == 2
-											&& world.here.text(segments[1]) == "result"
-									},
-									else => false,
-								}
+								let held = check_program_holds(state, world, world.here, args[slot])
 								if held {
 									let binding = check_core_a_held_type(world, args[slot])
 									check_program_slot_call(out, callee, binding)
@@ -1072,6 +1138,29 @@ fn check_program_slot_calls(
 		}
 	}
 	return out
+}
+
+/// Whether `arg`, written in `file` where a parameter list has a type, is one
+/// the body holds rather than one it names.
+fn check_program_holds(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	file: ref ParsedView,
+	arg: ref Expr,
+) -> bool sync {
+	return match arg {
+		Expr::Variable(symbol, _) => {
+			let ty = file.text(symbol)
+			!(state.structs.contains_key(ty)
+					|| state.enums.contains_key(ty)
+					|| state.shape_of(file, world, ty) != null
+					|| check_reflect_named_kind(state, ty, []) != "Opaque")
+		},
+		Expr::Field { .. } => true,
+		// `F::result`, the copy's own (ADR-function-reflection-v1 D1).
+		Expr::Path(segments, _) => segments.len() == 2 && file.text(segments[1]) == "result",
+		else => false,
+	}
 }
 
 /// Whether this unit declares a function of this name.

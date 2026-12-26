@@ -300,8 +300,9 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
     let outside = state.flow.inside_a_comptime;
     state.flow.inside_a_comptime = true;
     let walked_from = state.findings.len() as i64;
-    let found = check_core_expr(state, world, host, value, span);
+    let seen = check_core_expr(state, world, host, value, span);
     state.flow.inside_a_comptime = outside;
+    let found = if state.a_view_that_copies(world, &seen) { unviewed_type(&seen) } else { seen };
     for read in check_visit_preorder(value) {
         match read {
             Expr::Variable(read_name, _) => {
@@ -594,7 +595,7 @@ pub(crate) fn check_core_dsl_grammar<'k>(world: &CheckWorld<'_, '_, '_, '_, '_, 
     None
 }
 
-pub(crate) fn check_core_dsl_grammar_in<'r>(view: &ParsedView<'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r>, package: &str, named: &str) -> Option<&'r GrammarDef> {
+pub(crate) fn check_core_dsl_grammar_in<'r>(view: &ParsedView<'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r>, package: &str, named: &str) -> Option<&'r GrammarDef> {
     let from: String = nikaia_std::index::or(match view.package.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -612,7 +613,7 @@ pub(crate) fn check_core_dsl_grammar_in<'r>(view: &ParsedView<'r, 'r, 'r, 'r, 'r
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_core_dsl_rules<'r>(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, def: &GrammarDef, path: Vec<winnow_grammar::Symbol>, written: &'r str, entry: Option<String>) -> CheckDslNamed<'r> {
+pub(crate) fn check_core_dsl_rules<'r>(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, def: &GrammarDef, path: Vec<winnow_grammar::Symbol>, written: &'r str, entry: Option<String>) -> CheckDslNamed<'r> {
     #[allow(unused_mut)] let mut entries: Vec<String> = vec![];
     #[allow(unused_mut)] let mut mains: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut entries = entries;
     let mut rules: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut entries = entries; #[allow(unused_mut, clippy::redundant_locals)] let mut mains = mains;
@@ -646,7 +647,7 @@ pub(crate) fn a_grammar_not_entered(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn a_rule_not_entered(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, def: &GrammarDef, owner: &str, rule: &str) -> Option<String> {
+pub(crate) fn a_rule_not_entered(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, def: &GrammarDef, owner: &str, rule: &str) -> Option<String> {
     for one in def.rules.iter() { if view.text(one.name) == rule { return if one.is_entry { None } else { Some(a_rule_that_is_no_entry(owner, rule)) }; } }
     None
 }
