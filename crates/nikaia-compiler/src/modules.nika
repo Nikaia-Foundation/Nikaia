@@ -166,7 +166,8 @@ pub fn could_promise(
 ) -> String {
 	let mut never: Vec[String] = []
 	for (key, contract) in contracts.functions {
-		if !of_a_dependency(key, theirs) && contract.public && inferred_sync(contract.sync_claim) {
+		if !of_a_dependency(key, theirs) && contract.public && inferred_sync(contract.sync_claim)
+			&& !promised_by_its_trait(contracts, key) {
 			never.push(f"`{key}`")
 		}
 	}
@@ -211,6 +212,61 @@ pub fn could_promise(
 fn of_a_dependency(key: String, theirs: ref collections::BTreeMap[String, Ledger]) -> bool {
 	let parts: Vec[ref String] = key.splitn(2, "::").collect()
 	return parts.len() == 2 && theirs.contains_key(parts[0])
+}
+
+/// **Whether a trait the method implements promises that it never pauses**
+/// ([ADR-288](../../../docs/specification/adr/adr-288.md) D25, D28): `key` is
+/// `Type::method` of the package `own` is the ledger of. An implementation is
+/// checked against its declaration (`NK1129`), so a `sync` there is written
+/// source, which another package relies on as on a `sync` at the method
+/// itself. A trait the package declares says so in its entry; `Error`, `Eq`,
+/// `Ord`, `Hash` and a `sized` `Iterator` are the language's, whose `message`,
+/// `eq`, `compare`, `hash` and `len` never pause.
+fn promised_by_its_trait(own: ref Ledger, key: String) -> bool {
+	let parts: Vec[ref String] = key.splitn(2, "::").collect()
+	if parts.len() != 2 {
+		return false
+	}
+	let target = parts[0]
+	let method = parts[1]
+	for (trait_name, types) in own.implementations {
+		if !types.contains(target) {
+			continue
+		}
+		if own.traits.contains_key(trait_name) {
+			let declared = own.functions[f"{trait_name}::{method}"] ?? continue
+			if declared.sync_claim == Sync::Asserted {
+				return true
+			}
+		} else if never_pauses_by_language(trait_name, method) {
+			return true
+		}
+	}
+	return false
+}
+
+// The one method of a language's trait that never pauses: `NK1129` holds an
+// implementation to it.
+fn never_pauses_by_language(trait_name: String, method: String) -> bool {
+	return (trait_name == "Error" && method == "message")
+		|| (trait_name == "Eq" && method == "eq")
+		|| (trait_name == "Ord" && method == "compare")
+		|| (trait_name == "Hash" && method == "hash")
+		|| (trait_name == "Iterator" && method == "len")
+}
+
+// `promised_by_its_trait` of a key as the program writes it, the package's
+// word in front, asked of that package's own ledger.
+fn promised_in_its_package(
+	key: String,
+	theirs: ref collections::BTreeMap[String, Ledger],
+) -> bool {
+	let parts: Vec[ref String] = key.splitn(2, "::").collect()
+	if parts.len() != 2 {
+		return false
+	}
+	let own = theirs[parts[0]] ?? return false
+	return promised_by_its_trait(own, parts[1])
 }
 
 fn inferred_sync(claim: ref Sync) -> bool {
@@ -470,7 +526,8 @@ pub fn groups(packages: ref Vec[String?]) -> Vec[(i64, i64)] {
 
 /// **What another package may rely on about pausing**
 /// ([ADR-288](../../../docs/specification/adr/adr-288.md) D28): what its source
-/// wrote, `sync` or `sync(f)`, and not what the inference observed about
+/// wrote, `sync` or `sync(f)`, at the function or in the trait it implements
+/// (`promised_by_its_trait`), and not what the inference observed about
 /// today's body. Each entry `another` says is across the boundary and reads
 /// `"inferred"` reads as *may pause* in `ledger` after this -
 /// `Sync::Unpromised`, so a refusal can say that the callee does not promise
@@ -515,6 +572,29 @@ pub fn contracts_of_today(ledger: ref Ledger) -> Ledger {
 	return today
 }
 
+/// **`ledger` without what the packages `beneath` declare** (#5085): the
+/// program reads those packages for the copies it holds, and its own files are
+/// checked as if it did not, since its manifest does not name them (ADR-286
+/// D21).
+pub fn contracts_without(
+	ledger: ref Ledger,
+	beneath: ref collections::BTreeSet[String],
+) -> Ledger {
+	let mut seen = ledger.clone()
+	seen.functions.retain(fn(key, _) { !modules_is_beneath(key, beneath) })
+	seen.types.retain(fn(key, _) { !modules_is_beneath(key, beneath) })
+	seen.traits.retain(fn(key, _) { !modules_is_beneath(key, beneath) })
+	seen.implementations.retain(fn(key, _) { !modules_is_beneath(key, beneath) })
+	seen.constants.retain(fn(key, _) { !modules_is_beneath(key, beneath) })
+	return seen
+}
+
+/// Whether `key` is an entry of a package of `beneath`: `walks::Mark`.
+fn modules_is_beneath(key: ref String, beneath: ref collections::BTreeSet[String]) -> bool {
+	let (package, _) = key.split_once("::") ?? return false
+	return beneath.contains(package)
+}
+
 /// **The program's contracts as its own files are checked against them**
 /// ([ADR-288](../../../docs/specification/adr/adr-288.md) D28): every
 /// dependency's entry reads only what that package's source promised about
@@ -525,7 +605,9 @@ pub fn contracts_as_promised(
 	theirs: ref collections::BTreeMap[String, Ledger],
 ) -> Ledger {
 	let mut promised = contracts.clone()
-	as_promised(promised, fn(key) { of_a_dependency(key, theirs) })
+	as_promised(promised, fn(key) {
+		of_a_dependency(key, theirs) && !promised_in_its_package(key, theirs)
+	})
 	return promised
 }
 
@@ -602,7 +684,7 @@ pub fn dependency_ledgers(
 		// makes the caller *may pause*. `contracts` keeps the entry as it
 		// is, because that is what the lowering reads (D3).
 		let mut promised = own.clone()
-		as_promised(promised, fn(key) { true })
+		as_promised(promised, fn(key) { !promised_by_its_trait(own, key) })
 		absorb_into(library, module, renames[from], promised)
 		absorb_into(contracts, module, renames[from], own)
 		plain.insert(package, own)
@@ -628,7 +710,7 @@ pub fn dependency_ledgers(
 			}
 			let theirs = plain[ours] ?? continue
 			let mut promised = theirs.clone()
-			as_promised(promised, fn(key) { true })
+			as_promised(promised, fn(key) { !promised_by_its_trait(theirs, key) })
 			let module: String? = word.clone()
 			absorb_into(seen_by_it, module, none, promised)
 		}
@@ -1213,9 +1295,7 @@ pub fn modules_collect_with[H: ModulesHost](
 	open: ref collections::BTreeMap[String, String],
 	host: ref H,
 ) -> Vec[ModulesUnit] throws {
-	let mut names: collections::BTreeSet[String] = dependencies.iter().map(fn(d) {
-		d.name.clone()
-	}).collect()
+	let mut names = modules_named_by_the_program(dependencies)
 	// **A Rust crate is a package a `use` may name** (Part III 15.2's `use
 	// image`), under the name a call writes it by (ADR-rust-boundary-1 D1).
 	names.extend(modules_foreign_beside(entry, host))
@@ -1236,9 +1316,7 @@ pub fn modules_collect_program_test[H: ModulesHost](
 	open: ref collections::BTreeMap[String, String],
 	host: ref H,
 ) -> Vec[ModulesUnit] throws {
-	let mut names: collections::BTreeSet[String] = dependencies.iter().map(fn(d) {
-		d.name.clone()
-	}).collect()
+	let mut names = modules_named_by_the_program(dependencies)
 	names.extend(modules_foreign_beside(entry, host))
 	let mut units: Vec[ModulesUnit] = [modules_read_unit(
 		entry,
@@ -1251,6 +1329,14 @@ pub fn modules_collect_program_test[H: ModulesHost](
 	)]
 	units.extend(modules_dependency_units(dependencies, open, host))
 	return units
+}
+
+/// The packages the program's own files may name: those its manifest names,
+/// not one read only for a copy (#5085, ADR-286 D21).
+fn modules_named_by_the_program(
+	dependencies: ref Vec[ProjectMembersDependency],
+) -> collections::BTreeSet[String] {
+	return dependencies.iter().filter(fn(d) { !d.beneath }).map(fn(d) { d.name.clone() }).collect()
 }
 
 /// The files of the packages a program depends on, in the order given.
@@ -1537,6 +1623,72 @@ pub trait ModulesLedgerHost {
 	/// The header this compiler writes on a ledger it derives, and nothing
 	/// in it (`Ledger::empty`): its format version and its inference.
 	fn this_compiler(ref self) -> Ledger sync
+}
+
+/// **What a dependency's own files read of the packages beneath it**, where
+/// this build has no units of them: a package the program does not depend on
+/// itself is not in it (ADR-286 D21), and the dependency's file still names
+/// it. Its own build had them in view and wrote what they promise into its
+/// ledger, so the entries are read from there, into `as_its_own`
+/// ([ADR-100](../../../docs/specification/adr/adr-100.md) D5). The program's
+/// own names and its ledger stay without them.
+///
+/// Read although the dependency's own sources moved: these entries answer
+/// about the packages beneath it, whose sources its ledger does not record.
+fn modules_beneath[H: ModulesLedgerHost](
+	dependencies: ref Vec[ProjectMembersDependency],
+	mut as_its_own: collections::BTreeMap[String, Ledger],
+	host: ref H,
+) {
+	let none: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let module: String? = null
+	for dependency in dependencies {
+		let beneath: collections::BTreeSet[String] = dependency.reachable.iter().filter(fn(word) {
+			!as_its_own.contains_key(dependency.renames[word] ?? word)
+		}).map(fn(word) {
+			word.clone()
+		}).collect()
+		if beneath.is_empty() {
+			continue
+		}
+		let mut seen = as_its_own[dependency.name]?.clone() ?? continue
+		let mut promised = modules_said_beneath(dependency, beneath, host) ?? continue
+		as_promised(promised, fn(key) { true })
+		absorb_into(seen, module, none, promised)
+		as_its_own.insert(dependency.name.clone(), seen)
+	}
+}
+
+/// What the shipped ledger of `dependency` says of the packages in `beneath`,
+/// by its own words for them; `null` where it ships none this compiler wrote.
+fn modules_said_beneath[H: ModulesLedgerHost](
+	dependency: ref ProjectMembersDependency,
+	beneath: ref collections::BTreeSet[String],
+	host: ref H,
+) -> Ledger? {
+	let ours = host.this_compiler()
+	let shipped = modules_shipped_ledger(dependency.root, host) ?? return null
+	if shipped.version != ours.version || shipped.inference != ours.inference {
+		return null
+	}
+	return entries_beneath(shipped, beneath)
+}
+
+/// **What the methods of the packages beneath `package` hand back**
+/// (`TierAsk.beneath`, #4656), for deciding its own files' text: off its
+/// shipped ledger, as `modules_beneath` reads what they promise. Nothing for
+/// a package that depends on none.
+pub fn modules_views_beneath[H: ModulesLedgerHost](
+	package: String,
+	dependencies: ref Vec[ProjectMembersDependency],
+	host: ref H,
+) -> collections::BTreeMap[String, bool] {
+	let dependency = dependencies.iter().find(fn(one) {
+		one.name == package && !one.reachable.is_empty()
+	}) ?? return collections::BTreeMap()
+	let said = modules_said_beneath(dependency, dependency.reachable, host)
+		?? return collections::BTreeMap()
+	return tier_ledger_views(said)
 }
 
 /// The units of one package, by file name and the SHA-256 of their bytes
@@ -1843,7 +1995,7 @@ pub fn modules_program_of[P: EmitHolesHost, H: ModulesProgramHost[P] + ModulesLe
 	// are deliberately invisible here (ADR-286 D21), which is exactly why a
 	// ledger derived on this side is the second-best answer and D1 prefers
 	// the one it shipped.
-	let as_its_own = dependency_ledgers(
+	let mut as_its_own = dependency_ledgers(
 		library,
 		contracts,
 		described,
@@ -1863,6 +2015,8 @@ pub fn modules_program_of[P: EmitHolesHost, H: ModulesProgramHost[P] + ModulesLe
 			).0
 		},
 	)
+
+	modules_beneath(dependencies, as_its_own, host)
 
 	// The library is `std`'s exactly when nothing was added to it above.
 	let std_alone = described.functions.is_empty()

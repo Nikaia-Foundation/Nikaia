@@ -29,6 +29,11 @@ pub fn check_impls(names: &winnow_grammar::InternerContext, items: &[Spanned<Ite
                     for one in language_trait(names, own, &named, &target_text, methods, item.span.clone()) { found.push(one); }
                     continue;
                 }
+                if named == "Error" && !own.traits.contains_key(nikaia_std::index::as_text(&(&named))) {
+                    let target_text = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
+                    for one in error_trait(names, own, &target_text, methods) { found.push(one); }
+                    continue;
+                }
                 if !own.traits.contains_key(nikaia_std::index::as_text(&(&named))) {
                     if described_trait(library, &named) {
                         let target_name = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
@@ -193,6 +198,27 @@ pub(crate) fn language_trait(names: &winnow_grammar::InternerContext, own: &Ledg
             let mut notes: Vec<String> = vec![format!("`{}` is the language's, and an operator such as `==` or `<` cannot wait for anything.", trait_name)];
             if trait_name == "Hash" { notes = vec![String::from("`Hash` is the language's: a map hashes a key in the middle of a lookup, which cannot wait for anything.")]; }
             found.push(refusal("NK1129", span, format!("`{}` can pause, but `{}`'s `{}` is `sync`.", key, trait_name, wanted), notes, String::from("Take out the part that waits (a read, a lock, a call that pauses) and compare what is already in hand.")));
+        }
+    }
+    found
+}
+
+#[inline(always)]
+pub(crate) fn error_trait(names: &winnow_grammar::InternerContext, own: &Ledger, target: &str, methods: &[Spanned<Item>]) -> Vec<Finding> {
+    let mut found: Vec<Finding> = vec![];
+    for method in methods.iter() {
+        match &method.node {
+            Item::Fn { name, .. } => {
+                let name = *name;
+                let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if names.resolve(symbol) != "message" { continue; }
+                let key = format!("{}::message", target);
+                let contract = match *nikaia_std::index::get(&own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if contract.sync_claim.is_sync() { continue; }
+                let notes: Vec<String> = vec![String::from("`Error` is the language's: an error's text is read wherever the error is shown, such as in `f\"{error}\"`, which cannot wait for anything."), String::from("A call into another package counts as one that can pause unless its source says `sync`.")];
+                found.push(refusal("NK1129", method.span.clone(), format!("`{}` can pause, but `Error`'s `message` is `sync`.", key), notes, String::from("Do what waits (a read, a lock, a call that pauses) before the error is made, and keep its result in a field.")));
+            },
+            _ => { },
         }
     }
     found

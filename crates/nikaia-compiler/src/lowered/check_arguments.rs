@@ -458,7 +458,8 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         }
         if given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
-            state.constant_fits(world, value, Some(&want), span);
+            let own_number = nikaia_std::list::contains(&state.flow.open_own_types, &wide_named(&want)) && !state.open_numbers_in(world, value).is_empty();
+            if !own_number { state.constant_fits(world, value, Some(&want), span); }
             if state.an_open_number_where_none_fits(world, &found_here, &want, value, span, "argument", &mut |found_text, want_text| { format!("`{}` expects `{}` to be `{}`, but you're passing `{}`.", key, name, want_text, found_text) }) { continue; }
             let receiver = check_arguments_literal_receiver(value);
             if receiver.is_some() {
@@ -689,7 +690,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             }
         }
         let named = check_arguments_named(world, given_here);
-        let keeper = format!("`{}` keeps its `{}` after the call returns", key, name);
+        let keeper = if nikaia_std::list::contains(&signature.mutable, &name) { format!("`{}` changes its `{}` in place", key, name) } else { format!("`{}` keeps its `{}` after the call returns", key, name) };
         #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("It's declared as `{}{}`.", key, signature.shown(&keep_marks_as_written(world, key, &contract.keeps)))];
         let mut help: String = way_out_of_a_mismatch(&found_here, &want); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
         let kept_into: Ty = if text_into_option { string } else { want.clone() };
@@ -799,11 +800,8 @@ impl CheckState {
     #[inline(always)]
     pub(crate) fn lends_where_a_function_type_reads(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: Option<&Expr>, found: &Ty, want: &Ty) -> bool {
         let value = match given { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let name = match value {
-            Expr::Variable(ident, _) => { let ident = *ident; nikaia_std::block::Text::from(world.words.resolve(ident).to_string()) },
-            _ => return false,
-        };
-        if self.binding(&name).is_some() { return false; }
+        let name = check_core_fold_form_key(world, value);
+        if name == "" || self.binding(&name).is_some() { return false; }
         let contract = match world.own.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let (params, result, is_sync, can_throw, spelled) = match found {
             Ty::Fn { params, result, is_sync, can_throw, spelled } => { let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync; (params.copy_owned(), match result {

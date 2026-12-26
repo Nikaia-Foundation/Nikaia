@@ -1,0 +1,39 @@
+// **A `comptime` in a walk over `S::functions` is worked out once per
+// function, and once per parameter where it reads one**
+// (ADR-function-reflection-v1 D2, #4657).
+
+pub struct Books {
+	pub count: i64,
+}
+
+impl Books {
+	pub fn title(ref self, id: i64, name: String) -> String {
+		return f"{id} {name} {self.count}"
+	}
+
+	pub fn lend(ref self, id: i64) -> i64 throws {
+		eprintln("lent")
+		return id
+	}
+}
+
+fn up(said: String) -> String {
+	return f"<{said}>"
+}
+
+fn describe[S: Struct](_service: ref S) throws {
+	for f in S::functions {
+		comptime NAMED: String = up(f.name)
+		comptime CHANGES: bool = f.changes
+		println(f"{NAMED} {CHANGES}")
+		for p in f.params {
+			comptime PARAM: String = up(p.name)
+			comptime BOTH: String = up(f"{f.name}.{p.name}")
+			println(f"{PARAM} {BOTH}")
+		}
+	}
+}
+
+fn main() throws {
+	describe(Books { count: 1 })
+}

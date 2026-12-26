@@ -319,6 +319,7 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
         state.discarded.insert(id_of(arg) as i64);
         state.discarded.insert(id_of(check_peeled(arg)) as i64);
     }
+    if at < expected.len() as i64 && (!runs || callee.is_none()) { check_core_kept_choice(state, world, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, arg, span); }
     let found = check_core_expr(state, world, host, arg, span);
     if a_child_handle(&found) { state.a_child_handle_leaving_its_group(span, "it is handed to a call, which may keep it past its group"); }
     state.flow.lending_let = false;
@@ -399,19 +400,28 @@ pub(crate) fn check_core_arguments_given<H: CheckHost>(state: &mut CheckState, w
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_arguments_to_code<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, args: &[Expr], expected: &[Ty], name: &str, span: &Span) -> Vec<Ty> {
+pub(crate) fn check_core_arguments_to_code<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, args: &[Expr], params: &[Ty], name: &str, span: &Span) -> Vec<Ty> {
+    let expected = unlent_each(params);
     let mut out: Vec<Ty> = vec![];
     let mut at: i64 = 0;
     for arg in args.iter() {
-        if check_core_args_is_lambda(arg, expected, at) { out.push(check_core_args_lambda(state, world, host, arg, (&expected[(at) as usize]), false, None, at, true, span)); } else {
-            let found = check_core_args_other(state, world, host, arg, expected, false, None, at, true, span);
-            if ((at) as usize) < expected.len() { check_core_argument_to_code_fits(state, world, host, arg, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, name, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, span); }
+        if check_core_args_is_lambda(arg, &expected, at) { out.push(check_core_args_lambda(state, world, host, arg, (&expected[(at) as usize]), false, None, at, true, span)); } else {
+            let mut found = check_core_args_other(state, world, host, arg, &expected, false, None, at, true, span);
+            if ((at) as usize) < expected.len() {
+                found = check_core_argument_written_out(state, world, arg, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, span);
+                let lacks_mut = lent_mut(unsafe { nikaia_std::proven::read(&params, (at) as usize) }).is_some() && state.a_lent_text_parameter(world, arg, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }).is_some();
+                if !lacks_mut { check_core_argument_to_code_fits(state, world, host, arg, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, name, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, span); }
+            }
             out.push(found);
         }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     out
 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_argument_written_out(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, found: &Ty, want: &Ty, span: &Span) -> Ty { nikaia_std::index::or(state.array_literal(world, found, want, arg, span), || nikaia_std::index::or(state.text_literal(world, want, arg, true), || nikaia_std::index::or(state.tuple_literal(world, found, want, arg), || nikaia_std::index::or(state.tuple_list_literal(world, found, want, arg), || found.clone().into()).into()).into()).into()) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -850,7 +860,10 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             };
-        } else { state.flow.lambda_expected = check_simd_wanted(world, item, (nikaia_std::index::or_maybe(check_simd_element((declared).as_ref()), || nikaia_std::index::or_maybe(check_core_args_code_element((declared).as_ref()), || check_core_args_array_element((declared).as_ref())))).as_ref()); }
+        } else {
+            state.flow.lambda_expected = check_simd_wanted(world, item, (nikaia_std::index::or_maybe(check_simd_element((declared).as_ref()), || nikaia_std::index::or_maybe(check_core_args_code_element((declared).as_ref()), || check_core_args_array_element((declared).as_ref())))).as_ref());
+            if element.is_some() { check_core_kept_choice(state, world, nikaia_std::index::or(element.as_ref(), || &Ty::Unknown), item, span); }
+        }
         let found = check_core_expr(state, world, host, item, span);
         state.flow.lambda_expected = None;
         walked.push(found);
@@ -976,7 +989,9 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
             let kind: String = nikaia_std::block::Text::from(nikaia_std::index::or(element_kind(item, &first), || "a value".into()).to_string());
             state.a_list_whose_elements_disagree(&kind, &first.shown(), "a value", &found, span);
         }
+        agreed = check_core_args_known_parts(&agreed, &found);
     }
+    if a_tuple(&agreed) && !said { for item in items.iter() { state.number_asked(world, item, &agreed, span, true); } }
     if !said {
         let mut float: Option<Ty> = None;
         let mut an_integer = false;
@@ -1049,6 +1064,14 @@ pub(crate) fn check_core_args_a_field_called(state: &mut CheckState, current: &s
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_args_a_sure_call(state: &mut CheckState, current: &str, key: &str) {
+    let mut calls: CheckMethodCalls = nikaia_std::index::or(state.methods.remove(nikaia_std::index::as_text(&current)), || CheckMethodCalls::empty());
+    calls.sure_called.insert(nikaia_std::block::Text::from(key.to_string()));
+    state.methods.insert(nikaia_std::block::Text::from(current.to_string()), calls);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_args_code_said(state: &mut CheckState, current: &str, pauses: bool, fails: bool) {
     let mut calls: CheckMethodCalls = nikaia_std::index::or(state.methods.remove(nikaia_std::index::as_text(&current)), || CheckMethodCalls::empty());
     calls.code_pauses = calls.code_pauses || pauses;
@@ -1066,9 +1089,8 @@ pub(crate) fn check_core_a_called_field<H: CheckHost>(state: &mut CheckState, wo
             let result = nikaia_std::boxed::open(result);
             let pauses: bool = !is_sync;
             let fails: bool = can_throw;
-            let found = check_core_arguments_to_code(state, world, host, args, &unlent_each(params), world.words.resolve(method), span);
+            let found = check_core_arguments_to_code(state, world, host, args, params, world.words.resolve(method), span);
             check_core_call_lent(state, world, args, params, &found, world.words.resolve(method), span);
-            state.kept_arguments_are_its_own(world, args, params);
             match on {
                 Ty::Named { name, .. } => {
                     let key = format!("{}.{}", name, world.words.resolve(method));
@@ -1170,6 +1192,21 @@ pub(crate) fn check_core_args_tuple_texts(state: &mut CheckState, parts: &[Expr]
         p = unsafe { nikaia_std::proven::add::<i64>(p, 1) };
     }
     Ty::Tuple(out)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_args_known_parts(agreed: &Ty, found: &Ty) -> Ty {
+    let held: Vec<Ty> = match agreed {
+        Ty::Tuple(parts) => parts.copy_owned(),
+        _ => return agreed.clone(),
+    };
+    let given: Vec<Ty> = match found {
+        Ty::Tuple(parts) => parts.copy_owned(),
+        _ => return agreed.clone(),
+    };
+    if (held.len() as i64) != given.len() as i64 { return agreed.clone(); }
+    Ty::Tuple(held.iter().zip(given.iter()).map(|row| { if row.0.is_open() && integer_named(row.1).is_some() { row.1.clone() } else { row.0.clone() } }).collect::<Vec<_>>())
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

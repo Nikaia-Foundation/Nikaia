@@ -1,0 +1,37 @@
+// The server on a listener this program bound: `connections: 1` answers one
+// client and returns. The client is a plain `std::net` connection, so what is
+// printed is the answer as it went over the wire.
+use http
+use std::net
+
+// Everything the server sent until it closed the connection.
+fn asked(at: String, request: String) -> String throws {
+	let mut connection = net::connect(at)
+	connection.write(request)
+	let mut got = String()
+	while true {
+		let more = connection.read()
+		if more.len() == 0 {
+			break
+		}
+		got.push_str(more.text())
+	}
+	return got
+}
+
+fn main() throws {
+	let listener = net::listen("127.0.0.1:0")
+	let at = listener.address()
+	let client = async(detached) fn {
+		asked(at, "POST /greet?name=Ada HTTP/1.1\r\nHost: test\r\nConnection: close\r\nContent-Length: 5\r\n\r\nhello")
+	}
+	http::serve(listener; connections: 1) fn(request) {
+		let name = request.query("name") ?? "nobody"
+		let host = request.header("HOST") ?? "nowhere"
+		return http::Response::text(f"{request.method_text()} {request.path()} from {name} at {host}: {request.body()}")
+	}
+	for line in client.join().lines() {
+		println(line)
+	}
+	println("the server returned after one connection")
+}

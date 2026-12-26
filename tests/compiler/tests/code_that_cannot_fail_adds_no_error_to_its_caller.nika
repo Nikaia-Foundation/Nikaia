@@ -1,0 +1,84 @@
+// #5044: a call through a parameter of code, or a name bound to code, whose
+// type has no `throws` put the unnamed error `?` into its function's set, so
+// an entry point with a callback and an error could not be exported. Such
+// code cannot fail (`NK2606` refuses a lambda that does), so the ledger names
+// only what the function throws itself (ADR-351 D1, ADR-error-sets-1); a
+// callback that says `throws` still adds what its callers hand it. A `catch`
+// around such a call needs no `else` either (`caught`).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn library() -> String {
+	let lines: Vec[String] = [
+		"pub enum Broken { Bad }",
+		"impl Error for Broken { fn message(ref self) -> String { return \"bad\" } }",
+		"pub struct Holder { pub k: i64 }",
+		"impl Holder {",
+		"\tpub fn method(ref self, n: i64, each: fn(i64) -> bool sync) sync throws {",
+		"\t\tif n > 3 { throw Broken::Bad }",
+		"\t\teach(n + self.k)",
+		"\t}",
+		"}",
+		"pub fn feed(n: i64, each: fn(i64) -> bool sync) sync throws {",
+		"\tif n > 3 { throw Broken::Bad }",
+		"\teach(n)",
+		"}",
+		"pub fn pausing(n: i64, each: fn(i64) -> bool) throws {",
+		"\tif n > 3 { throw Broken::Bad }",
+		"\teach(n)",
+		"}",
+		"pub fn optional(n: i64, each: (fn(i64) -> bool sync)?) sync throws {",
+		"\tif n > 3 { throw Broken::Bad }",
+		"\tif each != null { each(n) }",
+		"}",
+		"pub fn bound(n: i64) throws {",
+		"\tif n > 3 { throw Broken::Bad }",
+		"\tlet f = fn(x: i64) { x > 1 }",
+		"\tf(n)",
+		"}",
+		"pub fn in_a_lambda(ns: ref Vec[i64], each: fn(i64) -> bool sync) -> i64 sync throws {",
+		"\tif ns.len() > 3 { throw Broken::Bad }",
+		"\treturn ns.iter().filter(fn(n) { each(n) }).count()",
+		"}",
+		"pub fn failing(n: i64, each: fn(i64) -> bool sync throws) sync throws {",
+		"\tif n > 3 { throw Broken::Bad }",
+		"\teach(n)",
+		"}",
+		"pub fn caught(n: i64, each: fn(i64) -> bool sync) -> i64 sync {",
+		"\treturn {",
+		"\t\tfeed(n, each)",
+		"\t\teach(n)",
+		"\t\t1",
+		"\t} catch { Broken::Bad => 7 }",
+		"}",
+		"fn main() {}",
+		"",
+	]
+	return lines.join("\n")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("lib.nika", tmp, library())
+	let dir = tmp.path().to_text()
+	let lowered = process::command(toolchain(), ["lower", "lib.nika"]).dir(dir).run()
+	if lowered.code != 0 {
+		println(lowered.stderr)
+	}
+	let mut name = String()
+	for line in fs::read_to_string("nikaia.contracts", tmp).lines() {
+		if line.starts_with("[fn.") {
+			name = line + ""
+		}
+		if line.starts_with("throws = ") {
+			println(f"{name} {line}")
+		}
+	}
+}

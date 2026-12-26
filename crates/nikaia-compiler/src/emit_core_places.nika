@@ -122,7 +122,7 @@ impl EmitState {
 			let nullable = Ty::Nullable(contract.ty.clone())
 			return held_literal(contract.default, nullable)
 		}
-		return f"None::<{plain_rust_spelling(contract.ty)}>"
+		return f"None::<{self.copy_type_spelled(contract.ty)}>"
 	}
 
 	/// **A value into a field both kinds of text flow into** (ADR-text-representation-v2 D14),
@@ -624,6 +624,21 @@ impl EmitState {
 			out.push("\"")
 			return
 		}
+		// **`f.changes` is what the function's touch set says**
+		// (ADR-function-reflection-v1 D2).
+		let changing = walk.reflected(world, base, name, "changes")
+		if changing != null {
+			let owner = walk.reflected_owner(world, base) ?? ""
+			let on = owner.strip_suffix("::functions") ?? ""
+			let key = f"{on}::{changing ?? ""}"
+			let contract = self.listed_contract(world, key)
+			let changes = match contract {
+				null => true,
+				held => touches_change(held),
+			}
+			out.push(f"{changes}")
+			return
+		}
 		// **`field.ty::access` is a `meta::Access` case** (ADR-type-kinds-v1 D8).
 		let reached = self.reflected_field_type(world, walk, base, name, "ty::access")
 		if reached != null {
@@ -641,15 +656,7 @@ impl EmitState {
 		if self.facts.reflected_docs.contains(node_key(node)) {
 			let doc_of = walk.reflected(world, base, name, "doc")
 			if doc_of != null {
-				let owner: String = match base {
-					Expr::Variable(binding, _) => walk.field_owners.get(emit_text(
-						world,
-						binding,
-					))?.clone()
-						?? walk.specialised_to()
-						?? "",
-					else => "",
-				}
+				let owner = walk.reflected_owner(world, base) ?? ""
 				let field = doc_of ?? ""
 				out.push(self.doc_text(f"{owner}.{field}"))
 				return
@@ -662,7 +669,7 @@ impl EmitState {
 		}
 		// **`field.default` is its default as a `T?`** (ADR-331 D5).
 		let default_of = walk.reflected(world, base, name, "default")
-		let on = walk.specialised_to()
+		let on = walk.reflected_owner(world, base)
 		if default_of != null && on != null {
 			let owner = on ?? ""
 			let field = default_of ?? ""
@@ -1407,12 +1414,10 @@ impl EmitState {
 				let opened: String = self.facts.opened_fields.get(node_key(value))?.clone() ?? ""
 				if opened != "" {
 					out.push("(")
-				} else if self.facts.lent_fields.contains(node_key(value)) {
-					out.push("&")
-				}
-				self.emit_expr(world, walk, out, host, value, depth, flow, scope)
-				if opened != "" {
+					self.emit_expr(world, walk, out, host, value, depth, flow, scope)
 					out.push(f"){opened}")
+				} else {
+					self.emit_core_lent_value(world, walk, out, host, value, depth, flow, scope)
 				}
 				// **A call another package's ledger lists with a `mixed`
 				// result, into text of the file's own** (ADR-text-representation-v2
@@ -1529,6 +1534,32 @@ impl EmitState {
 		return f"{owner} {{ {parts.join(", ")} }}"
 	}
 
+	/// **A field's value, lent where the field holds a view** (D37): `&t`, or
+	/// text made there, put into its keep (#5180).
+	@inline(never)
+	fn emit_core_lent_value[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		value: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let mut close: String = ""
+		if self.facts.lent_fields.contains(node_key(value)) {
+			let put = self.field_put_call(walk, scope.function, flow.statement, node_key(value))
+			if put != null {
+				close = ")"
+			}
+			out.push(put ?? "&")
+		}
+		self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+		out.push(close)
+	}
+
 	/// **`p with { x: p.x + 1 }`** is Rust's functional update (ADR-118 D1, D3):
 	/// the named fields, then `..base`, from which every field the program did
 	/// not name comes **by move**. The type is the checker's answer, read back
@@ -1595,7 +1626,7 @@ impl EmitState {
 				if either {
 					self.emit_place_either(world, walk, out, host, value, depth, flow, scope)
 				} else {
-					self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+					self.emit_core_lent_value(world, walk, out, host, value, depth, flow, scope)
 				}
 				out.push(after)
 			} else if either {

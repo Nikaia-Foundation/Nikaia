@@ -1,0 +1,15 @@
+struct Event {
+	names: ref Vec[String],
+}
+
+fn main() throws {
+	let mut out: Vec[Event] = []
+	for i in 0..<5 {
+		let b = [f"x{i}"]
+		out.push(Event { names: b })
+		if out.len() > 2 {
+			out.remove(0)
+		}
+	}
+	println(out[1].names[0])
+}

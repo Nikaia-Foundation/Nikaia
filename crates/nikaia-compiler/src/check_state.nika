@@ -179,6 +179,9 @@ pub struct CheckTaken {
 	/// **The argument handed over a copy where it is read again**, by its
 	/// node (`held_whole`, ADR-views-v5 D5, #3940); `-1` for any other.
 	pub copy_at: i64,
+	/// The name or the field that was read there, by its node; `-1` where it
+	/// is not known (#5075).
+	pub node: i64,
 }
 
 /// **One read**: of what, in which statement, on which path, in which order.
@@ -226,6 +229,9 @@ pub struct CheckPartOut {
 	/// it hands one on; -1 where the hand-over took it.
 	pub from: i64,
 	pub choices: Vec[(i64, i64)],
+	/// **Only the whole gives it back** (#5075): the arm works on the value
+	/// taken out of the place, so a part assigned there never reaches it.
+	pub whole: bool,
 }
 
 /// **An assignment**, where it stands: what gives a part back.
@@ -852,6 +858,9 @@ pub struct CheckMethodCalls {
 	pub code_pauses: bool,
 	pub code_fails: bool,
 	pub fields_called: collections::BTreeSet[String],
+	/// **The names of code it calls whose type has no `throws`** (ADR-351
+	/// D1), as `F::name`: nothing leaves through such a call (#5044).
+	pub sure_called: collections::BTreeSet[String],
 	pub in_a_task: CheckCallsInATask,
 	/// **Those of `resolved` called only inside a `catch` that keeps what it
 	/// caught** (#725), with the fatal types its handler names: what they
@@ -876,6 +885,7 @@ impl CheckMethodCalls {
 			code_pauses: false,
 			code_fails: false,
 			fields_called: collections::BTreeSet(),
+			sure_called: collections::BTreeSet(),
 			in_a_task: CheckCallsInATask { resolved: collections::BTreeSet(), unresolved: false },
 			swallowed: collections::BTreeMap(),
 			joined: collections::BTreeSet(),

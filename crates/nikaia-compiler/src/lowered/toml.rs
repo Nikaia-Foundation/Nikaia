@@ -559,11 +559,11 @@ grammar! {
             -> { match p { Some(p) => (__wg_at.start, p), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_0_value(i: usize) -> Option<(Option<Option<TomlPackage>>, Option<Option<Option<TomlBuild>>>,)> =
-          if(i == 0) v:Line__TomlPackage
+          not(if(i != 0)) v:Line__TomlPackage
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None,)) }
-        | if(i == 1) v:Line__TomlBuild_maybe
+        | not(if(i != 1)) v:Line__TomlBuild_maybe
             -> { Some((None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
-        | if(i == 2) ""
+        | not(if(i != 2)) ""
             -> { None }
 
         rule __nikaia_members_1(__wg_key0: &str) -> TomlMaps =
@@ -585,15 +585,15 @@ grammar! {
             -> { match p { Some(p) => (__wg_at.start, p), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_1_value(i: usize) -> Option<(Option<Option<String>>, Option<Option<Option<collections::BTreeMap<String, TomlDep>>>>, Option<Option<Option<collections::BTreeMap<String, Vec<String>>>>>, Option<Option<Option<collections::BTreeMap<String, String>>>>,)> =
-          if(i == 0) v:Line__String
+          not(if(i != 0)) v:Line__String
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None, None,)) }
-        | if(i == 1) v:Line__collections__BTreeMap_String_TomlDep__maybe
+        | not(if(i != 1)) v:Line__collections__BTreeMap_String_TomlDep__maybe
             -> { Some((None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None,)) }
-        | if(i == 2) v:Line__collections__BTreeMap_String_Vec_String___maybe
+        | not(if(i != 2)) v:Line__collections__BTreeMap_String_Vec_String___maybe
             -> { Some((None, None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None,)) }
-        | if(i == 3) v:Line__collections__BTreeMap_String_String__maybe
+        | not(if(i != 3)) v:Line__collections__BTreeMap_String_String__maybe
             -> { Some((None, None, None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
-        | if(i == 4) ""
+        | not(if(i != 4)) ""
             -> { None }
 
         rule __nikaia_members_2(__wg_key0: &str) -> TomlLock =
@@ -615,11 +615,11 @@ grammar! {
             -> { match p { Some(p) => (__wg_at.start, p), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_2_value(i: usize) -> Option<(Option<Option<i64>>, Option<Option<Vec<TomlLockPackage>>>,)> =
-          if(i == 0) v:Line__i64
+          not(if(i != 0)) v:Line__i64
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None,)) }
-        | if(i == 1) v:Line__Vec_TomlLockPackage_
+        | not(if(i != 1)) v:Line__Vec_TomlLockPackage_
             -> { Some((None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
-        | if(i == 2) ""
+        | not(if(i != 2)) ""
             -> { None }
 
         rule __nikaia_members_3(__wg_key0: &str) -> ProjectPinsCargoLock =
@@ -641,11 +641,11 @@ grammar! {
             -> { match p { Some(p) => (__wg_at.start, p), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_3_value(i: usize) -> Option<(Option<Option<i64>>, Option<Option<Vec<ProjectPinsCrate>>>,)> =
-          if(i == 0) v:Line__i64
+          not(if(i != 0)) v:Line__i64
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None,)) }
-        | if(i == 1) v:Line__Vec_ProjectPinsCrate_
+        | not(if(i != 1)) v:Line__Vec_ProjectPinsCrate_
             -> { Some((None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
-        | if(i == 2) ""
+        | not(if(i != 2)) ""
             -> { None }
 
         rule __nikaia_members_4(__wg_key0: &str) -> ProjectPinsRecord =
@@ -667,9 +667,9 @@ grammar! {
             -> { match p { Some(p) => (__wg_at.start, p), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_4_value(i: usize) -> Option<(Option<Option<Vec<ProjectPinsCrate>>>,)> =
-          if(i == 0) v:Line__Vec_ProjectPinsCrate_
+          not(if(i != 0)) v:Line__Vec_ProjectPinsCrate_
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
-        | if(i == 1) ""
+        | not(if(i != 1)) ""
             -> { None }
 
         rule __nikaia_members_5(__wg_key0: &str) -> TomlPackage =
@@ -691,17 +691,17 @@ grammar! {
             -> { match p { Some(p) => (__wg_at.start, p), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_5_value(i: usize) -> Option<(Option<Option<String>>, Option<Option<String>>, Option<Option<i64>>, Option<Option<bool>>, Option<Option<Vec<String>>>,)> =
-          if(i == 0) v:Line__String
+          not(if(i != 0)) v:Line__String
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None, None, None,)) }
-        | if(i == 1) v:Line__String
+        | not(if(i != 1)) v:Line__String
             -> { Some((None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None, None,)) }
-        | if(i == 2) v:Line__i64
+        | not(if(i != 2)) v:Line__i64
             -> { Some((None, None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None,)) }
-        | if(i == 3) v:Line__bool
+        | not(if(i != 3)) v:Line__bool
             -> { Some((None, None, None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None,)) }
-        | if(i == 4) v:Line__Vec_String_
+        | not(if(i != 4)) v:Line__Vec_String_
             -> { Some((None, None, None, None, Some(Some(v.into_iter().map(|x| -> String { ::nikaia_std::grammar::IntoMember::into_member(x) }).collect::<Vec<String>>())),)) }
-        | if(i == 5) ""
+        | not(if(i != 5)) ""
             -> { None }
 
         rule __nikaia_members_6 -> TomlPackage =
@@ -723,17 +723,17 @@ grammar! {
             -> { match p { Some(p) => (__wg_at.start, p), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_6_value(i: usize) -> Option<(Option<Option<String>>, Option<Option<String>>, Option<Option<i64>>, Option<Option<bool>>, Option<Option<Vec<String>>>,)> =
-          if(i == 0) v:Value__String
+          not(if(i != 0)) v:Value__String
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None, None, None,)) }
-        | if(i == 1) v:Value__String
+        | not(if(i != 1)) v:Value__String
             -> { Some((None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None, None,)) }
-        | if(i == 2) v:Value__i64
+        | not(if(i != 2)) v:Value__i64
             -> { Some((None, None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None,)) }
-        | if(i == 3) v:Value__bool
+        | not(if(i != 3)) v:Value__bool
             -> { Some((None, None, None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None,)) }
-        | if(i == 4) v:Value__Vec_String_
+        | not(if(i != 4)) v:Value__Vec_String_
             -> { Some((None, None, None, None, Some(Some(v.into_iter().map(|x| -> String { ::nikaia_std::grammar::IntoMember::into_member(x) }).collect::<Vec<String>>())),)) }
-        | if(i == 5) ""
+        | not(if(i != 5)) ""
             -> { None }
 
         rule __nikaia_members_7(__wg_key0: &str) -> TomlBuild =
@@ -755,11 +755,11 @@ grammar! {
             -> { match p { Some(p) => (__wg_at.start, p), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_7_value(i: usize) -> Option<(Option<Option<Option<String>>>, Option<Option<Option<TomlWasm>>>,)> =
-          if(i == 0) v:Line__String_maybe
+          not(if(i != 0)) v:Line__String_maybe
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None,)) }
-        | if(i == 1) v:Line__TomlWasm_maybe
+        | not(if(i != 1)) v:Line__TomlWasm_maybe
             -> { Some((None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
-        | if(i == 2) ""
+        | not(if(i != 2)) ""
             -> { None }
 
         rule __nikaia_members_8 -> TomlBuild =
@@ -781,11 +781,11 @@ grammar! {
             -> { match p { Some(p) => (__wg_at.start, p), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_8_value(i: usize) -> Option<(Option<Option<Option<String>>>, Option<Option<Option<TomlWasm>>>,)> =
-          if(i == 0) v:Value__String_maybe
+          not(if(i != 0)) v:Value__String_maybe
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None,)) }
-        | if(i == 1) v:Value__TomlWasm_maybe
+        | not(if(i != 1)) v:Value__TomlWasm_maybe
             -> { Some((None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
-        | if(i == 2) ""
+        | not(if(i != 2)) ""
             -> { None }
 
         rule __nikaia_members_9(__wg_key0: &str) -> TomlLockPackage =
@@ -807,19 +807,19 @@ grammar! {
             -> { match p { Some(p) => (__wg_at.start, p), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_9_value(i: usize) -> Option<(Option<Option<String>>, Option<Option<String>>, Option<Option<Option<String>>>, Option<Option<Option<String>>>, Option<Option<Option<Vec<String>>>>, Option<Option<Option<TomlOpt>>>,)> =
-          if(i == 0) v:Line__String
+          not(if(i != 0)) v:Line__String
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None, None, None, None,)) }
-        | if(i == 1) v:Line__String
+        | not(if(i != 1)) v:Line__String
             -> { Some((None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None, None, None,)) }
-        | if(i == 2) v:Line__String_maybe
+        | not(if(i != 2)) v:Line__String_maybe
             -> { Some((None, None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None, None,)) }
-        | if(i == 3) v:Line__String_maybe
+        | not(if(i != 3)) v:Line__String_maybe
             -> { Some((None, None, None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None,)) }
-        | if(i == 4) v:Line__Vec_String__maybe
+        | not(if(i != 4)) v:Line__Vec_String__maybe
             -> { Some((None, None, None, None, Some(Some(v.map(|x| -> Vec<String> { x.into_iter().map(|x| -> String { ::nikaia_std::grammar::IntoMember::into_member(x) }).collect::<Vec<String>>() }))), None,)) }
-        | if(i == 5) v:Line__TomlOpt_maybe
+        | not(if(i != 5)) v:Line__TomlOpt_maybe
             -> { Some((None, None, None, None, None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
-        | if(i == 6) ""
+        | not(if(i != 6)) ""
             -> { None }
 
         rule __nikaia_members_10(__wg_key0: &str) -> ProjectPinsCrate =
@@ -841,17 +841,17 @@ grammar! {
             -> { match p { Some(p) => (__wg_at.start, p), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_10_value(i: usize) -> Option<(Option<Option<String>>, Option<Option<String>>, Option<Option<Option<String>>>, Option<Option<Option<String>>>, Option<Option<Option<Vec<String>>>>,)> =
-          if(i == 0) v:Line__String
+          not(if(i != 0)) v:Line__String
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None, None, None,)) }
-        | if(i == 1) v:Line__String
+        | not(if(i != 1)) v:Line__String
             -> { Some((None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None, None,)) }
-        | if(i == 2) v:Line__String_maybe
+        | not(if(i != 2)) v:Line__String_maybe
             -> { Some((None, None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None,)) }
-        | if(i == 3) v:Line__String_maybe
+        | not(if(i != 3)) v:Line__String_maybe
             -> { Some((None, None, None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None,)) }
-        | if(i == 4) v:Line__Vec_String__maybe
+        | not(if(i != 4)) v:Line__Vec_String__maybe
             -> { Some((None, None, None, None, Some(Some(v.map(|x| -> Vec<String> { x.into_iter().map(|x| -> String { ::nikaia_std::grammar::IntoMember::into_member(x) }).collect::<Vec<String>>() }))),)) }
-        | if(i == 5) ""
+        | not(if(i != 5)) ""
             -> { None }
 
         rule __nikaia_members_11(__wg_key0: &str) -> TomlWasm =
@@ -873,11 +873,11 @@ grammar! {
             -> { match p { Some(p) => (__wg_at.start, p), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_11_value(i: usize) -> Option<(Option<Option<String>>, Option<Option<Option<TomlOpt>>>,)> =
-          if(i == 0) v:Line__String
+          not(if(i != 0)) v:Line__String
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None,)) }
-        | if(i == 1) v:Line__TomlOpt_maybe
+        | not(if(i != 1)) v:Line__TomlOpt_maybe
             -> { Some((None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
-        | if(i == 2) ""
+        | not(if(i != 2)) ""
             -> { None }
 
         rule __nikaia_members_12(__wg_key0: &str) -> TomlDep =
@@ -899,9 +899,9 @@ grammar! {
             -> { match p { Some(p) => (__wg_at.start, p), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_12_value(i: usize) -> Option<(Option<Option<String>>,)> =
-          if(i == 0) v:Line__String
+          not(if(i != 0)) v:Line__String
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
-        | if(i == 1) ""
+        | not(if(i != 1)) ""
             -> { None }
 
         rule __nikaia_members_13(__wg_key0: &str) -> TomlDep =
@@ -923,9 +923,9 @@ grammar! {
             -> { match p { Some(p) => (__wg_at.start, p), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_13_value(i: usize) -> Option<(Option<Option<String>>,)> =
-          if(i == 0) v:Line__String
+          not(if(i != 0)) v:Line__String
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
-        | if(i == 1) ""
+        | not(if(i != 1)) ""
             -> { None }
 
         rule __nikaia_members_14 -> TomlWasm =
@@ -947,11 +947,11 @@ grammar! {
             -> { match p { Some(p) => (__wg_at.start, p), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_14_value(i: usize) -> Option<(Option<Option<String>>, Option<Option<Option<TomlOpt>>>,)> =
-          if(i == 0) v:Value__String
+          not(if(i != 0)) v:Value__String
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None,)) }
-        | if(i == 1) v:Value__TomlOpt_maybe
+        | not(if(i != 1)) v:Value__TomlOpt_maybe
             -> { Some((None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
-        | if(i == 2) ""
+        | not(if(i != 2)) ""
             -> { None }
 
         rule __nikaia_members_15 -> TomlDep =
@@ -973,9 +973,9 @@ grammar! {
             -> { match p { Some(p) => (__wg_at.start, p), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_15_value(i: usize) -> Option<(Option<Option<String>>,)> =
-          if(i == 0) v:Value__String
+          not(if(i != 0)) v:Value__String
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
-        | if(i == 1) ""
+        | not(if(i != 1)) ""
             -> { None }
 
         rule __nikaia_members_16 -> TomlLockPackage =
@@ -997,19 +997,19 @@ grammar! {
             -> { match p { Some(p) => (__wg_at.start, p), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_16_value(i: usize) -> Option<(Option<Option<String>>, Option<Option<String>>, Option<Option<Option<String>>>, Option<Option<Option<String>>>, Option<Option<Option<Vec<String>>>>, Option<Option<Option<TomlOpt>>>,)> =
-          if(i == 0) v:Value__String
+          not(if(i != 0)) v:Value__String
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None, None, None, None,)) }
-        | if(i == 1) v:Value__String
+        | not(if(i != 1)) v:Value__String
             -> { Some((None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None, None, None,)) }
-        | if(i == 2) v:Value__String_maybe
+        | not(if(i != 2)) v:Value__String_maybe
             -> { Some((None, None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None, None,)) }
-        | if(i == 3) v:Value__String_maybe
+        | not(if(i != 3)) v:Value__String_maybe
             -> { Some((None, None, None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None,)) }
-        | if(i == 4) v:Value__Vec_String__maybe
+        | not(if(i != 4)) v:Value__Vec_String__maybe
             -> { Some((None, None, None, None, Some(Some(v.map(|x| -> Vec<String> { x.into_iter().map(|x| -> String { ::nikaia_std::grammar::IntoMember::into_member(x) }).collect::<Vec<String>>() }))), None,)) }
-        | if(i == 5) v:Value__TomlOpt_maybe
+        | not(if(i != 5)) v:Value__TomlOpt_maybe
             -> { Some((None, None, None, None, None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
-        | if(i == 6) ""
+        | not(if(i != 6)) ""
             -> { None }
 
         rule __nikaia_members_17(__wg_key0: &str) -> TomlOpt =
@@ -1031,9 +1031,9 @@ grammar! {
             -> { match p { Some(p) => (__wg_at.start, p), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_17_value(i: usize) -> Option<(Option<Option<i64>>,)> =
-          if(i == 0) v:Line__i64
+          not(if(i != 0)) v:Line__i64
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
-        | if(i == 1) ""
+        | not(if(i != 1)) ""
             -> { None }
 
         rule __nikaia_members_18 -> ProjectPinsCrate =
@@ -1055,17 +1055,17 @@ grammar! {
             -> { match p { Some(p) => (__wg_at.start, p), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_18_value(i: usize) -> Option<(Option<Option<String>>, Option<Option<String>>, Option<Option<Option<String>>>, Option<Option<Option<String>>>, Option<Option<Option<Vec<String>>>>,)> =
-          if(i == 0) v:Value__String
+          not(if(i != 0)) v:Value__String
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None, None, None,)) }
-        | if(i == 1) v:Value__String
+        | not(if(i != 1)) v:Value__String
             -> { Some((None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None, None,)) }
-        | if(i == 2) v:Value__String_maybe
+        | not(if(i != 2)) v:Value__String_maybe
             -> { Some((None, None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None, None,)) }
-        | if(i == 3) v:Value__String_maybe
+        | not(if(i != 3)) v:Value__String_maybe
             -> { Some((None, None, None, Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))), None,)) }
-        | if(i == 4) v:Value__Vec_String__maybe
+        | not(if(i != 4)) v:Value__Vec_String__maybe
             -> { Some((None, None, None, None, Some(Some(v.map(|x| -> Vec<String> { x.into_iter().map(|x| -> String { ::nikaia_std::grammar::IntoMember::into_member(x) }).collect::<Vec<String>>() }))),)) }
-        | if(i == 5) ""
+        | not(if(i != 5)) ""
             -> { None }
 
         rule __nikaia_members_19 -> TomlOpt =
@@ -1087,9 +1087,9 @@ grammar! {
             -> { match p { Some(p) => (__wg_at.start, p), None => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, ::nikaia_std::grammar::member_unknown(&k)))) } }
 
         rule __nikaia_members_19_value(i: usize) -> Option<(Option<Option<i64>>,)> =
-          if(i == 0) v:Value__i64
+          not(if(i != 0)) v:Value__i64
             -> { Some((Some(Some(::nikaia_std::grammar::IntoMember::into_member(v))),)) }
-        | if(i == 1) ""
+        | not(if(i != 1)) ""
             -> { None }
 
         rule __nikaia_list<T>(item: Rule<T>, sep) -> Vec<T> =

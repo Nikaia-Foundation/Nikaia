@@ -713,13 +713,13 @@ pub(crate) fn keeps_viewed_of(expr: &Expr, interner: &winnow_grammar::InternerCo
 pub(crate) fn through_a_view(func: &Expr, args: &[Expr], interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger, walk: &KeepsWalk) -> collections::BTreeSet<String> {
     let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
     let callee = resolved_callee(func, interner, own, library);
-    for at in 0..args.len() as i64 { if a_position_the_result_points_into((callee).as_deref(), at, own, library) { for one in reached_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, interner, context, own, library, walk, true) { if !keeps_a_plain_text_parameter(&one, context) { found.insert(one); } } } }
+    for at in 0..args.len() as i64 { if a_position_the_result_points_into((callee).as_deref(), at, own, library) { for one in reached_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, interner, context, own, library, walk, true) { if !keeps_a_plain_run_parameter(&one, context) { found.insert(one); } } } }
     found
 }
 
-pub(crate) fn keeps_a_plain_text_parameter(name: &str, context: &KeepsBody<'_, '_, '_>) -> bool {
+pub(crate) fn keeps_a_plain_run_parameter(name: &str, context: &KeepsBody<'_, '_, '_>) -> bool {
     let ty = match *nikaia_std::index::get(&context.types, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    (ty == "String" || ty == "str") && !context.options.contains(nikaia_std::index::as_text(&name))
+    (ty == "String" || ty == "str" || ty == "Bytes") && !context.options.contains(nikaia_std::index::as_text(&name))
 }
 
 pub(crate) fn a_position_the_result_points_into(callee: Option<&str>, at: i64, own: &Ledger, library: &Ledger) -> bool {
@@ -1782,6 +1782,7 @@ pub(crate) fn resolved_callee(func: &Expr, interner: &winnow_grammar::InternerCo
     let written = match func {
         Expr::Variable(ident, _) => { let ident = *ident; nikaia_std::block::Text::from(interner.resolve(ident).to_string()) },
         Expr::Path(segments, _) => written_path(interner, segments),
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); return resolved_callee(base, interner, own, library) },
         _ => return None,
     };
     if own.functions.contains_key(nikaia_std::index::as_text(&written)) || library.functions.contains_key(nikaia_std::index::as_text(&written)) { return Some(written); }
@@ -2465,13 +2466,15 @@ pub(crate) fn keeps_connect(graph: &collections::BTreeMap<String, Uses>, name: &
 }
 
 pub(crate) fn keeps_by_value(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger) {
-    let named = keeps_named_as_values(units, &ledger);
+    let folded = keeps_named_in_grammars(units, &ledger);
+    let mut named = keeps_named_as_values(units, &ledger);
+    named.extend(folded.iter().cloned());
     let mut found: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for (key, contract) in ledger.functions.iter() {
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !signature.takes_a_receiver() { continue; }
         let mut by_value: Vec<String> = vec![];
-        for (name, ty) in signature.params.iter() { if name != "self" && (named.contains(nikaia_std::index::as_text(&key)) || keeps_a_held_view(ty, &ledger, library)) { by_value.push(nikaia_std::block::Text::from(name.to_string())); } }
+        for (name, ty) in signature.params.iter() { if name != "self" && (folded.contains(nikaia_std::index::as_text(&key)) || keeps_a_held_view(ty, &ledger, library)) { by_value.push(nikaia_std::block::Text::from(name.to_string())); } }
         if named.contains(nikaia_std::index::as_text(&key)) { by_value.reserve(signature.config.iter().size_hint().0); for option in signature.config.iter() { by_value.push(nikaia_std::block::Text::from(option.name.to_string())); } }
         found.insert(nikaia_std::block::Text::from(key.to_string()), by_value);
     }
@@ -2638,6 +2641,18 @@ pub(crate) fn keeps_named_as_values(units: &[ParsedView<'_, '_, '_, '_, '_, '_, 
                         }
                     }
                 },
+                _ => { },
+            }
+        }
+    }
+    named
+}
+
+pub(crate) fn keeps_named_in_grammars(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], ledger: &Ledger) -> collections::BTreeSet<String> {
+    let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for view in units.iter() {
+        for item in view.items.iter() {
+            match &item.node {
                 Item::Grammar(def) => {
                     let mut exprs: Vec<&Expr> = vec![];
                     for rule in def.rules.iter() {

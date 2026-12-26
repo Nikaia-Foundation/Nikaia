@@ -84,6 +84,18 @@ impl EmitState {
 			walk.weighing = around
 			return
 		}
+		// **The lists of views a path ends here** (#5077), before the arm's
+		// value or the `return` that hands on what they view.
+		if walk.ending_lists != at && self.facts.view_list_ends_at.contains_key(at) {
+			let around = walk.ending_lists
+			walk.ending_lists = at
+			out.push("{ ")
+			self.emit_view_lists_ended_at(out, at)
+			self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+			out.push(" }")
+			walk.ending_lists = around
+			return
+		}
 		// **A map value that goes nowhere the result is** is made with the
 		// package's hasher (#3779).
 		if walk.unpinned && walk.pinned_values.contains(at) {
@@ -1017,26 +1029,21 @@ impl EmitState {
 			Expr::Path(segments, _) => {
 				// **`T::name` is text known while building** (ADR-type-kinds-v1 D2).
 				if segments.len() > 0 && self.facts.reflected_names.contains(at) {
-					out.push(self.type_named(world, walk, emit_text(world, segments[0])).quoted())
+					let named = self.type_asked(world, walk, segments)
+					// A function's copy is named by its key, and its type is
+					// `fn(i64) -> i64`.
+					out.push(check_fn_shown_text(named).quoted())
 					return
 				}
 				// **`T::doc` is its `///` lines as text** (ADR-type-kinds-v1 D2).
 				if segments.len() > 0 && self.facts.reflected_docs.contains(at) {
-					out.push(self.doc_text(self.type_named(
-						world,
-						walk,
-						emit_text(world, segments[0]),
-					)))
+					out.push(self.doc_text(self.type_asked(world, walk, segments)))
 					return
 				}
 				// **`T::access` is a `meta::Access` case** (ADR-type-kinds-v1 D8),
 				// decided per copy.
 				if segments.len() > 0 && self.facts.reflected_accesses.contains(at) {
-					let access = emit_access_of(self.type_named(
-						world,
-						walk,
-						emit_text(world, segments[0]),
-					))
+					let access = emit_access_of(self.type_asked(world, walk, segments))
 					out.push(f"nikaia_std::meta::Access::{access}")
 					return
 				}
@@ -2036,6 +2043,21 @@ impl EmitState {
 			out.push(if self.facts.relent_args.contains(at) { read } else { f"*{read}" })
 			return
 		}
+		// **A part an arm bound where it is, taken out to be given back**
+		// (ADR-views-v5 D20, #5075): the `&mut` of it is lent on.
+		let taken: String? = if flow.in_a_place {
+			null
+		} else {
+			self.facts.taken_parts.get(at)?.clone()
+		}
+		if taken != null {
+			let written = self.emit_expr_read_name(world, name, node)
+			let stand_in = taken ?? ""
+			out.push(if stand_in == "" { f"std::mem::take(&mut *{written})" } else {
+				f"std::mem::replace(&mut *{written}, {stand_in})"
+			})
+			return
+		}
 		// **So is a `let mut` view, where it is written or is a number**
 		// (#976); lent on to a `mut` parameter it is `&mut *c` already.
 		// A postfix base puts it in parentheses.
@@ -2167,7 +2189,7 @@ impl EmitState {
 			names.push(emit_text(world, n))
 		}
 		// In a list no type is declared for it says its own (#4236).
-		let named = self.emit_kept_code_type(host, at, pauses, fails, false)
+		let named = self.emit_kept_code_type(host, at, pauses, fails, false, [])
 		out.push("nikaia_std::func::Kept(")
 		if named != null {
 			out.push(f"{{ let __nikaia_code: {named ?? ""} = ")

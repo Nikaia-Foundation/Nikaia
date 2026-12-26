@@ -1,0 +1,25 @@
+error[NK1131]: You can't give `v` to a function kept for later here: a `mut` parameter is only borrowed.
+   --> tests/a_returned_lambda_takes_no_mut_list_parameter.nika:11:18
+    |
+ 11 | 	return K { run: fn(x) { x + v.len() } }
+    |                  ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `mut v` is passed as `ref mut`, so the caller's `Vec[i64]` is changed in place and stays the caller's. A function kept to be called later, or a task, takes the variables it uses with it, which would take it from its owner (Part I 5.4).
+    = help: Make a copy before and use the copy inside: `let copy = v.clone()`. Or, if the function is meant to use up its value, take `keep v` and change a local of its own: `let mut own = v`.
+error[NK1131]: You can't give `v` to a function kept for later here: a `mut` parameter is only borrowed.
+   --> tests/a_returned_lambda_takes_no_mut_list_parameter.nika:16:9
+    |
+ 16 | 	return fn(x) { x + v.len() }
+    |         ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `mut v` is passed as `ref mut`, so the caller's `Vec[i64]` is changed in place and stays the caller's. A function kept to be called later, or a task, takes the variables it uses with it, which would take it from its owner (Part I 5.4).
+    = help: Make a copy before and use the copy inside: `let copy = v.clone()`. Or, if the function is meant to use up its value, take `keep v` and change a local of its own: `let mut own = v`.
+error[NK1131]: You can't give `b` to a function kept for later here: a `mut` parameter is only borrowed.
+   --> tests/a_returned_lambda_takes_no_mut_list_parameter.nika:21:18
+    |
+ 21 | 	return K { run: fn(x) { x + b.items.len() } }
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `mut b` is passed as `ref mut`, so the caller's `Bag` is changed in place and stays the caller's. A function kept to be called later, or a task, takes the variables it uses with it, which would take it from its owner (Part I 5.4).
+    = help: Make a copy before and use the copy inside: `let copy = b.clone()`. Or, if the function is meant to use up its value, take `keep b` and change a local of its own: `let mut own = b`.
+3 type errors

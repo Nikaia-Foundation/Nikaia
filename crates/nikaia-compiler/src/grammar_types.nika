@@ -182,18 +182,24 @@ pub struct GrammarTypesPackage {
 	/// takes types, by package (empty for this one) and name, and whether
 	/// each is `pub`.
 	pub forwards: collections::BTreeMap[(String, String), bool],
-	/// The functions that walk a type's shape (`T::fields`, `T::kind`), by
-	/// package (empty for this one) and name, and whether each is `pub`: one
-	/// of another package is taken from its source where it is called, since
-	/// only the calling package knows the type it is copied for
-	/// (ADR-type-kinds-v1 D2, ADR-specialization-1 D9).
-	pub walks: collections::BTreeMap[(String, String), bool],
-	/// Those of another package's this one calls.
-	pub taken: collections::BTreeSet[(String, String)],
 	/// The rules and functions of another package that take types and that
 	/// it does not offer: only a copy of its own function calls them.
 	pub hidden: collections::BTreeSet[(String, String)],
 	pub asked: Vec[GrammarTypesShared],
+	/// Its `pub` functions: what another package may call by a path.
+	pub open: collections::BTreeSet[String],
+	/// What its shape walks walk (`check_program_walks`), with those it calls
+	/// of other packages, by their copies' names.
+	pub shapes_walked: collections::BTreeMap[String, String],
+	/// The same of the other packages' alone, which `shapes_walked` is found
+	/// from.
+	pub shapes_beside: collections::BTreeMap[String, String],
+	/// **The functions of other packages that exist only as copies**, one per
+	/// type (ADR-304 D6, ADR-specialization-1 D9, #5012):
+	/// by the path this package calls each by, `walks::dispatch`.
+	pub copied: collections::BTreeSet[String],
+	/// Those of them its files call, and so hold a copy of.
+	pub taken: collections::BTreeSet[String],
 }
 
 /// A package none of whose files has been read.
@@ -210,51 +216,20 @@ pub fn grammar_types_package() -> GrammarTypesPackage {
 		made: collections::BTreeSet(),
 		offered: collections::BTreeSet(),
 		forwards: collections::BTreeMap(),
-		walks: collections::BTreeMap(),
-		taken: collections::BTreeSet(),
 		hidden: collections::BTreeSet(),
 		asked: [],
+		open: collections::BTreeSet(),
+		shapes_walked: collections::BTreeMap(),
+		shapes_beside: collections::BTreeMap(),
+		copied: collections::BTreeSet(),
+		taken: collections::BTreeSet(),
 	}
 }
 
 /// Whether any file of the package needs the copying: none, and every file
 /// stays as it was parsed.
 pub fn grammar_types_needed(package: ref GrammarTypesPackage) -> bool {
-	return package.rules.len() > 0 || package.chooses || package.walks.len() > 0
-}
-
-/// **The functions of a package that walk a type's shape** (ADR-type-kinds-v1
-/// D2, D11), over its `files`: kept in `package.walks`, and copied where
-/// another package calls one.
-pub fn grammar_types_walks(files: ref Vec[ParsedView], mut package: GrammarTypesPackage) sync {
-	let mut walks: collections::BTreeMap[String, String] = collections::BTreeMap()
-	for file in files {
-		check_function_field_walks(file, walks)
-	}
-	if walks.len() == 0 {
-		return
-	}
-	let mut changed = true
-	while changed {
-		changed = false
-		for file in files {
-			changed = check_function_walks_through(file, walks) || changed
-		}
-	}
-	for file in files {
-		for item in file.items {
-			match item.node {
-				Item::Fn { name, is_public, .. } => {
-					let called = file.text(name ?? continue)
-					if walks.contains_key(called) {
-						package.walks.insert((String(), called.clone()), is_public)
-						package.made.insert(called)
-					}
-				},
-				else => {},
-			}
-		}
-	}
+	return package.rules.len() > 0 || package.chooses || package.taken.len() > 0
 }
 
 /// **A type said in other words**: `words` resolves its names, `intern` gives
@@ -376,13 +351,6 @@ pub fn grammar_types_forwards_beside(
 			package.hidden.insert(key)
 		}
 	}
-	for ((of, name), public) in theirs.walks {
-		let key = (called.clone(), name.clone())
-		if of == "" && (public || tests_it) && !package.walks.contains_key(key) {
-			package.walks.insert(key, true)
-			met = true
-		}
-	}
 	return met
 }
 
@@ -431,8 +399,11 @@ pub fn grammar_types_read(
 				package.declared.insert(f"{words.resolve(name)}")
 				package.made.insert(f"{words.resolve(name)}")
 			},
-			Item::Fn { name, receiver, args, .. } => {
+			Item::Fn { name, receiver, args, is_public, .. } => {
 				let called = name ?? continue
+				if is_public {
+					package.open.insert(f"{words.resolve(called)}")
+				}
 				if receiver == null && grammar_packages_made(args, words, aliases) {
 					package.made.insert(f"{words.resolve(called)}")
 				}
@@ -497,7 +468,7 @@ pub fn grammar_types_forwards(
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 	mut package: GrammarTypesPackage,
 ) -> bool {
-	if package.rules.len() == 0 && package.forwards.len() == 0 && package.walks.len() == 0 {
+	if package.rules.len() == 0 && package.forwards.len() == 0 {
 		return false
 	}
 	let mut met = false
@@ -516,12 +487,6 @@ pub fn grammar_types_forwards(
 				let mut body = item.node.clone()
 				let mut walk = grammar_types_asking(package, aliases, false)
 				grammar_types_walk_item(body, words, intern, walk)
-				// One that calls another package's walk may hand it its type.
-				if walk.taken.len() > 0 && !package.walks.contains_key(key) {
-					package.walks.insert(key.clone(), is_public)
-					package.made.insert(named.clone())
-					met = true
-				}
 				for call in walk.calls {
 					if call.types.iter().any(fn(ty) { grammar_types_mentions(ty, own, words) }) {
 						package.forwards.insert(key, is_public)
@@ -682,7 +647,6 @@ pub fn grammar_types_functions(
 		made.node = numbered.item
 		work.again.extend(numbered.pairs)
 		grammar_types_walk_item(made.node, words, intern, walk)
-		package.taken.extend(walk.taken)
 		for call in walk.calls {
 			grammar_types_ask_shared(package, call, asked.file, asked.id, words, plain, share)
 		}
@@ -796,7 +760,7 @@ pub fn grammar_types_call(
 	share: fn(ref String) -> winnow_grammar::Symbol sync,
 	mut package: GrammarTypesPackage,
 ) -> GrammarTypesRefusal? {
-	if package.rules.len() == 0 && package.forwards.len() == 0 && package.walks.len() == 0 {
+	if package.rules.len() == 0 && package.forwards.len() == 0 {
 		return null
 	}
 	let mut walk = grammar_types_asking(package, aliases, false)
@@ -813,7 +777,6 @@ pub fn grammar_types_call(
 		}
 		return grammar_types_value_refused(walk.refused_callee, at)
 	}
-	package.taken.extend(walk.taken)
 	let none: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for (call, id) in walk.calls.iter().zip(walk.call_ids.iter()) {
 		let mut types: Vec[Type] = []
@@ -839,19 +802,197 @@ fn grammar_types_item_name(owner: String) -> String {
 	return grammar_packages_copied(package, named)
 }
 
-/// **The grammars of `package` this package calls**, and its functions that
-/// hand their types on or walk a type's shape, by their names there: what is
-/// taken from its files (`grammar_packages_taken`).
+/// **What a package's shape walks are, kept in what it says to the others**:
+/// `walked` is `check_program_walks` of its files. A copy that reaches one
+/// takes it along, as it takes a `comptime`.
+pub fn grammar_types_walked(
+	mut package: GrammarTypesPackage,
+	walked: collections::BTreeMap[String, String],
+) {
+	for name in walked.keys() {
+		if grammar_types_walks_itself(package, name) {
+			package.made.insert(name.clone())
+		}
+	}
+	package.shapes_walked = walked
+}
+
+/// Whether `name`, of what is said of a package's shape walks, is a function
+/// the package itself declares.
+fn grammar_types_walks_itself(package: ref GrammarTypesPackage, name: String) -> bool {
+	return !name.contains("$")
+		&& !name.contains("::")
+		&& !package.shapes_beside.contains_key(name)
+}
+
+/// **The functions a package offers that exist only as copies**
+/// (ADR-304 D6): its `pub` shape walks. A copy for a `comptime` parameter is
+/// made only for the calls of the file that declares the function. To its own
+/// test programs (`tests_it`, ADR-403 D1) it offers those that are not `pub` too.
+fn grammar_types_offers(package: ref GrammarTypesPackage, tests_it: bool) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for name in package.shapes_walked.keys() {
+		if package.open.contains(name) || tests_it && grammar_types_walks_itself(package, name) {
+			out.push(name.clone())
+		}
+	}
+	return out
+}
+
+/// Whether another package can call something of this one that is copied
+/// where it is called: an entry of a `pub` grammar that takes types, or a
+/// function that exists only as copies.
+pub fn grammar_types_copied_elsewhere(package: ref GrammarTypesPackage) -> bool {
+	return package.rules.len() > 0 || grammar_types_offers(package, false).len() > 0
+}
+
+/// Whether a file's text may hold what is copied where another package calls
+/// it, without parsing it: a grammar, or a function with type parameters.
+pub fn grammar_types_may_be_copied(text: String) -> bool {
+	if text.contains("grammar") {
+		return true
+	}
+	for part in text.split("fn ").skip(1) {
+		let (named, _) = part.split_once("(") ?? continue
+		if named.contains("[") {
+			return true
+		}
+	}
+	return false
+}
+
+/// **The functions of other packages the files call**, each by its path as a
+/// shape walk with nothing said of it: what they are is known only beside
+/// those packages.
+pub fn grammar_types_paths_called(
+	files: ref Vec[ParsedView],
+) -> collections::BTreeMap[String, String] {
+	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for file in files {
+		for item in file.items {
+			match item.node {
+				Item::Fn { generics, body, .. } => if generics.len() > 0 {
+					for expr in visited_in_block(body) {
+						match expr {
+							Expr::Path(segments, _) => {
+								if segments.len() == 2 {
+									out.insert(path_text(segments, file.words), "")
+								}
+							},
+							else => {},
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return out
+}
+
+/// **What the functions of `theirs` say to a package that calls it
+/// `called`** (ADR-specialization-1 D9, #5012): those that exist only as
+/// copies, by their paths; to its own test programs (`tests_it`) also those
+/// that are not `pub`.
+pub fn grammar_types_copied_beside(
+	mut package: GrammarTypesPackage,
+	theirs: ref GrammarTypesPackage,
+	called: String,
+	tests_it: bool,
+) {
+	for name in grammar_types_offers(theirs, tests_it) {
+		package.copied.insert(f"{called}::{name}")
+		// A function of the package that hands its own type parameter on to
+		// the copy walks a shape too.
+		let copy = grammar_packages_made_name(called, name)
+		for kind in ["", "$at ", "$functions ", "$beside "] {
+			let said: String = theirs.shapes_walked.get(f"{kind}{name}")?.clone() ?? continue
+			package.shapes_beside.insert(f"{kind}{copy}", said)
+		}
+	}
+}
+
+/// **Every call of another package's function that exists only as copies made
+/// the call of the package's own** (ADR-specialization-1 D9, #5012):
+/// `walks::dispatch(v)` becomes `walks__dispatch(v)`, and the function is
+/// taken into the package. Whether the file named one.
+pub fn grammar_types_take(
+	mut items: Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut package: GrammarTypesPackage,
+) -> bool {
+	if package.copied.len() == 0 {
+		return false
+	}
+	let none: collections::BTreeMap[String, Type] = collections::BTreeMap()
+	let mut walk = grammar_types_putting(none)
+	walk.putting = false
+	walk.aliases = aliases.clone()
+	walk.copied = package.copied.clone()
+	for mut item in items {
+		grammar_types_walk_item(item.node, words, intern, walk)
+	}
+	let met = walk.taken.len() > 0
+	package.taken.extend(walk.taken)
+	return met
+}
+
+/// The name of a function that exists only as copies made the package's own.
+fn grammar_types_take_named(
+	mut expr: Expr,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarTypesWalk,
+) {
+	match expr {
+		Expr::Path(segments, id) => {
+			if segments.len() != 2 {
+				return
+			}
+			let path = unaliased_in(
+				walk.aliases,
+				f"{words.resolve(segments[0])}::{words.resolve(segments[1])}",
+			)
+			if !walk.copied.contains(path) {
+				return
+			}
+			let (package, named) = path.split_once("::") ?? return
+			expr = Expr::Variable(intern(grammar_packages_made_name(package, named)), id)
+			walk.taken.insert(path)
+		},
+		else => {},
+	}
+}
+
+/// **The copies a library's own copied functions call**, by the names it has
+/// for them, each with the path the package that takes those functions calls
+/// the function by: `mid`'s `walks__dispatch` is the application's
+/// `w::dispatch`. `theirs` calls the third package `there`, the taking one
+/// calls it `here`.
+pub fn grammar_types_handed_on(
+	theirs: ref GrammarTypesPackage,
+	there: String,
+	here: String,
+	mut on: collections::BTreeMap[String, String],
+) {
+	for path in theirs.taken {
+		let (package, named) = path.split_once("::") ?? continue
+		if package == there {
+			on.insert(grammar_packages_made_name(package, named), f"{here}::{named}")
+		}
+	}
+}
+
+/// **The grammars of `package` this package calls, and the functions of it
+/// that hand their types on or exist only as copies**, by their names there:
+/// what is taken from its files (`grammar_packages_taken`).
 pub fn grammar_types_asked_of_package(
 	package: ref GrammarTypesPackage,
 	called: String,
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
-	for (from, named) in package.taken {
-		if from == called {
-			out.insert(named.clone())
-		}
-	}
 	for asked in package.asked {
 		if asked.function {
 			if asked.owner == called {
@@ -860,6 +1001,12 @@ pub fn grammar_types_asked_of_package(
 			continue
 		}
 		let (from, named) = asked.owner.split_once("::") ?? continue
+		if from == called {
+			out.insert(named.clone())
+		}
+	}
+	for path in package.taken {
+		let (from, named) = path.split_once("::") ?? continue
 		if from == called {
 			out.insert(named.clone())
 		}
@@ -2349,16 +2496,16 @@ struct GrammarTypesWalk {
 	/// another package's function calls (`GrammarTypesPackage`).
 	forwards: collections::BTreeMap[(String, String), bool],
 	hidden: collections::BTreeSet[(String, String)],
-	/// The functions of other packages that walk a type's shape, and those of
-	/// them the walk met.
-	walks: collections::BTreeMap[(String, String), bool],
-	taken: collections::BTreeSet[(String, String)],
 	/// What the file's aliases stand for, which a call's types are said by.
 	aliases: collections::BTreeMap[String, String],
 	calls: Vec[GrammarTypesCall],
 	call_ids: Vec[u32],
 	refused_at: u32?,
 	refused_callee: String,
+	/// The functions of other packages that exist only as copies, by their
+	/// paths, and those of them the walk met (`grammar_types_take`).
+	copied: collections::BTreeSet[String],
+	taken: collections::BTreeSet[String],
 	refused_untyped: bool,
 }
 
@@ -2380,7 +2527,7 @@ fn grammar_types_asking(
 		rules: package.entries.clone(),
 		forwards: package.forwards.clone(),
 		hidden: hidden,
-		walks: package.walks.clone(),
+		copied: collections::BTreeSet(),
 		taken: collections::BTreeSet(),
 		aliases: aliases.clone(),
 		calls: [],
@@ -2399,13 +2546,13 @@ fn grammar_types_putting(bound: ref collections::BTreeMap[String, Type]) -> Gram
 		rules: collections::BTreeSet(),
 		forwards: collections::BTreeMap(),
 		hidden: collections::BTreeSet(),
-		walks: collections::BTreeMap(),
-		taken: collections::BTreeSet(),
 		aliases: collections::BTreeMap(),
 		calls: [],
 		call_ids: [],
 		refused_at: null,
 		refused_callee: "",
+		copied: collections::BTreeSet(),
+		taken: collections::BTreeSet(),
 		refused_untyped: false,
 	}
 }
@@ -2425,6 +2572,62 @@ fn grammar_types_walk_item(
 		Item::Impl { methods, .. } => {
 			for mut method in methods {
 				grammar_types_walk_item(method.node, words, intern, walk)
+			}
+		},
+		// A rule's actions and guards name a type of the rule's own, so only
+		// the names of functions are read in them.
+		Item::Grammar(def) => if walk.copied.len() > 0 {
+			for mut rule in def.rules {
+				grammar_types_walk_alts(rule.alts, words, intern, walk)
+			}
+		},
+		else => {},
+	}
+}
+
+fn grammar_types_walk_alts(
+	mut alts: Vec[GrammarAlt],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarTypesWalk,
+) {
+	for mut alt in alts {
+		grammar_types_walk_pattern(alt.pattern.node, words, intern, walk)
+		grammar_types_walk_else(alt.action, words, intern, walk)
+	}
+}
+
+/// The guards, the folds and the actions inside a pattern.
+fn grammar_types_walk_pattern(
+	mut pattern: Pattern,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarTypesWalk,
+) {
+	match pattern {
+		Pattern::Seq(parts) => {
+			for mut part in parts {
+				grammar_types_walk_pattern(part.node, words, intern, walk)
+			}
+		},
+		Pattern::Choice(parts) => {
+			for mut part in parts {
+				grammar_types_walk_pattern(part.node, words, intern, walk)
+			}
+		},
+		Pattern::Bind { pat, .. } => grammar_types_walk_pattern(pat.node, words, intern, walk),
+		Pattern::Repeat { pat, .. } => grammar_types_walk_pattern(pat.node, words, intern, walk),
+		Pattern::Counted { pat, .. } => grammar_types_walk_pattern(pat.node, words, intern, walk),
+		Pattern::Group(inner) => grammar_types_walk_pattern(inner.node, words, intern, walk),
+		Pattern::Guard { cond, .. } => grammar_types_walk_expr(cond, words, intern, walk),
+		Pattern::Fold(spec) => {
+			grammar_types_walk_expr(spec.init, words, intern, walk)
+			grammar_types_walk_expr(spec.step, words, intern, walk)
+			grammar_types_walk_maybe(spec.merge, words, intern, walk)
+		},
+		Pattern::Choose { arms, .. } => {
+			for mut arm in arms {
+				grammar_types_walk_alts(arm.alts, words, intern, walk)
 			}
 		},
 		else => {},
@@ -2628,6 +2831,8 @@ fn grammar_types_walk_expr(
 	}
 	if walk.putting {
 		grammar_types_put_in(expr, words, intern, walk)
+	} else if walk.copied.len() > 0 {
+		grammar_types_take_named(expr, words, intern, walk)
 	} else {
 		grammar_types_ask(expr, words, intern, walk)
 	}
@@ -2787,73 +2992,6 @@ fn grammar_types_head(
 	}
 }
 
-/// **A call `toml::write(v)` of another package's function that walks a type's
-/// shape** (ADR-specialization-1 D9) made the call of the function as it is
-/// taken into this package, `toml__write(v)`; its type arguments stay.
-fn grammar_types_take(
-	mut expr: Expr,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
-	mut walk: GrammarTypesWalk,
-) {
-	if walk.walks.len() == 0 {
-		return
-	}
-	match expr {
-		Expr::Call { func, args, config, id } => {
-			let named: Expr? = grammar_types_taken_func(func, words, intern, walk)
-			expr = Expr::Call { func: named ?? func, args: args, config: config, id: id }
-		},
-		else => {},
-	}
-}
-
-/// `func` naming such a function as it is taken into this package, with the
-/// types its brackets write; nothing where it names none.
-fn grammar_types_taken_func(
-	func: ref Expr,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
-	mut walk: GrammarTypesWalk,
-) -> Expr? {
-	match func {
-		Expr::Index { base, index, id } => {
-			let name = grammar_types_taken_name(base, words, intern, walk) ?? return null
-			return Expr::Index { base: name, index: index.clone(), id: id }
-		},
-		else => return grammar_types_taken_name(func, words, intern, walk),
-	}
-}
-
-/// The name such a function has in this package, where `func` names one,
-/// which is then met.
-fn grammar_types_taken_name(
-	func: ref Expr,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
-	mut walk: GrammarTypesWalk,
-) -> Expr? {
-	match func {
-		Expr::Path(segments, id) => {
-			if segments.len() != 2 {
-				return null
-			}
-			let of = unaliased_in(
-				walk.aliases,
-				f"{words.resolve(segments[0])}::{words.resolve(segments[1])}",
-			)
-			let (package, name) = of.split_once("::") ?? return null
-			let key = (package.clone(), name.clone())
-			if !walk.walks.contains_key(key) {
-				return null
-			}
-			walk.taken.insert(key)
-			return Expr::Variable(intern(grammar_types_function_name(package, name)), id)
-		},
-		else => return null,
-	}
-}
-
 /// A call of a rule that takes types made the call of its copy, the copy
 /// asked for kept; a call whose brackets hold a value kept as the first
 /// refusal, unless there is one.
@@ -2863,7 +3001,6 @@ fn grammar_types_ask(
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 	mut walk: GrammarTypesWalk,
 ) {
-	grammar_types_take(expr, words, intern, walk)
 	let call_id = id_of(expr)
 	let asked = grammar_types_asked(expr, walk, words, intern) ?? return
 	if asked.call == null || asked.func == null {

@@ -2376,6 +2376,12 @@ impl EmitState {
 				}
 				out.push(f" @ __wg_at => p:{rule}_value(i = {index})\n")
 				out.push(f"            -> {{ match p {{ Some(p) => (__wg_at.start, p), None => {fail}::nikaia_std::grammar::member_unknown(&k)))) }} }}\n")
+				// **The field's guard says nothing of the document** (#5379): a
+				// failed `if(..)` names its condition as expected, what fails
+				// inside a `not(..)` is no expectation. A `not` also keeps
+				// the error of its alternation from being recorded where the
+				// parse backs out of it; the cut above (`=>`) lets none back
+				// out, so keep the two together.
 				out.push(f"\n        rule {rule}_value(i: usize) -> {self.rust_option()}<{piece}> =\n")
 				let mut separator = "  "
 				for i in 0..<fields.len() {
@@ -2383,7 +2389,7 @@ impl EmitState {
 						named => {
 							let mut one = nothing.clone()
 							one[i] = "Some(None)"
-							out.push(f"        {separator}if(i == {i}) {emit_text(world, named)}\n")
+							out.push(f"        {separator}not(if(i != {i})) {emit_text(world, named)}\n")
 							out.push(f"            -> {{ Some({emit_members_tuple(one)}) }}\n")
 							separator = "| "
 						},
@@ -2396,17 +2402,17 @@ impl EmitState {
 					))?.contains("EitherText")
 						?? false
 					one[i] = f"Some(Some({self.member_into(world, walk, host, fields[i].ty, "v", from_either)}))"
-					out.push(f"        {separator}if(i == {i}) v:{emit_text(world, fields[i].value)}\n")
+					out.push(f"        {separator}not(if(i != {i})) v:{emit_text(world, fields[i].value)}\n")
 					out.push(f"            -> {{ Some({emit_members_tuple(one)}) }}\n")
 					separator = "| "
 				}
 				match on_unknown {
 					named => {
-						out.push(f"        {separator}if(i == {fields.len()}) {emit_text(world, named)}\n")
+						out.push(f"        {separator}not(if(i != {fields.len()})) {emit_text(world, named)}\n")
 						out.push(f"            -> {{ Some({emit_members_tuple(nothing)}) }}\n")
 					},
 					null => {
-						out.push(f"        {separator}if(i == {fields.len()}) \"\"\n")
+						out.push(f"        {separator}not(if(i != {fields.len()})) \"\"\n")
 						out.push("            -> { None }\n")
 					},
 				}

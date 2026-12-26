@@ -36,6 +36,7 @@ fn emit_flow_a_jumping_coalesce(
 ) -> bool {
 	return match node {
 		Expr::Coalesce { fallback, .. } => jumps_at_the_end(fallback)
+			|| leaves_expr(fallback, fn(e) { false }, prover_no_holes, true)
 			|| emit_flow_never_returns(world, facts, fallback),
 		else => false,
 	}
@@ -312,6 +313,7 @@ impl EmitState {
 		pauses: bool,
 		fails: bool,
 		from_a_let: bool,
+		types: ref Vec[String],
 	) -> String? {
 		let code = self.facts.kept_code_types.get(key) ?? return null
 		let given: Vec[Ty] = match code {
@@ -324,8 +326,11 @@ impl EmitState {
 		}
 		let mut params: Vec[String] = []
 		let mut lent = false
-		for one in given {
-			let spelled = kept_code_part(one)
+		for (at, one) in given.iter().enumerate() {
+			// What the `fn` type a bound lambda is handed to says of its
+			// parameter (#5119) is written alike here and on the closure.
+			let said = types.get(at) ?? "_"
+			let spelled = if said == "_" { kept_code_part(one) } else { said.clone() }
 			if (spelled == "_" || spelled == "&mut _") && !from_a_let {
 				return null
 			}
@@ -356,6 +361,13 @@ impl EmitState {
 	}
 
 	/// The scope inside a lambda: nothing around it but the `mut` names.
+	/// The places changed for their owner a kept lambda or a task copies
+	/// (#5135), each as it is written below.
+	fn emit_flow_copies(ref self, key: i64) -> Vec[String] {
+		let found = self.facts.kept_copies.get(key) ?? return []
+		return found.iter().map(fn(name) { escaped_name(name) }).collect()
+	}
+
 	fn emit_flow_inside_scope(
 		ref self,
 		changed: Vec[winnow_grammar::Symbol],
@@ -452,8 +464,8 @@ impl EmitState {
 		while place < names.len() as i64 {
 			if self.facts.copied_item_params.contains((node_key(node), place))
 				|| self.facts.copied_mut_item_params.contains((node_key(node), place)) {
-					takes_out = true
-				}
+				takes_out = true
+			}
 			place += 1
 		}
 		// **A lambda a chain over a stream calls in its loop is typed**
@@ -620,7 +632,10 @@ impl EmitState {
 		// (#95 step 6): moved behind an `Arc` here, and each call's future holds a
 		// count of it rather than a copy.
 		let owned = self.emit_flow_owned(node_key(node))
-		let block = hulls.len() > 0 || owned.len() > 0
+		// **A place changed for its owner is copied before the closure**
+		// (#5135), and a view of the copy stands in for its `&mut` inside.
+		let copies = self.emit_flow_copies(node_key(node))
+		let block = hulls.len() > 0 || owned.len() > 0 || copies.len() > 0
 		// **An integer result is said where the future is made** (#1029): a
 		// typed `let`, since a cast does not carry the type into the `async`
 		// block and a bare literal there would be `i32`.
@@ -634,6 +649,9 @@ impl EmitState {
 			for taken in owned {
 				let name = escaped_name(taken)
 				out.push(f"let {name} = std::sync::Arc::new({name}); ")
+			}
+			for name in copies {
+				out.push(f"let {name} = *{name}; ")
 			}
 		}
 		// **A `mut` parameter is the lambda's own value**: a kept function is
@@ -671,7 +689,7 @@ impl EmitState {
 				bound.push(name)
 			}
 		}
-		let named = self.emit_kept_code_type(host, node_key(node), pauses, fails, from_a_let)
+		let named = self.emit_kept_code_type(host, node_key(node), pauses, fails, from_a_let, types)
 		out.push("nikaia_std::func::Kept(")
 		if named != null {
 			out.push(f"{{ let __nikaia_code: {named ?? ""} = ")
@@ -729,8 +747,10 @@ impl EmitState {
 		if pauses {
 			walk.in_a_pausing_kept_lambda += 1
 		}
+		let views = copies.iter().map(fn(name) { f"let {name} = &{name};" }).collect().join(" ")
 		if fails {
-			out.push(if leaves { "{ " } else { "{ let __nikaia_done = " })
+			out.push(f"{{ {views}")
+			out.push(if leaves { " " } else { " let __nikaia_done = " })
 			self.emit_core_block(
 				world,
 				walk,
@@ -744,17 +764,43 @@ impl EmitState {
 			)
 			out.push(if leaves { " }" } else { "; Ok(__nikaia_done) }" })
 		} else {
-			self.emit_core_block(
-				world,
-				walk,
-				out,
-				host,
-				body,
-				depth,
-				inside,
-				inside_scope,
-				if valueless { EmitTail::Statement } else { EmitTail::Return },
-			)
+			let tail = if valueless { EmitTail::Statement } else { EmitTail::Return }
+			// The views open the body's own block, so a body of one
+			// expression is not a block in a block (rustc's
+			// `unused_braces`); a group keeps its own around it.
+			let group = self.emit_async_body_group(body) != 0
+			if copies.len() > 0 && !group {
+				self.emit_stmt_block_opening_with(
+					world,
+					walk,
+					out,
+					host,
+					body,
+					depth,
+					inside,
+					inside_scope,
+					tail,
+					views,
+				)
+			} else {
+				if copies.len() > 0 {
+					out.push(f"{{ {views} ")
+				}
+				self.emit_core_block(
+					world,
+					walk,
+					out,
+					host,
+					body,
+					depth,
+					inside,
+					inside_scope,
+					tail,
+				)
+				if copies.len() > 0 {
+					out.push(" }")
+				}
+			}
 		}
 		if pauses {
 			walk.in_a_pausing_kept_lambda -= 1
@@ -769,7 +815,20 @@ impl EmitState {
 				out.push(" }")
 			}
 		}
-		out.push(if named != null { "); __nikaia_code })" } else { "))" })
+		if named != null {
+			out.push("); __nikaia_code })")
+		} else if from_a_let {
+			// What nothing recorded a type for is cast to the `dyn Fn` of the
+			// parameters it is known to take (#5119).
+			let crossing = if host.overlaps_user_code() {
+				" + std::marker::Send + std::marker::Sync"
+			} else {
+				""
+			}
+			out.push(f") as std::sync::Arc<dyn ::core::ops::Fn({types.join(", ")}) -> _{crossing}>)")
+		} else {
+			out.push("))")
+		}
 		if block {
 			out.push(" }")
 		}
@@ -885,56 +944,56 @@ impl EmitState {
 		// against text.
 		if (op == BinaryOp::Eq || op == BinaryOp::Ne)
 			&& self.facts.path_comparisons.contains(site) {
-				if op == BinaryOp::Ne {
-					out.push("!")
-				}
-				out.push("nikaia_std::fs::path::same(&(")
-				self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
-				out.push("), &(")
-				self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
-				out.push("))")
-				return
+			if op == BinaryOp::Ne {
+				out.push("!")
 			}
+			out.push("nikaia_std::fs::path::same(&(")
+			self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
+			out.push("), &(")
+			self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
+			out.push("))")
+			return
+		}
 		// **A text compared with an `f"…"` of text parts** (#2405): the
 		// lengths, then the parts, in place; the formatted text never built.
 		if (op == BinaryOp::Eq || op == BinaryOp::Ne)
 			&& self.facts.compared_formats.contains(site)
 			&& !walk.held.contains_key(node_key(lhs))
 			&& !walk.held.contains_key(node_key(rhs)) {
-				let kind: String = if op == BinaryOp::Eq { "==" } else { "!=" }
-				if self.emit_format_compared(
-					world,
-					walk,
-					out,
-					host,
-					kind,
-					lhs,
-					rhs,
-					true,
-					false,
-					depth,
-					wide,
-					scope,
-				) {
-					return
-				}
-				if self.emit_format_compared(
-					world,
-					walk,
-					out,
-					host,
-					kind,
-					rhs,
-					lhs,
-					false,
-					false,
-					depth,
-					wide,
-					scope,
-				) {
-					return
-				}
+			let kind: String = if op == BinaryOp::Eq { "==" } else { "!=" }
+			if self.emit_format_compared(
+				world,
+				walk,
+				out,
+				host,
+				kind,
+				lhs,
+				rhs,
+				true,
+				false,
+				depth,
+				wide,
+				scope,
+			) {
+				return
 			}
+			if self.emit_format_compared(
+				world,
+				walk,
+				out,
+				host,
+				kind,
+				rhs,
+				lhs,
+				false,
+				false,
+				depth,
+				wide,
+				scope,
+			) {
+				return
+			}
+		}
 		// **A `u64` and a signed integer compare as numbers** (ADR-285 D32): a
 		// sign test and a compare, the sides in the order they were written.
 		if self.facts.mixed_comparisons.contains_key(site) {
@@ -1037,14 +1096,14 @@ impl EmitState {
 			|| self.emit_stmt_a_kept_name(world, walk, rhs)
 		if self.facts.ordered_texts.contains(site)
 			|| ((op == BinaryOp::Eq || op == BinaryOp::Ne) && kept_side && self.facts.text_equalities.contains(site)) {
-				let symbol = binary_op(op)
-				out.push("::core::convert::AsRef::<str>::as_ref(&(")
-				self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
-				out.push(f")) {symbol} ::core::convert::AsRef::<str>::as_ref(&(")
-				self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
-				out.push("))")
-				return
-			}
+			let symbol = binary_op(op)
+			out.push("::core::convert::AsRef::<str>::as_ref(&(")
+			self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
+			out.push(f")) {symbol} ::core::convert::AsRef::<str>::as_ref(&(")
+			self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
+			out.push("))")
+			return
+		}
 		// **A never-negative signed number divided by a positive literal**
 		// (#1840) is divided as its unsigned twin: the quotient and the
 		// remainder are the same, and the machine code is a shift or a mask
@@ -1055,17 +1114,17 @@ impl EmitState {
 			&& self.facts.constant_divisions.contains_key(site)
 			&& !self.facts.compared_numbers.contains((site, "lhs"))
 			&& walk.never_negative(world, scope.function, lhs) {
-				let ty = (self.facts.constant_divisions.get(site) ?? "").clone()
-				let twin = f"u{ty.strip_prefix("i") ?? ""}"
-				// A method turns it back, not an `as`: a cast needs parentheses
-				// beside a `<` or a `-`, and they are unneeded elsewhere.
-				out.push("((")
-				self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
-				out.push(f") as {twin} {binary_op(op)} ")
-				self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
-				out.push(").cast_signed()")
-				return
-			}
+			let ty = (self.facts.constant_divisions.get(site) ?? "").clone()
+			let twin = f"u{ty.strip_prefix("i") ?? ""}"
+			// A method turns it back, not an `as`: a cast needs parentheses
+			// beside a `<` or a `-`, and they are unneeded elsewhere.
+			out.push("((")
+			self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
+			out.push(f") as {twin} {binary_op(op)} ")
+			self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
+			out.push(").cast_signed()")
+			return
+		}
 		// **The arithmetic of a believed `assume` is exact** (ADR-376 D2): a
 		// claim whose arithmetic overflows is false, and a false believed
 		// claim is undefined behaviour, so `+`, `-` and `*` in it are written
@@ -1075,21 +1134,21 @@ impl EmitState {
 			&& !wide.inferred
 			&& (op == BinaryOp::Add || op == BinaryOp::Sub || op == BinaryOp::Mul)
 			&& self.believed_arithmetic.contains_key(site) {
-				let ty = (self.believed_arithmetic.get(site) ?? "").clone()
-				if emit_flow_is_whole(ty) {
-					let name = match op {
-						BinaryOp::Add => "unchecked_add",
-						BinaryOp::Sub => "unchecked_sub",
-						else => "unchecked_mul",
-					}
-					out.push(f"<{ty}>::{name}(")
-					self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
-					out.push(", ")
-					self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
-					out.push(")")
-					return
+			let ty = (self.believed_arithmetic.get(site) ?? "").clone()
+			if emit_flow_is_whole(ty) {
+				let name = match op {
+					BinaryOp::Add => "unchecked_add",
+					BinaryOp::Sub => "unchecked_sub",
+					else => "unchecked_mul",
 				}
+				out.push(f"<{ty}>::{name}(")
+				self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
+				out.push(", ")
+				self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
+				out.push(")")
+				return
 			}
+		}
 		// **An operation proved to stay inside its type** is written without its
 		// check, naming the type the proof was about (ADR-prover-checks-v2 D10).
 		if self.proven_arithmetic.contains_key(site) && !wide.widen && !wide.inferred {
@@ -1173,16 +1232,16 @@ impl EmitState {
 			&& !viewed
 			&& emit_flow_is_cut(lhs)
 			&& emit_flow_is_cut(rhs) {
-				if op == BinaryOp::Ne {
-					out.push("!")
-				}
-				out.push("nikaia_std::same!(")
-				self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
-				out.push(", ")
-				self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
-				out.push(")")
-				return
+			if op == BinaryOp::Ne {
+				out.push("!")
 			}
+			out.push("nikaia_std::same!(")
+			self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
+			out.push(", ")
+			self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
+			out.push(")")
+			return
+		}
 		let deref_left = self.facts.compared_views.contains((site, "lhs"))
 		if deref_left {
 			out.push("*")
@@ -1297,7 +1356,11 @@ impl EmitState {
 		value: ref Expr,
 	) -> bool {
 		return match value {
-			Expr::Variable(name, _) => self.stream_counted(walk, scope.function, emit_text(world, name)),
+			Expr::Variable(name, _) => self.stream_counted(
+				walk,
+				scope.function,
+				emit_text(world, name),
+			),
 			else => false,
 		}
 	}
@@ -1372,7 +1435,12 @@ impl EmitState {
 		// both text; a fallback that jumps is the `match`'s own arm, and one
 		// of text of its own makes both sides owned.
 		let walked = match value {
-			Expr::MethodCall { receiver, .. } => self.kept_walk_plan(walk, scope.function, node_key(receiver)) != null,
+			Expr::MethodCall { receiver, .. } => self.kept_walk_plan(
+				walk,
+				scope.function,
+				node_key(receiver),
+			)
+				!= null,
 			else => false,
 		}
 		if walked {
@@ -1382,15 +1450,17 @@ impl EmitState {
 				out.push(" { Some(__nikaia_value) => __nikaia_value, None => nikaia_std::tether::Held::literal(")
 				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
 				out.push(") }")
-			} else if jumps_at_the_end(fallback) || emit_flow_never_returns(world, self.facts, fallback) {
-				out.push(" { Some(__nikaia_value) => __nikaia_value, None => ")
-				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
-				out.push(" }")
-			} else {
-				out.push(" { Some(__nikaia_value) => String::from(&*__nikaia_value), None => String::from(")
-				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
-				out.push(") }")
-			}
+			} else if jumps_at_the_end(fallback) || emit_flow_never_returns(world,
+				self.facts,
+				fallback) {
+					out.push(" { Some(__nikaia_value) => __nikaia_value, None => ")
+					self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
+					out.push(" }")
+				} else {
+					out.push(" { Some(__nikaia_value) => String::from(&*__nikaia_value), None => String::from(")
+					self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
+					out.push(") }")
+				}
 			return
 		}
 		// **A fallback that jumps is a `match` and not a closure** (ADR-276 D20):
@@ -1402,113 +1472,130 @@ impl EmitState {
 		// the handler's label is refused there too. A fallback that goes into
 		// a slot (below) is in a `match` already. **And one whose fallback
 		// pauses** (#4582): its `.await` is refused inside the closure. **And
-		// one that may leave before it comes to a value** (`jumps_within`).
+		// one that jumps on some way** (#5055): the `return` of `a ?? if c { 7 }
+		// else { return 100 }` left the closure, and 100 became the value.
 		let slotted = self.facts.slot_fallbacks.contains_key(node_key(node))
 			&& walk.statements_open > 0
 			&& !flow.in_lambda
 		let fails = !slotted
 			&& (self.branch_can_fail(world, node_key(node), fallback)
 					|| self.task_pauses(world, fallback)
-					|| jumps_within(fallback))
+					|| leaves_expr(fallback, fn(e) { false }, prover_no_holes, true))
 		if jumps_at_the_end(fallback)
 			|| emit_flow_never_returns(world, self.facts, fallback)
 			|| fails {
-				// **A `let mut` of a `mut` place is a mutable view of the entry**
-				// (#816): `get_mut`, and the answer is the `&mut` itself.
-				if self.facts.mut_view_reads.contains_key(node_key(node)) {
-					match value {
-						// A field, or a `mut` parameter that is the option (#3017).
-						Expr::Field { .. } | Expr::Variable(..) => {
-							out.push("match ")
-							self.emit_expr(world, walk, out, host, value, depth, flow, scope)
-							out.push(".as_mut() { Some(__nikaia_value) => __nikaia_value, None => ")
-							self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
-							out.push(" }")
-							return
-						},
-						Expr::Index { base, index, .. } => {
-							let lend = self.facts.mut_view_reads.get(node_key(node)) ?? return
-							out.push(f"match nikaia_std::index::get_mut({lend}")
-							self.emit_core_postfix_base(
+			// **A `let mut` of a `mut` place is a mutable view of the entry**
+			// (#816): `get_mut`, and the answer is the `&mut` itself.
+			if self.facts.mut_view_reads.contains_key(node_key(node)) {
+				match value {
+					// A field, or a `mut` parameter that is the option (#3017).
+					Expr::Field { .. } | Expr::Variable(..) => {
+						out.push("match ")
+						self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+						out.push(".as_mut() { Some(__nikaia_value) => __nikaia_value, None => ")
+						self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
+						out.push(" }")
+						return
+					},
+					Expr::Index { base, index, .. } => {
+						let lend = self.facts.mut_view_reads.get(node_key(node)) ?? return
+						out.push(f"match nikaia_std::index::get_mut({lend}")
+						self.emit_core_postfix_base(
+							world,
+							walk,
+							out,
+							host,
+							base,
+							depth,
+							flow,
+							scope,
+						)
+						out.push(", ")
+						let key = self.map_key(index, false)
+						if key != null {
+							let form = key ?? return
+							self.emit_core_key(
+								world,
+								walk,
+								out,
+								host,
+								form,
+								index,
+								depth,
+								flow,
+								scope,
+							)
+						} else {
+							out.push("nikaia_std::index::at(")
+							self.emit_expr(world, walk, out, host, index, depth, flow, scope)
+							out.push(")")
+						}
+						out.push(") { Some(__nikaia_value) => __nikaia_value, None => ")
+						self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
+						out.push(" }")
+						return
+					},
+					else => {},
+				}
+			}
+			// **A loan on the left is opened, and the answer is a view** (ADR-279
+			// D10); a list element is read without the `*` (#819).
+			let opened_jump = self.emit_flow_opened(node)
+			out.push("match ")
+			let mut wrote = false
+			if opened_jump != "" {
+				match value {
+					Expr::Index { base, index, .. } => {
+						if self.map_key(index, false) == null {
+							self.emit_core_index_read(
 								world,
 								walk,
 								out,
 								host,
 								base,
+								index,
+								false,
 								depth,
 								flow,
 								scope,
 							)
-							out.push(", ")
-							let key = self.map_key(index, false)
-							if key != null {
-								let form = key ?? return
-								self.emit_core_key(
-									world,
-									walk,
-									out,
-									host,
-									form,
-									index,
-									depth,
-									flow,
-									scope,
-								)
-							} else {
-								out.push("nikaia_std::index::at(")
-								self.emit_expr(world, walk, out, host, index, depth, flow, scope)
-								out.push(")")
-							}
-							out.push(") { Some(__nikaia_value) => __nikaia_value, None => ")
-							self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
-							out.push(" }")
-							return
-						},
-						else => {},
-					}
+							wrote = true
+						}
+					},
+					else => {},
 				}
-				// **A loan on the left is opened, and the answer is a view** (ADR-279
-				// D10); a list element is read without the `*` (#819).
-				let opened_jump = self.emit_flow_opened(node)
-				out.push("match ")
-				let mut wrote = false
-				if opened_jump != "" {
-					match value {
-						Expr::Index { base, index, .. } => {
-							if self.map_key(index, false) == null {
-								self.emit_core_index_read(
-									world,
-									walk,
-									out,
-									host,
-									base,
-									index,
-									false,
-									depth,
-									flow,
-									scope,
-								)
-								wrote = true
-							}
-						},
-						else => {},
-					}
+			}
+			if !wrote {
+				self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+			}
+			// **An option in a list element is cloned out of it** (D31): the element
+			// is behind a borrow, and the `match` would move out of it.
+			if opened_jump == "" && emit_flow_a_field_of_an_index(value) {
+				out.push(".clone()")
+			}
+			out.push(opened_jump)
+			// **A number read past a jump is read out of the view** (#456). A
+			// `get` that copies its element out hands the number itself
+			// (#947): read out again, one whose type nothing has settled
+			// yet has no type below.
+			if self.facts.jump_lefts.contains_key(node_key(node)) {
+				// **Text of its own beside a view answers a view** (#5178):
+				// one made here goes into a slot, as a fallback does. In a
+				// lambda, which has no statement to declare one before, each
+				// side is an `EitherText`.
+				let made = self.facts.jump_lefts.get(node_key(node)) ?? false
+				if walk.statements_open == 0 || flow.in_lambda {
+					out.push(" { Some(__nikaia_value) => nikaia_std::either_text::either(__nikaia_value), None => ")
+				} else if made && opened_jump == "" {
+					let slot = f"__nikaia_slot_{walk.slot_count}"
+					walk.slot_count += 1
+					walk.slots.push(slot.clone())
+					out.push(f" {{ Some(__nikaia_value) => {slot}.insert(__nikaia_value).as_str(), None => ")
+				} else {
+					out.push(" { Some(__nikaia_value) => std::convert::AsRef::<str>::as_ref(__nikaia_value), None => ")
 				}
-				if !wrote {
-					self.emit_expr(world, walk, out, host, value, depth, flow, scope)
-				}
-				// **An option in a list element is cloned out of it** (D31): the element
-				// is behind a borrow, and the `match` would move out of it.
-				if opened_jump == "" && emit_flow_a_field_of_an_index(value) {
-					out.push(".clone()")
-				}
-				out.push(opened_jump)
-				// **A number read past a jump is read out of the view** (#456). A
-				// `get` that copies its element out hands the number itself
-				// (#947): read out again, one whose type nothing has settled
-				// yet has no type below.
-				if self.facts.copied_jump_reads.contains(node_key(node))
-					&& !self.facts.copied_walks.contains(node_key(value)) {
+			} else if self.facts.copied_jump_reads.contains(node_key(node))
+				&& !self.facts.copied_walks.contains(node_key(value)) {
 					out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => ")
 				} else if fails && !jumps_at_the_end(fallback) {
 					// **A value a failing fallback comes beside is read as
@@ -1518,10 +1605,10 @@ impl EmitState {
 				} else {
 					out.push(" { Some(__nikaia_value) => __nikaia_value, None => ")
 				}
-				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
-				out.push(" }")
-				return
-			}
+			self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
+			out.push(" }")
+			return
+		}
 		// **A `??` whose answer is only read lends its left side** (ADR-279 D5): the
 		// option is opened (`.as_deref()` for text, `.as_ref()` for the rest) and
 		// the fallback is a view of what it names.
@@ -1562,23 +1649,23 @@ impl EmitState {
 		if self.facts.slot_fallbacks.contains_key(node_key(node))
 			&& walk.statements_open > 0
 			&& !flow.in_lambda {
-				let slot = f"__nikaia_slot_{walk.slot_count}"
-				walk.slot_count += 1
-				walk.slots.push(slot.clone())
-				let text = self.facts.slot_fallbacks.get(node_key(node)) ?? false
-				out.push("match ")
-				self.emit_expr(world, walk, out, host, value, depth, flow, scope)
-				if text {
-					out.push(f" {{ Some(__nikaia_value) => std::convert::AsRef::<str>::as_ref(__nikaia_value), None => {slot}.insert(")
-					self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
-					out.push(").as_str() }")
-				} else {
-					out.push(f" {{ Some(__nikaia_value) => __nikaia_value, None => &*{slot}.insert(")
-					self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
-					out.push(") }")
-				}
-				return
+			let slot = f"__nikaia_slot_{walk.slot_count}"
+			walk.slot_count += 1
+			walk.slots.push(slot.clone())
+			let text = self.facts.slot_fallbacks.get(node_key(node)) ?? false
+			out.push("match ")
+			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+			if text {
+				out.push(f" {{ Some(__nikaia_value) => std::convert::AsRef::<str>::as_ref(__nikaia_value), None => {slot}.insert(")
+				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
+				out.push(").as_str() }")
+			} else {
+				out.push(f" {{ Some(__nikaia_value) => __nikaia_value, None => &*{slot}.insert(")
+				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
+				out.push(") }")
 			}
+			return
+		}
 		// Kap 3.5. `into()` because the fallback is written as the value it stands
 		// for, not as the type the option holds - `text ?? "none"` on a `String?`
 		// is the case it exists for. **Except for a number**, and that exception is
@@ -1656,9 +1743,9 @@ impl EmitState {
 		// that lives forever, so `index::or` answers `&[T]`.
 		if self.facts.view_fallbacks.contains(node_key(fallback))
 			&& emit_flow_an_empty_list(fallback) {
-				out.push("&[][..])")
-				return
-			}
+			out.push("&[][..])")
+			return
+		}
 		// **A name that is a view of text beside a view of text** (#719): read
 		// as `str`, whether it is `&String` or `&str` below.
 		if self.facts.text_view_fallbacks.contains(node_key(node)) {
@@ -2024,25 +2111,25 @@ impl EmitState {
 			&& sum == null
 			&& emit_catch_is_a_join(world, guarded_expr)
 			&& !walk.plain_tasks.contains(emit_join_receiver(world, guarded_expr)) {
-				let own_sum = self.sum_in(scope)
-				if own_sum != null {
-					sum = own_sum
-				} else if scope.channel == "std::boxed::Box<dyn std::error::Error>" {
+			let own_sum = self.sum_in(scope)
+			if own_sum != null {
+				sum = own_sum
+			} else if scope.channel == "std::boxed::Box<dyn std::error::Error>" {
+				sum = ""
+				boxed = true
+			} else if scope.channel.starts_with("nikaia_std::error::Thrown<")
+				&& self.emit_channel_holds_a_crash(scope.channel) {
+					named = true
+				} else if scope.channel.starts_with("nikaia_std::error::Thrown<") {
+					// **An envelope that holds no crash is raised** (D35, #2945):
+					// the handle hands `task::OrCrash` of it, the task's failure
+					// or its crash, which is opened as the box, by the type each
+					// arm names.
 					sum = ""
 					boxed = true
-				} else if scope.channel.starts_with("nikaia_std::error::Thrown<")
-					&& self.emit_channel_holds_a_crash(scope.channel) {
-						named = true
-					} else if scope.channel.starts_with("nikaia_std::error::Thrown<") {
-						// **An envelope that holds no crash is raised** (D35, #2945):
-						// the handle hands `task::OrCrash` of it, the task's failure
-						// or its crash, which is opened as the box, by the type each
-						// arm names.
-						sum = ""
-						boxed = true
-						named = false
-					}
-			}
+					named = false
+				}
+		}
 		// **A call through a function field fails in the box** (ADR-351 D2):
 		// the stored code's channel is the box, opened by the type each arm
 		// names.
@@ -2106,7 +2193,9 @@ impl EmitState {
 		// has none of.
 		let mut opened_as: String = ""
 		if caught && nested && !fallback && !fell_here && hold == "" {
-			let single = self.facts.caught_errors.get(at) ?? ""
+			let single = self.facts.turn_errors.get(f"{at} {self.turn_named(walk)}")
+				?? self.facts.caught_errors.get(at)
+				?? ""
 			if single != "" && !self.borrows_named(world, single) {
 				let kind = self.name_of_error(world, single)
 				if kind == 1 {
@@ -2246,45 +2335,45 @@ impl EmitState {
 		if passing.len() > 0
 			&& (call_callee_name(world.words, world.aliases, guarded_expr) ?? "")
 			== "supervisor::run" {
-				out.push(f"{pad}Err(nikaia_std::supervisor::Stopped::Handed(error)) => return Err(error.into()),\n")
-				handler_takes = f"Err(nikaia_std::supervisor::Stopped::Escalated({bound})) => "
-			} else if boxed.len() > 0 {
-				// **In the box, a fatal error is told by its type** (ADR-345 D2):
-				// one the handler does not name passes as itself.
-				for ty in boxed {
-					if !ty.contains("::") {
-						out.push(f"{pad}Err(error) if nikaia_std::error::holds::<{ty}>(&*error) => return Err(nikaia_std::error::reopened::<{ty}>(error).into()),\n")
-					}
+			out.push(f"{pad}Err(nikaia_std::supervisor::Stopped::Handed(error)) => return Err(error.into()),\n")
+			handler_takes = f"Err(nikaia_std::supervisor::Stopped::Escalated({bound})) => "
+		} else if boxed.len() > 0 {
+			// **In the box, a fatal error is told by its type** (ADR-345 D2):
+			// one the handler does not name passes as itself.
+			for ty in boxed {
+				if !ty.contains("::") {
+					out.push(f"{pad}Err(error) if nikaia_std::error::holds::<{ty}>(&*error) => return Err(nikaia_std::error::reopened::<{ty}>(error).into()),\n")
 				}
-			} else if passing.len() > 0 {
-				let caught_in = self.caught_sum(world, guarded_expr)
-				if caught_in == null {
-					out.push(f"{pad}Err(error) => return Err(error.into()),\n")
-					out.push(f"{pad}#[allow(unreachable_patterns)]\n")
-				} else {
-					let held_sum = (caught_in ?? "").clone()
-					for member in passing {
-						// **A hand-over whose child's own type the handler names is
-						// the handler's** (ADR-346 D7).
-						let mut unless: String = ""
-						if member == "supervisor::Handed" {
-							for ty in fatal_named(handler, world.words) {
-								if !ty.contains("::") && emit_is_fatal(self.own_contracts, ty) {
-									if !unless.is_empty() {
-										unless = f"{unless} && "
-									}
-									unless = f"{unless}nikaia_std::error::handed::<{ty}>(error.held()).is_none()"
+			}
+		} else if passing.len() > 0 {
+			let caught_in = self.caught_sum(world, guarded_expr)
+			if caught_in == null {
+				out.push(f"{pad}Err(error) => return Err(error.into()),\n")
+				out.push(f"{pad}#[allow(unreachable_patterns)]\n")
+			} else {
+				let held_sum = (caught_in ?? "").clone()
+				for member in passing {
+					// **A hand-over whose child's own type the handler names is
+					// the handler's** (ADR-346 D7).
+					let mut unless: String = ""
+					if member == "supervisor::Handed" {
+						for ty in fatal_named(handler, world.words) {
+							if !ty.contains("::") && emit_is_fatal(self.own_contracts, ty) {
+								if !unless.is_empty() {
+									unless = f"{unless} && "
 								}
+								unless = f"{unless}nikaia_std::error::handed::<{ty}>(error.held()).is_none()"
 							}
 						}
-						if !unless.is_empty() {
-							out.push(f"{pad}Err({self.sum_root()}{held_sum}::{sum_variant(member)}(error)) if {unless} => return Err(error.into()),\n")
-						} else {
-							out.push(f"{pad}Err({self.sum_root()}{held_sum}::{sum_variant(member)}(error)) => return Err(error.into()),\n")
-						}
+					}
+					if !unless.is_empty() {
+						out.push(f"{pad}Err({self.sum_root()}{held_sum}::{sum_variant(member)}(error)) if {unless} => return Err(error.into()),\n")
+					} else {
+						out.push(f"{pad}Err({self.sum_root()}{held_sum}::{sum_variant(member)}(error)) => return Err(error.into()),\n")
 					}
 				}
 			}
+		}
 		if !an_else {
 			out.push(f"{pad}{handler_takes}")
 		}
@@ -2377,6 +2466,12 @@ impl EmitState {
 	) sync throws {
 		if value != null {
 			let held = value ?? return
+			if flow.value_to >= 0 {
+				out.push(f"break '__nikaia_value_{flow.value_to} (")
+				self.emit_expr(world, walk, out, host, held, depth, flow, scope)
+				out.push(")")
+				return
+			}
 			// **A `return` inside an expression hands back what a `return`
 			// statement does** (#1185's probe): `?? return binary` in a function
 			// whose text result is either kind wraps the value as the statement
@@ -2413,8 +2508,8 @@ impl EmitState {
 				&& !self.facts.wrapped.contains_key(node_key(held))
 				&& !self.facts.some_tails.contains(node_key(held))
 				&& self.either_into_owned(world, held, scope.function, -1) {
-					out.push(".into()")
-				}
+				out.push(".into()")
+			}
 			if flow.returns_out {
 				out.push("))")
 			} else if flow.can_throw {
@@ -2538,8 +2633,8 @@ impl EmitState {
 				// fails with `io::IoError` beside what it caught.
 				if scope.caught_sum == null
 					&& !scope.channel.starts_with("nikaia_std::error::Thrown<") {
-						held = f"{held}.into()"
-					}
+					held = f"{held}.into()"
+				}
 			}
 			if scope.caught_sum != null && scope.caught_member != null {
 				let sum = (scope.caught_sum ?? "").clone()
@@ -2609,10 +2704,10 @@ impl EmitState {
 		// whatever its impl throws, so a typed error is raised into it.
 		if self.named_error_of(world, self.set_in(scope)) != 0
 			&& scope.channel != "std::boxed::Box<dyn std::error::Error>" {
-				out.push("return Err(nikaia_std::error::throwing(")
-			} else {
-				out.push("return Err(nikaia_std::error::raise(")
-			}
+			out.push("return Err(nikaia_std::error::throwing(")
+		} else {
+			out.push("return Err(nikaia_std::error::raise(")
+		}
 		// **A struct of views raised into the box owns its text** (#3731):
 		// the box outlives the frame its views point into. So does one raised
 		// into a typed channel (#3478): its text may sit in a keep of this
@@ -2840,6 +2935,12 @@ impl EmitState {
 		if admission != "" {
 			first = "nikaia_std::task::admission_first(__nikaia_admission).await; "
 		}
+		// **A place changed for its owner is copied outside the future**
+		// (#5135), as for a kept lambda.
+		let copies = self.emit_flow_copies(task)
+		for name in copies {
+			first += f"let {name} = &{name}; "
+		}
 		let mut fallback_inside = false
 		if deadline != "" && body.stmts.len() == 1 {
 			match body.stmts[0].node {
@@ -2866,11 +2967,17 @@ impl EmitState {
 				else => {},
 			}
 		}
-		let opened = handles.len() > 0 || deadline != "" || admission != ""
+		let opened = handles.len() > 0
+			|| copies.len() > 0
+			|| deadline != ""
+			|| admission != ""
 		if opened {
 			out.push("{ ")
 			for name in handles {
 				out.push(f"let {name} = {name}.clone(); ")
+			}
+			for name in copies {
+				out.push(f"let {name} = *{name}; ")
 			}
 			if deadline != "" {
 				out.push(f"let __nikaia_deadline = {deadline}; ")
@@ -2908,6 +3015,7 @@ impl EmitState {
 				origin: scope.origin.clone(),
 				function: scope.function.clone(),
 				channel: channel.clone(),
+				changed: scope.changed.clone(),
 				fails_with: if channel == scope.channel { scope.fails_with.clone() } else { [] },
 			}
 			if fallback_inside {
@@ -2918,8 +3026,8 @@ impl EmitState {
 			// A deferred task's and one bound by a deadline too (#2940).
 			if self.task_holds_failure(world, scope.function, started, channel)
 				&& (deadline == "" || self.task_holds_a_timeout(world, scope.function, channel)) {
-					hold = f"__hold_{started}"
-				}
+				hold = f"__hold_{started}"
+			}
 			walk.async_hold = hold.clone()
 			if fell_inside {
 				walk.async_fell = "paused"
@@ -3013,16 +3121,17 @@ impl EmitState {
 			}
 		} else {
 			let inside = EmitFlow::plain() with { statement: flow.statement }
-			let inside_scope = EmitScope::plain()
+			let inside_scope = EmitScope::plain() with { changed: scope.changed.clone() }
 			if fallback_inside {
 				walk.async_bound = "__nikaia_deadline"
 			}
-			// The strategy's wait opens the body's own block, so a body of
+			// The strategy's wait and the views of the copies open the
+			// body's own block, so a body of
 			// one expression is not a block in a block (rustc's
 			// `unused_braces`, #1554).
 			let mut opening: String? = null
 			if first != "" {
-				opening = "nikaia_std::task::admission_first(__nikaia_admission).await;"
+				opening = first
 			}
 			if fell_inside {
 				walk.async_fell = "paused"
