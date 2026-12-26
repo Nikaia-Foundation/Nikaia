@@ -25,6 +25,8 @@ pub struct CheckOpenNumber {
     pub met: Vec<(CheckConstant, Span, bool)>,
     pub typed: bool,
     pub sites: Vec<i64>,
+    pub lets: Vec<(i64, i64)>,
+    pub arms: Vec<(i64, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

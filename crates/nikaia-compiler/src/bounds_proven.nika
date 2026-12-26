@@ -148,6 +148,9 @@ pub struct BoundsAllProven {
 	/// (ADR-prover-found-facts-v1 D11, #1402), by the callee's name: the
 	/// claims every call proved, for `derived_standing`.
 	pub across: collections::BTreeMap[String, Vec[String]],
+	/// **Each claim a call did not prove, with that call** (#5216), for
+	/// `--bounds`: `derived_refused`.
+	pub refused: Vec[String],
 	/// What `--bounds-trace` shows (#1495), each goal's rows once.
 	pub trace: Vec[String],
 	/// **The rules the walk looked for**, found or not, with why (ADR-369
@@ -336,6 +339,7 @@ fn bp_proven_run(
 		derived: [],
 		gates: collections::BTreeMap(),
 		across: collections::BTreeMap(),
+		refused: [],
 		trace: [],
 		rules: [],
 		opened: collections::BTreeMap(),
@@ -583,6 +587,7 @@ fn bp_proven_run(
 	}
 	out.gates = derived_gates(context.around.derived)
 	out.across = derived_across(context.around)
+	out.refused = derived_refused(context.around)
 	// **Each type's rules, found or not, and why** (ADR-369 D5): only where
 	// `--asserts` asks, since it walks each type's methods once more.
 	if rules_asked {
@@ -1870,6 +1875,7 @@ fn bp_none() -> BoundsAllProven {
 		derived: [],
 		gates: collections::BTreeMap(),
 		across: collections::BTreeMap(),
+		refused: [],
 		trace: [],
 		rules: [],
 		opened: collections::BTreeMap(),

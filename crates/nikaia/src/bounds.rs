@@ -46,6 +46,8 @@ use crate::parser::Parsed;
 /// D9): `tools/emit_build.nika`. The default of both is `Kept`.
 pub use nikaia_compiler::emit_build::{BoundsChecks, OverflowChecks};
 
+use nikaia_compiler::bounds_callers::BoundsCallerFile;
+
 /// What the walk proved: index nodes ([`crate::check::value_node`] of the
 /// indexed `base`) and arithmetic operators (by the byte their operator
 /// starts at).
@@ -83,6 +85,9 @@ pub struct Proven {
     /// What the unit's calls proved of the other files' candidates
     /// (ADR-prover-found-facts-v1 D11, #1402), by the callee's name.
     pub across: BTreeMap<String, Vec<String>>,
+    /// Each claim a call did not prove, with that call (#5216), for
+    /// `--bounds` (`derived_refused`).
+    pub refused: Vec<String>,
     /// What `--bounds-trace` shows (#1495): each goal of the line asked.
     pub trace: Vec<String>,
     /// Each type's rules, found or not, with why, where `--asserts` asked
@@ -126,30 +131,6 @@ pub fn proven(
         nonnegative,
         through_loops,
         &[],
-    )
-}
-
-/// [`proven`] of the sites the checker asks, not through loops, handed what
-/// every walk of the package reads `alike` (#5048).
-pub fn proven_sites(
-    parsed: &Parsed,
-    beside: &[&Parsed],
-    facts: &crate::check::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
-    alike: Option<(&Alike, i64)>,
-) -> Proven {
-    proven_run(
-        parsed,
-        beside,
-        None,
-        alike,
-        facts,
-        ledgers,
-        &BTreeSet::new(),
-        false,
-        &[],
-        false,
-        false,
     )
 }
 
@@ -224,6 +205,7 @@ pub fn proven_for_lowering(
             out
         }
     };
+    callers_put(parsed, &out);
     let question = question_asked(
         parsed,
         beside,
@@ -235,6 +217,67 @@ pub fn proven_for_lowering(
             .insert(unit_of(parsed), (question, out.clone()));
     }
     out
+}
+
+/// **What each unit's last proof says of its calls**, with its path and its
+/// text (#5216): the host's hand-through for another file's `--bounds`
+/// reasons (ADR-platform-layer-v1); what is read of it is
+/// `bounds_callers.nika`'s.
+static CALLERS: std::sync::Mutex<Option<HashMap<usize, BoundsCallerFile>>> =
+    std::sync::Mutex::new(None);
+
+/// Keeps what `proven` says of `parsed`'s calls, in the file proved here.
+fn callers_put(parsed: &Parsed, proven: &Proven) {
+    let (path, source) = crate::proofs::placed_here();
+    let file = callers_file(path, source, proven);
+    if let Ok(mut all) = CALLERS.lock() {
+        all.get_or_insert_with(HashMap::new)
+            .insert(unit_of(parsed), file);
+    }
+}
+
+fn callers_file(path: String, source: String, proven: &Proven) -> BoundsCallerFile {
+    BoundsCallerFile {
+        path,
+        source,
+        refused: proven.refused.clone(),
+        derived: proven.derived.clone(),
+        gates: proven.gates.clone(),
+    }
+}
+
+/// The package's files as `--bounds`'s reasons read them: `parsed`'s own
+/// proof first, then what was kept of each file `beside` it.
+pub fn callers_of<'a>(
+    parsed: &'a Parsed,
+    beside: &[&'a Parsed],
+    source: &str,
+    path: &str,
+    proven: &Proven,
+) -> (
+    Vec<&'a crate::ast::Program>,
+    Vec<&'a winnow_grammar::InternerContext>,
+    Vec<BoundsCallerFile>,
+) {
+    let mut programs = vec![&parsed.program];
+    let mut words = vec![&parsed.interner];
+    let mut files = vec![callers_file(
+        String::from(path),
+        String::from(source),
+        proven,
+    )];
+    let kept = CALLERS.lock().ok();
+    for other in beside.iter().filter(|p| !std::ptr::eq(**p, parsed)) {
+        let held = kept
+            .as_ref()
+            .and_then(|all| all.as_ref()?.get(&unit_of(other)).cloned());
+        if let Some(file) = held {
+            programs.push(&other.program);
+            words.push(&other.interner);
+            files.push(file);
+        }
+    }
+    (programs, words, files)
 }
 
 /// **Whether this run walks every file afresh** (ADR-prover-loops-v1 D19):
@@ -679,7 +722,7 @@ fn walk_unword(word: &str) -> String {
 /// it asked of the book (`proofs::recorded`) after the line `recorded`.
 fn walk_text(proven: &Proven, recorded: &str) -> String {
     use std::fmt::Write as _;
-    let mut out = String::from("walk 2\n");
+    let mut out = String::from("walk 5\n");
     let sets = [
         ("i", &proven.indices),
         ("a", &proven.arithmetic),
@@ -724,6 +767,9 @@ fn walk_text(proven: &Proven, recorded: &str) -> String {
         }
         out.push('\n');
     }
+    for row in &proven.refused {
+        let _ = writeln!(out, "r {}", walk_word(row));
+    }
     // ADR-367 D4: a fold counter proved below an input length, with it.
     for (at, length) in &proven.below {
         let _ = writeln!(out, "b {at} {length}");
@@ -740,7 +786,7 @@ fn walk_text(proven: &Proven, recorded: &str) -> String {
 /// text is not one.
 fn walk_of_text(facts: &str) -> Option<Proven> {
     let mut lines = facts.lines();
-    if lines.next()? != "walk 2" {
+    if lines.next()? != "walk 5" {
         return None;
     }
     let mut out = Proven::default();
@@ -775,6 +821,7 @@ fn walk_of_text(facts: &str) -> Option<Proven> {
                 out.calls.insert(at, walk_unword(words.next()?));
             }
             "d" => out.derived.push(walk_unword(words.next()?)),
+            "r" => out.refused.push(walk_unword(words.next()?)),
             "w" => out.work = walk_unword(words.next()?),
             "f" => {
                 let function = walk_unword(words.next()?);
@@ -824,10 +871,11 @@ pub fn proven_kept(
     beside: &[&Parsed],
     facts: &crate::check::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
+    alike: Option<(&Alike, i64)>,
 ) -> Option<Proven> {
     let kept = LEDGER_PROOFS.lock().ok()?;
     let (question, proven) = kept.as_ref()?.get(&unit_of(parsed))?;
-    (*question == question_of(parsed, beside, facts, ledgers, None)).then(|| proven.clone())
+    (*question == question_of(parsed, beside, facts, ledgers, alike.map(|(a, _)| a))).then(|| proven.clone())
 }
 
 /// **The report's proof, kept for the lowering after it** (#3114): the
@@ -836,18 +884,33 @@ pub fn proven_kept(
 /// which asks what the report asked, takes it ([`proven_taken`]) rather than
 /// walking the unit a third time. The ledger's check types a `String`
 /// parameter before `keeps` is inferred, so a parameter `keeps` moves in is
-/// a view there and owned here, and its question differs.
+/// a view there and owned here, and its question differs. `alike` is what
+/// every walk of the package reads alike, where the caller holds it (#5048).
 pub fn proven_kept_or_walked(
     parsed: &Parsed,
     beside: &[&Parsed],
     facts: &crate::check::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
+    alike: Option<(&Alike, i64)>,
 ) -> Proven {
-    if let Some(kept) = proven_kept(parsed, beside, facts, ledgers) {
+    if let Some(kept) = proven_kept(parsed, beside, facts, ledgers, alike) {
         return kept;
     }
-    let out = proven(parsed, beside, facts, ledgers, &BTreeSet::new(), true);
-    let question = question_of(parsed, beside, facts, ledgers, None);
+    WALKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let out = proven_run(
+        parsed,
+        beside,
+        None,
+        alike,
+        facts,
+        ledgers,
+        &BTreeSet::new(),
+        true,
+        &[],
+        false,
+        false,
+    );
+    let question = question_of(parsed, beside, facts, ledgers, alike.map(|(a, _)| a));
     if let Ok(mut kept) = LEDGER_PROOFS.lock() {
         kept.get_or_insert_with(HashMap::new)
             .insert(unit_of(parsed), (question, out.clone()));
@@ -878,6 +941,14 @@ pub fn hand_over(proved: &Parsed, lowered: &Parsed) {
         let map = kept.get_or_insert_with(HashMap::new);
         if let Some((_, proven)) = map.remove(&unit_of(proved)) {
             map.insert(unit_of(lowered), (HANDED.iter().copied().collect(), proven));
+        }
+    }
+    // Both parses have the same nodes, so what it says of its calls is the
+    // lowered one's too (#5216).
+    if let Ok(mut all) = CALLERS.lock() {
+        let map = all.get_or_insert_with(HashMap::new);
+        if let Some(file) = map.get(&unit_of(proved)).cloned() {
+            map.insert(unit_of(lowered), file);
         }
     }
 }
@@ -1589,10 +1660,9 @@ pub fn proven_asked(
 /// walk, with the `pub` fields of `pub` types made rule candidates; each
 /// index it proved by a rule over such a field, with the fields. For the
 /// `--bounds` report and the `NK1316` sites alike, so walked once per
-/// file ([`OPENED`]), and not through loops, as the sites' walk is: what
-/// the checker refuses does not depend on an optimization
-/// (ADR-prover-loops-v1 D10). It asks in the book open here, as the first
-/// walk does, and keeps its rules there under a phase of its own.
+/// file ([`OPENED`]), and not through loops: it only names the fields of a
+/// site the walk through loops left open. It asks in the book open here, as
+/// the first walk does, and keeps its rules there under a phase of its own.
 pub fn proven_opened(
     parsed: &Parsed,
     beside: &[&Parsed],
@@ -1744,6 +1814,7 @@ fn proven_run(
         derived: all.derived,
         gates: all.gates,
         across: all.across,
+        refused: all.refused,
         trace: all.trace,
         rules: all.rules,
         opened: all.opened,

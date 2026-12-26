@@ -183,7 +183,7 @@ pub fn report_checked(
     // again apart from it, only to show the goals and facts.
     let ledgers = [&published, library];
     let proven = match through_loops {
-        true => crate::bounds::proven_kept_or_walked(parsed, beside, &checked.facts, &ledgers),
+        true => crate::bounds::proven_kept_or_walked(parsed, beside, &checked.facts, &ledgers, None),
         false => crate::bounds::proven(
             parsed,
             beside,
@@ -242,6 +242,8 @@ pub fn report_checked(
         }
         false => traced,
     };
+    let (programs, words, callers) =
+        crate::bounds::callers_of(parsed, beside, source, path, &proven);
     let facts = BoundsReportFacts {
         lists: checked.facts.list_indices.clone(),
         arithmetic: checked.facts.arithmetic.clone(),
@@ -257,10 +259,11 @@ pub fn report_checked(
         outside: checked.facts.outside_indices.clone(),
         unproved_warn,
         opened,
+        callers,
     };
     let report = bounds_report_checked(
-        &parsed.program,
-        &parsed.interner,
+        &programs,
+        &words,
         source,
         path,
         &facts,
@@ -304,9 +307,9 @@ pub fn derived(
 
 /// **`unproved-checks = "error"`'s refusals** (ADR-prover-refusals-v1 D5, `NK1313`): each
 /// index, overflow and division of the file the walk does not prove, over
-/// the facts of a check the caller ran. What the checker refuses does not
-/// depend on an optimization (ADR-prover-loops-v1 D10), so the walk does not prove
-/// through loops here.
+/// the facts of a check the caller ran. The proof is the build's own, through
+/// loops as in every build (ADR-prover-loops-v1 D14, #5396): what is refused
+/// is what `--bounds` lists as checked, and the lowering takes the same proof.
 ///
 /// **The sites a proof would rest on another package's writes**
 /// (ADR-prover-found-facts-v1 D3, `NK1316`, #4009): where an index stayed
@@ -331,7 +334,7 @@ pub fn unproved(
     let published = nikaia_compiler::prove_run::published_only(own, &facts.published);
     let ledgers = [&published, own, library];
     let alike = alike.and_then(|a| Some((a, crate::bounds::place_among(parsed, beside)?)));
-    let proven = crate::bounds::proven_sites(parsed, beside, facts, &ledgers, alike);
+    let proven = crate::bounds::proven_kept_or_walked(parsed, beside, facts, &ledgers, alike);
     let open = facts
         .list_indices
         .iter()
@@ -343,6 +346,7 @@ pub fn unproved(
             .collect(),
         false => std::collections::BTreeMap::new(),
     };
+    let (programs, words, callers) = crate::bounds::callers_of(parsed, beside, source, "", &proven);
     let facts = BoundsReportFacts {
         lists: facts.list_indices.clone(),
         arithmetic: facts.arithmetic.clone(),
@@ -358,10 +362,11 @@ pub fn unproved(
         outside: facts.outside_indices.clone(),
         unproved_warn: false,
         opened,
+        callers,
     };
     nikaia_compiler::bounds_report::bounds_report_unproved(
-        &parsed.program,
-        &parsed.interner,
+        &programs,
+        &words,
         source,
         &facts,
         &mut |e: &crate::ast::Expr| crate::emit::literal_expressions(parsed, e),
