@@ -155,6 +155,7 @@ throws = ["json::Error"]
 panics = true
 touches = []
 views = ["text: borrowed"]
+height = ["512"]
 signature = "(text: String) -> json::Value"
 
 [fn."json::peek"]
@@ -255,11 +256,10 @@ signature = "(list: Vec[i64]) -> String"
 
 [fn."place_of"]
 sync = "inferred"
-keeps = ["path"]
 panics = true
 touches = []
 views = ["rust: borrowed", "path: borrowed"]
-signature = "(items: Vec[Item], rust: Vec[ref String], keep path: ref String) -> i64"
+signature = "(items: Vec[Item], rust: Vec[ref String], path: ref String) -> i64"
 
 [fn."plan_of"]
 sync = "inferred"

@@ -8,6 +8,21 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1835] — 2026-12-26
+
+**The types in a call's brackets reach another package's functions; what is handed to a function value is typed by its parameter; a `null` nothing types is refused where it stands**
+- A function of another package is called with several types in brackets, `lib::twop[i64, u8](2, 3)`: they fill its type parameters in the order it declares them, which its ledger now records. It was refused with "`i64` isn't declared anywhere" (NK1117). (#5162)
+- A package's own tests call its private generics that are copied for a type, and its private methods. Calling another package's private method on a value, `n.show()`, is NK1110 and says what to make `pub`; it was an internal compiler error. (#5161)
+- Calling a grammar's rule that takes types and is no entry, `Own::one[i64]("2")`, names the rule as written and proposes `entry rule one`; it showed the name of its copy, `one__i64`. (#5188)
+- Grammars: a `members` list without a required field, and a `throw` after a cut, are reported as such, at their place, and no longer replaced by an unrelated "expected ..." from further on. (#2624)
+- A view handed to a function value that takes it `mut` is refused with NK1102. Text, lists, tuples, arrays and bytes written out at a call of a function value are typed by its parameter, as at a named call. (#5154)
+- A `String` parameter without `mut` handed to a `mut` parameter is refused with NK1138, which asks for the `mut`, instead of NK1102. (#5155)
+- A `let` of `null` that nothing gives a type is refused with NK1342 and a way out, instead of an internal compiler error; an empty list passed on by a field shorthand is no longer refused. (#5237, #4888)
+- Another package's error message can be used in your own: `why.message()` compiles in your error's `message` and in a `sync` function, and so do `==`, `<` and hashing over another package's types. An error's `message` that pauses is refused with NK1129 where it stands. (#5045)
+- A call through a callback or a bound name whose type has no `throws` adds no unnamed error to the function's error set, and a `catch` around such a call needs no `else`. (#5044)
+- A view of a `Bytes` parameter can be kept in another parameter's place, `n.push(name_of(b))`, and an argument a method keeps a view of lives as long as its subject. (#5129)
+- A text parameter a `catch` hands on, `return cut(a) catch { other }`, is taken by value and handed back instead of being refused with NK2302. (#4968)
+
 ## [0.0.1834] — 2026-12-26
 
 **A number keeps its type through an option, a tuple and a walk, and a list of views ends where it was last read**

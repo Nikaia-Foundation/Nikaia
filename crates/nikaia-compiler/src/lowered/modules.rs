@@ -62,7 +62,7 @@ pub(crate) fn alias_of(names: &winnow_grammar::InternerContext, item: &Item) -> 
 
 pub fn could_promise(contracts: &Ledger, theirs: &collections::BTreeMap<String, Ledger>, paused_by_code: &collections::BTreeMap<String, Vec<String>>) -> String {
     #[allow(unused_mut)] let mut never: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for (key, contract) in contracts.functions.iter() { if !of_a_dependency(key, theirs) && contract.public && inferred_sync(&contract.sync_claim) { never.push_in(format!("`{}`", key), nikaia_std::block::place::Block); } }
+    for (key, contract) in contracts.functions.iter() { if !of_a_dependency(key, theirs) && contract.public && inferred_sync(&contract.sync_claim) && !promised_by_its_trait(contracts, key) { never.push_in(format!("`{}`", key), nikaia_std::block::place::Block); } }
     #[allow(unused_mut)] let mut through: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (key, lambdas) in paused_by_code.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
@@ -96,6 +96,30 @@ pub fn could_promise(contracts: &Ledger, theirs: &collections::BTreeMap<String, 
 pub(crate) fn of_a_dependency(key: &str, theirs: &collections::BTreeMap<String, Ledger>) -> bool {
     let parts: Vec<&str> = key.splitn(2, "::").collect::<Vec<_>>();
     parts.len() == 2 && theirs.contains_key(nikaia_std::index::as_text(&(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) })))
+}
+
+pub(crate) fn promised_by_its_trait(own: &Ledger, key: &str) -> bool {
+    let parts: Vec<&str> = key.splitn(2, "::").collect::<Vec<_>>();
+    if parts.len() != 2 { return false; }
+    let target = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) };
+    let method = *unsafe { nikaia_std::proven::read(&parts, (1) as usize) };
+    for (trait_name, types) in own.implementations.iter() {
+        if !types.contains(nikaia_std::index::as_text(&target)) { continue; }
+        if own.traits.contains_key(nikaia_std::index::as_text(&trait_name)) {
+            let declared = match *nikaia_std::index::get(&own.functions, &(format!("{}::{}", trait_name, method))) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if declared.sync_claim == Sync::Asserted { return true; }
+        } else if never_pauses_by_language(trait_name, method) { return true; }
+    }
+    false
+}
+
+pub(crate) fn never_pauses_by_language(trait_name: &str, method: &str) -> bool { trait_name == "Error" && method == "message" || trait_name == "Eq" && method == "eq" || trait_name == "Ord" && method == "compare" || trait_name == "Hash" && method == "hash" || trait_name == "Iterator" && method == "len" }
+
+pub(crate) fn promised_in_its_package(key: &str, theirs: &collections::BTreeMap<String, Ledger>) -> bool {
+    let parts: Vec<&str> = key.splitn(2, "::").collect::<Vec<_>>();
+    if parts.len() != 2 { return false; }
+    let own = match *nikaia_std::index::get(&theirs, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    promised_by_its_trait(own, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) })
 }
 
 pub(crate) fn inferred_sync(claim: &Sync) -> bool { matches!(claim, Sync::Inferred) }
@@ -277,7 +301,7 @@ pub(crate) fn modules_is_beneath(key: &str, beneath: &collections::BTreeSet<Stri
 
 pub fn contracts_as_promised(contracts: &Ledger, theirs: &collections::BTreeMap<String, Ledger>) -> Ledger {
     let mut promised = contracts.clone();
-    as_promised(&mut promised, &mut |key| { of_a_dependency(key, theirs) });
+    as_promised(&mut promised, &mut |key| { of_a_dependency(key, theirs) && !promised_in_its_package(key, theirs) });
     promised
 }
 
@@ -294,7 +318,7 @@ pub fn dependency_ledgers(library: &mut Ledger, contracts: &mut Ledger, describe
         let module: Option<String> = Some(nikaia_std::block::Text::from(package.to_string()));
         let own = package_ledger(&package, from, to);
         let mut promised = own.clone();
-        as_promised(&mut promised, &mut |key| { true });
+        as_promised(&mut promised, &mut |key| { !promised_by_its_trait(&own, key) });
         absorb_into(library, (module).as_deref(), (&renames[nikaia_std::index::at(from)]), &promised);
         absorb_into(contracts, (module).as_deref(), unsafe { nikaia_std::proven::read(&renames, (from) as usize) }, &own);
         plain.insert(package, own);
@@ -316,7 +340,7 @@ pub fn dependency_ledgers(library: &mut Ledger, contracts: &mut Ledger, describe
             if ours == *package { continue; }
             let theirs = match *nikaia_std::index::get(&plain, &ours) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut promised = theirs.clone();
-            as_promised(&mut promised, &mut |key| { true });
+            as_promised(&mut promised, &mut |key| { !promised_by_its_trait(theirs, key) });
             let module: Option<String> = Some(nikaia_std::block::Text::from(word.to_string()));
             absorb_into(&mut seen_by_it, (module).as_deref(), &none, &promised);
         }
