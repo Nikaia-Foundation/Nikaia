@@ -1,7 +1,8 @@
 # ADR-recursion-depth-v1: A Recursion Never Ends the Program: It Is a Loop, Its Depth Is Proved to Fit, or Its Stack Goes On in Memory
 
 **Status:** Accepted
-**Date:** 2026-12-23; D4 amended and D7 added 2026-12-25 (owner, #4794)
+**Date:** 2026-12-23; D4 amended and D7 added 2026-12-25 (owner, #4794); D8 added
+2026-12-26 (owner, #4796)
 **Answers:** What does the compiler do about a recursion that may be deeper
 than the stack? ("A recursion never ends the program: a loop, a proved depth,
 or a stack that goes on in memory", #4786)
@@ -206,6 +207,7 @@ not memory, and the functions stay as they are: none gets a check.
   question.
 * **A child starts with the limit the program was started with.**
 * **The end of the room** ends the program as before, with the same sentence.
+  A recursion that D8 looks at ends its task before that.
 * All `unsafe` is in two crates by ADR-218, `stack-return` and `stack-limit`;
   the sizes and depths are Nikaia (`runtime/deep_stack.nika`).
 
@@ -249,10 +251,51 @@ Refused:
 * **The look at the stack in every parse**: the common text would pay for the
   rare one.
 
+### D8 — A recursion with no value behind its levels looks at its stack, and ends its task.
+
+`f(n - 1) + f(n - 2)` with an `n` from outside, or a recursion without an end:
+nothing in memory stands behind the levels, so step 4 alone would only take the
+machine's memory with it.
+
+1. **Which functions.** Those of a cycle that is no loop (D1, step 1), whose
+   depth is not proved to fit (step 3), and that is not shown to go to a lower
+   part of a value (D2) each time round. Every other function stays as it is,
+   and a program without such a cycle has none of this.
+2. **One comparison a call**, of the stack pointer with a mark of the thread:
+   about 1.5 instructions (11.75 against 10.25 a node, section 3). One function
+   of the cycle that every way round passes is enough.
+3. **At a mark the runtime decides**, and sets the next one deeper. The first
+   mark lies where a thread's stack ended before step 4, so a shallow recursion
+   never asks.
+4. **With a memory budget**, the stack counts with what the task's block holds,
+   and the budget is the limit.
+5. **Without one, the limit follows the memory that is free at that moment**:
+   the recursion goes on while the stack it has taken is at most half of what
+   is still free, in the machine or in the container, whichever is less. That is
+   at most a third of what was free before it. It is asked again at each mark,
+   so it gets smaller when other tasks or programs take memory.
+6. **The end is `task::OverBudget`** (ADR-async-v7 D19): the task unwinds and
+   its cleanups run, whoever started it handles the error, and `main` ends with
+   its message.
+
+Refused:
+
+* **A fixed part of the machine's memory** (half, say; owner, 2026-12-26): it is
+  too much on a machine whose memory others use.
+* **Nothing at run time**: the system ends this program or another one, with no
+  message.
+* **An error while building** unless the depth is proved: it refuses programs
+  that are correct.
+
+The look at the memory that is free and the comparison are platform primitives
+(ADR-platform-layer-v1); which functions compare, where the marks lie and when
+the recursion ends are Nikaia.
+
 ## 5. Consequences
 
-* A recursion without an end now runs until the machine's memory is used up, not
-  8 MiB: the system may end the program, or another one, before the room does.
+* A recursion without an end ends its task with an error, before the machine's
+  memory is used up (D8). Until D8 is built the system may end the program, or
+  another one.
 * The common recursion, over a value a reader bounded or one the program built
   to a known height, is as fast as before and cannot overflow.
 * A value from a grammar called without `depth:` has no known height (D7): a
@@ -266,16 +309,12 @@ Refused:
   function from step 3 to step 4.
 * The work: what the prover learns is #4790, #4791, #4792 and #4793; the bytes
   in the report are #4797; the first step is #4761; a grammar's `depth:` is
-  #4794, its two versions are #5359.
+  #4794, its two versions are #5359; the look at the stack (D8) is #4796.
 
 ## 6. What this does not decide
 
 * **The stack on macOS, on Windows and in WebAssembly** (D6): each asks for
   another way.
-* **A recursion that counts a number from outside down** and is no loop
-  (`f(n - 1) + f(n - 2)`; `1 + f(n - 1)` is one, ADR-tail-calls-v1 D5). No
-  value in memory stands behind its levels, so step 4 only moves its end to
-  where the memory is used up: #4796.
 * **wasm32.** A module has no say over the engine's own call stack, so step 4
   is not open to it; steps 1 to 3 are.
 * **The compiler's own walks** (drop, clone, `==`, hash) of a deep tree:
