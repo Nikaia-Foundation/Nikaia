@@ -919,33 +919,6 @@ fn check_core_call_variant_parts[H: CheckHost](
 				// **A name put whole into a boxed part may keep its box** (#4763).
 				state.a_box_moved_in(world, name, i, "", arg, found_i, parts[i])
 			}
-			// **Text of its own read off a place is lent to a part that holds
-			// a view** (ADR-views-v5 D5, #1564): `Tok::Word(n.raw)` is
-			// `Tok::Word(ref n.raw)`, as `W { w: n.raw }` is.
-			let a_place = match arg {
-				Expr::Field { .. } => true,
-				Expr::Index { .. } => true,
-				else => false,
-			}
-			if a_place && check_core_places_lent_field(parts[i], found_i) {
-				state.facts.lent_reads.insert(node_key(arg))
-			}
-			// **So is text a name holds, or made there** (#5180), as to a field
-			// written `ref String`: `Tok::Word(t)`, `Tok::Word(f"{n}")`.
-			let of_its_own = match arg {
-				Expr::Variable(_, _) => true,
-				Expr::Call { .. } => true,
-				Expr::MethodCall { .. } => true,
-				Expr::LitInterpolated { .. } => true,
-				Expr::Binary { .. } => true,
-				else => false,
-			}
-			if of_its_own
-				&& is_text_type(parts[i])
-				&& is_text_type(found_i)
-				&& check_core_places_lent_field(parts[i], found_i) {
-				state.facts.lent_fields.insert(node_key(arg))
-			}
 			check_core_places_give_handle(state, world, arg, found_i, span)
 		}
 		// **A view of a value that copies is copied out into the part**
@@ -955,8 +928,9 @@ fn check_core_call_variant_parts[H: CheckHost](
 		// **A literal takes the part's type**, as a field's does; a part that
 		// holds code keeps it (Part I 5.3): a lambda or a named function is
 		// the shared closure.
-		let given = check_core_literal_by_use(state, world, host, found_i, parts[i], arg, span)
+		let mut given = check_core_literal_by_use(state, world, host, found_i, parts[i], arg, span)
 			?? found_i.clone()
+		given = check_core_call_part_lent(state, world, arg, given, parts[i])
 		// **A read of a container kept in a `T?` part** is copied out, or
 		// refused with the copy to write (ADR-collections-v4 D26).
 		state.a_map_read_kept(world, given, parts[i], arg, span)
@@ -964,6 +938,10 @@ fn check_core_call_variant_parts[H: CheckHost](
 		let how = check_widened_slot(state, world, host, given, parts[i], arg, span)
 		if how != null {
 			state.facts.wrapped.insert(id_of(arg) as i64, how ?? continue)
+			// Lent inside the `Some`: the wrap is written around the `&`.
+			if state.facts.lent_fields.contains(node_key(arg)) {
+				state.facts.lent_reads.insert(node_key(arg))
+			}
 			if !check_core_places_a_view_into_an_option(state, world, given, parts[i]) {
 				continue
 			}
@@ -971,8 +949,9 @@ fn check_core_call_variant_parts[H: CheckHost](
 		// **A part that owns its value takes what a field takes, and is
 		// refused with the field's code** (ADR-views-v5 D5, `NK1106`, #1507,
 		// #4807): nothing asked it, so a lent element reached rustc (`NK1343`).
-		// A part that views is lent to by the rules above.
-		if a_view_or_views(parts[i]) {
+		// So is a part that views given what nothing keeps (#5209); text and a
+		// tuple of views are lent by rules of their own.
+		if a_view_or_views(parts[i]) && !check_core_call_a_lent_part(parts[i]) {
 			continue
 		}
 		state.expect_kept_asked(
@@ -987,6 +966,58 @@ fn check_core_call_variant_parts[H: CheckHost](
 		)
 	}
 	return check_core_call_named(check_core_call_owner(name))
+}
+
+/// Whether a variant's part holds a view that is no text: what it is given
+/// is lent as to a struct's field, and refused as there where it cannot be.
+fn check_core_call_a_lent_part(part: ref Ty) -> bool sync {
+	return match part {
+		Ty::Nullable(inner) => check_core_call_a_lent_part(inner),
+		else => part.is_a_view() && !is_text_type(part),
+	}
+}
+
+/// **What a variant's part that holds a view is given is lent to it**
+/// (ADR-views-v5 D5, #1564, #5209), as to a struct's field: a name, a place,
+/// each arm of a choice, and text a name holds or that is made there (#5180).
+/// `Tok::Word(n.raw)` is `Tok::Word(ref n.raw)`, as `W { w: n.raw }` is. The
+/// view the part then holds, or `given` where nothing is lent.
+fn check_core_call_part_lent(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arg: ref Expr,
+	given: Ty,
+	part: ref Ty,
+) -> Ty sync {
+	if state.text_literal(world, part, arg, true) != null {
+		return given
+	}
+	let found = state.lent_choice_viewed(world, arg, given, part) ?? given
+	if !check_core_places_lent_field(part, found) {
+		return check_core_places_lent_to(state, world, arg, "", node_key(arg), found, part)
+	}
+	let held: ref Ty = match part {
+		Ty::Nullable(inner) => inner,
+		else => part,
+	}
+	let optional = held != part
+	if is_text_type(held) {
+		let lendable = match arg {
+			Expr::Variable(_, _) => true,
+			Expr::Field { .. } => true,
+			Expr::Index { .. } => true,
+			Expr::Call { .. } => !optional,
+			Expr::MethodCall { .. } => !optional,
+			Expr::LitInterpolated { .. } => !optional,
+			Expr::Binary { .. } => !optional,
+			else => false,
+		}
+		if !lendable || !is_text_type(found) {
+			return found
+		}
+	}
+	state.facts.lent_fields.insert(node_key(arg))
+	return check_core_places_lent_to(state, world, arg, "", node_key(arg), found, part)
 }
 
 /// A call nothing resolved: refused or crossed into, and typed from a

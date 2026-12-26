@@ -1,0 +1,22 @@
+//! What `or_insert` puts in is of the map's type, also through a field, and
+//! text of its own where the map keeps text.
+
+use std::collections
+
+struct Names { ids: collections::HashMap[i64, String] }
+
+fn text(n: i64) -> String {
+	let mut s = String()
+	s.push_str(f"t{n}")
+	return s
+}
+
+fn main() throws {
+	let mut names = Names { ids: collections::HashMap() }
+	names.ids.entry(1).or_insert(3)
+	let mut others: collections::HashMap[i64, String] = collections::HashMap()
+	others.insert(1, text(1))
+	others.entry(1).or_insert(4)
+	names.ids.entry(1).or_insert(others[1] ?? "")
+	println(f"{names.ids.len()}")
+}

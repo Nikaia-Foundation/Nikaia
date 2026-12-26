@@ -995,7 +995,7 @@ pub(crate) fn check_core_stmt_a_path(ty: &Ty) -> bool {
     }
 }
 
-pub(crate) fn check_core_stmt_open_number(name: &str, element: bool, span: &Span) -> CheckOpenNumber { CheckOpenNumber { name: nikaia_std::block::Text::from(name.to_string()), element, levels: if element { 1 } else { 0 }, at: Span { start: span.start, end: span.end }, joined: span.start as i64, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![] } }
+pub(crate) fn check_core_stmt_open_number(name: &str, element: bool, span: &Span) -> CheckOpenNumber { CheckOpenNumber { name: nikaia_std::block::Text::from(name.to_string()), element, levels: if element { 1 } else { 0 }, at: Span { start: span.start, end: span.end }, joined: span.start as i64, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![], lets: vec![], arms: vec![] } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -1558,6 +1558,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     state.flow.lending_let = !mutable;
     let same_null = if ty.is_none() && names.len() == 1 && shape.is_empty() { check_core_stmt_an_untyped_null(&state, world, value) } else { (-1, (String::new(), Span { start: 0u32, end: 0u32 })) };
     let found = check_core_expr(state, world, host, value, span);
+    if names.len() == 1 { state.a_field_of_views_taken(value, &found); }
     if same_null.0 >= 0 { state.flow.empty_lists.insert(same_null.0, same_null.1.clone()); }
     if mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && check_core_stmt_a_text_slot_jump(&state, world, value) { state.flow.text_slot_views.insert(id_of(check_core_stmt_slot_read(value)) as i64); }
     state.flow.lending_let = false;
@@ -1792,6 +1793,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
             None => None,
         };
     }
+    if ty.is_none() && names.len() == 1 && shape.is_empty() && bound.is_open() && open.is_some() && (check_core_stmt_a_call(value) || check_core_stmt_a_choice(value)) { state.open_number_let(nikaia_std::index::or(open, || 0), id_of(value) as i64, span.start as i64); }
     let a_float = match bound {
         Ty::Named { ref name, ref args, .. } => name == "f64" && args.is_empty(),
         _ => false,
@@ -2742,6 +2744,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     if op.is_none() { check_core_kept_choice(state, world, &into, value, span); }
     if op.is_none() && check_simd_wanted(world, value, Some(&into)).is_some() { state.flow.lambda_expected = Some(into.clone()); }
     let mut found = check_core_expr(state, world, host, value, span);
+    if op.is_none() && check_core_stmt_a_name(target) && !is_text_type(&found) { state.holds_views_itself(value, &found); }
     state.flow.lambda_expected = None;
     if op.is_none() && state.flow.map_read_sites.contains(&(id_of(value) as i64)) && check_core_stmt_a_map_view_name(&state, world, target) {
         let viewed: Ty = match found {

@@ -94,6 +94,18 @@ fn main() throws {
     println("== once it is on develop")
     sh(red, "git push -q origin HEAD:develop")
     println(named(lane, drive(nikaia, repo, red, ["--queue-list"])))
+    // The tree worktree's own HEAD is older than the lowered files on develop
+    // (#5456): a lane whose generated files are right makes no commit, one
+    // with a stale file gets a commit with that file only.
+    for stale in [false, true] {
+        println(if stale { "== a lane with one stale generated file" } else { "== a lane whose generated files are right" })
+        let name = if stale { "stale" } else { "right" }
+        sh(lane, f"mkdir -p briefs/{name}; git fetch -q origin develop; git checkout -q -b {name} origin/develop; echo {name} > crates/src/{name}.nika; git add crates; git commit -q -m 'the {name} lane work'")
+        drive(nikaia, repo, lane, ["--queue-push", f"briefs/{name}"])
+        let lower = if stale { "echo fresh > crates/nikaia-compiler/src/lowered.rs" } else { "true" }
+        println(named(lane, named(red, drive(nikaia, repo, red, ["--queue-merge-using", lower, "true", "true", "briefs/red", name]))))
+        println(sh(red, "git status --porcelain; git show -m --first-parent --format=%s --name-only HEAD"))
+    }
     // A batch whose generated files cannot be made again: the build fails
     // from develop's compiler, and the lane's compiler does not build (no
     // Cargo project here); the batch stays in HEAD, with the reset named.

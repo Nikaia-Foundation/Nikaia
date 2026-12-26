@@ -1503,6 +1503,8 @@ fn check_core_stmt_open_number(name: String, element: bool, span: ref Span) -> C
 		met: [],
 		typed: false,
 		sites: [],
+		lets: [],
+		arms: [],
 	}
 }
 
@@ -2413,6 +2415,9 @@ fn check_core_stmt_let[H: CheckHost](
 		(-1, (String(), Span { start: 0, end: 0 }))
 	}
 	let found = check_core_expr(state, world, host, value, span)
+	if names.len() == 1 {
+		state.a_field_of_views_taken(value, found)
+	}
 	if same_null.0 >= 0 {
 		state.flow.empty_lists.insert(same_null.0, same_null.1.clone())
 	}
@@ -3059,6 +3064,17 @@ fn check_core_stmt_let[H: CheckHost](
 			// (#4986): `let c = s.checked_add(4)`.
 			open = state.open_numbers_in(world, value).first()?.clone()
 		}
+	// **A name a call or a choice of an open number binds** is a whole number
+	// of the prover, as a typed number's is (#781, #1571), once the uses
+	// decide the type (#5396).
+	if ty == null
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& bound.is_open()
+		&& open != null
+		&& (check_core_stmt_a_call(value) || check_core_stmt_a_choice(value)) {
+		state.open_number_let(open ?? 0, id_of(value) as i64, span.start as i64)
+	}
 	// **A float bound in literals only is an `f64`** (Part I 2.2), and its
 	// type is written (ADR-285 D4): the language below names no method on a
 	// float it cannot type (#3316).
@@ -4857,6 +4873,9 @@ fn check_core_stmt_assign[H: CheckHost](
 		state.flow.lambda_expected = into.clone()
 	}
 	let mut found = check_core_expr(state, world, host, value, span)
+	if op == null && check_core_stmt_a_name(target) && !is_text_type(found) {
+		state.holds_views_itself(value, found)
+	}
 	state.flow.lambda_expected = null
 	// **A map's read assigned to a name bound as a view of a map is a view
 	// as well**, as the `let` typed it: `found = m.get(k)` after

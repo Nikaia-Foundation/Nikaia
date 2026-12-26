@@ -1,0 +1,115 @@
+// Known defect: A list literal typed `Vec[ref Vec[i64]]`, or an optional view field, filled from a `ref Vec[i64]` parameter ends in NK1343 (#5498)
+
+// A `ref Vec[T]` parameter goes as it is into every place that declares a view
+// of a list: a list's item, a field, an argument or a result that may be
+// absent, a tuple, a payload, an array, a type argument. The caller lends the
+// list for as long as the result lives (ADR-views-v5 D8).
+
+struct Pair {
+	a: ref Vec[i64],
+	b: ref Vec[i64]?,
+}
+
+struct Many {
+	all: Vec[ref Vec[i64]],
+}
+
+struct Held[T] {
+	value: T,
+}
+
+enum Found {
+	One(ref Vec[i64]),
+	Nothing,
+}
+
+fn second(x: ref Vec[i64], y: ref Vec[i64]) -> ref Vec[i64] {
+	let both: Vec[ref Vec[i64]] = [x, y]
+	return both[1]
+}
+
+fn pair(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	return Pair { a: x, b: y }
+}
+
+fn many(x: ref Vec[i64], y: ref Vec[i64]) -> Many {
+	return Many { all: [x, y] }
+}
+
+fn found(x: ref Vec[i64]) -> Found {
+	if x.len() == 0 {
+		return Found::Nothing
+	}
+	return Found::One(x)
+}
+
+fn size(run: ref Vec[i64]?) -> i64 {
+	return run?.len() ?? -1
+}
+
+fn plain_size(run: Vec[i64]?) -> i64 {
+	return run?.len() ?? -1
+}
+
+fn sizes(all: ref Vec[ref Vec[i64]]) -> i64 {
+	let mut n = 0
+	for one in all {
+		n = n * 10 + one.len()
+	}
+	return n
+}
+
+fn some(x: ref Vec[i64]) -> ref Vec[i64]? {
+	if x.len() == 0 {
+		return null
+	}
+	return x
+}
+
+fn listed(x: ref Vec[i64], y: ref Vec[i64]) -> Vec[ref Vec[i64]] {
+	return [x, y]
+}
+
+fn swapped(x: ref Vec[i64], y: ref Vec[i64]) -> (ref Vec[i64], ref Vec[i64]) {
+	return (y, x)
+}
+
+fn run(code: fn(ref Vec[i64]?) -> i64, x: ref Vec[i64]) -> i64 {
+	return code(x)
+}
+
+fn inside(x: ref Vec[i64], y: ref Vec[i64]) throws {
+	let maybe: ref Vec[i64]? = x
+	println(f"{size(maybe)} {size(y)} {plain_size(y)} {size(null)}")
+	let mut grown: Vec[ref Vec[i64]] = []
+	grown.push(x)
+	grown.push(y)
+	let untyped = [y, x]
+	println(f"{sizes(grown)} {sizes(untyped)} {sizes([x, y])}")
+	let two: (ref Vec[i64], ref Vec[i64]) = (x, y)
+	let fixed: Array[ref Vec[i64], 2] = [x, y]
+	let gaps: Vec[ref Vec[i64]?] = [x, null, y]
+	println(f"{two.1.len()} {fixed[1].len()} {size(gaps[1])} {size(gaps[2])}")
+	let held: Held[ref Vec[i64]] = Held { value: y }
+	println(f"{held.value.len()} {run(fn(one) { one?.len() ?? 0 }, y)}")
+	let own = [1, 2, 3]
+	let mixed: Vec[ref Vec[i64]] = [x, ref own]
+	println(f"{sizes(mixed)} {own.len()}")
+}
+
+fn main() throws {
+	let a = [1]
+	let b = [2, 3]
+	println(second(a, b).len())
+	let p = pair(a, b)
+	println(f"{p.a.len()} {size(p.b)}")
+	println(f"{sizes(many(a, b).all)} {sizes(listed(a, b))}")
+	println(f"{size(some(a))} {size(some([]))}")
+	let (first, last) = swapped(a, b)
+	println(f"{first.len()} {last.len()}")
+	match found(b) {
+		Found::One(run) => println(run.len()),
+		Found::Nothing => println("nothing"),
+	}
+	inside(a, b)
+}

@@ -71,6 +71,12 @@ pub struct CheckOpenNumber {
 	/// program, by the byte they stand at: sites of the overflow proof
 	/// (ADR-prover-checks-v2 D6) once the number's type is written.
 	pub sites: Vec[i64],
+	/// The `let`s of one name whose call or choice hands it on, by the value's
+	/// node and the statement's start, and the arms that bind it, by the
+	/// body's node and the name: whole numbers of the prover, once its type
+	/// is decided (#5396).
+	pub lets: Vec[(i64, i64)],
+	pub arms: Vec[(i64, String)],
 }
 
 /// **A `'…'` bound by a `let` that its uses type** (ADR-320 D8, as a number

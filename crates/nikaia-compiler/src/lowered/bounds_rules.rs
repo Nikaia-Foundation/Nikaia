@@ -121,25 +121,56 @@ pub(crate) fn rules_may_open(program: &Program, beside: &[&BoundsBeside], words:
     false
 }
 
+pub(crate) fn rules_returns(program: &Program, beside: &[&BoundsBeside], words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, String> {
+    let mut out = fields_returns(program, words);
+    for other in beside.iter() {
+        let other = *other;
+        for (f, ty) in other.returns.iter() { out.insert(nikaia_std::block::Text::from(f.to_string()), nikaia_std::block::Text::from(ty.to_string())); }
+    }
+    out
+}
+
+pub(crate) fn rules_package_types(program: &Program, beside: &[&BoundsBeside], words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, String> {
+    let mut out = fields_types(program, words);
+    for other in beside.iter() {
+        let other = *other;
+        for (key, ty) in other.field_types.iter() { out.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(ty.to_string())); }
+    }
+    out
+}
+
+pub(crate) fn rules_layer<'r>(own: &'r collections::BTreeMap<String, String>, shared: &'r collections::BTreeMap<String, String>, at: i64) -> &'r collections::BTreeMap<String, String> { if at < 0 { own } else { shared } }
+
+#[inline(always)]
+pub(crate) fn rules_file_changed(file: &BoundsBeside, around: &Around, returns: &collections::BTreeMap<String, String>, types: &collections::BTreeMap<String, String>) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for name in file.changed.iter() { out.insert(rules_changed_name(name, returns, types)); }
+    for name in fields_handed_written(&file.handed, around) { out.insert(rules_changed_name(&name, returns, types)); }
+    out
+}
+
+pub(crate) fn rules_frame_kept(frame: &BoundsChanged) -> BoundsChanged {
+    let mut kept = frame.clone();
+    kept.values.remove("#self");
+    kept
+}
+
 pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], context: &BoundsContext, opened: bool, words: &winnow_grammar::InternerContext) -> (Vec<BoundsRule>, collections::BTreeSet<String>, collections::BTreeMap<String, String>, collections::BTreeSet<String>) {
-    let a_program = rules_a_program(program, beside, words);
-    let mut returns = fields_returns(program, words);
-    for other in beside.iter() {
-        let other = *other;
-        for (f, ty) in other.returns.iter() { returns.insert(nikaia_std::block::Text::from(f.to_string()), nikaia_std::block::Text::from(ty.to_string())); }
-    }
-    let mut types = fields_types(program, words);
-    for other in beside.iter() {
-        let other = *other;
-        for (key, ty) in other.field_types.iter() { types.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(ty.to_string())); }
-    }
+    let shared = context.around.shared.clone();
+    let at = context.around.shared_at;
+    let a_program = if at >= 0 { shared.has_main } else { rules_a_program(program, beside, words) };
+    let own_returns: collections::BTreeMap<String, String> = if at < 0 { rules_returns(program, beside, words) } else { collections::BTreeMap::new() };
+    let returns = rules_layer(&own_returns, &shared.returns, at);
+    let own_types: collections::BTreeMap<String, String> = if at < 0 { rules_package_types(program, beside, words) } else { collections::BTreeMap::new() };
+    let types = rules_layer(&own_types, &shared.types, at);
     let mut lost: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for other in beside.iter() {
-        let other = *other;
-        for name in other.changed.iter() { lost.insert(rules_changed_name(name, &returns, &types)); }
-        for name in fields_handed_written(&other.handed, &context.around) { lost.insert(rules_changed_name(&name, &returns, &types)); }
+    if at < 0 {
+        for other in beside.iter() {
+            let other = *other;
+            lost.extend(rules_file_changed(other, &context.around, returns, types));
+        }
     }
-    for name in bounds_tests_changed(program, &context.around, words) { lost.insert(rules_changed_name(&name, &returns, &types)); }
+    for name in bounds_tests_changed(program, &context.around, words) { lost.insert(rules_changed_name(&name, returns, types)); }
     let mut lists: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     let mut whole: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut nested: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -167,7 +198,9 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
                 held.insert(nikaia_std::block::Text::from(owner.to_string()), places);
                 found.reserve(fields.iter().size_hint().0); for field in fields.iter() {
                     let ty = words.resolve(field.ty.name);
-                    let unlost = !lost.contains(nikaia_std::index::as_text(&(words.resolve(field.name)))) && !lost.contains(nikaia_std::index::as_text(&(format!("{}.{}", owner, words.resolve(field.name)))));
+                    let alone = nikaia_std::block::Text::from(words.resolve(field.name).to_string());
+                    let full = format!("{}.{}", owner, alone);
+                    let unlost = !lost.contains(nikaia_std::index::as_text(&alone)) && !lost.contains(nikaia_std::index::as_text(&full)) && !shared_beside(&shared.rules_lost, &alone, at) && !shared_beside(&shared.rules_lost, &full, at);
                     let outside = field.is_public && is_public && !a_program;
                     if opened && unlost && outside { open.insert(format!("{}.{}", owner, words.resolve(field.name))); }
                     let seen = unlost && (!outside || opened);
@@ -209,7 +242,7 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
             _ => { },
         }
     }
-    if lists.is_empty() { return (vec![], collections::BTreeSet::new(), types, collections::BTreeSet::new()); }
+    if lists.is_empty() { return (vec![], collections::BTreeSet::new(), own_types, collections::BTreeSet::new()); }
     let mut owners: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (owner, _) in lists.iter() { owners.insert(nikaia_std::block::Text::from(owner.to_string())); }
     let mut every_field = lists.copy_owned();
@@ -223,14 +256,18 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
     }
     let mut quiet = frame_context(context.around.clone(), &context.std_receivers, &context.simd_loads);
     for (key, frame) in context.around.frames.iter() { quiet.around.frames.insert(nikaia_std::block::Text::from(key.to_string()), rules_frame_whole(frame)); }
-    for other in beside.iter() {
-        let other = *other;
-        for (key, frame) in other.frames.iter() {
-            let at = match nikaia_std::text::find_first(&key, &"::") { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if !lists.contains_key(nikaia_std::index::as_text(&({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }))) { continue; }
-            let mut kept = frame.clone();
-            kept.values.remove("#self");
-            quiet.around.frames.insert(nikaia_std::block::Text::from(key.to_string()), kept);
+    if at >= 0 {
+        for (owner, _) in lists.iter() {
+            let methods = match shared.methods.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            for method in methods.iter() { if method.at != at { quiet.around.frames.insert(nikaia_std::block::Text::from(method.key.to_string()), method.kept.clone()); } }
+        }
+    } else {
+        for other in beside.iter() {
+            let other = *other;
+            for (key, frame) in other.frames.iter() {
+                let cut = match nikaia_std::text::find_first(&key, &"::") { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if lists.contains_key(nikaia_std::index::as_text(&({ let __nikaia_at = (cut.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }))) { quiet.around.frames.insert(nikaia_std::block::Text::from(key.to_string()), rules_frame_kept(frame)); }
+            }
         }
     }
     let mut dropped: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -240,7 +277,7 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         }, || nikaia_std::block::Text::from(deep.to_string()).into());
-        let named = rules_changed_name(&written, &returns, &types);
+        let named = rules_changed_name(&written, returns, types);
         if named.contains('.') {
             dropped.insert(format!("{}{}", named, part));
             continue;
@@ -297,9 +334,9 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
                     changed.lengths = kept;
                 }
                 let mut typed = rules_typed(args, body, "", &generic, &quiet, words);
-                rules_typed_loops(body, &types, &shape_bound_counts(args, body, &quiet.around, words), &mut typed, words);
-                rules_group(&rules_grown(body, 0, &typed, &types, &mut groups, words), &mut groups);
-                rules_outside(&changed, &typed, &types, &rules_handed_names(args, words), &every_field, &mut writers, &mut dropped);
+                rules_typed_loops(body, types, &shape_bound_counts(args, body, &quiet.around, words), &mut typed, words);
+                rules_group(&rules_grown(body, 0, &typed, types, &mut groups, words), &mut groups);
+                rules_outside(&changed, &typed, types, &rules_handed_names(args, words), &every_field, &mut writers, &mut dropped);
             },
             Item::Impl { target, methods, .. } => {
                 let owner = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
@@ -308,17 +345,17 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
                         Item::Fn { receiver, args, body, .. } => {
                             let changed = bounding_changed(body, &quiet, words);
                             let mut typed = rules_typed(args, body, &owner, &generic, &quiet, words);
-                            rules_typed_loops(body, &types, &shape_bound_counts(args, body, &quiet.around, words), &mut typed, words);
-                            rules_group(&rules_grown(body, 0, &typed, &types, &mut groups, words), &mut groups);
+                            rules_typed_loops(body, types, &shape_bound_counts(args, body, &quiet.around, words), &mut typed, words);
+                            rules_group(&rules_grown(body, 0, &typed, types, &mut groups, words), &mut groups);
                             if nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false) && lists.contains_key(nikaia_std::index::as_text(&owner)) {
-                                let lengths = rules_inside(&owner, &changed, &typed, &types, &rules_handed_names(args, words), &lists, &every_field, &mut writers, &mut dropped);
+                                let lengths = rules_inside(&owner, &changed, &typed, types, &rules_handed_names(args, words), &lists, &every_field, &mut writers, &mut dropped);
                                 let mut known = nikaia_std::index::or(match writers.get(nikaia_std::index::as_text(&owner)) {
                                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                                     None => None,
                                 }, || vec![].into());
                                 known.push(lengths);
                                 writers.insert(nikaia_std::block::Text::from(owner.to_string()), known);
-                            } else { rules_outside(&changed, &typed, &types, &rules_handed_names(args, words), &every_field, &mut writers, &mut dropped); }
+                            } else { rules_outside(&changed, &typed, types, &rules_handed_names(args, words), &every_field, &mut writers, &mut dropped); }
                         },
                         _ => { },
                     }
@@ -509,7 +546,7 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
     }
     out.retain(|rule| { !rules_over_elements(&rule.kind) || rules_loose_kind(rule) || !dropped.contains(nikaia_std::index::as_text(&(rules_assigned(&rule.owner, &rule.a)))) && !dropped.contains(nikaia_std::index::as_text(&(rules_assigned(&rule.owner, &rule.b)))) });
     for rule in out.iter_mut() { if rules_over_elements(&(*rule).kind) && (*rule).kind != "result" && (dropped.contains(nikaia_std::index::as_text(&(rules_assigned(&(*rule).owner, &(*rule).a)))) || dropped.contains(nikaia_std::index::as_text(&(rules_assigned(&(*rule).owner, &(*rule).b))))) { (*rule).by = rules_after(); } }
-    (out, unread, types, open)
+    (out, unread, own_types, open)
 }
 
 pub(crate) fn rules_demanded(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
@@ -1923,7 +1960,7 @@ pub(crate) fn rules_settle<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
     }
     let mut ruled: collections::BTreeSet<String> = collections::BTreeSet::new();
     for rule in context.around.rules.iter() { ruled.insert(nikaia_std::block::Text::from(rule.owner.to_string())); }
-    for of in ruled.iter() { for place in rules_places(&values, of, &context.around.rule_fields) { roots.insert(place, nikaia_std::block::Text::from(of.to_string())); } }
+    for of in ruled.iter() { for place in rules_places(&values, of, around_fields(&context.around)) { roots.insert(place, nikaia_std::block::Text::from(of.to_string())); } }
     let locals = rules_element_locals(&owner, args, body, &roots, context, words);
     if roots.is_empty() && locals.is_empty() { return found; }
     let mut owners: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -1972,7 +2009,7 @@ pub(crate) fn rules_element_locals(owner: &str, args: &[FnArg], body: &Block, ro
     if owners.is_empty() { return out; }
     let mut typed = rules_typed(args, body, owner, &collections::BTreeSet::new(), context, words);
     let before = typed.copy_owned();
-    rules_typed_loops(body, &context.around.rule_types, &shape_bound_counts(args, body, &context.around, words), &mut typed, words);
+    rules_typed_loops(body, around_types(&context.around), &shape_bound_counts(args, body, &context.around, words), &mut typed, words);
     for (name, of) in typed.iter() { if !before.contains_key(nikaia_std::index::as_text(&name)) && !roots.contains_key(nikaia_std::index::as_text(&name)) && owners.contains(nikaia_std::index::as_text(&of)) { out.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(of.to_string())); } }
     out
 }
@@ -2361,7 +2398,7 @@ pub(crate) fn rules_locals(owner: &str, args: &[FnArg], body: &Block, self_of: &
     let mut out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     let typed = rules_typed(args, body, self_of, &collections::BTreeSet::new(), context, words);
     for (name, of) in typed.iter() { if of == owner && name != "self" { out.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(of.to_string())); } }
-    let places = rules_places(&typed, owner, &context.around.rule_fields);
+    let places = rules_places(&typed, owner, around_fields(&context.around));
     if places.is_empty() { return out; }
     let changed = bounding_changed(body, context, words);
     for place in places { if rules_writes(&changed, &place) { out.insert(place, nikaia_std::block::Text::from(owner.to_string())); } }
