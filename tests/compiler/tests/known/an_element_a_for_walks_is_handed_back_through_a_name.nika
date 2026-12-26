@@ -1,0 +1,24 @@
+// Known defect: An element a `for` walks of a `ref` list is refused when returned through a `let`, accepted when returned directly (#5468)
+// A name bound to a view of a lent list hands the view back, as the element
+// itself does (ADR-views-v5 D5).
+
+fn named(words: ref Vec[String]) -> String {
+	for word in words {
+		let last = word
+		return last
+	}
+	return ""
+}
+
+fn newest(words: ref Vec[String]) -> String {
+	let mut last = ""
+	for word in words {
+		last = word
+	}
+	return last
+}
+
+fn main() {
+	println(named(["c", "d"]))
+	println(newest(["c", "d"]))
+}
