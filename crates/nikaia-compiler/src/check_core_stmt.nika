@@ -12920,7 +12920,7 @@ fn check_core_placed_beside(
 		given => given.names_read.with_here,
 	}
 	if with_here && check_core_holds_a_grammar(world.here) {
-		grammars -= 1
+		grammars = grammars.saturating_sub(1)
 	}
 	if grammars > 0 {
 		return candidates.clone()
@@ -13038,7 +13038,7 @@ fn check_core_names_read(files: ref Vec[ParsedView], with_here: bool) -> CheckNa
 	for file in files {
 		for name in check_core_names_read_in(file) {
 			let files_before = named[name] ?? 0
-			named.insert(name, files_before + 1)
+			named.insert(name, files_before.saturating_add(1))
 		}
 	}
 	return CheckNamesRead {

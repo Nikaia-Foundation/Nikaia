@@ -30,7 +30,7 @@ fn main() throws {
 	let second = read_between(node)
 	println(node.size)
 	println(second.name)
-	for turn in 0..2 {
+	for turn in 0..<3 {
 		let third = read_in_a_loop(node)
 		println(third.size + node.size + turn)
 	}

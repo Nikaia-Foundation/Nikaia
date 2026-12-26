@@ -178,7 +178,7 @@ fn fix_planned(
 				if placed == null { unplaced = true }
 				parts.push(FixEdit {
 					start: placed ?? 0,
-					end: (placed ?? 0) + 4,
+					end: (placed ?? 0).saturating_add(4),
 					text: "",
 					code: shown.code.clone(),
 					group: group,
@@ -385,13 +385,13 @@ fn fix_ref_of(source: String, name: String, a: i64, b: i64) -> i64? sync {
 	let mut found: i64? = null
 	let mut at = a
 	for piece in pieces.iter().take(pieces.len() - 1) {
-		at += piece.bytes.len() as i64
+		at = at.saturating_add(piece.bytes.len() as i64)
 		let before = piece.scalars.last() ?? ' '
 		if !before.is_alphanumeric() && before != '_' {
 			if found != null { return null }
-			found = at + name.bytes.len() as i64 + 2
+			found = at.saturating_add(name.bytes.len() as i64).saturating_add(2)
 		}
-		at += written.bytes.len() as i64
+		at = at.saturating_add(written.bytes.len() as i64)
 	}
 	return found
 }

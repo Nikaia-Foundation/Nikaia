@@ -7444,7 +7444,7 @@ pub(crate) fn check_core_placed_beside(world: &CheckWorld<'_, '_, '_, '_, '_, '_
         None => world.here_at >= 0,
         Some(given) => given.names_read.with_here,
     };
-    if with_here && check_core_holds_a_grammar(&world.here) { grammars -= 1; }
+    if with_here && check_core_holds_a_grammar(&world.here) { grammars = grammars.saturating_sub(1); }
     if grammars > 0 { return candidates.copy_owned(); }
     check_core_returned_beside(world, candidates)
 }
@@ -7526,7 +7526,7 @@ pub(crate) fn check_core_names_read(files: &[ParsedView<'_, '_, '_, '_, '_, '_, 
     for file in files.iter() {
         for name in check_core_names_read_in(file) {
             let files_before = nikaia_std::index::or(*nikaia_std::index::get(&named, &name), || 0);
-            named.insert(name, files_before + 1);
+            named.insert(name, files_before.saturating_add(1));
         }
     }
     CheckNamesRead { named, grammars: check_core_grammars_in(files), with_here }
