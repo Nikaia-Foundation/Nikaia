@@ -1131,32 +1131,53 @@ impl EmitState {
 								&& self.carries_a_view(world, args[at].ty)
 								&& args[at].ty.generics.is_empty()
 						}
+						// **One lent whole beside another parameter** (#4183):
+						// `fn beside<'r>(pair: &'r Pair<'r, 'r>, own: &'r Held)
+						// -> Vec<&'r Held>`, the loan and its views over one
+						// lifetime; written with none, rustc finds no source.
+						let mut lent_views = false
+						match args.get(at) {
+							null => {},
+							arg => {
+								if at >= 0 && arg.ty.generics.is_empty() {
+									lent_views = !self.emit_fn_changes(key, emit_text(world, arg.name))
+										&& (arg.ty.is_view || self.emit_fn_lends(
+											world,
+											key,
+											(places.get(at) ?? at).checked_add(recv) ?? at,
+										))
+								}
+							},
+						}
 						if at >= 0
 							&& self.emit_fn_lowered_as_a_view(world, key, recv, at, args[at])
-							&& (!self.borrows(world, args[at].ty.name) || owned_views) {
-							// A parameter whose type arguments hold views of
-							// their own has two lifetimes, which one cannot
-							// name; a `ref Vec[E]` of plain elements has one.
-							let mut inside = false
-							for g in args[at].ty.generics {
-								if self.carries_a_view(world, g) {
-									inside = true
+							&& (!self.borrows(
+								world,
+								args[at].ty.name,
+							) || owned_views || lent_views) {
+								// A parameter whose type arguments hold views of
+								// their own has two lifetimes, which one cannot
+								// name; a `ref Vec[E]` of plain elements has one.
+								let mut inside = false
+								for g in args[at].ty.generics {
+									if self.carries_a_view(world, g) {
+										inside = true
+									}
+								}
+								// **A list of views** (`some: ref Vec[ref Whole]`) of
+								// what holds none has the one its elements are
+								// written with: `fn both<'r>(w: &'r Whole, some:
+								// &[&'r Whole]) -> Vec<&'r Part>`.
+								let listed = inside
+									&& !self.emit_fn_changes(key, emit_text(world, args[at].name))
+									&& self.emit_fn_a_list_of_views(world, args[at].ty)
+								if listed && !self.emit_fn_may_view_a_list(world, ret_type) {
+									elements_at.push(at)
+								}
+								if !inside || listed {
+									found.push(at)
 								}
 							}
-							// **A list of views** (`some: ref Vec[ref Whole]`) of
-							// what holds none has the one its elements are
-							// written with: `fn both<'r>(w: &'r Whole, some:
-							// &[&'r Whole]) -> Vec<&'r Part>`.
-							let listed = inside
-								&& !self.emit_fn_changes(key, emit_text(world, args[at].name))
-								&& self.emit_fn_a_list_of_views(world, args[at].ty)
-							if listed && !self.emit_fn_may_view_a_list(world, ret_type) {
-								elements_at.push(at)
-							}
-							if !inside || listed {
-								found.push(at)
-							}
-						}
 					}
 					if found.len() == wanted.len() {
 						several_at = found

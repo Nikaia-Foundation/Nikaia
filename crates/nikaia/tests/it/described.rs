@@ -9,7 +9,6 @@
 //! message names the command that turns the second into the first.
 
 use crate::common;
-use nikaia::testing::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::BTreeSet;
@@ -142,11 +141,11 @@ fn the_experiments_description_parses_as_a_ledger() {
             .join("contracts/hyper_shim.contracts");
         let text =
             std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        nikaia::testing::contracts::Ledger::parse(&text)
+        nikaia_compiler::ledger::read(&text)
             .unwrap_or_else(|e| panic!("{}: {e:#}", path.display()));
         // Read as a build reads it: the description and the record of what it
         // was written from beside it (ADR-251 D1).
-        let ledger = nikaia::testing::contracts::Ledger::read_beside(&path)
+        let ledger = nikaia::contracts::read_beside(&path)
             .unwrap_or_else(|| panic!("{} reads", path.display()));
         assert!(
             ledger.functions.contains_key("hyper_shim::serve_once"),

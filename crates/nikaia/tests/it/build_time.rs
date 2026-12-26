@@ -16,7 +16,7 @@
 //! `tests/build-time/src/build_time.nika`; this file keeps what is refused and
 //! what is lowered.
 
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::Build;
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -31,8 +31,8 @@ fn reads() -> nikaia::testing::assets::Reads {
 
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger");
     nikaia::testing::check::check_against(
         &parsed,
         &[],
@@ -444,7 +444,7 @@ fn a_forbidden_callee_is_also_said_once() {
 /// `0..<5` was fine.
 #[test]
 fn an_array_has_a_length_in_the_ledger() {
-    let library = Ledger::parse(STD).expect("std's ledger");
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger");
     let entry = library
         .functions
         .get("Array::len")

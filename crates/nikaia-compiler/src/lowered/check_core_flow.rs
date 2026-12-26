@@ -292,7 +292,7 @@ pub(crate) fn check_core_flow_disagree(state: &mut CheckState, world: &CheckWorl
         let mut i: i64 = 1;
         while i < arms.len() as i64 {
             if unsafe { nikaia_std::proven::read(&arms, (i) as usize) }.ty.unseen() != first && unsafe { nikaia_std::proven::read(&arms, (i) as usize) }.tail.is_some() {
-                at = check_span_at(world, nikaia_std::index::or(unsafe { nikaia_std::proven::read(&arms, (i) as usize) }.tail, || expr.into()), span);
+                at = check_span_at(world, nikaia_std::index::or(unsafe { nikaia_std::proven::read(&arms, (i) as usize) }.tail, || expr), span);
                 break;
             }
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
@@ -425,7 +425,7 @@ pub(crate) fn check_core_flow_if<H: CheckHost>(state: &mut CheckState, world: &C
     if state.discarded.contains(&(id_of(expr) as i64)) {
         check_core_stmt_body_discarded(state, then_branch);
         if else_branch.is_some() {
-            let otherwise: &Block = nikaia_std::index::or(else_branch, || then_branch.into());
+            let otherwise: &Block = nikaia_std::index::or(else_branch, || then_branch);
             check_core_stmt_body_discarded(state, otherwise);
         }
     }
@@ -444,7 +444,7 @@ pub(crate) fn check_core_flow_if<H: CheckHost>(state: &mut CheckState, world: &C
     let mut branches = Ty::Tuple(vec![]);
     let mut else_leaves = false;
     if else_branch.is_some() {
-        let otherwise: &Block = nikaia_std::index::or(else_branch, || then_branch.into());
+        let otherwise: &Block = nikaia_std::index::or(else_branch, || then_branch);
         let else_dead = nikaia_std::index::or(folded, || false);
         if else_dead { state.flow.short_circuited += 1; }
         branches = check_core_flow_else(state, world, host, expr, cond, then_branch, &then, otherwise, choice, span);

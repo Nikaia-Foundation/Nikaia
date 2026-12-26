@@ -2875,7 +2875,7 @@ pub(crate) fn tails_made_here(value: &Expr, at: i64, ask: &BufferAsk<'_, '_, '_,
             },
         });
         let ty = match inner { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if made.is_some() && *made.as_ref().unwrap() != ty { return None; }
+        if made.is_some() && made.as_deref().unwrap() != ty { return None; }
         made = Some(ty);
     }
     let whole = match made { Some(__nikaia_value) => __nikaia_value, None => return None };

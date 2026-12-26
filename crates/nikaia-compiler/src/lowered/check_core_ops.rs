@@ -1036,6 +1036,10 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         state.facts.view_coalesces.insert(id_of(expr) as i64);
         return check_core_ops_view("str");
     }
+    if nullable && inner.is_a_view() && inner == other && check_core_ops_not_plain(&inner) && check_core_ops_variable(fallback) && !state.a_package_copy(world, &unviewed_type(&inner)) {
+        let called = matches!(value, Expr::Call { .. });
+        state.facts.viewed_fallbacks.insert(id_of(expr) as i64, called);
+    }
     if nullable && inner == check_core_ops_view("str") && !from_a_map && !check_core_ops_index(value) && check_core_ops_variable(fallback) && other.is_a_view() && check_core_ops_text_base(&other) { state.facts.text_view_fallbacks.insert(id_of(expr) as i64); }
     if nullable && !place && inner == check_core_ops_named("String") && !from_a_map && !check_core_ops_index(value) && check_core_ops_variable(fallback) && other.is_a_view() && check_core_ops_text_base(&other) { state.facts.text_owned_fallbacks.insert(id_of(expr) as i64); }
     if nullable && from_a_map && check_core_ops_variable(fallback) && !other.is_a_view() && check_core_ops_held_matches(&inner, &other) && moves(&other) && !a_word_held {

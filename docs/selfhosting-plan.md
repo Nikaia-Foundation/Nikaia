@@ -763,9 +763,7 @@ literal: about 160 lines (E13-1), below a slice.
   `emit_module_body_at`, `keyed_functions`, `barrier_names`, the abort table),
   `foreign_beside`, `described_beside` (`Manifest`, `project::Foreign`).
 * `emit/mod.rs`: everything but E13-1, as said above.
-* `contracts/mod.rs` the trait impls (`LedgerOps`, `SignatureOps`, `VariantOps`,
-  `SyncOps`: one-line adapters over `ledger_ops`, `ledger_text`, `ledger`), the run
-  of analyses in `infer_package_noted` (643-768: `check_for_the_ledger`, `sync`,
+* `contracts/mod.rs` the run of analyses in `infer_package_noted` (643-768: `check_for_the_ledger`, `sync`,
   `throws`, `touch`, `keeps` to a fixed point, `sharing`, `maps`, `locks`, `tether`),
   `evaluate_defaults`, `computed_literal` (`build_time`, `comptime_run`), `std_ledger`
   (`OnceLock`), `toolchain` (`env!`), `read_beside` (until `std::fs` is probed, then

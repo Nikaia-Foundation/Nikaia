@@ -89,6 +89,17 @@ mod ledger_columns_lowered {
 pub use ledger_columns_lowered::*;
 
 #[allow(unsafe_code)]
+mod panics_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/panics.rs");
+}
+#[allow(unused_imports)]
+pub use panics_lowered::*;
+
+#[allow(unsafe_code)]
 mod parsed_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -110,6 +121,17 @@ mod recursion_run_lowered {
 #[allow(unused_imports)]
 pub use recursion_run_lowered::*;
 
+#[allow(unsafe_code)]
+mod trust_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/trust.rs");
+}
+#[allow(unused_imports)]
+pub use trust_lowered::*;
+
 pub mod bounds_run {
     #[allow(unused_imports)]
     pub use super::{Across, BoundsHeld, bounds_set_across, bounds_add_taken, bounds_found_rows, bounds_walked, bounds_shown, bounds_measured, bounds_for_lowering, bounds_taken, bounds_kept_or_walked, bounds_hand_over, bounds_opened, bounds_found_or_kept, bounds_found_walked, BoundsLedgers, bounds_ledgers_told, bounds_required, BoundsPasses, bounds_passes_said, BoundsHashed, BoundsStd};
@@ -126,6 +148,10 @@ pub mod ledger_columns {
     #[allow(unused_imports)]
     pub use super::{touch_infer, keeps_infer, keeps_unit_bodies, locks_free_calls, locks_infer, sync_check, sync_infer, throws_infer, order_accounted, order_operation, block_mentions, sharing_analyse_program, sharing_analyse, sharing_infer, sharing_report, tether_infer, KeepGround, keep_unit_given_up, keep_unit_plans, KEEP_RESULT, keep_beside, keep_buffer_plans, keep_buffer_plans_indexed, tether_makes_a_buffer, tether_report, tether_check, tether_refusals_of, LEDGER_INFERENCE, LEDGER_VERSION, ledger_empty, finding_of, maps_analyse_in, maps_analysed, maps_read_seeds, maps_infer, maps_keyed_functions};
 }
+pub mod panics {
+    #[allow(unused_imports)]
+    pub use super::{KeptSummaries, panics_kept_none, panics_infer, panics_preconditions};
+}
 pub mod parsed {
     #[allow(unused_imports)]
     pub use super::{Parsed, parses};
@@ -133,6 +159,10 @@ pub mod parsed {
 pub mod recursion_run {
     #[allow(unused_imports)]
     pub use super::{recursion_over, recursion_graph_of, recursion_order, recursion_measured, RecursionMeasured, RecursionReports, recursion_section, recursion_told};
+}
+pub mod trust {
+    #[allow(unused_imports)]
+    pub use super::{Trust, TrustReason, TrustRoot, TRUST_UNRESOLVED, trust_analyse, trust_analyse_package, trust_analyse_package_checked, trust_analyse_checked, trust_analyse_in, trust_render, trust_render_with_escapes};
 }
 #[allow(unused_imports)]
 pub use nikaia_compiler as compiler;
@@ -182,4 +212,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "5f748e68f7ca72ab34fed24dfb1d768ac1c61338bf807717d10bf30236f4b220";
+pub const LOWERED_DIGEST: &str = "f1920531d16e033bd58a2e83299871b806d232527a756f1a2c0371e2bf773971";

@@ -1325,6 +1325,7 @@ impl FnContract {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TypeContract {
     pub public: bool,
+    pub params: Vec<String>,
     pub fields: Vec<FieldContract>,
     pub variants: Vec<VariantContract>,
     pub crosses: Crosses,
@@ -1347,12 +1348,12 @@ pub struct TypeContract {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for TypeContract {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.public) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.variants) + nikaia_std::__nikaia_deep_size!(self.crosses) + nikaia_std::__nikaia_deep_size!(self.iterates_fallibly) + nikaia_std::__nikaia_deep_size!(self.compares) + nikaia_std::__nikaia_deep_size!(self.orders) + nikaia_std::__nikaia_deep_size!(self.equates) + nikaia_std::__nikaia_deep_size!(self.hashes) + nikaia_std::__nikaia_deep_size!(self.copies) + nikaia_std::__nikaia_deep_size!(self.touches) + nikaia_std::__nikaia_deep_size!(self.tethered) + nikaia_std::__nikaia_deep_size!(self.mixed) + nikaia_std::__nikaia_deep_size!(self.constant) + nikaia_std::__nikaia_deep_size!(self.mark) + nikaia_std::__nikaia_deep_size!(self.attributes) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.operators) + nikaia_std::__nikaia_deep_size!(self.functions)
+        nikaia_std::__nikaia_deep_size!(self.public) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.variants) + nikaia_std::__nikaia_deep_size!(self.crosses) + nikaia_std::__nikaia_deep_size!(self.iterates_fallibly) + nikaia_std::__nikaia_deep_size!(self.compares) + nikaia_std::__nikaia_deep_size!(self.orders) + nikaia_std::__nikaia_deep_size!(self.equates) + nikaia_std::__nikaia_deep_size!(self.hashes) + nikaia_std::__nikaia_deep_size!(self.copies) + nikaia_std::__nikaia_deep_size!(self.touches) + nikaia_std::__nikaia_deep_size!(self.tethered) + nikaia_std::__nikaia_deep_size!(self.mixed) + nikaia_std::__nikaia_deep_size!(self.constant) + nikaia_std::__nikaia_deep_size!(self.mark) + nikaia_std::__nikaia_deep_size!(self.attributes) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.operators) + nikaia_std::__nikaia_deep_size!(self.functions)
     }
 }
 
 impl TypeContract {
-    pub fn empty() -> TypeContract { TypeContract { public: false, fields: vec![], variants: vec![], crosses: Crosses::Undecided, iterates_fallibly: false, compares: false, orders: false, equates: false, hashes: false, copies: false, touches: vec![], tethered: vec![], mixed: vec![], constant: String::from(""), mark: String::from(""), attributes: vec![], rules: vec![], operators: vec![], functions: vec![] } }
+    pub fn empty() -> TypeContract { TypeContract { public: false, params: vec![], fields: vec![], variants: vec![], crosses: Crosses::Undecided, iterates_fallibly: false, compares: false, orders: false, equates: false, hashes: false, copies: false, touches: vec![], tethered: vec![], mixed: vec![], constant: String::from(""), mark: String::from(""), attributes: vec![], rules: vec![], operators: vec![], functions: vec![] } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

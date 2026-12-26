@@ -23,7 +23,6 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // It emits a [`SourceMap`] alongside the code, because a transpiler that only
 // emits code can only be told about errors in a file nobody wrote (ADR-300).
 
-use crate::contracts::LedgerOps;
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -372,7 +371,7 @@ impl SourceMap {
 type Out = nikaia_compiler::emit_out::EmitOut;
 
 pub fn emit_program(parsed: &Parsed, build: Build) -> Result<Lowered> {
-    let trust = crate::contracts::trust::analyse(parsed, std_ledger());
+    let trust = crate::trust::trust_analyse(parsed, std_ledger());
     emit_alone(
         parsed,
         build,
@@ -383,7 +382,7 @@ pub fn emit_program(parsed: &Parsed, build: Build) -> Result<Lowered> {
 
 /// The same, handed the ledger of `parsed` and its checked unit, both of
 /// the ledger's pass over this one file against `std` that the caller already
-/// ran (`Ledger::infer_package_checked`): neither is inferred again (#2150).
+/// ran (`crate::contracts::infer_package_checked`): neither is inferred again (#2150).
 /// What [`emit_program`] does, with the two passes it runs left out.
 pub fn emit_program_inferred(
     parsed: &Parsed,
@@ -391,7 +390,7 @@ pub fn emit_program_inferred(
     own: crate::contracts::Ledger,
     checked: &[crate::check::Checked],
 ) -> Result<Lowered> {
-    let trust = crate::contracts::trust::analyse_checked(parsed, std_ledger(), checked);
+    let trust = crate::trust::trust_analyse_checked(parsed, std_ledger(), checked);
     Emitter::with_contracts(
         parsed,
         &[],
@@ -418,7 +417,7 @@ pub fn emit_program_reading(parsed: &Parsed, build: Build, reads: &Reads) -> Res
     // **A default is compiled where a `comptime` is** (ADR-321 D1): the ledger
     // this lowering infers records it from the same build-time directory.
     crate::comptime_run::defaults_compiled_in(reads.build_time_dir().place(), || {
-        let trust = crate::contracts::trust::analyse(parsed, std_ledger());
+        let trust = crate::trust::trust_analyse(parsed, std_ledger());
         emit_alone(parsed, build, trust.provenance, reads)
     })
 }
@@ -446,7 +445,7 @@ fn emit_alone(
     provenance: crate::contracts::Provenance,
     reads: &Reads,
 ) -> Result<Lowered> {
-    let own = std::sync::Arc::new(crate::contracts::Ledger::infer(parsed));
+    let own = std::sync::Arc::new(crate::contracts::infer(parsed));
     Emitter::with_contracts(
         parsed,
         &[],
@@ -485,7 +484,7 @@ pub fn emit_std_against(
     let package: Vec<&Parsed> = std::iter::once(parsed)
         .chain(beside.iter().copied())
         .collect();
-    let trust = crate::contracts::trust::analyse_package(&package, &library);
+    let trust = crate::trust::trust_analyse_package(&package, &library);
     Emitter::with_contracts(
         parsed,
         beside,

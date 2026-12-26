@@ -288,7 +288,7 @@ impl EmitState {
 	/// given up where the read hands it to something that keeps it, 16
 	/// written through (a path, ADR-382), 64 a view of a value that copies
 	/// read where the value is wanted (#1291), 128 text read through a
-	/// reference to the option (#3730). A `path` of fields is not the
+	/// reference to the option (#3730), 256 text compared. A `path` of fields is not the
 	/// caller's to give up: what it hands on is a copy.
 	fn emit_expr_narrowed(ref self, mut out: EmitOut, name: EmitOut, how: i64, path: bool) sync {
 		let copied = how % 2 == 1
@@ -364,7 +364,7 @@ impl EmitState {
 			out.push(".clone().unwrap()")
 		} else if copied || given_up {
 			out.push(".unwrap()")
-		} else if path && !other {
+		} else if (path || (how / 256) % 2 == 1) && !other {
 			// Text in a field is a `String` or a view below: either reads
 			// as the `&str`.
 			out.push(".as_deref().unwrap()")

@@ -1,0 +1,636 @@
+use std::collections
+use std::lock
+use compiler
+
+// Whether a function can panic (ADR-async-v7 D35, #1355),
+// `contracts/panics.rs` before #4183: the walk, the graph and the fixpoint
+// are `nikaia-compiler`'s `panics.nika`; what is here hands them each unit of
+// the package with what its check and the bounds walk (ADR-prover-walk-v1)
+// found, and writes the answer into the ledger.
+//
+// The bounds walk is asked only where it can change an answer: a first round
+// leaves every check out, and a unit is proved only where one of its
+// functions then answers "cannot panic" and has a check. A unit not proved
+// counts each of its checks as a site.
+
+/// What every walk over the package's units reads.
+struct PanicsPackage {
+	/// **The parses the walks prove** (ADR-prover-loops-v1 D18): a unit's
+	/// own, or the one `walked_as` names, which hands its proof to the unit.
+	walking: Vec[ref Parsed],
+	units: ref Vec[ref Parsed],
+	/// The parse a unit is lowered as, where that is another one.
+	proved_as: ref Vec[(ref Parsed)?],
+	checked: ref Vec[check::Checked],
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	kept: ref KeptSummaries,
+	/// Each kept round's ledger against `own`, compared once: the functions
+	/// whose precondition alone changed, or `null` where more did.
+	alike: collections::BTreeMap[i64, lock::Once[collections::BTreeSet[String]?]],
+	/// **Each unit's facts with its summaries, worked out once** (ADR-359
+	/// D14): for the walks over its fields and returns and for its proof.
+	summed: Vec[lock::Once[compiler::CheckFacts]],
+	/// Whether this build writes the package's `nikaia.proofs` after, read
+	/// on the thread that starts the workers: they do not see its build.
+	book_written: bool,
+}
+
+/// What the package's proof found: each unit's proof, where it was proved,
+/// and what its functions are found to return.
+struct PanicsProofs {
+	proofs: collections::BTreeMap[i64, compiler::BoundsAllProven],
+	founds: Vec[compiler::BoundsFound?],
+}
+
+/// **What the ledger's proof of each unit found for its result summaries**
+/// (ADR-359 D14), kept from the last round of `requires`: `panics` asks the
+/// same proof of the same parse again, and takes it from here where nothing
+/// the proof reads has changed since.
+pub struct KeptSummaries {
+	of: collections::BTreeMap[i64, KeptProof],
+	/// The package's ledger as each round's proofs read it, by the round's
+	/// number, for the rounds a kept proof names.
+	rounds: collections::BTreeMap[i64, compiler::Ledger],
+	next: i64,
+}
+
+struct KeptProof {
+	round: i64,
+	claims: collections::BTreeSet[(i64, i64)],
+	comptimes: compiler::ProveComptimes,
+	asked: collections::BTreeSet[String],
+	summaries: collections::BTreeMap[String, compiler::Ensured],
+}
+
+/// No unit proved yet.
+pub fn panics_kept_none() -> KeptSummaries {
+	return KeptSummaries { of: collections::BTreeMap(), rounds: collections::BTreeMap(), next: 0 }
+}
+
+/// Give every function of this package its `panics`; a unit `proved_as`
+/// names is lowered as that parse, which takes the unit's proof
+/// (ADR-prover-loops-v1 D18); a unit `walked_as` names is proved as that
+/// parse, which hands it its proof (`nikaia test`, D18).
+pub fn panics_infer(
+	mut ledger: compiler::Ledger,
+	units: ref Vec[ref Parsed],
+	proved_as: ref Vec[(ref Parsed)?],
+	walked_as: ref Vec[(ref Parsed)?],
+	library: ref compiler::Ledger,
+	resolved: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
+	checked: ref Vec[check::Checked],
+	kept: ref KeptSummaries,
+) {
+	let mut graph = compiler::PanicsGraph {
+		methods: resolved.iter().map(fn((key, calls)) {
+			(key.clone(), panics_called(calls))
+		}).collect(),
+		reaches: collections::BTreeMap(),
+	}
+	// The first round: every check left out.
+	let unproved = compiler::BoundsAllProven::none()
+	let mut walked: Vec[Vec[String]] = []
+	for (at, unit) in units.iter().enumerate() {
+		let facts = panics_facts(checked, at, unproved, false)
+		walked.push(panics_walk(unit, facts, ledger, library, graph))
+	}
+	let first = compiler::panics_callees_first(graph, ledger)
+	// The second: each check a site, but where the walk proved it. The units
+	// worth proving are proved on every core (#1277), in a project's build as
+	// in `lower-std`'s (#1949): `proofs::in_parallel` carries the build's
+	// thread-local state to the workers.
+	let worth = compiler::panics_worth(graph, first, walked)
+	let found = panics_prove_package(
+		ledger,
+		units,
+		proved_as,
+		walked_as,
+		library,
+		checked,
+		kept,
+		worth,
+	)
+	for (at, unit) in units.iter().enumerate() {
+		let facts = panics_facts(checked, at, found.proofs.get(at) ?? unproved, true)
+		panics_walk(unit, facts, ledger, library, graph)
+	}
+	// **The heights found of what `pub` functions hand back**
+	// (ADR-recursion-depth-v1 D3, #4793).
+	compiler::bounds_package_heights(ledger, found.founds)
+	// **Whether it builds a list in its task's block** (ADR-327 D13) and
+	// its `panics`, callees first (ADR-100 D7).
+	compiler::panics_settle(graph, ledger)
+}
+
+/// A function's method calls as the graph reads them.
+fn panics_called(calls: ref compiler::CheckMethodCalls) -> compiler::MethodsCalled {
+	return compiler::MethodsCalled {
+		resolved: calls.resolved.clone(),
+		unseen: calls.unresolved,
+		fields: calls.fields_called.clone(),
+		swallowed: collections::BTreeMap(),
+	}
+}
+
+/// Every function of `unit`, into `graph`; the keys it walked, in order.
+fn panics_walk(
+	unit: ref Parsed,
+	facts: ref compiler::PanicFacts,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	mut graph: compiler::PanicsGraph,
+) -> Vec[String] {
+	return compiler::unit_panics(unit.program, unit.interner, fn(expr) {
+		return emit::literal_expressions(unit, expr)
+	}, facts, own, library, graph)
+}
+
+/// What unit `at`'s walk reads of its check, and of its proof, where one was
+/// asked for (`asked`).
+fn panics_facts(
+	checked: ref Vec[check::Checked],
+	at: i64,
+	proven: ref compiler::BoundsAllProven,
+	asked: bool,
+) -> compiler::PanicFacts {
+	let empty = compiler::CheckFacts::empty()
+	let facts = panics_checked(checked, at, empty)
+	return compiler::PanicFacts {
+		checked: asked,
+		arithmetic: facts.arithmetic.clone(),
+		negations: facts.negations.clone(),
+		shifts: facts.shifts.clone(),
+		map_keys: facts.map_keys.keys().map(fn((key, _)) { key }).collect(),
+		proven_indices: proven.indices.iter().collect(),
+		proven_arithmetic: proven.arithmetic.iter().collect(),
+		proven_negations: proven.negations.iter().collect(),
+		placed: facts.placed_in_block.clone(),
+	}
+}
+
+/// What unit `at`'s check found, or `empty` where it was not checked.
+fn panics_checked(
+	checked: ref Vec[check::Checked],
+	at: i64,
+	empty: ref compiler::CheckFacts,
+) -> ref compiler::CheckFacts from checked | empty {
+	return checked.get(at)?.facts ?? empty
+}
+
+/// **The package's proof, planned by the compiler** (ADR-prover-found-facts-v1
+/// D4, D11, ADR-prover-graph-v1 D9, #4040; `package_plan.nika`): which files
+/// are walked for their found returns, which are proved and in which order,
+/// and what each takes of the others.
+fn panics_prove_package(
+	own: ref compiler::Ledger,
+	units: ref Vec[ref Parsed],
+	proved_as: ref Vec[(ref Parsed)?],
+	walked_as: ref Vec[(ref Parsed)?],
+	library: ref compiler::Ledger,
+	checked: ref Vec[check::Checked],
+	kept: ref KeptSummaries,
+	worth: ref Vec[i64],
+) -> PanicsProofs {
+	let mut walking: Vec[ref Parsed] = []
+	for (at, unit) in units.iter().enumerate() {
+		walking.push(panics_named(walked_as, at) ?? unit)
+	}
+	let package = PanicsPackage {
+		units: units,
+		proved_as: proved_as,
+		checked: checked,
+		own: own,
+		library: library,
+		kept: kept,
+		alike: kept.rounds.keys().map(fn(round) { (round, lock::Once()) }).collect(),
+		summed: walking.iter().map(fn(_) { lock::Once() }).collect(),
+		book_written: project::proofs_written(),
+		walking: walking,
+	}
+	return panics_prove_planned(package, worth)
+}
+
+/// The parse `named` gives unit `at`, where it gives one.
+fn panics_named(named: ref Vec[(ref Parsed)?], at: i64) -> (ref Parsed)? {
+	return named.get(at) ?? return null
+}
+
+/// The package's plan carried out: what its files' functions return found,
+/// then its files proved.
+fn panics_prove_planned(package: ref PanicsPackage, worth: ref Vec[i64]) -> PanicsProofs {
+	let walking = package.walking
+	let besides = walking.iter().map(fn(unit) { unit.bounds_beside() }).collect()
+	let mentions = compiler::bounds_mentions(besides)
+	let offered = walking.iter().map(fn(unit) {
+		compiler::bounds_offered(unit.program, unit.bounds_beside(), mentions, unit.interner)
+	}).collect()
+	let free = walking.iter().map(fn(unit) {
+		compiler::bounds_free_functions(unit.program, unit.interner)
+	}).collect()
+	let sizes = walking.iter().map(fn(unit) { unit.program.items.len() }).collect()
+	let tall = walking.iter().map(fn(unit) {
+		compiler::bounds_publishes_height(unit.program, unit.interner)
+	}).collect()
+	let plan = compiler::bounds_package_plan(offered, besides, free, worth, sizes, tall)
+	let mut founds: Vec[compiler::BoundsFound?] = walking.iter().map(fn(_) { null }).collect()
+	for (at, unit) in walking.iter().enumerate() {
+		let handed = compiler::bounds_package_handed(offered, founds, at)
+		bounds_set_across(unit, panics_across(handed.foreign, null, collections::BTreeMap()))
+	}
+	if plan.finding.is_empty() && plan.proved.is_empty() {
+		return PanicsProofs { proofs: collections::BTreeMap(), founds: founds }
+	}
+	// **The package's ledger hashed once** for every unit's questions
+	// (#4224): it does not change while the package is proved.
+	let hashed = BoundsHashed::of(package.own, package.library, walking)
+	if !plan.finding.is_empty() {
+		panics_find(package, hashed, offered, besides, plan.finding, founds)
+	}
+	let proofs = panics_prove(package, hashed, offered, besides, plan)
+	bounds_passes_said(hashed.passes)
+	return PanicsProofs { proofs: proofs, founds: founds }
+}
+
+/// What a file's walk is handed of the package's other files, before their
+/// calls proved anything of its functions.
+fn panics_across(
+	foreign: Vec[compiler::DerivedFunction],
+	own: compiler::BoundsFound?,
+	returns: collections::BTreeMap[String, compiler::BoundsReturns],
+) -> Across {
+	return Across { foreign: foreign, taken: collections::BTreeMap(), own: own, returns: returns }
+}
+
+/// **What each file's functions return, found before any file is proved**
+/// (ADR-prover-found-facts-v1 D4, #3840): a call in another file reads it as
+/// a call in the same file does, and each file's proof takes its own rather
+/// than walking it again; the questions stay in the walked file's book.
+fn panics_find(
+	package: ref PanicsPackage,
+	hashed: ref BoundsHashed,
+	offered: ref Vec[Vec[compiler::DerivedFunction]],
+	besides: ref Vec[ref compiler::BoundsBeside],
+	finding: ref Vec[i64],
+	mut founds: Vec[compiler::BoundsFound?],
+) {
+	let walking = package.walking
+	let first: Vec[(i64, compiler::BoundsFound)] = proofs::in_parallel(
+		finding,
+		fn(at) { (at, panics_found(package, hashed, at)) },
+	)
+	for (at, one) in first {
+		founds[at] = one
+	}
+	// **One worklist over the files' found returns** (ADR-prover-graph-v1
+	// D3, #4043; `package_plan.nika`): a file whose reads of the other
+	// files' returns narrowed is walked again with them, on every core, and
+	// what it finds is met with what it found; up to its limit of
+	// narrowings.
+	let mut walked_with: Vec[String] = walking.iter().map(fn(_) { String() }).collect()
+	let mut narrowed: Vec[i64] = walking.iter().map(fn(_) { 0 }).collect()
+	while true {
+		let woken = compiler::bounds_package_wake(
+			offered,
+			besides,
+			founds,
+			finding,
+			walked_with,
+			narrowed,
+		)
+		if woken.is_empty() {
+			break
+		}
+		for at in woken {
+			let handed = compiler::bounds_package_handed(offered, founds, at)
+			let reads = compiler::bounds_package_reads(offered, besides, founds, at)
+			bounds_set_across(walking[at], panics_across(handed.foreign, null, reads))
+		}
+		let again: Vec[(i64, compiler::BoundsFound)] = proofs::in_parallel(
+			woken,
+			fn(at) { (at, panics_found(package, hashed, at)) },
+		)
+		for (at, one) in again {
+			let met = match founds[at] {
+				null => one.clone(),
+				old => compiler::bounds_found_meet(old, one),
+			}
+			founds[at] = met
+		}
+	}
+	for (at, unit) in walking.iter().enumerate() {
+		let handed = compiler::bounds_package_handed(offered, founds, at)
+		bounds_set_across(
+			unit,
+			panics_across(handed.foreign, founds[at]?.clone(), handed.returns),
+		)
+	}
+}
+
+/// **One worklist over the derived preconditions** (ADR-prover-graph-v1 D4,
+/// #4043; `package_plan.nika`): every file is proved at once with each claim
+/// of its candidates its callers' files may prove; a file whose standing
+/// claims a caller's report removed is proved again, on every core, until
+/// none is removed.
+fn panics_prove(
+	package: ref PanicsPackage,
+	hashed: ref BoundsHashed,
+	offered: ref Vec[Vec[compiler::DerivedFunction]],
+	besides: ref Vec[ref compiler::BoundsBeside],
+	plan: ref compiler::BoundsPlan,
+) -> collections::BTreeMap[i64, compiler::BoundsAllProven] {
+	let walking = package.walking
+	let mut reports: Vec[collections::BTreeMap[String, Vec[String]]?] = walking.iter().map(fn(_) {
+		null
+	}).collect()
+	let mut taken: Vec[collections::BTreeMap[String, Vec[String]]?] = walking.iter().map(fn(_) {
+		null
+	}).collect()
+	let mut narrowed: Vec[i64] = walking.iter().map(fn(_) { 0 }).collect()
+	let mut proofs: collections::BTreeMap[i64, compiler::BoundsAllProven] = collections::BTreeMap()
+	while true {
+		let woken = compiler::bounds_package_settle(
+			offered,
+			besides,
+			plan.proving,
+			plan.proved,
+			reports,
+			taken,
+			narrowed,
+		)
+		if woken.is_empty() {
+			break
+		}
+		for at in woken {
+			bounds_add_taken(walking[at], taken[at]?.clone() ?? collections::BTreeMap())
+		}
+		let proved: Vec[(i64, compiler::BoundsAllProven)] = proofs::in_parallel(
+			woken,
+			fn(at) { (at, panics_proved(package, hashed, at)) },
+		)
+		for (at, proven) in proved {
+			reports[at] = proven.across.clone()
+			proofs.insert(at, proven)
+		}
+	}
+	return proofs
+}
+
+/// The package's other files, beside file `at`.
+fn panics_beside(package: ref PanicsPackage, at: i64) -> Vec[ref Parsed] {
+	let mut beside: Vec[ref Parsed] = []
+	for (other, unit) in package.walking.iter().enumerate() {
+		if other != at {
+			beside.push(unit)
+		}
+	}
+	return beside
+}
+
+/// **Only what unit `at` published, read before the package's ledger**
+/// (#4174): the walk reads the list first-wins, so this is the ledger with
+/// the published contracts without a copy of it per unit.
+fn panics_published(package: ref PanicsPackage, at: i64) -> compiler::Ledger {
+	let one = package.checked.get(at) ?? return compiler::Ledger::blank()
+	return compiler::published_only(package.own, one.facts.published)
+}
+
+/// The ledgers a file's walks read, first-wins.
+fn panics_ledgers(
+	package: ref PanicsPackage,
+	published: ref compiler::Ledger,
+) -> Vec[ref compiler::Ledger] from package | published {
+	return [published, package.own, package.library]
+}
+
+/// What file `at`'s walks over fields and returns find.
+fn panics_found(
+	package: ref PanicsPackage,
+	hashed: ref BoundsHashed,
+	at: i64,
+) -> compiler::BoundsFound {
+	let published = panics_published(package, at)
+	return proofs::in_unit(at, fn() {
+		bounds_found_or_kept(
+			package.walking[at],
+			panics_beside(package, at),
+			panics_summed(package, at),
+			panics_ledgers(package, published),
+			hashed,
+			package.book_written,
+		)
+	})
+}
+
+/// File `at` proved **through loops, with the unit's published contracts, as
+/// its lowering asks** (ADR-prover-loops-v1 D16): the lowering takes this
+/// proof rather than proving the unit a second time.
+fn panics_proved(
+	package: ref PanicsPackage,
+	hashed: ref BoundsHashed,
+	at: i64,
+) -> compiler::BoundsAllProven {
+	let walked = package.walking[at]
+	let published = panics_published(package, at)
+	let proven = proofs::in_unit(at, fn() {
+		bounds_for_lowering(
+			walked,
+			panics_beside(package, at),
+			panics_summed(package, at),
+			panics_ledgers(package, published),
+			hashed,
+			package.book_written,
+		)
+	})
+	// **A file lowered with its tests takes this proof** (ADR-prover-loops-v1
+	// D18, #3756): proved once with its `test` blocks left in, the parse with
+	// the tests as functions is the same source read again.
+	match panics_named(package.proved_as, at) {
+		null => {},
+		tested => bounds_hand_over(walked, tested),
+	}
+	if !panics_walked_itself(package, at) {
+		bounds_hand_over(walked, package.units[at])
+	}
+	return proven
+}
+
+/// Whether the walks prove unit `at`'s own parse.
+fn panics_walked_itself(package: ref PanicsPackage, at: i64) -> bool {
+	return proofs::walk_unit(package.walking[at]) == proofs::walk_unit(package.units[at])
+}
+
+/// **Unit `at`'s facts with the result summaries its check proves** (ADR-359
+/// D14, #2684): the ledger's check proves nothing (#727), so the private
+/// functions' summaries the program's check hands its lowering are proved
+/// here, by the same prover, and the lowering's question matches the
+/// ledger's; `requires`' answer, where it had one that still holds.
+fn panics_summed(package: ref PanicsPackage, at: i64) -> ref compiler::CheckFacts {
+	return package.summed[at].get(fn() {
+		let mut summed = panics_checked(package.checked, at, compiler::CheckFacts::empty()).clone()
+		summed.summaries = panics_summaries(package, at, summed)
+		return summed
+	})
+}
+
+/// The summaries of unit `at`: the kept ones, else proved here.
+fn panics_summaries(
+	package: ref PanicsPackage,
+	at: i64,
+	facts: ref compiler::CheckFacts,
+) -> collections::BTreeMap[String, compiler::Ensured] {
+	// The parse `requires` proved, or another one walked in its place.
+	if panics_walked_itself(package, at) {
+		match package.kept.of.get(at) {
+			null => {},
+			kept => if panics_kept_holds(package, at, kept, facts) {
+				return kept.summaries.clone()
+			},
+		}
+	}
+	return panics_ledger_proof(package.walking[at], facts, package.own, package.library).summaries
+}
+
+/// Whether unit `at`'s proof against the package's ledger with `facts` would
+/// read what the kept one read.
+fn panics_kept_holds(
+	package: ref PanicsPackage,
+	at: i64,
+	kept: ref KeptProof,
+	facts: ref compiler::CheckFacts,
+) -> bool {
+	let once = package.alike.get(kept.round) ?? return false
+	let before = package.kept.rounds.get(kept.round) ?? return false
+	// Only the preconditions of functions the kept proof did not ask changed.
+	match once.get(fn() { compiler::only_requires_changed(before, package.own) }) {
+		null => return false,
+		changed => if changed.iter().any(fn(name) { kept.asked.contains(name) }) {
+			return false
+		},
+	}
+	let unit = package.walking[at]
+	let mut comptimes = panics_comptimes(unit, facts)
+	let results = kept.comptimes.outside.results
+	if compiler::outside_alike_where_named(
+		results,
+		comptimes.outside.results,
+		comptimes.method_callees,
+		fn() { panics_words(unit) },
+	) {
+		comptimes.outside.results = results.clone()
+	}
+	return panics_claims(facts) == kept.claims && comptimes == kept.comptimes
+}
+
+/// Every word of the unit, a path by its parts.
+fn panics_words(unit: ref Parsed) -> collections::BTreeSet[String] {
+	return proofs::interned(unit).iter()
+		.flat_map(fn(name) { name.split("::") })
+		.map(fn(word) { word.clone() })
+		.collect()
+}
+
+/// The claims the ledger's proof of a unit is asked with, from its check.
+fn panics_claims(facts: ref compiler::CheckFacts) -> collections::BTreeSet[(i64, i64)] {
+	return facts.claims.keys().map(fn(key) { key.clone() }).collect()
+}
+
+/// What else that proof is asked with.
+fn panics_comptimes(unit: ref Parsed, facts: ref compiler::CheckFacts) -> compiler::ProveComptimes {
+	return compiler::prove_comptimes_of(
+		unit.program,
+		unit.interner,
+		facts.comptime_values,
+		facts.whole_lets,
+		facts.method_callees,
+		facts.field_owners,
+		facts.outside,
+		facts.zero_divisors,
+		facts.arithmetic,
+		facts.divisions,
+		facts.unfit_numbers,
+		facts.map_indices,
+		compiler::prove_failures(facts),
+	)
+}
+
+/// **The unit proved as the build proves it, from the ledger's check**
+/// (ADR-269 D5, D18, #3272): what it publishes, before any unit of the
+/// package is proved for the build.
+fn panics_ledger_proof(
+	unit: ref Parsed,
+	facts: ref compiler::CheckFacts,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> compiler::ProveLedgered {
+	return prove::for_the_ledger(
+		unit,
+		own,
+		library,
+		panics_claims(facts),
+		panics_comptimes(unit, facts),
+	)
+}
+
+/// **What the units `ats` publish of themselves** (ADR-269 D5, D18): each
+/// proved against `ledger`, on every core where `parallel`, and its proof
+/// kept for `panics_infer`.
+pub fn panics_preconditions(
+	ats: ref Vec[i64],
+	ledger: ref compiler::Ledger,
+	units: ref Vec[ref Parsed],
+	library: ref compiler::Ledger,
+	checked: ref Vec[check::Checked],
+	parallel: bool,
+	mut kept: KeptSummaries,
+) -> Vec[compiler::UnitPreconditions] {
+	let empty = compiler::CheckFacts::empty()
+	// A worker's book holds one unit's answers, which are kept with it
+	// (`prove_kept.nika`, ADR-100 D8).
+	let told: BoundsLedgers? = if parallel { bounds_ledgers_told(ledger, library) } else { null }
+	let one_proved = fn(at: i64) {
+		let facts = panics_checked(checked, at, empty)
+		proofs::in_unit(at, fn() {
+			bounds_required(
+				units[at],
+				at,
+				ledger,
+				library,
+				told,
+				panics_claims(facts),
+				panics_comptimes(units[at], facts),
+			)
+		})
+	}
+	let proved: Vec[compiler::ProveLedgered] = if parallel { proofs::in_parallel(ats, one_proved) } else {
+		ats.iter().map(one_proved).collect()
+	}
+	match told {
+		null => {},
+		ledgers => bounds_passes_said(ledgers.passes),
+	}
+	let round = kept.next
+	kept.next = round.wrapping_add(1)
+	kept.rounds.insert(round, ledger.clone())
+	let mut out: Vec[compiler::UnitPreconditions] = []
+	for (at, one) in ats.iter().zip(proved.iter()) {
+		let facts = panics_checked(checked, at, empty)
+		kept.of.insert(at, KeptProof {
+			round: round,
+			claims: panics_claims(facts),
+			comptimes: panics_comptimes(units[at], facts),
+			asked: one.asked.clone(),
+			summaries: one.summaries.clone(),
+		})
+		out.push(compiler::UnitPreconditions {
+			published: one.published.clone(),
+			asked: one.asked.clone(),
+		})
+	}
+	// A round no kept proof names any more is not read again.
+	let named: collections::BTreeSet[i64] = kept.of.values().map(fn(proof) {
+		proof.round
+	}).collect()
+	kept.rounds.retain(fn(at, _) { named.contains(at) })
+	return out
+}

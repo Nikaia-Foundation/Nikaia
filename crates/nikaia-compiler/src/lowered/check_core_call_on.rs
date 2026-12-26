@@ -1576,7 +1576,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         } else { state.may_fail_here(world, host, key, &contract, span); }
     }
     let mut bound = receiver_bindings(&contract, on);
-    for (name, ty) in state.arguments_of(on) { bound.entry(String::from(name)).or_insert(ty); }
+    for (name, ty) in state.arguments_of(world, on) { bound.entry(String::from(name)).or_insert(ty); }
     check_core_call_on_named_types(world, key, &contract, &named_types, &mut bound);
     if state.facts.walk.on { check_steps_bound(state, &bound); }
     let patterns = expected_arguments(&contract);

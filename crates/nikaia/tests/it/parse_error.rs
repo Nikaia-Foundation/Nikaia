@@ -20,7 +20,7 @@ use crate::common;
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::BTreeSet;
 
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::{Ledger, STD};
 use nikaia::testing::emit::{self, Build};
 use nikaia::testing::parser::parse_to_ast;
 
@@ -31,7 +31,7 @@ const GRAMMAR: &str = "use std::fs\n\n\
 
 fn ledger_of(source: &str) -> Ledger {
     let parsed = parse_to_ast(source).expect("the source parses");
-    Ledger::infer(&parsed)
+    nikaia::contracts::infer(&parsed)
 }
 
 fn rust(source: &str) -> String {
@@ -138,7 +138,7 @@ fn the_two_member_channel_compiles() {
 /// than it says.
 #[test]
 fn only_a_program_with_a_grammar_changes() {
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut with_a_grammar = 0;
     let mut checked = 0;
@@ -149,7 +149,7 @@ fn only_a_program_with_a_grammar_changes() {
         let Ok(parsed) = parse_to_ast(&source) else {
             continue;
         };
-        let ledger = Ledger::infer(&parsed);
+        let ledger = nikaia::contracts::infer(&parsed);
         let names = ledger
             .functions
             .values()

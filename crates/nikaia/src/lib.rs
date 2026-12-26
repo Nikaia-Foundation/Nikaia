@@ -15,6 +15,7 @@
 // allows them.
 #![allow(
     clippy::clone_on_copy,
+    clippy::collapsible_match,
     clippy::deref_addrof,
     clippy::explicit_auto_deref,
     clippy::explicit_counter_loop,
@@ -23,15 +24,19 @@
     clippy::manual_map,
     clippy::manual_ok_err,
     clippy::manual_unwrap_or_default,
+    clippy::map_clone,
     clippy::match_single_binding,
     clippy::needless_borrow,
     clippy::needless_borrows_for_generic_args,
     clippy::question_mark,
     clippy::redundant_closure,
+    clippy::single_match,
     clippy::type_complexity,
     clippy::unnecessary_cast,
+    clippy::unnecessary_lazy_evaluations,
     clippy::unnecessary_unwrap,
-    clippy::useless_conversion
+    clippy::useless_conversion,
+    unused_parens
 )]
 
 #[allow(unused_imports)]

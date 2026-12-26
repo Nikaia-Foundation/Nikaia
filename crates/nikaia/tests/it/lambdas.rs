@@ -17,7 +17,6 @@
 //! whose last argument is the closure.
 
 use crate::common;
-use nikaia::testing::contracts::LedgerOps;
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -202,8 +201,8 @@ fn a_lambda_that_names_nothing_takes_nothing() {
 fn reaching_for_a_withdrawn_automatic_name_is_refused() {
     let source = "fn ids(xs: Vec[i64]) -> Vec[i64] { return xs.map fn { a.id } }";
     let parsed = nikaia::testing::parser::parse_to_ast(source).expect("it parses");
-    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
-    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(nikaia::testing::contracts::STD)
         .expect("std's ledger parses");
     let all = nikaia::testing::check::check(&parsed, &own, &library).findings;
     // The lambda names no argument where `map` hands it one, which is
@@ -232,7 +231,7 @@ fn reaching_for_a_withdrawn_automatic_name_is_refused() {
     let fine = "struct Row { id: i64 }\n\
                 fn ids(xs: Vec[Row]) -> Vec[i64] { return xs.map fn (a) { a.id } }";
     let parsed = nikaia::testing::parser::parse_to_ast(fine).expect("it parses");
-    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let own = nikaia::contracts::infer(&parsed);
     assert!(
         nikaia::testing::check::check(&parsed, &own, &library)
             .findings
@@ -342,12 +341,11 @@ fn a_lambda_handed_a_value_of_no_known_type_is_refused() {
                 \x20   counts.entry(\"a\").and_modify fn (t) { t.bump() }.or_insert_with fn { Tally { n: 1 } }\n\
                 \x20   println(f\"{counts.len()}\")\n\
                 }\n";
-    let library =
-        nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD).expect("std");
+    let library = nikaia_compiler::ledger::read(nikaia::testing::contracts::STD).expect("std");
     let check = |ty: &str| {
         let source = body.replace("{ty}", ty);
         let parsed = parse_to_ast(&source).expect("it parses");
-        let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+        let own = nikaia::contracts::infer(&parsed);
         nikaia::testing::check::check(&parsed, &own, &library).findings
     };
     let open = check("");

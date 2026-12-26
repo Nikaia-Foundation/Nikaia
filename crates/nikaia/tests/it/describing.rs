@@ -14,7 +14,6 @@
 //! A test that only showed the cases it gets right would be describing a
 //! different tool.
 
-use nikaia::testing::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::{Path, PathBuf};
@@ -81,7 +80,12 @@ fn project_of_files(name: &str, crate_files: &[(&str, &str)], program: &str) -> 
 /// The entries of a draft, as the file would read them.
 fn entries(root: &Path) -> String {
     let (ledger, described) = draft(root, "fremd").expect("the draft is written");
-    let text = ledger.render_description("fremd", &described.version, &described.notes);
+    let text = nikaia_compiler::ledger_text::description_text(
+        &ledger,
+        "fremd",
+        &described.version,
+        &described.notes,
+    );
     let _ = std::fs::remove_dir_all(root);
     text
 }
@@ -259,7 +263,12 @@ fn what_the_describer_saw_is_a_note_and_never_a_column() {
     let described = |project: &str| {
         let root = repo_root().join("examples/foreign-runtime").join(project);
         let (ledger, described) = draft(&root, "hyper_shim").expect("the draft is written");
-        ledger.render_description("hyper_shim", &described.version, &described.notes)
+        nikaia_compiler::ledger_text::description_text(
+            &ledger,
+            "hyper_shim",
+            &described.version,
+            &described.notes,
+        )
     };
 
     // **D5 is about the crate**, so every draft of it carries the flag - the
@@ -327,7 +336,12 @@ fn a_bound_that_was_taken_away_is_found_by_following_the_calls() {
     let described = |project: &str| {
         let root = repo_root().join("examples/foreign-runtime").join(project);
         let (ledger, described) = draft(&root, "hyper_shim").expect("the draft is written");
-        ledger.render_description("hyper_shim", &described.version, &described.notes)
+        nikaia_compiler::ledger_text::description_text(
+            &ledger,
+            "hyper_shim",
+            &described.version,
+            &described.notes,
+        )
     };
 
     let text = described("smuggled");
@@ -820,14 +834,19 @@ fn the_draft_for_the_experiment_is_the_file_a_reviewer_wrote() {
         let root = repo_root().join("examples/foreign-runtime").join(project);
         let (ledger, described) = draft(&root, "hyper_shim").expect("the draft is written");
         assert_eq!(described.version, "0.1.0", "{project}");
-        let text = ledger.render_description("hyper_shim", &described.version, &described.notes);
+        let text = nikaia_compiler::ledger_text::description_text(
+            &ledger,
+            "hyper_shim",
+            &described.version,
+            &described.notes,
+        );
         for entry in expected {
             assert!(text.contains(entry), "{project}:\n{text}");
         }
         // The hash the reviewed record holds is the hash of the crate's source,
         // which is what makes the description believable while it holds (D5) -
         // in the record beside the description (ADR-251 D1).
-        let text = ledger.render_derived();
+        let text = nikaia_compiler::ledger_text::derived_text(&ledger);
         let reviewed = std::fs::read_to_string(root.join("contracts/hyper_shim.derived"))
             .expect("the reviewed record");
         let hash = reviewed
@@ -871,9 +890,13 @@ fn a_crate_a_description_and_a_refusal() {
     );
     let (ledger, described) = draft(&root, "fremd").expect("the draft is written");
     assert!(
-        ledger
-            .render_description("fremd", &described.version, &described.notes)
-            .contains("[type.\"fremd::Held\"]\npub = true\ncrosses = false"),
+        nikaia_compiler::ledger_text::description_text(
+            &ledger,
+            "fremd",
+            &described.version,
+            &described.notes
+        )
+        .contains("[type.\"fremd::Held\"]\npub = true\ncrosses = false"),
         "the `Rc` field is what says so"
     );
 
@@ -882,13 +905,18 @@ fn a_crate_a_description_and_a_refusal() {
     std::fs::create_dir_all(root.join("contracts")).expect("a place for it");
     std::fs::write(
         root.join("contracts/fremd.contracts"),
-        ledger.render_description("fremd", &described.version, &described.notes),
+        nikaia_compiler::ledger_text::description_text(
+            &ledger,
+            "fremd",
+            &described.version,
+            &described.notes,
+        ),
     )
     .expect("write the description");
 
     let source = std::fs::read_to_string(root.join("src/main.nika")).expect("the program");
     let parsed = nikaia::testing::parser::parse_to_ast(&source).expect("the source parses");
-    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let own = nikaia::contracts::infer(&parsed);
     let foreign = nikaia::testing::project::foreign_of(&root);
     let library = nikaia::testing::project::foreign_library(&foreign)
         .expect("std's ledger and the description");

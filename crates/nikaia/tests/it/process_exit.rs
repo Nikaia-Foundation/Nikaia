@@ -12,7 +12,7 @@ use crate::common;
 use std::process::Command;
 
 use nikaia::testing::check::{self, Finding};
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 
@@ -51,8 +51,8 @@ fn ran(purpose: &str, source: &str, how: Build) -> (String, String, Option<i32>)
 
 fn codes(source: &str) -> Vec<String> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     let found: Vec<Finding> = check::check(&parsed, &own, &library).findings;
     found.into_iter().map(|finding| finding.code).collect()
 }
@@ -224,7 +224,7 @@ fn exit_in_a_spawn_is_an_ordinary_error() {
     let found = codes(source);
     assert!(!found.contains(&"NK2607".to_text()), "{found:?}");
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
+    let own = nikaia::contracts::infer(&parsed);
     assert_eq!(
         own.functions["stop"].fails_with,
         vec!["process::Exit".to_text()]
@@ -400,8 +400,8 @@ fn a_constant_code_out_of_range_is_refused() {
 fn a_fatal_type_without_an_error_impl_is_refused() {
     let source = "enum Abort { Now(i64) }\nimpl Fatal for Abort {}\n\nfn main() {}\n";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     let found: Vec<Finding> = check::check(&parsed, &own, &library).findings;
     assert!(
         found.iter().any(|f| f.code == "NK1164"

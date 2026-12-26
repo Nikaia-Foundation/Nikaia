@@ -1428,7 +1428,7 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
     let mut start_name: String = String::from("");
     let mut has_start = false;
     if !mutable && names.len() == 1 {
-        let first = nikaia_std::index::or(raw_sink_first_part(value, &mut &mut *written_of), || value.into());
+        let first = (raw_sink_first_part(value, &mut &mut *written_of)).unwrap_or_else(|| value);
         if raw_sink_first_part(value, &mut &mut *written_of).is_none() { has_start = true; } else {
             has_start = raw_sink_name(first, words).is_some() || raw_sink_operand_call(&walk, first, words) || raw_sink_root_path(first, words) || raw_sink_call_start(first, &walk.state, words).is_some();
             start_name = nikaia_std::index::or(raw_sink_name(first, words), || "".into());
@@ -2716,7 +2716,7 @@ pub(crate) fn prover_join(walk: &mut ProverWalk, scope: &mut ProverScope, then_s
     let mut else_assigns = prover_else_assigns(else_branch, words);
     prover_else_lengths_changed(&mut else_assigns, else_branch, &scope, &walk.state.readers, words);
     then_assigns.extend(prover_paths_moved(walk, then_branch, &scope, program, words));
-    if else_branch.is_some() { else_assigns.extend(prover_paths_moved(walk, nikaia_std::index::or(else_branch, || then_branch.into()), &scope, program, words)); }
+    if else_branch.is_some() { else_assigns.extend(prover_paths_moved(walk, nikaia_std::index::or(else_branch, || then_branch), &scope, program, words)); }
     if !prover_changes_followed(&scope, &then_assigns) && !prover_changes_followed(&scope, &else_assigns) { return; }
     let sides = vec![ProverArm { scope: then_scope, leaves: then_leaves, assigns: then_assigns, own: prover_own_names(then_branch, words), tag: format!("{}t", span.start) }, ProverArm { scope: nikaia_std::index::or(else_scope, || prover_without_else(&scope, else_known).into()), leaves: else_leaves, assigns: else_assigns, own: prover_else_own_names(else_branch, words), tag: format!("{}e", span.start) }];
     prover_join_arms(walk, scope, &sides, &span);

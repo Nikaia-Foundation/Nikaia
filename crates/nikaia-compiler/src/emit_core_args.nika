@@ -1716,6 +1716,13 @@ impl EmitState {
 				"collections::BTreeSet::first",
 				"collections::BTreeSet::last",
 			].contains(self.facts.method_callees[node_key(receiver)] ?? ""),
+			// **Behind `?? null` it stays that option** (Part I 3.5).
+			Expr::Coalesce { value, fallback, .. } => match fallback {
+				Expr::LitNull(_) => self.emit_arg_a_map_read(value)
+					|| self.facts.flat_reads.contains(node_key(value))
+					|| self.facts.map_gets.contains(node_key(value)),
+				else => false,
+			},
 			else => false,
 		}
 	}

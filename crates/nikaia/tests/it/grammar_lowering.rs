@@ -10,7 +10,7 @@
 //! compilation unit and brings its own imports.
 
 use crate::common;
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -413,8 +413,8 @@ fn a_lambda_that_names_nothing_takes_nothing() {
     // …and the name in the hole is refused, which is what makes the emitted
     // shape unreachable rather than merely different (`NK1117`).
     let parsed = nikaia::testing::parser::parse_to_ast(source).expect("it parses");
-    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
-    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(nikaia::testing::contracts::STD)
         .expect("std's ledger parses");
     let found = nikaia::testing::check::check(&parsed, &own, &library).findings;
     assert!(
@@ -702,8 +702,8 @@ fn a_rule_reached_through_a_dot_is_refused() {
                   \n\
                   fn read(text: ref String) { let n = Nums.number(text) catch { 0 } }\n";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger");
     let found: Vec<_> = nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -726,8 +726,8 @@ fn a_method_on_a_value_is_not_a_grammar_entry() {
                   \n\
                   fn read(text: String) -> i64 { return text.len() }\n";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger");
     assert!(
         nikaia::testing::check::check(&parsed, &own, &library)
             .findings
