@@ -1072,7 +1072,12 @@ fn with_forwards(
                     .as_ref()
                     .filter(|_| !package.unnamed[from])
                 {
-                    met |= types::grammar_types_forwards_beside(&mut said[at], own, called);
+                    met |= types::grammar_types_forwards_beside(
+                        &mut said[at],
+                        own,
+                        called,
+                        package.tests[from],
+                    );
                 }
             }
         }
@@ -1099,6 +1104,7 @@ fn beside(
                 said,
                 theirs,
                 called,
+                package.tests[from],
                 words,
                 &mut |text| words.intern_string(text),
             );
@@ -1108,11 +1114,13 @@ fn beside(
 
 /// One package of a build: its files, and what it calls each package of the
 /// build, by its place, `None` for itself and for the program; `unnamed` marks
-/// each that its own files do not name, only a copy it takes (#5085).
+/// each that its own files do not name, only a copy it takes (#5085), and
+/// `tests` each whose own test program it is (ADR-403 D1).
 pub struct PackageFiles<'a> {
     pub files: Vec<&'a mut Parsed>,
     pub called: Vec<Option<String>>,
     pub unnamed: Vec<bool>,
+    pub tests: Vec<bool>,
 }
 
 /// **The grammars of a library's file as the package that calls them has
@@ -1142,10 +1150,12 @@ fn walks_taken(
         let theirs = read.to_vec();
         let mut met = false;
         for (package, said) in packages.iter_mut().zip(read.iter_mut()) {
-            let named = package.called.iter().zip(&package.unnamed);
-            for (theirs, (called, unnamed)) in theirs.iter().zip(named) {
-                if let Some(called) = called.as_ref().filter(|_| !unnamed) {
-                    types::grammar_types_copied_beside(said, theirs, called);
+            for (from, theirs) in theirs.iter().enumerate() {
+                if let Some(called) = package.called[from]
+                    .as_ref()
+                    .filter(|_| !package.unnamed[from])
+                {
+                    types::grammar_types_copied_beside(said, theirs, called, package.tests[from]);
                 }
             }
             for file in &mut package.files {
@@ -1206,6 +1216,7 @@ pub fn complete_package(
         files,
         called: vec![None],
         unnamed: vec![false],
+        tests: vec![false],
     };
     complete_packages(&mut [package])
         .map(|_| ())
@@ -1362,6 +1373,7 @@ pub fn complete_again(again: &mut Parsed, was: &Parsed) -> anyhow::Result<()> {
         // Its calls are among the package's already.
         let mut package = nikaia_compiler::grammar_types::grammar_types_package();
         package.rules = typed.package.rules.clone();
+        package.entries = typed.package.entries.clone();
         package.forwards = typed.package.forwards.clone();
         package.copied = typed.package.copied.clone();
         take_walks(again, &mut package);
@@ -2893,10 +2905,10 @@ grammar! {
             // (ADR-grammar-syntax-v1 D6, #520), as a `pub enum` offers its variants.
             KW_PUB KW_GRAMMAR name:NAME
             "{" rules:grammar_rule* "}"
-            -> { Item::Grammar(GrammarDef { name, rules, public: true }) }
+            -> { Item::Grammar(GrammarDef { name, rules, public: true, closed: Vec::new() }) }
           | KW_GRAMMAR name:NAME
             "{" rules:grammar_rule* "}"
-            -> { Item::Grammar(GrammarDef { name, rules, public: false }) }
+            -> { Item::Grammar(GrammarDef { name, rules, public: false, closed: Vec::new() }) }
 
         rule grammar_rule -> GrammarRule @=
             // **A rule is not `pub` on its own** (ADR-grammar-syntax-v1 D6): whether the

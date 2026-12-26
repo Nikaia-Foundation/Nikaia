@@ -1109,6 +1109,16 @@ pub(crate) fn check_core_flow_unlend_views(state: &mut CheckState, world: &Check
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_takes_apart(pattern: &MatchPattern) -> bool { matches!(pattern, MatchPattern::Tuple { .. } | MatchPattern::Named { .. }) }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_types_nothing(pattern: &MatchPattern) -> bool {
+    match pattern {
+        MatchPattern::Otherwise => true,
+        MatchPattern::Path(segments) => segments.len() == 1,
+        _ => check_core_flow_a_null_pattern(pattern),
+    }
+}
+
 pub(crate) fn check_core_flow_binds_the_payload(pattern: &MatchPattern, typed: &Ty) -> bool {
     let nullable = match typed {
         Ty::Nullable(_) => true,
@@ -1139,7 +1149,9 @@ pub(crate) fn check_core_flow_frame(state: &mut CheckState, world: &CheckWorld<'
     let mut bound: Vec<CheckLocal> = nikaia_std::block::list(nikaia_std::block::place::Block);
     bound.reserve_in(names.iter().size_hint().0, nikaia_std::block::place::Block); for name in names.iter() {
         let id = state.a_new_binding();
-        bound.push_in(CheckLocal::free(nikaia_std::block::Text::from(name.to_string()), Ty::Unknown, id), nikaia_std::block::place::Block);
+        let mut local = CheckLocal::free(nikaia_std::block::Text::from(name.to_string()), Ty::Unknown, id);
+        local.empty_list = state.flow.matched_null;
+        bound.push_in(local, nikaia_std::block::place::Block);
     }
     let mut frame: Vec<CheckLocal> = vec![];
     frame.reserve(bound.iter().size_hint().0); for local in bound.iter() {
@@ -1154,6 +1166,7 @@ pub(crate) fn check_core_flow_frame(state: &mut CheckState, world: &CheckWorld<'
         state.arm_bound.insert(id, at);
         let mut kept = CheckLocal::free(nikaia_std::block::Text::from(local.name.to_string()), ty.clone(), id);
         kept.lent = lent_parts && (!state.copied(world, &ty) || text);
+        kept.empty_list = state.flow.matched_null;
         frame.push(kept);
     }
     frame
@@ -1532,7 +1545,9 @@ pub(crate) fn check_core_flow_caught(state: &CheckState, world: &CheckWorld<'_, 
 pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, value: &Expr, arms: &[MatchArm], span: &Span) -> Ty {
     let outer_read = state.flow.read_a_map;
     state.flow.read_a_map = false;
+    let untyped_null = if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arm| { check_core_flow_types_nothing(&arm.pattern) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { check_core_stmt_an_untyped_null(&state, world, value) } else { (-1, (String::new(), Span { start: 0u32, end: 0u32 })) };
     let on = check_core_expr(state, world, host, value, span);
+    if untyped_null.0 >= 0 { state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone()); }
     state.flow.read_a_map = outer_read || state.flow.read_a_map;
     let subject = check_core_flow_variable(world, value);
     if subject != "" {
@@ -1609,6 +1624,8 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     state.flow.choice_arms.insert(choice, arms.len() as i64);
     let mut taken: i64 = 0;
     if state.discarded.contains(&(id_of(expr) as i64)) { for arm in arms.iter() { check_core_flow_arm_discarded(state, &arm.body); } }
+    let outer_null = state.flow.matched_null;
+    state.flow.matched_null = if untyped_null.0 >= 0 { Some(untyped_null.0) } else { None };
     for arm in arms.iter() {
         let mut arm_typed = typed.clone();
         if !several.is_empty() { arm_typed = check_core_flow_member(world, &several, &arm.pattern); }
@@ -1636,6 +1653,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
             } else if seen != ty { agree = false; }
         }
     }
+    state.flow.matched_null = outer_null;
     state.stamped_condition = outer_condition;
     check_core_flow_lent_options_beside_null(state, world, arms, &answered);
     let over = check_core_flow_caught(&state, world, &on, value);

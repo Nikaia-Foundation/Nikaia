@@ -1,0 +1,30 @@
+// Known defect: `why.message()` on another package's error is NK1343 (#5045)
+// ADR-288 D28: `json::Error`'s `message` has no `sync` of its own, but the
+// language's `Error` promises that no `message` pauses, so another package's
+// `message` and its `sync` functions may call it.
+use json
+
+enum Broken {
+	Json(json::Error),
+}
+
+impl Error for Broken {
+	fn message(ref self) -> String {
+		return match self {
+			Broken::Json(why) => why.message(),
+		}
+	}
+}
+
+fn say(why: ref json::Error) -> String sync {
+	return f"said {why.message()}"
+}
+
+fn main() throws {
+	json::parse("[1,") catch {
+		println(say(error))
+		let broken = Broken::Json(error)
+		println(broken.message())
+		println(f"{broken}")
+	}
+}

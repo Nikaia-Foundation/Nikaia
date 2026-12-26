@@ -6374,7 +6374,9 @@ fn drive_check_begin(exe: String, dir: String) throws {
 // The check's place before a new issue (drive_builder, `--check
 // DIR`): a finished one is handled, then one that is owed is started. Green:
 // the mark is set already. Red: the lane repairs it now, before the issue
-// (drive_check_repair). Incomplete: it runs again, twice in a row escalates.
+// (drive_check_repair). Incomplete: it runs again alone, the next issue
+// waiting for it (#5079: beside a builder's own compile the machine's memory
+// ran out each time, and the lane got no mark); twice in a row escalates.
 // A conflict with develop: no mark, and the lane goes on, as it does where it
 // cannot merge develop itself (drive_take_shared told it). The integrator has
 // none: what it lands is tested by CI.
@@ -6419,6 +6421,12 @@ fn drive_check_turn(exe: String, dir: String) throws {
 		}
 	}
 	drive_check_begin(exe, dir)
+	if fs::exists(f"{dir}/check-incomplete.txt", drive_here()) && fs::exists(drive_check_claim(), drive_here()) {
+		drive_log("CHECK runs alone: the next issue waits for it")
+		let poll = drive_check_number("NIKAIA_DRIVE_CHECK_POLL", 10)
+		while drive_check_alive() { process::command("sleep", [f"{poll}"]).run() }
+		drive_check_turn(exe, dir)
+	}
 }
 
 // Repairs a red check of lane DIR in one QA round; its commits land with the

@@ -268,9 +268,16 @@ pub fn project_tests_is_program(file: &std::path::Path, root: &std::path::Path) 
 
 pub fn project_tests_tests_of(root: &std::path::Path, input: &std::path::Path) -> bool {
     if project_tests_is_program(input, root) { return true; }
+    let tested = nikaia_std::index::or(env::var(&project_tests_tested_var()), || "".into());
+    if !tested.is_empty() {
+        let here = nikaia_std::fs::path::text_of(&(project_members_canonical(root)));
+        if tested.split("\u{1f}").any(|each| { each == here }) { return true; }
+    }
     let main = match env::current_main() { Some(__nikaia_value) => __nikaia_value, None => return false };
     project_tests_is_program(&main, root)
 }
+
+pub fn project_tests_tested_var() -> String { String::from("NIKAIA_TESTS_OF") }
 
 pub fn project_tests_program_manifest(root: &std::path::Path, file: &ManifestFile) -> ProjectMembersManifest {
     #[allow(unused_mut)] let mut keys: Vec<String> = vec![];
