@@ -1,0 +1,90 @@
+// A task that binds a name of its own still takes the outer variable of that
+// name where it reads it outside its own one's block: before the `let`, in the
+// `let`'s own value, after the inner block, in another arm, beside a lambda
+// whose parameter has the name (#4970).
+
+struct Kept { v: Vec[i64] }
+
+fn in_the_lets_value() throws {
+	let a = [1, 2]
+	let h = async(detached) fn() {
+		let a = a.len()
+		a
+	}
+	println(f"{a.len()} {h.join()}")
+}
+
+fn before_the_let() throws {
+	let b = [1, 2]
+	let h = async(detached) fn() {
+		let k = b.len()
+		let b = [3]
+		k + b.len()
+	}
+	println(f"{b.len()} {h.join()}")
+}
+
+fn after_the_block() throws {
+	let c = [1, 2]
+	let h = async(detached) fn() {
+		let mut k = 0
+		if k == 0 {
+			let c = [3]
+			k += c.len()
+		}
+		k + c.len()
+	}
+	println(f"{c.len()} {h.join()}")
+}
+
+fn in_another_arm() throws {
+	let d = [1, 2]
+	let h = async(detached) fn() {
+		let o: Vec[i64]? = [7]
+		match o {
+			null => d.len()
+			d => d.len()
+		}
+	}
+	println(f"{d.len()} {h.join()}")
+}
+
+fn beside_a_lambda() throws {
+	let e = [1, 2]
+	let h = async(detached) fn() {
+		let all = [[3], [4]]
+		all.iter().map(fn(e) { e.len() }).sum() + e.len()
+	}
+	println(f"{e.len()} {h.join()}")
+}
+
+fn after_the_loop() throws {
+	let g = [1, 2]
+	let h = async(detached) fn() {
+		let mut k = 0
+		for g in [[3], [4]] {
+			k += g.len()
+		}
+		k + g.len()
+	}
+	println(f"{g.len()} {h.join()}")
+}
+
+fn by_a_field() throws {
+	let v = [1, 2]
+	let h = async(detached) fn() {
+		let k = Kept { v }
+		k.v.len()
+	}
+	println(f"{v.len()} {h.join()}")
+}
+
+fn main() throws {
+	in_the_lets_value()
+	before_the_let()
+	after_the_block()
+	in_another_arm()
+	beside_a_lambda()
+	after_the_loop()
+	by_a_field()
+}

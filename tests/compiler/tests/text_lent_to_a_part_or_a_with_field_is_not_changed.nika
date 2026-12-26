@@ -1,0 +1,41 @@
+// Text a variant's `ref String` part or a `with` field views is not changed
+// while the view is still read (#5180, ADR-views-v5 D9).
+
+struct Node {
+	raw: ref String,
+	k: i64,
+}
+
+enum Kind {
+	Word(ref String),
+	Nothing,
+}
+
+fn make(n: i64) -> String {
+	let mut s = String()
+	s.push_str(f"made {n}")
+	return s
+}
+
+fn by_a_part() throws {
+	let mut t = make(1)
+	let kind = Kind::Word(t)
+	t.push_str("!")
+	match kind {
+		Kind::Word(w) => println(w),
+		Kind::Nothing => println("-"),
+	}
+}
+
+fn by_a_with() throws {
+	let mut t = make(1)
+	let base = Node { raw: "x", k: 1 }
+	let node = base with { raw: t }
+	t.push_str("!")
+	println(f"{node.raw} {node.k}")
+}
+
+fn main() throws {
+	by_a_part()
+	by_a_with()
+}

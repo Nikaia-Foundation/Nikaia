@@ -905,12 +905,21 @@ impl EmitState {
 				// (ADR-tether-v1 D27): `v:s` in the ledger's `stores`. Only a place
 				// whose type is written with the lifetime.
 				let mut stores: Vec[EmitPair] = []
+				// The sources a view of which is kept (`v:s`); of the others
+				// only what their views point into is (`v:*s`, #5070).
+				let mut loaned: collections::BTreeSet[String] = collections::BTreeSet()
+				let mut viewed_only: collections::BTreeSet[String] = collections::BTreeSet()
 				if emit_is_elided(lifetimes) {
 					for entry in self.emit_fn_stores(key) {
 						match entry.split_once(":") {
 							pair => {
 								let stored = pair.0.clone()
-								let source = pair.1.clone()
+								let (source, only_viewed) = store_source(pair.1)
+								if only_viewed {
+									viewed_only.insert(source.clone())
+								} else {
+									loaned.insert(source.clone())
+								}
 								if !carries_input.contains(source) {
 									for each in args {
 										if emit_text(world, each.name) == stored {
@@ -946,7 +955,12 @@ impl EmitState {
 						match entry.split_once(":") {
 							pair => {
 								let stored = pair.0.clone()
-								let source = pair.1.clone()
+								let (source, only_viewed) = store_source(pair.1)
+								if only_viewed {
+									viewed_only.insert(source.clone())
+								} else {
+									loaned.insert(source.clone())
+								}
 								if !carries_input.contains(source) {
 									if stored == "self" {
 										stores.push(EmitPair {
@@ -1428,7 +1442,9 @@ impl EmitState {
 							reference = "&mut "
 						}
 					} else if self.emit_fn_lends(world, key, at) && !written_as_a_view && !handed {
-						if !is_source && emit_store_source(stores, pname) {
+						if !is_source
+							&& emit_store_source(stores, pname)
+							&& loaned.contains(pname) {
 							reference = "&'a "
 						} else if lifted {
 							reference = "&'r "
@@ -1438,7 +1454,7 @@ impl EmitState {
 							reference = "&"
 						}
 					}
-					if lifted && emit_store_source(stores, pname) {
+					if is_source && shared && emit_store_source(stores, pname) {
 						source_stored = true
 					}
 					let read_only = changes || (self.emit_fn_lends(world, key, at) && !handed)
@@ -1452,6 +1468,18 @@ impl EmitState {
 						))
 					let mut how = self.emit_how(sig, each.name, pname, viewed, read_only)
 					if ty.is_view && self.emit_store_nested(world, args, stores, each) {
+						how = EmitLifetimes::Inner
+					}
+					// **Only what a lent struct's views point into is kept**
+					// (#5070): `take(mut h: Holder, walk: Walk)` with `h.names =
+					// walk.names` is written `walk: &Walk<'a>` beside `h: &mut
+					// Holder<'a>`, and the loan of `walk` is the call's.
+					if !changes
+						&& (read_only || ty.is_view)
+						&& (emit_store_source(stores, pname) || carries_input.contains(pname))
+						&& viewed_only.contains(pname)
+						&& !loaned.contains(pname)
+						&& !is_source {
 						how = EmitLifetimes::Inner
 					}
 					// **A changed value whose views are pushed into a place**

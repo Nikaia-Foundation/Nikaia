@@ -2,9 +2,9 @@ asserts in tests/an_element_write_keeps_a_length_invariant.nika: 9 - not proved 
   tests/an_element_write_keeps_a_length_invariant.nika:14  assert(self.mask >= 0 && self.ctrl.len() == self.mask + 17)  proved
   tests/an_element_write_keeps_a_length_invariant.nika:19  assert(self.mask >= 0 && self.ctrl.len() == self.mask + 17)  proved
   tests/an_element_write_keeps_a_length_invariant.nika:29  assert(t.mask >= 0 && t.ctrl.len() == t.mask + 17)  proved
+  tests/an_element_write_keeps_a_length_invariant.nika:29  assert(t.mask >= 0 && t.ctrl.len() == t.mask + 17)  proved
   tests/an_element_write_keeps_a_length_invariant.nika:30  assert(t.mask >= 0 && t.ctrl.len() == t.mask + 17)  proved
   tests/an_element_write_keeps_a_length_invariant.nika:31  assert(t.mask >= 0 && t.ctrl.len() == t.mask + 17)  proved
-  tests/an_element_write_keeps_a_length_invariant.nika:32  assert(t.mask >= 0 && t.ctrl.len() == t.mask + 17)  proved
   tests/an_element_write_keeps_a_length_invariant.nika  derived  set_twice: 0 <= i, i <= self.ctrl.len(), i < self.ctrl.len(), i < 1152921504606846976, proved at the calls on lines 31
   tests/an_element_write_keeps_a_length_invariant.nika  written  the rule of `T`: checked at 3 points
     tests/an_element_write_keeps_a_length_invariant.nika:17  where a method that changes it ends  proved
