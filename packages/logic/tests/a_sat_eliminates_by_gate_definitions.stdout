@@ -1,5 +1,5 @@
 AND, sat, elim=1: sat, rounds 1, eliminated 2, by a gate 0, clauses removed 9, resolvents 9
-AND, sat, elim=2: sat, rounds 1, eliminated 60, by a gate 58, clauses removed 473, resolvents 470
+AND, sat, elim=2: sat, rounds 2, eliminated 63, by a gate 58, clauses removed 494, resolvents 489
 AND, unsat, elim=1: unsat, rounds 1, eliminated 7, by a gate 0, clauses removed 46, resolvents 42
 AND, unsat, elim=2: unsat, rounds 1, eliminated 61, by a gate 57, clauses removed 482, resolvents 464
 if-then-else, sat, elim=1: sat, rounds 3, eliminated 6, by a gate 0, clauses removed 34, resolvents 42
@@ -14,7 +14,7 @@ equivalence, sat, elim=1: sat, rounds 3, eliminated 63, by a gate 0, clauses rem
 equivalence, sat, elim=2: sat, rounds 1, eliminated 64, by a gate 60, clauses removed 382, resolvents 257
 equivalence, unsat, elim=1: unsat, rounds 3, eliminated 67, by a gate 0, clauses removed 405, resolvents 503
 equivalence, unsat, elim=2: unsat, rounds 3, eliminated 70, by a gate 60, clauses removed 436, resolvents 313
-all kinds, sat, elim=1: sat, rounds 3, eliminated 19, by a gate 0, clauses removed 109, resolvents 134
-all kinds, sat, elim=2: sat, rounds 6, eliminated 55, by a gate 49, clauses removed 404, resolvents 381
-all kinds, unsat, elim=1: unsat, rounds 5, eliminated 17, by a gate 0, clauses removed 103, resolvents 123
+all kinds, sat, elim=1: sat, rounds 1, eliminated 3, by a gate 0, clauses removed 15, resolvents 12
+all kinds, sat, elim=2: sat, rounds 4, eliminated 55, by a gate 49, clauses removed 404, resolvents 381
+all kinds, unsat, elim=1: unsat, rounds 4, eliminated 17, by a gate 0, clauses removed 103, resolvents 123
 all kinds, unsat, elim=2: unsat, rounds 5, eliminated 53, by a gate 48, clauses removed 399, resolvents 366

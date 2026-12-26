@@ -97,8 +97,9 @@ impl SvLists[T: Clone] {
 	}
 
 	/// Empties every list and lays them out anew without holes, list `l`
-	/// with room for `rooms[l]` items; `x` fills the room.
-	pub fn lay(ref mut self, rooms: ref Vec[u32], x: T) sync {
+	/// with room for `rooms[l]` items; `x` fills the room. Lists that move
+	/// first take `spare` items more, for which nothing is copied.
+	pub fn lay(ref mut self, rooms: ref Vec[u32], x: T, spare: i64) sync {
 		let mut to: i64 = 0
 		for l in 0..<self.spans.len() {
 			let room = rooms[l]
@@ -107,7 +108,7 @@ impl SvLists[T: Clone] {
 		}
 		self.items.truncate(to)
 		if self.items.len() < to {
-			self.items.reserve(to - self.items.len())
+			self.items.reserve(to - self.items.len() + spare)
 		}
 		while self.items.len() < to {
 			self.items.push(x.clone())
@@ -213,7 +214,7 @@ test "a list keeps its items when it moves, and a laid out one starts empty" {
 	assert(lists.at(0, 2) == 2)
 	assert(lists.at(2, 0) == 200)
 
-	lists.lay([1, 0, 2], 0)
+	lists.lay([1, 0, 2], 0, 0)
 	assert(lists.items.len() == 3)
 	for l in 0..<3 {
 		assert(lists.len(l) == 0)

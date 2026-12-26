@@ -1,2 +1,2 @@
 unknown (cases) 131072
-stats: conflicts 1105, theory conflicts 974, lemmas 2019 (repeated 0), decisions 27844, restarts 0, 16 overflows, resumed in BigInt, pivots 5365
+stats: conflicts 1103, theory conflicts 968, lemmas 2013 (repeated 0), decisions 27816, restarts 0, 16 overflows, resumed in BigInt, pivots 5377

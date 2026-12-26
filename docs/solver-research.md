@@ -1625,6 +1625,32 @@ compare directly:
 * **What is left**: per conflict, analysis still costs 1.5 and 1.7
   times kissat's on hardware-verification and termination-analysis.
 
+**Binary clauses only in the watch lists, and leaner memory** (2026-12-26). A
+clause of two literals is no longer in the clause store: it is one entry in
+each literal's list of binary clauses, the other literal and the clause's
+number in the proof log. kissat's entry is one word, the other literal; ours
+needs the number, since every learned clause names the clauses it follows
+from. The proof checker stores no number beside a clause, the text of the file
+is freed once it is read, and lists that grow close their holes first.
+
+Peak memory in MiB, each run stopped after 30,000 conflicts:
+
+| file | before | after | kissat | after to kissat |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector | 18.3 | 17.9 | 12.5 | 1.43 |
+| hardware-verification | 69.2 | 46.1 | 27.3 | 1.69 |
+| termination-analysis | 10.1 | 9.8 | 7.7 | 1.27 |
+
+* **hardware-verification misses the goal of 1.5 times**, by 5 MiB. Its peak
+  falls in a round of variable elimination. What is held then, about: the
+  clauses of the search 7 MB, the checker's copy of them 5 MB and its index
+  3 MB, the clauses as read 4.8 MB, the occurrence lists 3.6 MB. The clauses
+  as read are kept to check a model at the end; the checker's copy and its
+  index are the price of a checked answer. kissat holds none of the three.
+* **The search differs from the one before**: binary clauses are visited first
+  and in another order. The propagations to 30,000 conflicts are now 8.49 M,
+  11.86 M and 5.12 M.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`

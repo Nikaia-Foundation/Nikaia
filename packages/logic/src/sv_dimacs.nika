@@ -240,6 +240,40 @@ pub fn sv_dimacs_line_set(
 		SvDimacsParsed::File(c) => c,
 		SvDimacsParsed::Failed(why) => return f"malformed ({why})",
 	}
+	return sv_dimacs_file_line(
+		cnf,
+		budget,
+		max_rows,
+		gather,
+		concat,
+		steps,
+		minimize,
+		sym,
+		bva,
+		elim,
+		walk,
+		keep,
+		stats,
+	)
+}
+
+/// `sv_dimacs_line_set` on a file already read, so that its text need not be
+/// held while the search runs.
+fn sv_dimacs_file_line(
+	cnf: ref SvDimacsFile,
+	budget: i64,
+	max_rows: i64,
+	gather: i64,
+	concat: i64,
+	steps: i64,
+	minimize: bool,
+	sym: i64,
+	bva: i64,
+	elim: i64,
+	walk: i64,
+	keep: i64,
+	stats: bool,
+) -> String {
 	// A symmetry break and a definition are steps for the whole checker,
 	// which wants the query beside its log, as `sv_check` does at the end.
 	let rich = sym > 0 || bva > 0

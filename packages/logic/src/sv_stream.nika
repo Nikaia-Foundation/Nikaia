@@ -31,10 +31,14 @@ pub struct SvStream {
 	/// Per entry, one past where it starts in `words`; `0` for a deleted one.
 	place: Vec[u32],
 	/// The live entries and holes: per entry a header, `items << 2`, plus `2`
-	/// for an XOR and `1` for an odd one, its id, then its literals or atoms.
+	/// for an XOR and `1` for an odd one, then its literals or atoms; in the
+	/// order of their ids.
 	words: Vec[u32],
 	/// The words of deleted entries.
 	dead: i64,
+	/// How many `words` there is room for: growing copies them all, so the
+	/// holes are closed first where that makes the room.
+	room: i64,
 	/// The rules' scratch, as in `SvReplay`.
 	value: Vec[u8],
 	touched: Vec[u32],
@@ -65,6 +69,7 @@ fn sv_stream() -> SvStream {
 		place: [],
 		words: [],
 		dead: 0,
+		room: 0,
 		value: [],
 		touched: [],
 		odd_in: [],
@@ -208,7 +213,7 @@ impl SvStream {
 			}
 			let from = self.place[h as i64] as i64 - 1
 			let head = self.words[from]
-			let clause = self.words[from + 2..<from + 2 + (head >> 2) as i64]
+			let clause = self.words[from + 1..<from + 1 + (head >> 2) as i64]
 			let open = sv_unit(self.value, clause)
 			if open < 0 {
 				why = sv_unit_why(n, open)
@@ -247,7 +252,7 @@ impl SvStream {
 			}
 			let from = self.place[at] as i64 - 1
 			let head = self.words[from]
-			let items = self.words[from + 2..<from + 2 + (head >> 2) as i64].clone()
+			let items = self.words[from + 1..<from + 1 + (head >> 2) as i64].clone()
 			if (head & 2) != 0 {
 				out.push(SvEntry::Xor(items, (head & 1) != 0))
 			} else {
@@ -280,20 +285,34 @@ impl SvStream {
 
 	/// Appends an entry of `items`, `kind` the low bits of its header.
 	fn put(ref mut self, items: ref Array[u32], kind: u32) {
-		let id = self.place.len() as u32
+		let need = items.len() + 1
+		if self.words.len() + need > self.room {
+			if 8 * self.dead > self.words.len() {
+				self.close()
+			}
+			if self.words.len() + need > self.room {
+				self.make_room(self.words.len() / 4 + need, 0)
+			}
+		}
 		self.place.push(self.words.len() as u32 + 1)
 		self.words.push(((items.len() as u32) << 2) | kind)
-		self.words.push(id)
 		for x in items {
 			self.words.push(x)
 		}
+	}
+
+	/// Makes room for `more` words and `entries` entries.
+	fn make_room(ref mut self, more: i64, entries: i64) {
+		self.words.reserve(more)
+		self.place.reserve(entries)
+		self.room = self.words.len() + more
 	}
 
 	/// Drops entry `id`; the holes are closed once they are a quarter of
 	/// `words`.
 	fn drop_entry(ref mut self, id: i64) {
 		let from = self.place[id] as i64 - 1
-		self.dead += (self.words[from] >> 2) as i64 + 2
+		self.dead += (self.words[from] >> 2) as i64 + 1
 		self.place[id] = 0
 		if 4 * self.dead > self.words.len() {
 			self.close()
@@ -303,20 +322,17 @@ impl SvStream {
 	/// Moves the live entries together.
 	fn close(ref mut self) {
 		let mut to = 0
-		let mut at = 0
-		while at < self.words.len() {
-			let n = (self.words[at] >> 2) as i64 + 2
-			let id = self.words[at + 1] as i64
-			if self.place[id] != 0 {
-				self.place[id] = to as u32 + 1
-				let mut k = 0
-				while k < n {
-					self.words[to + k] = self.words[at + k]
-					k += 1
-				}
-				to += n
+		for id in 0..<self.place.len() {
+			if self.place[id] == 0 {
+				continue
 			}
-			at += n
+			let at = self.place[id] as i64 - 1
+			let n = (self.words[at] >> 2) as i64 + 1
+			self.place[id] = to as u32 + 1
+			for k in 0..<n {
+				self.words[to + k] = self.words[at + k]
+			}
+			to += n
 		}
 		self.words.truncate(to)
 		self.dead = 0

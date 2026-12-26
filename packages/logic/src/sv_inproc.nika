@@ -72,6 +72,8 @@ pub struct SvInproc {
 	/// (deleted ones among them), and whether the clause resolved now holds
 	/// it.
 	occurs: SvLists[u32],
+	/// How many items `occurs` was laid out with.
+	laid: i64,
 	marked: Vec[bool],
 	/// The resolvents of the variable tried now: their literals, and for
 	/// each its two clauses and where its literals end.
@@ -284,6 +286,7 @@ fn sv_inproc() -> SvInproc {
 		gone: [],
 		tried: [],
 		occurs: SvLists { items: [], spans: [] },
+		laid: 0,
 		marked: [],
 		made: [],
 		made_of: [],
@@ -347,11 +350,14 @@ impl SvSat {
 		// arena, but are not the query's.
 		self.xor_purge()
 		self.inproc.rounds += 1
+		self.unfold_binaries()
 		self.inproc_drop_satisfied()
 		if self.inproc.elim > 0 {
 			self.inproc_eliminate()
 		}
-		self.inproc_settle()
+		// The deleted clauses leave the arena, and the binary ones go back to
+		// their lists.
+		self.rewatch()
 		self.inproc.next = self.stats.conflicts
 			+ sv_inproc_interval(self.inproc.step, self.inproc.rounds)
 		self.inproc.propagated = self.stats.propagations
@@ -408,6 +414,16 @@ impl SvSat {
 			for v in order {
 				if self.refuted || self.inproc.ticks > budget || self.book.log.over() {
 					break
+				}
+				// The resolvents' lists move as they grow, and the holes would
+				// be most of the memory of the search; so would the clauses
+				// they replace.
+				let holes = 4 * self.wasted > self.arena.len()
+				if holes || 2 * self.inproc.occurs.items.len() > 3 * self.inproc.laid + 4096 {
+					if holes {
+						self.squeeze()
+					}
+					self.inproc_connect()
 				}
 				self.inproc_try(v)
 			}
@@ -469,7 +485,12 @@ impl SvSat {
 			rooms.push(0)
 		}
 		sv_elim_rooms(self.arena[0..<self.arena.len()], rooms[0..<rooms.len()])
-		self.inproc.occurs.lay(rooms, 0)
+		let mut all: i64 = 0
+		for r in rooms {
+			all += r as i64
+		}
+		self.inproc.occurs.lay(rooms, 0, all / 2)
+		self.inproc.laid = self.inproc.occurs.items.len()
 		self.inproc.ticks += sv_elim_connect(
 			self.arena[0..<self.arena.len()],
 			self.inproc.occurs.spans[0..<self.inproc.occurs.spans.len()],
@@ -731,22 +752,6 @@ impl SvSat {
 		}
 	}
 
-	/// Ends a round: the deleted clauses leave the learned list, or the
-	/// arena where half of it is dead, and the watch lists are built again.
-	fn inproc_settle(ref mut self) {
-		if self.wasted * 2 > self.arena.len() {
-			self.compact()
-		} else {
-			let mut kept: Vec[u32] = []
-			for c in self.learnts {
-				if (self.arena[c as i64 + 1] & 2) == 0 {
-					kept.push(c)
-				}
-			}
-			self.learnts = kept
-		}
-		self.rewatch()
-	}
 }
 
 test "the interval between rounds grows like n log10(n + 9)^2" {

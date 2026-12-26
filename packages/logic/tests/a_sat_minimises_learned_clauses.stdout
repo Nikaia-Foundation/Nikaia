@@ -1,7 +1,7 @@
 pigeonhole 7-into-6, minimization off: unsat
 stats: decisions 2571, propagations 12553, conflicts 777, restarts 163, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 934; learned 801, learned literals 9818, minimized literals 0, shrinkable literals 0, shrunken literals 0
 pigeonhole 7-into-6, minimization on: unsat
-stats: decisions 2718, propagations 16288, conflicts 1096, restarts 199, mode switches 1, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 1880; learned 1161, learned literals 7664, minimized literals 3480, shrinkable literals 3991, shrunken literals 1263; inprocessing rounds 1, satisfied clauses dropped 290; variables eliminated 7, by a gate 0, clauses removed 49, resolvents 42
+stats: decisions 2718, propagations 16286, conflicts 1096, restarts 199, mode switches 1, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 1880; learned 1161, learned literals 7664, minimized literals 3480, shrinkable literals 3991, shrunken literals 1263; inprocessing rounds 1, satisfied clauses dropped 290; variables eliminated 7, by a gate 0, clauses removed 49, resolvents 42
 pigeonhole 7-into-6: same answer true, minimized literals off 0, on more than none true
 pigeonhole 7-into-6: fewer literals per learned clause true
 random 3-SAT, 120 variables, 516 clauses, minimization off: unsat

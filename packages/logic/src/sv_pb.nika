@@ -862,6 +862,9 @@ impl SvSat {
 			if c < -1 {
 				// Implied by an XOR row: its clause is written now.
 				c = self.xor_reason(at)
+			} else if c >= sv_two_base() {
+				let l = if self.var_value(at) > 0 { 2 * at } else { 2 * at + 1 }
+				c = self.spell_two(l as u32, c)
 			}
 			let size = self.arena[c] as i64
 			lits = []

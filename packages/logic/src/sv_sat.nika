@@ -94,15 +94,17 @@ pub struct SvSatStats {
 }
 
 /// One entry of a watch list: the clause watching the literal and its
-/// blocking literal. Two `u32`, so it is `Copy` and read in one load.
+/// blocking literal. Two `u32`, so it is `Copy` and read in one load. In a
+/// binary list `clause` is the clause's tag (`sv_two_tag`) and `blocker` its
+/// other literal: the two lists it is in are all there is of it.
 struct SvWatch {
 	clause: u32,
 	blocker: u32,
 }
 
 /// How a variable was assigned, 16 bytes: its level, its place on the trail
-/// and its reason, which is the clause that implied it, `-2 - r` where XOR
-/// row `r` did (`sv_xor.nika`), `sv_pb_reason() - k` where constraint `k` did
+/// and its reason, which is the clause that implied it, `sv_two_reason` where
+/// that clause is binary, `-2 - r` where XOR row `r` did (`sv_xor.nika`), `sv_pb_reason() - k` where constraint `k` did
 /// (`sv_pb.nika`), or `-1`. Read only where the variable is assigned.
 struct SvVar {
 	level: u32,
@@ -196,7 +198,10 @@ pub struct SvSat {
 	learnts: Vec[u32],
 	/// Per literal: the clauses of three or more literals watching it, each
 	/// with its blocking literal, and the binary clauses holding it, each
-	/// with its other literal.
+	/// with its tag and its other literal. A binary clause is in the arena
+	/// only until the next `rewatch`: while the inputs are read, during a
+	/// round of inprocessing (`unfold_binaries`), and where it explains an
+	/// XOR row or a constraint, watched there like a longer one.
 	watches: SvLists[SvWatch],
 	/// While the inputs are read, no clause is watched: `rewatch` then builds
 	/// every list at its size.
@@ -273,6 +278,33 @@ fn sv_sat_minimize_depth() -> i64 {
 /// No place on the trail: `SvSat.low` of a level the clause has no literal of.
 fn sv_sat_no_place() -> u32 {
 	return 4294967295
+}
+
+/// What a watch of a binary clause names it by: its log entry and whether it
+/// was learned.
+fn sv_two_tag(id: u32, learned: bool) -> u32 {
+	return if learned { 2 * id + 1 } else { 2 * id }
+}
+
+/// The reason of a literal implied by the binary clause tagged `tag` whose
+/// other literal is `other`: from `sv_two_base()` on, past every name of a
+/// clause in the arena.
+fn sv_two_reason(other: u32, tag: u32) -> i64 {
+	return (other as i64 + 1) * sv_two_base() + tag as i64
+}
+
+fn sv_two_base() -> i64 {
+	return 4294967296
+}
+
+/// The other literal of the binary clause that is reason `r`.
+fn sv_two_other(r: i64) -> u32 {
+	return ((r >> 32) - 1).truncating_u32()
+}
+
+/// The log entry of the binary clause that is reason `r`.
+fn sv_two_id(r: i64) -> u32 {
+	return ((r & 4294967295) >> 1) as u32
 }
 
 /// The variable of literal `l`.
@@ -364,7 +396,8 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		mode_ticks: 0,
 		mode_limit: 0,
 		next_rephase: 0,
-		arena: [],
+		// The clause at the front, marked deleted, is `spell_two`'s.
+		arena: [2, 3, 0, 0, 0],
 		wasted: 0,
 		learnts: [],
 		watches: SvLists { items: [], spans: [] },
@@ -456,24 +489,27 @@ fn sv_scan_imply(
 	trail.push(l)
 }
 
-/// The binary clauses of a false literal: the conflicting one, or `-1`. The
-/// other literal of each is in its watch, so the arena is never read.
+/// The binary clauses of the false literal `f`: the conflicting one as the
+/// reason it would be, or `-1`. The other literal of each is in its watch, so
+/// the arena is never read.
 fn sv_scan_binaries(
+	f: u32,
 	level: u32,
 	list: ref Array[SvWatch],
 	mut value: Array[u8],
 	mut vars: Array[SvVar],
 	mut trail: Vec[u32],
 ) -> i64 {
+	let base = sv_two_reason(f, 0)
 	for w in list {
 		let held = value[w.blocker as i64]
 		if held == 2 {
 			continue
 		}
 		if held == 0 {
-			return w.clause as i64
+			return sv_two_reason(w.blocker, w.clause)
 		}
-		sv_scan_imply(w.blocker, level, w.clause as i64, value, vars, trail)
+		sv_scan_imply(w.blocker, level, base + w.clause as i64, value, vars, trail)
 	}
 	return -1
 }
@@ -603,10 +639,11 @@ fn sv_resolve(
 /// (the early abort of CaDiCaL and kissat). Each variable whose reasons the
 /// walk found all implied joins `removed`, marked `seen`; where it fails, the
 /// variables on its path are marked `poison` (into `poisoned`), and a later
-/// walk that meets one fails at once.
+/// walk that meets one fails at once. The one literal of a binary reason is
+/// read from the arena's front clause, where it is put first.
 fn sv_redundant(
 	v: i64,
-	arena: ref Array[u32],
+	mut arena: Array[u32],
 	vars: ref Array[SvVar],
 	low: ref Array[u32],
 	mut seen: Array[bool],
@@ -619,8 +656,14 @@ fn sv_redundant(
 	path.truncate(0)
 	let mut u = v
 	let first = vars[v].reason
-	let mut at = first + 3
-	let mut end = at + (arena[first] as i64)
+	let mut at: i64 = 4
+	let mut end: i64 = 5
+	if first >= sv_two_base() {
+		arena[4] = sv_two_other(first)
+	} else {
+		at = first + 3
+		end = at + (arena[first] as i64)
+	}
 	while true {
 		while at < end {
 			let w = sv_sat_var(arena[at])
@@ -654,8 +697,14 @@ fn sv_redundant(
 				},
 			)
 			u = w
-			at = how.reason + 3
-			end = at + (arena[how.reason] as i64)
+			if how.reason >= sv_two_base() {
+				arena[4] = sv_two_other(how.reason)
+				at = 4
+				end = 5
+			} else {
+				at = how.reason + 3
+				end = at + (arena[how.reason] as i64)
+			}
 		}
 		let back = path.pop() ?? break
 		seen[u] = true
@@ -774,7 +823,34 @@ impl SvSat {
 			self.assign_unit(kept[0], entry)
 			return
 		}
-		self.attach(kept, entry, 0, false)
+		self.add_clause(kept, entry, 0, false)
+	}
+
+	/// Puts a clause of the search among the others, a binary one into the
+	/// binary lists alone; the reason it is to its first literal.
+	fn add_clause(ref mut self, lits: Vec[u32], id: u32, glue: i64, learned: bool) -> i64 {
+		if lits.len() > 2 || self.loading {
+			return self.attach(lits, id, glue, learned) as i64
+		}
+		let tag = sv_two_tag(id, learned)
+		self.watch_two(lits[0], lits[1], tag)
+		return sv_two_reason(lits[1], tag)
+	}
+
+	/// Puts the binary clause of `a` and `b` into their lists.
+	fn watch_two(ref mut self, a: u32, b: u32, tag: u32) {
+		self.binaries.push(a as i64, SvWatch { clause: tag, blocker: b })
+		self.binaries.push(b as i64, SvWatch { clause: tag, blocker: a })
+	}
+
+	/// Writes the binary clause of `l` and reason `r` to the front of the
+	/// arena, for those who read a clause there, until the next one; its
+	/// name.
+	fn spell_two(ref mut self, l: u32, r: i64) -> i64 {
+		self.arena[2] = sv_two_id(r)
+		self.arena[3] = l
+		self.arena[4] = sv_two_other(r)
+		return 0
 	}
 
 	/// Puts a clause into the arena and watches its first two literals;
@@ -798,17 +874,11 @@ impl SvSat {
 		return c
 	}
 
-	/// Watches the first two literals of clause `c`: a binary clause in the
-	/// binary lists, each literal with the other one.
+	/// Watches the first two literals of clause `c`.
 	fn watch(ref mut self, c: u32) {
 		let at = c as i64
 		let a = self.arena[at + 3]
 		let b = self.arena[at + 4]
-		if self.arena[at] == 2 {
-			self.binaries.push(a as i64, SvWatch { clause: c, blocker: b })
-			self.binaries.push(b as i64, SvWatch { clause: c, blocker: a })
-			return
-		}
 		self.watches.push(a as i64, SvWatch { clause: c, blocker: b })
 		self.watches.push(b as i64, SvWatch { clause: c, blocker: a })
 	}
@@ -816,6 +886,11 @@ impl SvSat {
 	/// The log entry of clause `c`.
 	fn clause_id(ref self, c: i64) -> u32 {
 		return self.arena[c + 2]
+	}
+
+	/// The log entry of the clause that is reason `r`.
+	fn reason_id(ref self, r: i64) -> u32 {
+		return if r >= sv_two_base() { sv_two_id(r) } else { self.arena[r + 2] }
 	}
 
 	/// Makes `l` true at the current level, implied by clause `reason` (or
@@ -838,16 +913,17 @@ impl SvSat {
 	/// zero.
 	fn learn_unit(ref mut self, l: u32, reason: i64) {
 		let mut hints: Vec[u32] = []
-		let size = self.arena[reason] as i64
+		let c = if reason >= sv_two_base() { self.spell_two(l, reason) } else { reason }
+		let size = self.arena[c] as i64
 		let mut k = 0
 		while k < size {
-			let q = self.arena[reason + 3 + k]
+			let q = self.arena[c + 3 + k]
 			if q != l {
 				hints.push(self.unit[sv_sat_var(q)] as u32)
 			}
 			k += 1
 		}
-		hints.push(self.clause_id(reason))
+		hints.push(self.clause_id(c))
 		self.unit[sv_sat_var(l)] = self.book.log.learn([l], hints) as i64
 		self.stats.learned += 1
 	}
@@ -925,19 +1001,24 @@ impl SvSat {
 					self.learn_unit(l, self.vars[sv_sat_var(l)].reason)
 				}
 			}
+			// Only now: `learn_unit` spells its reason in the same place.
+			if conflict >= sv_two_base() {
+				conflict = self.spell_two(f, conflict)
+			}
 		}
 		self.stats.propagations += at - from
 		self.head = if conflict >= 0 { self.trail.len() } else { at }
 		return conflict
 	}
 
-	/// Visits the clauses watching `f`, now false: the conflicting one, or
-	/// `-1`. Every list the scans read is lent to them once.
+	/// Visits the clauses watching `f`, now false: the conflicting one (a
+	/// binary one as the reason it would be to `f`), or `-1`. Every list the scans read is lent to them once.
 	fn scan_lists(ref mut self, f: u32, level: u32) -> i64 {
 		let two = self.binaries.spans[f as i64]
 		if two.size > 0 {
 			let from = two.from as i64
 			let conflict = sv_scan_binaries(
+				f,
 				level,
 				self.binaries.items[from..<from + two.size as i64],
 				self.value[0..<self.value.len()],
@@ -1014,6 +1095,8 @@ impl SvSat {
 			} else if c < -1 {
 				// Implied by an XOR row: its clause is written now.
 				c = self.xor_reason(v)
+			} else if c >= sv_two_base() {
+				c = self.spell_two(p, c)
 			}
 		}
 		lits[0] = p ^ 1
@@ -1082,7 +1165,7 @@ impl SvSat {
 		}
 		keys.sort()
 		for key in keys {
-			hints.push(self.clause_id(self.vars[key % 4294967296].reason))
+			hints.push(self.reason_id(self.vars[key % 4294967296].reason))
 		}
 		let mut r = chain.len() - 1
 		while r >= 0 {
@@ -1204,12 +1287,18 @@ impl SvSat {
 		mut removed: Vec[i64],
 		mut poisoned: Vec[i64],
 	) -> i64 {
-		let size = self.arena[c] as i64
+		let mut at: i64 = 4
+		let mut end: i64 = 5
+		if c >= sv_two_base() {
+			self.arena[4] = sv_two_other(c)
+		} else {
+			at = c + 3
+			end = at + self.arena[c] as i64
+		}
 		let mut more = 0
-		let mut k = 0
-		while k < size {
-			let w = sv_sat_var(self.arena[c + 3 + k])
-			k += 1
+		while at < end {
+			let w = sv_sat_var(self.arena[at])
+			at += 1
 			if self.block[w] {
 				continue
 			}
@@ -1606,8 +1695,8 @@ impl SvSat {
 			self.assign_unit(learned.lits[0], id)
 		} else {
 			let first = learned.lits[0]
-			let c = self.attach(learned.lits, id, learned.glue, true)
-			self.assign(first, c as i64)
+			let c = self.add_clause(learned.lits, id, learned.glue, true)
+			self.assign(first, c)
 		}
 		self.bump = self.bump + self.bump / 19
 		if self.bump > 1152921504606846976 {
@@ -1702,7 +1791,11 @@ impl SvSat {
 		if open == 0 {
 			let top = self.level_of(ordered[0])
 			self.backjump(top)
-			let c = self.attach(ordered, id, 2, true) as i64
+			let first = ordered[0]
+			let mut c = self.add_clause(ordered, id, 2, true)
+			if c >= sv_two_base() {
+				c = self.spell_two(first, c)
+			}
 			if top == 0 {
 				self.refute(c)
 				return -1
@@ -1712,11 +1805,11 @@ impl SvSat {
 		if open == 1 && !holds {
 			self.backjump(self.level_of(ordered[1]))
 			let first = ordered[0]
-			let c = self.attach(ordered, id, 2, true)
-			self.assign(first, c as i64)
+			let c = self.add_clause(ordered, id, 2, true)
+			self.assign(first, c)
 			return -1
 		}
-		self.attach(ordered, id, 2, true)
+		self.add_clause(ordered, id, 2, true)
 		return -1
 	}
 
@@ -1739,6 +1832,14 @@ impl SvSat {
 				lits.push(self.arena[at + 3 + i])
 			}
 			out.push(lits)
+		}
+		for l in 0..<self.binaries.count() {
+			for i in 0..<self.binaries.len(l) {
+				let w = self.binaries.at(l, i)
+				if (w.clause & 1) == 1 && w.blocker as i64 > l {
+					out.push([l as u32, w.blocker])
+				}
+			}
 		}
 		return out
 	}
@@ -1818,9 +1919,14 @@ impl SvSat {
 	/// reasons of level zero, all there are when it runs, are not read again.
 	fn compact(ref mut self) {
 		self.stats.compactions += 1
+		self.squeeze()
+	}
+
+	/// `compact`, not counted. The clause at the front stays.
+	fn squeeze(ref mut self) {
 		self.learnts.truncate(0)
-		let mut to: i64 = 0
-		let mut c: i64 = 0
+		let mut to: i64 = 5
+		let mut c: i64 = 5
 		while c < self.arena.len() {
 			let words = self.arena[c] as i64 + 3
 			let info = self.arena[c + 1]
@@ -1846,28 +1952,79 @@ impl SvSat {
 		}
 	}
 
-	/// Builds every watch list again from the live clauses, each with room
-	/// for half as many again.
-	fn rewatch(ref mut self) {
-		let mut long: Vec[u32] = []
+	/// Moves the binary clauses of the arena into the binary lists, laid out
+	/// for them alone: called where these are empty.
+	fn fold_binaries(ref mut self) {
 		let mut two: Vec[u32] = []
-		for _ in 0..<self.watches.count() {
-			long.push(0)
+		for _ in 0..<self.binaries.count() {
 			two.push(0)
 		}
 		let mut c: i64 = 0
 		while c < self.arena.len() {
 			let size = self.arena[c]
-			if (self.arena[c + 1] & 2) == 0 {
-				let a = self.arena[c + 3] as i64
-				let b = self.arena[c + 4] as i64
-				if size == 2 {
-					two[a] += 1
-					two[b] += 1
-				} else {
-					long[a] += 1
-					long[b] += 1
+			if size == 2 && (self.arena[c + 1] & 2) == 0 {
+				two[self.arena[c + 3] as i64] += 1
+				two[self.arena[c + 4] as i64] += 1
+			}
+			c += size as i64 + 3
+		}
+		self.binaries.lay(two, SvWatch { clause: 0, blocker: 0 }, 0)
+		c = 0
+		while c < self.arena.len() {
+			let size = self.arena[c]
+			let info = self.arena[c + 1]
+			if size == 2 && (info & 2) == 0 {
+				let tag = sv_two_tag(self.arena[c + 2], (info & 1) == 1)
+				self.watch_two(self.arena[c + 3], self.arena[c + 4], tag)
+				self.arena[c + 1] = info | 2
+			}
+			c += size as i64 + 3
+		}
+		self.squeeze()
+	}
+
+	/// Moves the binary clauses into the arena, for a round that deletes and
+	/// resolves clauses there, and frees the watch lists, which `rewatch`
+	/// builds again.
+	fn unfold_binaries(ref mut self) {
+		self.loading = true
+		for l in 0..<self.binaries.count() {
+			for i in 0..<self.binaries.len(l) {
+				let w = self.binaries.at(l, i)
+				if w.blocker as i64 > l {
+					let learned = (w.clause & 1) == 1
+					self.attach(
+						[l as u32, w.blocker],
+						w.clause >> 1,
+						if learned { 2 } else { 0 },
+						learned,
+					)
 				}
+			}
+		}
+		self.binaries.release()
+		self.watches.release()
+	}
+
+	/// Builds the watch lists again from the live clauses, each with room
+	/// for half as many again; those of the binary clauses where these are
+	/// in the arena (`loading`). At level zero, where no XOR row or
+	/// constraint is explained.
+	fn rewatch(ref mut self) {
+		if self.loading {
+			self.fold_binaries()
+			self.loading = false
+		}
+		let mut long: Vec[u32] = []
+		for _ in 0..<self.watches.count() {
+			long.push(0)
+		}
+		let mut c: i64 = 0
+		while c < self.arena.len() {
+			let size = self.arena[c]
+			if (self.arena[c + 1] & 2) == 0 {
+				long[self.arena[c + 3] as i64] += 1
+				long[self.arena[c + 4] as i64] += 1
 			}
 			c += size as i64 + 3
 		}
@@ -1875,8 +2032,7 @@ impl SvSat {
 			long[l] += long[l] / 2
 		}
 		let none = SvWatch { clause: 0, blocker: 0 }
-		self.watches.lay(long, none)
-		self.binaries.lay(two, none)
+		self.watches.lay(long, none, 0)
 		c = 0
 		while c < self.arena.len() {
 			let words = self.arena[c] as i64 + 3
@@ -2150,6 +2306,24 @@ fn sv_sat_test_run(name: String, q: ref SvQuery, mut s: SvSat, budget: i64) -> S
 	return out
 }
 
+test "binary clauses that conflict at level zero are refuted with their units learned" {
+	// Deciding either phase of `0` fails; the unit left then makes `1` true and
+	// `2` false in one scan of binary clauses, and the next one conflicts.
+	let clauses: Vec[Vec[u32]] = [
+		[0, 2],
+		[0, 3],
+		[1, 4],
+		[1, 6],
+		[1, 5, 7],
+		[1, 5],
+	]
+	let two = sv_sat_test_query(4, clauses)
+	let mut s = sv_sat_of(two) ?? return
+	let out = sv_sat_test_run("binary", two, s, 1000)
+	assert(out.contains("binary: unsat\n"))
+	assert(out.contains("sv_check: accepted"))
+}
+
 test "pigeonhole 4-into-3 is unsat and its log is accepted" {
 	let hole = sv_sat_test_pigeons(4, 3)
 	let made = sv_sat_of(hole)
@@ -2229,9 +2403,9 @@ test "pigeonhole 6-into-5 reduced and compacted on the way is still accepted" {
 	let out = sv_sat_test_run("pigeonhole 6-into-5, reduced and compacted", six, small, 1000000)
 	let expected = [
 		"pigeonhole 6-into-5, reduced and compacted: unsat",
-		"  work: decisions 812, propagations 3895, conflicts 234, learned 257, deleted 147, restarts 87, reductions 5, compactions 1, mode switches 0, stable restarts 0, rephases 0",
-		"  log: 485 steps, longest hint chain 27",
-		"  sv_check: accepted (485 steps)",
+		"  work: decisions 495, propagations 3274, conflicts 240, learned 262, deleted 139, restarts 37, reductions 5, compactions 3, mode switches 0, stable restarts 0, rephases 0",
+		"  log: 482 steps, longest hint chain 24",
+		"  sv_check: accepted (482 steps)",
 	]
 	assert(out == expected.join("\n") + "\n")
 }

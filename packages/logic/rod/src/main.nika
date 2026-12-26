@@ -23,7 +23,7 @@ fn main() throws {
 	let from = if stats { 2 } else { 1 }
 	let engine = args[from].clone()
 	for path in args.iter().skip(from + 1) {
-		let source = fs::read_to_string(path.clone(), fs::Root::Anywhere)
-		println(logic::sv_line_stats(source, engine, stats))
+		let mut source = fs::read_to_string(path.clone(), fs::Root::Anywhere)
+		println(logic::sv_file_line(source, engine, stats))
 	}
 }
