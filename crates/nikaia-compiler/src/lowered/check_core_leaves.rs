@@ -134,6 +134,42 @@ pub(crate) fn check_core_leaves_an_owned_element_handed_back<H: CheckHost>(state
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_leaves_a_deep_element_handed_back<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, span: &Span, known: Option<&Ty>) {
+    let mut element = value;
+    let mut part = false;
+    let mut peeling = true;
+    while peeling {
+        match element {
+            Expr::Field { base, .. } => {
+                let base = nikaia_std::boxed::open(base);
+                element = base;
+                part = true;
+            },
+            _ => { peeling = false; },
+        }
+    }
+    let list = match element {
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); base },
+        _ => return,
+    };
+    let root = nikaia_std::index::or(state.rooted_at(world, list), || "".into());
+    if root != "" && root != "self" && state.binding(&root).is_none() { return; }
+    let ty = nikaia_std::index::or(match known {
+        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+        None => None,
+    }, || check_core_expr(state, world, host, value, span).into()).unseen();
+    if !state.facts.list_indices.contains(&node_key(list)) || state.facts.bytes_cuts.contains(&node_key(value)) || state.a_text_bytes_view(world, value) { return; }
+    let held: Ty = match ty {
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+        _ => ty.clone(),
+    };
+    if ty.is_a_view() || !state.does_not_copy(world, &held) { return; }
+    let what = written_expression(world.words, value);
+    check_core_leaves_an_element_read_given_away(state, &what, &written_expression(world.words, list), &written_expression(world.words, element), &what, part, span);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, span: &Span, handed_back: bool, keeps: bool, known: Option<&Ty>) {
     let mut element = false;
@@ -193,7 +229,10 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
                     }
                 }
             } else {
-                if handed_back { return; }
+                if handed_back {
+                    if keeps { check_core_leaves_a_deep_element_handed_back(state, world, host, value, span, known); }
+                    return;
+                }
                 match base {
                     Expr::Index { base: list, .. } => {
                         let list = nikaia_std::boxed::open(list);
@@ -236,6 +275,10 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
         },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+            if state.place_path(world, base).is_none() {
+                if handed_back && keeps { check_core_leaves_a_deep_element_handed_back(state, world, host, value, span, known); }
+                return;
+            }
             let list = match state.place_path(world, base) { Some(__nikaia_value) => __nikaia_value, None => return };
             path = format!("{}[…]", list);
             root = match state.rooted_at(world, base) { Some(__nikaia_value) => __nikaia_value, None => return };

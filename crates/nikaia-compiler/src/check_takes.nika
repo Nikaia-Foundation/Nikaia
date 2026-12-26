@@ -388,7 +388,13 @@ impl CheckState {
 		span: ref Span,
 	) -> bool sync {
 		let refusal = self.an_element_refused(world, value, ty, to, span) ?? return false
-		if to.starts_with("put into a tuple") && a_name_or_a_field(value) {
+		// An element of an element waits too (#4927): `(b[0][0], n)` matched
+		// against a text literal, or under `(ref String, i64)`, only reads it.
+		let deep = match value {
+			Expr::Index { base, .. } => dotted_path(world, base) == null,
+			else => false,
+		}
+		if to.starts_with("put into a tuple") && (deep || a_name_or_a_field(value)) {
 			self.flow.element_parts_in_tuples.push((node_key(value), refusal))
 			return false
 		}
@@ -442,6 +448,7 @@ impl CheckState {
 		}
 		let mut list: String = ""
 		let mut at: String = ""
+		let mut inside = false
 		// **A field of the element is the element's** (#3320): `E { v:
 		// ns[0].raw }` where `E.v` must own its text gives away a part of
 		// what `ns` keeps, as `E { v: ns[0] }` gives away the whole.
@@ -472,7 +479,18 @@ impl CheckState {
 				if !self.facts.list_indices.contains(node_key(base)) {
 					return null
 				}
-				list = dotted_path(world, base) ?? return null
+				// **The list may be an element itself** (#4927): `b[0][0]`,
+				// `b[0].cells[0]`, `rows()[0]`. Nothing else asks about such
+				// a one, whoever holds the outer list.
+				match dotted_path(world, base) {
+					null => {
+						list = written_expression(world.words, base)
+						inside = true
+					},
+					path => {
+						list = path.clone()
+					},
+				}
 				at = match index {
 					Expr::LitInt { value: n, negative, .. } => if negative { f"-{n}" } else {
 						f"{n}"
@@ -483,9 +501,13 @@ impl CheckState {
 			},
 			else => return null,
 		}
-		let root = self.rooted_at(world, element) ?? return null
+		let root = self.rooted_at(world, element) ?? ""
+		if root == "" && !inside {
+			return null
+		}
 		// A lent list's element is `NK1131`'s already (#738), but for a `??`.
 		if !to_a_fallback
+			&& !inside
 			&& self.ended_binding_read(element) == null
 			&& (root == "self" || self.lent_here(root)) {
 			return null

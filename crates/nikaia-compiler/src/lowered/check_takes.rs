@@ -154,7 +154,11 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn an_element_given_away(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &Ty, to: &str, span: &Span) -> bool {
         let refusal = match self.an_element_refused(world, value, ty, to, span) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if to.starts_with("put into a tuple") && a_name_or_a_field(value) {
+        let deep = match value {
+            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); dotted_path(world, base).is_none() },
+            _ => false,
+        };
+        if to.starts_with("put into a tuple") && (deep || a_name_or_a_field(value)) {
             self.flow.element_parts_in_tuples.push((node_key(value), refusal));
             return false;
         }
@@ -182,6 +186,7 @@ impl CheckState {
         if !self.task_bindings.is_empty() || !self.takes_away(world, &ty.unseen()) { return None; }
         let mut list: String = String::from("");
         let mut at: String = String::from("");
+        let mut inside = false;
         let mut element = value;
         let mut fields: String = String::from("");
         let to_a_fallback = to == "moved by `??`";
@@ -200,7 +205,13 @@ impl CheckState {
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                 if !self.facts.list_indices.contains(&node_key(base)) { return None; }
-                list = match dotted_path(world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                match dotted_path(world, base) {
+                    None => {
+                        list = written_expression(world.words, base);
+                        inside = true;
+                    },
+                    Some(ref path) => { list = nikaia_std::block::Text::from(path.to_string()); },
+                }
                 at = match index {
                     Expr::LitInt { value: n, negative, .. } => { let n = *n; let negative = *negative; if negative { format!("-{}", n) } else { format!("{}", n) } },
                     Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
@@ -209,8 +220,9 @@ impl CheckState {
             },
             _ => { return None; },
         }
-        let root = match self.rooted_at(world, element) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if !to_a_fallback && self.ended_binding_read(element).is_none() && (root == "self" || self.lent_here(&root)) { return None; }
+        let root = nikaia_std::index::or(self.rooted_at(world, element), || "".into());
+        if root == "" && !inside { return None; }
+        if !to_a_fallback && !inside && self.ended_binding_read(element).is_none() && (root == "self" || self.lent_here(&root)) { return None; }
         let element_read = format!("{}[{}]", list, at);
         let read = format!("{}{}", element_read, fields);
         let whose = if fields == "" { "an element" } else { "part of an element" };

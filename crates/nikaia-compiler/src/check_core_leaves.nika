@@ -284,6 +284,65 @@ fn check_core_leaves_an_owned_element_handed_back[H: CheckHost](
 	))
 }
 
+/// **An element of an element, or a field of an element, handed back by
+/// value** (#4927, Part I 5.3): `return b[0][0]`, `return b[0].inner`. What a
+/// list keeps is lent, as for `return b[0]`, whoever holds the outer list.
+fn check_core_leaves_a_deep_element_handed_back[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	value: ref Expr,
+	span: ref Span,
+	known: ref Ty?,
+) sync {
+	let mut element = value
+	let mut part = false
+	let mut peeling = true
+	while peeling {
+		match element {
+			Expr::Field { base, .. } => {
+				element = base
+				part = true
+			},
+			else => {
+				peeling = false
+			},
+		}
+	}
+	let list = match element {
+		Expr::Index { base, .. } => base,
+		else => return,
+	}
+	// A name no longer in scope is not typed again (NK1117).
+	let root = state.rooted_at(world, list) ?? ""
+	if root != "" && root != "self" && state.binding(root) == null {
+		return
+	}
+	let ty = (known?.clone() ?? check_core_expr(state, world, host, value, span)).unseen()
+	if !state.facts.list_indices.contains(node_key(list))
+		|| state.facts.bytes_cuts.contains(node_key(value))
+		|| state.a_text_bytes_view(world, value) {
+		return
+	}
+	let held: Ty = match ty {
+		Ty::Nullable(inner) => inner.clone(),
+		else => ty.clone(),
+	}
+	if ty.is_a_view() || !state.does_not_copy(world, held) {
+		return
+	}
+	let what = written_expression(world.words, value)
+	check_core_leaves_an_element_read_given_away(
+		state,
+		what,
+		written_expression(world.words, list),
+		written_expression(world.words, element),
+		what,
+		part,
+		span,
+	)
+}
+
 fn check_core_a_lent_place_given_away[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -405,6 +464,16 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 			} else {
 				// **A field of a list's element** (#792): `v[0].u`.
 				if handed_back {
+					if keeps {
+						check_core_leaves_a_deep_element_handed_back(
+							state,
+							world,
+							host,
+							value,
+							span,
+							known,
+						)
+					}
 					return
 				}
 				match base {
@@ -469,6 +538,21 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 			return
 		}
 		Expr::Index { base, index, .. } => {
+			// **An element of an element handed back** (#4927): nothing
+			// below names such a list.
+			if state.place_path(world, base) == null {
+				if handed_back && keeps {
+					check_core_leaves_a_deep_element_handed_back(
+						state,
+						world,
+						host,
+						value,
+						span,
+						known,
+					)
+				}
+				return
+			}
 			let list = state.place_path(world, base) ?? return
 			path = f"{list}[…]"
 			root = state.rooted_at(world, base) ?? return
