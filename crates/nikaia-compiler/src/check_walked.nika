@@ -47,32 +47,97 @@ fn check_walked_unknown_last(mut state: CheckState) sync {
 /// **`a` or `an` by the word that follows** (#511), in every message, note,
 /// help and label of every finding.
 fn check_walked_articles(mut state: CheckState) sync {
+	check_walked_reworded(state, fn(text) { articles(text) })
+}
+
+/// Every message, note, help and label text of every finding as `reworded`
+/// says it.
+fn check_walked_reworded(mut state: CheckState, reworded: fn(String) -> String sync) sync {
 	let mut said: Vec[CheckFinding] = []
 	for f in state.findings.clone() {
 		let mut one = f
-		one.message = articles(one.message)
+		one.message = reworded(one.message)
 		let mut notes: Vec[String] = []
 		for note in one.notes {
-			notes.push(articles(note))
+			notes.push(reworded(note))
 		}
 		one.notes = notes
 		let help_was: String? = one.help?.clone()
 		match help_was {
 			help => {
-				one.help = articles(help)
+				one.help = reworded(help)
 			}
 			null => {}
 		}
 		let mut labels: Vec[CheckLabel] = []
 		for label in one.labels {
 			let mut l = label.clone()
-			l.text = articles(l.text)
+			l.text = reworded(l.text)
 			labels.push(l)
 		}
 		one.labels = labels
 		said.push(one)
 	}
 	state.findings = said
+}
+
+/// **A copy of another package's function is named by its path**, `lib::walked`
+/// for the `lib__walked` this package holds it as (ADR-specialization-1 D9,
+/// #5304): the copy's name stands nowhere in what the author wrote.
+fn check_walked_copies_by_path(mut state: CheckState, world: ref CheckWorld) sync {
+	if state.findings.len() == 0 {
+		return
+	}
+	let mut paths: collections::BTreeMap[String, String] = collections::BTreeMap()
+	check_walked_copied_paths(world.here, paths)
+	for file in world.beside {
+		check_walked_copied_paths(file, paths)
+	}
+	if paths.len() == 0 {
+		return
+	}
+	check_walked_reworded(state, fn(text) { check_walked_by_path(text, paths) })
+}
+
+/// The functions and grammars of `file`, where it is a library's copied file,
+/// each by its copy's name with its path in the library.
+fn check_walked_copied_paths(
+	file: ref ParsedView,
+	mut paths: collections::BTreeMap[String, String],
+) sync {
+	let package = file.copied_from?.clone() ?? return
+	for item in file.items {
+		let copied: String = match item.node {
+			Item::Fn { name, .. } => file.text(name ?? continue),
+			Item::Grammar(def) => file.text(def.name),
+			else => continue,
+		}
+		let named = copied.strip_prefix(f"{package}__") ?? continue
+		paths.insert(copied.clone(), f"{package}::{named}")
+	}
+}
+
+/// `text` with each whole word that is a name in `paths` as its path.
+fn check_walked_by_path(
+	text: String,
+	paths: ref collections::BTreeMap[String, String],
+) -> String sync {
+	if !text.contains("__") {
+		return text.clone()
+	}
+	let mut out: String = String(capacity: text.bytes.len())
+	let mut word: String = String()
+	for c in text.scalars {
+		if c.is_alphanumeric() || c == '_' {
+			word.push(c)
+			continue
+		}
+		out.push_str(paths.get(word) ?? word)
+		word = String()
+		out.push(c)
+	}
+	out.push_str(paths.get(word) ?? word)
+	return out
 }
 
 /// **A finding is said once where it would print the same** (#2247): a
@@ -128,8 +193,9 @@ fn check_walked_method_facts(mut state: CheckState) sync {
 
 /// The findings and the facts in their final form, but for the order of the
 /// findings, which the adapter sets.
-fn check_walked_settle(mut state: CheckState) sync {
+fn check_walked_settle(mut state: CheckState, world: ref CheckWorld) sync {
 	check_walked_unknown_last(state)
+	check_walked_copies_by_path(state, world)
 	check_walked_articles(state)
 	check_walked_once_per_site(state)
 	check_walked_method_facts(state)
@@ -830,7 +896,7 @@ pub fn check_walked_walk[H: CheckHost, P: CheckWalkedPasses](
 		state.findings.push(finding)
 	}
 	// The findings and method sets in their final form; the order is the span's.
-	check_walked_settle(state)
+	check_walked_settle(state, world)
 }
 
 /// **The `std` library a walk resolves against, with the described crates'
