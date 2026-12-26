@@ -11920,6 +11920,7 @@ fields = ["words: Vec[u32]", "ends: Vec[u32]"]
 compares = true
 equates = true
 hashes = true
+functions = ["len"]
 
 [type."SvCnf"]
 pub = true
@@ -12219,6 +12220,7 @@ fields = ["items: Vec[$T]", "spans: Vec[SvSpan]"]
 compares = true
 equates = true
 hashes = true
+functions = ["count", "add", "len", "start", "at", "set", "push", "truncate", "lay", "release"]
 
 [type."SvLitView"]
 pub = true

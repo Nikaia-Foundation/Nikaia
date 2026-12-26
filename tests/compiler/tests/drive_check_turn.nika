@@ -66,7 +66,7 @@ fn turn(bench: ref Bench, title: String, gate: String) throws {
 		if line.contains("CHECK ") { println("CHECK " + named(work, line.splitn(2, "CHECK ").collect()[1])) }
 		if line.contains("ESCALATE ") { println("ESCALATE " + named(work, line.splitn(2, "ESCALATE ").collect()[1])) }
 	}
-	sh(work, "n=0; while [ -d target/check-run ] && [ $n -lt 200 ]; do sleep 0.2; n=$((n+1)); done")
+	sh(work, "n=0; while [ -d target/check-run ] && [ $n -lt 1500 ]; do sleep 0.2; n=$((n+1)); done")
 	let asked = sh(work, "cat bin/qa 2> /dev/null || true")
 	if asked != "" { println(f"QA asked: {named(work, asked)}") }
 	println(f"exit {out.code}, result: {named(work, sh(work, "cat docs/briefs/lane/check-result.txt 2> /dev/null || echo none"))}")

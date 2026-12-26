@@ -8,6 +8,19 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1836] — 2026-12-26
+
+**A type's rule holds before every step that can fail, wherever it stands, and a package version is published and checked against the index**
+- A type's rule must hold before each step of a `for` that can fail, `for line in io::lines()`, and before a `std` call that can fail, such as `println`; `nikaia check` accepted a method that broke it there. A call whose failure is caught in the method no longer asks for the rule, and an index is no longer taken as proved from a rule that is broken where it stands. (#5254)
+- A type's rule broken before a call that can fail is refused wherever the call stands: in an `if` or a `match` inside an argument, an assignment, a `return`, an operand or a condition, not only in a `let`. (#5345)
+- A part of a borrowed value may be handed to a `mut` parameter of a function value, `for mut arm in arms { job(arm.body) }`; it was NK1131. An optional part bound in a `match` arm may be handed to a `mut` parameter once `!= null` is proved; it was NK1102 or an internal compiler error. (#5345)
+- A `catch` whose every arm returns, breaks or continues is taken where the guarded block ends in a number whose type its use has not decided yet; it was NK1103. (#5255)
+- Assigning a whole `mut` parameter to a field or a name, `self.field = xs`, gives it away and is NK1131, as a `let` was; it was an internal compiler error. (#4432)
+- Two files of a program that run grammars at build time side by side are no longer refused at random with NK1178.
+- `nikaia run --project tools/registry -- publish` checks that a package is committed, pushed, builds and tests with `--locked`, signs the tag of the version and pushes its entry for the index; `-- check` answers for a new entry merge, wait, review or refuse, with the reasons. (#4610, #4611)
+- The SAT engine eliminates variables through gate definitions (equivalence, AND, ITE, XOR), adds at most two clauses for a variable it removes, keeps its clauses flat and checks its proof while it searches. It no longer rejects its own refutation when the proof buffer fills while the file is read. A local walk, `walk=N`, is there and off: it solved fewer files of the sample. (#4435, #4496, #5111, #5407)
+- The driver's check of a commit no longer takes the library built from its last merge as its own. (#5415)
+
 ## [0.0.1834] — 2026-12-26
 
 **A number keeps its type through an option, a tuple and a walk, and a list of views ends where it was last read**

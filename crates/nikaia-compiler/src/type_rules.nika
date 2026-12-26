@@ -3296,7 +3296,8 @@ fn tr_before_calls(
 	let mut out: Vec[Spanned[Stmt]] = []
 	for mut stmt in block.stmts.drain() {
 		let here = tr_calls_here(words, stmt.node)
-		tr_calls_nested(words, intern, renew, rules, type_name, base, stmt.node)
+		let at = tr_span(stmt.span)
+		tr_calls_nested(words, intern, renew, rules, type_name, base, stmt.node, at)
 		if here {
 			out.extend(tr_rule_asserts(
 				words,
@@ -3329,6 +3330,7 @@ fn tr_before_steps(
 	type_name: String,
 	base: ref Expr,
 	mut body: Block,
+	close: Span?,
 ) sync {
 	let last = body.stmts.last() ?? return
 	match last.node {
@@ -3344,7 +3346,7 @@ fn tr_before_steps(
 		},
 		else => {},
 	}
-	let end = Span { start: last.span.end, end: last.span.end }
+	let end = close ?? Span { start: last.span.end, end: last.span.end }
 	body.stmts.extend(tr_rule_asserts(
 		words,
 		intern,
@@ -3402,14 +3404,22 @@ fn tr_calls_nested(
 	type_name: String,
 	base: ref Expr,
 	mut stmt: Stmt,
+	at: ref Span,
 ) sync {
 	tr_blocks_of(stmt, fn(mut block) {
 		tr_before_calls(words, intern, renew, rules, type_name, base, block)
 	})
 	match stmt {
-		Stmt::For { iter, body, .. } => {
+		Stmt::For { iter, body, handler, .. } => {
 			if tr_steps_may_fail(iter) {
-				tr_before_steps(words, intern, renew, rules, type_name, base, body)
+				// At the `}` the loop's own place ends with; behind a `catch`
+				// that `}` is the handler's.
+				let close: Span? = if handler == null && at.end > at.start {
+					Span { start: at.end - 1, end: at.end }
+				} else {
+					null
+				}
+				tr_before_steps(words, intern, renew, rules, type_name, base, body, close)
 			}
 		},
 		else => {},

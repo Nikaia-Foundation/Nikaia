@@ -1806,7 +1806,8 @@ pub(crate) fn tr_before_calls(words: &winnow_grammar::InternerContext, intern: &
     let mut out: Vec<Spanned<Stmt>> = vec![];
     for mut stmt in block.stmts.drain(..) {
         let here = tr_calls_here(words, &stmt.node);
-        tr_calls_nested(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut stmt.node);
+        let at = tr_span(&stmt.span);
+        tr_calls_nested(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut stmt.node, &at);
         if here { out.extend(tr_rule_asserts(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &stmt.span, false, true, true)); }
         out.push(stmt);
     }
@@ -1815,7 +1816,8 @@ pub(crate) fn tr_before_calls(words: &winnow_grammar::InternerContext, intern: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_before_steps(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, body: &mut Block) {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn tr_before_steps(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, body: &mut Block, close: Option<&Span>) {
     let last = match body.stmts.last() { Some(__nikaia_value) => __nikaia_value, None => return };
     match &last.node {
         Stmt::Return(_) => { return; },
@@ -1830,7 +1832,7 @@ pub(crate) fn tr_before_steps(words: &winnow_grammar::InternerContext, intern: &
         }; },
         _ => { },
     }
-    let end = Span { start: last.span.end, end: last.span.end };
+    let end = nikaia_std::index::or(close, || Span { start: last.span.end, end: last.span.end });
     body.stmts.extend(tr_rule_asserts(words, &mut *intern, &mut *renew, rules, type_name, base, &end, false, true, true));
 }
 
@@ -1860,10 +1862,16 @@ pub(crate) fn tr_calls_here(words: &winnow_grammar::InternerContext, stmt: &Stmt
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_calls_nested(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, stmt: &mut Stmt) {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn tr_calls_nested(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, stmt: &mut Stmt, at: &Span) {
     tr_blocks_of(stmt, &mut |block| { tr_before_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, block); });
     match stmt {
-        Stmt::For { iter, body, .. } => { if tr_steps_may_fail(iter) { tr_before_steps(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *body); } },
+        Stmt::For { iter, body, handler, .. } => {
+            if tr_steps_may_fail(iter) {
+                let close: Option<Span> = if handler.is_none() && at.end > at.start { Some(Span { start: unsafe { nikaia_std::proven::sub::<u32>(at.end, 1u32) }, end: at.end }) } else { None };
+                tr_before_steps(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *body, (close).as_ref());
+            }
+        },
         _ => { },
     }
 }
