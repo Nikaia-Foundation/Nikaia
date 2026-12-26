@@ -1,0 +1,35 @@
+// Known defect: A grammar call as the default of an option or a field overflows the compiler's stack (#5013)
+//
+// A default is computed as a `comptime` is (ADR-option-default-v1 D1), also
+// where it runs a grammar: the parser's own program holds the same default
+// and must not compute it again.
+grammar Size {
+	entry rule size -> i64 = n:dec[i64](digit+) -> { n }
+}
+
+struct Opts {
+	n: i64,
+	m: i64 = Size::size("3"),
+}
+
+struct Meter {
+	v: i64,
+}
+
+impl Meter {
+	fn plus(ref self; by: i64 = Size::size("8")) -> i64 {
+		self.v + by
+	}
+}
+
+fn sum(x: i64; a: i64 = Size::size("4"), b: i64 = Size::size("5")) -> i64 {
+	x + a + b
+}
+
+fn main() throws {
+	println(f"{sum(1)} {sum(1; a: 1)}")
+	let o = Opts { n: 1 }
+	println(f"{o.n} {o.m}")
+	let meter = Meter { v: 1 }
+	println(f"{meter.plus()}")
+}
