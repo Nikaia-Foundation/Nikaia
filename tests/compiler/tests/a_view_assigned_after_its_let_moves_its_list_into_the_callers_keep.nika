@@ -1,0 +1,73 @@
+// A view of a list the body made, assigned into a local after its `let` and
+// handed back, moves the list into the caller's keep (ADR-views-v5 D9,
+// ADR-tether-v1 D23; #5433). Before, the list stayed in the function, and
+// rustc refused it (NK1343).
+struct Pair {
+	a: ref Vec[i64],
+	b: ref Vec[i64],
+}
+
+fn whole(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let own = [5, 6, 7]
+	let mut out = Pair { a: x, b: y }
+	out.b = ref own
+	return out
+}
+
+fn apart(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let own = [5, 6, 7]
+	let mut out = Pair { a: x, b: y }
+	out.b = ref own
+	return Pair { a: out.b, b: out.a }
+}
+
+fn both(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let one = [4]
+	let two = [5, 6, 7]
+	let mut out = Pair { a: x, b: y }
+	out.a = ref one
+	out.b = ref two
+	return out
+}
+
+fn on_a_branch(x: ref Vec[i64], n: i64) -> ref Vec[i64] {
+	let own = [5, 6, 7]
+	let mut out = x
+	if n > 1 {
+		out = ref own
+	}
+	return out
+}
+
+fn lent(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let mut out = Pair { a: x, b: x }
+	out.b = y
+	return Pair { a: out.a, b: out.b }
+}
+
+// Two parameters and a list the body made in one result, without an
+// assignment: each parameter is written over the keep's lifetime.
+fn either(x: ref Vec[i64], y: ref Vec[i64], n: i64) -> Pair {
+	if n > 3 {
+		return Pair { a: x, b: y }
+	}
+	let own = [n]
+	return Pair { a: x, b: ref own }
+}
+
+fn show(p: ref Pair) throws {
+	println(f"{p.a.len()} {p.b.len()} {p.a[0]} {p.b[0]}")
+}
+
+fn main() throws {
+	let x = [1]
+	let y = [2, 3]
+	show(whole(x, y))
+	show(apart(x, y))
+	show(both(x, y))
+	println(on_a_branch(x, 2).len())
+	println(on_a_branch(x, 1).len())
+	show(lent(x, y))
+	show(either(x, y, 4))
+	show(either(x, y, 3))
+}

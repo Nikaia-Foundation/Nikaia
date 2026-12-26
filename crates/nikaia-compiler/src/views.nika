@@ -1711,6 +1711,29 @@ fn type_written(asked: ref Asked, ty: ref Type) -> Ty {
 	return written_ty(asked.names, aliases, ty)
 }
 
+// A frame that holds only what its names are, for a walk that asks `type_made`
+// and nothing else (`untethered_returns` in `buffers.nika`, #5433).
+fn typed_frame() -> Here {
+	return Here {
+		subject: null,
+		subject_fields: [],
+		declared: [],
+		ours: null,
+		carriers: collections::BTreeSet(),
+		locals: collections::BTreeSet(),
+		ours_listed: null,
+		backs: collections::BTreeSet(),
+		places: collections::BTreeSet(),
+		made: [],
+		handed: [],
+		found: [],
+	}
+}
+
+fn note_typed(mut here: Here, name: String, ty: Ty) {
+	here.made.push((name, ty))
+}
+
 // **What the source says a value is** (#5071): a local or a parameter by its
 // name, a field, an element, a literal, and a call by its callee's ledger
 // entry. `Ty::Unknown` where it does not say, which claims nothing.

@@ -523,7 +523,8 @@ impl EmitState {
                 let mut several_at: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 let mut elements_at: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 let receiver_is_shared = receiver.is_none() || !nikaia_std::list::contains(&named, &"self") || nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_ref), || false) && !nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false);
-                if has_borrows && plain_signature && named.len() >= 2 && receiver_is_shared && !has_kept && source_at.is_none() {
+                let ties = !has_kept || receiver.is_none() && self.tethered_position(&key, "<result>");
+                if has_borrows && plain_signature && named.len() >= 2 && receiver_is_shared && ties && source_at.is_none() {
                     let mut wanted: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                     for each in named.iter() { if receiver.is_none() || each != "self" { wanted.push_in(nikaia_std::block::Text::from(each.to_string()), nikaia_std::block::place::Block); } }
                     let mut found: Vec<i64> = vec![];
@@ -672,6 +673,7 @@ impl EmitState {
                     let read_only = changes || self.emit_fn_lends(world, &key, at) && !handed;
                     let viewed = ty.is_view || !read_only && emit_store_source(&stores, &pname) && self.carries_a_view(world, &ty);
                     let mut how = self.emit_how(&sig, each.name, &pname, viewed, read_only);
+                    if source_kept && several_at.contains(&k) { how = kept_lt; }
                     if ty.is_view && self.emit_store_nested(world, &args, &stores, each) { how = EmitLifetimes::Inner; }
                     if !changes && (read_only || ty.is_view) && (emit_store_source(&stores, &pname) || carries_input.contains(nikaia_std::index::as_text(&pname))) && viewed_only.contains(nikaia_std::index::as_text(&pname)) && !loaned.contains(nikaia_std::index::as_text(&pname)) && !is_source { how = EmitLifetimes::Inner; }
                     if changes && !lifted && !(is_source && source_kept) && emit_store_source(&stores, &pname) && !emit_store_place(&stores, &pname) && self.carries_a_view(world, &ty) { how = EmitLifetimes::Inner; }

@@ -642,8 +642,8 @@ fn plan_of(
 	}
 	kept_walk_plans(body, plan, owner == "" && plan.key == "main", ask, holes_of, unaliased)
 	match item {
-		Item::Fn { ret_type, .. } => {
-			let anchored = untethered_returns(plan.key, ret_type, body, ask)
+		Item::Fn { ret_type, args, .. } => {
+			let anchored = untethered_returns(plan.key, owner, args, ret_type, body, ask)
 			plan.refusals.extend(anchored.findings)
 			// **The local moves into the caller's keep** (ADR-views-v5 D9,
 			// ADR-tether-v1 D23, #1218): a buffer that is no text, which no view is
@@ -8279,9 +8279,13 @@ fn element_refusal(
 // result's type, the fields of the struct it names, and the locals bound to a
 // literal, a copy or the value a function of the file hands back - nothing
 // else counts as owned, so a view the walk cannot
-// place is left as it was.
+// place is left as it was. **What is read out of a view the local holds is no
+// view of the local** (#5433): `out.a` of `let out = Pair { a: x, b: y }`
+// points into `x` (`untethered_held_view`).
 fn untethered_returns(
 	function: String,
+	owner: String,
+	params: ref Vec[FnArg],
 	ret_type: ref Type?,
 	body: ref Block,
 	ask: ref BufferAsk,
@@ -8296,6 +8300,8 @@ fn untethered_returns(
 		elements: collections::BTreeMap(),
 		anchored: collections::BTreeMap(),
 		findings: [],
+		here: typed_frame(),
+		stored: collections::BTreeMap(),
 	}
 	let written = ret_type ?? return walk
 	let fields = untethered_fields(written, ask, 0)
@@ -8321,6 +8327,17 @@ fn untethered_returns(
 		fields: fields,
 		text_fields: text_fields,
 		owned_text_fields: owned_text_fields,
+	}
+	let types = untethered_types(ask)
+	if owner != "" {
+		note_typed(walk.here, "self", Ty::Named { name: owner.clone(), args: [], view: true })
+	}
+	for param in params {
+		note_typed(
+			walk.here,
+			ask.names.resolve(param.name).clone(),
+			type_written(types, param.ty),
+		)
 	}
 	untethered_block(body, asked, ask, walk)
 	if body.stmts.len() > 0 {
@@ -8373,6 +8390,116 @@ struct UntetheredWalk {
 	/// moves into the caller's keep.
 	anchored: collections::BTreeMap[i64, Source],
 	findings: Vec[Finding],
+	/// What each parameter and local is, as far as the source says it
+	/// (`type_made` in `views.nika`, #5433).
+	here: Here,
+	/// The owned locals a view of which was assigned into a local after its
+	/// `let` (`out.b = ref own`, #5433), by that local.
+	stored: collections::BTreeMap[String, collections::BTreeSet[String]],
+}
+
+fn untethered_types(ask: ref BufferAsk) -> Asked {
+	return Asked { names: ask.names, own: ask.own, library: ask.library }
+}
+
+// **A field or an element that is itself a view** (#5433): `out.a` where the
+// field is written `ref Vec[i64]`, `both[0]` of a list of views. It is copied
+// out and points into what the view was made from, so what holds it need not
+// outlive the call. A range is a view of the list and none of its elements.
+fn untethered_held_view(place: ref Expr, ask: ref BufferAsk, walk: ref UntetheredWalk) -> bool {
+	match place {
+		Expr::Index { index, .. } => {
+			if a_range(index) {
+				return false
+			}
+		},
+		Expr::Field { .. } => {},
+		else => return false,
+	}
+	return type_made(untethered_types(ask), walk.here, place).is_a_view()
+}
+
+// What a `.clone()` copies, whose type the copy has; any other value itself.
+fn untethered_copied(value: ref Expr, ask: ref BufferAsk) -> ref Expr {
+	return match value {
+		Expr::MethodCall { receiver, method, .. } => if ask.names.resolve(method) == "clone" {
+			untethered_copied(receiver, ask)
+		} else {
+			value
+		},
+		else => value,
+	}
+}
+
+// **A view of an owned local assigned into a local** (#5433): `out.b = ref
+// own`, `out = ref own`. What the name held before counts as well, since the
+// walk does not follow which branch ran.
+fn untethered_assigned(
+	target: ref Expr,
+	value: ref Expr,
+	ask: ref BufferAsk,
+	mut walk: UntetheredWalk,
+) {
+	let into = untethered_base(target, ask) ?? return
+	let mut roots = untethered_stored(value, ask, walk)
+	let root = match value {
+		Expr::Unary { .. } => untethered_root(value, ask, walk),
+		Expr::Variable(name, _) => walk.views[ask.names.resolve(name)]?.clone(),
+		else => null,
+	}
+	if root != null && walk.owned.contains(root ?? "") {
+		roots.insert(root ?? "")
+	}
+	if roots.is_empty() {
+		return
+	}
+	roots.extend(walk.stored[into]?.clone() ?? collections::BTreeSet())
+	walk.stored.insert(into, roots)
+}
+
+// The name a place is written from: `out` of `out.p.b`.
+fn untethered_base(place: ref Expr, ask: ref BufferAsk) -> String? {
+	return match place {
+		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+		Expr::Field { base, .. } => untethered_base(base, ask),
+		Expr::Index { base, .. } => untethered_base(base, ask),
+		else => null,
+	}
+}
+
+// The owned locals `value` may view through what was assigned into the names
+// it reads: a place, a copy of one, or a struct literal of them.
+fn untethered_stored(
+	value: ref Expr,
+	ask: ref BufferAsk,
+	walk: ref UntetheredWalk,
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	if walk.stored.is_empty() {
+		return out
+	}
+	match untethered_copied(value, ask) {
+		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				match field.value {
+					null => out.extend(untethered_stored(
+						Expr::Variable(field.name, fresh_id()),
+						ask,
+						walk,
+					)),
+					given => out.extend(untethered_stored(given, ask, walk)),
+				}
+			}
+		},
+		place => {
+			let base = untethered_base(place, ask) ?? return out
+			let kept = walk.stored[base] ?? return out
+			for one in kept {
+				out.insert(one.clone())
+			}
+		},
+	}
+	return out
 }
 
 // A view written `ref T` whose `T` is no text or bytes.
@@ -8453,6 +8580,7 @@ fn untethered_block(
 				untethered_expr(returned, stmt.span, asked, ask, walk)
 				untethered_returned(returned, stmt.span, asked, ask, walk)
 			}
+			Stmt::Assign { target, value, .. } => untethered_assigned(target, value, ask, walk),
 			Stmt::For { body, .. } => untethered_block(body, asked, ask, walk),
 			Stmt::While { body, .. } => untethered_block(body, asked, ask, walk),
 			Stmt::Expr(value) => untethered_expr(value, stmt.span, asked, ask, walk),
@@ -8506,6 +8634,17 @@ fn untethered_let(
 	walk.lists.remove(name)
 	walk.made.remove(name)
 	walk.elements.remove(name)
+	let types = untethered_types(ask)
+	let bound = match ty {
+		null => type_made(types, walk.here, untethered_copied(value, ask)),
+		written => type_written(types, written),
+	}
+	note_typed(walk.here, name.clone(), bound)
+	let kept = untethered_stored(value, ask, walk)
+	walk.stored.remove(name)
+	if kept.len() > 0 {
+		walk.stored.insert(name.clone(), kept)
+	}
 	// **An element of a made local, read whole** (#1368): the local it is a
 	// view of, for a name handed back as the element is.
 	let element_of = untethered_element(value, ask, walk)
@@ -8796,6 +8935,9 @@ fn untethered_made_by(func: ref Expr, ask: ref BufferAsk) -> bool {
 
 // The variable a place starts from, through the views bound to one.
 fn untethered_root(expr: ref Expr, ask: ref BufferAsk, walk: ref UntetheredWalk) -> String? {
+	if untethered_held_view(expr, ask, walk) {
+		return null
+	}
 	return match expr {
 		Expr::Variable(name, _) => {
 			let named = ask.names.resolve(name).clone()
@@ -8903,6 +9045,10 @@ fn untethered_returned_one(
 	mut walk: UntetheredWalk,
 ) {
 	untethered_unplaced(value, at, asked, ask, walk)
+	for held in untethered_stored(value, ask, walk) {
+		let bound = walk.lets[held] ?? continue
+		walk.anchored.insert(source_at(bound), bound.clone())
+	}
 	let mut found: String? = null
 	if asked.text {
 		found = untethered_text_root(value, ask, walk)

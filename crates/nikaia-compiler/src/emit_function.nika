@@ -1072,11 +1072,16 @@ impl EmitState {
 				let receiver_is_shared = receiver == null
 					|| !named.contains("self")
 					|| ((receiver?.is_ref ?? false) && !(receiver?.is_mut ?? false))
+				// **Beside a buffer the body made** (ADR-tether-v1 D23, #5433)
+				// each of them is tied to the keep, as the one source is
+				// (`source_kept`).
+				let ties = !has_kept
+					|| (receiver == null && self.tethered_position(key, "<result>"))
 				if has_borrows
 					&& plain_signature
 					&& named.len() >= 2
 					&& receiver_is_shared
-					&& !has_kept
+					&& ties
 					&& source_at == null {
 					let mut wanted: Vec[String] = []
 					for each in named {
@@ -1467,6 +1472,9 @@ impl EmitState {
 							ty,
 						))
 					let mut how = self.emit_how(sig, each.name, pname, viewed, read_only)
+					if source_kept && several_at.contains(k) {
+						how = kept_lt
+					}
 					if ty.is_view && self.emit_store_nested(world, args, stores, each) {
 						how = EmitLifetimes::Inner
 					}

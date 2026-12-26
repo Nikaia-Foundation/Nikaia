@@ -968,6 +968,10 @@ pub(crate) fn type_written(asked: &Asked<'_, '_, '_>, ty: &Type) -> Ty {
     written_ty(asked.names, &aliases, ty)
 }
 
+pub(crate) fn typed_frame() -> Here { Here { subject: None, subject_fields: vec![], declared: vec![], ours: None, carriers: collections::BTreeSet::new(), locals: collections::BTreeSet::new(), ours_listed: None, backs: collections::BTreeSet::new(), places: collections::BTreeSet::new(), made: vec![], handed: vec![], found: vec![] } }
+
+pub(crate) fn note_typed(here: &mut Here, name: String, ty: Ty) { here.made.push((name, ty)); }
+
 pub(crate) fn type_made(asked: &Asked<'_, '_, '_>, here: &Here, value: &Expr) -> Ty {
     match value {
         Expr::Variable(n, _) => {
