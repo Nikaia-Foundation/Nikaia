@@ -152,6 +152,12 @@ fn check_core_places_given[H: CheckHost](
 	span: ref Span,
 ) -> Ty sync {
 	if value == null {
+		// **The field types an empty list or a `null` its shorthand names**
+		// (ADR-135 D2, #5237), as `P { a: a }` does.
+		let at = check_core_expr_empty_list(state, field)
+		if at >= 0 {
+			state.flow.empty_lists.remove(at)
+		}
 		return state.lookup(field) ?? Ty::Unknown
 	}
 	let v: ref Expr = value ?? return Ty::Unknown
