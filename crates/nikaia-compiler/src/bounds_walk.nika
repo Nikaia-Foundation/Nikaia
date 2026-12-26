@@ -7759,7 +7759,9 @@ fn bounding_lin(
 			}
 		},
 		// **`x ?? d` where `x != null` holds is `x`** (#2833): the
-		// default is never taken.
+		// default is never taken. Nor is a default that leaves, `x ?? return`
+		// (#3446): the value taken out of an optional holds its facts
+		// whichever way it is taken out.
 		// **And `x.m() ?? return` what the ledger ensures of the number `m`
 		// gives**, as the rest is read only where it gives one.
 		Expr::Coalesce { value: held, fallback, .. } => match held {

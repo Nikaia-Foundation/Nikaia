@@ -967,7 +967,9 @@ impl EmitState {
 		walk: ref EmitWalk,
 		node: ref Stmt,
 	) -> collections::BTreeSet[i64] {
-		let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
+		// What the statement around it opened stays open: the ends of the
+		// `if` or the `match` it writes (#3815).
+		let mut out = walk.open_fills.clone()
 		// **A seeded call written as an argument its callee joins with a
 		// parameter's maps** (#4929): filled from those.
 		if walk.unpinned && !walk.returned_names.is_empty() {
@@ -1055,7 +1057,11 @@ impl EmitState {
 					self.emit_stmt_open_calls(world, v, out)
 				}
 			},
-			else => {},
+			else => {
+				for end in emit_seeds_ends(value) {
+					self.emit_stmt_open_calls(world, end, out)
+				}
+			},
 		}
 	}
 
@@ -1853,6 +1859,14 @@ impl EmitState {
 			count,
 			kept.put != null || kept.packed,
 		)
+		// **A view through which the place is changed is a `&mut`**, whatever
+		// type its `let` writes (ADR-views-v5 D5, D18, #3883).
+		if ty != null && self.facts.mut_view_reads.contains_key(node_key(value)) {
+			let lent = annotation.strip_prefix(": &")
+			if lent != null && !annotation.starts_with(": &mut ") {
+				annotation = f": &mut {lent ?? ""}"
+			}
+		}
 		walk.holding = null
 		// **An item received on a stream's channel is the `Held` it was
 		// sent as** (ADR-stream-buffers-v1 D2, ADR-views-v5 D5, #3050),
@@ -2362,7 +2376,10 @@ impl EmitState {
 		}
 		// **A `mut` parameter assigned whole is written through** (ADR-views-v5 D3,
 		// #576): below it is a `&mut T`, and `n = n + 1` is `*n = *n + 1`.
-		if self.changes_in_place(world, scope.function, target) {
+		// A proved read of one is the place in its option already
+		// (`(*b.as_mut().unwrap())`, ADR-382).
+		if self.changes_in_place(world, scope.function, target)
+			&& !self.facts.narrowed_reads.contains_key(node_key(target)) {
 			out.push("*")
 		}
 		// **Given up while a view of it is used** (ADR-views-v5 D9): the new value is
@@ -3327,7 +3344,10 @@ impl EmitState {
 		}
 		// **A `mut` parameter is written through** (ADR-views-v5 D3, #3427),
 		// as an unproved assignment is: below it is a `&mut T`.
-		if self.changes_in_place(world, scope.function, target) {
+		// A proved read of one is the place in its option already
+		// (`(*b.as_mut().unwrap())`, ADR-382).
+		if self.changes_in_place(world, scope.function, target)
+			&& !self.facts.narrowed_reads.contains_key(node_key(target)) {
 			out.push("*")
 		}
 		self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)

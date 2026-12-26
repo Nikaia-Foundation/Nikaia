@@ -1450,7 +1450,7 @@ impl EmitState {
                 let fails = kept.1;
                 let how = nikaia_std::index::or(self.facts.narrowed_reads.get(&key), || -1);
                 if how >= 0 {
-                    self.emit_expr_narrowed(out, &EmitOut { buf: escaped_name(&emit_text(world, name)), entries: vec![], unsafe_depth: 0, checks: vec![] }, how, false);
+                    self.emit_expr_narrowed(out, &EmitOut { buf: escaped_name(&emit_text(world, name)), entries: vec![], unsafe_depth: 0, checks: vec![], postfix_at: -1 }, how, false);
                     out.push("(");
                 } else { out.push(&format!("{}(", escaped_name(&emit_text(world, name)))); }
                 self.emit_code_args(world, walk, out, host, args, depth, flow, scope)?;
@@ -2459,7 +2459,7 @@ impl EmitState {
                 None => { },
                 Some(on) => { if self.facts.text_copies.contains(&node_key(on)) { written = String::from("to_string"); } },
             }
-        } else if name == "get" && args.len() == 1 && self.facts.mut_view_gets.contains(&on_node) { written = String::from("get_mut"); } else if name == "set" && !witness.is_empty() { written = String::from("set_after"); } else if name == "join" && args.is_empty() && limit.is_empty() && self.facts.handed_joins.contains(&on_node) { written = String::from("handing().join"); } else if !limit.is_empty() && self.facts.handed_joins.contains(&on_node) { written = String::from("hand().join_within"); } else if !limit.is_empty() {
+        } else if name == "get" && args.len() == 1 && self.facts.mut_view_gets.contains(&on_node) { written = String::from("get_mut"); } else if (name == "first" || name == "last") && args.is_empty() && self.facts.mut_view_gets.contains(&on_node) { written = format!("{}_mut", name); } else if name == "set" && !witness.is_empty() { written = String::from("set_after"); } else if name == "join" && args.is_empty() && limit.is_empty() && self.facts.handed_joins.contains(&on_node) { written = String::from("handing().join"); } else if !limit.is_empty() && self.facts.handed_joins.contains(&on_node) { written = String::from("hand().join_within"); } else if !limit.is_empty() {
             written = String::from("join_within");
             let timed_key = nikaia_std::index::or(*nikaia_std::index::get(&self.facts.method_callees, &on_node), || "");
             if timed_key.starts_with("task::ChildHandle::join") && flow.can_throw && !flow.caught && self.emit_async_tasks_channel(&scope.channel) != "std::boxed::Box<dyn std::error::Error>" { written = String::from("join_within_typed"); }

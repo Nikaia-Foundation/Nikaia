@@ -93,7 +93,7 @@ pub(crate) fn keep_marks_of_closure(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_
                 let lambda = Spanned::new(Item::Fn { name, generics: generics.copy_owned(), receiver: match receiver {
                     Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                     None => None,
-                }, args: vec![FnArg { name: *symbol, ty: code, mutable: false, keep: false, is_ref: false, is_comptime: false, maybe_comptime: false, from_param: None, span: item.span.clone(), attributes: vec![] }], config: vec![], spread, ret_type: Some(handed), body: inner.clone(), is_sync, sync_by: sync_by.copy_owned(), is_public, can_throw, is_extern: false, ret_from: ret_from.copy_owned() }, item.span.clone());
+                }, args: vec![FnArg { name: *symbol, ty: code, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: item.span.clone(), attributes: vec![] }], config: vec![], spread, ret_type: Some(handed), body: inner.clone(), is_sync, sync_by: sync_by.copy_owned(), is_public, can_throw, is_extern: false, ret_from: ret_from.copy_owned() }, item.span.clone());
                 if !keep_marks_body_keeps(view, &lambda, (match target {
                     Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                     None => None,
@@ -228,6 +228,7 @@ pub(crate) fn keep_marks_fed_without_from(view: &ParsedView<'_, '_, '_, '_, '_, 
                 if !arg.ty.is_view && keeps_a_copy_type(&written_ty(view.words, view.aliases, &arg.ty), &keeps_copy_types(view)) { continue; }
                 for expr in visited_in_block(body) {
                     let into = match keep_marks_store_of(view, expr, args, &parameter) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    if keep_marks_trait_feeds(own, &at_trait, args, view, &into, at) { continue; }
                     let span = nikaia_std::index::or(keep_marks_keeping_statement(view, method, (match target {
                         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                         None => None,

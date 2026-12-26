@@ -664,7 +664,7 @@ impl EmitState {
         }
         emit_seeds_leave(&mut walk.place);
         out.push("}\n");
-        for method in copied.iter() { self.emit_item_shape_walk_copies(world, walk, out, host, method, target, &head_parts, lifetimes, borrows, hidden)?; }
+        for method in copied { self.emit_item_shape_walk_copies(world, walk, out, host, &method, target, &head_parts, lifetimes, borrows, hidden)?; }
         Ok(())
     }
     pub(crate) fn emit_item_method_walks(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, target_name: &str, method: &Item) -> String {

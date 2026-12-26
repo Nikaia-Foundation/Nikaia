@@ -1174,7 +1174,8 @@ pub(crate) fn vc_changes<'a>(stmt: &'a Stmt, name: &str, ask: &VcAsk<'_, '_, '_,
 
 pub(crate) fn vc_changes_argument(callee: Option<&str>, index: i64, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     let name = match callee { Some(__nikaia_value) => __nikaia_value, None => return true };
-    let contract = match *nikaia_std::index::get(&ask.own.functions, name) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return true } };
+    let key = vc_key(name, ask);
+    let contract = match *nikaia_std::index::get(&ask.own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return true } };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
     if ((index) as usize) >= signature.params.len() { return true; }
     nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (index) as usize) }.0)
@@ -1262,7 +1263,9 @@ pub(crate) fn vc_block_reads_path(block: &Block, path: &str, names: &winnow_gram
 
 pub(crate) fn vc_lent_mut(callee: Option<&str>, index: i64, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     let name = match callee { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let contract = match *nikaia_std::index::get(&ask.own.functions, name) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return false } };
+    let key = vc_key(name, ask);
+    if key == "raw::address_mut" { return false; }
+    let contract = match *nikaia_std::index::get(&ask.own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return false } };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     if ((index) as usize) >= signature.params.len() { return false; }
     nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (index) as usize) }.0)
@@ -1587,7 +1590,7 @@ pub(crate) fn vc_fn_lends(callee: &str, index: i64, ask: &VcAsk<'_, '_, '_, '_, 
         None => { },
         Some(contract) => { return lends_in_own(contract, index, &vec![ask.library]); },
     }
-    let contract = match *nikaia_std::index::get(&ask.library.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let contract = match *nikaia_std::index::get(&ask.library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return false };
     lends_in(contract, index, &vec![ask.library])
 }
 
@@ -1681,7 +1684,8 @@ pub(crate) fn vc_changes_in<'a>(stmt: &'a Stmt, at: &Span, views: &[VcView], ask
             }
             continue;
         }
-        let contract = match *nikaia_std::index::get(&ask.own.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => continue } };
+        let key = vc_key(callee, ask);
+        let contract = match *nikaia_std::index::get(&ask.own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => continue } };
         for index in 0..call.names.len() as i64 {
             let name = match unsafe { nikaia_std::proven::read(&call.names, (index) as usize) }.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
             if vc_owns(contract, index) { handed.push_in((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(callee.to_string()), false), nikaia_std::block::place::Block); }
@@ -1745,8 +1749,9 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
         },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
-            let callee = match vc_variable(func, ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            let contract = match *nikaia_std::index::get(&ask.own.functions, &callee) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, &callee) { Some(__nikaia_value) => __nikaia_value, None => return None } };
+            let callee = match vc_callee(func, ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let key = vc_key(&callee, ask);
+            let contract = match *nikaia_std::index::get(&ask.own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return None } };
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
             let mut roots: collections::BTreeSet<String> = collections::BTreeSet::new();
             let mut parts: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -1988,9 +1993,12 @@ pub(crate) fn vc_kept_in_places(at: &Span, func: &Expr, args: &[Expr], views: &[
             Err(_error) => { continue; },
         };
         let (source, through) = store_source(written);
-        let held_at = vc_param_index(signature, &place);
-        let source_at = vc_param_index(signature, &source);
-        if held_at < 0 || source_at < 0 || held_at == source_at || held_at >= args.len() as i64 || source_at >= args.len() as i64 { continue; }
+        let held = vc_param_index(signature, &place);
+        let given = vc_param_index(signature, &source);
+        if first < 0 || held < first || given < first { continue; }
+        let held_at = unsafe { nikaia_std::proven::sub::<i64>(held, first) };
+        let source_at = unsafe { nikaia_std::proven::sub::<i64>(given, first) };
+        if held_at == source_at || held_at >= args.len() as i64 || source_at >= args.len() as i64 { continue; }
         let holder = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (held_at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut roots: collections::BTreeSet<String> = collections::BTreeSet::new();
         if through {
@@ -1998,7 +2006,7 @@ pub(crate) fn vc_kept_in_places(at: &Span, func: &Expr, args: &[Expr], views: &[
             roots.remove(nikaia_std::index::as_text(&holder));
         }
         let root = if through { nikaia_std::block::Text::from(match roots.first() { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string()) } else { nikaia_std::block::Text::from(match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (source_at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string()) };
-        if !through && vc_stores_its_elements(signature, held_at, source_at) { for view in views.iter() { if view.name == root { for inner in view.roots.iter() { roots.insert(nikaia_std::block::Text::from(inner.to_string())); } } } } else if !through { roots.insert(nikaia_std::block::Text::from(root.to_string())); }
+        if !through && vc_stores_its_elements(signature, held, given) { for view in views.iter() { if view.name == root { for inner in view.roots.iter() { roots.insert(nikaia_std::block::Text::from(inner.to_string())); } } } } else if !through { roots.insert(nikaia_std::block::Text::from(root.to_string())); }
         if roots.is_empty() { continue; }
         let mut way_out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
         for each in roots.iter() { way_out.insert(nikaia_std::block::Text::from(each.to_string()), if through { format!("`{}` keeps what the views in `{}` point into in `{}`.", callee, source, place) } else { format!("`{}` keeps views of what it was given as `{}` in `{}`.", callee, source, place) }); }
@@ -2288,6 +2296,11 @@ pub(crate) fn vc_block_from(block: &Block, outer: &[VcView], seeds: &[VcView], a
                     Expr::Call { func, args, .. } => {
                         let func = nikaia_std::boxed::open(func);
                         for view in vc_kept_in_places(&at, func, args, &views, ask) { views.push(view); }
+                    },
+                    Expr::MethodCall { receiver, method, args, .. } => {
+                        let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                        let name = ask.names.resolve(method);
+                        for view in vc_kept_by_method(&at, receiver, name, args, &views, ask) { views.push(view); }
                     },
                     _ => { },
                 }
@@ -2621,7 +2634,7 @@ pub(crate) fn vc_literal_moves(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_,
         },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
-            let callee = nikaia_std::index::or(vc_variable(func, ask), || nikaia_std::index::or(root_of(ask.names, func), || "".into()).into());
+            let callee = nikaia_std::index::or(vc_callee(func, ask), || nikaia_std::index::or(root_of(ask.names, func), || "".into()).into());
             out.reserve(args.iter().size_hint().0); for arg in args.iter() {
                 let moved = match vc_variable(arg, ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 out.push((moved, node_key(arg), format!("{}(", callee)));
@@ -3136,12 +3149,7 @@ pub(crate) fn vc_pointer_escapes(stmt: &Stmt, at: &Span, views: &[VcView], nodes
             },
             Expr::Call { func, args, .. } => {
                 let func = nikaia_std::boxed::open(func);
-                let callee = match func {
-                    Expr::Path(segments, _) => path_text(segments, ask.names),
-                    Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(ask.names.resolve(name).to_string()) },
-                    _ => String::from(""),
-                };
-                if callee == "" { continue; }
+                let callee = match vc_callee(func, ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let to_c = walk.externs.contains(nikaia_std::index::as_text(&callee));
                 for i in 0..args.len() as i64 {
                     let keeps = vc_callee_keeps(&callee, i, ask);

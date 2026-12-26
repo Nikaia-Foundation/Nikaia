@@ -1,0 +1,44 @@
+// Known defect: a method that takes `self` without `mut` and changes it is an internal compiler error (#3883)
+//
+// The receiver is a parameter like any other (Part I 6.5, ADR-views-v5 D3):
+// a change to it without `mut self` is `NK1138`, said once per method.
+struct Counter {
+	n: i64,
+	seen: Vec[i64],
+}
+
+impl Counter {
+	fn assign(self) {
+		self.n = 3
+		self.n += 1
+	}
+
+	fn push(self) {
+		self.seen.push(3)
+	}
+
+	fn used_up(keep self) -> i64 {
+		self.seen.push(3)
+		return self.seen.len()
+	}
+
+	fn walked(self) {
+		for mut one in self.seen {
+			one += 1
+		}
+	}
+
+	fn allowed(mut self) {
+		self.n = 3
+		self.seen.push(3)
+	}
+}
+
+fn main() throws {
+	let mut c = Counter { n: 1, seen: [] }
+	c.assign()
+	c.push()
+	c.walked()
+	c.allowed()
+	println(c.used_up())
+}
