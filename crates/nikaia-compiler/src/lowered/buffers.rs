@@ -2237,6 +2237,14 @@ pub(crate) fn note_bare(value: &Expr, ty: Option<&Type>, at: i64, ask: &BufferAs
         Some(__nikaia_it) => Some(__nikaia_it.is_empty()),
         None => None,
     }, || true) { return; }
+    let text = match value {
+        Expr::LitStr { .. } => ty.is_none(),
+        _ => false,
+    };
+    if text || ty.is_some() && ask.names.resolve(match ty.as_ref().map(|__nikaia_it| __nikaia_it.name) { Some(__nikaia_value) => __nikaia_value, None => return }) == "String" {
+        walk.bare_structs.insert(at);
+        return;
+    }
     let name = match ty {
         None => match struct_named_by(value, ask, &mut *unaliased, &walk) { Some(__nikaia_value) => __nikaia_value, None => return },
         _ => nikaia_std::block::Text::from(ask.names.resolve(match ty.as_ref().map(|__nikaia_it| __nikaia_it.name) { Some(__nikaia_value) => __nikaia_value, None => return }).to_string()),

@@ -931,7 +931,7 @@ pub(crate) fn vc_walk_part(at: &Span, name: &str, given: &Expr, outer: &[VcView]
         Expr::Variable(other, _) => { let other = *other; if ask.walks.contains(&node) { vc_sure(vc_place_view(at, name, given, outer, ask)) } else { vc_sure(vc_named_view(ask.names.resolve(other), outer)) } },
         Expr::Field { base, .. } => {
             let base = nikaia_std::boxed::open(base);
-            if !ask.walks.contains(&node) { None } else if ask.receiver_views.contains(&node) { vc_sure(vc_field_view(at, name, given, outer, ask)) } else if vc_a_walk(given, ask) { vc_walk_part(at, name, base, outer, ask) } else { vc_sure(vc_place_view(at, name, given, outer, ask)) }
+            if !ask.walks.contains(&node) { None } else if vc_a_walk(given, ask) { vc_walk_part(at, name, base, outer, ask) } else if ask.receiver_views.contains(&node) { vc_sure(vc_field_view(at, name, given, outer, ask)) } else { vc_sure(vc_place_view(at, name, given, outer, ask)) }
         },
         Expr::Index { base, .. } => {
             let base = nikaia_std::boxed::open(base);
