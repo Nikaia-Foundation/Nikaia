@@ -4730,7 +4730,7 @@ fn drive_land(dir: String, sha: String, covered: i64) throws {
 	let head = drive_operand(state.split(" ").collect()[1].clone())
 	// A pinned lane merges `origin/develop` only on demand (#4192, --repin).
 	if !drive_pinned(dir) && !process::command("git", ["merge-base", "--is-ancestor", head, sha.clone()]).run().ok {
-		drive_queue_ahead(dir.clone(), sha.clone())
+		drive_queue_ahead(dir, sha)
 		drive_pull("merging origin/develop before the push", drive_merge_lower(), drive_merge_build(), "python3 scripts/badges.py")
 		push = drive_operand(process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone())
 		// After drive_push_cheap_after rejected pushes in a row, pushed
