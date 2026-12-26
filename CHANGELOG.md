@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1844] — 2026-12-26
+
+**nikaia check builds the bounds tables once for a package**
+- What every bounds walk reads alike is built once for a check, not once per file (#5048).
+- The package's ledger and the library are hashed once for a check, not once per file (#5567).
+- A shared handle read in an arm of an `if` or a `match` is handed on.
+
 ## [0.0.1843] — 2026-12-26
 
 **Twelve lanes land together: a faster prover and SAT core, the package registry's index, and many internal compiler errors fixed**
