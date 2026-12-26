@@ -124,7 +124,7 @@ pub mod host {
 }
 pub mod ledger_columns {
     #[allow(unused_imports)]
-    pub use super::{touch_infer, keeps_infer, locks_free_calls, locks_infer, sync_check, sync_infer, throws_infer, order_accounted, order_operation, block_mentions, sharing_analyse_program, sharing_analyse, sharing_infer, sharing_report, tether_infer, KEEP_RESULT, keep_beside, keep_buffer_plans, keep_buffer_plans_indexed, tether_makes_a_buffer, tether_report, tether_check, tether_refusals_of, LEDGER_INFERENCE, LEDGER_VERSION, ledger_empty, finding_of, maps_analyse_in, maps_analysed, maps_read_seeds, maps_infer, maps_keyed_functions};
+    pub use super::{touch_infer, keeps_infer, keeps_unit_bodies, locks_free_calls, locks_infer, sync_check, sync_infer, throws_infer, order_accounted, order_operation, block_mentions, sharing_analyse_program, sharing_analyse, sharing_infer, sharing_report, tether_infer, KeepGround, keep_unit_given_up, keep_unit_plans, KEEP_RESULT, keep_beside, keep_buffer_plans, keep_buffer_plans_indexed, tether_makes_a_buffer, tether_report, tether_check, tether_refusals_of, LEDGER_INFERENCE, LEDGER_VERSION, ledger_empty, finding_of, maps_analyse_in, maps_analysed, maps_read_seeds, maps_infer, maps_keyed_functions};
 }
 pub mod parsed {
     #[allow(unused_imports)]
@@ -182,4 +182,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "c38acd63a9e0eaccd3b5e37e8b904fe315754cb494b0b17de73a16a4e09d0ecf";
+pub const LOWERED_DIGEST: &str = "5f748e68f7ca72ab34fed24dfb1d768ac1c61338bf807717d10bf30236f4b220";
