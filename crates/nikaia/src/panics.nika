@@ -229,7 +229,7 @@ fn panics_prove_planned(package: ref PanicsPackage, worth: ref Vec[i64]) -> Pani
 	let free = walking.iter().map(fn(unit) {
 		compiler::bounds_free_functions(unit.program, unit.interner)
 	}).collect()
-	let sizes = walking.iter().map(fn(unit) { unit.program.items.len() }).collect()
+	let sizes = walking.iter().map(fn(unit) { compiler::bounds_package_weight(unit.program) }).collect()
 	let tall = walking.iter().map(fn(unit) {
 		compiler::bounds_publishes_height(unit.program, unit.interner)
 	}).collect()

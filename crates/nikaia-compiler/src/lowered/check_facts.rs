@@ -14,6 +14,17 @@ pub enum FactWrap {
     MappedBytes,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum FactCompared {
+    Same,
+    Text,
+    Left,
+    Right,
+    List(nikaia_std::block::Boxed<FactCompared>),
+    Held(nikaia_std::block::Boxed<FactCompared>),
+    Tuple(Vec<FactCompared>),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FactKeyForm {
     Handed,
@@ -488,6 +499,7 @@ pub struct CheckFacts {
     pub lent_options: collections::BTreeSet<i64>,
     pub wrapped: collections::BTreeMap<i64, FactWrap>,
     pub compared_views: collections::BTreeSet<(i64, String)>,
+    pub compared_parts: collections::BTreeMap<i64, FactCompared>,
     pub copied_results: collections::BTreeSet<i64>,
     pub lent_text_views: collections::BTreeSet<i64>,
     pub viewed_text_calls: collections::BTreeSet<i64>,

@@ -47,7 +47,34 @@ pub(crate) fn sv_cnf_sorted(arena: &TermArena, facts: &[i64], goal: i64, reals: 
     sv_cnf_euf(arena, facts, goal, reals, &none, &unames, why)
 }
 
-pub(crate) fn sv_cnf_euf(arena: &TermArena, facts: &[i64], goal: i64, reals: &collections::BTreeSet<String>, apps: &[SvUfTerm], unames: &collections::BTreeSet<String>, why: &mut LgWhy) -> Option<SvCnf> {
+pub(crate) fn sv_cnf_euf(arena: &TermArena, facts: &[i64], goal: i64, reals: &collections::BTreeSet<String>, apps: &[SvUfTerm], unames: &collections::BTreeSet<String>, why: &mut LgWhy) -> Option<SvCnf> { sv_cnf_of(arena, facts, goal, reals, apps, unames, why, false) }
+
+pub(crate) fn sv_cnf_units(arena: &TermArena, facts: &[i64], goal: i64, why: &mut LgWhy) -> Option<SvCnf> {
+    let reals: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let apps: Vec<SvUfTerm> = vec![];
+    let unames: collections::BTreeSet<String> = collections::BTreeSet::new();
+    sv_cnf_of(arena, facts, goal, &reals, &apps, &unames, why, true)
+}
+
+#[inline(always)]
+pub(crate) fn sv_cnf_fast_so_far(t: &SvTseitin, from: i64) -> bool {
+    for at in from..t.clauses.len() as i64 {
+        let clause = match t.clauses.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if clause.len() != 1 { return false; }
+        let place = (*unsafe { nikaia_std::proven::read(&clause, (0) as usize) } / 2u32) as i64;
+        if nikaia_std::index::or(t.definition.get(nikaia_std::count::of(place)).copied(), || false) { return false; }
+        let atom = match t.atoms.get(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if atom.row.cols.len() > 2 { return false; }
+        match atom.rel {
+            SvRel::Le => { },
+            _ => { return false; },
+        }
+    }
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn sv_cnf_of(arena: &TermArena, facts: &[i64], goal: i64, reals: &collections::BTreeSet<String>, apps: &[SvUfTerm], unames: &collections::BTreeSet<String>, why: &mut LgWhy, units: bool) -> Option<SvCnf> {
     let mut euf_names = unames.copy_owned();
     for app in apps.iter() {
         euf_names.insert(nikaia_std::block::Text::from(app.name.to_string()));
@@ -56,9 +83,13 @@ pub(crate) fn sv_cnf_euf(arena: &TermArena, facts: &[i64], goal: i64, reals: &co
     let mut t = SvTseitin { atoms: vec![], definition: vec![], clauses: vec![], vars: sv_vars(), known: collections::BTreeMap::new(), defined: collections::BTreeMap::new(), gates: collections::BTreeMap::new(), xors: collections::BTreeMap::new(), definitions: 0, real_names: reals.copy_owned(), euf_names, uninterpreted: unames.copy_owned() };
     for fact in facts.iter() {
         let fact = *fact;
+        let made = t.clauses.len() as i64;
         match t.assert(arena, fact, true, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if units && !sv_cnf_fast_so_far(&t, made) { return None; }
     }
+    let made = t.clauses.len() as i64;
     match t.assert(arena, goal, false, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if units && !sv_cnf_fast_so_far(&t, made) { return None; }
     let defined = match lg_definitions(arena, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     for formula in defined.iter() { match t.assert_formula(formula) { Some(__nikaia_value) => __nikaia_value, None => return None }; }
     let mut funcs: collections::BTreeMap<String, u32> = collections::BTreeMap::new();
