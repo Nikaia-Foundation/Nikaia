@@ -8,6 +8,7 @@ described = "described.contracts"
 [dependencies]
 json = { path = "../../../packages/json" }
 logic = { path = "../../../packages/logic" }
+nkpkg = { path = "../../../packages/nkpkg" }
 
 # `std` and the toolchain stay at `allow` while `warn` is the default
 # (ADR-prover-refusals-v1 D5): every `nikaia check` of a file here walks as
