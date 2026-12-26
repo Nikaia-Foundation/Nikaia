@@ -1390,6 +1390,7 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
                 shown = nikaia_std::index::or(result, || shown.into());
             }
             check_function_wrap_tail(state, world, host, &shown, expected, value, span);
+            shown = check_core_ops_past_its_slot(&state, value, &shown, expected);
             state.expect_kept_asked(world, &shown, expected, Some(value), "the function returns it, and the caller keeps it after the call ends", span, "returns", &mut |found, want| { format!("This function returns `{}`, but it's declared to return `{}`.", found, want) });
         },
         _ => { state.expect_kept_asked(world, &shown, expected, None, "the function returns it, and the caller keeps it after the call ends", span, "returns", &mut |found, want| { format!("This function returns `{}`, but it's declared to return `{}`.", found, want) }); },
@@ -1624,7 +1625,11 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
         None => None,
     }, || true) {
         let last = tail_value_of(body);
-        if last.is_some() { state.leaves_handed_back(world, match last { Some(__nikaia_value) => __nikaia_value, None => return }); }
+        if last.is_some() {
+            let value: &Expr = match last { Some(__nikaia_value) => __nikaia_value, None => return };
+            state.leaves_given_out(world, value, "handed back to the caller");
+            check_core_kept_values(state, world, nikaia_std::index::or(expected.as_ref(), || &Ty::Unknown), value, &nikaia_std::index::or(check_function_last_span(body), || at.clone()));
+        }
     }
     let mut frame_names: Vec<String> = vec![];
     if receiver.is_some() { frame_names.push(String::from("self")); }
@@ -1699,8 +1704,11 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.needless_clones_said();
     state.reads_on_paths.clear();
     state.flow.parts_given_out.clear();
+    state.flow.parts_assigned.clear();
+    state.flow.part_within.clear();
+    state.flow.part_subjects.clear();
     state.flow.in_place_parts.clear();
-    state.flow.returned_leaves.clear();
+    state.flow.given_leaves.clear();
     state.flow.read_index.clear();
     state.flow.statement_changes.clear();
     state.flow.landings.clear();

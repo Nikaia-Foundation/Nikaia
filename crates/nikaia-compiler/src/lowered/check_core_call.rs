@@ -477,6 +477,8 @@ pub(crate) fn check_core_call_variant_parts<H: CheckHost>(state: &mut CheckState
             }
             let a_place = matches!(arg, Expr::Field { .. } | Expr::Index { .. });
             if a_place && check_core_places_lent_field(unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, &found_i) { state.facts.lent_reads.insert(node_key(arg)); }
+            let of_its_own = matches!(arg, Expr::Variable(_, _) | Expr::Call { .. } | Expr::MethodCall { .. } | Expr::LitInterpolated { .. } | Expr::Binary { .. });
+            if of_its_own && is_text_type(unsafe { nikaia_std::proven::read(&parts, (i) as usize) }) && is_text_type(&found_i) && check_core_places_lent_field(unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, &found_i) { state.facts.lent_fields.insert(node_key(arg)); }
             check_core_places_give_handle(state, world, arg, &found_i, span);
         }
         let copied_out = state.a_view_copied_out(world, &found_i, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg));
@@ -1099,8 +1101,8 @@ pub(crate) fn check_core_folded_count(state: &CheckState, world: &CheckWorld<'_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_constructor_with_options(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
-    let __keep_61684 = nikaia_std::tether::Keep::new();
-    let contract = match ledger_function(world, (&__keep_61684).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let __keep_62242 = nikaia_std::tether::Keep::new();
+    let contract = match ledger_function(world, (&__keep_62242).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     !signature.config.is_empty()
 }

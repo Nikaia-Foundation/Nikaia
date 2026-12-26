@@ -67,53 +67,6 @@ pub fn nonnegative_rebound(body: ref Block) -> collections::BTreeSet[winnow_gram
 	return out
 }
 
-/// **The names bound more than once**, each of `params` counted once: by a
-/// `let`, a `for`, a lambda's parameter, a pattern or an arm of a `select`.
-/// What one binding says of such a name need not hold where it is read.
-pub fn bound_twice(
-	body: ref Block,
-	params: ref Vec[(winnow_grammar::Symbol, Type)],
-	words: ref winnow_grammar::InternerContext,
-) -> collections::BTreeSet[String] {
-	let mut state = nn_bound(body)
-	for (name, _) in params {
-		nn_declare(name, state)
-	}
-	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
-	let mut once: collections::BTreeSet[String] = collections::BTreeSet()
-	for (name, count) in state.declared {
-		let word = words.resolve(name).clone()
-		if count > 1 {
-			out.insert(word)
-		} else {
-			once.insert(word)
-		}
-	}
-	for expr in visited_in_block(body) {
-		let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
-		match expr {
-			Expr::Match { arms, .. } => {
-				for arm in arms {
-					prover_pattern_names(arm.pattern, words, bound)
-				}
-			},
-			Expr::Select(arms, _, _, _, _, _) => {
-				for arm in arms {
-					let name = arm.binding ?? continue
-					bound.insert(words.resolve(name).clone())
-				}
-			},
-			else => {},
-		}
-		for word in bound {
-			if !once.insert(word.clone()) {
-				out.insert(word.clone())
-			}
-		}
-	}
-	return out
-}
-
 /// What the body declares, a lambda's parameters among it, and assigns to.
 fn nn_bound(body: ref Block) -> NnState {
 	let mut state = NnState {

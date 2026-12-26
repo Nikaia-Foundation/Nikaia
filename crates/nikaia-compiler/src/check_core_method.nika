@@ -1692,6 +1692,14 @@ fn check_core_method_called[H: CheckHost](
 		|| key == "collections::HashMap::get" {
 		let gets = state.flow.std_gets.insert(id_of(expr) as i64)
 	}
+	if key == "Vec::first"
+		|| key == "Vec::last"
+		|| key == "BTreeSet::first"
+		|| key == "BTreeSet::last"
+		|| key == "collections::BTreeSet::first"
+		|| key == "collections::BTreeSet::last" {
+		let ended = state.flow.lent_ends.insert(id_of(expr) as i64)
+	}
 	if key == "Entry::or_insert" || key == "Entry::or_insert_with" || key == "Entry::or_default" {
 		// **One of a value that copies is the value** (#1207), as a `get`'s
 		// is, but where a `let mut` binds the view of the entry.
@@ -1700,11 +1708,11 @@ fn check_core_method_called[H: CheckHost](
 			&& (a_copy_by_value(held)
 					|| state.a_word_by_its_kind(world, held)
 					|| state.a_tuple_of_copies(world, held)) {
-			state.facts.entry_copies.insert(id_of(expr) as i64)
-			walked = held
-		} else {
-			state.flow.std_entry_views.insert(id_of(expr) as i64)
-		}
+						state.facts.entry_copies.insert(id_of(expr) as i64)
+						walked = held
+					} else {
+						state.flow.std_entry_views.insert(id_of(expr) as i64)
+					}
 	}
 	if key == "Entry::or_default" {
 		check_core_method_or_default(state, world, expr, unviewed_type(value), span)

@@ -243,8 +243,9 @@ pub(crate) fn keep_marks_stored_in(own: &Ledger, key: &str, parameter: &str) -> 
     let mut into: collections::BTreeSet<String> = collections::BTreeSet::new();
     let contract = match *nikaia_std::index::get(&own.functions, key) { Some(__nikaia_value) => __nikaia_value, None => return into };
     for entry in contract.stores.iter() {
-        let (place, source) = match entry.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if ::core::convert::AsRef::<str>::as_ref(&(source)) == ::core::convert::AsRef::<str>::as_ref(&(parameter)) { into.insert(nikaia_std::block::Text::from(place.to_string())); }
+        let (place, written) = match entry.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let (source, _) = store_source(written);
+        if source == parameter { into.insert(nikaia_std::block::Text::from(place.to_string())); }
     }
     into
 }

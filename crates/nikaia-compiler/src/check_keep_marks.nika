@@ -605,7 +605,9 @@ fn keep_marks_stored_in(
 	let mut into: collections::BTreeSet[String] = collections::BTreeSet()
 	let contract = own.functions[key] ?? return into
 	for entry in contract.stores {
-		let (place, source) = entry.split_once(":") ?? continue
+		let (place, written) = entry.split_once(":") ?? continue
+		// `self:*held`: only what the views of `held` point into (#5070).
+		let (source, _) = store_source(written)
 		if source == parameter {
 			into.insert(place.clone())
 		}
