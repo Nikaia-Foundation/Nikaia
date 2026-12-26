@@ -92,7 +92,7 @@ pub(crate) fn fix_planned(path: &str, source: &str, found: &[Shown], only: &[Str
             if part.line == -2 {
                 let placed = fix_ref_of(source, &part.text, start, part.span.end as i64);
                 if placed.is_none() { unplaced = true; }
-                parts.push(FixEdit { start: nikaia_std::index::or(placed, || 0), end: nikaia_std::index::or(placed, || 0) + 4, text: String::from(""), code: nikaia_std::block::Text::from(shown.code.to_string()), group, broke: false, asked: String::from("") });
+                parts.push(FixEdit { start: nikaia_std::index::or(placed, || 0), end: nikaia_std::index::or(placed, || 0).saturating_add(4), text: String::from(""), code: nikaia_std::block::Text::from(shown.code.to_string()), group, broke: false, asked: String::from("") });
                 continue;
             }
             if part.line >= 0 && start <= size {
@@ -237,13 +237,13 @@ pub(crate) fn fix_ref_of(source: &str, name: &str, a: i64, b: i64) -> Option<i64
     let mut at = a;
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match pieces.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(pieces.len() as i64, 1) }); for __nikaia_item in __nikaia_cursor {
         if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; let piece = __nikaia_item; 
-        at += piece.as_bytes().len() as i64;
+        at = at.saturating_add(piece.as_bytes().len() as i64);
         let before = nikaia_std::index::or(piece.chars().last(), || ' '.into());
         if !before.is_alphanumeric() && before != '_' {
             if found.is_some() { return None; }
-            found = Some(at + name.as_bytes().len() as i64 + 2);
+            found = Some(at.saturating_add(name.as_bytes().len() as i64).saturating_add(2));
         }
-        at += written.as_bytes().len() as i64;
+        at = at.saturating_add(written.as_bytes().len() as i64);
     } } } }
     found
 }

@@ -1543,7 +1543,7 @@ impl CheckState {
                     Expr::Variable(symbol, _) => {
                         let symbol = *symbol;
                         let named = world.words.resolve(symbol);
-                        if names.contains(nikaia_std::index::as_text(&named)) { { let __nikaia_stored = nikaia_std::index::or(mentions.get(nikaia_std::index::as_text(&named)), || 0) + 1; nikaia_std::index::set(&mut mentions, nikaia_std::block::Text::from(named.to_string()), __nikaia_stored); } }
+                        if names.contains(nikaia_std::index::as_text(&named)) { { let __nikaia_stored = nikaia_std::index::or(mentions.get(nikaia_std::index::as_text(&named)), || 0).saturating_add(1); nikaia_std::index::set(&mut mentions, nikaia_std::block::Text::from(named.to_string()), __nikaia_stored); } }
                     },
                     Expr::Call { func, id, .. } => { let func = nikaia_std::boxed::open(func); let id = *id; match func {
                         Expr::Variable(symbol, _) => {
@@ -1563,7 +1563,7 @@ impl CheckState {
                         let id = *id; let method = *method;
                         let named = format!(".{}", world.words.resolve(method));
                         if names.contains(nikaia_std::index::as_text(&named)) {
-                            { let __nikaia_stored = nikaia_std::index::or(mentions.get(nikaia_std::index::as_text(&named)), || 0) + 1; nikaia_std::index::set(&mut mentions, nikaia_std::block::Text::from(named.to_string()), __nikaia_stored); }
+                            { let __nikaia_stored = nikaia_std::index::or(mentions.get(nikaia_std::index::as_text(&named)), || 0).saturating_add(1); nikaia_std::index::set(&mut mentions, nikaia_std::block::Text::from(named.to_string()), __nikaia_stored); }
                             if fine.contains(&(id.get() as i64)) {
                                 read.entry(String::from(named)).or_insert(collections::BTreeSet::new()).insert(id.get() as i64);
                                 continue;
@@ -1575,7 +1575,7 @@ impl CheckState {
                     Expr::SafeMethod { method, .. } => {
                         let method = *method;
                         let named = format!(".{}", world.words.resolve(method));
-                        if names.contains(nikaia_std::index::as_text(&named)) { { let __nikaia_stored = nikaia_std::index::or(mentions.get(nikaia_std::index::as_text(&named)), || 0) + 1; nikaia_std::index::set(&mut mentions, nikaia_std::block::Text::from(named.to_string()), __nikaia_stored); } }
+                        if names.contains(nikaia_std::index::as_text(&named)) { { let __nikaia_stored = nikaia_std::index::or(mentions.get(nikaia_std::index::as_text(&named)), || 0).saturating_add(1); nikaia_std::index::set(&mut mentions, nikaia_std::block::Text::from(named.to_string()), __nikaia_stored); } }
                     },
                     _ => { },
                 }
@@ -1603,7 +1603,7 @@ impl CheckState {
                             }
                         },
                     }
-                    let counted = calls + (unsafe { nikaia_std::proven::add::<i64>(keeping.len() as i64, itself.len() as i64) }) as i64;
+                    let counted = calls.saturating_add((unsafe { nikaia_std::proven::add::<i64>(keeping.len() as i64, itself.len() as i64) }) as i64);
                     if calls == 0 || counted != nikaia_std::index::or(mentions.get(nikaia_std::index::as_text(&own)), || 0) { continue; }
                     let opened = match body.stmts.get(0) { Some(__nikaia_value) => __nikaia_value, None => continue };
                     let head: Option<Span> = if typed { Some(Span { start: item.span.start, end: opened.span.start }) } else { None };
@@ -1640,7 +1640,7 @@ impl CheckState {
         }
         let mut readers = nikaia_std::block::Text::from("every caller only reads it");
         if !keeping.is_empty() {
-            let all = calls + keeping.len() as i64;
+            let all = calls.saturating_add(keeping.len() as i64);
             let verb = if calls == 1 { "reads" } else { "read" };
             readers = format!("{} of its {} calls only {} it", calls, all, verb);
             help = format!("{} Write `{}` at each call that keeps the result.", help, written);

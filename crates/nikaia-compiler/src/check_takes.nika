@@ -3064,7 +3064,7 @@ impl CheckState {
 					Expr::Variable(symbol, _) => {
 						let named = world.words.resolve(symbol)
 						if names.contains(named) {
-							mentions[named.clone()] = (mentions.get(named) ?? 0) + 1
+							mentions[named.clone()] = (mentions.get(named) ?? 0).saturating_add(1)
 						}
 					},
 					Expr::Call { func, id, .. } => match func {
@@ -3089,7 +3089,7 @@ impl CheckState {
 					Expr::MethodCall { method, id, .. } => {
 						let named = f".{world.words.resolve(method)}"
 						if names.contains(named) {
-							mentions[named.clone()] = (mentions.get(named) ?? 0) + 1
+							mentions[named.clone()] = (mentions.get(named) ?? 0).saturating_add(1)
 							if fine.contains(id.get() as i64) {
 								read
 									.entry(named)
@@ -3107,7 +3107,7 @@ impl CheckState {
 					Expr::SafeMethod { method, .. } => {
 						let named = f".{world.words.resolve(method)}"
 						if names.contains(named) {
-							mentions[named.clone()] = (mentions.get(named) ?? 0) + 1
+							mentions[named.clone()] = (mentions.get(named) ?? 0).saturating_add(1)
 						}
 					},
 					else => {},
@@ -3133,7 +3133,7 @@ impl CheckState {
 							}
 						},
 					}
-					let counted = calls + (keeping.len() + itself.len()) as i64
+					let counted = calls.saturating_add((keeping.len() + itself.len()) as i64)
 					if calls == 0 || counted != (mentions.get(own) ?? 0) { continue }
 					let opened = body.stmts.get(0) ?? continue
 					let head: Span? = if typed {
@@ -3189,7 +3189,7 @@ impl CheckState {
 		}
 		let mut readers = f"every caller only reads it"
 		if keeping.len() > 0 {
-			let all = calls + keeping.len() as i64
+			let all = calls.saturating_add(keeping.len() as i64)
 			let verb = if calls == 1 { "reads" } else { "read" }
 			readers = f"{calls} of its {all} calls only {verb} it"
 			help = f"{help} Write `{written}` at each call that keeps the result."
