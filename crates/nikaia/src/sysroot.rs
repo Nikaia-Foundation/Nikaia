@@ -1398,7 +1398,7 @@ fn lower_package_in_book(
     // On the book's copies, merged after (ADR-270 D4).
     let results = crate::proofs::in_parallel_deep(&order, threads, true, lower_one);
     timer.lap("files");
-    // **`--walk`'s document**, a refused file's walks too (ADR-check-walk-v1 D8).
+    // **`--walk`'s files**, a refused file's walks too (ADR-check-walk-v1 D8).
     if crate::proofs::walks_asked() {
         let here = std::env::current_dir().context("finding the working directory")?;
         let walked: Vec<_> = (0..paths.len())
@@ -1857,11 +1857,10 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
 
 /// **`nikaia lower-std --walk`** (ADR-check-walk-v1 D8): everything
 /// [`lower_std`] checks and lowers, with the walks over the compiler's package
-/// printed as one document; no cache is read or kept and no file written. The
+/// written into `folder`; no cache is read or kept and no other file written. The
 /// first refusal is the one `lower-std` says, and the package is walked
 /// though `std`'s own modules are refused.
-pub fn walk_std(sysroot: &Sysroot) -> Result<()> {
-    use nikaia_compiler::check_steps::{check_steps_closing, check_steps_opening};
+pub fn walk_std(sysroot: &Sysroot, folder: &str) -> Result<()> {
     UNKEPT.store(true, std::sync::atomic::Ordering::Relaxed);
     let modules = sysroot.std_modules().and_then(|modules| {
         modules
@@ -1890,9 +1889,10 @@ pub fn walk_std(sysroot: &Sysroot) -> Result<()> {
         .map(|(_, ledger)| Some(std::sync::Arc::new(ledger)))
     };
     let tools = sysroot.tools_dir();
-    print!("{}", check_steps_opening());
-    let walked = crate::proofs::with_walks(true, || lower(&tools, None));
-    print!("{}", check_steps_closing());
+    let walked = crate::proofs::with_walks(Some(folder), || {
+        let walked = lower(&tools, None);
+        crate::proofs::walks_indexed().map(|()| walked)
+    })??;
     modules?;
     let ledger = walked?;
     for package in sysroot.toolchain_packages() {

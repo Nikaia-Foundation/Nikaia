@@ -3,7 +3,7 @@
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CheckTreeFunctions {
-    pub written: Vec<String>,
+    pub list: Vec<(String, Option<String>)>,
     pub known: collections::BTreeMap<(String, Option<String>), i64>,
     pub owners: collections::BTreeMap<i64, i64>,
 }
@@ -19,14 +19,24 @@ impl CheckTreeFunctions {
             None => None,
         };
         if known.is_some() { return nikaia_std::index::or(known, || -1); }
-        let at = self.written.len() as i64;
+        let at = self.list.len() as i64;
         self.known.insert(key, at);
-        let action = match rule {
-            None => String::from(""),
-            Some(of) => format!(", \"rule\": {}", project_check_json(of)),
-        };
-        self.written.push(format!("{{\"name\": {}{}}}", project_check_json(name), action));
+        self.list.push((nikaia_std::block::Text::from(name.to_string()), match rule {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        }));
         at
+    }
+    pub(crate) fn written(&self) -> String {
+        let mut out: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        out.reserve_in(self.list.iter().size_hint().0, nikaia_std::block::place::Block); for (name, rule) in self.list.iter() {
+            let action = match rule {
+                None => String::from(""),
+                Some(of) => format!(", \"rule\": {}", project_check_json(of)),
+            };
+            out.push_in(format!("{{\"name\": {}{}}}", project_check_json(name), action), nikaia_std::block::place::Block);
+        }
+        nikaia_std::block::Text::from(out.join(", "))
     }
 }
 
@@ -221,7 +231,7 @@ pub(crate) fn check_tree_on_line(walk: &CheckTreeWalk<'_, '_>, up: &CheckTreePar
 pub fn check_tree_file(path: &str, program: &Program, words: &winnow_grammar::InternerContext, spans: &collections::BTreeMap<u32, Span>, source: &str) -> String {
     let walk = check_tree_walked(program, words, spans, source);
     let nodes = if walk.nodes.is_empty() { String::from("[]") } else { format!("[\n{}\n]", nikaia_std::block::Text::from(walk.nodes.join(",\n"))) };
-    format!("{{\"file\": {}, \"functions\": [{}], \"nodes\": {}}}", project_check_json(path), nikaia_std::block::Text::from(walk.functions.written.join(", ")), nodes)
+    format!("{{\"file\": {}, \"functions\": [{}], \"nodes\": {}}}", project_check_json(path), walk.functions.written(), nodes)
 }
 
 pub fn check_tree_functions(program: &Program, words: &winnow_grammar::InternerContext) -> CheckTreeFunctions {
@@ -236,7 +246,7 @@ pub(crate) fn check_tree_walked<'r>(program: &Program, words: &'r winnow_grammar
         at = nikaia_std::index::or(at.checked_add(1), || at);
         if b == 10 { starts.push(at); }
     }
-    let mut walk = CheckTreeWalk { words, spans, starts, functions: CheckTreeFunctions { written: vec![], known: collections::BTreeMap::new(), owners: collections::BTreeMap::new() }, nodes: vec![], below: vec![], items: 0 };
+    let mut walk = CheckTreeWalk { words, spans, starts, functions: CheckTreeFunctions { list: vec![], known: collections::BTreeMap::new(), owners: collections::BTreeMap::new() }, nodes: vec![], below: vec![], items: 0 };
     let file = CheckTreeParent { at: -1, func: -1, line: 1 };
     for item in program.items.iter() { check_tree_item(&mut walk, &file, None, item, None); }
     walk

@@ -51,8 +51,8 @@ error[NK1135]: There's no struct called `Word`.
    = help: Declare the `struct`, or fix the name.
 1 type error
 ok false
--- check --walk
-`--walk` checks one file, and this call names none. Name it: `nikaia check --walk src/main.nika`.
+-- check --walk walk
+`--walk FOLDER` checks one file, and this call names none. Name it: `nikaia check --walk FOLDER src/main.nika`.
 ok false
 -- check --rustc
 `--rustc` checks one file, and this call names none. Name it: `nikaia check --rustc src/main.nika`.

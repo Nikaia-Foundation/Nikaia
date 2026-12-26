@@ -61,7 +61,7 @@ fn main() throws {
 	tree(tmp, nikaia, "two/src/main.nika")
 
 	// One document in one call.
-	let both = process::command(nikaia, ["check", "--tree", "--walk", "a.nika"]).dir(tmp).run()
+	let both = process::command(nikaia, ["check", "--tree", "--walk", "walk", "a.nika"]).dir(tmp).run()
 	println(f"== with --walk: exit {both.code}")
 	print(both.stdout)
 	println(both.stderr.lines().next() ?? "")

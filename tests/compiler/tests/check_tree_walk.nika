@@ -16,6 +16,11 @@ fn toolchain() -> String throws {
 	return "target/fast/nikaia"
 }
 
+/// The checkout (under `nikaia test`, the one `nikaia` was started in).
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
 /// The part of `line` between `before` and the next `after`.
 fn between(line: String, before: String, after: String) -> String? {
 	let start = line.find(before) ?? return null
@@ -89,9 +94,14 @@ fn functions(document: String) -> Vec[String] {
 
 fn meet(tmp: String, nikaia: String, entry: String) throws {
 	let tree = process::command(nikaia, ["check", "--tree", entry.clone()]).dir(tmp).run()
-	let walk = process::command(nikaia, ["check", "--walk", entry.clone()]).dir(tmp).run()
+	let walk = process::command(nikaia, ["check", "--walk", "walk", entry.clone()]).dir(tmp).run()
+	let steps_of = process::command(
+		nikaia,
+		["run", f"{root()}/tools/check_json.nika", "--", "walk", "--source", "."],
+	).dir(tmp).run()
 	println(f"== {entry}: exit {tree.code} and {walk.code}")
 	print(tree.stderr)
+	print(steps_of.stderr)
 	let mut nodes: collections::BTreeMap[String, (String, String)] = collections::BTreeMap()
 	for place in places(tree.stdout) {
 		if nodes.contains_key(place.node) {
@@ -99,7 +109,7 @@ fn meet(tmp: String, nikaia: String, entry: String) throws {
 		}
 		nodes.insert(place.node.clone(), (place.said.clone(), place.stands.clone()))
 	}
-	let steps = places(walk.stdout)
+	let steps = places(steps_of.stdout)
 	let mut met = 0
 	let mut tested = 0
 	for step in steps {
@@ -125,7 +135,7 @@ fn meet(tmp: String, nikaia: String, entry: String) throws {
 	for one in listed {
 		println(one)
 	}
-	println(f"the same functions: {listed == functions(walk.stdout)}")
+	println(f"the same functions: {listed == functions(steps_of.stdout)}")
 }
 
 fn main() throws {

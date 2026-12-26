@@ -117,4 +117,4 @@ error: Expected `(`, `_` or identifier here, but found `=`.
 ]}
 ]}
 == with --walk: exit 2
-error: the argument '--tree' cannot be used with '--walk'
+error: the argument '--tree' cannot be used with '--walk <FOLDER>'

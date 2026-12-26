@@ -293,11 +293,30 @@ pub(crate) fn check_steps_fn_name(name: Option<winnow_grammar::Symbol>, words: &
     nikaia_std::block::Text::from(words.resolve(named).to_string())
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckWalks {
     pub count: i64,
     pub walks: Vec<CheckWalk>,
-    pub printed: bool,
+    pub at: fs::Root,
+    pub files: Vec<String>,
+}
+
+pub(crate) fn check_walks_begun(at: &fs::Root) -> Result<(), __NikaiaThrows_CheckWalkFailed__io_IoError> {
+    if fs::exists(std::path::Path::new(&("walk.index")), at)? {
+        match fs::remove(std::path::Path::new(&("walk.index")), at, false) {
+            Ok(_) => {},
+            Err(error) => { return Err(nikaia_std::error::throwing(CheckWalkFailed::Said(format!("the earlier {} could not be removed: {}", nikaia_std::fs::path::display(&(nikaia_std::fs::path::join(&(nikaia_std::runtime::root_path(&(at))), std::path::Path::new(&("walk.index"))))), error)), &"check_walks_begun").into()); },
+        };
+    }
+    Ok(())
+}
+
+pub(crate) async fn check_walks_write(at: &fs::Root, name: &str, bytes: &[u8]) -> Result<(), nikaia_std::error::Thrown<CheckWalkFailed>> {
+    match fs::write(std::path::Path::new(&(name)), at, bytes, false, true).await {
+        Ok(_) => {},
+        Err(error) => { return Err(nikaia_std::error::throwing(CheckWalkFailed::Said(format!("{} could not be written: {}", nikaia_std::fs::path::display(&(nikaia_std::fs::path::join(&(nikaia_std::runtime::root_path(&(at))), std::path::Path::new(&(name))))), error)), &"check_walks_write")); },
+    };
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -309,7 +328,7 @@ pub struct CheckWalked {
 }
 
 impl CheckWalks {
-    pub fn none() -> CheckWalks { CheckWalks { count: 0, walks: vec![], printed: false } }
+    pub fn into(at: fs::Root) -> CheckWalks { CheckWalks { count: 0, walks: vec![], at, files: vec![] } }
     pub fn counted(&mut self) -> i64 {
         let now = self.count;
         self.count = now.saturating_add(1);
@@ -350,28 +369,25 @@ impl CheckWalks {
         if function.is_some() && !pass.steps.is_empty() { made.functions.push(match function { Some(__nikaia_value) => __nikaia_value, None => return }); }
         self.walks.push(CheckWalk { unit, made_for: if pass.gathers { String::from("gather") } else { String::from("prove") }, worker, began: pass.began, ended: now, made, proving: Some(pass.clone()) });
     }
-    pub fn written(&mut self, files: &[CheckWalked]) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
+    pub async fn written(&mut self, files: &[CheckWalked]) -> Result<(), __NikaiaThrows_CheckWalkFailed__io_IoError> {
+        if self.files.is_empty() { check_walks_begun(&self.at)?; }
         for file in files.iter() {
-            let mut functions = file.functions.clone();
-            let entry = check_steps_file(&file.path, &file.source, &file.units, &mut functions, self, false);
+            let bytes = check_walk_files_of(&file.path, &file.source, &file.units, &file.functions, self);
             let units = &file.units;
             self.walks.retain(|walk| { !units.contains(&walk.unit) });
-            let entry = match entry { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if self.printed { nikaia_std::io::print(format_args!(",\n"))?; }
-            self.printed = true;
-            nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(entry))), false, false)?;
+            let (walk, facts) = match bytes { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let number = self.files.len() as i64;
+            check_walks_write(&self.at, &format!("{}.walk", number), &walk).await?;
+            check_walks_write(&self.at, &format!("{}.facts", number), &facts).await?;
+            self.files.push(nikaia_std::block::Text::from(file.path.to_string()));
         }
         Ok(())
     }
+    pub async fn indexed(&self) -> Result<(), nikaia_std::error::Thrown<CheckWalkFailed>> {
+        check_walks_write(&self.at, "walk.index", &check_walk_files_index(&self.files)).await?;
+        Ok(())
+    }
 }
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub fn check_steps_opening() -> String { String::from("{\"files\": [\n") }
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub fn check_steps_closing() -> String { String::from("\n]}\n") }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -385,85 +401,6 @@ pub fn check_steps_path(path: &std::path::Path, from: &std::path::Path) -> Strin
     for _ in shared..here.len() as i64 { out.push_in(String::from(".."), nikaia_std::block::place::Block); }
     out.reserve_in(nikaia_std::index::get(&there, nikaia_std::index::part_from(shared..)).iter().size_hint().0, nikaia_std::block::place::Block); for part in nikaia_std::index::get(&there, nikaia_std::index::part_from(shared..)).iter() { out.push_in(nikaia_std::fs::path::display(&(part)), nikaia_std::block::place::Block); }
     nikaia_std::block::Text::from(out.join("/"))
-}
-
-#[inline(always)]
-pub(crate) fn check_steps_file(path: &str, source: &str, units: &[i64], functions: &mut CheckTreeFunctions, all: &CheckWalks, code: bool) -> Option<String> {
-    let mut order: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match all.walks.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, walk) = __nikaia_item; 
-        if units.contains(&walk.unit) { order.push_in((walk.began, at as i64), nikaia_std::block::place::Block); }
-    } } } }
-    if order.is_empty() { return None; }
-    order.sort();
-    let mut walks: String = String::from("");
-    let starts = constructs_line_starts(source);
-    for (_, at) in order.iter() {
-        let at = *at;
-        let walk = match all.walks.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let separator = if walks.is_empty() { "" } else { ",\n" };
-        let proving = check_steps_proving((walk.proving).as_ref());
-        { use ::core::fmt::Write as _; let _ = walks.write_fmt(format_args!("{}{{\"for\": {}, {}\"worker\": {}, \"began\": {}, \"ended\": {}, \"steps\": [\n", separator, project_check_json(&walk.made_for), proving, walk.worker, walk.began, walk.ended)); };
-        match &walk.proving {
-            None => { check_steps_lines(&mut walks, source, &starts, functions, &walk.made, code); },
-            Some(pass) => {
-                let function = check_steps_first(functions, &walk.made);
-                check_steps_proofs(&mut walks, source, &starts, function, pass, code);
-            },
-        }
-        walks.push_str("\n]}");
-    }
-    Some(format!("{{\"file\": {}, \"functions\": [{}], \"walks\": [{}]}}", project_check_json(path), nikaia_std::block::Text::from(functions.written.join(", ")), walks))
-}
-
-pub(crate) fn check_steps_proving(proving: Option<&CheckProving>) -> String {
-    let pass = match proving { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-    let answers = if pass.searched { "searched" } else { "kept" };
-    format!("\"answers\": \"{}\", \"through_loops\": {}, \"opened\": {}, ", answers, pass.through_loops, pass.opened)
-}
-
-#[inline(always)]
-pub(crate) fn check_steps_lines(out: &mut String, source: &str, starts: &[i64], functions: &mut CheckTreeFunctions, walk: &CheckSteps, code: bool) {
-    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.steps.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, step) = __nikaia_item; 
-        let separator = if at == 0 { "" } else { ",\n" };
-        let entry = CheckEntry { step: at as i64, up: step.up, pass: step.pass, node: step.node, start: step.span.start as i64, end: step.span.end as i64 };
-        out.push_str(separator);
-        check_steps_head(out, source, starts, &entry, code);
-        let function = check_steps_number(check_steps_place(functions, step, walk));
-        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\"kind\": {}, \"fn\": {}, \"type\": {}, \"calc\": [{}]}}", project_check_json(&step.kind), function, project_check_json(&step.ty), check_steps_calc(&step.calc))); };
-    } } } }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct CheckEntry {
-    pub(crate) step: i64,
-    pub(crate) up: i64,
-    pub(crate) pass: i64,
-    pub(crate) node: i64,
-    pub(crate) start: i64,
-    pub(crate) end: i64,
-}
-
-pub(crate) fn check_steps_head(out: &mut String, source: &str, starts: &[i64], entry: &CheckEntry, code: bool) {
-    let up = check_steps_number(entry.up);
-    let node = if entry.node < 2147483648i64 { check_steps_number(entry.node) } else { String::from("null") };
-    let line = constructs_line_at(starts, entry.start);
-    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{{\"step\": {}, \"up\": {}, \"pass\": {}, \"node\": {}, \"start\": {}, \"end\": {}, \"line\": {}, ", entry.step, up, entry.pass, node, entry.start, entry.end, line)); };
-    if code { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\"code\": {}, ", project_check_json(&nikaia_std::index::or(fix_cut(source, entry.start, entry.end), || "".into())))); }; }
-}
-
-#[inline(always)]
-pub(crate) fn check_steps_proofs(out: &mut String, source: &str, starts: &[i64], function: i64, pass: &CheckProving, code: bool) {
-    let named = check_steps_number(function);
-    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match pass.steps.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, step) = __nikaia_item; 
-        let separator = if at == 0 { "" } else { ",\n" };
-        let entry = CheckEntry { step: at as i64, up: step.up, pass: step.pass, node: step.node, start: step.start, end: step.end };
-        out.push_str(separator);
-        check_steps_head(out, source, starts, &entry, code);
-        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\"kind\": {}, \"fn\": {}, \"type\": null, \"calc\": [], \"asked\": {}, \"solver\": {}, \"proved\": {}}}", project_check_json(&step.kind), named, step.asked, step.solver, step.proved)); };
-    } } } }
 }
 
 pub(crate) fn check_steps_place(functions: &mut CheckTreeFunctions, step: &CheckStep, walk: &CheckSteps) -> i64 {
@@ -487,34 +424,4 @@ pub(crate) fn check_steps_first(functions: &mut CheckTreeFunctions, walk: &Check
     } { Some(__nikaia_value) => __nikaia_value, None => return -1 };
     functions.place(&name, (rule).as_deref())
 }
-
-#[inline(always)]
-pub(crate) fn check_steps_calc(calc: &[(i64, CheckCalc)]) -> String {
-    let mut out: String = String::from("");
-    for (after, one) in calc.iter() {
-        let after = *after;
-        let separator = if out.is_empty() { "" } else { ", " };
-        let fields = match one {
-            CheckCalc::Compare(found, expected, fits) => { let fits = *fits; format!("\"is\": \"compare\", \"after\": {}, \"found\": {}, \"expected\": {}, \"fits\": {}", after, project_check_json(found), project_check_json(expected), fits) },
-            CheckCalc::Bind(variable, ty) => format!("\"is\": \"bind\", \"after\": {}, \"variable\": {}, \"type\": {}", after, project_check_json(variable), project_check_json(ty)),
-            CheckCalc::Operator(left, operator, right, result) => format!("\"is\": \"operator\", \"after\": {}, \"left\": {}, \"operator\": {}, \"right\": {}, \"result\": {}", after, project_check_json(left), project_check_json(operator), project_check_json(right), check_steps_or_null((result).as_deref())),
-            CheckCalc::Join(types, result) => format!("\"is\": \"join\", \"after\": {}, \"types\": [{}], \"result\": {}", after, check_steps_types(types), check_steps_or_null((result).as_deref())),
-            CheckCalc::Field(of, name, ty) => format!("\"is\": \"field\", \"after\": {}, \"of\": {}, \"name\": {}, \"type\": {}", after, project_check_json(of), project_check_json(name), project_check_json(ty)),
-            CheckCalc::Text(parts) => format!("\"is\": \"text\", \"after\": {}, \"parts\": [{}]", after, check_steps_types(parts)),
-        };
-        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}{{{}}}", separator, fields)); };
-    }
-    out
-}
-
-pub(crate) fn check_steps_types(types: &[String]) -> String { nikaia_std::block::Text::from(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |ty| { project_check_json(ty) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }).join(", ")) }
-
-pub(crate) fn check_steps_or_null(ty: Option<&str>) -> String {
-    let known = match ty { Some(__nikaia_value) => __nikaia_value, None => return String::from("null") };
-    project_check_json(known)
-}
-
-pub(crate) fn check_steps_number(n: i64) -> String { if n < 0 { String::from("null") } else { format!("{}", n) } }
-
-pub(crate) fn check_steps_document(files: &[String]) -> String { format!("{}{}{}", check_steps_opening(), nikaia_std::block::Text::from(files.join(",\n")), check_steps_closing()) }
 

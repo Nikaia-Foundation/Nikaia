@@ -1,0 +1,51 @@
+// ADR-check-walk-v1 D10 (#5524): the files `nikaia check --walk FOLDER` writes,
+// byte for byte, so that no change of their form goes by unseen. A program of
+// one file has one worker, and its numbers are the same in every run.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// The bytes of a file, sixteen on a line: a printable one as its character,
+/// any other as its number.
+fn shown(bytes: Bytes) throws {
+	let mut line = ""
+	for (at, byte) in bytes.iter().enumerate() {
+		let number = byte as i64
+		if at > 0 && at % 16 == 0 {
+			println(line)
+			line = ""
+		}
+		let entry = if number > 57 && number < 127 { f"{byte as char}" } else { f"{number}" }
+		line.push_str(if line.is_empty() { entry } else { f" {entry}" })
+	}
+	println(line)
+}
+
+fn main() throws {
+	let scratch = fs::scratch()
+	let tmp = scratch.path().to_text()
+	fs::write(
+		"small.nika",
+		scratch,
+		"fn main() throws {\n\tlet n = 1 + 2\n\tprintln(n)\n}\n",
+	)
+	let checked = process::command(
+		toolchain(),
+		["check", "--walk", "walk", "small.nika"],
+	).dir(tmp).run()
+	print(checked.stdout)
+	print(checked.stderr)
+	for name in ["walk.index", "0.walk", "0.facts"] {
+		let bytes = fs::read(f"walk/{name}", scratch)
+		println(f"{name}: {bytes.len()} bytes")
+		shown(bytes)
+	}
+}

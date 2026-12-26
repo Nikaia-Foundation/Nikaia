@@ -509,6 +509,17 @@ mod check_buildtime2_lowered {
 pub use check_buildtime2_lowered::*;
 
 #[allow(unsafe_code)]
+mod check_bytes_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_bytes.rs");
+}
+#[allow(unused_imports)]
+pub use check_bytes_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_calls_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -1453,6 +1464,17 @@ mod check_walk_lowered {
 }
 #[allow(unused_imports)]
 pub use check_walk_lowered::*;
+
+#[allow(unsafe_code)]
+mod check_walk_files_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_walk_files.rs");
+}
+#[allow(unused_imports)]
+pub use check_walk_files_lowered::*;
 
 #[allow(unsafe_code)]
 mod check_walked_lowered {
@@ -3554,6 +3576,10 @@ pub mod check_boxes {
 }
 pub mod check_buildtime {}
 pub mod check_buildtime2 {}
+pub mod check_bytes {
+    #[allow(unused_imports)]
+    pub use super::{check_bytes_head, check_bytes_number, check_bytes_signed, check_bytes_folded, check_bytes_text, CheckTexts};
+}
 pub mod check_calls {
     #[allow(unused_imports)]
     pub use super::{check_callees, check_package_callees};
@@ -3725,7 +3751,7 @@ pub mod check_state {
 }
 pub mod check_steps {
     #[allow(unused_imports)]
-    pub use super::{CheckCalc, CheckStep, CheckSteps, CheckWalk, CheckProof, CheckProving, CheckWalks, CheckWalked, check_steps_opening, check_steps_closing, check_steps_path};
+    pub use super::{CheckCalc, CheckStep, CheckSteps, CheckWalk, CheckProof, CheckProving, CheckWalks, CheckWalked, check_steps_path};
 }
 pub mod check_takes {
     #[allow(unused_imports)]
@@ -3748,6 +3774,10 @@ pub mod check_values {
 pub mod check_view_ends {}
 pub mod check_visit {}
 pub mod check_walk {}
+pub mod check_walk_files {
+    #[allow(unused_imports)]
+    pub use super::{check_walk_files_of, check_walk_files_index, CheckWalkFailed};
+}
 pub mod check_walked {
     #[allow(unused_imports)]
     pub use super::{check_walked_kept_call, check_walked_unrolling_report, CheckWalkedProved, CheckWalkedPasses, check_walked_walk, check_walked_with_described, CheckMultiLock};
@@ -4463,4 +4493,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "36112aae1ebd4f31c21448c8e0d8ada804088b66b0d1a409795506ee68ca34f8";
+pub const LOWERED_DIGEST: &str = "69c829750531b055cfe616eede49f4317a4b2c69f19a9fd2c2a76b1568a396b0";

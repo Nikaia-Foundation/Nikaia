@@ -14,6 +14,22 @@ fn toolchain() -> String throws {
 	return "target/fast/nikaia"
 }
 
+/// The checkout (under `nikaia test`, the one `nikaia` was started in).
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The files of the folder `folder` as one JSON document (D10), with the `code`
+/// of the sources in `tmp`.
+fn document(tmp: String, nikaia: String, folder: String) -> String throws {
+	let tool = process::command(
+		nikaia,
+		["run", f"{root()}/tools/check_json.nika", "--", folder, "--source", "."],
+	).dir(tmp).run()
+	print(tool.stderr)
+	return tool.stdout.clone()
+}
+
 /// The part of `line` between `before` and the next `after`.
 fn between(line: String, before: String, after: String) -> String? {
 	let start = line.find(before) ?? return null
@@ -25,14 +41,14 @@ fn between(line: String, before: String, after: String) -> String? {
 /// What each walk of the checker over each file of `entry` was for, and its
 /// steps; the prover's are `check_walk_proofs.nika`'s.
 fn shown(tmp: String, nikaia: String, entry: String) throws {
-	let out = process::command(nikaia, ["check", "--walk", entry.clone()]).dir(tmp).env(
+	let out = process::command(nikaia, ["check", "--walk", "walk", entry.clone()]).dir(tmp).env(
 		"NIKAIA_LOWER_THREADS",
 		"1",
 	).run()
 	println(f"== {entry}: exit {out.code}")
 	let mut steps = 0
 	let mut inside = false
-	for line in out.stdout.lines() {
+	for line in document(tmp, nikaia, "walk").lines() {
 		let file = between(line, "{\"file\": \"", "\"")
 		if file != null {
 			println(file.replace(tmp, "TMP"))

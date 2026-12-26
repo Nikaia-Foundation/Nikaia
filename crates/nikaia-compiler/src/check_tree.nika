@@ -56,8 +56,8 @@ use std::winnow_grammar
 /// in that of `check --walk`: one for each name, the actions of one grammar
 /// rule together, in the order they stand in the file.
 pub struct CheckTreeFunctions {
-	/// The entries, as JSON.
-	pub written: Vec[String],
+	/// The name of each and, for an action, its rule.
+	pub list: Vec[(String, String?)],
 	/// The place of each, by its name and, for an action, its rule.
 	pub known: collections::BTreeMap[(String, String?), i64],
 	/// The function of each expression, by the parser's number, -1 outside one.
@@ -73,14 +73,23 @@ impl CheckTreeFunctions {
 		if known != null {
 			return known ?? -1
 		}
-		let at = self.written.len()
+		let at = self.list.len()
 		self.known.insert(key, at)
-		let action = match rule {
-			null => "",
-			of => f", \"rule\": {project_check_json(of)}",
-		}
-		self.written.push(f"{{\"name\": {project_check_json(name)}{action}}}")
+		self.list.push((name.clone(), rule?.clone()))
 		return at
+	}
+
+	/// The entries of `functions`, as JSON.
+	fn written(ref self) -> String {
+		let mut out: Vec[String] = []
+		for (name, rule) in self.list {
+			let action = match rule {
+				null => "",
+				of => f", \"rule\": {project_check_json(of)}",
+			}
+			out.push(f"{{\"name\": {project_check_json(name)}{action}}}")
+		}
+		return out.join(", ")
 	}
 }
 
@@ -410,7 +419,7 @@ pub fn check_tree_file(
 ) -> String {
 	let walk = check_tree_walked(program, words, spans, source)
 	let nodes = if walk.nodes.is_empty() { "[]" } else { f"[\n{walk.nodes.join(",\n")}\n]" }
-	return f"{{\"file\": {project_check_json(path)}, \"functions\": [{walk.functions.written.join(", ")}], \"nodes\": {nodes}}}"
+	return f"{{\"file\": {project_check_json(path)}, \"functions\": [{walk.functions.written()}], \"nodes\": {nodes}}}"
 }
 
 /// **The functions of one file** as `check_tree_file` lists them, for `check
@@ -443,7 +452,7 @@ fn check_tree_walked(
 		spans: spans,
 		starts: starts,
 		functions: CheckTreeFunctions {
-			written: [],
+			list: [],
 			known: collections::BTreeMap(),
 			owners: collections::BTreeMap(),
 		},

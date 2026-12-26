@@ -74,7 +74,7 @@ fn main() throws {
 	check(nikaia, dir, "tests/a_word.nika")
 	check(nikaia, dir, "tests/c_wrong.nika")
 	check(nikaia, dir, "tests/d_borrows_a_name.nika")
-	check(nikaia, dir, "--walk")
+	check(nikaia, dir, "--walk walk")
 	check(nikaia, dir, "--rustc")
 	fs::write("src/more.nika", tmp, "pub fn more(x: i64) -> i64 {\n    return \"two\"\n}\n")
 	check(nikaia, dir, "")

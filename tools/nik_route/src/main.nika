@@ -4,8 +4,9 @@
 //     nikaia run --project tools/nik_route -- --tree T --walk W --contracts C --source NAME --out FILE
 //
 // T is what `nikaia check --tree` prints about the program (every syntax node,
-// ADR-check-tree-v1) and W what `nikaia check --walk` prints about it (every
-// expression the checker comes to, in its order, ADR-check-walk-v1). C is the
+// ADR-check-tree-v1) and W the document `tools/check_json.nika` makes of what
+// `nikaia check --walk` writes about it (every expression the checker comes to,
+// in its order, ADR-check-walk-v1). C is the
 // program's `nikaia.contracts`, which the compiler writes beside it: neither T
 // nor W says what a function promises. NAME is the text the page names the
 // program by.
