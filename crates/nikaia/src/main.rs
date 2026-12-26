@@ -1037,8 +1037,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
                 args,
                 project.clone(),
                 *both_settings,
-                *bless || *bless_stderr,
-                *bless_stderr,
+                (*bless || *bless_stderr).then_some(*bless_stderr),
                 filters,
                 known.then_some(*details),
                 *run_all,
@@ -1183,12 +1182,13 @@ fn test_command(
     args: &Cli,
     directory: Option<PathBuf>,
     both_settings: bool,
-    bless: bool,
-    bless_stderr: bool,
+    bless: Option<bool>,
     filters: &[String],
     known: Option<bool>,
     run_all: bool,
 ) -> Result<i32> {
+    // `Some(stderr)` under `--bless`, `stderr` being `--bless-stderr`.
+    let (bless, bless_stderr) = (bless.is_some(), bless.unwrap_or(false));
     // `Some(details)` under `--known`, `details` being `--details`.
     let (known, details) = (known.is_some(), known.unwrap_or(false));
     let start = match directory {
