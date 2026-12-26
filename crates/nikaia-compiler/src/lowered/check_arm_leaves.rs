@@ -162,6 +162,12 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn chosen_from_what_is_lent(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        for leaf in self.value_leaves(world, value) { if !ends_in_null(check_peeled(leaf)) && !self.a_lent_parameter(world, leaf) && !self.a_place_of_a_lent_parameter(world, leaf) { return false; } }
+        true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn names_what_stands_here(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> bool {
         match place {
             Expr::Variable(symbol, _) => {

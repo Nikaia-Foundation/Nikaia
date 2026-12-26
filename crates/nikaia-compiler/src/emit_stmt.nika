@@ -2694,7 +2694,20 @@ impl EmitState {
 				scope,
 			)
 		} else if !own_view {
+			// **A `T?` of its own lent to a `ref T?` field** is opened (#4290,
+			// #5211), as a literal's field is given it.
+			let opened: String = if op == null {
+				self.facts.opened_fields.get(node_key(value))?.clone() ?? ""
+			} else {
+				""
+			}
+			if opened != "" {
+				out.push("(")
+			}
 			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+			if opened != "" {
+				out.push(f"){opened}")
+			}
 			// **A handle assigned is duplicated** where its name is read
 			// afterwards (ADR-312 D1, D2, #1212).
 			if op == null && self.facts.stored_handles.contains(node_key(value)) {

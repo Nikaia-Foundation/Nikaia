@@ -1192,11 +1192,11 @@ pub(crate) fn check_core_stmt_element_view(state: &CheckState, world: &CheckWorl
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_lent_parts_viewed(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, found: &Ty, want: &Ty) -> Option<Ty> {
+pub(crate) fn check_core_stmt_lent_parts_viewed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, found: &Ty, want: &Ty) -> Option<Ty> {
     match value {
         Expr::Variable(_, _) => {
             if !state.a_lent_parameter(world, value) && !state.an_either_parameter(world, value) { return None; }
-            if check_core_stmt_read_viewed(state, world, found, want) != 1 { return None; }
+            if check_core_stmt_read_viewed(&state, world, found, want) != 1 { return None; }
             return Some(want.clone());
         },
         Expr::Tuple(given, _) => {
@@ -1245,6 +1245,10 @@ pub(crate) fn check_core_stmt_lent_parts_viewed(state: &CheckState, world: &Chec
                 if k > 0 { out.push(arg.clone()); }
             } } } }
             return Some(Ty::Named { name, args: out, view });
+        },
+        Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _) => {
+            if !state.chosen_from_what_is_lent(world, value) { return None; }
+            return state.lent_choice_viewed(world, value, found, want);
         },
         _ => return None,
     }
@@ -1734,7 +1738,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
             state.findings.push(check_refusal("NK1257", span, format!("A `{}` read out of a place is a copy, so it can't be bound as a `ref {}`.", shown, shown), vec![String::from("A number, a `bool`, a `scalar` and an enum whose variants hold nothing are copied at a read (ADR-279 D8); there is no view of them to keep.")], Some(format!("an `{}` is copied at a read; write `let {} = {}`.", shown, name, written))));
             found_kept = want.clone();
         } else if element_view == 0 {
-            let viewed = check_core_stmt_lent_parts_viewed(&state, world, value, &found_kept, &want);
+            let viewed = check_core_stmt_lent_parts_viewed(state, world, value, &found_kept, &want);
             if viewed.is_some() { found_kept = nikaia_std::index::or(viewed, || want.clone().into()); }
         }
         if state.lends_where_a_function_type_reads(world, Some(value), &found_kept, &want) { found_kept = want.clone(); }
@@ -2772,6 +2776,16 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         found = viewed;
     }
     let cut_write = op.is_none() && check_core_stmt_cut_write(state, world, target, value, &found, &into, span);
+    let mut lent_to_field = false;
+    if op.is_none() {
+        match check_core_places_assigned_lent(state, world, target, value, &found, &into) {
+            None => { },
+            Some(lent) => {
+                found = lent;
+                lent_to_field = true;
+            },
+        }
+    }
     if a_child_handle(&found) { state.a_child_handle_leaving_its_group(span, "it is assigned to a place, which may outlive its group"); }
     if !code_keys.is_empty() { check_core_places_stored_keys(state, world, host, Some(value), &code_keys); }
     if op.is_none() {
@@ -2817,7 +2831,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         state.an_operation_that_overflows(world, &o.clone(), target, value, None, span);
     }
     state.assigned_followed(world, target, op, value);
-    if op.is_none() && !cut_write {
+    if op.is_none() && !cut_write && !lent_to_field {
         let lent = check_core_stmt_a_name(target) && into.is_a_view() && state.lent_views_assigned(world, value, &found);
         if lent { found = Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true }; } else {
             let to: String = if check_core_stmt_an_index(target) { String::from("written into a container") } else { String::from("assigned to another name") };

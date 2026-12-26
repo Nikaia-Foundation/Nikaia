@@ -1818,7 +1818,7 @@ fn check_core_stmt_element_view(
 /// type with those parts as declared, or null where a part is not such a
 /// parameter: text built in the function stays its own, and `NK1103`'s.
 fn check_core_stmt_lent_parts_viewed(
-	state: ref CheckState,
+	mut state: CheckState,
 	world: ref CheckWorld,
 	value: ref Expr,
 	found: ref Ty,
@@ -1897,6 +1897,14 @@ fn check_core_stmt_lent_parts_viewed(
 				}
 			}
 			return Ty::Named { name: name, args: out, view: view }
+		},
+		// **A choice of what the function was lent is the view it comes to**
+		// (#5213).
+		Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _) => {
+			if !state.chosen_from_what_is_lent(world, value) {
+				return null
+			}
+			return state.lent_choice_viewed(world, value, found, want)
 		},
 		else => return null,
 	}
@@ -4933,6 +4941,18 @@ fn check_core_stmt_assign[H: CheckHost](
 	// D44, #3093): what it is given is copied, not kept.
 	let cut_write = op == null
 		&& check_core_stmt_cut_write(state, world, target, value, found, into, span)
+	// **A field that holds a view is lent the place it is assigned**
+	// (ADR-views-v5 D5, #5211), as under a struct literal.
+	let mut lent_to_field = false
+	if op == null {
+		match check_core_places_assigned_lent(state, world, target, value, found, into) {
+			null => {},
+			lent => {
+				found = lent
+				lent_to_field = true
+			},
+		}
+	}
 	if a_child_handle(found) {
 		state.a_child_handle_leaving_its_group(
 			span,
@@ -5034,7 +5054,7 @@ fn check_core_stmt_assign[H: CheckHost](
 	// **A `let mut` is followed through what straight-line code assigns it**.
 	state.assigned_followed(world, target, op, value)
 	// **What is assigned is given to the place** (ADR-collections-v4 D39).
-	if op == null && !cut_write {
+	if op == null && !cut_write && !lent_to_field {
 		// **Into a name that holds a view, a read through a `ref` parameter
 		// is lent** (ADR-text-representation-v2 D13, #839).
 		let lent = check_core_stmt_a_name(target)

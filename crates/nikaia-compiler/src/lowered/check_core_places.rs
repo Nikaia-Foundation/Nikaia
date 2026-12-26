@@ -620,6 +620,51 @@ pub(crate) fn check_core_places_lent_to(state: &mut CheckState, world: &CheckWor
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_places_assigned_lent(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr, value: &Expr, given: &Ty, want: &Ty) -> Option<Ty> {
+    let a_field = matches!(target, Expr::Field { .. });
+    let held: Ty = match want {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+        _ => want.clone(),
+    };
+    if !a_field || !held.is_a_view() || slice_element(&held).is_some() || state.inside_an_action.is_some() || !check_core_places_kept_here(&state, world, target) { return None; }
+    let chosen = state.lent_choice_viewed(world, value, given, want);
+    if chosen.is_some() { return std::convert::identity(chosen); }
+    let already = match given {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_a_view() },
+        _ => given.is_a_view(),
+    };
+    if already || !check_core_places_a_local_lent(&state, world, value) && !check_core_stmt_a_place(&state, value) { return None; }
+    let key = node_key(value);
+    if check_core_places_lent_field(want, given) { state.facts.lent_fields.insert(key); }
+    let no_field: String = String::from("");
+    let lent = check_core_places_lent_to(state, world, Some(value), &no_field, key, given, want);
+    let viewed = match lent {
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_a_view() },
+        _ => lent.is_a_view(),
+    };
+    if !viewed {
+        state.facts.lent_fields.remove(&key);
+        return None;
+    }
+    if !state.facts.opened_fields.contains_key(&key) { state.facts.lent_reads.insert(key); }
+    Some(lent)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_places_kept_here(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> bool {
+    let mut root: String = match state.rooted_at(world, place) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    for _ in state.scope.iter() {
+        let local = match state.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if root == "self" || !local.written_mut || local.changing || state.flow.mut_view_bindings.contains(&local.id) { return false; }
+        if local.view_of == "" { return true; }
+        root = nikaia_std::block::Text::from(match local.view_of.split('.').next() { Some(__nikaia_value) => __nikaia_value, None => return false }.to_string());
+    }
+    false
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_places_a_view_into_an_option(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty) -> bool {
     if views_into_nullable_text(found, want) { return true; }
     match want {
