@@ -1,0 +1,22 @@
+Result: done
+Files: crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/prover_state.rs crates/nikaia-std/src/compiler/lowered/prover_walk.rs crates/nikaia-std/src/compiler/nikaia.proofs crates/nikaia-std/src/compiler/prover_state.nika crates/nikaia-std/src/compiler/prover_walk.nika tests/compiler/tests/a_parameter_pushed_into_a_list_for_process_run_carries_the_sink.nika tests/compiler/tests/a_parameter_pushed_into_a_list_for_process_run_carries_the_sink.stderr tests/compiler/tests/a_parameter_pushed_into_a_list_for_process_run_carries_the_sink.stdout scripts/release.nika scripts/tokenspeed.nika
+Commit: Carry the option sink of a text parameter put into a list for process::run
+Body: prover_walk.nika: raw_sink_option_pushed records each pushed/assigned value that starts with a parameter in the new ProverState.option_carried (per list, cleared on rebinding); when raw_sink_options proves the followed list (state 0) the carried items of text parameters become "option" ParamSinks (raw_sink_option_items, factored from the ListLit branch), so the caller gets NK1308 and, under warn, the run-time check (ADR-raw-sinks-1 D18 item 3). Only text parameters: an element of a list parameter would make the call check the caller's whole list (pre-push.nika's argv[0] broke). scripts/release.nika passes `--title=` + title, scripts/tokenspeed.nika hands `git -C` the top as "./" + `rev-parse --show-cdup` instead of the absolute toplevel, which the new check refused (D18 item 6).
+Fixes: #3131
+Tests: new a_parameter_pushed_into_a_list_for_process_run_carries_the_sink (--both-settings) passes, FAILED on the unfixed $NIKAIA_OLD (no NK1308); filters tokenspeed 1, release_rows 2, raw_sink 16, process_run 4, operand 7, option 90, parameter_pushed 2 all pass both settings; lower-std fixpoint clean; clippy, cargo fmt, pre-push green; tokenspeed and release check with 0 NK1308, tokenspeed progress ran (git -C ./ ok)
+Gate: green
+Deviation: scripts/release.nika and scripts/tokenspeed.nika changed so their arguments are proved; else the new NK1308 run-time check would refuse tokenspeed's absolute repo path
+Found: an element of a list parameter makes the call check the caller's whole list, argv[0] included: `use std::cli` `use std::process` `fn bound(args: Vec[String]) throws { if args.len() > 1 { print(process::run("echo", [args[1].clone()]).stdout) } }` `fn main() throws { let mut args: Vec[String] = []` `for a in cli::args() { args.push(a) }` `bound(args) }` run `nikaia run main.nika -- hi` warns NK1308 at `bound(args)` then throws "an argument of process::run that the program may read as an option: /root/.cache/nikaia/run/.../main" though only "hi" reaches process::run (D18: the start of each element passed is the sink); suspected raw_sink_through's `!function.texts[index]` branch checking the whole list with raw_check_options (#2694), no decision yet on checking only the elements read
+Found: a parameter pushed into a list and read back through a loop draws no NK1308: `fn looped(p: String) throws { let mut args: Vec[String] = []` `args.push(p.clone())` `for a in args { print(process::run("echo", [a.clone()]).stdout) } }` called as `looped(cli::args().nth(1) ?? "")` builds with no warning on HEAD and on the old binary, should warn at the call per ADR-raw-sinks-1 D18 item 3; suspected prover_walk.nika: the loop variable of a followed list is not tied to option_carried (cause not traced)
+Needs: none
+Changelog: Checks: a parameter put into a list for `process::run` warns at the caller | A text parameter pushed, assigned or indexed into a list that reaches `process::run` now draws NK1308 at the caller, and the run-time option check under `raw-sinks = "warn"` (#3131).
+Issue: meets I1-I13; probe reproduced on develop as stated
+Owner: none
+Friction: nikaia fmt rewrote scripts/tokenspeed.nika and release.nika whole from spaces to tabs (develop's copies are not fmt-clean), had to restore and redo the two-line edits by hand
+Disk freed: none; target/nikaia-project-tests 2.7G, / 5.2G free of 252G, no new entry over 100 MB
+Reviewed: d89a978bd0783311ccbccaed825903bccf81ff8b28d2dc42d59e2f14481e6234
+Pushed: local db6ad6fd1fb657b2a265aa8b0ca20fdccd0a9ae6
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDutPTwP5Xj5HkGuidk
+Supervisor: 2026-12-06: auto-accepted (Result/Deviation as written)
