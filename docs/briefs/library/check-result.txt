@@ -1,0 +1,1 @@
+conflict f2278f91bbedcf7753e643e407ec07a1e0d6f4f8 merging develop conflicts in crates/nikaia-compiler/src/check_core_call.nika crates/nikaia-compiler/src/check_core_method.nika crates/nikaia-compiler/src/emit_core_calls.nika crates/nikaia-compiler/src/grammar_types.nika crates/nikaia/src/modules.rs crates/nikaia/src/parser/mod.rs
