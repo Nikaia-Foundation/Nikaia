@@ -3540,7 +3540,7 @@ fn drive_handover(dir: String) -> bool throws {
 		}
 		rounds += 1
 		let old = drive_lowered_print(wt)
-		let lowered = process::command("sh", ["-c", f"cd '{wt}' && '{exe}' lower-std 2>&1"]).run()
+		let lowered = process::command("sh", ["-c", f"cd '{wt}' && '{exe}' lower-std --sysroot crates 2>&1"]).run()
 		if !lowered.ok {
 			why = "lower-std\n" + drive_tail(lowered.stdout + lowered.stderr, 30)
 			break
@@ -3614,7 +3614,7 @@ fn drive_merge_lower() -> String throws {
 		let head = drive_operand(process::command("git", ["rev-parse", f"HEAD^{{tree}}"]).run().stdout.trim().clone())
 		drive_tree_exe(head)
 	}
-	return f"'{exe}' lower-std"
+	return f"'{exe}' lower-std --sysroot crates"
 }
 
 // True when this driver's background suite has finished (its exit file is
@@ -5175,6 +5175,19 @@ fn drive_tree_target() -> String { return "target/ledger-target" }
 fn drive_work_log() -> String { return "target/drive-work.log" }
 fn drive_ledgers_failed() -> String { return "target/drive-ledgers.failed" }
 
+// What a failed refresh left to read: the end of STDERR (a timing line for
+// every directory), then what STDOUT says besides the files refreshed, which
+// is each `failed DIR` and its output. Those come last, so that whoever reads
+// only the end of a log still has them.
+fn drive_ledgers_said(stdout: String, stderr: String) -> String throws {
+	let mut failed: Vec[String] = []
+	for line in stdout.trim_end().split("\n") {
+		if failed.len() < 80 && !line.starts_with("refreshed ") { failed.push(line.clone()) }
+	}
+	let said = drive_tail(stderr, 30) + "\n" + failed.join("\n")
+	return said.trim_end().clone()
+}
+
 // Runs `scripts/ledgers.nika -- --refresh` on the git tree NAME (a commit or
 // tree of this checkout) with the compiler of that tree, in its worktree (drive_tree_exe), and copies the ledger
 // files it rewrote into this checkout; their paths. A failed directory is
@@ -5223,9 +5236,15 @@ fn drive_ledgers_refresh_on(name: String, built: String, merging: bool) -> Vec[S
 	// A tree from before the mode has a script that does not know it.
 	let knows = merging && process::command("grep", ["-q", "--", "--unbuilt", f"{wt}/scripts/ledgers.nika"]).run().ok
 	let mode = if knows { "--refresh --unbuilt" } else { "--refresh" }
+	// The worktree's sysroot, where the tree carries `std` with its manifest:
+	// an inherited NIKAIA_SYSROOT naming the checkout makes a project that
+	// uses a crate of `crates/` see it twice, and Cargo refuses the lock file
+	// (`examples/crate-ledger`, 2026-12-25).
+	let mut sysroot: String = ""
+	if fs::exists(f"{drive_tree_dir()}/crates/nikaia-std/Cargo.toml", drive_here()) { sysroot = f"NIKAIA_SYSROOT='{wt}/crates' " }
 	let out = process::command(
 		"sh",
-		["-c", f"cd '{wt}' && '{exe}' run scripts/ledgers.nika -- {mode} --tree {tree}"],
+		["-c", f"cd '{wt}' && {sysroot}'{exe}' run scripts/ledgers.nika -- {mode} --tree {tree}"],
 	).run()
 	let mut paths: Vec[String] = []
 	for line in out.stdout.split("\n") {
@@ -5236,7 +5255,7 @@ fn drive_ledgers_refresh_on(name: String, built: String, merging: bool) -> Vec[S
 		}
 	}
 	if !out.ok {
-		let tail = drive_tail(out.stdout + out.stderr, 30)
+		let tail = drive_ledgers_said(out.stdout, out.stderr)
 		drive_log("LEDGERS failed\n" + tail)
 		fs::write(drive_ledgers_failed(), drive_here(), tail + "\n")
 	} else {
@@ -5530,7 +5549,7 @@ fn drive_check_run(body: String, log: String) -> String throws {
 		f"cd '{wt}' || exit 97",
 		f"echo $$ > '{claim}/group'",
 		"echo 1000 2> /dev/null > /proc/self/oom_score_adj",
-		"for v in $(env | sed -n 's/^\\(NIKAIA_DRIVE_[A-Z_]*\\)=.*/\\1/p') CARGO_TARGET_DIR NIKAIA_CACHE_DIR; do unset $v; done",
+		"for v in $(env | sed -n 's/^\\(NIKAIA_DRIVE_[A-Z_]*\\)=.*/\\1/p') CARGO_TARGET_DIR NIKAIA_CACHE_DIR NIKAIA_SYSROOT; do unset $v; done",
 		f"export CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS={drive_check_builds(half)} RUST_TEST_THREADS={half} NIKAIA_TEST_JOBS={half}",
 		f"( {body} )",
 		f"echo $? > '{claim}/exit.tmp'",
@@ -5614,6 +5633,14 @@ fn drive_check_suite(sha: String, log: String) -> (String, String, String) throw
 	if at != "" { return ("incomplete", sha, at) }
 	let wt = drive_check_tree()
 	let build = "cargo build -q --profile fast -p nikaia"
+	// A merge that built from the nested tree worktree into this target left
+	// artifacts cargo takes for fresh whatever the check tree holds, so such a
+	// target is built anew.
+	let foreign: Vec[String] = ["-rqas", "--include=dep-*", "ledger-tree/crates/", f"{wt}/target/fast"]
+	if process::command("grep", foreign).run().ok { process::command("rm", ["-rf", f"{wt}/target/fast"]).run() }
+	// Every `lower-std` here names its tree (`--sysroot crates`), and the check
+	// unsets NIKAIA_SYSROOT (drive_check_run): one naming this checkout has a
+	// compiler of the check tree read, and write, the checkout's `crates/`.
 	// The merge and the short checks are the driver's script on the driver's
 	// compiler (drive_check_copies): a branch from before an API of std cannot
 	// compile it (NK1171). What they test is the compiler of SHA: each step
@@ -5628,7 +5655,9 @@ fn drive_check_suite(sha: String, log: String) -> (String, String, String) throw
 		let how = drive_merge_how(sha.clone(), develop.clone())
 		if how.starts_with("conflicts in ") { return ("conflict", sha, f"merging develop {how}") }
 		// The compiler of SHA writes the generated files again (`lower-std`).
-		let merge = f"{own} --merge-fetched \"'{abs}/target/fast/nikaia' lower-std\" \"CARGO_TARGET_DIR='{abs}/target' {build}\" 'python3 scripts/badges.py'"
+		// The merge builds in the nested tree worktree, so into the tree target
+		// (drive_merge_build as the merge itself sees it), never this one's.
+		let merge = f"{own} --merge-fetched \"'{abs}/target/fast/nikaia' lower-std --sysroot crates\" \"CARGO_TARGET_DIR='{abs}/{drive_tree_target()}' {build}\" 'python3 scripts/badges.py'"
 		let code = drive_check_run(f"{build} && {merge}", log)
 		if code != "0" {
 			if code.starts_with("stopped: ") { return ("incomplete", sha, code) }
@@ -10111,7 +10140,8 @@ fn drive_issue_check(n: String, body: String, known: bool, open: Vec[String]) ->
 	if known {
 		args.push("--open")
 		for m in open {
-			if m != n { args.push(m.clone()) }
+			// An issue number; one that reads as an option is none.
+			if m != n && process::is_operand(m) { args.push(m.clone()) }
 		}
 	}
 	let got = process::command(drive_exe(), args).stdin(process::Input::Text(body)).run()

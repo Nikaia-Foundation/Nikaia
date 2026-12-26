@@ -3703,7 +3703,7 @@ pub mod check_state {
 }
 pub mod check_steps {
     #[allow(unused_imports)]
-    pub use super::{CheckCalc, CheckStep, CheckSteps, CheckWalk, CheckWalks, CheckWalked, check_steps_opening, check_steps_closing, check_steps_path};
+    pub use super::{CheckCalc, CheckStep, CheckSteps, CheckWalk, CheckProof, CheckProving, CheckWalks, CheckWalked, check_steps_opening, check_steps_closing, check_steps_path};
 }
 pub mod check_takes {
     #[allow(unused_imports)]
