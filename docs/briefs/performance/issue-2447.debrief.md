@@ -1,0 +1,11 @@
+1. **Most cost:** comparing the two proofs. I went through five trace builds, one for each input I varied: library ledger, loops, published ledger, proof-file context, then `beside`. Varying all of them in a single trace build would have saved three cycles.
+2. **Looked up:** ADR-361 D10 against D14, to judge the inference's `through_loops: false`. Where emit's `beside` comes from (`modules.rs:915`). How `fields_seen` uses `beside` (`bounds_frame.nika`). The test pattern that counts `proven::` in lowered text (`a_proved_check_is_dropped_by_default`).
+3. **Checks run:** the per-unit trace comparison (decisive), the fails-before run on the old binary, the touched program tests `--both-settings`, 7 `it` modules, `lower-std` with the new binary, clippy, fmt, pre-push. Wasted: the `bounds::` lib unit-test run (0 tests matched) and the trace build that varied the library ledger (it changed nothing).
+4. **One change:** for a "computed twice" issue, the brief should order the settling check first as one trace build that prints both call sites' result sets and every input that differs (ledgers, `beside`, flags, thread context), all varied at once.
+5. **The issue:**
+   - `wrong I7`: the suspicion that the lowering could reuse the inference's result was false. The inputs differ (through loops, published ledger), and emit passed the file itself in `beside`.
+   - `rules-gap`: no rule asks a cost issue to list the differing arguments of the two call sites side by side. That diff would have shown `beside` and `through_loops` at once.
+   - `knowledge: Probes | nikaia check --bounds reports the check's proof, not the emitter's, so a lowering that keeps a check --bounds calls proved shows only by counting nikaia_std::proven:: in the lowered .rs.`
+6. **Facts:**
+   - Fact: Lowering and lower-std | `modules.rs` hands every unit, the entry included, as the emitter's `beside`, so any Rust host passing it on to a pass whose `beside` means "the other files" must filter out the file itself by pointer.
+   - Fact: Probes | A program test of a proof in the lowering runs `nikaia lower` on a scratch file and counts `nikaia_std::proven::read(` / `proven::add::<`, as `a_proved_check_is_dropped_by_default.nika` does; `.bounds` cannot see it.
