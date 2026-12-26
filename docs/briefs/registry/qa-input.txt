@@ -1,0 +1,440 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/registry/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia test of the changed tests, scripts and areas
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  entry.toml: base85n: version 1.0.0+linux is already there
+  below its major line's newest: exit 1
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  entry.toml: base85n: version 1.0.0-rc.1 is not above 1.0.0
+  another owner list: exit 1
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  entry.toml: base85n: owners is [ada, eve] in the entry and [ada] in the index, a change of owners is reviewed on its own
+  another package: exit 1
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  entry.toml: base85n: the entry is of the package base64n
+  two versions at once: exit 1
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  entry.toml: base85n: the entry holds 2 versions, one is added at a time
+  only the version is added: true
+
+--- program "registry_index_refuses_each_malformed_file" (tests/registry_index_refuses_each_malformed_file.nika)
+standard output (- expected, + printed):
+  a field missing: exit 1
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  index.toml: the field `licence` is missing at line 14, column 1
+  no version: exit 1
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  index.toml: the field `version` is missing at line 4, column 1
+  an unknown field: exit 1
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  index.toml: the member `license` names no field at line 15, column 11
+  a field twice: exit 1
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  index.toml: the field `licence` is given twice at line 15, column 1
+  a wrong type: exit 1
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  index.toml: expected one of: `"`, `'`, `[[`; found unexpected token `3` at line 11, column 11
+  out of order: exit 1
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  index.toml: base85n: version 0.1.0 stands after 0.2.0, versions ascend
+  out of order by number: exit 1
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  index.toml: base85n: version 0.9.0 stands after 0.10.0, versions ascend
+  a pre-release after its release: exit 1
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  index.toml: base85n: version 1.0.0-rc.1 stands after 1.0.0, versions ascend
+  a version twice: exit 1
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  index.toml: base85n: version 0.1.0 is given twice
+  the same but for the build: exit 1
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  index.toml: base85n: version 0.1.0+b stands after 0.1.0+a, versions ascend
+  not semver: exit 1
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  index.toml: base85n: version 0.1 is not in semver's spelling, `1.2.3` or `1.2.3-rc.1`
+  a zero before a number: exit 1
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  index.toml: base85n: version 0.01.0 is not in semver's spelling, `1.2.3` or `1.2.3-rc.1`
+  no owner: exit 1
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  index.toml: base85n: owners is empty, a package has at least one
+  an empty version list: exit 1
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  index.toml: base85n: version is empty, a package has at least one
+  an empty state: exit 1
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  index.toml: base85n: state of version 0.1.0 gives one of `yanked` and `removed`
+  two states: exit 1
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+  index.toml: base85n: state of version 0.1.0 gives one of `yanked` and `removed`
+  ascending: exit 0, written
++ warning[NK1350]: `before` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/check.nika:112:27
++      |
++  112 | 	if index_write(index_add(before.clone(), one)) != text {
++      |                           ^^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
++ warning[NK1350]: `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
++     --> src/publish.nika:331:41
++      |
++  331 | 		known => index_write(index_add(known, entry.clone())),
++      |                                         ^^^^^^^^^^^^^
++      |
++      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
++      = help: Delete `.clone()`.
+
+test result: FAILED. 9 passed; 6 failed
+
+
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+warnings red: 2 more than the census in 323 files counted
+  tools/registry/src/check.nika NK1350: 1, the census says 0
+    tools/registry/src/check.nika:112  NK1350  `before` is only lent to this call: `.clone()` copies it only to lend the copy.
+  tools/registry/src/publish.nika NK1350: 1, the census says 0
+    tools/registry/src/publish.nika:331  NK1350  `entry` is only lent to this call: `.clone()` copies it only to lend the copy.
+fix each new warning; never add it to the census
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+d855ac33ad Two units running a grammar at once are not refused as one inside the other
+60b161fb92 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+ddf2940179 `registry check`: the verdict for a new version in the index
+db765adbb1 The fetch of a package's commit is nkpkg's, for the build and the registry
+dc1601852d tools/registry: `publish` signs a version's tag and pushes its entry to the author's fork of the index
+3f3af75cab nkpkg: the content hash of a package in a package of its own, which the compiler and the registry's tools both read
+ed8302d6ae grammars: a value of the wrong type in a members rule is refused with what the document could hold there
+91711cdc00 A known defect: a wrong value lists the members rule's own guards as expected (#5379)
+9d6941ec29 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+0cfc578004 The registry's index file has one reader and one writer, in tools/registry
+59e068e4d8 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+f871c9ee12 known: a_bare_number_loop_variable_indexes_a_list_after_its_name_is_reused.nika passes, moved into tests/
+dfe97968a4 ADR-registry-1 D1: the format of the registry's index file
+
+Briefs and reports of this batch (docs/briefs/registry/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/registry/issue-4611.md
+/home/user/Nikaia/docs/briefs/registry/issue-4611.md.report.md
+/home/user/Nikaia/docs/briefs/registry/issue-4610.md
+/home/user/Nikaia/docs/briefs/registry/issue-4610.md.report.md
+docs/briefs/registry/qa/qa-task.md
+docs/briefs/registry/qa/qa-task.md.report.md
