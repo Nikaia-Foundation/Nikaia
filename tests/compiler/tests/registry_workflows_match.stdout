@@ -29,11 +29,13 @@ check.yml here:
   pull_request_target: false
   pull_request_review: false
   reads the reviews: false
+  tells the owners: false
   has actions: true
 merge.yml here:
   pull_request_target: false
   pull_request_review: false
   reads the reviews: true
+  tells the owners: true
   secret in the job merge: REGISTRY_SIGNING_KEY: ${{ secrets.REGISTRY_SIGNING_KEY }}
   has actions: true
 the same toolchain: true

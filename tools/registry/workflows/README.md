@@ -34,18 +34,21 @@ A failed check says why in its log. Push the correction to the same branch.
 The version is signed with a key that has signed no version of this package
 before, or a reviewer has accepted a new package or a change of owners. It
 waits 72 hours, so that the owners can object if the account was
-taken over. A comment on the pull request names the time. After it the version
-is merged at the next daily run. Pushing another commit starts the 72 hours
+taken over. A comment on the pull request names the time and, for a new key, the
+accounts that own the package on `main`, so GitHub notifies them. After it the
+version is merged at the next daily run. Pushing another commit starts the 72 hours
 again.
 
-You own the package and do not know the key? Close the pull request, and remove
-the key from your GitHub account.
+You own the package and do not know the key? Say so on the pull request, and
+whoever maintains this repository closes it. If it was opened from your account,
+close it yourself, and remove the key from your GitHub account.
 
 ## What `review` means
 
 A person decides. That is so for a new package, for a change of owners, and for
 a version that is withdrawn (`yanked` or `removed`). The pull request gets the
-label `review`.
+label `review`. For a change of owners a comment names the accounts that own the
+package on `main`, so GitHub notifies them and they can object.
 
 The reviewers are the GitHub accounts in `reviewers.toml`, as it stands on
 `main`. A reviewer accepts a pull request by approving it on GitHub: *Files

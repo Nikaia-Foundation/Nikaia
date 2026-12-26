@@ -24,7 +24,7 @@ concurrency:
 env:
   # The commit of the Nikaia repository the toolchain is built from, the same
   # as in `merge.yml`.
-  TOOLCHAIN: a98be2f80d23eba4e37c404b7427758f242d8196
+  TOOLCHAIN: a491f7c96dd75abeb5db03c23ea408dae5c09077
 
 jobs:
   check:

@@ -5,7 +5,8 @@
 // no secret, only the job `merge` names the registry's key, every action is
 // pinned to a whole commit, and both build the same toolchain. #5525: the
 // index's `reviewers.toml` is compared in its form and not in its names, and no
-// review starts a run, which would be of the pull request's own workflow.
+// review starts a run, which would be of the pull request's own workflow. The
+// owners `check` names are read from its output.
 use std::env
 use std::fs
 use std::process
@@ -74,6 +75,7 @@ fn described(workflows: ref fs::Root, name: String) throws {
 	println(f"  pull_request_target: {text.contains("pull_request_target")}")
 	println(f"  pull_request_review: {text.contains("pull_request_review")}")
 	println(f"  reads the reviews: {text.contains("--reviews")}")
+	println(f"  tells the owners: {text.contains("^owners: ")}")
 	let mut job = "none"
 	let mut in_jobs = false
 	let mut uses = 0

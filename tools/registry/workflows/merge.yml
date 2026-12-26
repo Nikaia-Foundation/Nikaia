@@ -13,7 +13,8 @@
 #   first, up to the first that may be merged. It has no secrets.
 # * *merge* alone has the registry's key and may write to `main`. It runs no
 #   `nikaia` and nothing of a package.
-# * *tell* writes to the authors.
+# * *tell* writes to the authors, and to a package's owners where a key is new
+#   or the owners are to change.
 #
 # **Every run looks at all open pull requests**, not only at the one that
 # started it: of several runs that wait for their turn GitHub keeps the newest,
@@ -41,7 +42,7 @@ concurrency:
 env:
   # The commit of the Nikaia repository the toolchain is built from, the same
   # as in `check.yml`.
-  TOOLCHAIN: a98be2f80d23eba4e37c404b7427758f242d8196
+  TOOLCHAIN: a491f7c96dd75abeb5db03c23ea408dae5c09077
 
 jobs:
   decide:
@@ -209,10 +210,15 @@ jobs:
             fi
             # The reasons may quote the package: kept short, and no control
             # character but the line's end.
-            text=$(sed '1d;21q' verdict | LC_ALL=C cut -b 1-1000 | LC_ALL=C tr -d '\000-\011\013-\037' |
+            text=$(sed -n '/^- /p' verdict | sed -n 1,20p | LC_ALL=C cut -b 1-1000 | LC_ALL=C tr -d '\000-\011\013-\037' |
               iconv -c -f utf-8 -t utf-8)
+            # The owners on `main` who are to be told, as `@ada @grace`: only
+            # what is an account's name, and no more than GitHub notifies.
+            owners=$(sed -n '2s/^owners: //p' verdict | tr -d ' ' | tr ',' '\n' |
+              sed -nE 's/^[A-Za-z0-9-]{1,39}$/@&/p' | sed -n 1,50p | paste -sd ' ' -)
             jq -c --arg number "$number" --arg head "$head" --arg word "$word" --arg text "$text" \
-              '. + [{number: $number, head: $head, word: $word, text: $text}]' tells >more
+              --arg owners "$owners" \
+              '. + [{number: $number, head: $head, word: $word, text: $text, owners: $owners}]' tells >more
             mv more tells
           done 3<order
           echo "tells=$(jq -c . tells)" >>"$GITHUB_OUTPUT"
@@ -308,12 +314,16 @@ jobs:
           while IFS= read -r tell <&3; do
             number=$(jq -r .number <<<"$tell")
             word=$(jq -r .word <<<"$tell")
+            owners=$(jq -r .owners <<<"$tell")
             case $word in
               review)
                 gh api "repos/$REPO/issues/$number/labels" -f 'labels[]=review' >/dev/null
-                continue
+                if [ -z "$owners" ]; then
+                  continue
+                fi
+                says="This changes who owns the package. A reviewer decides, and an accepted change waits before it is merged."
                 ;;
-              wait) says="Every check is green. The key is new for this package, so the version waits; it is then merged without anyone doing more. If this is not your key, close the pull request." ;;
+              wait) says="Every check is green. What is new here waits, and is then merged without anyone doing more:" ;;
               refuse) says="This cannot be merged as it is:" ;;
               *) continue ;;
             esac
@@ -323,8 +333,14 @@ jobs:
             if grep -qF -- "$mark" said; then
               continue
             fi
+            # Outside the indented text a name with `@` is a mention, which
+            # GitHub sends to that account.
+            told=
+            if [ -n "$owners" ]; then
+              told=$'\n\n'"$owners: you own this package. If you did not expect this, say so here, so that the pull request is closed. If it was opened from your account, close it yourself, and remove the key from your GitHub account."
+            fi
             # Indented, the reasons are text to GitHub: no link, no mention.
             reasons=$(jq -r .text <<<"$tell" | sed 's/^/    /')
             gh api "repos/$REPO/issues/$number/comments" \
-              -f body="$mark"$'\n'"$says"$'\n\n'"$reasons" >/dev/null
+              -f body="$mark"$'\n'"$says"$'\n\n'"$reasons$told" >/dev/null
           done 3<tells
