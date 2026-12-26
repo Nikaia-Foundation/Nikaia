@@ -415,7 +415,7 @@ fn a_test_program_is_compared_with_its_files() {
 #[test]
 fn the_compiler_test_package_passes_at_both_settings() {
     let out = Command::new(env!("CARGO_BIN_EXE_nikaia"))
-        .args(["test", "--both-settings", "--project"])
+        .args(["test", "--run-all", "--both-settings", "--project"])
         .arg(repo_root().join("tests/compiler"))
         .env("NIKAIA_CACHE_DIR", shared_cache_dir())
         .env_remove("CARGO_TARGET_DIR")

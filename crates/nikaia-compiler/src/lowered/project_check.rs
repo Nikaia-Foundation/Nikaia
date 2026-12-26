@@ -325,14 +325,14 @@ pub fn project_check_keeps_that_moved(committed: &Ledger, inferred: &Ledger) -> 
         let before = match committed.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let now = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         let then = match before.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let moved: Vec<ProjectCheckKept> = now.params.iter().filter(move |__nikaia_tuple37274| {
-            let (param, _) = __nikaia_tuple37274;
-            ::core::convert::AsRef::<str>::as_ref(&(param)) != ::core::convert::AsRef::<str>::as_ref(&("self")) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match then.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple37336| {
-                let (p, _) = __nikaia_tuple37336;
+        let moved: Vec<ProjectCheckKept> = now.params.iter().filter(move |__nikaia_tuple37297| {
+            let (param, _) = __nikaia_tuple37297;
+            ::core::convert::AsRef::<str>::as_ref(&(param)) != ::core::convert::AsRef::<str>::as_ref(&("self")) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match then.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple37359| {
+                let (p, _) = __nikaia_tuple37359;
                 ::core::convert::AsRef::<str>::as_ref(&(p)) == ::core::convert::AsRef::<str>::as_ref(&(param))
             }) { __nikaia_found = true; break; } } __nikaia_found } } })
-        }).filter_map(move |__nikaia_tuple37379| {
-            let (param, ty) = __nikaia_tuple37379;
+        }).filter_map(move |__nikaia_tuple37402| {
+            let (param, ty) = __nikaia_tuple37402;
             let kept = nikaia_std::list::contains(&contract.keeps, &param);
             if kept != nikaia_std::list::contains(&before.keeps, &param) { Some(ProjectCheckKept { param: nikaia_std::block::Text::from(param.to_string()), now: kept, ty: ty.text() }) } else { None }
         }).collect::<Vec<_>>();
@@ -422,15 +422,105 @@ pub(crate) fn project_check_json(text: &str) -> String {
 
 #[allow(clippy::too_many_arguments)]
 pub fn project_check_explain_kinds(overlaps: bool, sharing: bool, tethers: bool, asserts: bool, bounds: bool, trust: bool, order_free: bool, constructs: bool, races: Option<&str>) -> Vec<String> {
-    let mut kinds: Vec<String> = vec![("overlaps", overlaps), ("sharing", sharing), ("tethers", tethers), ("asserts", asserts), ("bounds", bounds), ("trust", trust), ("order-free", order_free), ("constructs", constructs)].iter().filter(|&__nikaia_tuple43449| {
-        let (_, asked) = __nikaia_tuple43449; let asked = nikaia_std::num::value(asked);
+    let mut kinds: Vec<String> = vec![("overlaps", overlaps), ("sharing", sharing), ("tethers", tethers), ("asserts", asserts), ("bounds", bounds), ("trust", trust), ("order-free", order_free), ("constructs", constructs)].iter().filter(|&__nikaia_tuple43472| {
+        let (_, asked) = __nikaia_tuple43472; let asked = nikaia_std::num::value(asked);
         asked
-    }).map(|__nikaia_tuple43484| {
-        let (kind, _) = __nikaia_tuple43484;
+    }).map(|__nikaia_tuple43507| {
+        let (kind, _) = __nikaia_tuple43507;
         nikaia_std::block::Text::from(kind.to_string())
     }).collect::<Vec<_>>();
     let filter = match races { Some(__nikaia_value) => __nikaia_value, None => return kinds };
     kinds.push(format!("races\u{1f}{}", filter));
     kinds
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ProjectCheckProgramSaid {
+    pub accepted: bool,
+    pub said: String,
+}
+
+pub trait ProjectCheckProjectHost {
+    fn check_programs(&self, files: &[fs::Path]) -> Vec<ProjectCheckProgramSaid>;
+    fn eprint(&self, said: &str);
+}
+
+pub(crate) fn project_check_names(dir: &std::path::Path) -> collections::BTreeSet<String> {
+    let names = match fs::read_dir(dir, &fs::Root::Anywhere) {
+        Ok(value) => value,
+        Err(_error) => { return collections::BTreeSet::new(); },
+    };
+    names.iter().map(|name| { nikaia_std::block::Text::from(nikaia_std::fs::path::text_of(&(name)).to_string()) }).collect()
+}
+
+pub(crate) fn project_check_entry(src: &std::path::Path) -> Option<fs::Path> {
+    let names = project_check_names(src);
+    let sources: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&name| { name.ends_with(".nika") }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::block::Text::from(name.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    if nikaia_std::list::contains(&sources, &"main.nika") { return Some(nikaia_std::fs::path::join(&(src), std::path::Path::new(&("main.nika")))); }
+    let first = match sources.first() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some(nikaia_std::fs::path::join(&(src), std::path::Path::new(&(first))))
+}
+
+pub(crate) fn project_check_programs(tests: &std::path::Path) -> Vec<fs::Path> {
+    let names = project_check_names(tests);
+    let mut programs: Vec<fs::Path> = vec![];
+    for name in names.iter() {
+        let stem = match name.strip_suffix(".nika") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if !names.contains(nikaia_std::index::as_text(&(format!("{}.stderr", stem)))) && !names.contains(nikaia_std::index::as_text(&(format!("{}.stops", stem)))) { programs.push(nikaia_std::fs::path::join(&(tests), std::path::Path::new(&(name)))); }
+    }
+    programs
+}
+
+pub fn project_check_project<H: ProjectCheckProjectHost>(host: &H, one_file: Option<&str>) -> Result<i32, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
+    match one_file {
+        Some(switch) => {
+            nikaia_std::io::eprintln(format_args!("`{}` checks one file, and this call names none. Name it: `nikaia check {} src/main.nika`.", nikaia_std::text::escape_control(&format!("{}", switch)), nikaia_std::text::escape_control(&format!("{}", switch))))?;
+            return Ok(1);
+        },
+        None => { },
+    }
+    let start = fs::canonical(std::path::Path::new(&(".")), &fs::Root::Anywhere)?;
+    let mut root = nikaia_std::fs::path::clone(&(start));
+    while !fs::exists(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&("nikaia.toml"))), &fs::Root::Anywhere)? {
+        root = match nikaia_std::fs::path::parent(&(root)) { Some(__nikaia_value) => __nikaia_value, None => {
+            nikaia_std::io::eprintln(format_args!("There's no `nikaia.toml` in {} or any folder above it.\n`nikaia check` alone checks a project. To check a single file, name it: `nikaia check main.nika`.", nikaia_std::text::escape_control(&format!("{}", nikaia_std::fs::path::display(&(start))))))?;
+            return Ok(1);
+        } };
+    }
+    let here: fs::Path = std::path::PathBuf::from("");
+    let shown = if nikaia_std::fs::path::text_of(&(root)) == nikaia_std::fs::path::text_of(&(start)) { here } else { root };
+    let entry = project_check_entry(&nikaia_std::fs::path::join(&(shown), std::path::Path::new(&("src"))));
+    let mut package: Vec<fs::Path> = vec![];
+    match entry {
+        Some(entry) => { package.push(entry); },
+        None => { },
+    }
+    for one in host.check_programs(&package) {
+        host.eprint(&one.said);
+        if !one.accepted {
+            nikaia_std::io::eprintln(format_args!("error: the package is refused, so its test programs are not checked"))?;
+            return Ok(1);
+        }
+    }
+    let programs = project_check_programs(&nikaia_std::fs::path::join(&(shown), std::path::Path::new(&("tests"))));
+    let checked = host.check_programs(&programs);
+    let mut refused = 0;
+    for (program, one) in programs.iter().zip(checked.iter()) {
+        if !one.accepted {
+            refused += 1;
+            nikaia_std::io::eprintln(format_args!("error: {} is refused", nikaia_std::text::escape_control(&format!("{}", nikaia_std::fs::path::display(&(program))))))?;
+        }
+        host.eprint(&one.said);
+    }
+    let all = project_check_programs_counted(programs.len() as i64);
+    if refused > 0 {
+        nikaia_std::io::eprintln(format_args!("{} of {} refused", nikaia_std::text::escape_control(&format!("{}", refused)), nikaia_std::text::escape_control(&format!("{}", all))))?;
+        return Ok(1);
+    }
+    nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(if package.is_empty() { format!("Checked {}", all) } else { format!("Checked the package and {}", all) }))), false, true)?;
+    Ok(0)
+}
+
+pub(crate) fn project_check_programs_counted(n: i64) -> String { if n == 1 { String::from("1 test program") } else { format!("{} test programs", n) } }
 

@@ -886,8 +886,10 @@ pub fn show_size(bytes: u64) -> String {
 
 /// The lock files of the entries this process uses, held open until it ends:
 /// a shared lock on each tells every other process's [`prune`] that the entry
-/// is in use.
-static HELD: std::sync::Mutex<Vec<std::fs::File>> = std::sync::Mutex::new(Vec::new());
+/// is in use. One file per entry, however often it is used: a check of a
+/// whole project reads a module's kept walk once per program (#5435).
+static HELD: std::sync::Mutex<std::collections::BTreeMap<PathBuf, std::fs::File>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 /// The entries this process started, which the next settle (`cache_settle`
 /// in `crates/nikaia/src/cache.nika`) counts and drains.
@@ -918,6 +920,12 @@ pub fn use_entry(entry: &Path) {
 /// a build that met a prune went on unheld in a directory being removed, and
 /// a run of the same file at the same moment found its files gone (#1128).
 fn hold(entry: &Path) {
+    if let Ok(held) = HELD.lock()
+        && let Some(file) = held.get(entry)
+        && lock::still_at(file, &entry.join(LOCK))
+    {
+        return;
+    }
     for _ in 0..8 {
         let Ok(file) = open_lock(entry) else {
             touch(entry);
@@ -931,7 +939,7 @@ fn hold(entry: &Path) {
             continue;
         }
         if let Ok(mut held) = HELD.lock() {
-            held.push(file);
+            held.insert(entry.to_path_buf(), file);
         }
         return;
     }

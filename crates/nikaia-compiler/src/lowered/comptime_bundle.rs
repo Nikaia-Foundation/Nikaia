@@ -122,10 +122,7 @@ pub async fn comptime_bundle_toolchain<H: ComptimeBundleHost>(host: &H) -> Compt
     let outer = comptime_bundle_digest(&comptime_bundle_toolchain_stamp(&rustc, host));
     let short: String = outer.chars().take(16).collect();
     let held_at = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(host.user_cache_dir()), std::path::Path::new(&("toolchain")))), std::path::Path::new(&(short)));
-    let held = match fs::read_to_string(&held_at, &fs::Root::Anywhere).await {
-        Ok(value) => value,
-        Err(_error) => { String::from("") },
-    };
+    let held = nikaia_std::index::or(project_test_runs_read(&held_at).await, || Bytes(vec![]).into()).text_lossy();
     match comptime_bundle_toolchain_held(&held, &outer) {
         None => { },
         Some(answers) => { return answers; },
@@ -149,7 +146,7 @@ pub async fn comptime_bundle_toolchain<H: ComptimeBundleHost>(host: &H) -> Compt
     let answers = ComptimeBundleToolchain { version: comptime_bundle_first_line(verbose), verbose: nikaia_std::block::Text::from(verbose.to_string()) };
     if !asked.ok || verbose.is_empty() || sysroot.is_empty() || inner.contains(" -\n") { return answers; }
     let text = format!("{}\n{}\n{}\n{}", outer, sysroot, comptime_bundle_digest(&inner), verbose);
-    match comptime_bundle_write_if_changed(&held_at, &text, &host.unique_beside(&held_at)).await {
+    match project_test_runs_replace(&held_at, &text, &host.unique_beside(&held_at)).await {
         Ok(_) => {},
         Err(_error) => { },
     };
@@ -275,7 +272,7 @@ pub(crate) async fn comptime_bundle_recorded<H: ComptimeBundleHost>(flavour: &Co
         None => { },
         Some(ref tree) => { host.use_entry(tree); },
     }
-    match comptime_bundle_read_record(&held, &fingerprint) {
+    match comptime_bundle_read_record(host, &at, &held, &fingerprint).await {
         None => { },
         Some(bundle) => { return Ok(bundle); },
     }
@@ -444,7 +441,7 @@ pub(crate) fn comptime_bundle_tree_of(text: &str) -> Option<fs::Path> {
     }
 }
 
-pub(crate) fn comptime_bundle_read_record(text: &str, fingerprint: &str) -> Option<ComptimeBundle> {
+pub(crate) async fn comptime_bundle_read_record<H: ComptimeBundleHost>(host: &H, at: &std::path::Path, text: &str, fingerprint: &str) -> Option<ComptimeBundle> {
     let lines: Vec<&str> = nikaia_std::text::text_lines(&text).collect::<Vec<_>>();
     if lines.len() < 3 { return None; }
     let (head, stamped) = match (*unsafe { nikaia_std::proven::read(&lines, (0) as usize) }).split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -452,14 +449,14 @@ pub(crate) fn comptime_bundle_read_record(text: &str, fingerprint: &str) -> Opti
     let dylib: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (1) as usize) });
     let libdir: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (2) as usize) });
     let named = COMPTIME_BUNDLE_NAMED.len() as i64;
-    let rlibs: Vec<(String, fs::Path)> = lines.iter().skip(3).take(nikaia_std::count::of(named)).filter_map(|line| { line.split_once('=') }).map(|__nikaia_tuple28105| {
-        let (name, rlib) = __nikaia_tuple28105;
+    let rlibs: Vec<(String, fs::Path)> = lines.iter().skip(3).take(nikaia_std::count::of(named)).filter_map(|line| { line.split_once('=') }).map(|__nikaia_tuple28168| {
+        let (name, rlib) = __nikaia_tuple28168;
         (nikaia_std::block::Text::from(name.to_string()), comptime_bundle_path(nikaia_std::either_text::either(rlib)))
     }).collect::<Vec<_>>();
     if (rlibs.len() as i64) != named { return None; }
     let deps: Vec<fs::Path> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match lines.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(3, named) }); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |line| { comptime_bundle_path(nikaia_std::either_text::either(nikaia_std::block::Text::from(line.to_string()))) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if deps.is_empty() { return None; }
-    let stamp = match comptime_bundle_stamp_of(&dylib, &rlibs, &libdir) {
+    let stamp = match comptime_bundle_stamp_of(host, at, &dylib, &rlibs, &libdir).await {
         Ok(value) => value,
         Err(_error) => { return None; },
     };
@@ -563,16 +560,36 @@ pub(crate) fn comptime_bundle_bundle_dir<H: ComptimeBundleHost>(flavour: &Compti
     nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(host.user_cache_dir()), std::path::Path::new(&(kind)))), std::path::Path::new(&(short)))
 }
 
-pub(crate) fn comptime_bundle_stamp_of(dylib: &std::path::Path, rlibs: &[(String, fs::Path)], libdir: &std::path::Path) -> Result<String, nikaia_std::error::Thrown<ComptimeBundleFailed>> {
+pub(crate) async fn comptime_bundle_stamp_of<H: ComptimeBundleHost>(host: &H, at: &std::path::Path, dylib: &std::path::Path, rlibs: &[(String, fs::Path)], libdir: &std::path::Path) -> Result<String, nikaia_std::error::Thrown<ComptimeBundleFailed>> {
     let mut files: Vec<fs::Path> = nikaia_std::block::List::from_array_in([nikaia_std::fs::path::clone(&(dylib))], nikaia_std::block::place::Block);
     files.reserve_in(rlibs.iter().size_hint().0, nikaia_std::block::place::Block); for (_, rlib) in rlibs.iter() { files.push_in(nikaia_std::fs::path::clone(&(rlib)), nikaia_std::block::place::Block); }
+    let kept_at = nikaia_std::fs::path::join(&(at), std::path::Path::new(&("built.digests")));
+    let kept = match fs::read_to_string(&kept_at, &fs::Root::Anywhere).await {
+        Ok(value) => value,
+        Err(_error) => { String::from("") },
+    };
+    let started = time::since_epoch().in_nanos();
+    let mut keep: String = String::from("");
     let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     lines.reserve_in(files.iter().size_hint().0, nikaia_std::block::place::Block); for file in files.iter() {
         let meta = match fs::metadata(file, &fs::Root::Anywhere) {
             Ok(value) => value,
             Err(error) => { return Err(nikaia_std::error::throwing(ComptimeBundleFailed::Said(format!("{}: {}", nikaia_std::fs::path::display(&(file)), error)), &"comptime_bundle_stamp_of")) },
         };
-        lines.push_in(format!("{}:{}:{}", nikaia_std::fs::path::display(&(file)), meta.len() as i64, meta.modified().in_nanos()), nikaia_std::block::place::Block);
+        let stat = comptime_bundle_file_stamp(file);
+        let known = comptime_bundle_digest_kept(&kept, stat.trim_end());
+        let digest = match known { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => hash::sha256_hex(&(match fs::read(file, &fs::Root::Anywhere).await {
+            Ok(value) => value,
+            Err(error) => { return Err(nikaia_std::error::throwing(ComptimeBundleFailed::Said(format!("{}: {}", nikaia_std::fs::path::display(&(file)), error)), &"comptime_bundle_stamp_of")) },
+        }).iter().copied().collect::<Vec<_>>()) };
+        if started.saturating_sub(meta.modified().in_nanos()) > 2000000000 { { use ::core::fmt::Write as _; let _ = keep.write_fmt(format_args!("{} {}", digest, stat)); }; }
+        lines.push_in(format!("{}:{}", nikaia_std::fs::path::display(&(file)), digest), nikaia_std::block::place::Block);
+    }
+    if keep != kept {
+        match comptime_bundle_write_if_changed(&kept_at, &keep, &host.unique_beside(&kept_at)).await {
+            Ok(_) => {},
+            Err(_error) => { },
+        };
     }
     let std_dir = match fs::metadata(libdir, &fs::Root::Anywhere) {
         Ok(value) => value,
@@ -581,6 +598,15 @@ pub(crate) fn comptime_bundle_stamp_of(dylib: &std::path::Path, rlibs: &[(String
     if !std_dir.is_dir() { return Err(nikaia_std::error::throwing(ComptimeBundleFailed::Said(format!("{}: not a directory", nikaia_std::fs::path::display(&(libdir)))), &"comptime_bundle_stamp_of")); }
     lines.push_in(nikaia_std::fs::path::display(&(libdir)), nikaia_std::block::place::Block);
     Ok(nikaia_std::block::Text::from(lines.join("\n")))
+}
+
+#[inline(always)]
+pub(crate) fn comptime_bundle_digest_kept(kept: &str, stat: &str) -> Option<String> {
+    for line in nikaia_std::text::text_lines(&kept) {
+        let (digest, of) = match line.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if ::core::convert::AsRef::<str>::as_ref(&(of)) == ::core::convert::AsRef::<str>::as_ref(&(stat)) { return Some(nikaia_std::block::Text::from(digest.to_string())); }
+    }
+    None
 }
 
 pub(crate) fn comptime_bundle_cargo_said(messages: &str, stderr: &str) -> String {
@@ -648,7 +674,7 @@ pub(crate) async fn comptime_bundle_bundle_of<H: ComptimeBundleHost>(flavour: &C
     let mut deps: Vec<fs::Path> = vec![nikaia_std::fs::path::clone(&(std_dir))];
     for dir in found.dirs.iter() { if !nikaia_std::fs::path::same(&(dir), &(std_dir)) { deps.push(nikaia_std::fs::path::clone(&(dir))); } }
     let libdir = comptime_bundle_path(nikaia_std::either_text::either(host.target_libdir()));
-    let stamp = comptime_bundle_stamp_of(&dylib, &found.rlibs, &libdir)?;
+    let stamp = comptime_bundle_stamp_of(host, &at, &dylib, &found.rlibs, &libdir).await?;
     Ok(ComptimeBundle { dylib, rlibs: found.rlibs, deps, stamp, libdir })
 }
 

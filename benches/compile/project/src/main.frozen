@@ -1,0 +1,8 @@
+// The depot's program: one day of the stock, printed.
+fn main() throws {
+	let mut shelf = Shelf("front", 40)
+	for item in sample_items(12) {
+		shelf.put(item)
+	}
+	println(day_report(shelf, 3))
+}
