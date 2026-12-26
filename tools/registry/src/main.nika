@@ -12,11 +12,12 @@
 //   and pushes its entry on a branch of the author's fork of the index
 //   (`publish.nika`). `--dry-run` pushes nothing and prints the entry;
 // * `check --index CHECKOUT --base COMMIT --package NAME --author LOGIN
-//   --keys FILE [--since SECONDS] [--out FILE]` prints the verdict for the
-//   pull request LOGIN opened on the index (`check.nika`), `verdict: merge`,
+//   --keys FILE [--since SECONDS] [--out FILE] [--static]` prints the verdict
+//   for the pull request LOGIN opened on the index (`check.nika`), `verdict: merge`,
 //   `wait`, `review` or `refuse` and the reasons, and writes the same to the
 //   file at `--out`. FILE holds LOGIN's public SSH keys, SECONDS says when the
-//   pull request was opened.
+//   pull request was opened. `--static` leaves out the build and the tests of
+//   the package, so that none of its code runs.
 //
 // An index file that is not one, and a package that cannot be published, are
 // refused on standard error, exit status 1; so is the verdict `refuse`, which
@@ -90,10 +91,19 @@ fn check_words(args: ref Vec[String]) -> (Asked, String) throws {
 		author: "",
 		keys: "",
 		since: null,
+		static: false,
 	}
 	let mut out: String = ""
 	let mut at = 2
-	while at + 1 < args.len() {
+	while at < args.len() {
+		if args[at] == "--static" {
+			asked.static = true
+			at += 1
+			continue
+		}
+		if at + 1 == args.len() {
+			usage()
+		}
 		let value = args[at + 1].clone()
 		match args[at] {
 			"--index" => { asked.index = value }
@@ -107,8 +117,7 @@ fn check_words(args: ref Vec[String]) -> (Asked, String) throws {
 		}
 		at += 2
 	}
-	if at != args.len()
-		|| asked.index.is_empty()
+	if asked.index.is_empty()
 		|| asked.base.is_empty()
 		|| asked.package.is_empty()
 		|| asked.author.is_empty()
@@ -146,6 +155,6 @@ fn publish_words(args: ref Vec[String]) -> (String, String, bool) throws {
 }
 
 fn usage() -> never throws {
-	eprintln("usage: nikaia run --project tools/registry -- format FILE | add FILE ENTRY | publish [DIR] --index CHECKOUT [--dry-run] | check --index CHECKOUT --base COMMIT --package NAME --author LOGIN --keys FILE [--since SECONDS] [--out FILE]")
+	eprintln("usage: nikaia run --project tools/registry -- format FILE | add FILE ENTRY | publish [DIR] --index CHECKOUT [--dry-run] | check --index CHECKOUT --base COMMIT --package NAME --author LOGIN --keys FILE [--since SECONDS] [--out FILE] [--static]")
 	process::exit(2)
 }

@@ -219,7 +219,9 @@ by hand runs the same tool.
 
 Foreign code runs only in a workflow without secrets and without write
 permission, triggered by `pull_request`, never `pull_request_target`; a
-separate workflow merges and reads only the results. A package has no build
+separate workflow, from the default branch, computes every check that runs no
+foreign code again itself, takes from the untrusted run only that build and
+tests passed, and merges exactly the commit it checked. A package has no build
 script ([ADR-324](adr-324.md)), which narrows what building it can do; its
 tests still run foreign code.
 
