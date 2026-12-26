@@ -66,7 +66,6 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // "nothing" is the polarity [ADR-010](../../docs/specification/adr/adr-010.md)
 // D1 forbids.
 
-use crate::contracts::LedgerOps;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -122,14 +121,22 @@ pub fn describe(root: &Path, crate_word: &str) -> Result<Described> {
     let path = directory.join(format!("{crate_word}.contracts"));
     std::fs::write(
         &path,
-        ledger.render_description(crate_word, &written.version, &written.notes),
+        nikaia_compiler::ledger_text::description_text(
+            &ledger,
+            crate_word,
+            &written.version,
+            &written.notes,
+        ),
     )
     .with_context(|| format!("{}", path.display()))?;
     // **And what it was written from, beside it** (ADR-251 D1): the crate's
     // sources by hash, which `sources_that_moved` compares a later build with.
     let derived = crate::contracts::derived_path(&path);
-    std::fs::write(&derived, ledger.render_derived())
-        .with_context(|| format!("{}", derived.display()))?;
+    std::fs::write(
+        &derived,
+        nikaia_compiler::ledger_text::derived_text(&ledger),
+    )
+    .with_context(|| format!("{}", derived.display()))?;
     written.path = path;
     Ok(written)
 }
@@ -158,7 +165,7 @@ fn describe_own(root: &Path) -> Result<Described> {
         &Host,
     ))
     .map_err(|thrown| anyhow::anyhow!("{thrown}"))?;
-    let mut ledger = Ledger::empty();
+    let mut ledger = crate::ledger_columns::ledger_empty();
     ledger.inference = "described-from-signatures".to_text();
     ledger.sources = own.sources;
     ledger.functions = own.drafted.functions;
@@ -172,11 +179,17 @@ fn describe_own(root: &Path) -> Result<Described> {
     };
     let version = manifest.file().version.to_string();
     let notes = own.drafted.notes;
-    std::fs::write(&path, ledger.render_description("crate", &version, &notes))
-        .with_context(|| format!("{}", path.display()))?;
+    std::fs::write(
+        &path,
+        nikaia_compiler::ledger_text::description_text(&ledger, "crate", &version, &notes),
+    )
+    .with_context(|| format!("{}", path.display()))?;
     let derived = crate::contracts::derived_path(&path);
-    std::fs::write(&derived, ledger.render_derived())
-        .with_context(|| format!("{}", derived.display()))?;
+    std::fs::write(
+        &derived,
+        nikaia_compiler::ledger_text::derived_text(&ledger),
+    )
+    .with_context(|| format!("{}", derived.display()))?;
     Ok(Described {
         path,
         version,
@@ -211,7 +224,7 @@ fn adopt(root: &Path, crate_word: &str) -> Result<Option<Described>> {
     }
     let text =
         std::fs::read_to_string(&shipped).with_context(|| format!("{}", shipped.display()))?;
-    let Some(ledger) = Ledger::read_beside(&shipped) else {
+    let Some(ledger) = crate::contracts::read_beside(&shipped) else {
         bail!(
             "`{declared}` ships {}, and it doesn't read as a ledger. Fix it in the crate, \
              or remove it so that `nikaia describe` drafts a description for this project.",
@@ -294,7 +307,7 @@ pub fn draft(root: &Path, crate_word: &str) -> Result<(Ledger, Described)> {
     // did not claim ([ADR-rust-boundary-1](../../docs/specification/adr/adr-rust-boundary-1.md) D8,
     // D10). The header is this file's.
     let drafted = describe::drafted(&surface, crate_word, &wanted);
-    let mut ledger = Ledger::empty();
+    let mut ledger = crate::ledger_columns::ledger_empty();
     ledger.inference = "described-from-signatures".to_text();
     ledger.sources = hashes;
     describe::describe_into(&mut ledger, &drafted);

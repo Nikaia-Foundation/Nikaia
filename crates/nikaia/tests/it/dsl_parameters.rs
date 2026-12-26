@@ -11,7 +11,6 @@
 //! that produces plausible-looking Rust which does not build is worth nothing:
 //! that is `tests/language/src/dsl_parameters.nika`.
 
-use nikaia::testing::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::PathBuf;
@@ -39,9 +38,9 @@ fn emit(source: &str) -> String {
 /// What the compiler says about a source, in its own words.
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
-    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
-        .expect("std's ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library =
+        nikaia_compiler::ledger::read(nikaia::testing::contracts::STD).expect("std's ledger");
     nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()

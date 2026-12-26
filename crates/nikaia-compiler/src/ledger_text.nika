@@ -475,6 +475,9 @@ fn type_text(contract: ref TypeContract) -> String {
 	if contract.fields.len() > 0 {
 		// `pub ` in front, where it is - the same word the source writes, so
 		// the line reads as the declaration it came from.
+		if contract.params.len() > 0 {
+			out.push_str(f"params = [{quoted_all(contract.params)}]\n")
+		}
 		let mut fields: Vec[String] = []
 		for field in contract.fields {
 			let word = if field.public { "pub " } else { "" }

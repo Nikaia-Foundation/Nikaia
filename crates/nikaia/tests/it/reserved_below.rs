@@ -19,7 +19,7 @@
 
 use crate::common;
 use nikaia::testing::check;
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -126,8 +126,8 @@ fn main() throws {{
 
 fn lowered(purpose: &str, source: &str) -> String {
     let parsed = parse_to_ast(source).unwrap_or_else(|e| panic!("{purpose} parses: {e}"));
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     let found = check::check(&parsed, &own, &library).findings;
     assert!(
         found.is_empty(),
@@ -230,8 +230,8 @@ fn a_name_that_cannot_be_escaped_is_refused() {
     for word in UNESCAPABLE_BELOW {
         let source = every_position(word);
         let parsed = parse_to_ast(&source).unwrap_or_else(|e| panic!("`{word}` parses: {e}"));
-        let own = Ledger::infer(&parsed);
-        let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+        let own = nikaia::contracts::infer(&parsed);
+        let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
         let found = check::check(&parsed, &own, &library).findings;
         assert!(
             found.iter().any(|f| f.code == "NK1128"),
@@ -290,8 +290,8 @@ fn every_declaring_position_asks() {
     ];
     for (what, source) in positions {
         let parsed = parse_to_ast(source).unwrap_or_else(|e| panic!("{what} parses: {e}"));
-        let own = Ledger::infer(&parsed);
-        let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+        let own = nikaia::contracts::infer(&parsed);
+        let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
         let found = check::check(&parsed, &own, &library).findings;
         assert!(
             found.iter().any(|f| f.code == "NK1128"),

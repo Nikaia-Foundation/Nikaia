@@ -24,7 +24,6 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use nikaia::testing::check::{self, Finding};
-use nikaia::testing::contracts::{Ledger, LedgerOps};
 use nikaia::testing::parser::parse_to_ast;
 use nikaia::testing::project::{foreign_library, foreign_of};
 
@@ -67,7 +66,7 @@ fn findings(root: &Path, source: &str) -> Vec<Finding> {
 /// The same, leaving the project where it is — for a test that asks twice.
 fn findings_keeping(root: &Path, source: &str) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
+    let own = nikaia::contracts::infer(&parsed);
     let foreign = foreign_of(root);
     let library = foreign_library(&foreign).expect("std's ledger and the descriptions");
     let modules = foreign.packages(&BTreeSet::new());
@@ -154,7 +153,7 @@ fn a_described_call_that_pauses_is_refused_inside_a_sync_function() {
     let root = project("pauses", Some(DESCRIPTION));
     let parsed = parse_to_ast("fn im_lock() -> i64 sync { return fremd::pausiert() }")
         .expect("the source parses");
-    let own = Ledger::infer(&parsed);
+    let own = nikaia::contracts::infer(&parsed);
     let foreign = foreign_of(&root);
     let library = foreign_library(&foreign).expect("std's ledger and the descriptions");
     let found = nikaia::testing::contracts::sync::check(&parsed, &own, &library);
@@ -166,7 +165,7 @@ fn a_described_call_that_pauses_is_refused_inside_a_sync_function() {
     let root = project("does-not-pause", Some(DESCRIPTION));
     let parsed = parse_to_ast("fn im_lock() -> i64 sync { return fremd::zwei(1, 2) }")
         .expect("the source parses");
-    let own = Ledger::infer(&parsed);
+    let own = nikaia::contracts::infer(&parsed);
     let foreign = foreign_of(&root);
     let library = foreign_library(&foreign).expect("std's ledger and the descriptions");
     let found = nikaia::testing::contracts::sync::check(&parsed, &own, &library);
