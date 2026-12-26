@@ -1,0 +1,228 @@
+Gate: red short-checks
+5 steps red: cargo test --test it; nikaia run scripts/ledgers.nika -- --check; cargo clippy --all-targets; nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia; nikaia run scripts/unproved.nika -- --check
+
+cargo test --test it
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+
+running 2828 tests
+i...................................................................................... 87/2828
+........................................................................test build_time_dependencies::a_grammar_action_calls_a_dependency_at_build_time has been running for over 60 seconds
+test build_time_dependencies::a_grammar_action_calls_another_file_of_its_package has been running for over 60 seconds
+test build_time_dependencies::the_build_time_program_links_no_c_library has been running for over 60 seconds
+test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+............... 174/2828
+....................................................................................... 261/2828
+....................................................................................... 348/2828
+....................................................................................... 435/2828
+....................................................................................... 522/2828
+...................................................................... 592/2828
+examples::no_example_is_neither_run_nor_declared --- FAILED
+....................................................................................... 680/2828
+....................................................................................... 767/2828
+..........iii......................................................................ii.. 854/2828
+....................................................................................... 941/2828
+....................................................................................... 1028/2828
+....................................................................................... 1115/2828
+....................................................................................... 1202/2828
+....................................................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+................................... 1289/2828
+................................................................test language::the_language_package_passes_its_own_tests has been running for over 60 seconds
+....................... 1376/2828
+...............................iiiii................................................... 1463/2828
+....................................................................................... 1550/2828
+....................................................................................... 1637/2828
+...................i................................................................... 1724/2828
+....................................................................................... 1811/2828
+....................................................................................... 1898/2828
+....................................................................................... 1985/2828
+....................................................................................... 2072/2828
+....test project::a_second_project_links_the_std_the_first_one_built has been running for over 60 seconds
+................................................................................... 2159/2828
+....................................................................................... 2246/2828
+....................................................................................... 2333/2828
+....................................................................................... 2420/2828
+....................................................................................... 2507/2828
+....................................................................................... 2594/2828
+....................................................................................... 2681/2828
+....................................................................................... 2768/2828
+............................................................
+failures:
+
+---- examples::no_example_is_neither_run_nor_declared stdout ----
+
+thread 'examples::no_example_is_neither_run_nor_declared' (5860) panicked at crates/nikaia/tests/it/examples.rs:104:13:
+examples/http/ checks nothing: give it an output test (`tests/NAME.stdout` or `tests/NAME.out/`, ADR-269 D13, ADR-247), or add the directory to DIRECTORIES_CHECKED_ELSEWHERE with the test that checks it
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    examples::no_example_is_neither_run_nor_declared
+
+test result: FAILED. 2815 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 623.50s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+nikaia run scripts/ledgers.nika -- --check
+    --> /tmp/nikaia-scratch-27622-0-298138601/packages/logic/src/logic_smtlib.nika:103:14
+     |
+ 103 | fn lg_symbol(name: ref String) -> String {
+     |              ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /tmp/nikaia-scratch-27622-0-298138601/packages/logic/src/logic_smtlib.nika:123:18
+     |
+ 123 | fn lg_smt_binary(op: ref String, arena: ref TermArena, a: i64, b: i64) -> String {
+     |                  ^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /tmp/nikaia-scratch-27622-0-298138601/packages/logic/src/logic_smtlib.nika:127:16
+     |
+ 127 | fn lg_smt_list(op: ref String, arena: ref TermArena, parts: ref Vec[i64], empty: ref String) -> String {
+     |                ^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+packages/parser-generator: build failed
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+warning: the build cache could not be updated: failed to create cache directory /tmp/nikaia-scratch-27622-0-298138601/packages/parser-generator/target/nikaia/cache/e2: No space left on device (os error 28)
+Error: writing /tmp/nikaia-scratch-27622-0-298138601/packages/parser-generator/target/nikaia/publish/src/validator.nika: src/validator.nika: No space left on device (os error 28)
+
+packages/toml: ledger current
+packages/yaml: ledger current
+tests/build-time: ledger current
+tests/compiler: ledger current
+tests/language: ledger current
+tests/page-examples: ledger current
+(the work gate not run: it needs the log of a green check)
+
+cargo clippy --all-targets
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+error: couldn't create a temp dir: No space left on device (os error 28) at path "/home/user/Nikaia/target/debug/build/nikaia/dccd6abd9551d433/out/rmeta2JnGH8"
+
+error: could not compile `nikaia` (lib) due to 1 previous error
+error: couldn't create a temp dir: No space left on device (os error 28) at path "/home/user/Nikaia/target/debug/build/nikaia/a621198ae8dd56e1/out/rmetaa8PM34"
+
+error: could not compile `nikaia` (lib test) due to 1 previous error
+warning: unused dependency `hashbrown`
+  --> benches/fallible/Cargo.toml:15:1
+   |
+15 | hashbrown = { version = "0.17", default-features = false, features = ["allocator-api2", "inline-more"] }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `hashbrown`
+warning: unused dependency `crc32c`
+   --> crates/nikaia-std/Cargo.toml:120:1
+    |
+120 | crc32c = { path = "../unsafe/crc32c" }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `crc32c`
+warning: unused dependency `float-lanes`
+   --> crates/nikaia-std/Cargo.toml:114:1
+    |
+114 | float-lanes = { path = "../unsafe/float-lanes" }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: consider removing the dependency on `float-lanes`
+warning: unused dependency `low-bits`
+   --> crates/nikaia-std/Cargo.toml:111:1
+    |
+111 | low-bits = { path = "../unsafe/low-bits" }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: consider removing the dependency on `low-bits`
+warning: unused dependency `sha256-ni`
+   --> crates/nikaia-std/Cargo.toml:122:1
+    |
+122 | sha256-ni = { path = "../unsafe/sha256-ni" }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: consider removing the dependency on `sha256-ni`
+warning: unused dependency `single-lock`
+  --> crates/nikaia-std/Cargo.toml:98:1
+   |
+98 | single-lock = { path = "../unsafe/single-lock" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the dependency on `single-lock`
+warning: unused dependency `which`
+  --> crates/orchestrator/Cargo.toml:16:1
+   |
+16 | which = "6.0"
+   | ^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `which`
+
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+Perf: basis callgrind-x86_64
+Perf: compiler /home/user/Nikaia/target/fast/nikaia built from c8316198b8
+==15705== Callgrind, a call-graph generating cache profiler
+==15705== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==15705== Using Valgrind-3.22.0 and LibVEX; rerun with -h for copyright info
+==15705== Command: /home/user/Nikaia/target/fast/nikaia check --bounds benches/compile/gate.frozen
+==15705== 
+==15705== For interactive control, run 'callgrind_control -h'.
+==15705== brk segment overflow in thread #1: can't grow to 0x4851000
+==15705== (see section Limitations in user manual)
+==15705== NOTE: further instances of this message will not be shown
+Error: standard output: No space left on device (os error 28)
+==15705== 
+==15705== Events    : Ir Bc Bcm Bi Bim
+==15705== Collected : 883883522 107154771 8078563 18294468 3176892
+==15705== 
+==15705== I   refs:      883,883,522
+==15705== 
+==15705== Branches:      125,449,239  (107,154,771 cond + 18,294,468 ind)
+==15705== Mispredicts:    11,255,455  (  8,078,563 cond +  3,176,892 ind)
+==15705== Mispred rate:          9.0% (        7.5%     +       17.4%   )
+
+Perf: error the run of check.gate (exit 1, log in /home/user/Nikaia/target/perfgate/out/check.gate.log)
+
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 9, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 63, division 1, pub-field 0: current
+crates/nikaia-compiler/src: does not check: error[NK1127]: `SUM_OVER_BUDGET` can't be computed while the program is built.
+     --> ./emit_sums.nika:16:1
+      |
+   16 | comptime SUM_OVER_BUDGET = sum_variant("task::OverBudget")
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: The build-time directory `/home/user/Nikaia/crates/nikaia-compiler/src/target/nikaia/build-time` can't be created or written, and a value that runs code is computed only by compiling it and running it.
+      = help: Write `let SUM_OVER_BUDGET = …` to compute it while the program runs.
+
+5 steps red: cargo test --test it; nikaia run scripts/ledgers.nika -- --check; cargo clippy --all-targets; nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia; nikaia run scripts/unproved.nika -- --check
