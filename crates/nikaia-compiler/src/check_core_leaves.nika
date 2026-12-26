@@ -1207,12 +1207,14 @@ fn a_list_of_code_wanted(value: ref Expr, want: ref Ty) -> Ty? sync {
 		Expr::ListLit { .. } => true,
 		else => false,
 	}
-	if !list || !holds_kept_code(want) {
+	// A list lent is made as the list the parameter views (#5522).
+	let made = unviewed_type(want)
+	if !list || !holds_kept_code(made) {
 		return null
 	}
 	let mut variables: Vec[String] = []
-	check_core_call_variables_in(want, variables)
-	return if variables.is_empty() { want.clone() } else { null }
+	check_core_call_variables_in(made, variables)
+	return if variables.is_empty() { made } else { null }
 }
 
 /// **A lambda an untyped `let` bound** (#1043) is kept as that `let`'s

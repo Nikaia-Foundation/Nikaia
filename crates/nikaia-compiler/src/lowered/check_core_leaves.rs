@@ -705,10 +705,11 @@ pub(crate) fn holds_kept_code(ty: &Ty) -> bool {
 // this was written - see `contracts::sync`.
 pub(crate) fn a_list_of_code_wanted(value: &Expr, want: &Ty) -> Option<Ty> {
     let list = matches!(value, Expr::ListLit { .. });
-    if !list || !holds_kept_code(want) { return None; }
+    let made = unviewed_type(want);
+    if !list || !holds_kept_code(&made) { return None; }
     let mut variables: Vec<String> = vec![];
-    check_core_call_variables_in(want, &mut variables);
-    if variables.is_empty() { Some(want.clone()) } else { None }
+    check_core_call_variables_in(&made, &mut variables);
+    if variables.is_empty() { Some(made) } else { None }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
