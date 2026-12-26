@@ -2,9 +2,51 @@
 // `String` parameter.
 
 pub struct Tag {
-    pub label: String,
+	pub label: String,
 }
 
 pub fn tag(s: String) -> Tag {
-    return Tag { label: s }
+	return Tag { label: s }
+}
+
+/// What a caller's struct of views tells `counted`.
+pub trait Named {
+	fn named(ref self) -> i64
+}
+
+pub fn counted[N: Named](of: ref N, times: i64) -> i64 {
+	return of.named() * times
+}
+
+pub fn listed(names: ref Vec[ref String]) -> i64 {
+	return names.len()
+}
+
+/// A generic struct a caller reads through a list of this package's.
+pub struct Spanned[T] {
+	pub node: T,
+	pub at: i64,
+}
+
+pub enum Item {
+	Named(String),
+	Plain,
+}
+
+/// Its fields name the parameters in another order than the declaration.
+pub struct Pair[A, B] {
+	pub second: B,
+	pub first: A,
+}
+
+pub struct Program {
+	pub items: Vec[Spanned[Item]],
+	pub pairs: Vec[Pair[i64, Item]],
+}
+
+pub fn program() -> Program {
+	return Program {
+		items: [Spanned { node: Item::Plain, at: 1 }, Spanned { node: Item::Named("a"), at: 2 }],
+		pairs: [Pair { second: Item::Plain, first: 40 }],
+	}
 }

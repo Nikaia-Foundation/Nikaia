@@ -5,7 +5,7 @@ pub(crate) const WALKER_HOST: &str = "nikaia/src/bounds.rs";
 
 pub(crate) const WALKER_UNNAMED: &str = "lower-std: every file's bounds are walked: `crates/` is not what this compiler was built from (#4715)";
 
-pub(crate) const WALKER_WALKS: &[&str] = &["proven_run", "found_seen", "viewed"];
+pub(crate) const WALKER_WALKS: &[&str] = &["proven_run", "found_seen", "viewed", "required"];
 
 pub(crate) const WALKER_INDEX: &str = "nikaia-compiler/src/lowered.rs";
 
@@ -829,7 +829,7 @@ impl WalkerHost for WalkerTried {
 
 pub(crate) fn walker_tried(body: &str, beside: &str, hand: &str, index: &str) -> WalkerTried {
     let mut files: collections::BTreeMap<String, String> = collections::BTreeMap::new();
-    files.insert(nikaia_std::block::Text::from(WALKER_HOST.to_string()), format!("use nikaia_compiler::prove_words::walks;\n{}\npub fn proven_run() -> bool {{\n    walks(1)\n}}\nfn found_seen() -> bool {{\n    proven_run()\n}}\nfn viewed() {{}}\n", hand));
+    files.insert(nikaia_std::block::Text::from(WALKER_HOST.to_string()), format!("use nikaia_compiler::prove_words::walks;\n{}\npub fn proven_run() -> bool {{\n    walks(1)\n}}\nfn found_seen() -> bool {{\n    proven_run()\n}}\nfn viewed() {{}}\npub fn required() {{}}\n", hand));
     files.insert(nikaia_std::block::Text::from(WALKER_INDEX.to_string()), format!("{}{}\";\n#[path = \"lowered/prove_words.rs\"]\npub mod prove_words_lowered;\n#[path = \"lowered/fmt.rs\"]\npub mod fmt_lowered;\n", WALKER_SET, index));
     files.insert(format!("{}prove_words.rs", WALKER_LOWERED), String::from("pub fn walks(n: i64) -> bool {\n    Asked { n }.holds()\n}\npub struct Asked {\n    pub n: i64,\n}\n"));
     files.insert(format!("{}fmt.rs", WALKER_LOWERED), format!("impl Asked {{\n    pub fn holds(&self) -> bool {{\n        {}\n    }}\n}}\npub fn formatted() -> i64 {{\n    {}\n}}\n", body, beside));

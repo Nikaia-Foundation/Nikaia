@@ -11,14 +11,14 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 use std::process::Command;
 
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger");
     nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -81,8 +81,8 @@ fn a_sync_function_calls_a_sync_parameter() {
     .expect("the source parses");
     let unsure = nikaia::testing::contracts::sync::check(
         &parsed,
-        &Ledger::infer(&parsed),
-        &Ledger::parse(STD).expect("std's ledger"),
+        &nikaia::contracts::infer(&parsed),
+        &nikaia_compiler::ledger::read(STD).expect("std's ledger"),
     );
     assert!(
         unsure.iter().any(|v| v.callee.contains('f')),

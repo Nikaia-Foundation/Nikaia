@@ -43,9 +43,7 @@ const PROGRAM: &str = "use std::fs\n\
      }\n";
 
 fn library() -> nikaia::testing::contracts::Ledger {
-    use nikaia::testing::contracts::LedgerOps;
-    nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
-        .expect("std ships a ledger")
+    nikaia_compiler::ledger::read(nikaia::testing::contracts::STD).expect("std ships a ledger")
 }
 
 fn lowered(source: &str) -> String {

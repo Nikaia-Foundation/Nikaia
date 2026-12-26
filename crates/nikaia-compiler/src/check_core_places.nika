@@ -362,7 +362,7 @@ fn check_core_places_a_named_field(
 				state.facts.static_field_reads.insert(id_of(expr) as i64)
 			}
 			// `Pair[i64].first` is an `i64` (ADR-288, ADR-295 D2).
-			return substitute(found.ty, state.arguments_of(on))
+			return substitute(found.ty, state.arguments_of(world, on))
 		}
 	}
 	state.no_such_field(ty, field, fields, span)
@@ -1283,11 +1283,10 @@ fn check_core_struct_literal[H: CheckHost](
 		let o = owner ?? return Ty::Unknown
 		return check_core_places_named(o)
 	}
-	let order = state.struct_parameters.get(name)
-	if order == null {
+	let parameters = state.parameters_of(world, name)
+	if parameters.is_empty() {
 		return check_core_places_named(name)
 	}
-	let parameters = order ?? return Ty::Unknown
 	let mut args: Vec[Ty] = []
 	for p in parameters {
 		args.push(check_core_places_bound(bound, p))

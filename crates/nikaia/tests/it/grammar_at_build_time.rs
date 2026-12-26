@@ -27,7 +27,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 use nikaia::testing::assets::Reads;
 use nikaia::testing::check::{self, Finding};
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::parser::parse_to_ast;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -41,8 +41,8 @@ fn build_time_dir(purpose: &str) -> (PathBuf, Reads) {
 
 fn findings_in(source: &str, reads: &Reads) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     check::check_against(
         &parsed,
         &[],

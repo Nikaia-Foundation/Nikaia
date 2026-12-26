@@ -322,9 +322,10 @@ def generated(path):
 def measure():
     rust = sum(code_lines(p) for p in sorted(RUST.rglob("*.rs")) if not generated(p))
     nika = {name: code_lines(source(name)) for name in COMPILER_NIKA}
-    # The Nikaia moved within `crates/nikaia` (ADR-294 D23).
+    # The Nikaia moved within `crates/nikaia` (ADR-294 D23), named with its
+    # crate: a file there may have the name of one of the compiler's.
     for p in sorted(RUST.rglob("*.nika")):
-        nika[str(p.relative_to(RUST))] = code_lines(p)
+        nika[f"crates/nikaia: {p.relative_to(RUST)}"] = code_lines(p)
     total = rust + sum(nika.values())
     share = 100.0 * sum(nika.values()) / total if total else 0.0
     return rust, nika, share

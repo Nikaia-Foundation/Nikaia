@@ -6,7 +6,6 @@
 //! call with no root is `NK1101`, and `--trust` lists an `Anywhere`.
 
 use crate::common;
-use nikaia::testing::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::process::Command;
@@ -16,9 +15,9 @@ use nikaia::testing::parser::parse_to_ast;
 
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
-    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
-        .expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library =
+        nikaia_compiler::ledger::read(nikaia::testing::contracts::STD).expect("std ships a ledger");
     nikaia::testing::check::check_program(
         &parsed,
         &own,
@@ -131,8 +130,8 @@ fn the_trust_report_lists_an_exists_anywhere() {
                   \x20   let there = fs::exists(\"a\", fs::Root::Anywhere)\n\
                   }\n";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
-        .expect("std ships a ledger");
+    let library =
+        nikaia_compiler::ledger::read(nikaia::testing::contracts::STD).expect("std ships a ledger");
     let t = nikaia::testing::contracts::trust::analyse(&parsed, &library);
     assert_eq!(t.roots.len(), 1, "{:#?}", t.roots);
     assert_eq!(t.roots[0].entry, "fs::exists");
