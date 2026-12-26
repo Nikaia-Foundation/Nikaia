@@ -1,0 +1,13 @@
+1. **What cost the most:** waiting on the compiler build (about 3 minutes in the background) and the coalesce test filter. Deciding where the cost came from took one standalone callgrind kernel and was cheap.
+2. **What I looked up:** the `Or` impls in `crates/nikaia-std/src/index.rs`, and the measuring method in `docs/generated-code.md` §1: std is built at opt-level 3, but a generic helper is instantiated in the program's crate at the program's opt-level. A one-line pointer to `index.rs` `Or` would have saved two reads.
+3. **Checks run:** the standalone callgrind kernel at opt-level 0 and 3, `cargo check` and clippy on nikaia-std, the new test in both settings, `--filter coalesce` (51 tests), std's `index::` unit tests, and pre-push. The `index::` unit-test run was wasted: it matched 0 tests. The compiler rebuild was probably not needed either, since std is compiled per program.
+4. **One change:** for a cost issue, the brief should say to try the fix in the std helper first (inlining, the generic call chain) before the emitter, and to measure it with a one-file rustc kernel.
+5. **What the issue lacked:**
+   - wrong I7: the suspected cause (the emitter not given the option's type, the `??` arm of the emitter) was not the cost; the helper's call chain at opt-level 0 was.
+   - broke I5: it gave no runnable kernel or command for the figures, only a pointer to `docs/generated-code.md`.
+   - rules-gap: a cost Found cannot be pinned by a `.stdout` test, and *Done when* has no form for "figure measured and recorded" instead.
+6. Fact: Core | A generic std helper (`index::or`, `Or`) is instantiated in the program's crate at the program's opt-level 0, so its call chain costs there even though nikaia-std itself is built at opt-level 3; `#[inline(always)]` plus a `match` removes it with no emitter change.
+   Fact: Lowering and lower-std | A change to `crates/nikaia-std/src/*.rs` alone needs no `lower-std` and no compiler rebuild to test: a program build compiles the working tree's std.
+   Fact: Core | Callgrind `--toggle-collect` on an opt-level 3 kernel prints `.` (no figure) when LLVM merged it with an identical function, which means all those kernels cost the same, not zero.
+7. Fact: Generated code cost | Measure a helper with one rustc file holding the helper copied and `#[inline(never)]` kernels over 10^6 items, built with `-C opt-level=0 -C codegen-units=1 -C overflow-checks=on` and run under `valgrind --tool=callgrind --toggle-collect=k::KERNEL`.
+   Fact: Generated code cost | `??` on `Option<i64>` cost 51.3 Ir per read before and 41.3 after against a plain match's 33.3, and to a view 84 before, 53 after, plain 46.3, at opt-level 0 (2026-12-21, commit 0afe4153).
