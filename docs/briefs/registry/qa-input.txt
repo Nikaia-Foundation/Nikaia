@@ -1,0 +1,99 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/registry/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo test --test it
+warning: Unused rule: 'literal_expr'
+
+running 2828 tests
+i...................................................................................... 87/2828
+........................................................................test build_time_dependencies::a_grammar_action_calls_a_dependency_at_build_time has been running for over 60 seconds
+test build_time_dependencies::a_grammar_action_calls_another_file_of_its_package has been running for over 60 seconds
+test build_time_dependencies::the_build_time_program_links_no_c_library has been running for over 60 seconds
+test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+............... 174/2828
+....................................................................................... 261/2828
+....................................................................................... 348/2828
+....................................................................................... 435/2828
+....................................................................................... 522/2828
+....................................................................................... 609/2828
+....................................................................................... 696/2828
+.................................................................................iii... 783/2828
+...................................................................ii.................. 870/2828
+....................................................................................... 957/2828
+....................................................................................... 1044/2828
+....................................................................................... 1131/2828
+....................................................................................... 1218/2828
+....................................................................................... 1305/2828
+.................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+...................................................................... 1392/2828
+...............iiiii................................................................... 1479/2828
+.................test language::the_language_package_passes_its_own_tests has been running for over 60 seconds
+...................................................................... 1566/2828
+....................................................................................... 1653/2828
+...i................................................................................... 1740/2828
+....................................................................................... 1827/2828
+....................................................................................... 1914/2828
+...................................... 1952/2828
+range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning --- FAILED
+....................................................................................... 2040/2828
+....................................................................................... 2127/2828
+....................................................................................... 2214/2828
+....................................................................................... 2301/2828
+....................................................................................... 2388/2828
+....................................................................................... 2475/2828
+....................................................................................... 2562/2828
+....................................................................................... 2649/2828
+....................................................................................... 2736/2828
+....................................................................................... 2823/2828
+.....
+failures:
+
+---- range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning stdout ----
+
+thread 'range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning' (20067) panicked at crates/nikaia/tests/it/range_spelling.rs:161:5:
+left on the old spelling:
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_choice_viewing_a_temporary_is_refused.nika:68: for i in 1..n {
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning
+
+test result: FAILED. 2815 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 429.82s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+4c95c8c9c3 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+133c2d014a Beside a real view only the view of a temporary is refused
+f42d0ca7cf known: a real view is refused beside a view of a temporary
+3e0235baac A grammar run inside another is refused whatever build-time directory it names
+6b430e2b31 Merge develop into the registry lane
+62e2cb6280 A view of a temporary handed on through a choice is refused, not left to rustc
+5e3cb11bd6 known: a view of a temporary returned through `??` stops as NK1343
+3ee3c6404e ADR-registry-1 D5: a new key waits 72 hours (#4610)
+d9268a55fa known: an_if_arm_moving_what_the_other_lends.nika passes, moved into tests/
+9985c2f9c3 tools/registry: lend the index file and the entry to `index_add`, not a copy
+d855ac33ad Two units running a grammar at once are not refused as one inside the other
+60b161fb92 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+ddf2940179 `registry check`: the verdict for a new version in the index
+db765adbb1 The fetch of a package's commit is nkpkg's, for the build and the registry
+dc1601852d tools/registry: `publish` signs a version's tag and pushes its entry to the author's fork of the index
+3f3af75cab nkpkg: the content hash of a package in a package of its own, which the compiler and the registry's tools both read
+ed8302d6ae grammars: a value of the wrong type in a members rule is refused with what the document could hold there
+91711cdc00 A known defect: a wrong value lists the members rule's own guards as expected (#5379)
+9d6941ec29 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+0cfc578004 The registry's index file has one reader and one writer, in tools/registry
+59e068e4d8 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+f871c9ee12 known: a_bare_number_loop_variable_indexes_a_list_after_its_name_is_reused.nika passes, moved into tests/
+dfe97968a4 ADR-registry-1 D1: the format of the registry's index file
+
+Briefs and reports of this batch (docs/briefs/registry/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/registry/issue-5409.md
+/home/user/Nikaia/docs/briefs/registry/issue-5409.md.report.md
+/home/user/Nikaia/docs/briefs/registry/issue-5467.md
+/home/user/Nikaia/docs/briefs/registry/issue-5467.md.report.md
