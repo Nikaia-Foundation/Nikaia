@@ -159,6 +159,8 @@ fn main() throws {
 	for step in ["check-adr-refs", "fmt --all", "digests", "--filter 'kept'", "check-of-the-project", "--test it -- --exact", "--test it -- accepted_sweep:: --ignored", "test --std", "page-examples", "unproved", "logic-sound", "perfgate.nika -- --running", "--workspace", "clippy -q", "wasm32", "ledgers.nika -- --check", "workgate", "pre-push", "toolchain install 999.0.1"] {
 		println(f"  {step}: {sh(work, f"grep -c -F -e \"{step.replace("'", "")}\" bin/ran || true")}")
 	}
+	// Clippy beside the other steps is given a number of compiles.
+	println(f"  clippy with -j: {sh(work, "grep -c -E 'clippy -q --all-targets -j [0-9]+' bin/ran || true")}")
 	package(bench, "a name with the hour", ["--no-push", "24.12-11h", "one"])
 	package(bench, "again, with the push", ["24.12", "one"])
 	println(f"the mark: {named(work, sh(work, "git log -1 --format=%s origin/checked-at/24.12"))}")

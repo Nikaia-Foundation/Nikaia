@@ -2652,10 +2652,15 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 			"cargo test -q --workspace --exclude nikaia --profile fast --tests",
 		))
 		drive_log("LOCAL clippy")
+		// Its compiles of the compiler's crate and of that crate's tests take
+		// 4.5 GB each: two at once beside the other steps ran out of memory
+		// (2026-12-26), so it gets the check's number of compiles.
+		let cores = text::parse_i64(process::command("nproc", []).run().stdout.trim()) ?? 2
+		let jobs = drive_check_builds(if cores < 4 { 1 } else { cores / 2 })
 		beside.push(drive_beside_start(
 			"clippy",
 			"cargo clippy --all-targets",
-			"cargo clippy -q --all-targets -- -D warnings",
+			f"cargo clippy -q --all-targets -j {jobs} -- -D warnings",
 		))
 	}
 	if whole || drive_wasm_touched(paths) {

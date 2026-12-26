@@ -32,6 +32,7 @@ exit 0, steps run: 25, on origin: nothing
   workgate: 1
   pre-push: 1
   toolchain install 999.0.1: 1
+  clippy with -j: 1
 == a name with the hour
 QUEUE-MERGED one <lane one> (already in HEAD): 0 reports
 PACKAGE <package 24.12: regenerate the expected output, the logic ledgers and the badges> was found green by the whole check before: not checked again
