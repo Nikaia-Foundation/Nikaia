@@ -1,0 +1,91 @@
+// A field of an element of a list that `self` or a parameter lends, handed
+// back, is a view of what lent it: the element bound by a `for` over a field,
+// by a nested `for`, or read by `first`, `last`, `next` or `find` past a jump
+// (ADR-views-v5 D5, as #2478 has it of a `for` over a parameter)
+
+struct Header { name: String, value: String }
+
+struct Row { cells: Vec[Header] }
+
+pub struct Head { headers: Vec[Header], rows: Vec[Row] }
+
+impl Head {
+	pub fn walked(self, name: String) -> String? {
+		let asked = name.to_lowercase()
+		for header in self.headers {
+			if header.name == asked {
+				return header.value
+			}
+		}
+		return null
+	}
+
+	pub fn walked_or(self, name: String) -> String {
+		for header in self.headers {
+			if header.name == name {
+				return header.value
+			}
+		}
+		return "none"
+	}
+
+	pub fn nested(self, name: String) -> String? {
+		for row in self.rows {
+			for cell in row.cells {
+				if cell.name == name {
+					return cell.value
+				}
+			}
+		}
+		return null
+	}
+
+	pub fn found(self, name: String) -> String? {
+		let asked = name.to_lowercase()
+		let header = self.headers.iter().find(fn(h) { h.name == asked }) ?? return null
+		return header.value
+	}
+
+	pub fn front(self) -> String? {
+		let header = self.headers.first() ?? return null
+		return header.value
+	}
+
+	pub fn back(self) -> String? {
+		let header = self.headers.last() ?? return null
+		return header.value
+	}
+
+	pub fn next(self) -> String? {
+		let header = self.headers.iter().next() ?? return null
+		return header.value
+	}
+}
+
+fn find_in(headers: ref Vec[Header], name: String) -> String? {
+	let header = headers.iter().find(fn(h) { h.name == name }) ?? return null
+	return header.value
+}
+
+fn made(at: i64) -> Header {
+	return Header { name: f"h{at}", value: f"value {at}" }
+}
+
+fn main() throws {
+	let head = Head {
+		headers: [made(1), made(2), made(3)],
+		rows: [Row { cells: [made(4)] }, Row { cells: [made(5), made(6)] }],
+	}
+	println(head.walked("H2") ?? "null")
+	println(head.walked("h9") ?? "null")
+	println(head.walked_or("h3"))
+	println(head.walked_or("h9"))
+	println(head.nested("h6") ?? "null")
+	println(head.found("H1") ?? "null")
+	println(head.found("h9") ?? "null")
+	println(head.front() ?? "null")
+	println(head.back() ?? "null")
+	println(head.next() ?? "null")
+	let own = [made(7), made(8)]
+	println(find_in(own, "h8") ?? "null")
+}

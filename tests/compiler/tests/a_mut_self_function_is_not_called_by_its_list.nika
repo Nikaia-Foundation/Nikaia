@@ -1,0 +1,53 @@
+// **A listed function that takes `mut self`, or has type parameters of its
+// own, is not called by its list** (ADR-function-reflection-v1 D3, #4657):
+// it is listed, and its `call` is refused with the reason.
+
+pub struct Counter {
+	pub count: i64,
+}
+
+impl Counter {
+	pub fn read(ref self, by: i64) -> i64 {
+		return self.count + by
+	}
+
+	pub fn add(ref mut self, by: i64) {
+		self.count += by
+	}
+}
+
+pub struct Shelf {
+	pub count: i64,
+}
+
+impl Shelf {
+	pub fn same[T](ref self, _value: ref T) -> i64 {
+		return self.count
+	}
+}
+
+fn run_all[S: Struct](service: ref S) {
+	for f in S::functions {
+		f.call(service) fn(_p) { 1 }
+	}
+}
+
+fn run_each[S: Struct](service: ref S) {
+	for f in S::functions {
+		f.call(service) fn(_p) { 1 }
+	}
+}
+
+// Listed, both of them.
+fn names[S: Struct](_service: ref S) throws {
+	for f in S::functions {
+		println(f.name)
+	}
+}
+
+fn main() throws {
+	names(Counter { count: 1 })
+	names(Shelf { count: 1 })
+	run_all(Counter { count: 1 })
+	run_each(Shelf { count: 1 })
+}
