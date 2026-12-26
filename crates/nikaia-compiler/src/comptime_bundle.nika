@@ -469,7 +469,7 @@ fn comptime_bundle_recorded[H: ComptimeBundleHost](
 		null => {},
 		tree => host.use_entry(tree),
 	}
-	match comptime_bundle_read_record(held, fingerprint) {
+	match comptime_bundle_read_record(host, at, held, fingerprint) {
 		null => {},
 		bundle => {
 			return bundle
@@ -696,7 +696,12 @@ fn comptime_bundle_tree_of(text: String) -> fs::Path? {
 /// then failed with rustc's E0460 (`found possibly newer version of crate
 /// nikaia_std`). A stamp that changed sends the bundle back to Cargo, which
 /// builds it again where it is stale.
-fn comptime_bundle_read_record(text: String, fingerprint: String) -> ComptimeBundle? {
+fn comptime_bundle_read_record[H: ComptimeBundleHost](
+	host: ref H,
+	at: ref fs::Path,
+	text: String,
+	fingerprint: String,
+) -> ComptimeBundle? {
 	let lines: Vec[String] = text.lines().collect()
 	if lines.len() < 3 {
 		return null
@@ -722,7 +727,7 @@ fn comptime_bundle_read_record(text: String, fingerprint: String) -> ComptimeBun
 	if deps.is_empty() {
 		return null
 	}
-	let stamp = comptime_bundle_stamp_of(dylib, rlibs, libdir) catch { return null }
+	let stamp = comptime_bundle_stamp_of(host, at, dylib, rlibs, libdir) catch { return null }
 	if comptime_bundle_digest(stamp) != stamped {
 		return null
 	}
@@ -882,13 +887,23 @@ fn comptime_bundle_bundle_dir[H: ComptimeBundleHost](
 	return host.user_cache_dir().join(kind).join(short)
 }
 
-/// The library and the crates it names, and when each was last built; and
-/// the toolchain's `std` it was built beside, which a program linked against
+/// The library and the crates it names, each by its content; and the
+/// toolchain's `std` it was built beside, which a program linked against
 /// it names by its path (#1584): a record written under another toolchain
 /// (a test that moved `HOME` resolved one of its own, then removed it) is not
 /// trusted once that toolchain is gone, and a program built against it is
 /// built again, since the stamp is part of its key.
-fn comptime_bundle_stamp_of(
+///
+/// **By content, not by time** (#5454): a bundle built again, restored or
+/// copied to the same bytes keeps every program linked against it. The
+/// digests are kept in `built.digests` of the bundle's directory `at`, each
+/// beside its file's name, length, time and identity, so a file is read again
+/// only where one of these changed. One that changed in the last two seconds
+/// is not kept: a second write in the same tick of the file system's clock
+/// would leave its time as it was.
+fn comptime_bundle_stamp_of[H: ComptimeBundleHost](
+	host: ref H,
+	at: ref fs::Path,
 	dylib: ref fs::Path,
 	rlibs: ref Vec[(String, fs::Path)],
 	libdir: ref fs::Path,
@@ -897,12 +912,27 @@ fn comptime_bundle_stamp_of(
 	for (_, rlib) in rlibs {
 		files.push(rlib.clone())
 	}
+	let kept_at = at.join("built.digests")
+	let kept = fs::read_to_string(kept_at, fs::Root::Anywhere) catch { "" }
+	let started = time::since_epoch().in_nanos()
+	let mut keep = ""
 	let mut lines: Vec[String] = []
 	for file in files {
 		let meta = fs::metadata(file, fs::Root::Anywhere) catch {
 			throw ComptimeBundleFailed::Said(f"{file.display()}: {error}")
 		}
-		lines.push(f"{file.display()}:{meta.len()}:{meta.modified().in_nanos()}")
+		let stat = comptime_bundle_file_stamp(file)
+		let known = comptime_bundle_digest_kept(kept, stat.trim_end())
+		let digest = known ?? hash::sha256_hex((fs::read(file, fs::Root::Anywhere) catch {
+			throw ComptimeBundleFailed::Said(f"{file.display()}: {error}")
+		}).iter().collect())
+		if started - meta.modified().in_nanos() > 2000000000 {
+			keep.push_str(f"{digest} {stat}")
+		}
+		lines.push(f"{file.display()}:{digest}")
+	}
+	if keep != kept {
+		comptime_bundle_write_if_changed(kept_at, keep, host.unique_beside(kept_at)) catch {}
 	}
 	let std_dir = fs::metadata(libdir, fs::Root::Anywhere) catch {
 		throw ComptimeBundleFailed::Said(f"{libdir.display()}: {error}")
@@ -912,6 +942,18 @@ fn comptime_bundle_stamp_of(
 	}
 	lines.push(libdir.display())
 	return lines.join("\n")
+}
+
+/// The digest `kept` holds of the file `stat` says (its
+/// `comptime_bundle_file_stamp`), a line `DIGEST STAT` each.
+fn comptime_bundle_digest_kept(kept: String, stat: String) -> String? {
+	for line in kept.lines() {
+		let (digest, of) = line.split_once(" ") ?? continue
+		if of == stat {
+			return digest.clone()
+		}
+	}
+	return null
 }
 
 /// **What cargo said when the bundle did not build** (#3175): rustc's
@@ -1050,7 +1092,7 @@ fn comptime_bundle_bundle_of[H: ComptimeBundleHost](
 		}
 	}
 	let libdir = comptime_bundle_path(host.target_libdir())
-	let stamp = comptime_bundle_stamp_of(dylib, found.rlibs, libdir)
+	let stamp = comptime_bundle_stamp_of(host, at, dylib, found.rlibs, libdir)
 	return ComptimeBundle {
 		dylib: dylib,
 		rlibs: found.rlibs,

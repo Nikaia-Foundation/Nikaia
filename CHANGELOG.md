@@ -12,6 +12,8 @@ has no heading here; `CLAUDE.md` draws the line.
 
 **nikaia test takes a program's last run, and nikaia check takes a whole project**
 - `nikaia test` does not build and run a test program again whose Rust, packages, `std`, compiler and settings are what they were when it last passed: what it did then is compared with what it expects now. A program that may reach files, network, clock, environment or other programs always runs, and `--run-all` runs every one. (#5402)
+- `nikaia test` does not run a `test` block or an output test again when its program is unchanged, it last passed and it reaches nothing outside the program; the summary counts it as taken from its last run. (#5402, #5454)
+- A cached run is no longer taken when one of twelve further `NIKAIA_` variables changed, and a rebuilt or restored comptime bundle with the same bytes keeps the programs linked against it. (#5454)
 - `nikaia check` without a file, in a project, checks the package and every test program that is meant to compile in one process; a refused program is named with its findings and does not stop the others. (#5435)
 - `contains` on an `Array` of text takes a formatted text, as on a `Vec`. (#5402)
 
