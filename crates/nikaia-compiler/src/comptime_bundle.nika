@@ -240,7 +240,7 @@ pub fn comptime_bundle_toolchain[H: ComptimeBundleHost](host: ref H) -> Comptime
 	let outer = comptime_bundle_digest(comptime_bundle_toolchain_stamp(rustc, host))
 	let short: String = outer.scalars.take(16).collect()
 	let held_at = host.user_cache_dir().join("toolchain").join(short)
-	let held = fs::read_to_string(held_at, fs::Root::Anywhere) catch { "" }
+	let held = (project_test_runs_read(held_at) ?? Bytes([])).text_lossy()
 	match comptime_bundle_toolchain_held(held, outer) {
 		null => {},
 		answers => {
@@ -273,7 +273,7 @@ pub fn comptime_bundle_toolchain[H: ComptimeBundleHost](host: ref H) -> Comptime
 		return answers
 	}
 	let text = f"{outer}\n{sysroot}\n{comptime_bundle_digest(inner)}\n{verbose}"
-	comptime_bundle_write_if_changed(held_at, text, host.unique_beside(held_at)) catch {}
+	project_test_runs_replace(held_at, text, host.unique_beside(held_at)) catch {}
 	return answers
 }
 

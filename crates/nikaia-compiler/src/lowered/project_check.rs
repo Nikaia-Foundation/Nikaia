@@ -472,7 +472,7 @@ pub(crate) fn project_check_programs(tests: &std::path::Path) -> Vec<fs::Path> {
     programs
 }
 
-pub fn project_check_project<H: ProjectCheckProjectHost>(host: &H, start: &std::path::Path, one_file: Option<&str>) -> Result<i32, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
+pub fn project_check_project<H: ProjectCheckProjectHost>(host: &H, one_file: Option<&str>) -> Result<i32, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
     match one_file {
         Some(switch) => {
             nikaia_std::io::eprintln(format_args!("`{}` checks one file, and this call names none. Name it: `nikaia check {} src/main.nika`.", nikaia_std::text::escape_control(&format!("{}", switch)), nikaia_std::text::escape_control(&format!("{}", switch))))?;
@@ -480,6 +480,7 @@ pub fn project_check_project<H: ProjectCheckProjectHost>(host: &H, start: &std::
         },
         None => { },
     }
+    let start = fs::canonical(std::path::Path::new(&(".")), &fs::Root::Anywhere)?;
     let mut root = nikaia_std::fs::path::clone(&(start));
     while !fs::exists(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&("nikaia.toml"))), &fs::Root::Anywhere)? {
         root = match nikaia_std::fs::path::parent(&(root)) { Some(__nikaia_value) => __nikaia_value, None => {

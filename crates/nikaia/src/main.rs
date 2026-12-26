@@ -1564,7 +1564,6 @@ fn run() -> Result<()> {
             if let Some(file) = file {
                 return single_file(&args, file, Verb::Check { rustc, walk });
             }
-            let start = std::env::current_dir().context("finding the working directory")?;
             let host = project::CheckProject {
                 settings: &|input| file_settings(&args, input),
                 allowlist: args.allow_read_from_list.as_deref(),
@@ -1575,9 +1574,8 @@ fn run() -> Result<()> {
                 (_, true) => Some("--walk"),
                 _ => None,
             };
-            let code =
-                nikaia_compiler::project_check::project_check_project(&host, &start, one_file)
-                    .map_err(|error| anyhow::anyhow!("{error}"))?;
+            let code = nikaia_compiler::project_check::project_check_project(&host, one_file)
+                .map_err(|error| anyhow::anyhow!("{error}"))?;
             std::process::exit(code);
         }
         Command::Lsp => {

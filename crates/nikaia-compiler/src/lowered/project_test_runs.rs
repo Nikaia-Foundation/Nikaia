@@ -286,21 +286,127 @@ pub async fn project_test_runs_base(choices: &str, std_sources: &std::path::Path
     Some(out)
 }
 
-pub async fn project_test_runs_around(root: &std::path::Path) -> String {
+pub(crate) async fn project_test_runs_around(root: &std::path::Path) -> Option<String> {
+    let own = match project_test_runs_config(root).await { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut text: String = String::from("");
     for name in PROJECT_TEST_RUNS_READ.iter() {
         let name = *name;
         { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("{}={}\n", name, nikaia_std::index::or(env::var(name), || "".into()))); };
     }
     let named: fs::Path = std::path::PathBuf::from(nikaia_std::index::or(env::var("NIKAIA_RUNTIME_CONFIG"), || "".into()));
-    for file in [named, nikaia_std::fs::path::join(&(root), std::path::Path::new(&("nikaia-runtime.toml")))] {
-        let config = match fs::read_to_string(&file, &fs::Root::Anywhere).await {
+    let given = match fs::read_to_string(&named, &fs::Root::Anywhere).await {
+        Ok(value) => value,
+        Err(_error) => { String::from("") },
+    };
+    for config in [given, own] { { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("config {}\n", hash::sha256_hex(config.as_bytes()))); }; }
+    Some(text)
+}
+
+pub(crate) async fn project_test_runs_config(dir: &std::path::Path) -> Option<String> {
+    let shown = nikaia_std::fs::path::display(&(dir));
+    let mut at = match fs::canonical(std::path::Path::new(&(".")), &fs::Root::Anywhere) {
+        Ok(value) => value,
+        Err(_error) => { return None; },
+    };
+    let here = nikaia_std::fs::path::display(&(at));
+    let below = if shown == here || shown == "" { String::from(".") } else {
+        nikaia_std::index::or(match shown.strip_prefix(&*format!("{}/", here)) {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        }, || nikaia_std::block::Text::from(shown.to_string()).into())
+    };
+    if path::is_below(&below) {
+        return Some(match fs::read_to_string(std::path::Path::new(&(format!("{}/nikaia-runtime.toml", below))), &fs::Root::Dir(std::path::PathBuf::from("."))).await {
             Ok(value) => value,
             Err(_error) => { String::from("") },
-        };
-        { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("config {}\n", hash::sha256_hex(config.as_bytes()))); };
+        });
     }
-    text
+    for root in [nikaia_std::index::or(env::var("HOME"), || "".into()), nikaia_std::fs::path::display(&(env::temp_dir()))] {
+        let rest = match shown.strip_prefix(&*format!("{}/", root)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if root == "" || !path::is_below(rest) { continue; }
+        return Some(match fs::read_to_string(std::path::Path::new(&(format!("{}/nikaia-runtime.toml", rest))), &fs::Root::Dir(std::path::PathBuf::from(root))).await {
+            Ok(value) => value,
+            Err(_error) => { String::from("") },
+        });
+    }
+    while nikaia_std::fs::path::display(&(at)) != shown { at = match nikaia_std::fs::path::parent(&(at)) { Some(__nikaia_value) => __nikaia_value, None => return None }; }
+    Some(match fs::read_to_string(&nikaia_std::fs::path::join(&(at), std::path::Path::new(&("nikaia-runtime.toml"))), &fs::Root::Anywhere).await {
+        Ok(value) => value,
+        Err(_error) => { String::from("") },
+    })
+}
+
+pub(crate) fn project_test_runs_user_cache() -> String {
+    let named = nikaia_std::index::or(env::var("NIKAIA_CACHE_DIR"), || "".into());
+    if named != "" { return nikaia_std::block::Text::from(named.trim_end_matches('/').to_string()); }
+    let xdg = nikaia_std::index::or(env::var("XDG_CACHE_HOME"), || "".into());
+    if xdg != "" { return format!("{}/nikaia", xdg.trim_end_matches('/')); }
+    let home = nikaia_std::index::or(env::var("HOME"), || "".into());
+    if home != "" { return format!("{}/.cache/nikaia", home.trim_end_matches('/')); }
+    format!("{}/nikaia-cache", nikaia_std::fs::path::display(&(env::temp_dir())).trim_end_matches('/'))
+}
+
+pub(crate) fn project_test_runs_below(path: &std::path::Path, root: &str) -> String {
+    let below = nikaia_std::index::or(match nikaia_std::fs::path::display(&(path)).strip_prefix(&*format!("{}/", root)) {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+        None => None,
+    }, || "".into());
+    if below == "" || !path::is_below(&below) { return String::from(""); }
+    format!("{}/{}", root, below)
+}
+
+pub(crate) fn project_test_runs_either(first: &str, second: &str) -> String { if first == "" { nikaia_std::block::Text::from(second.to_string()) } else { nikaia_std::block::Text::from(first.to_string()) } }
+
+pub(crate) fn project_test_runs_temporary() -> String { nikaia_std::block::Text::from(nikaia_std::fs::path::display(&(env::temp_dir())).trim_end_matches('/').to_string()) }
+
+pub(crate) async fn project_test_runs_read(file: &std::path::Path) -> Option<Bytes> {
+    let place = project_test_runs_either(&project_test_runs_below(file, &project_test_runs_user_cache()), &project_test_runs_below(file, &project_test_runs_temporary()));
+    if place == "" { return None; }
+    match fs::read(std::path::Path::new(&(place)), &fs::Root::Anywhere).await {
+        Ok(value) => Some(value),
+        Err(_error) => { None },
+    }
+}
+
+pub(crate) async fn project_test_runs_write(file: &std::path::Path, bytes: &[u8]) -> Result<(), __NikaiaThrows_ProjectTestsRefusal__io_IoError> {
+    let place = project_test_runs_either(&project_test_runs_below(file, &project_test_runs_user_cache()), &project_test_runs_below(file, &project_test_runs_temporary()));
+    if place == "" { return Err(nikaia_std::error::throwing(ProjectTestsRefusal::Refused(format!("{} is neither in the user's cache nor below the temporary files", nikaia_std::fs::path::display(&(file)))), &"project_test_runs_write").into()); }
+    let at: fs::Path = std::path::PathBuf::from(place);
+    match project_test_runs_read(&at).await {
+        None => { },
+        Some(ref there) => { if there == bytes { return Ok(()); } },
+    }
+    match nikaia_std::fs::path::parent(&(at)) {
+        None => { },
+        Some(ref parent) => { fs::create_dir(parent, &fs::Root::Anywhere, true)?; },
+    }
+    fs::write(&at, &fs::Root::Anywhere, bytes, false, true).await?;
+    Ok(())
+}
+
+pub(crate) fn project_test_runs_remove(file: &std::path::Path) {
+    let place = project_test_runs_either(&project_test_runs_below(file, &project_test_runs_user_cache()), &project_test_runs_below(file, &project_test_runs_temporary()));
+    if place == "" { return; }
+    match fs::remove(std::path::Path::new(&(place)), &fs::Root::Anywhere, false) {
+        Ok(_) => {},
+        Err(_error) => { },
+    };
+}
+
+pub(crate) async fn project_test_runs_replace(file: &std::path::Path, text: &str, partial: &std::path::Path) -> Result<(), nikaia_std::error::Thrown<ComptimeBundleFailed>> {
+    let place = project_test_runs_below(file, &project_test_runs_user_cache());
+    let first = project_test_runs_below(partial, &project_test_runs_user_cache());
+    if place == "" || first == "" { return Ok(()); }
+    comptime_bundle_write_if_changed(std::path::Path::new(&(place)), text, std::path::Path::new(&(first))).await?;
+    Ok(())
+}
+
+pub(crate) async fn project_test_runs_lowered(entry: &std::path::Path, dir: &str, vars: Vec<(String, String)>, unset: Vec<String>) -> Result<Option<i64>, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
+    let main = project_test_runs_either(&project_test_runs_below(entry, &project_test_runs_user_cache()), &project_test_runs_below(entry, &project_test_runs_temporary()));
+    if main == "" { return Ok(None); }
+    let own = match env::current_exe() { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) };
+    let ran = process::command(&nikaia_std::fs::path::to_text(&(own))?, vec![String::from("rustc"), String::from("--crate-type"), String::from("bin"), main]).dir(dir).envs(vars).env_removes(unset).stderr(&process::Stream::Inherited).run().await?;
+    Ok(Some(ran.code))
 }
 
 pub(crate) fn project_test_runs_base_read(text: &str) -> (String, collections::BTreeMap<String, bool>) {
@@ -324,19 +430,22 @@ pub struct ProjectTestRun {
     pub stderr: Bytes,
 }
 
-pub async fn project_test_runs_kept(file: &std::path::Path, key: &str) -> Option<ProjectTestRun> {
-    let held = match fs::read_to_string(file, &fs::Root::Anywhere).await {
+pub(crate) async fn project_test_runs_kept(file: &std::path::Path, key: &str) -> Option<ProjectTestRun> {
+    let place = project_test_runs_below(file, &project_test_runs_user_cache());
+    if place == "" { return None; }
+    let at: fs::Path = std::path::PathBuf::from(place);
+    let held = match fs::read_to_string(&at, &fs::Root::Anywhere).await {
         Ok(value) => value,
         Err(_error) => { return None; },
     };
     let lines: Vec<String> = nikaia_std::text::text_lines(&held).map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
     if lines.len() != 4 || *unsafe { nikaia_std::proven::read(&lines, (0) as usize) } != key { return None; }
     let code = match text::parse_i64(unsafe { nikaia_std::proven::read(&lines, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let stdout = match fs::read(&nikaia_std::fs::path::with_extension(&(file), std::path::Path::new(&("stdout"))), &fs::Root::Anywhere).await {
+    let stdout = match fs::read(&nikaia_std::fs::path::with_extension(&(at), std::path::Path::new(&("stdout"))), &fs::Root::Anywhere).await {
         Ok(value) => value,
         Err(_error) => { return None; },
     };
-    let stderr = match fs::read(&nikaia_std::fs::path::with_extension(&(file), std::path::Path::new(&("stderr"))), &fs::Root::Anywhere).await {
+    let stderr = match fs::read(&nikaia_std::fs::path::with_extension(&(at), std::path::Path::new(&("stderr"))), &fs::Root::Anywhere).await {
         Ok(value) => value,
         Err(_error) => { return None; },
     };
@@ -344,21 +453,24 @@ pub async fn project_test_runs_kept(file: &std::path::Path, key: &str) -> Option
     Some(ProjectTestRun { code, stdout, stderr })
 }
 
-pub async fn project_test_runs_keep(file: &std::path::Path, key: &str, run: &ProjectTestRun) {
-    let dir = match nikaia_std::fs::path::parent(&(file)) { Some(__nikaia_value) => __nikaia_value, None => return };
+pub(crate) async fn project_test_runs_keep(file: &std::path::Path, key: &str, run: &ProjectTestRun) {
+    let place = project_test_runs_below(file, &project_test_runs_user_cache());
+    if place == "" { return; }
+    let at: fs::Path = std::path::PathBuf::from(place);
+    let dir = match nikaia_std::fs::path::parent(&(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
     match fs::create_dir(&dir, &fs::Root::Anywhere, true) {
         Ok(_) => {},
         Err(_error) => { return; },
     };
-    match fs::write(&nikaia_std::fs::path::with_extension(&(file), std::path::Path::new(&("stdout"))), &fs::Root::Anywhere, run.stdout.copy_of(), false, true).await {
+    match fs::write(&nikaia_std::fs::path::with_extension(&(at), std::path::Path::new(&("stdout"))), &fs::Root::Anywhere, run.stdout.copy_of(), false, true).await {
         Ok(_) => {},
         Err(_error) => { return; },
     };
-    match fs::write(&nikaia_std::fs::path::with_extension(&(file), std::path::Path::new(&("stderr"))), &fs::Root::Anywhere, run.stderr.copy_of(), false, true).await {
+    match fs::write(&nikaia_std::fs::path::with_extension(&(at), std::path::Path::new(&("stderr"))), &fs::Root::Anywhere, run.stderr.copy_of(), false, true).await {
         Ok(_) => {},
         Err(_error) => { return; },
     };
-    match fs::write(file, &fs::Root::Anywhere, format!("{}\n{}\n{}\n{}\n", key, run.code, hash::sha256_hex(&run.stdout.iter().copied().collect::<Vec<_>>()), hash::sha256_hex(&run.stderr.iter().copied().collect::<Vec<_>>())), false, true).await {
+    match fs::write(&at, &fs::Root::Anywhere, format!("{}\n{}\n{}\n{}\n", key, run.code, hash::sha256_hex(&run.stdout.iter().copied().collect::<Vec<_>>()), hash::sha256_hex(&run.stderr.iter().copied().collect::<Vec<_>>())), false, true).await {
         Ok(_) => {},
         Err(_error) => { return; },
     };

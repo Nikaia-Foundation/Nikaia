@@ -14,6 +14,8 @@ use std::collections
 use std::env
 use std::fs
 use std::hash
+use std::path
+use std::process
 use std::text
 
 /// The variable that has a build of `nikaia test` say the keys of its test
@@ -620,18 +622,182 @@ pub fn project_test_runs_base(
 /// **What of its surroundings a program's run reads by itself**, whatever it
 /// names: the variables of `std` and the runtime's own configuration, the file
 /// its variable names and the one in the directory the program runs in, the
-/// package's `root`.
-pub fn project_test_runs_around(root: ref fs::Path) -> String {
+/// package's `root`. Null where that directory is not one the operator chose
+/// (`project_test_runs_config`): no run is taken there.
+fn project_test_runs_around(root: ref fs::Path) -> String? {
+	let own = project_test_runs_config(root) ?? return null
 	let mut text = ""
 	for name in PROJECT_TEST_RUNS_READ {
 		text.push_str(f"{name}={env::var(name) ?? ""}\n")
 	}
 	let named: fs::Path = env::var("NIKAIA_RUNTIME_CONFIG") ?? ""
-	for file in [named, root.join("nikaia-runtime.toml")] {
-		let config = fs::read_to_string(file, fs::Root::Anywhere) catch { "" }
+	let given = fs::read_to_string(named, fs::Root::Anywhere) catch { "" }
+	for config in [given, own] {
 		text.push_str(f"config {hash::sha256_hex(config.bytes().collect())}\n")
 	}
 	return text
+}
+
+/// **The runtime's configuration in `dir`**, empty where there is none, read
+/// through a root the operator chose (ADR-raw-sinks-1 D11, D14): the working
+/// directory, one above it, the home directory or the one for temporary
+/// files. Null for a directory below none of them.
+fn project_test_runs_config(dir: ref fs::Path) -> String? {
+	let shown = dir.display()
+	let mut at = fs::canonical(".", fs::Root::Anywhere) catch { return null }
+	let here = at.display()
+	let below = if shown == here || shown == "" { "." } else {
+		shown.strip_prefix(f"{here}/")?.clone() ?? shown.clone()
+	}
+	if path::is_below(below) {
+		return fs::read_to_string(f"{below}/nikaia-runtime.toml", fs::Root::Dir(".")) catch { "" }
+	}
+	for root in [env::var("HOME") ?? "", env::temp_dir().display()] {
+		let rest = shown.strip_prefix(f"{root}/") ?? continue
+		if root == "" || !path::is_below(rest) {
+			continue
+		}
+		return fs::read_to_string(f"{rest}/nikaia-runtime.toml", fs::Root::Dir(root)) catch { "" }
+	}
+	while at.display() != shown {
+		at = at.parent() ?? return null
+	}
+	return fs::read_to_string(at.join("nikaia-runtime.toml"), fs::Root::Anywhere) catch { "" }
+}
+
+/// The user's cache directory, as the host names it (`Layout::user_cache_dir`),
+/// read here because the environment is the operator's (ADR-397 D1) and a
+/// path the host hands over is not known to be.
+fn project_test_runs_user_cache() -> String {
+	let named = env::var("NIKAIA_CACHE_DIR") ?? ""
+	if named != "" {
+		return named.trim_end_matches("/").clone()
+	}
+	let xdg = env::var("XDG_CACHE_HOME") ?? ""
+	if xdg != "" {
+		return f"{xdg.trim_end_matches("/")}/nikaia"
+	}
+	let home = env::var("HOME") ?? ""
+	if home != "" {
+		return f"{home.trim_end_matches("/")}/.cache/nikaia"
+	}
+	return f"{env::temp_dir().display().trim_end_matches("/")}/nikaia-cache"
+}
+
+/// **`path`, proved below `root`** (ADR-raw-sinks-1 D14): the same path,
+/// written from `root`; empty where it is not below it.
+fn project_test_runs_below(path: ref fs::Path, root: String) -> String {
+	let below = path.display().strip_prefix(f"{root}/")?.clone() ?? ""
+	if below == "" || !path::is_below(below) {
+		return ""
+	}
+	return f"{root}/{below}"
+}
+
+/// `first`, or `second` where it is empty: a path below one of two roots,
+/// each asked with `project_test_runs_below`.
+fn project_test_runs_either(first: String, second: String) -> String {
+	return if first == "" { second.clone() } else { first.clone() }
+}
+
+/// The directory for temporary files, where `nikaia test` works in a place of
+/// its own while another run holds the kept one.
+fn project_test_runs_temporary() -> String {
+	return env::temp_dir().display().trim_end_matches("/").clone()
+}
+
+/// **The file `file` of the places `nikaia test` keeps**, read; null where it
+/// cannot be read or is in no such place. Those places are below the user's
+/// cache or the temporary files (ADR-raw-sinks-1 D14), and this function and
+/// the ones below prove it where they open the file: what a function hands
+/// back is not known to be proved in another file of the package.
+fn project_test_runs_read(file: ref fs::Path) -> Bytes? {
+	let place = project_test_runs_either(
+		project_test_runs_below(file, project_test_runs_user_cache()),
+		project_test_runs_below(file, project_test_runs_temporary()),
+	)
+	if place == "" {
+		return null
+	}
+	return fs::read(place, fs::Root::Anywhere) catch { null }
+}
+
+/// **Write `bytes` to `file` of the places `nikaia test` keeps**
+/// (`project_test_runs_read`) and make its directory, unless they are there:
+/// another setting's programs may be reading it.
+fn project_test_runs_write(file: ref fs::Path, bytes: Bytes) throws {
+	let place = project_test_runs_either(
+		project_test_runs_below(file, project_test_runs_user_cache()),
+		project_test_runs_below(file, project_test_runs_temporary()),
+	)
+	if place == "" {
+		throw ProjectTestsRefusal::Refused(
+			f"{file.display()} is neither in the user's cache nor below the temporary files",
+		)
+	}
+	let at: fs::Path = place
+	match project_test_runs_read(at) {
+		null => {},
+		there => if there == bytes {
+			return
+		},
+	}
+	match at.parent() {
+		null => {},
+		parent => fs::create_dir(parent, fs::Root::Anywhere; recursive: true),
+	}
+	fs::write(at, fs::Root::Anywhere, bytes)
+}
+
+/// Remove `file` of the places `nikaia test` keeps
+/// (`project_test_runs_read`), where it is there.
+fn project_test_runs_remove(file: ref fs::Path) {
+	let place = project_test_runs_either(
+		project_test_runs_below(file, project_test_runs_user_cache()),
+		project_test_runs_below(file, project_test_runs_temporary()),
+	)
+	if place == "" {
+		return
+	}
+	fs::remove(place, fs::Root::Anywhere) catch {}
+}
+
+/// **Keep `text` at `file` of the user's cache**, through `partial` beside it
+/// (`comptime_bundle_write_if_changed`), both proved to be in it; nothing is
+/// kept elsewhere.
+fn project_test_runs_replace(file: ref fs::Path, text: String, partial: ref fs::Path) throws {
+	let place = project_test_runs_below(file, project_test_runs_user_cache())
+	let first = project_test_runs_below(partial, project_test_runs_user_cache())
+	if place == "" || first == "" {
+		return
+	}
+	comptime_bundle_write_if_changed(place, text, first)
+}
+
+/// **Have this compiler lower the package at `entry`** as Cargo has it lower a
+/// program's crate, started in `dir` with `vars` and without `unset`; its exit
+/// code. The package `nikaia test` made for the keys is in a place it keeps
+/// (`project_test_runs_read`); of another nothing is lowered, null, and no
+/// run is taken. The program is this compiler, as `std` names it.
+fn project_test_runs_lowered(
+	entry: ref fs::Path,
+	dir: String,
+	vars: Vec[(String, String)],
+	unset: Vec[String],
+) -> i64? throws {
+	let main = project_test_runs_either(
+		project_test_runs_below(entry, project_test_runs_user_cache()),
+		project_test_runs_below(entry, project_test_runs_temporary()),
+	)
+	if main == "" {
+		return null
+	}
+	let own = env::current_exe() ?? return null
+	let ran = process::command(
+		own.to_text(),
+		["rustc", "--crate-type", "bin", main],
+	).dir(dir).envs(vars).env_removes(unset).stderr(process::Stream::Inherited).run()
+	return ran.code
 }
 
 /// **What `LIST.base` says** ([`project_test_runs_base`]): the digest, and of
@@ -659,18 +825,24 @@ pub struct ProjectTestRun {
 	pub stderr: Bytes,
 }
 
-/// **The run kept at `file` under `key`**, null where none is or it is of
-/// another key. The files beside it hold the streams, and it their digests, so
-/// a run another process is just writing is none.
-pub fn project_test_runs_kept(file: ref fs::Path, key: String) -> ProjectTestRun? {
-	let held = fs::read_to_string(file, fs::Root::Anywhere) catch { return null }
+/// **The run kept at `file` under `key`**, null where none is, it is of
+/// another key or `file` is not in the user's cache. The files beside it hold
+/// the streams, and it their digests, so a run another process is just writing
+/// is none.
+fn project_test_runs_kept(file: ref fs::Path, key: String) -> ProjectTestRun? {
+	let place = project_test_runs_below(file, project_test_runs_user_cache())
+	if place == "" {
+		return null
+	}
+	let at: fs::Path = place
+	let held = fs::read_to_string(at, fs::Root::Anywhere) catch { return null }
 	let lines: Vec[String] = held.lines().map(fn(line) { line.clone() }).collect()
 	if lines.len() != 4 || lines[0] != key {
 		return null
 	}
 	let code = text::parse_i64(lines[1]) ?? return null
-	let stdout = fs::read(file.with_extension("stdout"), fs::Root::Anywhere) catch { return null }
-	let stderr = fs::read(file.with_extension("stderr"), fs::Root::Anywhere) catch { return null }
+	let stdout = fs::read(at.with_extension("stdout"), fs::Root::Anywhere) catch { return null }
+	let stderr = fs::read(at.with_extension("stderr"), fs::Root::Anywhere) catch { return null }
 	if hash::sha256_hex(stdout.iter().collect()) != lines[2]
 		|| hash::sha256_hex(stderr.iter().collect()) != lines[3] {
 		return null
@@ -679,18 +851,24 @@ pub fn project_test_runs_kept(file: ref fs::Path, key: String) -> ProjectTestRun
 }
 
 /// **Keep `run` at `file` under `key`**, in place of the one before. One that
-/// cannot be written is none: the program runs again next time.
-pub fn project_test_runs_keep(file: ref fs::Path, key: String, run: ref ProjectTestRun) {
-	let dir = file.parent() ?? return
-	fs::create_dir(dir, fs::Root::Anywhere; recursive: true) catch { return }
-	fs::write(file.with_extension("stdout"), fs::Root::Anywhere, run.stdout.clone()) catch {
+/// cannot be written, or is not in the user's cache, is none: the program runs
+/// again next time.
+fn project_test_runs_keep(file: ref fs::Path, key: String, run: ref ProjectTestRun) {
+	let place = project_test_runs_below(file, project_test_runs_user_cache())
+	if place == "" {
 		return
 	}
-	fs::write(file.with_extension("stderr"), fs::Root::Anywhere, run.stderr.clone()) catch {
+	let at: fs::Path = place
+	let dir = at.parent() ?? return
+	fs::create_dir(dir, fs::Root::Anywhere; recursive: true) catch { return }
+	fs::write(at.with_extension("stdout"), fs::Root::Anywhere, run.stdout.clone()) catch {
+		return
+	}
+	fs::write(at.with_extension("stderr"), fs::Root::Anywhere, run.stderr.clone()) catch {
 		return
 	}
 	fs::write(
-		file,
+		at,
 		fs::Root::Anywhere,
 		f"{key}\n{run.code}\n{hash::sha256_hex(run.stdout.iter().collect())}\n{hash::sha256_hex(run.stderr.iter().collect())}\n",
 	) catch { return }

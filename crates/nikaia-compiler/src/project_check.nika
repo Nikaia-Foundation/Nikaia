@@ -1096,15 +1096,15 @@ fn project_check_programs(tests: ref fs::Path) -> Vec[fs::Path] {
 	return programs
 }
 
-/// **`nikaia check` without a file** (#5435): the project `start` is in, its
-/// package first and then every test program that is meant to compile, each a
-/// program of its own. A refused program is named with its findings and does
-/// not stop the others; a refused package does, since every test program uses
-/// it. The exit code is 1 where something is refused. `one_file` is a switch
-/// of the call whose output is about one file; it refuses the call.
+/// **`nikaia check` without a file** (#5435): the project the working
+/// directory is in, its package first and then every test program that is
+/// meant to compile, each a program of its own. A refused program is named
+/// with its findings and does not stop the others; a refused package does,
+/// since every test program uses it. The exit code is 1 where something is
+/// refused. `one_file` is a switch of the call whose output is about one file;
+/// it refuses the call.
 pub fn project_check_project[H: ProjectCheckProjectHost](
 	host: ref H,
-	start: ref fs::Path,
 	one_file: String?,
 ) -> i32 throws {
 	match one_file {
@@ -1114,6 +1114,7 @@ pub fn project_check_project[H: ProjectCheckProjectHost](
 		},
 		null => {},
 	}
+	let start = fs::canonical(".", fs::Root::Anywhere)
 	let mut root = start.clone()
 	while !fs::exists(root.join("nikaia.toml"), fs::Root::Anywhere) {
 		root = root.parent() ?? {
