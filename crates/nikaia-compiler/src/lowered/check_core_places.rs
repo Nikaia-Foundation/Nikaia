@@ -73,8 +73,9 @@ pub(crate) fn check_core_places_what_casts(from: &Ty, written_out: bool) -> Stri
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_places_given<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: Option<&Expr>, field: &str, span: &Span) -> Ty {
+pub(crate) fn check_core_places_given<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: Option<&Expr>, key: i64, field: &str, span: &Span) -> Ty {
     if value.is_none() {
+        if state.binding_view(field).is_some() { state.a_read_at(key, field, span); }
         let at = check_core_expr_empty_list(&state, field);
         if at >= 0 { state.flow.empty_lists.remove(&at); }
         return nikaia_std::index::or(state.lookup(field), || Ty::Unknown);
@@ -663,7 +664,7 @@ pub(crate) fn check_core_places_a_literal_field<H: CheckHost>(state: &mut CheckS
         let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
         check_core_kept_choice(state, world, &field_ty, v, span);
     }
-    let mut given = check_core_places_given(state, world, host, (init.value).as_ref(), &field, span);
+    let mut given = check_core_places_given(state, world, host, (init.value).as_ref(), key, &field, span);
     state.flow.lambda_expected = None;
     if init.value.is_some() {
         let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
@@ -819,7 +820,7 @@ pub(crate) fn check_core_places_a_with_field<H: CheckHost>(state: &mut CheckStat
         let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         for held in declared.iter() { if held.name == field { check_core_kept_choice(state, world, &held.ty, v, span); } }
     }
-    let mut given: Ty = check_core_places_given(state, world, host, (init.value).as_ref(), &field, span);
+    let mut given: Ty = check_core_places_given(state, world, host, (init.value).as_ref(), key, &field, span);
     if code_field { check_core_places_stored(state, world, host, (init.value).as_ref(), &format!("{}.{}", name, field)); }
     let mut at: i64 = -1;
     let mut i: i64 = 0;

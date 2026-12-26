@@ -138,10 +138,17 @@ fn check_core_places_given[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	value: ref Expr?,
+	key: i64,
 	field: String,
 	span: ref Span,
 ) -> Ty sync {
 	if value == null {
+		// **The shorthand reads the name** (ADR-118 D1, #4940), as `P { a: a }`
+		// does: after a value handed over it is refused, and a clone before it
+		// is not the last use.
+		if state.binding_view(field) != null {
+			state.a_read_at(key, field, span)
+		}
 		// **The field types an empty list or a `null` its shorthand names**
 		// (ADR-135 D2, #5237), as `P { a: a }` does.
 		let at = check_core_expr_empty_list(state, field)
@@ -1158,7 +1165,7 @@ fn check_core_places_a_literal_field[H: CheckHost](
 		let v: ref Expr = init.value ?? return true
 		check_core_kept_choice(state, world, field_ty, v, span)
 	}
-	let mut given = check_core_places_given(state, world, host, init.value, field, span)
+	let mut given = check_core_places_given(state, world, host, init.value, key, field, span)
 	state.flow.lambda_expected = null
 	// **A choice is lent arm by arm** (ADR-views-v5 D5, #5055).
 	if init.value != null {
@@ -1469,7 +1476,7 @@ fn check_core_places_a_with_field[H: CheckHost](
 			}
 		}
 	}
-	let mut given: Ty = check_core_places_given(state, world, host, init.value, field, span)
+	let mut given: Ty = check_core_places_given(state, world, host, init.value, key, field, span)
 	if code_field {
 		check_core_places_stored(state, world, host, init.value, f"{name}.{field}")
 	}
