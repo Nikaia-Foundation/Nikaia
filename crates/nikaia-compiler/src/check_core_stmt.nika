@@ -676,9 +676,14 @@ fn check_core_stmt_a_name_or_field(value: ref Expr) -> bool sync {
 	}
 }
 
-/// A list or an array of its own under a view of a run of its elements.
+/// A list or an array of its own under a view of a run of its elements, and
+/// one or its `T?` under such a view that may be absent (#4201).
 fn check_core_stmt_a_whole_run_viewed(found: ref Ty, want: ref Ty) -> bool sync {
 	return match want {
+		Ty::Nullable(run) => match found {
+			Ty::Nullable(held) => check_core_stmt_a_whole_run_viewed(held, run),
+			else => check_core_stmt_a_whole_run_viewed(found, run),
+		},
 		Ty::Pointed { item, slice, mutable } => slice
 			&& !mutable
 			&& !found.is_a_view()
@@ -2660,8 +2665,12 @@ fn check_core_stmt_let[H: CheckHost](
 					// **A `let mut` of a view of a value that copies holds the
 					// value** (ADR-387 D1): `let mut share = b` over a `ref B`
 					// is `*b` below, as the typed `let mut share: B = b` is, so
-					// the name's fields can be written.
-					if mutable && names.len() == 1 && shape.len() == 0 {
+					// the name's fields can be written. Not one of an entry's
+					// `or_insert`, which stays the view of its entry (#974).
+					if mutable
+						&& names.len() == 1
+						&& shape.len() == 0
+						&& !state.flow.std_entry_views.contains(id_of(value) as i64) {
 						let value_of = unviewed_type(found)
 						if state.a_view_copied_out(world, found, value_of, value) {
 							bound = value_of
@@ -3125,6 +3134,10 @@ fn check_core_stmt_let[H: CheckHost](
 	// **A hull of an open number, and what it hands out** (#2690).
 	if ty == null && state.an_open_hull_bound(world, bound, value) {
 		let marked = state.flow.open_hulls.insert(id)
+	}
+	let walk = state.walk_held(world, value)
+	if walk >= 0 {
+		state.flow.walk_lets.insert(id, walk)
 	}
 	if element_at != null {
 		state.flow.open_elements.insert(id, element_at ?? 0)
@@ -4676,6 +4689,9 @@ fn check_core_stmt_for_a_range(
 					span.start as i64,
 					check_core_stmt_open_number(first, false, span),
 				)
+				// No `let` stands where its type is written, so the literals
+				// carry it (D27, #4163).
+				state.flow.open_literal_lists.insert(span.start as i64)
 				frame[0].open_number = span.start as i64
 				state.open_number_given(world, span.start as i64, start, span)
 				state.open_number_given(world, span.start as i64, end, span)
@@ -5835,7 +5851,7 @@ fn check_core_stmt_for[H: CheckHost](
 	}
 	// **A walk of slices of such a list binds each slice as a list of its
 	// number** (ADR-285 D34): `for w in xs.windows(2) { for x in w { .. } }`.
-	let sliced: i64? = state.flow.open_slice_walks[id_of(iter) as i64]
+	let sliced: i64? = state.flow.open_slice_walks[state.walk_node(world, iter)]
 	if bindings.len() == 1 && frame.len() > 0 && sliced != null
 		&& open_slice_of_numbers(frame[0].ty.unseen()) {
 		state.flow.open_elements.insert(frame[0].id, state.open_root(sliced ?? 0))
@@ -5873,6 +5889,7 @@ fn check_core_stmt_for[H: CheckHost](
 						span.start as i64,
 						check_core_stmt_open_number(first, false, span),
 					)
+					state.flow.open_literal_lists.insert(span.start as i64)
 					frame[0].open_number = span.start as i64
 					for item in items {
 						state.open_number_given(world, span.start as i64, item, span)
@@ -7257,7 +7274,10 @@ fn check_core_block[H: CheckHost](
 	// on as `return r` does.
 	if count > 0 {
 		match block.stmts[count - 1].node {
-			Stmt::Expr(value) => state.a_held_cleanup_returned(world, value),
+			Stmt::Expr(value) => {
+				state.a_held_cleanup_returned(world, value)
+				state.a_block_comes_to(world, value)
+			},
 			else => {},
 		}
 	}

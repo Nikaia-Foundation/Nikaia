@@ -613,7 +613,7 @@ impl<T> MapTable<T> {
                 simd::store_proven(nikaia_std::proven::array_mut::<u8, 16>(&mut *ctrl, (i) as usize), simd::select(special, empty, deleted));
                 i = nikaia_std::proven::add::<i64>(i, 16);
             }
-            if buckets < 16 { for j in 0..buckets { { let __nikaia_stored = *nikaia_std::proven::read(&ctrl, (j) as usize); nikaia_std::proven::write(&mut *ctrl, (nikaia_std::proven::add::<i64>(j, 16)) as usize, __nikaia_stored); } } } else { for j in 0..16 { { let __nikaia_stored = *nikaia_std::proven::read(&ctrl, (j) as usize); nikaia_std::proven::write(&mut *ctrl, (nikaia_std::proven::add::<i64>(buckets, j)) as usize, __nikaia_stored); } } }
+            if buckets < 16 { for j in 0..buckets { { let __nikaia_stored = *nikaia_std::proven::read(&ctrl, (j) as usize); nikaia_std::proven::write(&mut *ctrl, (nikaia_std::proven::add::<i64>(j, 16)) as usize, __nikaia_stored); } } } else { for j in 0i64..16i64 { { let __nikaia_stored = *nikaia_std::proven::read(&ctrl, (j) as usize); nikaia_std::proven::write(&mut *ctrl, (nikaia_std::proven::add::<i64>(buckets, j)) as usize, __nikaia_stored); } } }
         };
         for at in 0..buckets {
             let marked = unsafe { *nikaia_std::proven::read(&{ let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) }, (at) as usize) == 128 };

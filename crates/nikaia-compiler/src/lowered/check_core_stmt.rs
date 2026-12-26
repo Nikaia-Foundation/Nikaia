@@ -428,6 +428,10 @@ pub(crate) fn check_core_stmt_a_name_or_field(value: &Expr) -> bool { matches!(v
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_a_whole_run_viewed(found: &Ty, want: &Ty) -> bool {
     match want {
+        Ty::Nullable(run) => { let run = nikaia_std::boxed::open(run); match found {
+            Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); check_core_stmt_a_whole_run_viewed(held, run) },
+            _ => check_core_stmt_a_whole_run_viewed(found, run),
+        } },
         Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; slice && !mutable && !found.is_a_view() && match found {
             Ty::Named { name, args, .. } => (name == ARRAY || name == "Vec" || name == "List") && !args.is_empty() && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).fits(item),
             _ => false,
@@ -1567,7 +1571,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
                     _ => { },
                 }
             }
-            if mutable && names.len() == 1 && shape.is_empty() {
+            if mutable && names.len() == 1 && shape.is_empty() && !state.flow.std_entry_views.contains(&(id_of(value) as i64)) {
                 let value_of = unviewed_type(&found);
                 if state.a_view_copied_out(world, &found, &value_of, Some(value)) { bound = value_of; }
             }
@@ -1826,6 +1830,8 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     if !part_opens.is_empty() { state.flow.open_parts.insert(id, part_opens); }
     if !field_opens.is_empty() { state.flow.open_fields.insert(id, field_opens); }
     if ty.is_none() && state.an_open_hull_bound(world, &bound, value) { let marked = state.flow.open_hulls.insert(id); }
+    let walk = state.walk_held(world, value);
+    if walk >= 0 { state.flow.walk_lets.insert(id, walk); }
     if element_at.is_some() {
         state.flow.open_elements.insert(id, nikaia_std::index::or(element_at, || 0));
         if element_levels > 1 { state.flow.open_levels.insert(id, element_levels); }
@@ -2595,6 +2601,7 @@ pub(crate) fn check_core_stmt_for_a_range(state: &mut CheckState, world: &CheckW
             if open.is_empty() && state.number_shaped(world, start) && state.number_shaped(world, end) && !frame.is_empty() && unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.ty.is_open() {
                 let first: String = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.name.to_string());
                 state.flow.open_numbers.insert(span.start as i64, check_core_stmt_open_number(&first, false, span));
+                state.flow.open_literal_lists.insert(span.start as i64);
                 (*unsafe { nikaia_std::proven::slot(&mut *frame, (0) as usize) }).open_number = Some(span.start as i64);
                 state.open_number_given(world, span.start as i64, start, span);
                 state.open_number_given(world, span.start as i64, end, span);
@@ -2887,7 +2894,7 @@ pub(crate) fn check_core_stmt_walk_words(world: &CheckWorld<'_, '_, '_, '_, '_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_core_stmt_walk_words_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<String> {
+pub(crate) fn check_core_stmt_walk_words_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<String> {
     for item in view.items.iter() {
         match &item.node {
             Item::Impl { trait_name, target, words, .. } => {
@@ -3186,7 +3193,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         Expr::Field { .. } => state.open_list_of(world, iter),
         _ => None,
     };
-    let sliced: Option<i64> = (*nikaia_std::index::get(&state.flow.open_slice_walks, &(id_of(iter) as i64))).copied();
+    let sliced: Option<i64> = (*nikaia_std::index::get(&state.flow.open_slice_walks, &(state.walk_node(world, iter)))).copied();
     if bindings.len() == 1 && !frame.is_empty() && sliced.is_some() && open_slice_of_numbers(&unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.ty.unseen()) { state.flow.open_elements.insert(unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.id, state.open_root(nikaia_std::index::or(sliced, || 0))); }
     if bindings.len() == 1 && !frame.is_empty() && walked.is_some() {
         let list = nikaia_std::index::or(walked, || (0, 0));
@@ -3209,6 +3216,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
                 if all_numbers {
                     let first: String = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.name.to_string());
                     state.flow.open_numbers.insert(span.start as i64, check_core_stmt_open_number(&first, false, span));
+                    state.flow.open_literal_lists.insert(span.start as i64);
                     (*unsafe { nikaia_std::proven::slot(&mut frame, (0) as usize) }).open_number = Some(span.start as i64);
                     for item in items.iter() { state.open_number_given(world, span.start as i64, item, span); }
                 }
@@ -4059,7 +4067,10 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
     check_crossings_open_holders_typed(state, world);
     if count > 0 {
         match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.node {
-            Stmt::Expr(value) => { state.a_held_cleanup_returned(world, value); },
+            Stmt::Expr(value) => {
+                state.a_held_cleanup_returned(world, value);
+                state.a_block_comes_to(world, value);
+            },
             _ => { },
         }
     }
@@ -7190,7 +7201,7 @@ pub(crate) fn check_core_returned_counted(world: &CheckWorld<'_, '_, '_, '_, '_,
     named
 }
 
-pub(crate) fn check_core_names_read_in(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>) -> Option<collections::BTreeSet<String>> {
+pub(crate) fn check_core_names_read_in(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<collections::BTreeSet<String>> {
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in file.items.iter() {
         match &item.node {
@@ -7228,12 +7239,12 @@ pub(crate) fn check_core_names_read_in(file: &ParsedView<'_, '_, '_, '_, '_, '_,
     Some(read)
 }
 
-pub(crate) fn check_core_names_any(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, names: &collections::BTreeSet<String>) -> bool {
+pub(crate) fn check_core_names_any(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &collections::BTreeSet<String>) -> bool {
     let read = match check_core_names_read_in(file) { Some(__nikaia_value) => __nikaia_value, None => return true };
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { read.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
-pub(crate) fn check_core_names_read(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], with_here: bool) -> CheckNamesRead {
+pub(crate) fn check_core_names_read(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], with_here: bool) -> CheckNamesRead {
     let mut named: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut grammars: i64 = 0;
     for file in files.iter() {

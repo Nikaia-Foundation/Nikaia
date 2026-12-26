@@ -186,7 +186,7 @@ pub(crate) fn sysroot_declared_text(source: &str, start: i64, end: i64, cut: &[(
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sysroot_declared(source: &str, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>) -> (Vec<SysrootDeclared>, String) {
+pub fn sysroot_declared(source: &str, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> (Vec<SysrootDeclared>, String) {
     let mut out: Vec<SysrootDeclared> = vec![];
     let mut whole: String = String::from("");
     for item in unit.items.iter() {
@@ -208,7 +208,7 @@ pub fn sysroot_declared(source: &str, unit: &ParsedView<'_, '_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn sysroot_item_names(item: &Spanned<Item>, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<String> {
+pub(crate) fn sysroot_item_names(item: &Spanned<Item>, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<String> {
     let mut names: Vec<String> = vec![];
     match &item.node {
         Item::Fn { name, .. } => { let name = *name; names.push(unit.text(match name { Some(__nikaia_value) => __nikaia_value, None => return names })); },
@@ -873,15 +873,15 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(text.contains("d\ttake\tb:a\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"d\\ttake\\tb:a\\n\"))", None, &[]) };
     let unknown = nikaia_std::block::Text::from(text.replace("l\tPool.run\tno\n", "x\tPool.run\tno\n"));
     if !(unknown != text) { nikaia_std::abort::assertion_failed("assert(unknown != text)", None, &[("unknown", (&&nikaia_std::abort::Operand(&(unknown))).shown()), ("text", (&&nikaia_std::abort::Operand(&(text))).shown()), ]) };
-    if !(sysroot_ledger_read(&unknown).is_none()) { nikaia_std::abort::assertion_failed("assert(sysroot_ledger_read(unknown) == null)", None, &[("sysroot_ledger_read(unknown)", (&&nikaia_std::abort::Operand(&(sysroot_ledger_read(&unknown)))).shown()), ]) };
+    match (&(sysroot_ledger_read(&unknown)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(sysroot_ledger_read(unknown) == null)", None, &[("sysroot_ledger_read(unknown)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let mut other = ledger.clone();
     let taken = match nikaia_std::index::get_mut(&mut other.functions, "take") { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
     taken.by_value = vec![String::from("a,b")];
     let other_kept = sysroot_ledger_text(&other, &Provenance::Trusted, &found);
     if !(other_kept.is_none()) { nikaia_std::abort::assertion_failed("assert(other_kept == null)", None, &[("other_kept", (&&nikaia_std::abort::Operand(&(other_kept))).shown()), ]) };
-    if !(sysroot_ledger_difference(&other, &ledger) == "`take` reads back otherwise") { nikaia_std::abort::assertion_failed("assert(sysroot_ledger_difference(other, ledger) == \"`take` reads back otherwise\")", None, &[("sysroot_ledger_difference(other, ledger)", (&&nikaia_std::abort::Operand(&(sysroot_ledger_difference(&other, &ledger)))).shown()), ]) };
-    if !(sysroot_ledger_difference(&ledger, &Ledger::blank()) == "`take` is not read back") { nikaia_std::abort::assertion_failed("assert(sysroot_ledger_difference(ledger, Ledger::blank()) == \"`take` is not read back\")", None, &[("sysroot_ledger_difference(ledger, Ledger::blank())", (&&nikaia_std::abort::Operand(&(sysroot_ledger_difference(&ledger, &Ledger::blank())))).shown()), ]) };
-    if !(sysroot_ledger_difference(&Ledger::blank(), &ledger) == "`take` is read back and was not written") { nikaia_std::abort::assertion_failed("assert(sysroot_ledger_difference(Ledger::blank(), ledger) == \"`take` is read back and was not written\")", None, &[("sysroot_ledger_difference(Ledger::blank(), ledger)", (&&nikaia_std::abort::Operand(&(sysroot_ledger_difference(&Ledger::blank(), &ledger)))).shown()), ]) };
+    match (&(sysroot_ledger_difference(&other, &ledger)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "`take` reads back otherwise") { nikaia_std::abort::assertion_failed("assert(sysroot_ledger_difference(other, ledger) == \"`take` reads back otherwise\")", None, &[("sysroot_ledger_difference(other, ledger)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(sysroot_ledger_difference(&ledger, &Ledger::blank())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "`take` is not read back") { nikaia_std::abort::assertion_failed("assert(sysroot_ledger_difference(ledger, Ledger::blank()) == \"`take` is not read back\")", None, &[("sysroot_ledger_difference(ledger, Ledger::blank())", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(sysroot_ledger_difference(&Ledger::blank(), &ledger)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "`take` is read back and was not written") { nikaia_std::abort::assertion_failed("assert(sysroot_ledger_difference(Ledger::blank(), ledger) == \"`take` is read back and was not written\")", None, &[("sysroot_ledger_difference(Ledger::blank(), ledger)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 

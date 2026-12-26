@@ -126,7 +126,7 @@ impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> TierAsk<'a, 'a1, 'a2, 'a3,
     pub(crate) fn __owned(self) -> Self { self }
 }
 
-pub fn tier_beside_members(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub fn tier_beside_members(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for file in files.iter() {
         for item in file.items.iter() {
@@ -139,7 +139,7 @@ pub fn tier_beside_members(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>])
     out
 }
 
-pub(crate) fn tier_members_in(pattern: &Pattern, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn tier_members_in(pattern: &Pattern, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut collections::BTreeSet<String>) {
     match pattern {
         Pattern::Members { ty, .. } => { out.insert(nikaia_std::block::Text::from(file.text(ty.name).to_string())); },
         Pattern::Seq(parts) => { for part in parts.iter() { tier_members_in(&part.node, file, out); } },
@@ -152,7 +152,7 @@ pub(crate) fn tier_members_in(pattern: &Pattern, file: &ParsedView<'_, '_, '_, '
     }
 }
 
-pub fn tier_beside_lists(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub fn tier_beside_lists(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut methods: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
     for file in files.iter() {
@@ -192,7 +192,7 @@ pub fn tier_beside_lists(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -
     out
 }
 
-pub fn tier_beside_views(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub fn tier_beside_views(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut methods: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
     for file in files.iter() {
         for item in file.items.iter() {
@@ -234,7 +234,7 @@ pub(crate) fn owned_text_list(names: &winnow_grammar::InternerContext, ty: &Type
     plain_string(names, element) && !element.is_nullable && !element.lasting
 }
 
-pub fn tier_beside_calls(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub fn tier_beside_calls(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut declared: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut called: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for file in files.iter() {
@@ -293,7 +293,7 @@ pub(crate) fn bc_item(item: &Item, words: &winnow_grammar::InternerContext, own:
     }
 }
 
-pub fn tier_code_fields(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<(String, Vec<bool>)>> {
+pub fn tier_code_fields(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<(String, Vec<bool>)>> {
     let mut out: collections::BTreeMap<String, Vec<(String, Vec<bool>)>> = collections::BTreeMap::new();
     for file in files.iter() {
         for item in file.items.iter() {
@@ -314,7 +314,7 @@ pub fn tier_code_fields(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) ->
     out
 }
 
-pub fn tier_beside_fields(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<FieldContract>> {
+pub fn tier_beside_fields(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<FieldContract>> {
     let mut out: collections::BTreeMap<String, Vec<FieldContract>> = collections::BTreeMap::new();
     for file in files.iter() {
         for item in file.items.iter() {
@@ -1759,7 +1759,7 @@ pub(crate) fn bind_static_payloads(pattern: &MatchPattern, ask: &TierAsk<'_, '_,
     match pattern {
         MatchPattern::Tuple { path, parts } => {
             if path.is_empty() { return false; }
-            let written = unaliased_in(ask.aliases, &joined_segments(path, ask.names));
+            let written = joined_segments(path, ask.names);
             let declared = match match *nikaia_std::index::get(&walk.declared.variants, &written) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -1773,7 +1773,7 @@ pub(crate) fn bind_static_payloads(pattern: &MatchPattern, ask: &TierAsk<'_, '_,
             }
         },
         MatchPattern::Named { path, fields, .. } => {
-            let owner = unaliased_in(ask.aliases, &joined_segments(path, ask.names));
+            let owner = joined_segments(path, ask.names);
             for field in fields.iter() {
                 let name = nikaia_std::block::Text::from(ask.names.resolve(field.name).to_string());
                 let key = (nikaia_std::block::Text::from(owner.to_string()), nikaia_std::block::Text::from(name.to_string()));
@@ -1895,7 +1895,7 @@ pub(crate) fn bind_lent_payloads(pattern: &MatchPattern, scrutinee: &Expr, ask: 
     match pattern {
         MatchPattern::Tuple { path, parts } => {
             if path.is_empty() || joined_segments(path, ask.names) == "Some" { return; }
-            let written = unaliased_in(ask.aliases, &joined_segments(path, ask.names));
+            let written = joined_segments(path, ask.names);
             if !lent_root(scrutinee, ask, walk) { return; }
             let mut at: i64 = 0;
             for part in parts.iter() {
@@ -1907,7 +1907,7 @@ pub(crate) fn bind_lent_payloads(pattern: &MatchPattern, scrutinee: &Expr, ask: 
         },
         MatchPattern::Named { path, fields, .. } => {
             if !lent_root(scrutinee, ask, walk) { return; }
-            let owner = unaliased_in(ask.aliases, &joined_segments(path, ask.names));
+            let owner = joined_segments(path, ask.names);
             for field in fields.iter() {
                 let text = match payload_text(&owner, &nikaia_std::block::Text::from(ask.names.resolve(field.name).to_string()), -1, ask, &walk) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 lend_a_payload(&field.pat, text, ask, walk);
@@ -2145,7 +2145,7 @@ pub(crate) fn ends_in_made_text(block: &Block, ask: &TierAsk<'_, '_, '_, '_, '_,
         let made = match end {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let __keep_122573 = nikaia_std::tether::Keep::new();
+                let __keep_122465 = nikaia_std::tether::Keep::new();
                 let bound = match hb_let_value(block, ask.names.resolve(name), ask.names) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let mut values: Vec<&Expr> = vec![];
                 choice_ends(bound, &mut values);
@@ -8312,7 +8312,7 @@ pub struct SliceFills {
     pub pieces: collections::BTreeMap<String, bool>,
 }
 
-pub fn tier_slice_fills(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> SliceFills {
+pub fn tier_slice_fills(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> SliceFills {
     let mut filled: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
     let mut pieces: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
     for file in files.iter() { for item in file.items.iter() { sf_item(&item.node, file.words, &mut filled, &mut pieces); } }
@@ -9283,7 +9283,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_494569 = nikaia_std::tether::Keep::new();
+    let __keep_494461 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

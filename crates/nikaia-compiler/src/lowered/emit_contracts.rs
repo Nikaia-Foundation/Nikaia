@@ -49,7 +49,7 @@ pub trait EmitContractsHost {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub fn emit_contracts_state<H: EmitContractsHost, P: EmitHolesHost>(host: &H, parsed: &P, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], program: &Program, own_contracts: std::sync::Arc<Ledger>, described: std::sync::Arc<Ledger>, library: &Ledger, own_methods: &MethodIndex, library_methods: &MethodIndex, checked: Option<CheckFacts>, checked_plans: Option<Vec<BufferPlan>>, refused: &collections::BTreeMap<i64, TierRefusal>, build: &EmitContractsBuild, graphs: Option<EmitReachGraphs>) -> Option<EmitContractsMade> {
+pub fn emit_contracts_state<H: EmitContractsHost, P: EmitHolesHost>(host: &H, parsed: &P, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], program: &Program, own_contracts: std::sync::Arc<Ledger>, described: std::sync::Arc<Ledger>, library: &Ledger, own_methods: &MethodIndex, library_methods: &MethodIndex, checked: Option<CheckFacts>, checked_plans: Option<Vec<BufferPlan>>, refused: &collections::BTreeMap<i64, TierRefusal>, build: &EmitContractsBuild, graphs: Option<EmitReachGraphs>) -> Option<EmitContractsMade> {
     if units.is_empty() { return None; }
     let first = unsafe { nikaia_std::proven::read(&units, (0) as usize) };
     let words = unsafe { nikaia_std::proven::read(&units, (0) as usize) }.words;
@@ -119,18 +119,19 @@ pub fn emit_contracts_state<H: EmitContractsHost, P: EmitHolesHost>(host: &H, pa
             if !ensures.is_empty() { kani_ensures.insert(nikaia_std::block::Text::from(name.to_string()), ensures.copy_owned()); }
         }
     }
-    let mut state = EmitState { described: described.clone(), view_slots: emit_tables_read_view_slots(&own_contracts).into_iter().filter(|__nikaia_tuple14153| {
-        let (name, _) = __nikaia_tuple14153;
+    let built_at_build_time = emit_holes_built_at_build_time(parsed, words, items, &propagation.folded_comptimes); #[allow(unused_mut, clippy::redundant_locals)] let mut kani = kani;
+    let mut state = EmitState { described: described.clone(), view_slots: emit_tables_read_view_slots(&own_contracts).into_iter().filter(|__nikaia_tuple14275| {
+        let (name, _) = __nikaia_tuple14275;
         name.contains("::")
     }).chain(units.iter().flat_map(|unit| { emit_tables_view_slots(unit.words, unit.items, &package_wide) })).chain(emit_tables_read_view_slots(&described).into_iter()).collect(), borrowing: emit_tables_borrowing_structs_beside(words, items, &package_wide).iter().map(move |s| { nikaia_std::block::Text::from(words.resolve(*s).to_string()) }).chain(package_wide.iter().cloned()).collect(), tethered: emit_tables_tethered(&own_contracts, beside), declared_errors: emit_tables_declared_errors(units), crossing_candidates: emit_tables_crossing_candidates(units), carries_input: host.carries_input(&own_contracts), fold_callees, loop_callees, files_beside: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match beside.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |other| { !emit_contracts_same_file(other, first) }) { __nikaia_found = true; break; } } __nikaia_found } } }), by_name: tables.by_name, grammars: tables.grammars, methods: tables.methods, keep_plans, structs: tables.structs, structs_beside: emit_tables_structs_beside(beside), phantoms: emit_tables_phantoms(units, beside), prelude_taken: emit_tables_prelude_taken(units), template_holes: collections::BTreeMap::new(), template_errors: collections::BTreeMap::new(), hole_wraps: host.hole_wraps(), kept_calls: collections::BTreeMap::new(), uses_std: tables.uses_std, is_std: false, package_grammar: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |unit| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match unit.items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| { matches!(item.node, Item::Grammar(_)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } }), crate_root: nikaia_std::block::Text::from(build.crate_root.to_string()), offered_to_rust: build.offered_to_rust, a_copy: build.a_copy, every_item_public: build.every_item_public, environment_untrusted: build.environment_untrusted, kani, kani_weaken, kani_ensures, raw_path_checks: collections::BTreeMap::new(), fails: tables.fails, trusted_input: build.trusted, unchecked_assumes: unchecked, believed_arithmetic, escaped_holes: escapes.holes, escaped_wholes: escapes.wholes, trusted_lets: plan.lets, escaped_lets: plan.escaped, returned_lets: plan.returned, fast_slots: plan.slots, seeded_calls: host.seeded_calls(), seeds: host.seeds(), proven_indices, proven_arithmetic, proven_negations, proven_conversions: if build.overflow_removed { proven.conversions.copy_owned() } else { collections::BTreeSet::new() }, tested_indices, tested_arithmetic, tested_negations, bounds_tested: !build.bounds_removed, overflow_tested: !build.overflow_removed, proven_calls: proven.calls, facts: propagation, cleaned_types: nikaia_std::index::or(match own_contracts.implementations.get("Cleanup") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || collections::BTreeSet::new().into()), shared: shared.counts.copy_owned(), instancing: shared.instancing.clone(), quiet: shared.quiet.copy_owned(), built_at_build_time: emit_holes_built_at_build_time(parsed, words, items), pausing_reach: made_graphs.pausing_reach.clone(), code_cycle_graph: made_graphs.code_cycle_graph.clone(), own_contracts, dsl_drivers: drivers(words, items).into_iter().collect(), foreign_params: foreign_params(words, items), opaque_handles: opaque_handles(words, items), foreign_results: foreign_results(words, items), entry: true, sums: collections::BTreeMap::new(), sums_written: collections::BTreeSet::new(), here_functions: collections::BTreeSet::new() };
+    }, || collections::BTreeSet::new().into()), shared: shared.counts.copy_owned(), instancing: shared.instancing.clone(), quiet: shared.quiet.copy_owned(), built_at_build_time, pausing_reach: made_graphs.pausing_reach.clone(), code_cycle_graph: made_graphs.code_cycle_graph.clone(), own_contracts, dsl_drivers: drivers(words, items).into_iter().collect(), foreign_params: foreign_params(words, items), opaque_handles: opaque_handles(words, items), foreign_results: foreign_results(words, items), entry: true, sums: collections::BTreeMap::new(), sums_written: collections::BTreeSet::new(), here_functions: collections::BTreeSet::new() };
     let holes = emit_holes_tables(parsed, words, items);
     state.template_holes = holes.holes;
     state.template_errors = holes.errors;
     state.kept_calls = holes.kept_calls;
-    let world = EmitWorld { words, aliases: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.aliases, items, library, own_methods, library_methods, weights: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.weights };
+    let world = EmitWorld { words, aliases: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.aliases, items, library, own_methods, library_methods, weights: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.weights, spans: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.spans, origin: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.origin };
     state.here_functions = state.emit_here_functions(&world);
     let mut sums = state.error_sums(&world);
     if units.len() <= 2 || emit_contracts_declares_main(words, items) {
@@ -142,11 +143,11 @@ pub fn emit_contracts_state<H: EmitContractsHost, P: EmitHolesHost>(host: &H, pa
     let coalesced = vc_coalesced(&state.facts);
     let mut_viewed = vc_mut_viewed(&state.facts);
     let lent_args = vc_lent_args(&state.facts);
-    let ask = VcAsk { names: words, items, own: &state.own_contracts.clone(), library, own_methods, library_methods, lent: &state.facts.lent_lets, coalesced: &coalesced, refused, viewed: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.viewed_arms, mut_viewed: &mut_viewed, receiver_views: &state.facts.receiver_views, view_holders: &state.facts.view_holders, cut_gives: &state.facts.cut_gives, positions: &state.facts.pos_views, lent_fields: &state.facts.lent_fields, lent_args: &lent_args, read_ahead: &state.facts.read_ahead, handed_as: &state.facts.handed_as };
+    let ask = VcAsk { names: words, items, own: &state.own_contracts.clone(), library, own_methods, library_methods, lent: &state.facts.lent_lets, coalesced: &coalesced, refused, viewed: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.viewed_arms, mut_viewed: &mut_viewed, receiver_views: &state.facts.receiver_views, view_holders: &state.facts.view_holders, cut_gives: &state.facts.cut_gives, positions: &state.facts.pos_views, lent_fields: &state.facts.lent_fields, lent_args: &lent_args, read_ahead: &state.facts.read_ahead, handed_as: &state.facts.handed_as, copied: &state.facts.copied_apart };
     Some(EmitContractsMade { give_ups: vc_analyse(&ask, &mut |e| { emit_holes_literal(parsed, words, e) }).give_ups, state, order_proofs })
 }
 
-pub(crate) fn emit_contracts_same_file(a: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, b: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+pub(crate) fn emit_contracts_same_file(a: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, b: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     if (a.items.len() as i64) != b.items.len() as i64 { return false; }
     for (mine, theirs) in a.items.iter().zip(b.items.iter()) {
         if mine.span != theirs.span { return false; }
@@ -171,16 +172,16 @@ pub struct EmitReachGraphs {
     pub code_cycle_graph: std::sync::Arc<collections::BTreeMap<String, collections::BTreeSet<String>>>,
 }
 
-pub fn emit_contracts_package_graphs(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], contracts: &Ledger) -> EmitReachGraphs { EmitReachGraphs { pausing_reach: std::sync::Arc::new(emit_contracts_pausing_reach(units, contracts)), code_cycle_graph: std::sync::Arc::new(emit_contracts_code_cycle_graph(units, contracts)) } }
+pub fn emit_contracts_package_graphs(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], contracts: &Ledger) -> EmitReachGraphs { EmitReachGraphs { pausing_reach: std::sync::Arc::new(emit_contracts_pausing_reach(units, contracts)), code_cycle_graph: std::sync::Arc::new(emit_contracts_code_cycle_graph(units, contracts)) } }
 
-pub(crate) fn emit_contracts_pausing_reach(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], contracts: &Ledger) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
+pub(crate) fn emit_contracts_pausing_reach(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], contracts: &Ledger) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
     let index = reach_pausing_index(contracts);
     let mut graph: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     for unit in units.iter() { for (key, reached) in pausing_edges(unit.words, unit.aliases, unit.items, &index).into_iter() { graph.entry(String::from(key)).or_default().extend(reached); } }
     pausing_reach(&graph, contracts)
 }
 
-pub(crate) fn emit_contracts_code_cycle_graph(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], contracts: &Ledger) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
+pub(crate) fn emit_contracts_code_cycle_graph(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], contracts: &Ledger) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
     let index = reach_running_index(contracts);
     let mut graph: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     for unit in units.iter() { for (key, reached) in code_cycle_edges(unit.words, unit.aliases, unit.items, &index).into_iter() { graph.entry(String::from(key)).or_default().extend(reached); } }

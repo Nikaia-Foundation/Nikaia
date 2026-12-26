@@ -1,0 +1,13 @@
+// A build-time run may call a `sync` function that may `panic()` (Part II 10.2,
+// #1108): `panic` stops the run and touches nothing outside the program.
+
+fn pick(n: i64) -> i64 sync {
+	if n > 10 { panic("too big") }
+	return n * 2
+}
+
+comptime X: i64 = pick(3)
+
+fn main() throws {
+	print(f"{X}")
+}

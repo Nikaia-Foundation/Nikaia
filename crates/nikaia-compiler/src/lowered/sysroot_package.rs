@@ -193,7 +193,7 @@ pub(crate) fn sysroot_package_raw_string(text: &str, at: i64) -> Option<i64> {
     None
 }
 
-pub(crate) fn sysroot_package_facade(file: &str, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>) -> String {
+pub(crate) fn sysroot_package_facade(file: &str, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> String {
     #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     names.reserve_in(unit.items.iter().size_hint().0, nikaia_std::block::place::Block); for item in unit.items.iter() {
         let name: String = match &item.node {
@@ -225,7 +225,7 @@ pub(crate) fn sysroot_package_facade(file: &str, unit: &ParsedView<'_, '_, '_, '
     }
 }
 
-pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> Vec<(String, String)> {
+pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> Vec<(String, String)> {
     #[allow(unused_mut)] let mut imports: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     #[allow(unused_mut)] let mut modules: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut imports = imports;
     #[allow(unused_mut)] let mut facades: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut imports = imports; #[allow(unused_mut, clippy::redundant_locals)] let mut modules = modules;
@@ -367,9 +367,9 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let none: Vec<(String, String)> = vec![];
     let theirs: Vec<(String, Vec<(String, String)>)> = vec![];
     let elsewhere: Vec<(String, String)> = vec![];
-    if !(sysroot_package_with_dependencies(&none, &theirs, &elsewhere).is_none()) { nikaia_std::abort::assertion_failed("assert(sysroot_package_with_dependencies(none, theirs, elsewhere) == null)", None, &[("sysroot_package_with_dependencies(none, theirs, elsewhere)", (&&nikaia_std::abort::Operand(&(sysroot_package_with_dependencies(&none, &theirs, &elsewhere)))).shown()), ]) };
+    match (&(sysroot_package_with_dependencies(&none, &theirs, &elsewhere)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(sysroot_package_with_dependencies(none, theirs, elsewhere) == null)", None, &[("sysroot_package_with_dependencies(none, theirs, elsewhere)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let one: Vec<(String, String)> = vec![(String::from("lowered.rs"), String::from(""))];
-    if !(sysroot_package_with_dependencies(&one, &theirs, &elsewhere).is_some()) { nikaia_std::abort::assertion_failed("assert(sysroot_package_with_dependencies(one, theirs, elsewhere) != null)", None, &[("sysroot_package_with_dependencies(one, theirs, elsewhere)", (&&nikaia_std::abort::Operand(&(sysroot_package_with_dependencies(&one, &theirs, &elsewhere)))).shown()), ]) };
+    match (&(sysroot_package_with_dependencies(&one, &theirs, &elsewhere)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_some()) { nikaia_std::abort::assertion_failed("assert(sysroot_package_with_dependencies(one, theirs, elsewhere) != null)", None, &[("sysroot_package_with_dependencies(one, theirs, elsewhere)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 

@@ -15,6 +15,7 @@ pub(crate) fn call_written_name(words: &winnow_grammar::InternerContext, func: &
             }
             return Some(nikaia_std::block::Text::from(parts.join("::")));
         },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); return call_written_name(words, base); },
         _ => { },
     }
     None

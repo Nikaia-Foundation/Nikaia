@@ -140,7 +140,7 @@
 20-nikaia-advance.md #7 lowered (as written)  fn size[K](k: K) -> i64 sync {
 20-nikaia-advance.md #8 refused (as written) [NK1135]  struct User {
 20-nikaia-advance.md #9 refused (as written) [NK1135,NK1181]  @meta::Attribute(field)
-20-nikaia-advance.md #10 refused (as written) [NK1171]  use std::meta
+20-nikaia-advance.md #10 lowered (as written)  use std::meta
 20-nikaia-advance.md #11 fragment (as written)  use sqlite                                // a driver p…
 20-nikaia-advance.md #12 lowered (as written)  impl Template {
 20-nikaia-advance.md #13 fragment (as written)  rule expr -> Expr # "expression" =
@@ -192,7 +192,7 @@
 30-nikaia-tooling.md #19 lowered (as written)  use std::io
 30-nikaia-tooling.md #20 lowered (as written) [about-a-refusal]  use std::io
 30-nikaia-tooling.md #21 lowered (as written)  use std::io
-30-nikaia-tooling.md #22 refused (a body) [NK1117,NK1171]  io::stdout().whole fn {
+30-nikaia-tooling.md #22 refused (a body) [NK1117]  io::stdout().whole fn {
 30-nikaia-tooling.md #23 refused (a body) [NK1117]  print(f"{name}: ")
 30-nikaia-tooling.md #24 lowered (as written)  use std::time
 30-nikaia-tooling.md #25 lowered (as written)  use http

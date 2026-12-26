@@ -150,6 +150,10 @@ pub(crate) fn check_core_comptime_viewed(declared: &Ty) -> Ty {
             viewed.reserve(parts.iter().size_hint().0); for part in parts.iter() { viewed.push(check_core_comptime_viewed(part)); }
             Ty::Tuple(viewed)
         },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
+            Ty::Named { name, args, view } if { let view = *view; name == ARRAY && !view } => Ty::Nullable(nikaia_std::block::Boxed::new(check_core_comptime_viewed(inner))),
+            _ => declared.clone(),
+        } },
         _ => declared.clone(),
     }
 }
@@ -248,6 +252,29 @@ pub(crate) fn check_core_comptime_all_turned(state: &CheckState, world: &CheckWo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_comptime_reads<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr) {
+    check_core_comptime_reads_in(state, world, host, &check_visit_preorder(value));
+    for held in check_visit_expr_blocks(value) { for block in check_visit_blocks_within(held) { for stmt in block.stmts.iter() { check_core_comptime_reads_in(state, world, host, &check_visit_stmt(&stmt.node)); } } }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_comptime_reads_in<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, reads: &[&Expr]) {
+    for read in reads.iter() {
+        let read = *read;
+        match read {
+            Expr::Variable(name, _) => {
+                let name = *name;
+                state.facts.folded_comptimes.insert(nikaia_std::block::Text::from(world.words.resolve(name).to_string()));
+            },
+            _ => { },
+        }
+        if check_visit_has_holes(read) { for hole in host.literal_holes(read) { check_core_comptime_reads(state, world, host, &hole); } }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: winnow_grammar::Symbol, ty: Option<&Type>, value: &Expr, bounds: &[ConfigArg], span: &Span) -> Ty {
     match value {
@@ -255,8 +282,8 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             let context = *context; let entry = *entry; let package = *package; let target = *target;
             let written = nikaia_std::block::Text::from(world.words.resolve(target).to_string());
             if context.is_none() && !is_deferred(&written, content) {
-                let __keep_13457 = nikaia_std::tether::Keep::new();
-                let over = check_core_dsl_named(world, target, package, entry, &__keep_13457);
+                let __keep_14841 = nikaia_std::tether::Keep::new();
+                let over = check_core_dsl_named(world, target, package, entry, &__keep_14841);
                 if over.is_some() {
                     let named = match over { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
                     let runs: Option<String> = named.runs();
@@ -273,17 +300,10 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
     let outside = state.flow.inside_a_comptime;
     state.flow.inside_a_comptime = true;
     let walked_from = state.findings.len() as i64;
-    let found = check_core_expr(state, world, host, value, span);
+    let (seen, met) = check_core_comptime_walked(state, world, host, value, span);
     state.flow.inside_a_comptime = outside;
-    for read in check_visit_preorder(value) {
-        match read {
-            Expr::Variable(read_name, _) => {
-                let read_name = *read_name;
-                state.facts.folded_comptimes.insert(nikaia_std::block::Text::from(world.words.resolve(read_name).to_string()));
-            },
-            _ => { },
-        }
-    }
+    let found = if state.a_view_that_copies(world, &seen) { unviewed_type(&seen) } else { seen };
+    check_core_comptime_reads(state, world, host, value);
     let mut said_a_name = false;
     let mut at = walked_from;
     while at < state.findings.len() as i64 {
@@ -291,6 +311,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     let bound = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
+    let fails = !check_defaults_errors_since(&state, walked_from) && check_core_comptime_can_fail(state, world, value, &met, &format!("`{}`", bound), format!("Handle the failure in the value, `… catch {{ … }}`, or write `let {} = …` to compute it while the program runs.", bound), span);
     state.nameable(&bound, span, "a `comptime`");
     let mut want: Option<Ty> = None;
     if ty.is_some() {
@@ -317,12 +338,12 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
         }
     }
     let mut folded: Option<CheckConstant> = None;
-    if !waits_for_a_turn && !marked { folded = state.constant_of(world, &read); }
+    if !waits_for_a_turn && !marked && !fails { folded = state.constant_of(world, &read); }
     let mut fold_type: Option<String> = None;
     let mut evaluated: Option<BuildValue> = None;
-    let mut said = waits_for_a_turn;
+    let mut said = waits_for_a_turn || fails;
     let is_null = matches!(read, Expr::LitNull(_));
-    if waits_for_a_turn { } else if is_null && check_core_comptime_nullable(nikaia_std::index::or(want.as_ref(), || &Ty::Unknown)) { evaluated = Some(BuildValue::Variant { ty: String::from("Option"), variant: String::from("None"), payload: vec![] }); } else if folded.is_some() {
+    if waits_for_a_turn || fails { } else if is_null && check_core_comptime_nullable(nikaia_std::index::or(want.as_ref(), || &Ty::Unknown)) { evaluated = Some(BuildValue::Variant { ty: String::from("Option"), variant: String::from("None"), payload: vec![] }); } else if folded.is_some() {
         let one = match folded { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         let pinned: Option<String> = match one.pinned.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -484,6 +505,62 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
     Ty::Tuple(vec![])
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_comptime_walked<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, span: &Span) -> (Ty, CheckGuarded) {
+    let saved = check_core_expr_hold_a_task(state);
+    let found = check_core_expr(state, world, host, value, span);
+    let met: CheckGuarded = nikaia_std::index::or(match state.flow.guarded.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || CheckGuarded::nothing());
+    check_core_expr_task_held(state, saved);
+    (found, met)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_comptime_runs_a_package_grammar(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_expr(value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |expr| {
+        let func = match expr {
+            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
+            _ => return false,
+        };
+        let segments = match func {
+            Expr::Path(segments, _) => segments,
+            _ => return false,
+        };
+        if segments.len() != 3 { return false; }
+        let contract = match world.own.functions.get(nikaia_std::index::as_text(&(check_core_call_joined(world, segments)))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let error = match contract.fails_with.get(0) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let first = &match signature.params.get(0) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        contract.fails_with.len() == 1 && a_grammar_error(&error) && first.0 == "input"
+    }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_comptime_can_fail(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, met: &CheckGuarded, subject: &str, help: String, span: &Span) -> bool {
+    if !met.fallible { return false; }
+    let forbidden = comptime_culprit(world.words, value, world.own, &mut |key| {
+        let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => match world.library.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false } };
+        bt_may_not_run(&contract).is_some()
+    });
+    if forbidden.is_some() { return false; }
+    let (grammars, _) = host_grammars_and_enums(world);
+    let runs = host_runs_a_grammar(world, value, &grammars) || check_core_comptime_runs_a_package_grammar(world, value);
+    if runs && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match met.thrown.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |error| { a_grammar_error(error) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return false; }
+    #[allow(unused_mut)] let mut errors: Vec<String> = vec![];
+    let mut named = true;
+    for error in met.thrown.iter() { if error == "?" || throws_given(error) { named = false; } else { errors.push(nikaia_std::block::Text::from(error.to_string())); } }
+    let mut what: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut errors = errors;
+    if named && !errors.is_empty() { what = format!(" with {}", names_listed(&errors)); }
+    state.findings.push(check_refusal("NK2605", span, format!("{} can't be computed while the program is built, because it can fail{}.", subject, what), vec![String::from("It is computed before the program runs, so there is no function its failure could pass to, not even one that declares `throws` around it.")], Some(help)));
+    true
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct CheckDslNamed<'a> {
     pub(crate) path: Vec<winnow_grammar::Symbol>,
@@ -557,7 +634,7 @@ pub(crate) fn check_core_dsl_grammar<'k>(world: &CheckWorld<'_, '_, '_, '_, '_, 
     None
 }
 
-pub(crate) fn check_core_dsl_grammar_in<'r>(view: &ParsedView<'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r>, package: &str, named: &str) -> Option<&'r GrammarDef> {
+pub(crate) fn check_core_dsl_grammar_in<'r>(view: &ParsedView<'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r>, package: &str, named: &str) -> Option<&'r GrammarDef> {
     let from: String = nikaia_std::index::or(match view.package.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -575,7 +652,7 @@ pub(crate) fn check_core_dsl_grammar_in<'r>(view: &ParsedView<'r, 'r, 'r, 'r, 'r
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_core_dsl_rules<'r>(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, def: &GrammarDef, path: Vec<winnow_grammar::Symbol>, written: &'r str, entry: Option<String>) -> CheckDslNamed<'r> {
+pub(crate) fn check_core_dsl_rules<'r>(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, def: &GrammarDef, path: Vec<winnow_grammar::Symbol>, written: &'r str, entry: Option<String>) -> CheckDslNamed<'r> {
     #[allow(unused_mut)] let mut entries: Vec<String> = vec![];
     #[allow(unused_mut)] let mut mains: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut entries = entries;
     let mut rules: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut entries = entries; #[allow(unused_mut, clippy::redundant_locals)] let mut mains = mains;
@@ -609,7 +686,7 @@ pub(crate) fn a_grammar_not_entered(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn a_rule_not_entered(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, def: &GrammarDef, owner: &str, rule: &str) -> Option<String> {
+pub(crate) fn a_rule_not_entered(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, def: &GrammarDef, owner: &str, rule: &str) -> Option<String> {
     for one in def.rules.iter() { if view.text(one.name) == rule { return if one.is_entry { None } else { Some(a_rule_that_is_no_entry(owner, rule)) }; } }
     None
 }

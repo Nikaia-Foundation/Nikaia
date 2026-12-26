@@ -1,0 +1,42 @@
+exit 0
+5 functions, 26 nodes
+{"source":"examples/inventory/src",
+"files":[
+{"name":"stock.nika","steps":14,"walks":["ledger","ledger","check"]},
+{"name":"page.nika","steps":11,"walks":["ledger","ledger","check"]}
+],
+"functions":[
+{"word":"fn","name":"read","file":"stock.nika","fails":true,"pauses":false,"borrows":false},
+{"word":"fn","name":"weight","file":"stock.nika","fails":false,"pauses":false,"borrows":true},
+{"word":"fn","name":"total","file":"stock.nika","fails":false,"pauses":false,"borrows":true},
+{"word":"grammar","name":"Stock","file":"stock.nika","fails":true,"pauses":false,"borrows":false},
+{"word":"fn","name":"render","file":"page.nika","fails":false,"pauses":true,"borrows":false}
+],
+"nodes":[
+{"id":10004,"up":null,"fn":0,"rule":null,"kind":"call","line":26,"code":"Stock::file(data)","type":"Vec[Entry]","leaf":false,"calc":[{"is":"compare","found":"Vec[Entry]","expected":"Vec[Entry]","fits":true},{"is":"compare","found":"?","expected":"Vec[Entry]","fits":true}]},
+{"id":10006,"up":10004,"fn":0,"rule":null,"kind":"name","line":26,"code":"data","type":"String","leaf":true},
+{"id":10007,"up":null,"fn":1,"rule":null,"kind":"field","line":31,"code":"entry.count","type":"i64","leaf":false,"calc":[{"is":"field","of":"Entry","name":"count","type":"i64"},{"is":"compare","found":"i64","expected":"i64","fits":true},{"is":"compare","found":"?","expected":"i64","fits":true}]},
+{"id":10008,"up":10007,"fn":1,"rule":null,"kind":"name","line":31,"code":"entry","type":"Entry","leaf":true},
+{"id":10009,"up":null,"fn":2,"rule":null,"kind":"literal","line":35,"code":"0","type":"i64","leaf":false},
+{"id":15080,"up":null,"fn":2,"rule":null,"line":36,"loop":true},
+{"id":10010,"up":15080,"fn":2,"rule":null,"kind":"name","line":36,"code":"entries","type":"Vec[Entry]","leaf":false},
+{"id":10011,"up":15080,"fn":2,"rule":null,"kind":"name","line":36,"code":"sum","type":"i64","leaf":false},
+{"id":10012,"up":15080,"fn":2,"rule":null,"kind":"call","line":36,"code":"weight(e)","type":"i64","leaf":false,"calc":[{"is":"compare","found":"a view of an `Entry`","expected":"an `Entry` of its own","fits":false},{"is":"compare","found":"a view of an `Entry`","expected":"an `Entry` of its own","fits":false},{"is":"compare","found":"Entry","expected":"Entry","fits":true}]},
+{"id":10014,"up":10012,"fn":2,"rule":null,"kind":"name","line":36,"code":"e","type":"Entry","leaf":true},
+{"id":10015,"up":null,"fn":2,"rule":null,"kind":"name","line":37,"code":"sum","type":"i64","leaf":false,"calc":[{"is":"compare","found":"i64","expected":"i64","fits":true},{"is":"compare","found":"?","expected":"i64","fits":true}]},
+{"id":10000,"up":null,"fn":3,"rule":"FIELD","kind":"name","line":5,"code":"s","type":"String","leaf":false,"calc":[{"is":"compare","found":"String","expected":"String","fits":true}]},
+{"id":10001,"up":null,"fn":3,"rule":"COUNT","kind":"name","line":7,"code":"n","type":"i64","leaf":false,"calc":[{"is":"compare","found":"i64","expected":"i64","fits":true}]},
+{"id":10002,"up":null,"fn":3,"rule":"ENTRY","kind":"new value","line":12,"code":"Entry { category, item, count }","type":"Entry","leaf":false,"calc":[{"is":"compare","found":"String","expected":"String","fits":true},{"is":"compare","found":"String","expected":"String","fits":true},{"is":"compare","found":"i64","expected":"i64","fits":true},{"is":"compare","found":"Entry","expected":"Entry","fits":true}]},
+{"id":10003,"up":null,"fn":3,"rule":"file","kind":"name","line":14,"code":"entries","type":"Vec[Entry]","leaf":false,"calc":[{"is":"compare","found":"Vec[Entry]","expected":"Vec[Entry]","fits":true}]},
+{"id":20001,"up":null,"fn":4,"rule":null,"kind":"template","line":8,"code":"dsl html { …","type":"String","leaf":false,"calc":[{"is":"compare","found":"String","expected":"String","fits":true},{"is":"compare","found":"?","expected":"String","fits":true}]},
+{"id":24001,"up":20001,"fn":4,"rule":null,"kind":"hole","line":8,"code":"return dsl html { …","type":"String","leaf":true},
+{"id":24002,"up":20001,"fn":4,"rule":null,"kind":"hole","line":8,"code":"return dsl html { …","type":"String","leaf":true},
+{"id":24003,"up":20001,"fn":4,"rule":null,"kind":"hole","line":8,"code":"return dsl html { …","type":"Vec[Entry]","leaf":true},
+{"id":24004,"up":20001,"fn":4,"rule":null,"kind":"hole","line":8,"code":"return dsl html { …","type":"String","leaf":false,"calc":[{"is":"field","of":"Entry","name":"category","type":"String"}]},
+{"id":24005,"up":24004,"fn":4,"rule":null,"kind":"hole","line":8,"code":"return dsl html { …","type":"Entry","leaf":true},
+{"id":24006,"up":20001,"fn":4,"rule":null,"kind":"hole","line":8,"code":"return dsl html { …","type":"String","leaf":false,"calc":[{"is":"field","of":"Entry","name":"item","type":"String"}]},
+{"id":24007,"up":24006,"fn":4,"rule":null,"kind":"hole","line":8,"code":"return dsl html { …","type":"Entry","leaf":true},
+{"id":24008,"up":20001,"fn":4,"rule":null,"kind":"hole","line":8,"code":"return dsl html { …","type":"i64","leaf":false,"calc":[{"is":"field","of":"Entry","name":"count","type":"i64"}]},
+{"id":24009,"up":24008,"fn":4,"rule":null,"kind":"hole","line":8,"code":"return dsl html { …","type":"Entry","leaf":true},
+{"id":24010,"up":20001,"fn":4,"rule":null,"kind":"hole","line":8,"code":"return dsl html { …","type":"i64","leaf":true}
+]}
