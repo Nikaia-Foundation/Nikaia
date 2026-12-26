@@ -123,7 +123,8 @@ pub(crate) fn emit_match_subject<H: EmitHost>(state: &EmitState, world: &EmitWor
         return Ok(());
     }
     if text {
-        out.push("&*");
+        let behind = deref == "" && state.changes_in_place(world, &scope.function, value);
+        out.push(&if behind { String::from("&**") } else { String::from("&*") });
         out.push(deref);
         if !plain { out.push("("); }
         state.emit_expr(world, walk, out, host, value, depth, flow, scope)?;

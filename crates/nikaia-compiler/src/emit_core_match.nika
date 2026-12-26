@@ -226,7 +226,9 @@ fn emit_match_subject[H: EmitHost](
 		return
 	}
 	if text {
-		out.push("&*")
+		// A `mut` parameter is a `&mut` to the text, one step further.
+		let behind = deref == "" && state.changes_in_place(world, scope.function, value)
+		out.push(if behind { "&**" } else { "&*" })
 		out.push(deref)
 		if !plain {
 			out.push("(")
