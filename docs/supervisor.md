@@ -84,6 +84,10 @@ reports under *Briefs and reports*.
   exception, so the guard needs no compiler) stops a `git push` whose refspec
   writes `develop`, `--all`, `--mirror`, or a bare `git push` from the branch
   `develop`.
+* **Waiting with `sleep` is refused** (owner, 2026-12-26):
+  `.claude/hooks/sleep-guard.sh` stops a command that sleeps over 10 seconds,
+  and a foreground loop around a `sleep`; a pause between tries of a `git push`
+  or `git fetch` may take 60.
 * **Before any push, look**: `git log --oneline origin/develop..develop`;
   a commit that is not the supervisor's own means the step above.
 * **A merge refreshes the ledgers first and checks them once, at the end**:
