@@ -1,0 +1,145 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/sat-search/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+2 steps red: nikaia run scripts/ledgers.nika -- --refresh; nikaia test --project packages/logic-sound
+
+nikaia run scripts/ledgers.nika -- --refresh
+examples/hello-http: built in 53 s
+examples/http: built in 0 s
+benches/lowering: built in 2 s
+examples/access-log: built in 55 s
+examples/c-library: built in 42 s
+examples/calc: built in 1 s
+examples/config: built in 1 s
+packages/logic/competition: built in 138 s
+packages/logic/rod: built in 25 s
+examples/escaping: built in 1 s
+examples/crate-ledger: built in 62 s
+examples/foreign-runtime/serve: built in 35 s
+examples/inventory: built in 2 s
+examples/json: built in 1 s
+examples/k-nucleotide: built in 1 s
+examples/n-body: built in 1 s
+examples/report: built in 1 s
+examples/sqlite: built in 1 s
+examples/tally: built in 1 s
+packages/db: built in 0 s
+examples/trend: built in 1 s
+packages/json: built in 0 s
+packages/gzip: built in 12 s
+packages/toml: built in 0 s
+packages/yaml: built in 2 s
+packages/parser-generator: built in 25 s
+tests/compiler: built in 1 s
+tests/language: built in 4 s
+tests/page-examples: built in 1 s
+tests/build-time: built in 34 s
+
+(ledgers.nika -- --check and the work gate not run: they need the refresh green)
+
+nikaia test --project packages/logic-sound
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /home/user/Nikaia/target/drive-sound/packages/logic/src/sv_ask.nika:397:17
+     |
+ 397 | fn sv_step_from(kind: ref String, fields: ref Vec[ref String]) -> SvStep? {
+     |                 ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /home/user/Nikaia/target/drive-sound/packages/logic/src/sv_ask.nika:534:14
+     |
+ 534 | fn sv_u32_of(word: ref String) -> u32? {
+     |              ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /home/user/Nikaia/target/drive-sound/packages/logic/src/sv_ask.nika:539:15
+     |
+ 539 | fn sv_u32s_of(word: ref String) -> Vec[u32]? {
+     |               ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /home/user/Nikaia/target/drive-sound/packages/logic/src/sv_ask.nika:550:15
+     |
+ 550 | fn sv_i64s_of(word: ref String) -> Vec[i64]? {
+     |               ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /home/user/Nikaia/target/drive-sound/packages/logic/src/sv_ask.nika:561:15
+     |
+ 561 | fn sv_bigs_of(word: ref String) -> Vec[bigint::BigInt]? {
+     |               ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /home/user/Nikaia/target/drive-sound/packages/logic/src/sv_ask.nika:572:15
+     |
+ 572 | fn sv_srcs_of(word: ref String) -> Vec[SvSrc]? {
+     |               ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /home/user/Nikaia/target/drive-sound/packages/logic/src/sv_ask.nika:589:16
+     |
+ 589 | fn sv_row_from(word: ref String) -> SvRow? {
+     |                ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+2 type errors
+
+2 steps red: nikaia run scripts/ledgers.nika -- --refresh; nikaia test --project packages/logic-sound
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+d8844fdf59 ledgers: regenerate for the tree under test
+89e7c76e09 The SAT core propagates its whole trail in one loop
+487366256f The SAT core keeps binary clauses in the watch lists only and holds a third less memory
+9344ccf4e6 The SAT core analyses, checks and eliminates without copying clauses
+bf7d7339d9 solver_regress expects the case count of the new SAT propagation
+42ac03fb11 The SAT core's propagation scans each watch list in one piece
+7fb21a77d5 known: an_if_arm_moving_what_the_other_lends.nika passes, moved into tests/
+084b7fa6c9 ledgers: regenerate for the tree under test
+175b8ac7c8 Variable elimination adds at most two clauses per variable, not sixteen (#5111)
+6571077e9f The merge of a check builds in a target directory of its own
+20c6319599 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into claude/wizardly-franklin-i5w9om
+b2ead88c4a known: a_bare_number_loop_variable_indexes_a_list_after_its_name_is_reused.nika passes, moved into tests/
+9375cfae50 The SAT core checks its proof while a file is read only with the file's clauses at hand
+c06eda3b83 Merge develop into the SAT search lane
+2429b71223 Settle packages/logic's ledger after the merge of develop
+44246def23 Merge develop into the SAT search lane
+116c60012b Merge develop into the SAT search lane
+6b16ec8c07 Merge queue/solver: one proof stream for the SAT core (Part of #4432)
+466c707ccf The SAT core keeps its clauses flat and checks its proof as it goes (Part of #4432)
+062b3c80cf A `mut` parameter assigned whole is refused (Part of #4432)
+fec5b5f5ba Merge queue/sat-search: the SAT search eliminates variables by their gate definitions (#4435)
+ac599cfdcd The SAT search's local walk measured: it loses files and stays off (#4496)
+d87dc0c5b3 Merge the solver lane's queue into the SAT search lane
+a2e98df589 A local walk for the SAT search's rephasing, off until measured (#4496)
+f5cffb67bd docs: the variable elimination measured on the SAT sample, 17 to 23 files solved
+ce94c3b5a0 Merge remote-tracking branch 'origin/queue/sat-search'
+fd37532e1e docs: the variable elimination measured on the SAT sample
+46bee3e1ae packages/logic: ledgers of the elimination by gate definitions
+d34aea4d2c sat: the ITE gate search counts its inner loop as effort
+0ccf0172d0 sat: gate definitions found by the elimination, tested on files that reach a round
+fb38924024 WIP, not for the queue: logic: elimination by gate definitions, unfinished (Part of #4435)
+38f88a5d2b sat: gate definitions found by the elimination, tested on files that reach a round
+fa41946d2e WIP, not for the queue: logic: elimination by gate definitions, unfinished (Part of #4435)
+
+Briefs and reports of this batch (docs/briefs/sat-search/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/sat-search/issue-4432.md
+/home/user/Nikaia/docs/briefs/sat-search/issue-4432.md.report.md

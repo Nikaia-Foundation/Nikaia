@@ -1,0 +1,16 @@
+/home/user/nikaia/docs/briefs/sat-search/issue-4434.md 1729695 12 1712198 9686 7787
+/home/user/nikaia/docs/briefs/sat-search/issue-4436.md 1604815 12 1585613 10932 8246
+/home/user/nikaia/docs/briefs/sat-search/issue-4435.md 167098 5 144600 21126 1362
+/home/user/nikaia/docs/briefs/sat-search/issue-4471.md 2120852 36 2043512 62997 14273
+/home/user/nikaia/docs/briefs/sat-search/issue-4472.md 571971 12 527025 40714 4208
+/home/user/nikaia/docs/briefs/sat-search/issue-4470.md 336061 6 330825 3463 1761
+/home/user/nikaia/docs/briefs/sat-search/issue-4487.md 4537582 60 4423051 94339 20074
+/home/user/Nikaia/docs/briefs/sat-search/issue-4435.md 4864765 93 4406454 377718 80461
+/home/user/Nikaia/docs/briefs/sat-search/issue-4496.md 3020382 70 2724228 256345 39723
+/home/user/Nikaia/docs/briefs/sat-search/qa/qa-task.md 584499 18 532744 44718 7011
+/home/user/Nikaia/docs/briefs/sat-search/qa/qa-task.md 1062252 19 973340 75613 13265
+/home/user/Nikaia/docs/briefs/sat-search/issue-5407.md 214548 2 212230 2053 261
+/home/user/Nikaia/docs/briefs/sat-search/issue-5415.md 1707499 31 1568291 118244 20918
+/home/user/Nikaia/docs/briefs/sat-search/issue-5111.md 934781 11 834689 89082 10988
+/home/user/Nikaia/docs/briefs/sat-search/issue-4432.md 7987944 154 7202691 679439 105608
+/home/user/Nikaia/docs/briefs/sat-search/qa/qa-task.md 1211516 22 1135136 68428 7912
