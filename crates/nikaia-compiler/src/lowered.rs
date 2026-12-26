@@ -4233,7 +4233,7 @@ pub mod project_batch {
 }
 pub mod project_check {
     #[allow(unused_imports)]
-    pub use super::{project_check_summary, project_check_pointers_allowed, project_check_raw_path_checks, project_check_raw_sinks_in_std, project_check_adjusted, project_check_deny_var, project_check_denying, project_check_denied, project_check_contracts_of, ProjectCheckFinishing, project_check_finished, ProjectCheckHost, ProjectCheckSaid, project_check_check, project_check_gained, ProjectCheckKept, project_check_keeps_that_moved, ProjectCheckExplainHost, project_check_explain, project_check_races, project_check_explain_kinds, ProjectCheckProgramSaid, ProjectCheckProjectHost, project_check_project};
+    pub use super::{project_check_summary, project_check_pointers_allowed, project_check_raw_path_checks, project_check_raw_sinks_in_std, project_check_adjusted, project_check_deny_var, project_check_denying, project_check_deny_for, project_check_denied_said, project_check_denied, project_check_contracts_of, ProjectCheckFinishing, project_check_finished, ProjectCheckHost, ProjectCheckSaid, project_check_check, project_check_gained, ProjectCheckKept, project_check_keeps_that_moved, ProjectCheckExplainHost, project_check_explain, project_check_races, project_check_explain_kinds, ProjectCheckProgramSaid, ProjectCheckProjectHost, project_check_project};
 }
 pub mod project_drive {
     #[allow(unused_imports)]
@@ -4572,4 +4572,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "98fdf00bb9fed350270383280e89449903705a27f74581bc9be7aea278e7431b";
+pub const LOWERED_DIGEST: &str = "f11e5f2478c84b4fd093fe140c36d14c1fbe9bccc9dfa0988f61323e2d17f65f";
