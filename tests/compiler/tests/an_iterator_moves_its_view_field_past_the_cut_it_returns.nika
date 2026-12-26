@@ -1,0 +1,57 @@
+// A walk that cuts its view field, moves the field on and returns the cut:
+// the cut views the text the field views, not the struct (Part I 6.6,
+// ADR-views-v5 D5, #3953). The same through a `mut` parameter, a field of a
+// field and a cut a branch makes.
+
+struct Words {
+	rest: String,
+}
+
+impl Iterator for Words {
+	fn next(mut self) -> String? {
+		match self.rest.find(' ') {
+			null => {
+				return null
+			},
+			m => {
+				let word = self.rest.before(m.start)
+				self.rest = self.rest.after(m.end)
+				return word
+			},
+		}
+	}
+}
+
+struct Reader {
+	words: Words,
+	taken: i64,
+}
+
+impl Reader {
+	fn all(mut self) -> String {
+		let word = if self.words.rest.is_empty() { "" } else { self.words.rest.trim() }
+		self.words.rest = ""
+		self.taken += 1
+		return word
+	}
+}
+
+fn step(mut words: Words) -> String? {
+	let m = words.rest.find(' ') ?? return null
+	let word = words.rest.before(m.start)
+	words.rest = words.rest.after(m.end)
+	return word
+}
+
+fn main() throws {
+	let text = "one two "
+	let walk = Words { rest: text }
+	for word in walk {
+		println(word)
+	}
+	let mut words = Words { rest: "three four five " }
+	println(step(words) ?? "none")
+	let mut reader = Reader { words: words, taken: 0 }
+	println(reader.all())
+	println(f"[{reader.words.rest}] {reader.taken}")
+}

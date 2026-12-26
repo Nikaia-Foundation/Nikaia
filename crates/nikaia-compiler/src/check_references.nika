@@ -151,6 +151,21 @@ impl CheckState {
 		}
 	}
 
+	/// Whether the expression is a `T?` an arm of a `match` bound in place,
+	/// out of a subject that may change, read where a test proves it (#5345):
+	/// typed as a view of the `T`, it is lent `mut` out of its option.
+	fn a_part_proved_in_place(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
+		return match expr {
+			Expr::Variable(symbol, _) => {
+				let name = world.words.resolve(symbol).clone()
+				let found = self.binding(name) ?? return false
+				self.narrowing.in_place_refs.contains(found.id)
+					&& self.facts.narrowed_reads.contains_key(id_of(expr) as i64)
+			},
+			else => false,
+		}
+	}
+
 	/// Whether the expression is a name a `let mut` bound to a view of a
 	/// `String` slot (#1388).
 	fn a_text_slot_name(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
@@ -234,10 +249,10 @@ impl CheckState {
 		if self.borrowing_self
 			&& check_references_is_self(world, given_expr)
 			&& check_steps_fits(self, unviewed_type(found), want) {
-				self.facts.mut_args.insert(id_of(given_expr) as i64)
-				self.facts.reborrowed_args.insert(id_of(given_expr) as i64)
-				return true
-			}
+			self.facts.mut_args.insert(id_of(given_expr) as i64)
+			self.facts.reborrowed_args.insert(id_of(given_expr) as i64)
+			return true
+		}
 		// **A mutable view of an entry or an element is the `&mut`
 		// already** (#975): lent on again, `&mut *x`, whether it is
 		// typed as the view an entry's `or_insert` hands back or as the
@@ -254,7 +269,8 @@ impl CheckState {
 		// `Array[T]`** (ADR-views-v5 D11, #1209): `&mut v[a..b]`.
 		if !(read_only
 			|| self.fits_through_deref(world, found, want)
-			|| (viewed && check_steps_fits(self, unviewed_type(found), want))
+			|| ((viewed || self.a_part_proved_in_place(world, given_expr))
+				&& check_steps_fits(self, unviewed_type(found), want))
 			|| hands_a_run(found, want)) {
 			return self.a_text_parameter_lacks_mut(world, given_expr, found, want, span)
 		}
@@ -406,8 +422,8 @@ impl CheckState {
 				if !world.own.functions.contains_key(written)
 					&& !world.own.functions.contains_key(f"{written}::new")
 					&& world.library.functions.contains_key(written) {
-						return false
-					}
+					return false
+				}
 			},
 			else => {},
 		}
@@ -482,12 +498,12 @@ impl CheckState {
 				&& !wrote_a_reference
 				&& found.is_a_view()
 				&& !check_reference_a_plain_text_view(found) {
-					let owned = unviewed_type(found)
-					if self.fits_through_deref(world, owned, want) {
-						already_a_view = true
-						fits = true
-					}
+				let owned = unviewed_type(found)
+				if self.fits_through_deref(world, owned, want) {
+					already_a_view = true
+					fits = true
 				}
+			}
 			// **A hull lent to a plain parameter is lent through its
 			// `deref`** (ADR-views-v5 D4, #1254): `ref T` became `T`, so what a
 			// `ref T` took, a lent `T` takes: a `Shared[Conn]` handed to
@@ -506,8 +522,8 @@ impl CheckState {
 		if already_a_view {
 			if check_reference_a_library_text_view(world, given_expr, found)
 				|| self.an_either_name(world, given_expr) {
-					self.facts.lent_args.insert(id_of(given_expr) as i64)
-				}
+				self.facts.lent_args.insert(id_of(given_expr) as i64)
+			}
 			return true
 		}
 		if wrote_a_reference {
@@ -546,17 +562,17 @@ impl CheckState {
 		if found.is_a_view() && !a_lent_nullable {
 			if check_reference_a_library_text_view(world, given_expr, found)
 				|| self.an_either_name(world, given_expr) {
-					// **Into a `T?`, inside its option** (Part I 2.3, #3599):
-					// `Some(&x)`, as a plain view goes in by the wrap below.
-					if !found_nullable && check_reference_nullable(want) {
-						self.facts.nullable_args.insert(
-							id_of(given_expr) as i64,
-							FactWrap::Constructor,
-						)
-					}
-					self.facts.lent_args.insert(id_of(given_expr) as i64)
-					return true
+				// **Into a `T?`, inside its option** (Part I 2.3, #3599):
+				// `Some(&x)`, as a plain view goes in by the wrap below.
+				if !found_nullable && check_reference_nullable(want) {
+					self.facts.nullable_args.insert(
+						id_of(given_expr) as i64,
+						FactWrap::Constructor,
+					)
 				}
+				self.facts.lent_args.insert(id_of(given_expr) as i64)
+				return true
+			}
 			return false
 		}
 		// **Nor a name that is a view below whatever its type says.**
@@ -891,8 +907,8 @@ fn check_gives_back_returns(
 				}
 				if else_branch != null
 					&& check_gives_back_block_returns(else_branch ?? return false, name, words) {
-						found = true
-					}
+					found = true
+				}
 			},
 			else => {},
 		}

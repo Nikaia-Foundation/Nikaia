@@ -107,6 +107,19 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_part_proved_in_place(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+        match expr {
+            Expr::Variable(symbol, _) => {
+                let symbol = *symbol;
+                let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
+                let found = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                self.narrowing.in_place_refs.contains(&found.id) && self.facts.narrowed_reads.contains_key(&(id_of(expr) as i64))
+            },
+            _ => false,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_text_slot_name(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
             Expr::Variable(symbol, _) => {
@@ -164,7 +177,7 @@ impl CheckState {
         }
         let viewed = self.a_mut_view_name(world, given_expr);
         let read_only = self.a_read_only_part(world, given_expr) && check_steps_fits(&mut *self, &unviewed_type(found), want);
-        if !(read_only || self.fits_through_deref(world, found, want) || viewed && check_steps_fits(&mut *self, &unviewed_type(found), want) || hands_a_run(found, want)) { return self.a_text_parameter_lacks_mut(world, given_expr, found, want, span); }
+        if !(read_only || self.fits_through_deref(world, found, want) || (viewed || self.a_part_proved_in_place(world, given_expr)) && check_steps_fits(&mut *self, &unviewed_type(found), want) || hands_a_run(found, want)) { return self.a_text_parameter_lacks_mut(world, given_expr, found, want, span); }
         if !viewed && self.a_name_that_changes(world, given_expr) {
             check_narrow_lent_on(&mut *self, given_expr);
             self.facts.relent_args.insert(id_of(given_expr) as i64);

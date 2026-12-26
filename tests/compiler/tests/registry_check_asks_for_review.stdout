@@ -1,0 +1,17 @@
+a new package:
+verdict: review
+- hello 0.1.0: a new package, whose name a human accepts
+- hello: the name is one typo away from the package hallo
+exit 0
+another owner:
+verdict: review
+- hello: the owners change from [ada] to [ada, grace]
+exit 0
+a version yanked:
+verdict: review
+- hello: the state of version 0.1.0 changes
+exit 0
+a version rewritten:
+verdict: refuse
+- hello: the change rewrites version 0.1.0, whose entry stays as it was published
+exit 1
