@@ -1,0 +1,177 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/performance/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
+
+cargo test --test it
+warning: Unused rule: 'fn_arg_defs'
+warning: Unused rule: 'fn_arg_list'
+warning: Unused rule: 'ident_list'
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+
+running 2828 tests
+i...................................................................................... 87/2828
+....................................................................................... 174/2828
+...............test build_time_dependencies::a_grammar_action_calls_another_file_of_its_package has been running for over 60 seconds
+........................................................................ 261/2828
+......................................................test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+................................. 348/2828
+....................................................................................... 435/2828
+....................................................................................... 522/2828
+...................................................................... 592/2828
+examples::no_example_is_neither_run_nor_declared --- FAILED
+....................................................................................... 680/2828
+....................................................................................... 767/2828
+..........iii.....................................................................ii... 854/2828
+....................................................................................... 941/2828
+....................................................................................... 1028/2828
+....................................................................................... 1115/2828
+....................................................................................... 1202/2828
+....................................................................................... 1289/2828
+............................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+........................................................... 1376/2828
+...............................iiiii................................................... 1463/2828
+....................................................................................... 1550/2828
+....................................................................................... 1637/2828
+...................i................................................................... 1724/2828
+....................................................................................... 1811/2828
+....................................................................................... 1898/2828
+....................................................................................... 1985/2828
+....................................................................................... 2072/2828
+....................................................................................... 2159/2828
+....................................................................................... 2246/2828
+...............................test project::a_second_project_links_the_std_the_first_one_built has been running for over 60 seconds
+........................................................ 2333/2828
+....................................................................................... 2420/2828
+....................................................................................... 2507/2828
+....................................................................................... 2594/2828
+....................................................................................... 2681/2828
+....................................................................................... 2768/2828
+............................................................
+failures:
+
+---- examples::no_example_is_neither_run_nor_declared stdout ----
+
+thread 'examples::no_example_is_neither_run_nor_declared' (2538) panicked at crates/nikaia/tests/it/examples.rs:104:13:
+examples/http/ checks nothing: give it an output test (`tests/NAME.stdout` or `tests/NAME.out/`, ADR-269 D13, ADR-247), or add the directory to DIRECTORIES_CHECKED_ELSEWHERE with the test that checks it
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    examples::no_example_is_neither_run_nor_declared
+
+test result: FAILED. 2815 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 401.89s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 9, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 63, division 1, pub-field 0: current
+crates/nikaia-compiler/src: nikaia check failed, exit -1:
+
+2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+650ba969d4 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+68d410c635 Merge origin/develop into the performance lane
+fedcbe0f2c ledgers: regenerate for the tree under test
+5b769e9e0b Merge origin/develop into the performance lane
+4eafefdf07 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+72459d7e29 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+d940da5f8d known: an_if_arm_moving_what_the_other_lends.nika passes, moved into tests/
+16796ac68c drive: a short check the kernel killed beside the others runs again, alone
+876b7eccbf ledgers: regenerate for the tree under test
+db2e7772af Merge origin/develop into the performance lane
+f795f3559d Merge origin/develop into the performance lane
+4c070900a0 packages/logic: drop a proofs-book trace that no question asks, so a cold --locked build accepts the ledger
+7e4965699f ledgers: regenerate for the tree under test
+fe3edb616f Merge origin/develop into the performance lane
+ab8c350d4a packages/logic: the proofs ledger a cold --locked build accepts
+1b69175862 bench_yaml_tsv expects the YAML bench's Nikaia row by its new name
+9ef16b9236 Static programs link with packed relative relocations (RELR)
+3687c011e4 ledgers: regenerate for the tree under test
+fe311cf47b mandelbrot: lanes backwards, so the byte is one sign-bit move
+7951b1ca41 Merge origin/develop into the performance lane
+f86ab35593 spectral-norm: the denominator worked out in f64
+c2b5c695e0 Merge origin/develop into the performance lane
+ada74dddc5 bench-history: the home page's lead bars one per family of benchmarks
+b0ca572c5c Merge origin/develop into the performance lane
+f417819000 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+43b1d0f405 unproved: a check that dies names its exit code, and drive_merge_check no longer sizes the machine's cache
+ca0c0d6df6 ledgers: regenerate for the tree under test
+708c6f5b68 Lowered output regenerated for the merge of develop 825dea4b18
+61a9db6d61 Merge origin/develop into the performance lane
+639bab3ee1 An element read by its index out of a lent list is refused in a list, tuple or struct literal
+0280f6fefe Known defect: a list literal holding an element read by its index
+2371ff867a `contains` on a list finds a value held another way than the elements
+c19b971b36 Known defect: `contains` on a list of views is asked for a value
+9fad99a773 known: a_bare_number_loop_variable_indexes_a_list_after_its_name_is_reused.nika passes, moved into tests/
+f7d49f4bfc ledgers: regenerate for the tree under test
+19e2c842b9 Lowered output and package ledgers regenerated for the merge of develop 0.0.1816
+598ce1458d Merge origin/develop (0.0.1816) into the performance lane
+afb8ee13bf A prover thread reads the question counters' setting once, not at every question, and check.gate is inside its 2 % again
+64e57463f5 ledgers: regenerate for the tree under test
+564c5e9cc4 Lowered output regenerated for the merge of develop's walk 52.0
+bc9e369293 Merge origin/develop: walk 53.0, the nearness split takes a name's number beside full places (#4803)
+56c610d72e ledgers: regenerate for the tree under test
+cdb989b0cc Lowered output regenerated for the merge of develop's line table
+4adda76427 Merge origin/develop into the performance lane: walk version 43.0 kept
+4bb84a3e40 Lowered output regenerated for the cheap tier counter's key
+bd6d53ae1c Lowered output regenerated for the merge of develop: the walk version 43.0, the tie rule of #4737 in bounding_near_reach
+47add78b7a Merge remote-tracking branch 'origin/develop' into develop
+8d8dd67d46 The proofs book's maps are cloned whole where nothing lies beneath, and a comparison's level is counted without a new check
+cac6661e70 badges: regenerate for the tree under test
+8472eb6efd Lowered output regenerated for the merge of develop at 42eb3277: the walk version 41.1
+4971a75e2f Merge remote-tracking branch 'origin/develop' into develop
+a21ba2d5a4 Lists, tuples and options are compared by what their parts are, a view or a value
+1b2a66131d Known defect: a list literal holding an element read past a jump is compared with a list of owned values
+6b7688189e Lowered output regenerated for the merge of develop at b535ed61: the walk version 40.1
+7245915244 Merge remote-tracking branch 'origin/develop' into develop
+2273ddcb7f A `for` between two literals is written with the type its number got
+03220ede4a Known defect: a `for` between two literals leaves its number's type to rustc
+a0f489f2a7 ledgers: regenerate for the tree under test
+0479ebda27 Lowered output regenerated for the merge of develop: the walk version 36.1, develop's left_open folded into the cheap map
+b25ee00926 Merge remote-tracking branch 'origin/develop' into develop
+c44c7a2fdb The proofs book keys a question asked before by its text, not its SHA-256, and the walk's one new unproved addition is gone
+0e7fc2ddbd ledgers: regenerate for the tree under test
+293a180613 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+972f619084 A text or value read past a jump is compared as what it refers to, whichever way the read is spelled
+56dc68a48f Known defect: a text or value read past a jump is compared with an owned one
+22092053c4 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+50c1650173 Lowered output regenerated for the merge of develop: lowered with develop's compiler, then to the fixed point with the merged one
+b59427dad8 Merge remote-tracking branch 'origin/develop' into develop
+66b1d9fdeb logic: the cheap tier builds no clause past the first its fast paths do not read
+42fa814b3a Bounds walk: the ways between names are made once for the questions of one point, and a package's heaviest file is proved first
+40458dc52d The proofs book: a pass's workers read what the cheap tier came to in the passes before
+dc34dcb5bb A name a choice reads past a jump is a reference, and a lent value beside a proved optional is compared as it is
+d07daa782b Lowered output regenerated for the merge of develop: lowered with develop's compiler, then to the fixed point
+bc7269b191 Merge remote-tracking branch 'origin/develop' into develop
+
+Briefs and reports of this batch (docs/briefs/performance/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/performance/issue-5105.md
+/home/user/Nikaia/docs/briefs/performance/issue-5105.md.report.md
+/home/user/Nikaia/docs/briefs/performance/issue-5106.md
+/home/user/Nikaia/docs/briefs/performance/issue-5106.md.report.md
+docs/briefs/performance/qa/qa-task.md
+docs/briefs/performance/qa/qa-task.md.report.md
+docs/briefs/performance/qa/qa-task.report.md
+docs/briefs/performance/qa/qa-task.md
+docs/briefs/performance/qa/qa-task.md.report.md
+docs/briefs/performance/qa/qa-task.report.md
+docs/briefs/performance/qa/qa-task.md
+docs/briefs/performance/qa/qa-task.md.report.md
+docs/briefs/performance/qa/qa-task.report.md
+docs/briefs/performance/qa/qa-task.md
+docs/briefs/performance/qa/qa-task.md.report.md
+docs/briefs/performance/qa/qa-task.report.md
+docs/briefs/performance/qa/qa-task.md
+docs/briefs/performance/qa/qa-task.md.report.md
+docs/briefs/performance/qa/qa-task.report.md
+docs/briefs/performance/qa/qa-task.md
+docs/briefs/performance/qa/qa-task.md.report.md
+docs/briefs/performance/qa/qa-task.report.md
