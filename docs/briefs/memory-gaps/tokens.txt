@@ -1,0 +1,2 @@
+/home/user/Nikaia/docs/briefs/memory-gaps/qa/qa-task.md 433250 5 424489 5723 3028
+/home/user/Nikaia/docs/briefs/memory-gaps/issue-5140.md 588563 10 547108 37349 4092
