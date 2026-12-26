@@ -1068,6 +1068,98 @@ fn check_core_places_lent_to(
 	return found
 }
 
+/// **A place assigned to a field that holds a view is lent to it**
+/// (ADR-views-v5 D5, #5211), as a literal's field lends what it is given:
+/// `h.p = b` over a `ref Part` field is `h = Holds { p: b, .. }` for that
+/// field. The view the field holds then, or null where the rule has nothing to
+/// say: a value made here, one that is a view already, or a field of what
+/// outlives this body (`check_core_places_kept_here`).
+fn check_core_places_assigned_lent(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	target: ref Expr,
+	value: ref Expr,
+	given: ref Ty,
+	want: ref Ty,
+) -> Ty? sync {
+	let a_field = match target {
+		Expr::Field { .. } => true,
+		else => false,
+	}
+	let held: Ty = match want {
+		Ty::Nullable(inner) => inner.clone(),
+		else => want.clone(),
+	}
+	// A run this body owns is no value for a field that views one (ADR-179 D2).
+	if !a_field
+		|| !held.is_a_view()
+		|| slice_element(held) != null
+		|| state.inside_an_action != null
+		|| !check_core_places_kept_here(state, world, target) {
+		return null
+	}
+	let chosen = state.lent_choice_viewed(world, value, given, want)
+	if chosen != null {
+		return chosen
+	}
+	let already = match given {
+		Ty::Nullable(inner) => inner.is_a_view(),
+		else => given.is_a_view(),
+	}
+	if already
+		|| (!check_core_places_a_local_lent(state, world, value)
+				&& !check_core_stmt_a_place(state, value)) {
+					return null
+				}
+	let key = node_key(value)
+	if check_core_places_lent_field(want, given) {
+		state.facts.lent_fields.insert(key)
+	}
+	let no_field: String = ""
+	let lent = check_core_places_lent_to(state, world, value, no_field, key, given, want)
+	let viewed = match lent {
+		Ty::Nullable(inner) => inner.is_a_view(),
+		else => lent.is_a_view(),
+	}
+	if !viewed {
+		state.facts.lent_fields.remove(key)
+		return null
+	}
+	// An option of its own is opened, not lent whole (`opened_fields`).
+	if !state.facts.opened_fields.contains_key(key) {
+		state.facts.lent_reads.insert(key)
+	}
+	return lent
+}
+
+/// Whether a place is a part of a value a `let` of this body holds: not of a
+/// `mut` parameter, of `self` or of what a `let mut` view changes, nor of the
+/// element of a `for mut` over one of those. Those are another's, and may
+/// outlive what this body would lend them.
+fn check_core_places_kept_here(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	place: ref Expr,
+) -> bool sync {
+	let mut root: String = state.rooted_at(world, place) ?? return false
+	// Each `for mut` stands inside the one whose element it walks.
+	for _ in state.scope {
+		let local = state.binding(root) ?? return false
+		// Only a `let` and a `for mut` write `mut`: a pattern's name does not.
+		if root == "self"
+			|| !local.written_mut
+			|| local.changing
+			|| state.flow.mut_view_bindings.contains(local.id) {
+			return false
+		}
+		if local.view_of == "" {
+			return true
+		}
+		root = (local.view_of.split(".").next() ?? return false).clone()
+	}
+	return false
+}
+
 /// **A view put into a `T?` that owns its value** (ADR-views-v5 D5, #4807):
 /// the wrap makes a `Some` of it, and the view inside is kept all the same. A
 /// view of a value that copies is copied out instead (ADR-387 D1).

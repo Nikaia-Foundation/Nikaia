@@ -115,6 +115,32 @@ fn handed_back(k: i64) -> Holds {
 	return h
 }
 
+fn run(f: fn(i64)) {
+	f(1)
+	f(2)
+}
+
+// What the lambda made is still read after it.
+fn in_a_lambda() -> i64 {
+	let a = Part { n: [1] }
+	let mut h = Holds { p: a, k: 0 }
+	run(fn(x) {
+		let b = Part { n: [x, x, x] }
+		h.p = b
+	})
+	return count(h) * 10 + h.p.n[0]
+}
+
+fn in_a_loop_that_changes() -> i64 {
+	let a = Part { n: [1] }
+	let b = Part { n: [1, 2] }
+	let mut hs = [Holds { p: a, k: 0 }, Holds { p: a, k: 1 }]
+	for mut h in hs {
+		h.p = b
+	}
+	return count(hs[0]) * 10 + count(hs[1])
+}
+
 fn main() throws {
 	println(a_name())
 	println(a_parameter(Part { n: [1] }, Part { n: [1, 2] }))
@@ -125,4 +151,6 @@ fn main() throws {
 	println(one_that_ends_first(true))
 	println(beside_one_that_owns(true))
 	println(handed_back(3).p.n.len())
+	println(in_a_lambda())
+	println(in_a_loop_that_changes())
 }

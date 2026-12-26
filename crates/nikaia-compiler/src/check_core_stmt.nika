@@ -2853,7 +2853,7 @@ fn check_core_stmt_let[H: CheckHost](
 			// **A name of a `T?` that holds an open number holds that number**
 			// (#4986): `let c = s.checked_add(4)`.
 			open = state.open_numbers_in(world, value).first()?.clone()
-	}
+		}
 	// **A float bound in literals only is an `f64`** (Part I 2.2), and its
 	// type is written (ADR-285 D4): the language below names no method on a
 	// float it cannot type (#3316).
@@ -4535,6 +4535,18 @@ fn check_core_stmt_assign[H: CheckHost](
 	// D44, #3093): what it is given is copied, not kept.
 	let cut_write = op == null
 		&& check_core_stmt_cut_write(state, world, target, value, found, into, span)
+	// **A field that holds a view is lent the place it is assigned**
+	// (ADR-views-v5 D5, #5211), as under a struct literal.
+	let mut lent_to_field = false
+	if op == null {
+		match check_core_places_assigned_lent(state, world, target, value, found, into) {
+			null => {},
+			lent => {
+				found = lent
+				lent_to_field = true
+			},
+		}
+	}
 	if a_child_handle(found) {
 		state.a_child_handle_leaving_its_group(
 			span,
@@ -4583,8 +4595,8 @@ fn check_core_stmt_assign[H: CheckHost](
 				state.number_asked(world, target, found, span, true)
 			} else if state.number_shaped(world, value)
 				|| state.open_numbers_in(world, value).len() > 0 {
-				state.open_number_given(world, open ?? 0, value, span)
-			}
+					state.open_number_given(world, open ?? 0, value, span)
+				}
 		} else if op == null {
 			check_core_stmt_open_tuple_assigned(state, world, target, value, found, span)
 		}
@@ -4632,7 +4644,7 @@ fn check_core_stmt_assign[H: CheckHost](
 	// **A `let mut` is followed through what straight-line code assigns it**.
 	state.assigned_followed(world, target, op, value)
 	// **What is assigned is given to the place** (ADR-collections-v4 D39).
-	if op == null && !cut_write {
+	if op == null && !cut_write && !lent_to_field {
 		// **Into a name that holds a view, a read through a `ref` parameter
 		// is lent** (ADR-text-representation-v2 D13, #839).
 		let lent = check_core_stmt_a_name(target)

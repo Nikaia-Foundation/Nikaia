@@ -188,6 +188,7 @@ pub(crate) struct BufferWalk {
     pub(crate) result_carries: bool,
     pub(crate) last_seen: collections::BTreeMap<String, Local>,
     pub(crate) holders: collections::BTreeMap<i64, String>,
+    pub(crate) made_types: collections::BTreeMap<i64, Ty>,
     pub(crate) owned_lets: collections::BTreeMap<i64, bool>,
     pub(crate) hoisted: collections::BTreeMap<i64, i64>,
     pub(crate) tails: collections::BTreeMap<i64, collections::BTreeSet<(i64, String)>>,
@@ -1356,7 +1357,7 @@ pub(crate) fn walked(item: &Item, target: Option<String>, carries: bool, streams
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn walked_body(receiver: Option<&Receiver>, args: &[FnArg], body: &Block, target: Option<String>, carries: bool, streams: bool, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> Option<BufferWalk> {
-    let mut walk = BufferWalk { target, locals: collections::BTreeMap::new(), frames: vec![], path: vec![], sources: collections::BTreeMap::new(), escapes: vec![], sheds: collections::BTreeMap::new(), lent_mut: collections::BTreeSet::new(), puts_into: collections::BTreeMap::new(), struct_puts: collections::BTreeMap::new(), field_widths: collections::BTreeMap::new(), copied_into: collections::BTreeSet::new(), taken: collections::BTreeMap::new(), reassigned: collections::BTreeMap::new(), handed: collections::BTreeMap::new(), captured: collections::BTreeMap::new(), statement: 0, held_bases: collections::BTreeSet::new(), result_carries: carries, last_seen: collections::BTreeMap::new(), holders: collections::BTreeMap::new(), owned_lets: collections::BTreeMap::new(), hoisted: collections::BTreeMap::new(), tails: collections::BTreeMap::new(), moved_tails: collections::BTreeMap::new(), arm_tail: false, mutated: collections::BTreeMap::new(), pointers: collections::BTreeMap::new(), pointer_uses: collections::BTreeMap::new(), changes: collections::BTreeMap::new(), spans: collections::BTreeMap::new(), value_tail: -1, wholes: collections::BTreeMap::new(), plain: collections::BTreeSet::new(), struct_items: collections::BTreeSet::new(), field_puts: collections::BTreeMap::new(), streams, stream_loops: vec![], stream_lets: collections::BTreeSet::new(), stream_how: String::from(""), stream_span: Span { start: 0u32, end: 0u32 }, stream_keeps: vec![], stream_gathers: vec![], stream_sends: vec![], reads: collections::BTreeSet::new(), either_puts: collections::BTreeSet::new(), either_args: collections::BTreeSet::new(), either_bound: collections::BTreeSet::new(), made_structs: collections::BTreeMap::new() };
+    let mut walk = BufferWalk { target, locals: collections::BTreeMap::new(), frames: vec![], path: vec![], sources: collections::BTreeMap::new(), escapes: vec![], sheds: collections::BTreeMap::new(), lent_mut: collections::BTreeSet::new(), puts_into: collections::BTreeMap::new(), struct_puts: collections::BTreeMap::new(), field_widths: collections::BTreeMap::new(), copied_into: collections::BTreeSet::new(), taken: collections::BTreeMap::new(), reassigned: collections::BTreeMap::new(), handed: collections::BTreeMap::new(), captured: collections::BTreeMap::new(), statement: 0, held_bases: collections::BTreeSet::new(), result_carries: carries, last_seen: collections::BTreeMap::new(), holders: collections::BTreeMap::new(), made_types: collections::BTreeMap::new(), owned_lets: collections::BTreeMap::new(), hoisted: collections::BTreeMap::new(), tails: collections::BTreeMap::new(), moved_tails: collections::BTreeMap::new(), arm_tail: false, mutated: collections::BTreeMap::new(), pointers: collections::BTreeMap::new(), pointer_uses: collections::BTreeMap::new(), changes: collections::BTreeMap::new(), spans: collections::BTreeMap::new(), value_tail: -1, wholes: collections::BTreeMap::new(), plain: collections::BTreeSet::new(), struct_items: collections::BTreeSet::new(), field_puts: collections::BTreeMap::new(), streams, stream_loops: vec![], stream_lets: collections::BTreeSet::new(), stream_how: String::from(""), stream_span: Span { start: 0u32, end: 0u32 }, stream_keeps: vec![], stream_gathers: vec![], stream_sends: vec![], reads: collections::BTreeSet::new(), either_puts: collections::BTreeSet::new(), either_args: collections::BTreeSet::new(), either_bound: collections::BTreeSet::new(), made_structs: collections::BTreeMap::new() };
     open_scope(&mut walk);
     for arg in args.iter() {
         let parameter = Local { at: 0, path: vec![], origins: collections::BTreeSet::new(), ty: Some(arg.ty.clone()), parameter: true, keeps: arg.mutable && ask.context.carries(ask.names, &arg.ty), buffer: false, text: false, number: false, parts: vec![], shape: None, copied: false, own: false, whole: false, roots: collections::BTreeSet::new(), lends: collections::BTreeSet::new() };
@@ -1829,6 +1830,17 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
             let arms = whole && (a_text_name(target, ask, &walk) || a_copied_name(target, ask, &walk)) && !is_the_buffer(value, ask, &walk);
             let mut origins = if arms { moved_origins(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk) } else { origins_of(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk) };
             walk.held_bases.clear();
+            let field_ty = if op.is_none() { assigned_field_type(target, ask, &walk) } else { None };
+            let lent_to_field = field_ty.is_some() && nikaia_std::index::or(match field_ty.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.is_a_view()),
+                None => None,
+            }, || false);
+            if lent_to_field && viewed_whole(nikaia_std::index::or(field_ty.as_ref(), || &Ty::Unknown), ask) {
+                for of in owner_roots(value, OF_WHOLE, ask, &walk) {
+                    let no_callee: String = String::from("");
+                    origins.insert((of, no_callee));
+                }
+            }
             let root = match root_of(ask.names, target) { Some(__nikaia_value) => __nikaia_value, None => return };
             if whole && a_text_name(target, ask, &walk) {
                 match value {
@@ -1892,7 +1904,13 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
                 }
                 put_into(&root, 0, &origins, put_shape(value, &origins, ask, &walk), walk);
                 note_parts(&root, 0, value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
-                let named = struct_of(value, ask, &walk);
+                let mut named = struct_of(value, ask, &walk);
+                if named.is_none() && lent_to_field {
+                    named = match target {
+                        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); place_struct(base, ask, &walk) },
+                        _ => None,
+                    };
+                }
                 if named.is_some() { walk.struct_puts.insert(nikaia_std::block::Text::from(root.to_string()), nikaia_std::index::or(named, || "".into())); }
             }
             if whole && is_the_buffer(value, ask, &walk) {
@@ -1908,7 +1926,7 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
                     for origin in origins.iter() { if origin.1 == STREAM { streamed.insert(origin.clone()); } }
                     flow_into(&root, &streamed, walk);
                 }
-            } else if op.is_some() || !is_the_buffer(value, ask, &walk) { flow_into(&root, &origins, walk); } else { flow_into(&root, &lent_by_the_buffer(value, ask, &walk), walk); }
+            } else if op.is_some() || lent_to_field || !is_the_buffer(value, ask, &walk) { flow_into(&root, &origins, walk); } else { flow_into(&root, &lent_by_the_buffer(value, ask, &walk), walk); }
             walk.stream_how = String::from("");
         },
         Stmt::For { bindings, iter, body, mutable, .. } => {
@@ -2030,6 +2048,10 @@ pub(crate) fn let_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_
         _ => { },
     }
     if names.len() == 1 {
+        if ty.is_none() {
+            let shown = made_ty(value, ask, &mut *unaliased, &walk);
+            if shown.is_some() { walk.made_types.insert(at, nikaia_std::index::or(shown, || Ty::Unknown)); }
+        }
         let from = taken_from(ask.names, value);
         if from.is_some() { walk.taken.insert(nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), nikaia_std::index::or(from, || "".into())); }
     }
@@ -2400,6 +2422,107 @@ pub(crate) fn viewed_fields(name: &str, fields: &[FieldInit], ask: &BufferAsk<'_
                 out.insert((root, no_callee));
             }
         }
+    }
+}
+
+pub(crate) fn assigned_field_type(target: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> Option<Ty> {
+    let (base, name) = match target {
+        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; (base, ask.names.resolve(name)) },
+        _ => return None,
+    };
+    let owner = place_struct(base, ask, walk);
+    if owner.is_some() { return field_ty_of(nikaia_std::index::or(owner.as_deref(), || ""), name, ask); }
+    let mut said: Option<Ty> = None;
+    for (declared, _) in ask.own.types.iter() {
+        let ty = match field_ty_of(declared, name, ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if said.is_some() && *said.as_ref().unwrap() != ty { return None; }
+        said = Some(ty);
+    }
+    said
+}
+
+pub(crate) fn field_ty_of(owner: &str, field: &str, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<Ty> {
+    let declared = match *nikaia_std::index::get(&ask.own.types, owner) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.types, owner) { Some(__nikaia_value) => __nikaia_value, None => return None } };
+    for one in declared.fields.iter() {
+        if one.name == field {
+            return Some(match &one.ty {
+                Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+                _ => one.ty.clone(),
+            });
+        }
+    }
+    None
+}
+
+pub(crate) fn place_struct(place: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> Option<String> {
+    let ty = match place_ty(place, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    match ty {
+        Ty::Named { ref name, .. } => Some(nikaia_std::block::Text::from(name.to_string())),
+        _ => None,
+    }
+}
+
+pub(crate) fn place_ty(place: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> Option<Ty> {
+    match place {
+        Expr::Variable(name, _) => {
+            let name = *name;
+            let named = ask.names.resolve(name);
+            if named == "self" {
+                let of = match match walk.target.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => return None };
+                return Some(Ty::Named { name: of, args: vec![], view: false });
+            }
+            let local = match local_of(named, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if local.ty.is_some() {
+                let none: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+                return Some(written_ty(ask.names, &none, &match local.ty { Some(__nikaia_value) => __nikaia_value, None => return None }));
+            }
+            match *nikaia_std::index::get(&walk.made_types, &local.at) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }
+        },
+        Expr::Field { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            let owner = match place_struct(base, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            field_ty_of(&owner, ask.names.resolve(name), ask)
+        },
+        Expr::Index { base, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            let holder = match place_ty(base, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            match holder {
+                Ty::Named { ref args, .. } => match args.last() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                },
+                _ => None,
+            }
+        },
+        _ => None,
+    }
+}
+
+pub(crate) fn made_ty(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, walk: &BufferWalk) -> Option<Ty> {
+    match value {
+        Expr::StructLit { name, .. } => { let name = *name; Some(Ty::Named { name: nikaia_std::block::Text::from(ask.names.resolve(name).to_string()), args: vec![], view: false }) },
+        Expr::With { base, .. } => { let base = nikaia_std::boxed::open(base); made_ty(base, ask, &mut &mut *unaliased, walk) },
+        Expr::ListLit { items, .. } => {
+            let first = match items.first() { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let item = match made_ty(&first, ask, &mut &mut *unaliased, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some(Ty::Named { name: String::from("Vec"), args: vec![item], view: false })
+        },
+        Expr::Call { func, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            let named = match written_callee(ask.names, func, &mut &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let contract = match *nikaia_std::index::get(&ask.own.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => return None } };
+            match contract.signature.as_ref().and_then(|__nikaia_it| __nikaia_it.result.as_ref()) {
+                Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+                None => None,
+            }
+        },
+        _ => place_ty(value, ask, walk),
     }
 }
 

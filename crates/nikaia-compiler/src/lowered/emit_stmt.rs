@@ -1303,7 +1303,15 @@ impl EmitState {
             let no_buffers: Vec<i64> = vec![];
             self.emit_held_value(world, walk, out, host, value, nikaia_std::index::or(held_keeps.as_deref(), || ""), &no_buffers, place, &scope.function, depth, flow, scope)?;
         } else if !own_view {
+            let opened: String = if op.is_none() {
+                nikaia_std::index::or(match self.facts.opened_fields.get(&node_key(value)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into())
+            } else { String::from("") };
+            if opened != "" { out.push("("); }
             self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+            if opened != "" { out.push(&format!("){}", opened)); }
             if op.is_none() && self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
         }
         if either_back { out.push(".into()"); }

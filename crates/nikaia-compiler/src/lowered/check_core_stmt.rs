@@ -2544,6 +2544,16 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         found = viewed;
     }
     let cut_write = op.is_none() && check_core_stmt_cut_write(state, world, target, value, &found, &into, span);
+    let mut lent_to_field = false;
+    if op.is_none() {
+        match check_core_places_assigned_lent(state, world, target, value, &found, &into) {
+            None => { },
+            Some(lent) => {
+                found = lent;
+                lent_to_field = true;
+            },
+        }
+    }
     if a_child_handle(&found) { state.a_child_handle_leaving_its_group(span, "it is assigned to a place, which may outlive its group"); }
     if !code_keys.is_empty() { check_core_places_stored_keys(state, world, host, Some(value), &code_keys); }
     if op.is_none() {
@@ -2588,7 +2598,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         state.an_operation_that_overflows(world, &o.clone(), target, value, None, span);
     }
     state.assigned_followed(world, target, op, value);
-    if op.is_none() && !cut_write {
+    if op.is_none() && !cut_write && !lent_to_field {
         let lent = check_core_stmt_a_name(target) && into.is_a_view() && state.lent_views_assigned(world, value, &found);
         if lent { found = Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true }; } else {
             let to: String = if check_core_stmt_an_index(target) { String::from("written into a container") } else { String::from("assigned to another name") };
