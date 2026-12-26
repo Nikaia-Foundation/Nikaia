@@ -208,7 +208,7 @@ impl EmitState {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, one) = __nikaia_item; 
             let said = nikaia_std::index::or(types.get::<usize>(nikaia_std::count::of(at)), || "_");
             let spelled = if said == "_" { kept_code_part(one) } else { nikaia_std::block::Text::from(said.to_string()) };
-            if spelled == "_" && !from_a_let { return None; }
+            if (spelled == "_" || spelled == "&mut _") && !from_a_let { return None; }
             if spelled.contains('&') { lent = true; }
             params.push_in(spelled, nikaia_std::block::place::Block);
         } } } }
@@ -1595,13 +1595,15 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple113988| {
-        let (name, spelled) = __nikaia_tuple113988;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple114013| {
+        let (name, spelled) = __nikaia_tuple114013;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
     }).collect::<Vec<_>>()
 }
 
 pub(crate) fn kept_code_part(ty: &Ty) -> String {
+    let changed = lent_mut(ty);
+    if changed.is_some() { return format!("&mut {}", plain_rust_spelling(changed.as_ref().unwrap())); }
     match ty {
         Ty::Named { name, args, view } => { let view = *view; if view && name != "str" && name != "String" { a_list_read_as_a_slice(format!("&{}", plain_named(name, args, false))) } else { plain_rust_spelling(ty) } },
         _ => plain_rust_spelling(ty),
