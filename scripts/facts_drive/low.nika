@@ -1,0 +1,14 @@
+/// The item at `at` of `items`, a row that has one there.
+pub fn low_pick(items: ref Vec[i64], at: i64) -> i64 sync {
+	assert(at >= 0 && at < items.len() as i64)
+	return items[at]
+}
+
+/// The numbers below `n`.
+pub fn low_row(n: i64) -> Vec[i64] sync {
+	let mut out: Vec[i64] = []
+	for k in 0..<n {
+		out.push(k)
+	}
+	return out
+}

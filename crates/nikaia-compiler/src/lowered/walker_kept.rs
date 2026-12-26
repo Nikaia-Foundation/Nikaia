@@ -4,19 +4,11 @@
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub fn walker_own_key(walker: Option<&str>, key: Option<&str>, kani: bool, locked: bool, unproved: bool, trees: &mut impl ::core::ops::FnMut() -> String, facts: &CheckFacts, numbered: u32) -> Option<String> {
+pub fn walker_facts_key(walker: Option<&str>, pass_name: &str, salt: String, kani: bool, locked: bool, unproved: bool, book_open: bool, items: i64, file: String, source: Option<&str>) -> Option<String> {
     let holds = match walker { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let plain = match key { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if !bounds_walks_own(kani, locked, unproved) { return None; }
-    Some(walker_own_text(holds, plain, &trees(), facts, numbered))
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn walker_own_text(holds: &str, plain: &str, trees: &str, facts: &CheckFacts, numbered: u32) -> String {
-    let read = format!("{:+?}", facts);
-    let text = format!("own 3\n{}\n{}\n{}\n{}\n{}\n", holds, plain, trees, hash::sha256_hex(read.as_bytes()), numbered);
-    hash::sha256_hex(text.as_bytes())
+    let text = match source { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if file.is_empty() || !bounds_walks_own(kani, locked, unproved) { return None; }
+    Some(facts_key(pass_name, holds, &vec![salt, format!("{}", book_open), format!("{}", items), file], text))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -35,9 +27,20 @@ pub fn walker_kept_text(own: Option<String>, key: Option<String>, reads: bool, b
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn walker_keeps(own: Option<&str>, after: Option<&str>) -> bool {
-    let before = match own { Some(__nikaia_value) => __nikaia_value, None => return false };
-    before == nikaia_std::index::or(after, || "")
+pub fn walker_keeps(before: u32, after: u32) -> bool { before == after }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn walker_facts_line(pass_name: &str, proved: &collections::BTreeMap<String, String>, taken: &collections::BTreeSet<String>) -> String {
+    let mut held = 0;
+    for file in taken.iter() { if !proved.contains_key(nikaia_std::index::as_text(&file)) { held += 1; } }
+    let mut out = format!("facts~ {}: {} files proved, {} taken", pass_name, proved.len() as i64, held);
+    let mut before = ":";
+    for (file, woken) in proved.iter() {
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{} {} ({})", before, file, woken)); };
+        before = ",";
+    }
+    out
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -79,10 +82,31 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    if !(walker_keeps(Some("a"), Some("a"))) { nikaia_std::abort::assertion_failed("assert(walker_keeps(\"a\", \"a\"))", None, &[]) };
-    if !(!walker_keeps(Some("a"), Some("b"))) { nikaia_std::abort::assertion_failed("assert(!walker_keeps(\"a\", \"b\"))", None, &[]) };
-    if !(!walker_keeps(Some("a"), None)) { nikaia_std::abort::assertion_failed("assert(!walker_keeps(\"a\", null))", None, &[]) };
-    if !(!walker_keeps(None, None)) { nikaia_std::abort::assertion_failed("assert(!walker_keeps(null, null))", None, &[]) };
+    if !(walker_keeps(9u32, 9u32)) { nikaia_std::abort::assertion_failed("assert(walker_keeps(9, 9))", None, &[]) };
+    if !(!walker_keeps(9u32, 10u32)) { nikaia_std::abort::assertion_failed("assert(!walker_keeps(9, 10))", None, &[]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let key = walker_facts_key(None, "p", String::from(""), false, false, false, true, 1, String::from("a.nika"), Some("text"));
+    if !(key.is_none()) { nikaia_std::abort::assertion_failed("assert(key == null)", None, &[("key", (&&nikaia_std::abort::Operand(&(key))).shown()), ]) };
+    let unread = walker_facts_key(Some("w"), "p", String::from(""), false, false, false, true, 1, String::from("a.nika"), None);
+    if !(unread.is_none()) { nikaia_std::abort::assertion_failed("assert(unread == null)", None, &[("unread", (&&nikaia_std::abort::Operand(&(unread))).shown()), ]) };
+    let unnamed = walker_facts_key(Some("w"), "p", String::from(""), false, false, false, true, 1, String::from(""), Some("text"));
+    if !(unnamed.is_none()) { nikaia_std::abort::assertion_failed("assert(unnamed == null)", None, &[("unnamed", (&&nikaia_std::abort::Operand(&(unnamed))).shown()), ]) };
+    let locked = walker_facts_key(Some("w"), "p", String::from(""), false, true, false, true, 1, String::from("a.nika"), Some("text"));
+    if !(locked.is_none()) { nikaia_std::abort::assertion_failed("assert(locked == null)", None, &[("locked", (&&nikaia_std::abort::Operand(&(locked))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut proved: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    proved.insert(String::from("a.nika"), String::from("beside tree"));
+    let mut taken: collections::BTreeSet<String> = collections::BTreeSet::new();
+    taken.insert(String::from("a.nika"));
+    taken.insert(String::from("b.nika"));
+    let line = walker_facts_line("panics", &proved, &taken);
+    if !(line == "facts~ panics: 1 files proved, 1 taken: a.nika (beside tree)") { nikaia_std::abort::assertion_failed("assert(line == \"facts~ panics: 1 files proved, 1 taken: a.nika (beside tree)\")", None, &[("line", (&&nikaia_std::abort::Operand(&(line))).shown()), ]) };
     Ok(())
 }
 
@@ -90,21 +114,15 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 // this was written - see `contracts::sync`.
 pub(crate) fn walker_tree(value: bool, number: u32) -> Spanned<Item> { Spanned { node: Item::Comptime { name: winnow_grammar::Symbol::from_index(0u32), ty: None, value: Expr::LitBool(value, node_id::NodeId::numbered(number)), public: false, bounds: vec![] }, span: Span::nowhere(), doc: None, attributes: vec![] } }
 
-pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let facts = CheckFacts::empty();
+pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let tree = walker_item(&walker_tree(true, 7u32));
-    let kept = walker_own_text("walker", "plain", &tree, &facts, 9u32);
-    let same = walker_item(&walker_tree(true, 7u32));
-    if !(walker_keeps(Some(&kept), Some(&walker_own_text("walker", "plain", &same, &facts, 9u32)))) { nikaia_std::abort::assertion_failed("assert(walker_keeps(kept, walker_own_text(\"walker\", \"plain\", same, facts, 9)))", None, &[]) };
-    let changed = walker_item(&walker_tree(false, 7u32));
-    if !(!walker_keeps(Some(&kept), Some(&walker_own_text("walker", "plain", &changed, &facts, 9u32)))) { nikaia_std::abort::assertion_failed("assert(!walker_keeps(kept, walker_own_text(\"walker\", \"plain\", changed, facts, 9)))", None, &[]) };
-    let renumbered = walker_item(&walker_tree(true, 8u32));
-    if !(!walker_keeps(Some(&kept), Some(&walker_own_text("walker", "plain", &renumbered, &facts, 9u32)))) { nikaia_std::abort::assertion_failed("assert(!walker_keeps(kept, walker_own_text(\"walker\", \"plain\", renumbered, facts, 9)))", None, &[]) };
-    if !(!walker_keeps(Some(&kept), Some(&walker_own_text("walker", "plain", &same, &facts, 10u32)))) { nikaia_std::abort::assertion_failed("assert(!walker_keeps(kept, walker_own_text(\"walker\", \"plain\", same, facts, 10)))", None, &[]) };
+    match (&(walker_item(&walker_tree(true, 7u32))), ) { (__nikaia_right, ) => if !(tree == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(tree == walker_item(walker_tree(true, 7)))", None, &[("tree", (&&nikaia_std::abort::Operand(&(tree))).shown()), ("walker_item(walker_tree(true, 7))", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(walker_item(&walker_tree(false, 7u32))), ) { (__nikaia_right, ) => if !(tree != (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(tree != walker_item(walker_tree(false, 7)))", None, &[("tree", (&&nikaia_std::abort::Operand(&(tree))).shown()), ("walker_item(walker_tree(false, 7))", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(walker_item(&walker_tree(true, 8u32))), ) { (__nikaia_right, ) => if !(tree != (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(tree != walker_item(walker_tree(true, 8)))", None, &[("tree", (&&nikaia_std::abort::Operand(&(tree))).shown()), ("walker_item(walker_tree(true, 8))", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let (first, end) = walker_ids(0, 3);
     let (next, _) = walker_ids(1, 3);
     if !(first == 3221225472u32 && end == next) { nikaia_std::abort::assertion_failed("assert(first == 3221225472 && end == next)", None, &[]) };
@@ -120,8 +138,10 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn walker_kept_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
         ("walker_kept::a_walk_of_its_own_walker_is_taken_under_no_other_key_and_held_to_the_book", __nikaia_test_0),
-        ("walker_kept::a_walk_is_kept_only_where_its_key_is_the_same_after_it", __nikaia_test_1),
-        ("walker_kept::a_change_in_the_tree_discards_the_walk_kept_for_it", __nikaia_test_2),
-        ("walker_kept::no_two_jobs_share_an_id_and_too_many_jobs_have_none", __nikaia_test_3),
+        ("walker_kept::a_walk_that_numbers_nodes_is_not_kept", __nikaia_test_1),
+        ("walker_kept::a_run_without_a_walker_a_text_or_a_file_s_name_keeps_nothing", __nikaia_test_2),
+        ("walker_kept::a_pass_says_which_files_it_proved_and_how_many_it_took", __nikaia_test_3),
+        ("walker_kept::a_change_in_the_tree_changes_its_digest", __nikaia_test_4),
+        ("walker_kept::no_two_jobs_share_an_id_and_too_many_jobs_have_none", __nikaia_test_5),
     ]
 }

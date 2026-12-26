@@ -2203,6 +2203,17 @@ mod escapes_lowered {
 pub use escapes_lowered::*;
 
 #[allow(unsafe_code)]
+mod facts_kept_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/facts_kept.rs");
+}
+#[allow(unused_imports)]
+pub use facts_kept_lowered::*;
+
+#[allow(unsafe_code)]
 mod findings_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3413,6 +3424,17 @@ mod wait_order_lowered {
 pub use wait_order_lowered::*;
 
 #[allow(unsafe_code)]
+mod walk_view_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/walk_view.rs");
+}
+#[allow(unused_imports)]
+pub use walk_view_lowered::*;
+
+#[allow(unsafe_code)]
 mod walker_digest_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3970,6 +3992,10 @@ pub mod escapes {
     #[allow(unused_imports)]
     pub use super::{NotAnEscape, an_escape_nothing_names, decoded, as_a_literal};
 }
+pub mod facts_kept {
+    #[allow(unused_imports)]
+    pub use super::{FactsRead, FactsAnswer, facts_digest, facts_key, facts_text, facts_of_text, facts_names, facts_taken, facts_woken, facts_with};
+}
 pub mod findings {
     #[allow(unused_imports)]
     pub use super::{Finding, refusal, findings_report};
@@ -4395,13 +4421,17 @@ pub mod views {
     pub use super::{Stored, Destination, Asked, ResultPackage, result_package, views_stored, views_stored_in, views_checked, views_checked_in, FieldsHeld, carrying, store_source, ResultSource, result_sources, result_sources_in, result_sources_inferred, result_sources_inferred_in, PlacesStored, places_stored, places_stored_in};
 }
 pub mod wait_order {}
+pub mod walk_view {
+    #[allow(unused_imports)]
+    pub use super::{WalkIndex, WalkLedger, WalkOwn, WalkView, walk_index, walk_ledger, walk_own, walk_view, walk_view_ledger};
+}
 pub mod walker_digest {
     #[allow(unused_imports)]
     pub use super::{WalkerToken, WalkerFile, WalkerItem, walker_tokens, walker_items, walker_stem, WalkerHost, walker_named, walker_digest_of};
 }
 pub mod walker_kept {
     #[allow(unused_imports)]
-    pub use super::{walker_own_key, walker_item, walker_kept_text, walker_keeps, walker_words, walker_ids};
+    pub use super::{walker_facts_key, walker_item, walker_kept_text, walker_keeps, walker_facts_line, walker_words, walker_ids};
 }
 pub mod written {
     #[allow(unused_imports)]
@@ -4433,6 +4463,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(check_tree_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(crossing_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(emit_sums_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(facts_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(keeps_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(locks_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(manifest_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -4450,6 +4481,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(toml_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(touch_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(ty_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(walk_view_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(walker_digest_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(walker_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(logic::nikaia_tests().into_iter().map(|(test, run)| (format!("logic::{test}"), run)));
@@ -4493,4 +4525,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "93e5166956a685ba5d4da4fd1dabee745ac214872bd775bd77dce8c88e6bbb72";
+pub const LOWERED_DIGEST: &str = "2873b711ec250de34ebb2621f24ce3b6a87490634be1dc6ff4b33801183deff7";
