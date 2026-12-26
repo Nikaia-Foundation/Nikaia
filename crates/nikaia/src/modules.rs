@@ -37,6 +37,7 @@ use crate::parser::{self, Parsed};
 use nikaia_compiler::modules::{
     self as collecting, ModulesHost, ModulesLedgerHost, ModulesRefusal, ModulesUnit,
 };
+use nikaia_compiler::source_place::{SourceOrigin, source_functions};
 use nikaia_std::error::Thrown;
 use nikaia_std::rt::exec::block_on;
 use std::cell::RefCell;
@@ -126,7 +127,10 @@ pub fn collect_program_test(
 /// The entry and nothing beside it - a `.nika` file compiled on its own
 /// (`modules_collect_one`): outside a project a directory is not a package.
 pub fn collect_one(entry: &Path, open: &Open) -> Result<Vec<Unit>> {
-    let host = Parsing::default();
+    let host = Parsing {
+        alone: true,
+        ..Parsing::default()
+    };
     host.units(block_on(collecting::modules_collect_one(
         entry, open, &host,
     )))
@@ -140,6 +144,85 @@ pub fn collect_one(entry: &Path, open: &Open) -> Result<Vec<Unit>> {
 struct Parsing {
     parsed: RefCell<Vec<Option<Parsed>>>,
     failed: RefCell<Option<anyhow::Error>>,
+    /// Whether the file is compiled on its own, in no package.
+    alone: bool,
+}
+
+/// **What each file was read as** (ADR-source-place-v1): the path and the
+/// package's root are `modules_origin`'s, and each package's manifest is read
+/// once.
+#[derive(Default)]
+pub(crate) struct Origins {
+    packages: BTreeMap<PathBuf, Package>,
+}
+
+impl Origins {
+    /// Writes into `parsed` what it was read as.
+    pub(crate) fn place(&mut self, parsed: &mut Parsed, path: &Path, source: &str, alone: bool) {
+        let (file, root) = collecting::modules_origin(path, alone);
+        let package = match root {
+            None => Default::default(),
+            Some(root) => self
+                .packages
+                .entry(root)
+                .or_insert_with_key(|root| package_of(root))
+                .clone(),
+        };
+        parsed.origin = SourceOrigin {
+            file: package.stands.unwrap_or(file),
+            package: package.name,
+            version: package.version,
+            source: String::from(source),
+            functions: source_functions(&parsed.program.items),
+        };
+    }
+}
+
+/// A package as a place in it names it.
+#[derive(Clone, Default)]
+struct Package {
+    name: String,
+    version: String,
+    /// The file its one file is a copy of (`modules_stands`).
+    stands: Option<String>,
+}
+
+/// The name and the version the manifest in `root` writes; the parse alone,
+/// since whoever reads the project has reported what is wrong with it.
+fn package_of(root: &Path) -> Package {
+    let Ok(text) = std::fs::read_to_string(root.join("nikaia.toml")) else {
+        return Package::default();
+    };
+    let Ok(manifest) = crate::manifest::Manifest::parse(&text) else {
+        return Package::default();
+    };
+    let name = manifest.package_name().unwrap_or_default();
+    if let [file, name, version] = &collecting::modules_stands(&text, name)[..] {
+        return Package {
+            name: name.clone(),
+            version: version.clone(),
+            stands: Some(file.clone()),
+        };
+    }
+    Package {
+        name: String::from(name),
+        version: String::from(manifest.package_version()),
+        stands: None,
+    }
+}
+
+/// The same file parsed again stands where it stood, with the names of its
+/// own interner.
+fn placed_again(again: &mut Parsed, was: &Parsed) {
+    placed_at(again, &was.origin);
+}
+
+/// The file stands at `origin`, with the names of its own interner.
+fn placed_at(again: &mut Parsed, origin: &SourceOrigin) {
+    again.origin = SourceOrigin {
+        functions: source_functions(&again.program.items),
+        ..origin.clone()
+    };
 }
 
 impl ModulesHost for Parsing {
@@ -241,7 +324,16 @@ impl Parsing {
                 spreads: parser::Spreads::new(),
             })
             .collect();
-        complete(&mut units)?;
+        let mut origins = Origins::default();
+        complete(&mut units, |at, unit| {
+            origins.place(&mut unit.parsed, &unit.path, &unit.source, self.alone);
+            // **The copy a build lowers stands where its file does** (#510): a
+            // test program and a loose file are built in a project of their own.
+            if let (0, Some(shown)) = (at, crate::project::shown_as()) {
+                let shown = PathBuf::from(shown.as_str());
+                origins.place(&mut unit.parsed, &shown, &unit.source, false);
+            }
+        })?;
         Ok(units)
     }
 }
@@ -250,7 +342,8 @@ impl Parsing {
 /// says of the others' grammars, the copies of a library's grammar a package
 /// calls with its types, and each package's text tiers
 /// ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D17, #956).
-fn complete(units: &mut Vec<Unit>) -> Result<()> {
+/// `placed` writes into each file what it was read as, the copies too.
+fn complete(units: &mut Vec<Unit>, mut placed: impl FnMut(usize, &mut Unit)) -> Result<()> {
     // **What a file says of the others' grammars** (#3583), once all the
     // files of its package are parsed.
     let ranges = groups(units);
@@ -299,6 +392,9 @@ fn complete(units: &mut Vec<Unit>) -> Result<()> {
         unit.parsed.package_root = of.parsed.package_root.clone();
         units.insert(ranges[copy.package].end, unit);
     }
+    for (at, unit) in units.iter_mut().enumerate() {
+        placed(at, unit);
+    }
     refine_groups(units);
     Ok(())
 }
@@ -325,6 +421,12 @@ fn read_spread(mut units: Vec<Unit>, found: Vec<parser::Spreads>) -> Result<Vec<
     for (unit, found) in units.iter().zip(found) {
         by_file.entry(unit.path.clone()).or_default().extend(found);
     }
+    // Each file stands where it stood; the entry comes first, so it wins.
+    let origins: BTreeMap<PathBuf, SourceOrigin> = units
+        .iter()
+        .rev()
+        .map(|unit| (unit.path.clone(), unit.parsed.origin.clone()))
+        .collect();
     units.retain(|unit| unit.parsed.copied_from.is_none());
     for unit in &mut units {
         if let Some(found) = by_file.remove(&unit.path) {
@@ -337,7 +439,11 @@ fn read_spread(mut units: Vec<Unit>, found: Vec<parser::Spreads>) -> Result<Vec<
         unit.parsed = again;
         unit.proved = None;
     }
-    complete(&mut units)?;
+    complete(&mut units, |_, unit| {
+        if let Some(origin) = origins.get(&unit.path) {
+            placed_at(&mut unit.parsed, origin);
+        }
+    })?;
     Ok(match tested {
         true => with_tests_as_functions(units)?.0,
         false => units,
@@ -636,6 +742,20 @@ impl Gathered {
     /// [`Program::sources`], of the files as read.
     pub fn sources(&self) -> Vec<&str> {
         self.units.iter().map(|u| u.source.as_str()).collect()
+    }
+
+    /// The package and the version each file is a part of, a line each, as
+    /// `meta::here()` and `meta::package()` answer them.
+    pub fn packages_read(&self) -> String {
+        let said: Vec<String> = self
+            .units
+            .iter()
+            .map(|unit| {
+                let origin = &unit.parsed.origin;
+                format!("{} {} {}", origin.file, origin.package, origin.version)
+            })
+            .collect();
+        String::from(said.join("\n"))
     }
 
     /// [`Program::shown_paths`], the entry under `entry_shown_as`.
@@ -1468,6 +1588,7 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
             .with_context(|| format!("{} with its tests", units[at].path.display()))?;
         parser::complete_again(&mut again, &units[at].parsed)
             .with_context(|| format!("{} with its tests", units[at].path.display()))?;
+        placed_again(&mut again, &units[at].parsed);
         crate::text_tiers::refine_with(&mut again, &beside_all);
         let proved = std::mem::replace(&mut units[at].parsed, again);
         units[at].proved = Some(proved);
@@ -1489,6 +1610,7 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
         .with_context(|| format!("{} with its tests", entry.path.display()))?;
     parser::complete_again(&mut parsed, &entry.parsed)
         .with_context(|| format!("{} with its tests", entry.path.display()))?;
+    placed_again(&mut parsed, &entry.parsed);
     // Against the published fields of the program's own files, as the entry
     // was without its tests (ADR-text-representation-v2 D17, #956).
     {
