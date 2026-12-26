@@ -1649,7 +1649,18 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.scope.pop();
     let lists = state.flow.empty_lists.copy_owned();
     state.flow.empty_lists = outer_lists;
-    for (_, held) in lists.iter() { state.an_empty_list_with_no_element_type(&held.0, &held.1); }
+    for (at, held) in lists.iter() {
+        let at = *at;
+        let of_text: Option<String> = match *nikaia_std::index::get(&state.flow.text_sets, &at) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if of_text.is_some() {
+            state.facts.number_lets.insert(at, nikaia_std::index::or(of_text, || "".into()));
+            continue;
+        }
+        state.an_empty_list_with_no_element_type(&held.0, &held.1);
+    }
     check_function_channel_items(state);
     state.flow.channel_ends = outer_ends;
     state.flow.channel_items = outer_items;

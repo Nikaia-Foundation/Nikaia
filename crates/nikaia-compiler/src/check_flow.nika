@@ -474,6 +474,18 @@ pub struct CheckFlow {
 	/// Those of `empty_lists` that are an unannotated map (ADR-285 D43): a
 	/// map nothing writes into and nothing types is asked as a list is.
 	pub empty_maps: collections::BTreeSet[i64],
+	/// The collection of `std` each of `empty_lists` was made as, by its name:
+	/// `HashMap`, `BTreeMap`, `HashSet` or `BTreeSet`; none for a list
+	/// (ADR-285 D43).
+	pub empty_types: collections::BTreeMap[i64, String],
+	/// The type to write on the `let` of a set whose `contains` or `remove`
+	/// was given text (ADR-285 D43), where nothing else in the body uses the
+	/// set: an `insert` of a view makes it a set of views.
+	pub text_sets: collections::BTreeMap[i64, String],
+	/// **A set whose `contains` or `remove` was given an open number**
+	/// (ADR-285 D43), by its `let`, which is that number's entry in
+	/// `open_numbers`: the text around the number in the type of the `let`.
+	pub set_numbers: collections::BTreeMap[i64, (String, String)],
 	/// Those of `empty_lists` that are a `null` no use has typed yet
 	/// (ADR-278 D4, #5237): asked with `NK1342` where a list is with `NK1153`.
 	pub empty_nulls: collections::BTreeSet[i64],
@@ -487,6 +499,9 @@ pub struct CheckFlow {
 	/// (#3295): such a `let` can't have a type (`NK1136`), so the help says
 	/// where the type goes instead.
 	pub taken_apart: collections::BTreeSet[i64],
+	/// Where the name of such a part stands in a pattern of one level, and how
+	/// many names that has.
+	pub apart_places: collections::BTreeMap[i64, (i64, i64)],
 	/// **The element a `for` binds over an empty list** (ADR-135 D2, #3458):
 	/// the empty list's `let` byte, by the binding. A typed use of it (`let
 	/// y: i64 = x`, `take(x)`) says what the list holds, and the type is
@@ -1070,6 +1085,10 @@ impl CheckFlow {
 			handle_lets: collections::BTreeSet(),
 			empty_lists: collections::BTreeMap(),
 			empty_maps: collections::BTreeSet(),
+			empty_types: collections::BTreeMap(),
+			apart_places: collections::BTreeMap(),
+			text_sets: collections::BTreeMap(),
+			set_numbers: collections::BTreeMap(),
 			empty_nulls: collections::BTreeSet(),
 			matched_null: null,
 			empty_hulls: collections::BTreeMap(),

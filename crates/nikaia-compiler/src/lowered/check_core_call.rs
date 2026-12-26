@@ -1224,7 +1224,10 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
         }
     }
     let mut found: Vec<Ty> = vec![];
+    let mut printed: Vec<(i64, (String, Span))> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    if check_arguments_a_print(&key) { printed.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in args.iter() { printed.push_in(check_core_holes_an_empty_element(&state, world, arg), nikaia_std::block::place::Block); } }
     if !have && is_variable && state.run_code.contains(nikaia_std::index::as_text(&name)) { found = check_core_arguments_to_code(state, world, host, args, &code_params, name, span); } else { found = check_core_arguments_given(state, world, host, args, &expected, in_nikaia, (callee).as_ref(), span); }
+    for mark in printed { if mark.0 >= 0 { state.flow.empty_lists.insert(mark.0, mark.1.clone()); } }
     if declared_here && !args.is_empty() && !found.is_empty() && key.contains("::") { check_core_grammar_entered_beside(state, world, &key, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&found, (0) as usize) }, span); }
     for (slot, ty) in typed.iter() {
         let slot = *slot;

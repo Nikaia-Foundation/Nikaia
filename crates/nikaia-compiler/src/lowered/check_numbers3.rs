@@ -196,6 +196,7 @@ impl CheckState {
                 if !seen { types.push_in((nikaia_std::block::Text::from(ask.0.to_string()), ask.1.clone()), nikaia_std::block::place::Block); }
             }
             if types.len() >= 2 {
+                for member in members.iter() { if self.flow.set_numbers.contains_key(&member.0) { self.flow.empty_lists.remove(&member.0); } }
                 if self.flow.open_map_parts.contains_key(&head_at) {
                     let keys: bool = nikaia_std::index::or((*nikaia_std::index::get(&self.flow.open_map_parts, &head_at)).as_ref().map(|__nikaia_it| __nikaia_it.0), || false);
                     let other: String = nikaia_std::index::or(match (*nikaia_std::index::get(&self.flow.open_map_parts, &head_at)).as_ref().map(|__nikaia_it| __nikaia_it.1.as_str()) {
@@ -203,7 +204,7 @@ impl CheckState {
                         None => None,
                     }, || "".into());
                     self.findings.push(a_map_number_asked_for_two_types(&head.name, keys, &other, &unsafe { nikaia_std::proven::read(&types, (0) as usize) }.0, &unsafe { nikaia_std::proven::read(&types, (1) as usize) }.0, &unsafe { nikaia_std::proven::read(&types, (1) as usize) }.1));
-                } else { self.findings.push(a_number_asked_for_two_types(&head.name, head.element, &unsafe { nikaia_std::proven::read(&types, (0) as usize) }.0, &unsafe { nikaia_std::proven::read(&types, (1) as usize) }.0, &unsafe { nikaia_std::proven::read(&types, (1) as usize) }.1)); }
+                } else if self.flow.set_numbers.contains_key(&head_at) { self.findings.push(a_set_number_asked_for_two_types(&head.name, nikaia_std::index::or(*nikaia_std::index::get(&self.flow.empty_types, &head_at), || ""), &unsafe { nikaia_std::proven::read(&types, (0) as usize) }.0, &unsafe { nikaia_std::proven::read(&types, (1) as usize) }.0, &unsafe { nikaia_std::proven::read(&types, (1) as usize) }.1)); } else { self.findings.push(a_number_asked_for_two_types(&head.name, head.element, &unsafe { nikaia_std::proven::read(&types, (0) as usize) }.0, &unsafe { nikaia_std::proven::read(&types, (1) as usize) }.0, &unsafe { nikaia_std::proven::read(&types, (1) as usize) }.1)); }
                 continue;
             }
             let mut decided: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut types = types;
@@ -279,7 +280,17 @@ impl CheckState {
                 }
             }
             let mut of_a_map = false;
-            for member in members.iter() { of_a_map = of_a_map || self.flow.open_map_parts.contains_key(&member.0); }
+            for member in members.iter() { of_a_map = of_a_map || self.flow.open_map_parts.contains_key(&member.0) || self.flow.set_numbers.contains_key(&member.0); }
+            for member in members.iter() {
+                let around: (String, String) = match match *nikaia_std::index::get(&self.flow.set_numbers, &member.0) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if decided.is_some() || typed || self.flow.empty_lists.contains_key(&member.0) {
+                    self.facts.number_lets.insert(member.0, format!("{}{}{}", around.0, held, around.1));
+                    self.flow.empty_lists.remove(&member.0);
+                }
+            }
             if held != "i32" && of_a_map {
                 for member in members.iter() {
                     for put in member.1.written.iter() {
@@ -322,7 +333,7 @@ impl CheckState {
                         level = unsafe { nikaia_std::proven::add::<i64>(level, 1) };
                     }
                     let in_place = self.flow.open_literal_lists.contains(&member.0);
-                    if !self.flow.open_map_parts.contains_key(&member.0) && !in_place { self.facts.number_lets.insert(member.1.at.start as i64, written); }
+                    if !self.flow.open_map_parts.contains_key(&member.0) && !self.flow.set_numbers.contains_key(&member.0) && !in_place { self.facts.number_lets.insert(member.1.at.start as i64, written); }
                     for site in member.1.sites.iter() {
                         let site = *site;
                         self.facts.arithmetic.insert(site, nikaia_std::block::Text::from(ty.to_string()));

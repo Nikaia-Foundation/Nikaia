@@ -2243,6 +2243,14 @@ fn check_core_call_named_call[H: CheckHost](
 	// **A parameter of code is handed kept code** (#1120): its type keeps
 	// its own function parameters.
 	let mut found: Vec[Ty] = []
+	// **An element of an empty list or set, printed**, says nothing of what
+	// that holds, as in a hole of an `f"…"` (ADR-135 D2, #4614).
+	let mut printed: Vec[(i64, (String, Span))] = []
+	if check_arguments_a_print(key) {
+		for arg in args {
+			printed.push(check_core_holes_an_empty_element(state, world, arg))
+		}
+	}
 	if !have && is_variable && state.run_code.contains(name) {
 		found = check_core_arguments_to_code(state, world, host, args, code_params, name, span)
 	} else {
@@ -2256,6 +2264,11 @@ fn check_core_call_named_call[H: CheckHost](
 			callee,
 			span,
 		)
+	}
+	for mark in printed {
+		if mark.0 >= 0 {
+			state.flow.empty_lists.insert(mark.0, mark.1.clone())
+		}
 	}
 	// **A grammar of another file of the package, entered** (#4977): what it
 	// is handed decides its copy, as in its own file.
