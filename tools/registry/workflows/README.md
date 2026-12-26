@@ -32,7 +32,8 @@ A failed check says why in its log. Push the correction to the same branch.
 ## What `wait` means
 
 The version is signed with a key that has signed no version of this package
-before. It waits 72 hours, so that the owners can object if the account was
+before, or a reviewer has accepted a new package or a change of owners. It
+waits 72 hours, so that the owners can object if the account was
 taken over. A comment on the pull request names the time. After it the version
 is merged at the next daily run. Pushing another commit starts the 72 hours
 again.
@@ -46,13 +47,22 @@ A person decides. That is so for a new package, for a change of owners, and for
 a version that is withdrawn (`yanked` or `removed`). The pull request gets the
 label `review`.
 
-<!-- FILL IN: how a reviewer accepts a pull request, so that the workflow merges
-and signs it. Not decided yet: until it is, `merge.yml` merges no pull request
-whose verdict is `review`. -->
+The reviewers are the GitHub accounts in `reviewers.toml`, as it stands on
+`main`. A reviewer accepts a pull request by approving it on GitHub: *Files
+changed*, *Review changes*, *Approve*. Nobody merges by hand, since only what
+the workflow has signed counts.
 
-The reviewers:
+* The approval is for the newest commit of the pull request. Another commit
+  pushed after it needs a new approval.
+* Of each reviewer the newest answer counts. As long as one of them asks for
+  changes, nothing is merged. A dismissed approval is none.
+* Nobody accepts a pull request of their own.
+* Every check must still be green.
 
-<!-- FILL IN: the reviewers' names and GitHub accounts -->
+An approval is picked up by the next daily run, or at once by a run of the
+workflow `merge` started by hand. A withdrawn version is then merged. A new
+package or a change of owners is merged once 72 hours have passed since its
+newest commit was checked.
 
 ## The registry's signature
 
@@ -69,6 +79,8 @@ git -c gpg.ssh.allowedSignersFile=signers verify-commit HEAD
 ## The workflows
 
 `check.yml` builds and tests what a pull request proposes, without secrets.
-`merge.yml` checks all the rest again, merges and signs. Both are written in the
+`merge.yml` checks all the rest again, reads the reviews, merges and signs.
+Both, and a `reviewers.toml` to start from, are written in the
 [Nikaia repository](https://github.com/Nikaia-Foundation/Nikaia/tree/main/tools/registry/workflows)
-and copied here, so a change to them starts there.
+and copied here, so a change to the workflows starts there. The names in
+`reviewers.toml` are this repository's own.

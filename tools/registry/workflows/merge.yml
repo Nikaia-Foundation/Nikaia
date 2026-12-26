@@ -18,8 +18,10 @@
 # **Every run looks at all open pull requests**, not only at the one that
 # started it: of several runs that wait for their turn GitHub keeps the newest,
 # so one check's end may start none. After a merge, or where `main` moved
-# meanwhile, *tell* starts the next run. The daily run is for a key's waiting
-# period, whose end no event marks.
+# meanwhile, *tell* starts the next run. The daily run is for a waiting period,
+# whose end no event marks, and for a reviewer's approval: a run started by the
+# review would run this file as the pull request has it. Whoever does not want
+# to wait for it starts one by hand.
 name: merge
 
 on:
@@ -39,7 +41,7 @@ concurrency:
 env:
   # The commit of the Nikaia repository the toolchain is built from, the same
   # as in `check.yml`.
-  TOOLCHAIN: 71fb14508822a401424af3fc2e5b4d20cd77979e
+  TOOLCHAIN: a98be2f80d23eba4e37c404b7427758f242d8196
 
 jobs:
   decide:
@@ -175,11 +177,20 @@ jobs:
               continue
             fi
 
+            # Who approved it, and which commit: `check` decides whether that
+            # accepts this one. `main` names the reviewers (D5).
+            if ! gh api --paginate "repos/$REPO/pulls/$number/reviews?per_page=100" >pages ||
+              ! jq -s 'add // []' pages >reviews; then
+              echo "::warning::#$number: GitHub does not give its reviews"
+              continue
+            fi
+
             rm -f verdict
             env -u GH_TOKEN timeout 600 \
               toolchain/target/release/nikaia run --project toolchain/tools/registry -- check --static \
               --index "$PWD/index" --base "$base" --package "$package" \
               --author "$login" --keys "$PWD/keys" --since "$(date -u -d "$checked" +%s)" \
+              --reviews "$PWD/reviews" --head "$head" \
               --out "$PWD/verdict" || true
             if ! [ -s verdict ]; then
               echo "::warning::#$number: the check gave no verdict"
@@ -222,9 +233,10 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      # Exactly the commit that was checked onto exactly the base it was
-      # checked with, and the result is the tree that was checked. The push is
-      # refused where `main` is no longer that base.
+      # Exactly the commit that was checked, and approved where it had to be,
+      # onto exactly the base it was checked with, and the result is the tree
+      # that was checked. What was pushed to the pull request since is not in
+      # it. The push is refused where `main` is no longer that base.
       - name: Merged, signed and pushed
         id: merge
         env:

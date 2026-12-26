@@ -24,7 +24,8 @@
 //   the package, so that none of its code runs;
 // * `workflows --index CHECKOUT` compares the workflows of the index with the
 //   ones in `tools/registry/workflows/` (`workflows.nika`) and names each file
-//   that differs, is missing, or is there without one here, exit status 1.
+//   that differs, is missing, or is there without one here, and an index's
+//   `reviewers.toml` that is missing or no list of accounts, exit status 1.
 //
 // An index file that is not one, and a package that cannot be published, are
 // refused on standard error, exit status 1; so is the verdict `refuse`, which

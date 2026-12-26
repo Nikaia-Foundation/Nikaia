@@ -14,11 +14,26 @@ exit 1
 one too many:
 more.yaml: in the index, and not written here
 exit 1
+other reviewers:
+exit 0
+reviewers that are no list:
+reviewers.toml: expected one of: `[[`, `[`; found unexpected token `"` at line 1, column 13
+exit 1
+no reviewers named:
+reviewers.toml: the field `reviewers` is missing at line 1, column 1
+exit 1
+no reviewers.toml:
+reviewers.toml: missing in the index
+exit 1
 check.yml here:
   pull_request_target: false
+  pull_request_review: false
+  reads the reviews: false
   has actions: true
 merge.yml here:
   pull_request_target: false
+  pull_request_review: false
+  reads the reviews: true
   secret in the job merge: REGISTRY_SIGNING_KEY: ${{ secrets.REGISTRY_SIGNING_KEY }}
   has actions: true
 the same toolchain: true

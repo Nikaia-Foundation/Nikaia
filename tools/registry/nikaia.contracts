@@ -620,6 +620,12 @@ throws = ["Refused", "io::IoError"]
 views = ["asked: borrowed"]
 signature = "(asked: ref Asked) -> Vec[String]"
 
+[fn."reviewers_differ"]
+throws = ["io::IoError"]
+touches = ["file('reviewers.toml') read"]
+views = ["index: borrowed"]
+signature = "(index: String) -> String?"
+
 [fn."reviewers_read"]
 sync = "inferred"
 throws = ["ParseError"]
@@ -989,7 +995,6 @@ signature = "(index: String, entry: ref IndexFile) -> String"
 
 [fn."workflows_differ"]
 throws = ["io::IoError"]
-panics = false
 provenance = "untrusted"
 views = ["index: borrowed"]
 signature = "(index: String) -> Vec[String]"
