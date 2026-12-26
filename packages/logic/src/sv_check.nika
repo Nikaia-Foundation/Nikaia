@@ -12,7 +12,7 @@
 // `i64` (#2749): its sum is added up in `BigInt`.
 //
 // Two callers replay with it: `sv_check` reads a log that was kept whole, and
-// a log that streams (`SvStream`, #4453) hands over its steps while the search
+// a log that streams (`sv_stream.nika`, #4453) hands over its steps while the search
 // runs and forgets them.
 //
 // Kept under 2 500 lines (ADR-solver-proof-rules-v1 D1); a rule that would
@@ -211,27 +211,6 @@ impl SvChecker {
 			}
 		}
 		return SvVerdict { ok: true, step: self.at, reason: "" }
-	}
-}
-
-/// **A log checked while it is written** (#4453): the log hands over its
-/// steps each time they fill `keep` numbers, and drops them. It holds the
-/// query, so that the caller keeps no second copy beside it.
-pub struct SvStream {
-	query: SvQuery,
-	checker: SvChecker,
-	keep: i64,
-}
-
-/// A stream over `query` that no step reached yet.
-fn sv_stream(query: SvQuery, keep: i64) -> SvStream {
-	let checker = sv_checker(query, false)
-	return SvStream { query: query, checker: checker, keep: keep }
-}
-
-impl SvStream {
-	fn take(ref mut self, steps: ref SvSteps) {
-		self.checker.steps(self.query, steps)
 	}
 }
 
@@ -1653,24 +1632,26 @@ fn sv_unit_chain(
 			SvEntry::Clause(c) => c,
 			else => return f"hint {h} is no clause",
 		}
-		let mut open: Vec[u32] = []
+		let mut open = 0
+		let mut unit: u32 = 0
 		for l in clause {
 			let v = sv_value(value, l)
 			if v > 0 {
 				return f"hint {h} is already true"
 			}
 			if v == 0 {
-				open.push(l)
+				open += 1
+				unit = l
 			}
 		}
-		if open.len() == 0 {
+		if open == 0 {
 			return ""
 		}
-		if open.len() > 1 {
-			return f"hint {h} is not unit: {open.len()} literals open"
+		if open > 1 {
+			return f"hint {h} is not unit: {open} literals open"
 		}
-		sv_assign(value, open[0])
-		touched.push(open[0])
+		sv_assign(value, unit)
+		touched.push(unit)
 	}
 	return "the hints end without a conflict"
 }

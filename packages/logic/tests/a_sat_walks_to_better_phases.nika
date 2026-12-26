@@ -1,0 +1,47 @@
+// #4496: the stable mode's rephasing takes a ProbSAT walk from the target
+// phases, and the assignment with the fewest false clauses becomes the saved
+// phases (the package's test "the best assignment of a walk becomes the saved
+// phases", `sv_probsat.nika`, shows them). The walk answers nothing itself: a
+// sat answer is printed only where the search's model holds against the
+// file's own clauses, an unsat one only where `sv_check` accepts the log. The
+// stats line counts the walks; `walk=0` leaves them out.
+use logic
+
+// `m` clauses of three distinct variables of `n`, from `seed`.
+fn random3(n: i64, m: i64, seed: i64) -> String {
+	let mut state = seed
+	let mut clauses: Vec[String] = []
+	for _ in 0..<m {
+		let mut vars: Vec[i64] = []
+		let mut line = ""
+		while vars.len() < 3 {
+			state = (state * 1103515245 + 12345) % 2147483648
+			let v = (state / 65536) % n + 1
+			if vars.contains(v) {
+				continue
+			}
+			vars.push(v)
+			state = (state * 1103515245 + 12345) % 2147483648
+			line = line + if (state / 65536) % 2 == 1 { f"-{v} " } else { f"{v} " }
+		}
+		clauses.push(line + "0")
+	}
+	return f"p cnf {n} {m}\n" + clauses.join("\n") + "\n"
+}
+
+// The answer, and what the walks did.
+fn shown(line: String) -> String {
+	let end = line.find("\n") ?? return line
+	let walks = line.find("; walks ") ?? return line.before(end.start) + ", no walk"
+	return line.before(end.start) + ", walks " + line.after(walks.end)
+}
+
+fn main() throws {
+	for (n, m, seed) in [(250, 1050, 2), (220, 1000, 1)] {
+		let source = random3(n, m, seed)
+		for walk in ["walk=50", "walk=0"] {
+			let line = logic::sv_line_stats(source, f"xor:{walk}", true)
+			println(f"random 3-SAT {n}/{m} seed {seed}, {walk}: {shown(line)}")
+		}
+	}
+}
