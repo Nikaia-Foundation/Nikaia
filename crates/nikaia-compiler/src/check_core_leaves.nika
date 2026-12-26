@@ -326,8 +326,8 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 				&& check_core_leaves_list_of_a_read(local.view_of) != null
 			if !state.does_not_copy(world, ty)
 				&& !(a_read_viewed && state.does_not_copy(world, ty.owned())) {
-					return
-				}
+				return
+			}
 			if a_mut_parameter {
 				check_core_a_mut_parameter_given_away(state, world, host, value, span, "passed")
 				return
@@ -506,8 +506,8 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 	// is left nothing gives the part back, so it is no part taken out.
 	if root == "self"
 		|| !(state.lent_here(root) || (handed_back && state.a_mut_parameter(world, root))) {
-			return
-		}
+		return
+	}
 	let ty: Ty = known?.clone() ?? check_core_expr(state, world, host, value, span)
 	if ty.is_unknown() || copies_plainly(ty) {
 		return
@@ -733,45 +733,6 @@ fn check_core_a_kept_lambda[H: CheckHost](
 	}
 }
 
-/// **A choice is kept as the value it comes to** (#5056): where code goes into
-/// a place of type `want`, each value an `if`, a `match` or a block comes to
-/// is a lambda, a named function or a list of them as if it stood there alone.
-/// Asked before the choice is walked; `check_core_expr` keeps each value where
-/// it meets it. A value that is no choice is the caller's.
-fn check_core_kept_choice(
-	mut state: CheckState,
-	world: ref CheckWorld,
-	want: ref Ty,
-	value: ref Expr,
-	span: ref Span,
-) sync {
-	if !is_a_choice(value) && !check_arm_leaves_a_block(value) {
-		return
-	}
-	check_core_kept_values(state, world, want, value, span)
-}
-
-/// The values `value` comes to, noted as kept in a place of type `want`:
-/// `value` itself where it is no choice.
-fn check_core_kept_values(
-	mut state: CheckState,
-	world: ref CheckWorld,
-	want: ref Ty,
-	value: ref Expr,
-	span: ref Span,
-) sync {
-	let place: Ty = match want {
-		Ty::Nullable(held) => held.clone(),
-		else => want.clone(),
-	}
-	if !check_core_stmt_holds_code(place) {
-		return
-	}
-	for leaf in state.value_leaves(world, value) {
-		state.flow.kept_leaves.insert(node_key(leaf), (place.clone(), span.clone()))
-	}
-}
-
 impl CheckState {
 	/// **Code kept where nothing below names its type** (#4236): each lambda
 	/// and each function named in `value` is written as the function type
@@ -846,6 +807,45 @@ fn a_list_of_code_wanted(value: ref Expr, want: ref Ty) -> Ty? sync {
 	let mut variables: Vec[String] = []
 	check_core_call_variables_in(want, variables)
 	return if variables.is_empty() { want.clone() } else { null }
+}
+
+/// **A choice is kept as the value it comes to** (#5056): where code goes into
+/// a place of type `want`, each value an `if`, a `match` or a block comes to
+/// is a lambda, a named function or a list of them as if it stood there alone.
+/// Asked before the choice is walked; `check_core_expr` keeps each value where
+/// it meets it. A value that is no choice is the caller's.
+fn check_core_kept_choice(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	want: ref Ty,
+	value: ref Expr,
+	span: ref Span,
+) sync {
+	if !is_a_choice(value) && !check_arm_leaves_a_block(value) {
+		return
+	}
+	check_core_kept_values(state, world, want, value, span)
+}
+
+/// The values `value` comes to, noted as kept in a place of type `want`:
+/// `value` itself where it is no choice.
+fn check_core_kept_values(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	want: ref Ty,
+	value: ref Expr,
+	span: ref Span,
+) sync {
+	let place: Ty = match want {
+		Ty::Nullable(held) => held.clone(),
+		else => want.clone(),
+	}
+	if !check_core_stmt_holds_code(place) {
+		return
+	}
+	for leaf in state.value_leaves(world, value) {
+		state.flow.kept_leaves.insert(node_key(leaf), (place.clone(), span.clone()))
+	}
 }
 
 /// **A lambda an untyped `let` bound** (#1043) is kept as that `let`'s
@@ -1449,14 +1449,14 @@ fn check_core_lambda_results_agree(a: ref Ty, b: ref Ty) -> bool {
 	// **An open number is some number**, so it is no text and no truth value.
 	if x.is_open_integer() && check_core_lambda_no_number(y)
 		|| y.is_open_integer() && check_core_lambda_no_number(x) {
-			return false
-		}
+		return false
+	}
 	if !wholly_known(x)
 		|| !wholly_known(y)
 		|| check_core_lambda_a_unit(x)
 		|| check_core_lambda_a_unit(y) {
-			return true
-		}
+		return true
+	}
 	if integer_named(x) != null && integer_named(y) != null {
 		return true
 	}
@@ -1639,9 +1639,9 @@ fn check_core_returns[H: CheckHost](
 		if !lending
 			&& state.flow.expected_either
 			&& state.a_place_of_a_lent_parameter(world, given) {
-				let ty = check_core_expr(state, world, host, given, span)
-				lending = ty == a_string_type()
-			}
+			let ty = check_core_expr(state, world, host, given, span)
+			lending = ty == a_string_type()
+		}
 		if lending {
 			check_core_a_return_lent(state, given, span, in_an_expression)
 		}
@@ -1715,9 +1715,9 @@ fn check_core_returns[H: CheckHost](
 		// text pass made a view (#1368): its read is known once checked.
 		if !lending
 			&& state.a_made_element_lent(world, given, state.expected?.clone() ?? Ty::Unknown) {
-				lending = true
-				check_core_a_return_lent(state, given, span, in_an_expression)
-			}
+			lending = true
+			check_core_a_return_lent(state, given, span, in_an_expression)
+		}
 		// **A `T?` lent into a `ref T?` result is the option of a view**
 		// (ADR-views-v5 D7, D8, #1486): `self.o.as_ref()`, not `&self.o`. A
 		// map read is the option of a view already.
@@ -1726,19 +1726,19 @@ fn check_core_returns[H: CheckHost](
 			&& check_core_a_nullable(found)
 			&& !found.is_a_view()
 			&& check_core_a_nullable(state.expected?.clone() ?? Ty::Unknown) {
-				if !check_core_an_element_read(state, given) {
-					if in_an_expression {
-						state.facts.lent_reads.remove(node_key(given))
-					} else {
-						state.facts.lent_returns.remove(span.start as i64)
-					}
+			if !check_core_an_element_read(state, given) {
+				if in_an_expression {
+					state.facts.lent_reads.remove(node_key(given))
+				} else {
+					state.facts.lent_returns.remove(span.start as i64)
 				}
-				state.facts.lent_option_results.insert(node_key(given))
 			}
+			state.facts.lent_option_results.insert(node_key(given))
+		}
 		if !state.flow.expected_either
 			&& check_core_a_text_option_into_a_view(found, state.expected?.clone() ?? Ty::Unknown) {
-				state.facts.text_option_results.insert(node_key(given))
-			}
+			state.facts.text_option_results.insert(node_key(given))
+		}
 		if check_core_a_run_option_into_a_view(found, state.expected?.clone() ?? Ty::Unknown) {
 			state.facts.run_option_results.insert(node_key(given))
 		}
@@ -1862,6 +1862,10 @@ fn check_core_returns[H: CheckHost](
 	if refused {
 		return
 	}
+	// **A view of a slot does not leave the function** (#5178).
+	if value != null {
+		found = check_core_ops_past_its_slot(state, value ?? return, found, expected)
+	}
 	let declares = if state.inside_an_action != null {
 		"the rule returns"
 	} else {
@@ -1926,8 +1930,8 @@ fn check_core_a_lent_tuple(
 	if !a_tuple
 		|| holds_a_view(found)
 		|| !(state.lent_here(name) || state.a_tuple_a_walk_lends(name)) {
-			return false
-		}
+		return false
+	}
 	let held: Ty = match found {
 		Ty::Nullable(inner) => inner.clone(),
 		else => found.clone(),
@@ -1955,8 +1959,8 @@ fn check_core_a_got_value(
 		|| found.is_a_view()
 		|| holds_a_view(found)
 		|| !state.a_lent_arm_part(world, given) {
-			return false
-		}
+		return false
+	}
 	let held: Ty = match found {
 		Ty::Nullable(inner) => inner.clone(),
 		else => found.clone(),
@@ -2130,8 +2134,8 @@ fn check_core_an_assert[H: CheckHost](
 		}
 		let not_text = is_a_literal_other_than(option.value, "text")
 			|| (!given.is_unknown()
-				&& !check_steps_fits(state, given, owned)
-				&& !check_steps_fits(state, given, viewed))
+					&& !check_steps_fits(state, given, owned)
+					&& !check_steps_fits(state, given, viewed))
 		if not_text {
 			let mut said: String = "An `assert`'s `message:` has to be text, but this is a literal of another type."
 			if !given.is_unknown() {

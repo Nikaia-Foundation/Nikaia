@@ -8,10 +8,10 @@ asserts in tests/a_list_chosen_by_an_if_or_mapped_has_a_known_length.nika: 20 - 
   tests/a_list_chosen_by_an_if_or_mapped_has_a_known_length.nika:82  assert(b.row.cols.len() == b.row.ks.len())  proved
   tests/a_list_chosen_by_an_if_or_mapped_has_a_known_length.nika:91  assert(b.row.cols.len() == b.row.ks.len())  proved
   tests/a_list_chosen_by_an_if_or_mapped_has_a_known_length.nika:117  assert(row.cols.len() == row.ks.len())  proved
-  tests/a_list_chosen_by_an_if_or_mapped_has_a_known_length.nika:118  assert(r.cols.len() == r.ks.len())  proved
-  tests/a_list_chosen_by_an_if_or_mapped_has_a_known_length.nika:121  assert(one.cols.len() == one.ks.len())  proved
-  tests/a_list_chosen_by_an_if_or_mapped_has_a_known_length.nika:122  assert(two.cols.len() == two.ks.len())  proved
-  tests/a_list_chosen_by_an_if_or_mapped_has_a_known_length.nika:123  assert(four.cols.len() == four.ks.len())  proved
+  tests/a_list_chosen_by_an_if_or_mapped_has_a_known_length.nika:117  assert(r.cols.len() == r.ks.len())  proved
+  tests/a_list_chosen_by_an_if_or_mapped_has_a_known_length.nika:120  assert(one.cols.len() == one.ks.len())  proved
+  tests/a_list_chosen_by_an_if_or_mapped_has_a_known_length.nika:121  assert(two.cols.len() == two.ks.len())  proved
+  tests/a_list_chosen_by_an_if_or_mapped_has_a_known_length.nika:122  assert(four.cols.len() == four.ks.len())  proved
   tests/a_list_chosen_by_an_if_or_mapped_has_a_known_length.nika  written  the rule of `Row`: checked at 7 points
     tests/a_list_chosen_by_an_if_or_mapped_has_a_known_length.nika:36  where a value of it is built  proved through the loop that changes `ks.len()`, `turn@553`, with the invariant `ks.len() >= 0 && turn@553 >= 0 && ks.len() == turn@553 && turn@553 < b.ks.len() + 1 && (ks.len() == 0 || 0 + 1 <= b.ks.len()) && (turn@553 == 0 || 0 + 1 <= b.ks.len())`, found by closed forms and flag facts and checked by three queries
     tests/a_list_chosen_by_an_if_or_mapped_has_a_known_length.nika:45  where a value of it is built  proved

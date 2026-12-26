@@ -1,0 +1,45 @@
+// Known defect: A grammar's action or a struct's field that leaves out a computed default stops the build (#5013)
+//
+// What a build-time run leaves out, it reads as the program's ledger recorded
+// it (ADR-option-default-v1 D1, D3): in a grammar's action, for a struct's
+// field, and in a default that is written before the one it leaves out.
+grammar Size {
+	entry rule size -> i64 = n:dec[i64](digit+) -> { more(n) }
+}
+
+struct Held {
+	x: i64 = four(),
+}
+
+fn first(x: i64; a: i64 = more(1)) -> i64 {
+	x + a
+}
+
+fn parsed(x: i64; a: i64 = Size::size("40")) -> i64 {
+	x + a
+}
+
+fn more(x: i64; a: i64 = two()) -> i64 sync {
+	x + a
+}
+
+fn two() -> i64 sync {
+	2
+}
+
+fn four() -> i64 sync {
+	4
+}
+
+fn held() -> i64 sync {
+	let h = Held {}
+	h.x
+}
+
+comptime SIZE: i64 = Size::size("10")
+comptime HELD: i64 = held()
+
+fn main() throws {
+	println(f"{SIZE} {HELD}")
+	println(f"{first(1)} {parsed(1)}")
+}

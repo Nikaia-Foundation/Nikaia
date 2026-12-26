@@ -1402,16 +1402,18 @@ pub trait LedgerInferHost {
 	/// units' contracts its calls read.
 	fn preconditions(ref self, ats: ref Vec[i64], ledger: ref Ledger) -> Vec[UnitPreconditions] sync
 	/// A default a run's sub-program already computed (#468).
-	fn known_default(ref self, unit: i64, key: String, at: i64) -> String? sync
+	fn known_default(ref self, unit: i64, key: String, at: i64, field: bool) -> String? sync
 	/// `expr` of unit `unit`, computed as a `ty` and written as a literal:
 	/// folded where it is literals alone, else run in the build-time directory
-	/// (ADR-option-default-v1 D1); `name` is what a compiled run calls it.
+	/// (ADR-option-default-v1 D1); `name` is what a compiled run calls it, and
+	/// `known` holds the defaults computed before it, which that run reads.
 	fn computed_literal(
 		ref self,
 		unit: i64,
 		name: String,
 		expr: ref Expr,
 		ty: ref Ty,
+		known: ref Ledger,
 	) -> String? sync
 }
 
@@ -1515,7 +1517,7 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	// (#3092): the proof walks each signature's options with its default,
 	// and the lowering asks it with the computed one, so a default left
 	// empty here makes the lowering walk the unit again.
-	ledger_evaluate_defaults(ledger, units, defaults, host)
+	let known = ledger_evaluate_defaults(ledger, units, defaults, host)
 	// **What each body pushes at a list's end, before the proof too**
 	// (ADR-views-v5 D37): the walk reads `lands`, and the lowering asks with
 	// it filled, so a proof made without it is walked again there.
@@ -1582,7 +1584,7 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 		units,
 		library,
 		fn(unit, ty, argument) {
-			host.computed_literal(unit, "an attribute's argument", argument, ty)
+			host.computed_literal(unit, "an attribute's argument", argument, ty, known)
 		},
 	)
 }
@@ -1702,26 +1704,53 @@ fn ledger_expression_ensures[H: LedgerInferHost](
 
 /// **The defaults the item loop could not write as a literal**, computed
 /// (ADR-option-default-v1 D1): read where a run's sub-program already computed one (#468),
-/// else folded or run by the host.
+/// else folded or run by the host. What it hands back is a ledger of the
+/// entries with one of these defaults alone.
+///
+/// **A default may leave out another one** (#5013), so each is computed with
+/// those already known, and what waited for a later one is asked again until
+/// a round adds none.
 fn ledger_evaluate_defaults[H: LedgerInferHost](
 	mut ledger: Ledger,
 	units: ref Vec[ParsedView],
 	defaults: ref Vec[ComputedAt],
 	host: ref H,
-) {
-	for computed in defaults {
-		if !computed.field {
-			match host.known_default(computed.unit, computed.key, computed.at) {
-				null => {},
-				text => {
-					set_default(ledger, computed.key, computed.at, computed.field, text)
+) -> Ledger {
+	let mut known = Ledger::blank()
+	let mut waiting: Vec[ref ComputedAt] = defaults.iter().collect()
+	while !waiting.is_empty() {
+		let mut again: Vec[ref ComputedAt] = []
+		for computed in waiting {
+			let text = host.known_default(
+				computed.unit,
+				computed.key,
+				computed.at,
+				computed.field,
+			)
+				?? ledger_computed_default(units[computed.unit], computed, known, host)
+				?? {
+					again.push(computed)
 					continue
-				},
-			}
+				}
+			set_default(ledger, computed.key, computed.at, computed.field, text)
+			ledger_default_known(known, ledger, computed)
 		}
-		let text = ledger_computed_default(units[computed.unit], computed, host) ?? continue
-		set_default(ledger, computed.key, computed.at, computed.field, text)
+		if again.len() == waiting.len() {
+			break
+		}
+		waiting = again
 	}
+	return known
+}
+
+/// The entry `computed` is a default of, copied from `ledger` into `known`.
+fn ledger_default_known(mut known: Ledger, ledger: ref Ledger, computed: ref ComputedAt) {
+	let named = computed.key.clone()
+	if computed.field {
+		known.types.insert(named, (ledger.types.get(computed.key) ?? return).clone())
+		return
+	}
+	known.functions.insert(named, (ledger.functions.get(computed.key) ?? return).clone())
 }
 
 /// The default `computed` names, computed as the type it is declared with:
@@ -1730,6 +1759,7 @@ fn ledger_evaluate_defaults[H: LedgerInferHost](
 fn ledger_computed_default[H: LedgerInferHost](
 	view: ref ParsedView,
 	computed: ref ComputedAt,
+	known: ref Ledger,
 	host: ref H,
 ) -> String? {
 	let item = view.items.get(computed.item) ?? return null
@@ -1745,14 +1775,15 @@ fn ledger_computed_default[H: LedgerInferHost](
 			computed.option,
 			default.value,
 			written_ty(view.words, view.aliases, field.ty),
+			known,
 		)
 	}
 	return match computed.method {
-		null => ledger_option_default(view, computed, item.node, host),
+		null => ledger_option_default(view, computed, item.node, known, host),
 		m => match item.node {
 			Item::Impl { methods, .. } => {
 				let method = methods.get(m) ?? return null
-				ledger_option_default(view, computed, method.node, host)
+				ledger_option_default(view, computed, method.node, known, host)
 			},
 			// A trait's method, whose default a call through a bound takes.
 			Item::Trait { methods, .. } => {
@@ -1763,6 +1794,7 @@ fn ledger_computed_default[H: LedgerInferHost](
 					computed.option,
 					option.default,
 					written_ty(view.words, view.aliases, option.ty),
+					known,
 				)
 			},
 			// An `entry` rule's option, by the rule's place (#3482).
@@ -1774,6 +1806,7 @@ fn ledger_computed_default[H: LedgerInferHost](
 					computed.option,
 					option.default,
 					written_ty(view.words, view.aliases, option.ty),
+					known,
 				)
 			},
 			else => null,
@@ -1787,6 +1820,7 @@ fn ledger_option_default[H: LedgerInferHost](
 	view: ref ParsedView,
 	computed: ref ComputedAt,
 	function: ref Item,
+	known: ref Ledger,
 	host: ref H,
 ) -> String? {
 	let config = match function {
@@ -1799,6 +1833,7 @@ fn ledger_option_default[H: LedgerInferHost](
 		computed.option,
 		option.default,
 		written_ty(view.words, view.aliases, option.ty),
+		known,
 	)
 }
 

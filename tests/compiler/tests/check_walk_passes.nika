@@ -22,7 +22,8 @@ fn between(line: String, before: String, after: String) -> String? {
 	return rest.before(stop.start).clone()
 }
 
-/// What each walk over each file of `entry` was for, and its steps.
+/// What each walk of the checker over each file of `entry` was for, and its
+/// steps; the prover's are `check_walk_proofs.nika`'s.
 fn shown(tmp: String, nikaia: String, entry: String) throws {
 	let out = process::command(nikaia, ["check", "--walk", entry.clone()]).dir(tmp).env(
 		"NIKAIA_LOWER_THREADS",
@@ -37,7 +38,7 @@ fn shown(tmp: String, nikaia: String, entry: String) throws {
 			println(file.replace(tmp, "TMP"))
 		}
 		let made_for = between(line, "{\"for\": \"", "\"")
-		if made_for != null {
+		if made_for != null && made_for != "gather" && made_for != "prove" {
 			print(f"\t{made_for}")
 			// One worker made them all, the thread the command runs on.
 			let worker = between(line, "\"worker\": ", ",") ?? "none"

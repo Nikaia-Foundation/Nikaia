@@ -633,7 +633,7 @@ pub(crate) fn check_function_copies_that_stay(state: &CheckState, world: &CheckW
     let mut out: collections::BTreeMap<String, (i64, bool)> = collections::BTreeMap::new();
     if result.is_some() && !a_copy_by_value(nikaia_std::index::or(result, || &Ty::Unknown)) { return out; }
     if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match state.scope.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |frame| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match frame.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |local| { local.changing }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return out; }
-    let mut at = 0;
+    let mut at: i64 = 0;
     for stmt in body.stmts.iter() {
         match &stmt.node {
             Stmt::Let { names, ty, value, .. } => {
@@ -645,7 +645,7 @@ pub(crate) fn check_function_copies_that_stay(state: &CheckState, world: &CheckW
             },
             _ => { },
         }
-        at += 1;
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     out
 }
@@ -1380,6 +1380,7 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
                 shown = nikaia_std::index::or(result, || shown.into());
             }
             check_function_wrap_tail(state, world, host, &shown, expected, value, span);
+            shown = check_core_ops_past_its_slot(&state, value, &shown, expected);
             state.expect_kept_asked(world, &shown, expected, Some(value), "the function returns it, and the caller keeps it after the call ends", span, "returns", &mut |found, want| { format!("This function returns `{}`, but it's declared to return `{}`.", found, want) });
         },
         _ => { state.expect_kept_asked(world, &shown, expected, None, "the function returns it, and the caller keeps it after the call ends", span, "returns", &mut |found, want| { format!("This function returns `{}`, but it's declared to return `{}`.", found, want) }); },

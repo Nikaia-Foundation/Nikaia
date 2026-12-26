@@ -379,24 +379,6 @@ pub(crate) fn check_core_a_kept_lambda<H: CheckHost>(state: &mut CheckState, wor
     }
 }
 
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn check_core_kept_choice(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, want: &Ty, value: &Expr, span: &Span) {
-    if !is_a_choice(value) && !check_arm_leaves_a_block(value) { return; }
-    check_core_kept_values(state, world, want, value, span);
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn check_core_kept_values(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, want: &Ty, value: &Expr, span: &Span) {
-    let place: Ty = match want {
-        Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); held.clone() },
-        _ => want.clone(),
-    };
-    if !check_core_stmt_holds_code(&place) { return; }
-    for leaf in state.value_leaves(world, value) { state.flow.kept_leaves.insert(node_key(leaf), (place.clone(), span.clone())); }
-}
-
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -450,6 +432,24 @@ pub(crate) fn a_list_of_code_wanted(value: &Expr, want: &Ty) -> Option<Ty> {
     let mut variables: Vec<String> = vec![];
     check_core_call_variables_in(want, &mut variables);
     if variables.is_empty() { Some(want.clone()) } else { None }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_kept_choice(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, want: &Ty, value: &Expr, span: &Span) {
+    if !is_a_choice(value) && !check_arm_leaves_a_block(value) { return; }
+    check_core_kept_values(state, world, want, value, span);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_kept_values(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, want: &Ty, value: &Expr, span: &Span) {
+    let place: Ty = match want {
+        Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); held.clone() },
+        _ => want.clone(),
+    };
+    if !check_core_stmt_holds_code(&place) { return; }
+    for leaf in state.value_leaves(world, value) { state.flow.kept_leaves.insert(node_key(leaf), (place.clone(), span.clone())); }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1050,6 +1050,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
         if by_use.is_some() { found = nikaia_std::index::or(by_use, || Ty::Unknown); }
     }
     if refused { return; }
+    if value.is_some() { found = check_core_ops_past_its_slot(&state, match value { Some(__nikaia_value) => __nikaia_value, None => return }, &found, &expected); }
     let declares = if state.inside_an_action.is_some() { "the rule returns" } else { "the function is declared to return" };
     state.expect_kept_asked(world, &found, &expected, value, "the function returns it, and the caller keeps it after the call ends", span, "returns", &mut |was, wanted| { format!("You're returning `{}`, but {} `{}`.", was, declares, wanted) });
 }

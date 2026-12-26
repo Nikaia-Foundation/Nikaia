@@ -460,6 +460,10 @@ pub struct CheckFacts {
 	/// `stored_handle_fields` and `task_handles` likewise.
 	pub moved_handles: collections::BTreeSet[i64],
 	pub copied_tuple_parts: collections::BTreeSet[(i64, String)],
+	/// **A part of a lent tuple that is an open number** (#4950), by the
+	/// `let` and the name: read out with `*`, as a loop's binding is, since
+	/// `num::value` hides the number's type from the inference below.
+	pub read_tuple_parts: collections::BTreeSet[(i64, String)],
 	/// **The names that keep a value with something to end** (ADR-291 D26): a
 	/// `Drop` or a `Cleanup`, its own or one it holds. Such a name may be
 	/// there for that alone, so the lowering counts it as read. By the start
@@ -668,6 +672,11 @@ pub struct CheckFacts {
 	/// slot declared before the statement, filled only on `null`; `true`
 	/// where the answer is a view of text.
 	pub slot_fallbacks: collections::BTreeMap[i64, bool],
+	/// **The `??`s of a chain that ends in a jump, whose left sides are text
+	/// of its own and views of text** (#5178, ADR-text-representation-v2
+	/// D14): each left side answers `&str`. True where it is made here and
+	/// goes into a slot, as `slot_fallbacks`' fallback does.
+	pub jump_lefts: collections::BTreeMap[i64, bool],
 	pub optional_fallbacks: collections::BTreeSet[i64],
 	pub flat_reads: collections::BTreeSet[i64],
 	/// **Where each `async e` task is waited for**, by the `async` node
@@ -1980,6 +1989,7 @@ impl CheckFacts {
 			texts_read_again: collections::BTreeSet(),
 			moved_handles: collections::BTreeSet(),
 			copied_tuple_parts: collections::BTreeSet(),
+			read_tuple_parts: collections::BTreeSet(),
 			kept_to_end: collections::BTreeSet(),
 			unread_of_main: collections::BTreeSet(),
 			std_lengths: collections::BTreeSet(),
@@ -2041,6 +2051,7 @@ impl CheckFacts {
 			text_owned_fallbacks: collections::BTreeSet(),
 			lent_map_fallbacks: collections::BTreeSet(),
 			slot_fallbacks: collections::BTreeMap(),
+			jump_lefts: collections::BTreeMap(),
 			map_gets: collections::BTreeSet(),
 			held_reads: collections::BTreeMap(),
 			optional_fallbacks: collections::BTreeSet(),

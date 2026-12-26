@@ -213,7 +213,7 @@ impl EmitState {
         let found = match self.facts.kept_copies.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
         ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { escaped_name(name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
     }
-    pub(crate) fn emit_kept_code_type<H: EmitHost>(&self, host: &H, key: i64, pauses: bool, fails: bool, from_a_let: bool) -> Option<String> {
+    pub(crate) fn emit_kept_code_type<H: EmitHost>(&self, host: &H, key: i64, pauses: bool, fails: bool, from_a_let: bool, types: &[String]) -> Option<String> {
         let code = match self.facts.kept_code_types.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let given: Vec<Ty> = match code {
             Ty::Fn { params, .. } => params.copy_owned(),
@@ -228,12 +228,14 @@ impl EmitState {
         };
         #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut lent = false;
-        params.reserve_in(given.iter().size_hint().0, nikaia_std::block::place::Block); for one in given.iter() {
-            let spelled = kept_code_part(one);
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match given.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, one) = __nikaia_item; 
+            let said = nikaia_std::index::or(types.get::<usize>(nikaia_std::count::of(at)), || "_");
+            let spelled = if said == "_" { kept_code_part(one) } else { nikaia_std::block::Text::from(said.to_string()) };
             if (spelled == "_" || spelled == "&mut _") && !from_a_let { return None; }
             if spelled.contains('&') { lent = true; }
             params.push_in(spelled, nikaia_std::block::place::Block);
-        }
+        } } } }
         let mut outcome: String = nikaia_std::block::Text::from(nikaia_std::index::or(kept_result_spelling(&handed), || "_".into()).to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
         if lent && kept_code_part(&handed).starts_with('&') { outcome = kept_code_part(&handed); }
         if fails { outcome = format!("{}<{}, std::boxed::Box<dyn std::error::Error>>", self.rust_result(), outcome); }
@@ -296,10 +298,10 @@ impl EmitState {
             out.push(&format!("|{}| ", nikaia_std::block::Text::from(written.join(", "))));
         } else if pattern && names.len() == 1 { out.push(&format!("|&{}| ", *unsafe { nikaia_std::proven::read(&names, (0) as usize) })); } else if takes_out {
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            let mut at = 0;
+            let mut at: i64 = 0;
             for name in names.iter() {
                 if self.facts.copied_item_params.contains(&(node_key(node), at)) { written.push_in(format!("&{}", name), nikaia_std::block::place::Block); } else if self.facts.copied_mut_item_params.contains(&(node_key(node), at)) { written.push_in(format!("&mut {}", name), nikaia_std::block::place::Block); } else { written.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); }
-                at += 1;
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             out.push(&format!("|{}| ", nikaia_std::block::Text::from(written.join(", "))));
         } else if self.facts.copied_entry_lambdas.contains(&node_key(node)) && names.len() == 1 { out.push("|__nikaia_slot| "); } else {
@@ -396,7 +398,7 @@ impl EmitState {
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             if mutable.contains(&p) && !is_lent { bound.push_in(format!("mut {}", name), nikaia_std::block::place::Block); } else { bound.push_in(name, nikaia_std::block::place::Block); }
         }
-        let named = self.emit_kept_code_type(host, node_key(node), pauses, fails, from_a_let);
+        let named = self.emit_kept_code_type(host, node_key(node), pauses, fails, from_a_let, &types);
         out.push("nikaia_std::func::Kept(");
         if named.is_some() { out.push(&format!("{{ let __nikaia_code: {} = ", nikaia_std::index::or(named.as_deref(), || ""))); }
         out.push(&format!("std::sync::Arc::new(move |{}| ", nikaia_std::block::Text::from(bound.join(", "))));
@@ -446,7 +448,10 @@ impl EmitState {
             if result != "_" { out.push("); __nikaia_future }"); } else { out.push(&format!(") as {}<'_, _>", emit_boxed_future_in(host.overlaps_user_code()))); }
             if block { out.push(" }"); }
         }
-        out.push(&if named.is_some() { String::from("); __nikaia_code })") } else { String::from("))") });
+        if named.is_some() { out.push("); __nikaia_code })"); } else if from_a_let {
+            let crossing = if host.overlaps_user_code() { " + std::marker::Send + std::marker::Sync" } else { "" };
+            out.push(&format!(") as std::sync::Arc<dyn ::core::ops::Fn({}) -> _{}>)", nikaia_std::block::Text::from(types.join(", ")), crossing));
+        } else { out.push("))"); }
         if block { out.push(" }"); }
         Ok(())
     }
@@ -810,7 +815,15 @@ impl EmitState {
             if !wrote { self.emit_expr(world, walk, out, host, value, depth, flow, scope)?; }
             if opened_jump == "" && emit_flow_a_field_of_an_index(value) { out.push(".clone()"); }
             out.push(&opened_jump);
-            if self.facts.copied_jump_reads.contains(&node_key(node)) && !self.facts.copied_walks.contains(&node_key(value)) { out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => "); } else if fails && !jumps_at_the_end(fallback) { out.push(" { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => "); } else { out.push(" { Some(__nikaia_value) => __nikaia_value, None => "); }
+            if self.facts.jump_lefts.contains_key(&node_key(node)) {
+                let made = nikaia_std::index::or(self.facts.jump_lefts.get(&node_key(node)), || false);
+                if walk.statements_open == 0 || flow.in_lambda { out.push(" { Some(__nikaia_value) => nikaia_std::either_text::either(__nikaia_value), None => "); } else if made && opened_jump == "" {
+                    let slot = format!("__nikaia_slot_{}", walk.slot_count);
+                    walk.slot_count += 1;
+                    walk.slots.push(nikaia_std::block::Text::from(slot.to_string()));
+                    out.push(&format!(" {{ Some(__nikaia_value) => {}.insert(__nikaia_value).as_str(), None => ", slot));
+                } else { out.push(" { Some(__nikaia_value) => std::convert::AsRef::<str>::as_ref(__nikaia_value), None => "); }
+            } else if self.facts.copied_jump_reads.contains(&node_key(node)) && !self.facts.copied_walks.contains(&node_key(value)) { out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => "); } else if fails && !jumps_at_the_end(fallback) { out.push(" { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => "); } else { out.push(" { Some(__nikaia_value) => __nikaia_value, None => "); }
             self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)?;
             out.push(" }");
             return Ok(());
@@ -1675,8 +1688,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple119844| {
-        let (name, spelled) = __nikaia_tuple119844;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple121379| {
+        let (name, spelled) = __nikaia_tuple121379;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
     }).collect::<Vec<_>>()
 }

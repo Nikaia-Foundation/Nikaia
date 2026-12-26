@@ -413,7 +413,10 @@ impl CheckState {
 			if local.written_mut || local.changing {
 				return null
 			}
-			if is_text_type(local.ty) && !local.ty.is_a_view() && !local.lent && local.view_of == "" {
+			if is_text_type(local.ty)
+				&& !local.ty.is_a_view()
+				&& !local.lent
+				&& local.view_of == "" {
 				texts.push(name.clone())
 			} else if !copies_plainly(local.ty) {
 				return null
@@ -439,9 +442,11 @@ impl CheckState {
 				Expr::MethodCall { receiver, args, .. } => {
 					if args.len() == 1 {
 						let lambda = id_of(args[0]) as i64
-						let texts: Vec[(i64, String)] = self.facts.step_text_clones.iter().filter(fn(each) {
-							each.0 == lambda
-						}).cloned().collect()
+						let texts: Vec[(i64, String)] = self.facts.step_text_clones
+							.iter()
+							.filter(fn(each) {
+								each.0 == lambda
+							}).cloned().collect()
 						if texts.len() > 0 {
 							self.facts.moving_lambdas.remove(lambda)
 							for each in texts {
@@ -809,19 +814,19 @@ impl CheckState {
 		// Static text there is built as text of its own (ADR-text-representation-v2 D4).
 		if lambda_a_text_view(ty)
 			&& self.text_literal(world, a_string_type(), value, true) == null {
-				self.findings.push(check_refusal(
-					"NK1104",
-					at,
-					spoken_in(
-						f"This lambda returns `{ty.text()}`, but `{wanted}` returns text of its own.",
-						ty,
-						null,
-					),
-					["A view of text is not a copy of it, and a function type whose result is `String` without `from` hands back text it owns."],
-					"Hand back a copy with `.clone()`.",
-				))
-				return
-			}
+			self.findings.push(check_refusal(
+				"NK1104",
+				at,
+				spoken_in(
+					f"This lambda returns `{ty.text()}`, but `{wanted}` returns text of its own.",
+					ty,
+					null,
+				),
+				["A view of text is not a copy of it, and a function type whose result is `String` without `from` hands back text it owns."],
+				"Hand back a copy with `.clone()`.",
+			))
+			return
+		}
 		let name: String = match value {
 			Expr::Variable(written, _) => world.words.resolve(written).clone(),
 			else => return,

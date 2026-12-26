@@ -552,6 +552,12 @@ fn check_core_value_of[H: CheckHost](
 			if lent {
 				state.flow.lent_name_reads.insert(node_key(expr))
 			}
+			if !state.flow.slot_bindings.is_empty() {
+				let bound = state.binding_view(world.words.resolve(name))?.id ?? -1
+				if state.flow.slot_bindings.contains(bound) {
+					state.flow.in_a_slot.insert(node_key(expr))
+				}
+			}
 			// **A lent parameter that copies** (#4393), for an arm that
 			// hands it on beside a value of its own.
 			let a_copy = match read {
@@ -1245,8 +1251,8 @@ fn check_core_expr_variable[H: CheckHost](
 		state.a_read(expr, name, span)
 		if is_text_type(ty) && state.binding(name)?.literal != null
 			&& !(state.binding(name)?.written_mut ?? true) {
-				state.flow.literal_reads.insert(node_key(expr))
-			}
+			state.flow.literal_reads.insert(node_key(expr))
+		}
 		// **A `let mut` view of a number is the `&mut` of it** (#976): every
 		// mention reads through it.
 		if state.a_mut_view_name(world, expr) && a_copy_by_value(unviewed_type(ty)) {

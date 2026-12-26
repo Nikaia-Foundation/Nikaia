@@ -994,8 +994,18 @@ impl EmitState {
 					&& !one.buf.starts_with("Some(&*")
 					&& !one.buf.starts_with("Some(&mut ")
 					&& emit_leaf_wrapped(self.facts.nullable_args, node_key(arg)).0 == "Some("
+				// **An option made in the call is bound before it is opened**: what
+				// `(made()).as_deref()` views ends with the `let` it stands in.
+				let opening = self.emit_arg_opening(world, callee, method_callee, i)
+				let opened = opening != ""
+					&& one.buf.starts_with("(")
+					&& !one.buf.starts_with("(*")
+					&& one.buf.ends_with(f"){opening}")
 				lets.push(f"let __nikaia_arg{i} = ")
-				if lent_inside {
+				if opened {
+					lets.append(one.without("(", f"){opening}"))
+					out.push(f"__nikaia_arg{i}{opening}")
+				} else if lent_inside {
 					lets.append(one.without("Some(&", ")"))
 					out.push(f"Some(&__nikaia_arg{i})")
 				} else {
@@ -1892,6 +1902,10 @@ impl EmitState {
 			let joined = keeps.join(", ")
 			// Checked against the buffer the plan names, where it names one (D15).
 			let place: (i64, bool)? = walk.hold_places?.get(i)?.clone()
+			// They hold this argument, not those of a call inside it (#5180).
+			let (args_held, places_held) = (walk.hold_args?.clone(), walk.hold_places?.clone())
+			walk.hold_args = null
+			walk.hold_places = null
 			self.emit_held_value(
 				world,
 				walk,
@@ -1906,6 +1920,14 @@ impl EmitState {
 				inside,
 				scope,
 			)
+			walk.hold_args = args_held
+			walk.hold_places = places_held
+			return
+		}
+		// **Text of its own lent to a variant's part that views it** (#5180), as
+		// to a field.
+		if self.facts.lent_fields.contains(node) {
+			self.emit_core_lent_value(world, walk, out, host, arg, depth, inside, scope)
 			return
 		}
 		// A kept value handed to a parameter that only runs it: the closure it

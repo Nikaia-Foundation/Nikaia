@@ -360,8 +360,8 @@ fn a_c_value(view: ref ParsedView, ty: ref Type) -> bool {
 			|| name == "bool"
 			|| name == "scalar"
 			|| name == "char" {
-				return true
-			}
+			return true
+		}
 		for item in view.items {
 			if item_c_enum(view, item.node, name) {
 				return true

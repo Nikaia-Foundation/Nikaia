@@ -1,0 +1,8 @@
+// A part of a list's tuples is one number, so two uses that want two types are
+// refused at the second (ADR-285 D2, #4950).
+fn main() throws {
+	let ps = [(1, 2)]
+	let a: i64 = ps[0].0
+	let b: u8 = ps[0].0
+	println(f"{a} {b}")
+}

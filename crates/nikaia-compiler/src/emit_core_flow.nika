@@ -373,6 +373,7 @@ impl EmitState {
 		pauses: bool,
 		fails: bool,
 		from_a_let: bool,
+		types: ref Vec[String],
 	) -> String? {
 		let code = self.facts.kept_code_types.get(key) ?? return null
 		let given: Vec[Ty] = match code {
@@ -385,8 +386,11 @@ impl EmitState {
 		}
 		let mut params: Vec[String] = []
 		let mut lent = false
-		for one in given {
-			let spelled = kept_code_part(one)
+		for (at, one) in given.iter().enumerate() {
+			// What the `fn` type a bound lambda is handed to says of its
+			// parameter (#5119) is written alike here and on the closure.
+			let said = types.get(at) ?? "_"
+			let spelled = if said == "_" { kept_code_part(one) } else { said.clone() }
 			if (spelled == "_" || spelled == "&mut _") && !from_a_let {
 				return null
 			}
@@ -751,7 +755,7 @@ impl EmitState {
 				bound.push(name)
 			}
 		}
-		let named = self.emit_kept_code_type(host, node_key(node), pauses, fails, from_a_let)
+		let named = self.emit_kept_code_type(host, node_key(node), pauses, fails, from_a_let, types)
 		out.push("nikaia_std::func::Kept(")
 		if named != null {
 			out.push(f"{{ let __nikaia_code: {named ?? ""} = ")
@@ -853,7 +857,20 @@ impl EmitState {
 				out.push(" }")
 			}
 		}
-		out.push(if named != null { "); __nikaia_code })" } else { "))" })
+		if named != null {
+			out.push("); __nikaia_code })")
+		} else if from_a_let {
+			// What nothing recorded a type for is cast to the `dyn Fn` of the
+			// parameters it is known to take (#5119).
+			let crossing = if host.overlaps_user_code() {
+				" + std::marker::Send + std::marker::Sync"
+			} else {
+				""
+			}
+			out.push(f") as std::sync::Arc<dyn ::core::ops::Fn({types.join(", ")}) -> _{crossing}>)")
+		} else {
+			out.push("))")
+		}
 		if block {
 			out.push(" }")
 		}
@@ -1603,17 +1620,33 @@ impl EmitState {
 			// `get` that copies its element out hands the number itself
 			// (#947): read out again, one whose type nothing has settled
 			// yet has no type below.
-			if self.facts.copied_jump_reads.contains(node_key(node))
+			if self.facts.jump_lefts.contains_key(node_key(node)) {
+				// **Text of its own beside a view answers a view** (#5178):
+				// one made here goes into a slot, as a fallback does. In a
+				// lambda, which has no statement to declare one before, each
+				// side is an `EitherText`.
+				let made = self.facts.jump_lefts.get(node_key(node)) ?? false
+				if walk.statements_open == 0 || flow.in_lambda {
+					out.push(" { Some(__nikaia_value) => nikaia_std::either_text::either(__nikaia_value), None => ")
+				} else if made && opened_jump == "" {
+					let slot = f"__nikaia_slot_{walk.slot_count}"
+					walk.slot_count += 1
+					walk.slots.push(slot.clone())
+					out.push(f" {{ Some(__nikaia_value) => {slot}.insert(__nikaia_value).as_str(), None => ")
+				} else {
+					out.push(" { Some(__nikaia_value) => std::convert::AsRef::<str>::as_ref(__nikaia_value), None => ")
+				}
+			} else if self.facts.copied_jump_reads.contains(node_key(node))
 				&& !self.facts.copied_walks.contains(node_key(value)) {
-				out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => ")
-			} else if fails && !jumps_at_the_end(fallback) {
-				// **A value a failing fallback comes beside is read as
-				// `index::or` reads it** (#3077): a number out of a view of
-				// a map is the number, whose type the fallback's arm decides.
-				out.push(" { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => ")
-			} else {
-				out.push(" { Some(__nikaia_value) => __nikaia_value, None => ")
-			}
+					out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => ")
+				} else if fails && !jumps_at_the_end(fallback) {
+					// **A value a failing fallback comes beside is read as
+					// `index::or` reads it** (#3077): a number out of a view of
+					// a map is the number, whose type the fallback's arm decides.
+					out.push(" { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => ")
+				} else {
+					out.push(" { Some(__nikaia_value) => __nikaia_value, None => ")
+				}
 			self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
 			out.push(" }")
 			return
