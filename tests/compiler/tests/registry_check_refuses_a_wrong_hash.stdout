@@ -1,0 +1,9 @@
+verdict: refuse
+- hello 0.1.0: the hash is sha256:nkpkg1:0000000000000000000000000000000000000000000000000000000000000000 in the entry, and the files of COMMIT give sha256:nkpkg1:HASH
+exit 1
+verdict: refuse
+- hello 0.1.0: description is `Says more` in the entry and `Says hello` in the manifest
+exit 1
+verdict: refuse
+- hello: the change touches README.md, and only he/hello.toml is the package's
+exit 1

@@ -1,0 +1,201 @@
+// #4610: `tools/registry -- check` refuses an entry whose hash is not the one
+// of its commit's files (ADR-registry-1 D3, D4), exit status 1, before any of
+// the package's code runs; as it does one whose text is not the manifest's,
+// one that is not its commit's tag, and a change that touches another file.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The tool in a scratch package of its own, with the packages it uses.
+fn copy_tool(repo: String, tmp: ref fs::Root) throws {
+	let tool = fs::Root::Dir(f"{repo}/tools/registry")
+	fs::create_dir("tool/src", tmp; recursive: true)
+	let manifest = fs::read_to_string("nikaia.toml", tool)
+	fs::write("tool/nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
+	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika"] {
+		fs::write(f"tool/{name}", tmp, fs::read_to_string(name, tool))
+	}
+}
+
+/// `program` run in `at` of the scratch directory, with a Git configuration
+/// of its own: the machine's names no key and no name here.
+fn ran(dir: String, at: String, program: String, args: Vec[String]) -> process::Output throws {
+	return process::command(program, args)
+		.dir(f"{dir}/{at}")
+		.env("GIT_CONFIG_GLOBAL", f"{dir}/gitconfig")
+		.env("GIT_CONFIG_NOSYSTEM", "1")
+		.run()
+}
+
+fn git(dir: String, at: String, args: Vec[String]) -> String throws {
+	let out = ran(dir, at, "git", args)
+	if !out.ok {
+		eprintln(f"git: {out.stderr}")
+		process::exit(2)
+	}
+	return out.stdout.trim().clone()
+}
+
+/// The package `hello` in `work`, whose manifest names the bare repository
+/// `hello.git`, and a checkout of the index in `index`, whose `main` holds
+/// `known` as its one file.
+fn repositories(dir: String, tmp: ref fs::Root, known: String) throws {
+	fs::write(
+		"gitconfig",
+		tmp,
+		f"[user]\n\tname = Ada\n\temail = ada@example.org\n\tsigningkey = {dir}/key.pub\n[gpg]\n\tformat = ssh\n[init]\n\tdefaultBranch = main\n[advice]\n\tdetachedHead = false\n",
+	)
+	key(dir, "key")
+	for bare in ["hello.git", "fork.git"] {
+		git(dir, ".", ["init", "--quiet", "--bare", bare.clone()])
+	}
+	git(dir, ".", ["init", "--quiet", "work"])
+	git(dir, "work", ["remote", "add", "origin", f"file://{dir}/hello.git"])
+	fs::create_dir("work/src", tmp; recursive: true)
+	fs::write(
+		"work/nikaia.toml",
+		tmp,
+		f"[package]\nname = \"hello\"\nversion = \"0.1.0\"\ndescription = \"Says hello\"\nlicense = \"MIT\"\nrepository = \"file://{dir}/hello.git\"\nnikaia = \"0.0.1800\"\nowners = [\"ada\"]\n",
+	)
+	fs::write("work/src/main.nika", tmp, "fn main() throws {\n\tprintln(\"hello\")\n}\n")
+	fs::write("work/.gitignore", tmp, "target/\n")
+	git(dir, ".", ["init", "--quiet", "index"])
+	git(dir, "index", ["remote", "add", "origin", f"file://{dir}/fork.git"])
+	fs::create_dir("index/ha", tmp)
+	fs::write(f"index/{known}", tmp, "")
+	git(dir, "index", ["add", "--all"])
+	git(dir, "index", ["commit", "--quiet", "--message=index"])
+}
+
+/// An SSH key made in the file `name`, the public one beside it in `name.pub`.
+fn key(dir: String, name: String) throws {
+	ran(
+		dir,
+		".",
+		"ssh-keygen",
+		["-q", "-t", "ed25519", "-N", "", "-C", "ada", "-f", f"{dir}/{name}"],
+	)
+}
+
+/// The package as it stands, committed, pushed and published by the tool's own
+/// `publish`; the index is then at the commit of its pull request.
+fn publish(dir: String, nikaia: String, version: String) throws {
+	let built = ran(dir, "work", nikaia, ["build"])
+	if !built.ok {
+		eprintln(built.stderr)
+		process::exit(2)
+	}
+	git(dir, "work", ["add", "--all"])
+	git(dir, "work", ["commit", "--quiet", f"--message={version}"])
+	git(dir, "work", ["push", "--quiet", "origin", "HEAD"])
+	let out = ran(
+		dir,
+		"tool",
+		nikaia,
+		["run", "--", "publish", f"{dir}/work", "--index", f"{dir}/index"],
+	)
+	if !out.ok {
+		eprintln(out.stderr)
+		process::exit(2)
+	}
+	git(dir, "index", ["checkout", "--quiet", f"hello-{version}"])
+}
+
+/// The package's file in the index with `from` replaced by `to`, committed on
+/// the pull request.
+fn edited(dir: String, tmp: ref fs::Root, from: String, to: String) throws {
+	let text = fs::read_to_string("index/he/hello.toml", tmp)
+	fs::write("index/he/hello.toml", tmp, text.replace(from, to))
+	git(dir, "index", ["commit", "--quiet", "--all", "--message=edited"])
+}
+
+/// The fingerprint of the key in `name.pub`, empty where there is none.
+fn fingerprint(dir: String, name: String) -> String throws {
+	let said = ran(dir, ".", "ssh-keygen", ["-l", "-f", f"{dir}/{name}.pub"]).stdout
+	return (said.split(" ").nth(1) ?? "").clone()
+}
+
+/// `check` run on the index's commit against `main`: the verdict, without the
+/// compiler's notes and without what differs from run to run.
+fn check(
+	dir: String,
+	nikaia: String,
+	author: String,
+	keys: String,
+	more: Vec[String],
+) -> String throws {
+	let base = git(dir, "index", ["rev-parse", "main"])
+	if !process::is_operand(base) {
+		process::exit(2)
+	}
+	let mut args: Vec[String] = [
+		"run",
+		"--",
+		"check",
+		"--index",
+		f"{dir}/index",
+		"--base",
+		base,
+		"--package",
+		"hello",
+		"--author",
+		author.clone(),
+		"--keys",
+		f"{dir}/{keys}",
+	]
+	args.extend(more)
+	let out = ran(dir, "tool", nikaia, args)
+	if !out.stdout.starts_with("verdict: ") {
+		eprintln(out.stderr)
+	}
+	return f"{plain(dir, out.stdout)}exit {out.code}\n"
+}
+
+/// `text` without what differs from run to run.
+fn plain(dir: String, text: String) -> String throws {
+	let commit = git(dir, "work", ["rev-parse", "HEAD"])
+	let mut out = text.replace(dir, "TMP").replace(commit, "COMMIT")
+	for name in ["key", "other"] {
+		let print = fingerprint(dir, name)
+		if !print.is_empty() {
+			out = out.replace(print, f"FINGERPRINT({name})")
+		}
+	}
+	return out
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	let dir = tmp.path().display()
+	copy_tool(repo, tmp)
+	repositories(dir, tmp, "README.md")
+	publish(dir, nikaia, "0.1.0")
+	let text = fs::read_to_string("index/he/hello.toml", tmp)
+	let (_, rest) = text.split_once("sha256:nkpkg1:") ?? return
+	let (hash, _) = rest.split_once("\"") ?? return
+	let zeros = "0".repeat(64)
+	edited(dir, tmp, hash, zeros)
+	let shown = check(dir, nikaia, "ada", "key.pub", [])
+	print(shown.replace(hash, "HASH"))
+	edited(dir, tmp, zeros, hash)
+	edited(dir, tmp, "Says hello", "Says more")
+	print(check(dir, nikaia, "ada", "key.pub", []))
+	edited(dir, tmp, "Says more", "Says hello")
+	fs::write("index/README.md", tmp, "more")
+	git(dir, "index", ["commit", "--quiet", "--all", "--message=more"])
+	print(check(dir, nikaia, "ada", "key.pub", []))
+}

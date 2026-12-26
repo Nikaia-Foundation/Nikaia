@@ -8,7 +8,7 @@ version = 1
 toolchain = "rustc 1.101.0 (4fe83d837 2026-12-22)"
 
 [units."src/main.nika"]
-source = "178a264a4cabd130c54fe05305cd7b37985552d8e8d712a8c6aaa62eb1a19965"
+source = "29e1e1650a246944ccca7e0bccd0051af6af867293b67dac5e4f110815a389de"
 
 [[dependencies]]
 name = "ahash"
@@ -501,6 +501,13 @@ dependencies = [
 ]
 
 [[dependencies]]
+name = "nkpkg"
+version = "0.1.0"
+dependencies = [
+ "nikaia-std",
+]
+
+[[dependencies]]
 name = "nu-ansi-term"
 version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -670,6 +677,7 @@ name = "registry"
 version = "0.1.0"
 dependencies = [
  "nikaia-std",
+ "nkpkg",
  "toml",
  "winnow",
  "winnow-grammar",

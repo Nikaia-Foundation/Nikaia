@@ -2523,6 +2523,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         check_fields_map_first_written(state, world, target, value, &found, span);
     }
     if op.is_none() {
+        if !cut_write { check_core_a_mut_parameter_given_away(state, world, host, value, span, "assigned"); }
         check_core_a_kept_lambda(state, world, host, &into, value, span);
         check_core_code_fitted(state, world, &found, &into, value);
     }
