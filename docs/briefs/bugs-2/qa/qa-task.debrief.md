@@ -1,0 +1,8 @@
+1. **Most time:** the tool runs, not the diagnosis. `walk-version` turned pre-push red after a green cycle, so I ran the build/`lower-std` cycle and pre-push (1255 expectations) a second time, about 10 minutes.
+2. **Looked up:** that `prover_changed_by` asks `changes_length_in_expr` for list lengths but `prover_changes_here` for other paths, and that `prover_walk.nika` is one of the walk's files. The input already named the red tests and commits.
+3. **Checks:** both `unsafe_follows_switches` tests, the four related program tests, the unfixed-binary run, clippy and pre-push. The first pre-push was only useful for finding `walk-version`; I did not run `unproved --check`, as the fix adds no index.
+4. **One change:** builder.md's cycle should say that a change to a walk file raises `WALK_VERSION` before the first build.
+5. **Lacked:** `knowledge: Ledger and bounds proofs | A change to prover_walk.nika needs a WALK_VERSION raise in bounds_proven.nika (minor if it only proves more), or pre-push's walk-version step is red.`
+6. `Fact: Core | A prover change runs cargo test -p nikaia --test it -- unsafe_follows_switches:: before commit, since its DROPPED program needs a precondition proved over Bytes(v) and a211a04c63 broke it (fixed in 760ae781, 2026-12-26).`
+7. `Fact: Ledger and bounds proofs | In prover_walk.nika's prover_changed_by, a callee that takes a list without changing its length must be among the lenders, or a precondition over that argument is refused (760ae781, 2026-12-26).`
+   `Fact: Ledger and bounds proofs | let b = Bytes(v); f(b) and f(g(v)) did not prove a length precondition even before a211a04c63 (binary 3437f48aab80, 2026-12-26), so they are not that regression; I did not check whether this is by design.`
