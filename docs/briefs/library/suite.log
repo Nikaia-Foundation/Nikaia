@@ -1,0 +1,6 @@
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+warnings red: 1 more than the census in 342 files counted
+  crates/nikaia-compiler/src/prove_kept.nika NK1350: 1, the census says 0
+    crates/nikaia-compiler/src/prove_kept.nika:301  NK1350  `text` is only lent to this call: `.clone()` copies it only to lend the copy.
+fix each new warning; never add it to the census
