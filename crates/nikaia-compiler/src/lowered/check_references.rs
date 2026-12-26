@@ -182,7 +182,7 @@ impl CheckState {
         if !viewed && self.a_name_that_changes(world, given_expr) {
             let handed_on: Option<String> = self.rooted_at(world, given_expr);
             if handed_on.is_some() { self.a_change_noted(nikaia_std::index::or(handed_on.as_deref(), || "")); }
-            check_narrow_written_through(&mut *self, given_expr);
+            check_narrow_lent_on(&mut *self, given_expr);
             self.facts.relent_args.insert(id_of(given_expr) as i64);
             return true;
         }

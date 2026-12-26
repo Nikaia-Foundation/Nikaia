@@ -285,7 +285,7 @@ impl CheckState {
 			if handed_on != null {
 				self.a_change_noted(handed_on ?? "")
 			}
-			check_narrow_written_through(self, given_expr)
+			check_narrow_lent_on(self, given_expr)
 			self.facts.relent_args.insert(id_of(given_expr) as i64)
 			return true
 		}
