@@ -5819,17 +5819,16 @@ fn drive_package_check() -> String throws {
 	return drive_reds_said(reds)
 }
 
-// `nikaia check` of every test program that is to compile (no `.stderr`, no
-// `.stops` beside it), one per core: the filters run a third of the programs,
-// and a package that made the checker refuse four of the others was found red
-// only on ci/integrator (2026-12-25). What they print is CI's to judge.
+// `nikaia check` of the project tests/compiler: its package and every test
+// program that is to compile (no `.stderr`, no `.stops` beside it) in one call
+// (#5435). The filters run a third of the programs, and a package that made
+// the checker refuse four of the others was found red only on ci/integrator
+// (2026-12-25). What they print is CI's to judge.
 fn drive_package_programs(mut reds: ref Vec[(String, String)], exe: String) throws {
-	let listed = "for f in tests/*.nika; do [ -e \"${f%.nika}.stderr\" ] || [ -e \"${f%.nika}.stops\" ] || echo \"$f\"; done"
-	let one = "said=$(\"$0\" check \"$1\" 2>&1) || { echo \"error: $1 is refused\"; echo \"$said\" | head -n 12; exit 1; }"
 	drive_plain(
 		reds,
 		"nikaia check of every test program",
-		f"cd tests/compiler && {{ {listed}; }} | xargs -r -n 1 -P \"$(nproc)\" sh -c '{one}' '{drive_abs(exe)}'",
+		f"cd tests/compiler && '{drive_abs(exe)}' check",
 	)
 }
 

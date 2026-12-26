@@ -823,6 +823,57 @@ pub fn packages_of_file(input: &Path) -> Result<Vec<modules::Dependency>> {
     }
 }
 
+/// `nikaia check` of a project (#5435), as `project_check_project` asks for
+/// it: the settings the command line gives a file, and the reports it asks.
+pub struct CheckProject<'a> {
+    pub settings: &'a (dyn Fn(&Path) -> Result<Settings> + Sync),
+    pub allowlist: Option<&'a Path>,
+    pub want: Explain,
+}
+
+impl project_check::ProjectCheckProjectHost for CheckProject<'_> {
+    /// The settings and the dependencies are the project's, read once for all
+    /// of `files`, and a dependency's files are checked once ([`BATCH`]).
+    /// Reports print as they are made, so a call that asks one runs in order.
+    fn check_programs(&self, files: &[PathBuf]) -> Vec<project_check::ProjectCheckProgramSaid> {
+        let Some(first) = files.first() else {
+            return Vec::new();
+        };
+        let refused = |error: &anyhow::Error| project_check::ProjectCheckProgramSaid {
+            accepted: false,
+            said: diagnostics::error_text(error).into(),
+        };
+        let shared = (self.settings)(first).and_then(|s| Ok((s, packages_of_file(first)?)));
+        let (settings, packages) = match shared {
+            Ok(shared) => shared,
+            Err(error) => return vec![refused(&error)],
+        };
+        BATCH.store(true, std::sync::atomic::Ordering::Relaxed);
+        let order: Vec<usize> = (0..files.len()).collect();
+        let threads = self.want.asked().then_some(1);
+        crate::sysroot::in_parallel(&order, threads, |k| {
+            let (checked, mut said) = said_aside(|| {
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let (allowed, want) = (self.allowlist, self.want);
+                    lower_explaining(&files[k], &settings, true, &packages, allowed, want)
+                }))
+            });
+            // A panic printed what it says itself.
+            if let Ok(Err(error)) = &checked {
+                said.push_str(&diagnostics::error_text(error));
+            }
+            project_check::ProjectCheckProgramSaid {
+                accepted: matches!(checked, Ok(Ok(_))),
+                said: said.into(),
+            }
+        })
+    }
+
+    fn eprint(&self, said: &str) {
+        say(said);
+    }
+}
+
 /// **Whether `input` is a test program** of the project `layout` found,
 /// `tests/NAME.nika` (ADR-269 D22, #972): a program of its own, not a file
 /// of a package `tests/` (`project_tests_is_program`).

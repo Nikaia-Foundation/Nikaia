@@ -43,6 +43,7 @@ Four commands take a single `.nika` file:
 
 * `nikaia lower <file>.nika`: lowers the file to Rust and stops. It writes `<file>.rs`, or the path `--output` names, and the ledger beside it (13.5). It does not call `rustc`.
 * `nikaia check <file>.nika`: reports the checker's findings and exits non-zero when the file is refused. Nothing is written and nothing is compiled; the build cache is not used, so every finding is reported.
+  Without a file, `nikaia check` checks the project the working directory is in: its package first, then every test program `tests/NAME.nika` that is meant to compile (none with a `NAME.stderr` or `NAME.stops` beside it), each a program of its own. A refused program is named with its findings and does not stop the others; a refused package does, because every test program uses it. The accepted ones are counted, not listed. Outside a project it is an error, and `--walk` and `--rustc` need a file.
 * `nikaia interpret <file>.nika`: runs the file in the interpreter. Nothing is written and nothing is compiled.
 * `nikaia explain <file>.nika`: reads `rustc --error-format=json` on stdin and reports each message against the `.nika` source instead of the emitted Rust.
 
