@@ -926,7 +926,7 @@ fn comptime_bundle_stamp_of[H: ComptimeBundleHost](
 		let digest = known ?? hash::sha256_hex((fs::read(file, fs::Root::Anywhere) catch {
 			throw ComptimeBundleFailed::Said(f"{file.display()}: {error}")
 		}).iter().collect())
-		if started - meta.modified().in_nanos() > 2000000000 {
+		if started.saturating_sub(meta.modified().in_nanos()) > 2000000000 {
 			keep.push_str(f"{digest} {stat}")
 		}
 		lines.push(f"{file.display()}:{digest}")
