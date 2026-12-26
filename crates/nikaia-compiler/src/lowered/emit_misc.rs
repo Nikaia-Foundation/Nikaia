@@ -442,7 +442,7 @@ impl EmitState {
     }
     pub(crate) fn attribute_in_rust(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, written: &str) -> String {
         let pieces: Vec<&str> = written.split(" { ").collect::<Vec<_>>();
-        let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&pieces, (0) as usize) }).to_string());
+        let name = *unsafe { nikaia_std::proven::read(&pieces, (0) as usize) };
         let mut inside: String = String::from("");
         if pieces.len() > 1 {
             let mut rest: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -456,14 +456,14 @@ impl EmitState {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             let halves: Vec<&str> = part.split(": ").collect::<Vec<_>>();
             if halves.len() < 2 { continue; }
-            let field = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&halves, (0) as usize) }).to_string());
+            let field = *unsafe { nikaia_std::proven::read(&halves, (0) as usize) };
             let mut value_parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             for at in 1..halves.len() as i64 { value_parts.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&halves, (at) as usize) }).to_string()), nikaia_std::block::place::Block); }
             let value = nikaia_std::block::Text::from(value_parts.join(": "));
-            let ty = emit_field_type((self.field_contract(world, &name, &field)).as_ref());
-            fields.push_in(format!("{}: {}", escaped_name(&field), held_literal(&value, &ty)), nikaia_std::block::place::Block);
+            let ty = emit_field_type((self.field_contract(world, name, field)).as_ref());
+            fields.push_in(format!("{}: {}", escaped_name(field), held_literal(&value, &ty)), nikaia_std::block::place::Block);
         }
-        fields.extend_in(self.phantom_inits(&name), nikaia_std::block::place::Block);
+        fields.extend_in(self.phantom_inits(name), nikaia_std::block::place::Block);
         format!("{} {{ {} }}", name, nikaia_std::block::Text::from(fields.join(", ")))
     }
 }

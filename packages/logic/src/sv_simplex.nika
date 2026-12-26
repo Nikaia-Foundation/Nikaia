@@ -2030,7 +2030,7 @@ impl SvSimplex {
 			let at = sv_big_find(self.big_rows[r], v)
 			if at >= 0 {
 				let b = self.basic[r]
-				let a = self.big_rows[r].ks[at].clone()
+				let a = self.big_rows[r].ks[at]
 				let d = sv_big_coef(self.big_rows[r], b).neg()
 				let change = sv_big_delta_scale(moved, a, d)
 				self.big_values[b] = sv_big_delta_add(self.big_values[b], change)
@@ -2152,7 +2152,7 @@ impl SvSimplex {
 	/// multipliers divided by their gcd and then in `i64`.
 	fn big_conflict(ref mut self, at: SvViolation, mut book: SvBook) -> SvChecked {
 		let b = at.var
-		let row = self.big_rows[at.row].clone()
+		let row = self.big_rows[at.row]
 		let mut sources: Vec[SvSrc] = []
 		let mut weights: Vec[bigint::BigInt] = []
 		let mut scales: Vec[i64] = []

@@ -193,7 +193,7 @@ fn call_either_kind(
 	function: String,
 ) -> i64 {
 	let parts: Vec[String] = function.split("::").collect()
-	let own = parts[parts.len() - 1].clone()
+	let own = parts[parts.len() - 1]
 	let mut wanted: String = ""
 	let mut qualified = false
 	if parts.len() > 1 {

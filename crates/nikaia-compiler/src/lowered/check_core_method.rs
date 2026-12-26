@@ -394,7 +394,7 @@ pub(crate) fn check_core_method_changes(state: &mut CheckState, world: &CheckWor
     if through.is_some() { state.a_change_through_a_reading_pointer(world, receiver, span); } else {
         state.a_clone_to_change(world, receiver);
         let root: String = nikaia_std::block::Text::from(match rooted { Some(__nikaia_value) => __nikaia_value, None => return }.to_string());
-        state.a_changed_binding_says_mut(&root, &format!("changed here, by `{}`", name), span.clone());
+        state.a_changed_binding_says_mut(&root, &state.changed_place(world, &root, receiver), &format!("changed here, by `{}`", name), span.clone());
         state.a_shared_name_changed_in_parallel(&root, span);
     }
     if an_element_beneath(receiver) || check_core_method_a_part(receiver) { state.facts.changed_elements.insert(id_of(receiver) as i64); }

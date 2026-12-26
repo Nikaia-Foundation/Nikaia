@@ -296,8 +296,8 @@ pub struct Pause {
 /// *which can pause* - what is missing is a word in the other package, and
 /// that is what the message names.
 pub fn paused(pause: ref Pause) -> Shown {
-	let caller = pause.caller.clone()
-	let promise = pause.promise.clone()
+	let caller = pause.caller
+	let promise = pause.promise
 	let callee = pause.callee.clone()
 	if pause.unpromised {
 		let split = package_and_function(callee)
@@ -366,10 +366,10 @@ pub fn paused(pause: ref Pause) -> Shown {
 /// two ways out, the call before the part that may not pause and a level of
 /// the target where it does not pause.
 fn paused_on_this_target(pause: ref Pause) -> Shown {
-	let caller = pause.caller.clone()
-	let promise = pause.promise.clone()
+	let caller = pause.caller
+	let promise = pause.promise
 	let callee = pause.callee.clone()
-	let target = pause.pauses_here.clone()
+	let target = pause.pauses_here
 	let ledger = if pause.from_library { "`std`" } else { "this program" }
 	let mut help = f"Call `{callee}` before the `{promise}` part and hand its result in."
 	if !pause.level.is_empty() {

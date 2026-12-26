@@ -1274,8 +1274,8 @@ pub fn keep_marks_sites(
 			continue
 		}
 		let called = kept_by_calls[finding.span.start as i64] ?? continue
-		let key = called.0.clone()
-		let parameter = called.1.clone()
+		let key = called.0
+		let parameter = called.1
 		let mut unit = 0
 		for view in units {
 			let at_unit = unit

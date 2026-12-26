@@ -47,7 +47,7 @@ pub(crate) fn cx_field_mirror(part: &CxPart, records: &[CxRecord], plains: &[CxP
 }
 
 pub(crate) fn cx_mirror(record: &CxRecord, records: &[CxRecord], plains: &[CxPlain]) -> String {
-    let ty = nikaia_std::block::Text::from(record.name.to_string());
+    let ty = &record.name;
     let mut fields: String = String::from("");
     #[allow(unused_mut)] let mut into: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut from: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut into = into;
@@ -62,7 +62,7 @@ pub(crate) fn cx_mirror(record: &CxRecord, records: &[CxRecord], plains: &[CxPla
 }
 
 pub(crate) fn cx_tagged_mirror(record: &CxRecord, records: &[CxRecord], plains: &[CxPlain]) -> String {
-    let ty = nikaia_std::block::Text::from(record.name.to_string());
+    let ty = &record.name;
     let mut out: String = String::from("");
     #[allow(unused_mut)] let mut members: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     #[allow(unused_mut)] let mut into: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut members = members;

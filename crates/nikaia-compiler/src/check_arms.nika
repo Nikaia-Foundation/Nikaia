@@ -594,7 +594,7 @@ fn arms_that_disagree(arms: ref Vec[CheckArm], is_if: bool, span: ref Span) -> C
 				}
 			}
 		}
-		known = open.clone()
+		known = open
 	}
 	if alike {
 		return null

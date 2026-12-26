@@ -218,7 +218,7 @@ pub(crate) fn migrate_extern_end(tokens: &[MigrateToken], at: i64) -> i64 {
     if migrate_text_at(&tokens, k) == "{" { return migrate_closing(&tokens, k); }
     let mut depth = 0;
     while k < tokens.len() as i64 {
-        let t = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.text.to_string());
+        let t = &unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.text;
         match unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.kind {
             MigrateKind::Open => {
                 if t == "{" && depth == 0 { return unsafe { nikaia_std::proven::sub::<i64>(k, 1) }; }
@@ -261,7 +261,7 @@ pub(crate) fn migrate_in_params(tokens: &[MigrateToken]) -> Vec<bool> {
     let mut params: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut fn_depth: i64 = -1;
     out.reserve(tokens.iter().size_hint().0); for token in tokens.iter() {
-        let t = nikaia_std::block::Text::from(token.text.to_string());
+        let t = &token.text;
         match token.kind {
             MigrateKind::Open => {
                 params.push_in(t == "(" && fn_depth == params.len() as i64, nikaia_std::block::place::Block);
@@ -508,7 +508,7 @@ pub(crate) fn migrate_unwritten_from(code: &str, before: i64) -> Vec<String> {
                     if c == '\n' { line += 1; }
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 }
-                let name = nikaia_std::block::Text::from((&tokens[(unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize]).text.to_string());
+                let name = &(&tokens[(unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize]).text;
                 let help = if choices.is_empty() { String::from("or drop `ref` to hand back text of its own") } else { format!("write one of {} after its result type, or drop `ref` to hand back text of its own", nikaia_std::block::Text::from(choices.join(", "))) };
                 out.push(format!("{}: `{}` hands back a view but says of no parameter whose data it points into: {} (ADR-views-v5 D14)", line, name, help));
             }
@@ -574,7 +574,7 @@ pub fn migrate_views3_code(code: &str, keep_at: &[i64], by_value: &[bool], lent:
     let mut until: i64 = -1;
     let mut k: i64 = 0;
     while k < n {
-        let t = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.text.to_string());
+        let t = &unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.text;
         let kind = unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.kind;
         if k <= until { { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut guarded, (k) as usize, __nikaia_stored) }; } }
         if kind == MigrateKind::Word && t == "extern" && k > until {

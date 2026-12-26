@@ -208,19 +208,19 @@ pub(crate) fn sv_new_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &
 pub(crate) fn sv_nl_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, status: &str, theory: &str, reals: &collections::BTreeSet<String>, settings: &str, defs: &[SvNl]) -> String {
     let __keep_15666 = nikaia_std::tether::Keep::new();
     let nl = match sv_nl_engine(arena, facts, goal, budget, theory, reals, settings, defs, &__keep_15666) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
-    let run = nl.run.clone();
+    let run = &nl.run;
     if nl.why == "budget" { return format!("unknown (non-linear, budget) {}", run.work); }
     if nl.why == "overflow" { return format!("unknown (overflow) {}", run.work); }
-    let answer = match run.driven {
-        SvDriven::Proved(_, ref steps) => {
+    let answer = match &run.driven {
+        SvDriven::Proved(_, steps) => {
             match sv_lemma_check(arena, facts, goal, reals, defs, &nl.lemmas, steps) {
                 None => String::from("wrong (lemma rejected)"),
                 Some(ref verdict) => { if !verdict.ok { format!("wrong (log rejected at {}: {})", verdict.step, verdict.reason) } else if status == "sat" { String::from("wrong (proved, status sat)") } else { String::from("proved") } },
             }
         },
-        SvDriven::Answer(LgAnswer::Refuted { ref model }) => { if !lg_verify_model(arena, facts, goal, model) || !sv_nl_holds(defs, &sv_nl_rats(model)) { String::from("wrong (model rejected)") } else if status == "unsat" { String::from("wrong (refuted, status unsat)") } else { String::from("refuted") } },
-        SvDriven::RealModel(ref values) => { if !sv_real_model_holds(arena, facts, goal, values) || !sv_nl_holds(defs, values) { String::from("wrong (model rejected)") } else if status == "unsat" { String::from("wrong (refuted, status unsat)") } else { String::from("refuted") } },
-        SvDriven::Answer(LgAnswer::Unknown { why }) => sv_unknown(&why),
+        SvDriven::Answer(LgAnswer::Refuted { model }) => { if !lg_verify_model(arena, facts, goal, model) || !sv_nl_holds(defs, &sv_nl_rats(model)) { String::from("wrong (model rejected)") } else if status == "unsat" { String::from("wrong (refuted, status unsat)") } else { String::from("refuted") } },
+        SvDriven::RealModel(values) => { if !sv_real_model_holds(arena, facts, goal, values) || !sv_nl_holds(defs, values) { String::from("wrong (model rejected)") } else if status == "unsat" { String::from("wrong (refuted, status unsat)") } else { String::from("refuted") } },
+        SvDriven::Answer(LgAnswer::Unknown { why }) => sv_unknown(why),
         SvDriven::Answer(_) => String::from("unknown"),
     };
     format!("{} {}", answer, run.work)

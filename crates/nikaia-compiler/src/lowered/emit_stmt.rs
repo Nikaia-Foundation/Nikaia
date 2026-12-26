@@ -323,8 +323,8 @@ impl EmitState {
             if ending && here.is_value() {
                 let mut at = st;
                 if walk.async_declared != "" {
-                    let cell = nikaia_std::block::Text::from(walk.async_declared.to_string());
-                    let declared = format!("let {} = {}::new(); ", cell, emit_stmt_rest_kind(&cell));
+                    let cell = &walk.async_declared;
+                    let declared = format!("let {} = {}::new(); ", cell, emit_stmt_rest_kind(cell));
                     match nikaia_std::text::find_first(&out.buf, &declared) {
                         None => { },
                         Some(found) => { if (out.buf.before(found.start).as_bytes().len() as i64) >= st { at = out.buf.before(found.end).as_bytes().len() as i64; } },

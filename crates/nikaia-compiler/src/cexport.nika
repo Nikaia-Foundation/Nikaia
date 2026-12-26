@@ -369,7 +369,7 @@ pub fn cx_export(
 	let mut at = 0
 	while at < handles.len() {
 		if held[at] {
-			let ty = handles[at].name.clone()
+			let ty = handles[at].name
 			let symbol = f"{prefix}_{ty}_free"
 			cx_claim(build.symbols, symbol, ty)
 			build.rust.push_str(f"\n#[unsafe(no_mangle)]\npub extern \"C\" fn {symbol}(handle: *mut nikaia_std::c_boundary::Handle<{ty}>) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n    // SAFETY: the C caller hands a handle this library made, or NULL, and uses it no more (ADR-284 D6).\n    unsafe {{ nikaia_std::c_boundary::free(handle) }}\n}}\n")
@@ -494,11 +494,11 @@ fn cx_claim(
 /// One `pub extern struct` or `pub extern enum` as a C `typedef`.
 fn cx_record_type(record: ref CxRecord, ctx: ref CxCtx) -> String {
 	let prefix = ctx.prefix
-	let upper = ctx.upper.clone()
+	let upper = ctx.upper
 	// **A `pub extern enum`** (D32): its tag, and a union with a struct per
 	// variant that has fields, named as the variant in lower case.
 	if record.is_enum() {
-		let ty = record.name.clone()
+		let ty = record.name
 		let mut tags: Vec[String] = []
 		let mut tag = 0
 		for variant in record.variants {
@@ -1064,7 +1064,7 @@ fn cx_parameter(
 	mut params: CxParams,
 	mut crossing: Vec[bool],
 ) {
-	let prefix = ctx.prefix.clone()
+	let prefix = ctx.prefix
 	match taken {
 		CxIn::Value(shape) => {
 			params.rust_params.push(f"{local}: {shape.rust}")

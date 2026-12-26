@@ -424,8 +424,8 @@ impl SvTseitin {
 		if row.ks[0] != 1 && row.ks[0] != -1 || row.ks[1] != -row.ks[0] {
 			return -1
 		}
-		let x = self.vars.names[row.cols[0] as i64].clone()
-		let y = self.vars.names[row.cols[1] as i64].clone()
+		let x = self.vars.names[row.cols[0] as i64]
+		let y = self.vars.names[row.cols[1] as i64]
 		if !self.euf_names.contains(x) && !self.euf_names.contains(y) {
 			return -1
 		}
@@ -921,7 +921,7 @@ fn sv_cnf_test_holds(cnf: ref SvCnf, values: ref Vec[i64], bits: i64) -> bool {
 			truth.push((bits / (1 << d)) % 2 == 1)
 			d += 1
 		} else {
-			let atom = cnf.query.atoms[a].clone()
+			let atom = cnf.query.atoms[a]
 			let mut sum = atom.row.constant
 			let mut i = 0
 			while i < atom.row.cols.len() {
@@ -997,7 +997,7 @@ fn sv_cnf_test_show(name: String, arena: ref TermArena, facts: Vec[i64], goal: i
 	}
 	let mut a = 0
 	while a < cnf.query.atoms.len() {
-		let atom = cnf.query.atoms[a].clone()
+		let atom = cnf.query.atoms[a]
 		if cnf.definition[a] {
 			out = out + f"  a{a}: definition {sv_cnf_test_row(atom.row, cnf.names)} <= 0\n"
 		} else {
@@ -1024,7 +1024,7 @@ fn sv_cnf_test_show(name: String, arena: ref TermArena, facts: Vec[i64], goal: i
 	let mut free: Vec[i64] = []
 	let mut c = 0
 	while c < cnf.names.len() {
-		let n = cnf.names[c].clone()
+		let n = cnf.names[c]
 		if n.starts_with("quot#") {
 			free.push(c)
 		} else if !n.starts_with("def#") {

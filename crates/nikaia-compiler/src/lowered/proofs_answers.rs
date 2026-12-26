@@ -1012,7 +1012,7 @@ pub fn proofs_record_at(t: &mut ProofsThread, used: &collections::BTreeMap<i64, 
         Some(__nikaia_it) => Some(nikaia_std::fs::path::clone(&(__nikaia_it))),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
-    let source = nikaia_std::block::Text::from(t.at.source.to_string());
+    let source = &t.at.source;
     let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return };
     let root = match book.root.as_ref() {
         Some(__nikaia_it) => Some(nikaia_std::fs::path::clone(&(__nikaia_it))),
@@ -1021,7 +1021,7 @@ pub fn proofs_record_at(t: &mut ProofsThread, used: &collections::BTreeMap<i64, 
     if root.is_some() && !nikaia_std::fs::path::starts_with(&(path), root.as_ref().unwrap()) { return; }
     let file = proofs_file_of(book, &path);
     for (at, parts) in used.iter() {
-        let place = format!("{}:{}{}", file, proofs_place_of(*at, &source), kind);
+        let place = format!("{}:{}{}", file, proofs_place_of(*at, source), kind);
         book.invariants.insert(nikaia_std::block::Text::from(place.to_string()), nikaia_std::block::Text::from(parts.to_string()));
         book.used.insert(place);
     }

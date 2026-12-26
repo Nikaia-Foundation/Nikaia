@@ -1235,7 +1235,7 @@ fn solver_mutants(mut r: SolverRandom, q: SolverQuery) -> Vec[(String, SolverQue
 
 	let mut shuffled: Vec[Vec[SolverAtom]] = []
 	for k in solver_permutation(r, n) {
-		let clause = q.clauses[k].clone()
+		let clause = q.clauses[k]
 		let mut atoms: Vec[SolverAtom] = []
 		for j in solver_permutation(r, clause.len()) { atoms.push(clause[j].clone()) }
 		shuffled.push(atoms)

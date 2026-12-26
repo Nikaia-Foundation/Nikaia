@@ -18,7 +18,7 @@ fn main() throws {
 	let mut l: Vec[Bytes] = [s.bytes.clone(), "cd".bytes.clone()]
 	println(f"{l.contains(s.bytes)} {l.contains("zz".bytes)}")
 	println(f"{l.contains(s.bytes[0..<2])} {l.contains(s.bytes[0..<1])}")
-	let own = s.bytes.clone()
+	let own = "ab".bytes.clone()
 	println(l.contains(own))
 	println(f"{holds(l, s.bytes)} {holds_view(l, "zz".bytes)}")
 	println(f"{holds_list([[1, 2]], [1, 2])} {holds_list([[1, 2]], [1])}")

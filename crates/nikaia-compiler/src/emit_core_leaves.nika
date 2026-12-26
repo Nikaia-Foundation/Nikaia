@@ -1555,7 +1555,7 @@ impl EmitState {
 		// a block whose value is taken (a bare block as a statement), its
 		// branch's last statement is a statement too, else Rust reads a
 		// `bool` call there as the branch's value (#2991).
-		let then_tail = if else_block == null { EmitTail::Statement } else { tail.clone() }
+		let then_tail = if else_block == null { EmitTail::Statement } else { tail }
 		self.emit_core_block(world, walk, out, host, then_block, depth, flow, scope, then_tail)
 		if else_block == null {
 			return

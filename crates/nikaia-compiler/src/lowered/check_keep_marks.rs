@@ -577,19 +577,19 @@ pub fn keep_marks_sites(findings: &mut Vec<CheckFinding>, kept_by_calls: &collec
     for finding in findings.iter_mut() {
         if (*finding).code != "NK1102" { continue; }
         let called = match *nikaia_std::index::get(&kept_by_calls, &((*finding).span.start as i64)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let key = nikaia_std::block::Text::from(called.0.to_string());
-        let parameter = nikaia_std::block::Text::from(called.1.to_string());
+        let key = &called.0;
+        let parameter = &called.1;
         let mut unit: i64 = 0;
         for view in units.iter() {
             let at_unit: i64 = unit;
             unit = unsafe { nikaia_std::proven::add::<i64>(unit, 1) };
-            let callee = match keep_marks_callee_in(view, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let written = nikaia_std::index::or(keep_marks_written_in(view, &key), || vec![].into());
+            let callee = match keep_marks_callee_in(view, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let written = nikaia_std::index::or(keep_marks_written_in(view, key), || vec![].into());
             if nikaia_std::list::contains(&written, &parameter) { break; }
             let site = match keep_marks_keeping_site(view, &callee.item, (match callee.target.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }).as_deref(), &parameter, own, library, &indexes, resolved, &mut |e| { holes_of(at_unit, e) }) { Some(__nikaia_value) => __nikaia_value, None => break };
+            }).as_deref(), parameter, own, library, &indexes, resolved, &mut |e| { holes_of(at_unit, e) }) { Some(__nikaia_value) => __nikaia_value, None => break };
             let mut notes: Vec<String> = vec![];
             let mut first = true;
             notes.reserve((*finding).notes.iter().size_hint().0); for note in (*finding).notes.iter() {

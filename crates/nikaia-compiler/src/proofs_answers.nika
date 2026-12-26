@@ -1574,7 +1574,7 @@ pub fn proofs_record_at(
 	kind: String,
 ) {
 	let path = t.at.file?.clone() ?? return
-	let source = t.at.source.clone()
+	let source = t.at.source
 	let mut book = t.book ?? return
 	// A file outside the project is another package's, whose file this is
 	// not.

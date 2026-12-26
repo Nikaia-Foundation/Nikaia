@@ -790,7 +790,7 @@ fn derived_again(
 		Item::Fn { name, .. } => words.resolve(name ?? return false).clone(),
 		else => return false,
 	}
-	let gate = derived.gates[text]?.clone() ?? ""
+	let gate = derived.gates[text] ?? ""
 	if gate != ""
 		&& gate
 		!= "a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11)" {

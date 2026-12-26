@@ -167,7 +167,7 @@ impl CheckState {
 	/// except of a value closed by hand on every path to here.
 	fn failing_cleanups_settled(ref mut self) {
 		let depth = self.scope.len()
-		let pending = self.cleanups_pending.clone()
+		let pending = self.cleanups_pending
 		let mut kept: Vec[CheckPendingCleanup] = []
 		for held in pending {
 			if held.depth != depth {
@@ -183,7 +183,7 @@ impl CheckState {
 	/// (a kept parameter's, #2877), except of a value closed by hand on every
 	/// path to here.
 	fn failing_cleanups_said(ref mut self) {
-		let pending = self.cleanups_pending.clone()
+		let pending = self.cleanups_pending
 		for held in pending {
 			if !self.closed_by_hand(held) {
 				self.findings.push(held.finding.clone())
@@ -1118,7 +1118,7 @@ impl CheckState {
 			self.facts.lent_concatenated.insert(node)
 			return
 		}
-		let read = self.reads_on_paths[found ?? 0].clone()
+		let read = self.reads_on_paths[found ?? 0]
 		let taken = self.taken(read.path.clone(), ty.clone(), read.seq, "", span)
 		self.flow.pending_concatenations.push(CheckPendingConcat { node: node, taken: taken })
 	}
@@ -1159,7 +1159,7 @@ impl CheckState {
 		let node = node_key(value)
 		// A read is keyed by the span it was walked under, what holds it.
 		let found = self.flow.read_index.get((node, whole.start as i64)) ?? return
-		let read = self.reads_on_paths[found].clone()
+		let read = self.reads_on_paths[found]
 		let taken = CheckTaken {
 			path: name.clone(),
 			ty: ty.clone(),
@@ -1183,7 +1183,7 @@ impl CheckState {
 	fn a_text_assigned_on(ref mut self, value: ref Expr, name: String, whole: ref Span) sync {
 		let node = node_key(value)
 		let found = self.flow.read_index.get((node, whole.start as i64)) ?? return
-		let read = self.reads_on_paths[found].clone()
+		let read = self.reads_on_paths[found]
 		let taken = CheckTaken {
 			path: name.clone(),
 			ty: Ty::Unknown,
@@ -1400,7 +1400,7 @@ impl CheckState {
 				self.facts.held_copies.insert(taken.copy_at)
 				continue
 			}
-			let name = taken.path.clone()
+			let name = taken.path
 			// The part read where the whole was taken, or the whole where a part
 			// was: the sentence says which (ADR-collections-v4 D42).
 			let mut message: String = f"You're using `{used.path}`, but `{name}` was {taken.to}."
@@ -1487,7 +1487,7 @@ impl CheckState {
 		if around < 0 {
 			return
 		}
-		let what = self.repeats[around].what.clone()
+		let what = self.repeats[around].what
 		let item = an_item_text(ty)
 		let mut again: String = "a lambda may run more than once, and the second run would find it used up"
 		let mut help: String = f"Collect it into a list before the lambda and walk the list inside: `let {name} = {name}.collect()`."
@@ -1651,7 +1651,7 @@ impl CheckState {
 	/// leads to the point - and before it.
 	fn a_part_left_out(ref mut self) sync {
 		let outs = self.parts_out.clone()
-		let gives = self.gives.clone()
+		let gives = self.gives
 		let ways = self.ways_out.clone()
 		self.parts_out = []
 		// `gives` stays for `data_handed_over_is_used_again`, which clears it
@@ -1788,7 +1788,7 @@ impl CheckState {
 		let out = outs[report.parts[0]]
 		let taken = self.what_took(out)
 			?? return check_refusal("NK2108", Span { start: 0, end: 0 }, "", [], "")
-		let subject = out.subject.clone()
+		let subject = out.subject
 		let mut names: Vec[String] = []
 		for index in report.parts {
 			names.push(f"`{outs[index].part}`")
@@ -2270,7 +2270,7 @@ impl CheckState {
 		if position >= signature.params.len() {
 			return
 		}
-		let param = signature.params[position].0.clone()
+		let param = signature.params[position].0
 		if contract.borrows.contains(param) {
 			return
 		}
@@ -2558,8 +2558,15 @@ impl CheckState {
 		let root = a_root_segment(path)
 		let mut named: collections::BTreeSet[String] = collections::BTreeSet()
 		names_in_block(body, world.words, named)
-		if named.contains(root) {
-			return
+		// **A body that names the root** (#4956) is held to the view check: a
+		// change of what the loop walks needs the copy, another one does not.
+		let beside = named.contains(root)
+		if beside {
+			for taken in self.handed.iter().skip(handed_before) {
+				if a_root_segment(taken.path) == root {
+					return
+				}
+			}
 		}
 		let mut copies = true
 		for item in items {
@@ -2574,7 +2581,7 @@ impl CheckState {
 			}
 			let mut at = handed_before
 			while at < self.handed.len() as i64 {
-				let taken = self.handed[at].clone()
+				let taken = self.handed[at]
 				for item in items {
 					let id: i64? = item.id
 					if taken.binding == id {
@@ -2586,13 +2593,20 @@ impl CheckState {
 		}
 		let node = id_of(iter) as i64
 		self.flow.clones.retain(fn(held) { held.node != node })
-		self.a_needless_clone(
-			check_span_at(world, iter, span),
-			f"`{path}` is copied only to be walked: nothing in the loop changes it or takes it.",
-			["A `for` over a place lends its elements (ADR-views-v5 D5), so the loop can walk the place itself."],
-			"Delete `.clone()`.",
-			clone_deleted(world, iter, receiver),
-		)
+		let copy = CheckViewedCopy {
+			node: node,
+			bound: -1,
+			span: check_span_at(world, iter, span),
+			message: f"`{path}` is copied only to be walked: nothing in the loop changes it or takes it.",
+			note: "A `for` over a place lends its elements (ADR-views-v5 D5), so the loop can walk the place itself.",
+			help: "Delete `.clone()`.",
+			edit: clone_deleted(world, iter, receiver),
+		}
+		if beside {
+			self.flow.viewed_copies.push(copy)
+			return
+		}
+		self.a_viewed_copy_said(copy)
 	}
 
 	/// Whether `expr` is a name bound to a view: lent, a view of another
@@ -2616,7 +2630,7 @@ impl CheckState {
 	) -> bool sync {
 		let mut at = handed_before
 		while at < self.handed.len() as i64 {
-			let taken = self.handed[at].clone()
+			let taken = self.handed[at]
 			for item in items {
 				let id: i64? = item.id
 				if taken.binding == id && self.takes_away(world, item.ty) {
@@ -2629,8 +2643,9 @@ impl CheckState {
 	}
 
 	/// **A `let` bound to a clone of a field or an element** (`NK1350`,
-	/// #1988): `let lo = self.lower[v].clone()`, not `mut`, with no type
-	/// written, of a type that does not copy. Held to the body's end.
+	/// #1988): `let lo = self.lower[v].clone()`, not `mut`, of a type that
+	/// does not copy. Held to the body's end. With a type written (`typed`)
+	/// only a text, of a list's element or of a struct this body owns.
 	/// Also the clone of an optional text with a written fallback,
 	/// `let n = s.name?.clone() ?? ""`: without the clone the name is a view
 	/// of the field or of the literal (Part I 6.5).
@@ -2641,9 +2656,14 @@ impl CheckState {
 		name: String,
 		value: ref Expr,
 		bound: ref Ty,
+		typed: bool,
 		span: ref Span,
 	) sync {
 		if self.reading_only || self.task_bindings.len() > 0 {
+			return
+		}
+		let text = bound == a_string_type()
+		if typed && !text {
 			return
 		}
 		let (receiver, call) = match value {
@@ -2654,7 +2674,7 @@ impl CheckState {
 				(receiver.clone(), value.clone())
 			},
 			Expr::Coalesce { value: tried, fallback, .. } => {
-				if bound != a_string_type() || !clone_fallback_written(fallback) {
+				if !text || !clone_fallback_written(fallback) {
 					return
 				}
 				match tried {
@@ -2680,38 +2700,15 @@ impl CheckState {
 			|| !self.takes_away(world, bound) {
 			return
 		}
-		// **A root that changes in place** (#2009): a part of `mut self`,
-		// of a `mut` parameter or of a `let mut` view is the caller's, and a
-		// view of it held across a change of it, or across the body's end,
-		// does not check.
-		if root == "self" && self.changing_self {
-			return
-		}
-		// **A borrowed field is read in place only as text** (Part I 6.5,
-		// #839): a `let` over a field of another type of a borrowed `self` or
-		// parameter takes it (`NK2106`); an element is a view of the list.
-		let text_or_element = bound == a_string_type() || match receiver {
-			Expr::Index { .. } => true,
-			else => false,
-		}
-		if root == "self" && self.borrowing_self && !text_or_element {
-			return
-		}
+		// **A root that changes in place** (#2009, #4956), `mut self`, a `mut`
+		// parameter or a `let mut`, is no reason to copy: what counts is a
+		// change of the place itself, by its path, while the name is in use.
+		let (held_place, element) = place_held(world.words, receiver)
+		let path = if element { "" } else { held_place.clone() }
 		let mut whole: i64? = null
+		let mut owned = false
 		if root != "self" {
 			let held = self.binding(root) ?? return
-			if held.changing || self.a_changing_view(root) || self.a_mut_parameter(world, root) {
-				return
-			}
-			// **A root that is itself a view**, a `let` over a place or a
-			// `for`'s element (#2009): a view of its part outlives what it
-			// is lent from (`NK2106`). A parameter's part is read in place.
-			if self.lent_here(root) && !clone_of_a_parameter(held) {
-				return
-			}
-			if self.lent_here(root) && !text_or_element {
-				return
-			}
 			// **A root that is itself a proposed copy** (#2009): with both
 			// deleted, this one's root is a view, and its part is taken.
 			for other in self.flow.place_clones {
@@ -2721,18 +2718,35 @@ impl CheckState {
 			}
 			self.a_handed_copy_given_up(held.id)
 			// **A root this body owns**, read whole after the `let`, is
-			// moved or lent while the view of its part is held (#2009).
-			if !self.lent_here(root) {
+			// moved or lent while the view of its part is held (#2009). A
+			// field is taken out of its owner, text too: on each turn of a
+			// loop the owner stands outside of (`NK2105`). An element is
+			// read in its list.
+			owned = !held.changing && !self.lent_here(root)
+			if owned && !element {
 				whole = held.id
+				let last = self.repeats.len() as i64 - 1
+				if last >= 0 && self.frame_of(root) < self.repeats[last].frame {
+					return
+				}
 			}
 		}
+		// **A written `String`** is text of its own: a field is taken for it
+		// out of an owner that is this body's, and an element is read by it
+		// in its list. Every other place would be refused (`NK1103`,
+		// `NK2106`, `NK2108`), so its copy stays.
+		if typed && !(owned && !element) && !clone_of_an_element(value) {
+			return
+		}
 		let binding: i64? = id
-		let path = dotted_path(world, receiver) ?? ""
 		self.flow.place_clones.push(CheckPlaceClone {
 			name: name.clone(),
 			binding: binding,
 			root: root,
 			path: path,
+			held: held_place,
+			node: id_of(call) as i64,
+			bound: span.start as i64,
 			whole: whole,
 			seq: self.read_seq,
 			reads: self.reads_on_paths.len() as i64,
@@ -2905,8 +2919,11 @@ impl CheckState {
 		self.flow.place_clones.push(CheckPlaceClone {
 			name: name.clone(),
 			binding: binding,
-			root: root,
+			root: root.clone(),
 			path: path,
+			held: root,
+			node: -1,
+			bound: -1,
 			whole: whole,
 			seq: self.read_seq,
 			reads: self.reads_on_paths.len() as i64,
@@ -3146,22 +3163,28 @@ impl CheckState {
 		)
 	}
 
-	/// **A read of a place clone's name inside a loop or a lambda** the
-	/// `let` stands outside of: the name is read again on the next turn.
+	/// **A read of a place clone's name inside a lambda** the `let` stands
+	/// outside of: the lambda may run later. In a loop the name is read again
+	/// on the next turn, which a view of the place allows where no turn
+	/// changes it (#4956); a copy a function hands back stays.
 	fn a_place_clone_read(ref mut self, binding: i64?) sync {
 		let mut at = 0
 		while at < self.flow.place_clones.len() as i64 {
+			let around = self.flow.place_clones[at].repeats
 			if self.flow.place_clones[at].binding == binding
-				&& self.repeats.len() as i64 > self.flow.place_clones[at].repeats {
-				self.flow.place_clones[at].escaped = true
-			}
+				&& self.repeats.len() as i64 > around
+				&& (self.flow.place_clones[at].site >= 0
+						|| self.repeats.iter().skip(around).any(fn(one) { one.what == "lambda" })) {
+							self.flow.place_clones[at].escaped = true
+						}
 			at += 1
 		}
 	}
 
 	/// **A place clone's name handed back** in a result that does not copy:
 	/// the copy leaves the function. A text with holes is built new and only
-	/// reads the names in it.
+	/// reads the names in it, also where it is a field of a struct handed
+	/// back (#4956).
 	fn place_clones_handed_back(ref mut self, world: ref CheckWorld, returned: ref Expr) sync {
 		if self.flow.place_clones.len() == 0 {
 			return
@@ -3176,9 +3199,12 @@ impl CheckState {
 		}
 		let mut named: collections::BTreeSet[String] = collections::BTreeSet()
 		names_in(returned, world.words, named)
+		for name in names_only_in_texts(world.words, returned) {
+			named.remove(name)
+		}
 		let mut at = 0
 		while at < self.flow.place_clones.len() as i64 {
-			let name = self.flow.place_clones[at].name.clone()
+			let name = self.flow.place_clones[at].name
 			if named.contains(name)
 				&& self.binding(name)?.id == self.flow.place_clones[at].binding {
 				self.flow.place_clones[at].escaped = true
@@ -3187,11 +3213,24 @@ impl CheckState {
 		}
 	}
 
-	/// **A change of a name**, in the order of the walk's reads.
-	fn a_change_noted(ref mut self, name: String) sync {
+	/// The place a change of `root` through `expr` reaches (#4956):
+	/// `walk.seen` for `walk.seen += 1`, `walk.rules` for `walk.rules[i].at = 1`,
+	/// and `root` alone where the change reaches all of it. Asked only while a
+	/// copy of a place is held.
+	fn changed_place(ref self, world: ref CheckWorld, root: String, expr: ref Expr) -> String sync {
+		if self.flow.place_clones.len() == 0 {
+			return root.clone()
+		}
+		let (place, _) = place_held(world.words, expr)
+		return if a_root_segment(place) == root { place } else { root.clone() }
+	}
+
+	/// **A change of a name**, in the order of the walk's reads, with the
+	/// `place` of it that changes.
+	fn a_change_noted(ref mut self, name: String, place: String) sync {
 		self.changed.push(name.clone())
 		self.flow.changes_seen.push((
-			name.clone(),
+			place.clone(),
 			self.reads_on_paths.len() as i64,
 			self.repeats.len() as i64,
 		))
@@ -3254,18 +3293,24 @@ impl CheckState {
 					each += 1
 				}
 			}
+			let mut beside = false
 			for change in changes {
-				if change.0 == one.name && change.1 >= one.reads {
+				if change.1 < one.reads {
+					continue
+				}
+				let changed = a_root_segment(change.0)
+				if changed == one.name {
 					needed = true
 				}
-				if change.0 == one.root
-					&& change.1 >= one.reads
-					&& (handed_back || change.1 <= last) {
-					needed = true
+				if changed != one.root {
+					continue
 				}
-				// **A change of the root in a loop the `let` stands
-				// outside of** (#2009): the view is held across its turns.
-				if change.0 == one.root && change.1 >= one.reads && change.2 > one.repeats {
+				// **A change of another part** leaves the place as it is
+				// (#4956). One in a loop the `let` stands outside of counts
+				// wherever it stands (#2009): the view is held across its turns.
+				if !vc_paths_meet(change.0, one.held) {
+					beside = true
+				} else if handed_back || change.1 <= last || change.2 > one.repeats {
 					needed = true
 				}
 			}
@@ -3290,14 +3335,29 @@ impl CheckState {
 			if needed {
 				continue
 			}
-			self.a_needless_clone(
-				one.span,
-				f"`{one.name}` is a copy of a part of `{one.root}` that is only read: nothing changes `{one.root}` while `{one.name}` is in use.",
-				["A `let` over a field or an element is a view of it (ADR-views-v5 D5), so it can read the place itself."],
-				"Delete `.clone()`; the copy is only read.",
-				one.edit?.clone(),
-			)
+			// Said once the view check has seen the `let` without its copy.
+			let still = if beside { one.held.clone() } else { one.root.clone() }
+			self.flow.viewed_copies.push(CheckViewedCopy {
+				node: one.node,
+				bound: one.bound,
+				span: one.span,
+				message: f"`{one.name}` is a copy of a part of `{one.root}` that is only read: nothing changes `{still}` while `{one.name}` is in use.",
+				note: "A `let` over a field or an element is a view of it (ADR-views-v5 D5), so it can read the place itself.",
+				help: "Delete `.clone()`; the copy is only read.",
+				edit: one.edit?.clone(),
+			})
 		}
+	}
+
+	/// One copy the view check does not need, as `NK1350` says it.
+	fn a_viewed_copy_said(ref mut self, copy: CheckViewedCopy) sync {
+		self.a_needless_clone(
+			copy.span,
+			copy.message,
+			[copy.note],
+			copy.help,
+			copy.edit,
+		)
 	}
 
 	/// **The clones no read followed**, said where the body ends.
@@ -3535,6 +3595,14 @@ fn collect_replaced(
 		return null
 	}
 	return CheckEdit { span: Span { start: of.end, end: whole.end }, text: text.clone(), also: [] }
+}
+
+// Whether `value` clones a list's element, `xs[i].clone()`.
+fn clone_of_an_element(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::MethodCall { receiver, .. } => check_core_ops_index(receiver),
+		else => false,
+	}
 }
 
 // **The edit `NK1350` suggests** (#1714): the `.clone()` after its receiver,
@@ -3789,6 +3857,58 @@ fn clone_fallback_written(fallback: ref Expr) -> bool {
 	return match fallback {
 		Expr::LitStr { .. } => true,
 		else => false,
+	}
+}
+
+// The names `expr` reads only in the holes of its texts.
+fn names_only_in_texts(words: ref winnow_grammar::InternerContext, expr: ref Expr) -> collections::BTreeSet[String] sync {
+	let mut held: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut inside: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut outside: collections::BTreeSet[String] = collections::BTreeSet()
+	let all = visited_in_expr(expr)
+	for each in all {
+		match each {
+			Expr::LitInterpolated { .. } => {
+				for hole in visited_in_expr(each) {
+					held.insert(id_of(hole) as i64)
+				}
+			},
+			else => {},
+		}
+	}
+	for each in all {
+		match each {
+			Expr::Variable(symbol, _) => {
+				let name = words.resolve(symbol).clone()
+				if held.contains(id_of(each) as i64) {
+					inside.insert(name)
+				} else {
+					outside.insert(name)
+				}
+			},
+			else => {},
+		}
+	}
+	return inside.iter().filter(fn(name) { !outside.contains(name) }).cloned().collect()
+}
+
+// The place a field or an index chain holds still while a part of it is
+// viewed, down its fields to the first element: `walk.rules` for
+// `walk.rules[i].name`, because the list is lent whole for one element. And
+// whether it goes through one.
+fn place_held(words: ref winnow_grammar::InternerContext, expr: ref Expr) -> (String, bool) sync {
+	return match expr {
+		Expr::Variable(symbol, _) => (words.resolve(symbol).clone(), false),
+		Expr::Field { base, name, .. } | Expr::SafeField { base, name, .. } => {
+			let (path, through) = place_held(words, base)
+			if through { (path, true) } else { (f"{path}.{words.resolve(name)}", false) }
+		},
+		Expr::Index { base, .. } => {
+			let (path, _) = place_held(words, base)
+			(path, true)
+		},
+		Expr::Unary { expr: inner, .. } => place_held(words, inner),
+		else => ("", true),
 	}
 }
 

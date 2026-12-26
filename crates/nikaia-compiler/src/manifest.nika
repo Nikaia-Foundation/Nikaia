@@ -702,12 +702,12 @@ fn manifest_races(items: ref Vec[ManifestItem]) -> Vec[String] throws {
 		if item.section != "races" || item.name.is_empty() || !item.key.is_empty() {
 			continue
 		}
-		let key = item.name.clone()
+		let key = item.name
 		if !contains(races_keys(), key) {
 			let expected = choices(races_keys())
 			throw Refused::Because(f"`[races]` has no key called `{key}`. The keys are: {expected}.")
 		}
-		let level = item.word?.clone() ?? ""
+		let level = item.word ?? ""
 		if level != "allow" && level != "warn" && level != "deny" {
 			let value = item.text.trim()
 			throw Refused::Because(f"`{key}` in `[races]` is `\"allow\"`, `\"warn\"` or `\"deny\"`, not `{value}`. `allow` accepts the tasks that meet on it where the order can't change the meaning, `warn` accepts them with the warning NK2128, `deny` refuses them with NK2104.")
@@ -809,7 +809,7 @@ fn manifest_libraries(items: ref Vec[ManifestItem]) -> collections::BTreeMap[Str
 				&& item.name == name
 				&& !item.key.is_empty()
 				&& item.key != "pkg-config" {
-					let key = item.key.clone()
+					let key = item.key
 					throw Refused::Because(f"`[library.{name}]` takes `pkg-config` and nothing else, not `{key}`: the compiler forms the linker's arguments itself (Part III 13.4).")
 				}
 		}
@@ -826,7 +826,7 @@ fn manifest_codegen(
 	items: ref Vec[ManifestItem],
 	table: ref ManifestItem,
 ) -> collections::BTreeMap[String, String] throws {
-	let target = table.name.clone()
+	let target = table.name
 	if !table.machine {
 		codegen_table(target)
 	}
@@ -921,7 +921,7 @@ fn by_version_keys() -> Vec[String] {
 /// `"1.2"` is the `version`; a table carries `version`. The key is the name a
 /// `use` line writes, so it is an identifier.
 fn manifest_by_version(items: ref Vec[ManifestItem], value: ref ManifestItem) -> String throws {
-	let key = value.name.clone()
+	let key = value.name
 	if !manifest_an_identifier(key) {
 		let word = key.replace("-", "_")
 		throw Refused::Because(f"Dependency `{key}` is a Nikaia package by version, and its key is the name a `use` line writes, so it has to be an identifier. Write `{word}`.")
@@ -967,7 +967,7 @@ fn git_keys() -> Vec[String] {
 /// later commit can come to share. The key is the name a `use` line writes,
 /// so it is an identifier.
 fn manifest_git(items: ref Vec[ManifestItem], value: ref ManifestItem) -> ManifestGit throws {
-	let key = value.name.clone()
+	let key = value.name
 	if !manifest_an_identifier(key) {
 		let word = key.replace("-", "_")
 		throw Refused::Because(f"Dependency `{key}` is a Nikaia package by `git`, and its key is the name a `use` line writes, so it has to be an identifier. Write `{word}`.")

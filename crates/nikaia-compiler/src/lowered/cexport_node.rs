@@ -45,7 +45,7 @@ impl CxNode {
     }
     pub fn empty() -> CxNode { CxNode { functions: vec![], trampolines: vec![], exported: vec![], members: collections::BTreeMap::new(), constructors: collections::BTreeMap::new(), methods: collections::BTreeMap::new(), any_async: false } }
     pub fn entry(&mut self, words: &winnow_grammar::InternerContext, ctx: &CxCtx, entry: &CxEntry, symbol: &str, text_out: bool, pauses: bool) {
-        let prefix = nikaia_std::block::Text::from(ctx.prefix.to_string());
+        let prefix = &ctx.prefix;
         let by_value = entry.of_a_record(&ctx.records);
         let owner_name = match entry.owner.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -454,7 +454,7 @@ impl CxNode {
 }
 
 pub(crate) fn cx_node_back(out: &CxOut, ctx: &CxCtx, constructor: bool, owner: &str) -> (String, String) {
-    let prefix = nikaia_std::block::Text::from(ctx.prefix.to_string());
+    let prefix = &ctx.prefix;
     match out {
         CxOut::Value(shape) => (nikaia_std::block::Text::from(shape.c.to_string()), format!("result = nk_from_{}(env, out);", cx_node_scalar(shape))),
         CxOut::AbsentValue(shape) => (nikaia_std::block::Text::from(shape.c.to_string()), cx_node_absent(&format!("result = nk_from_{}(env, out);", cx_node_scalar(shape)))),

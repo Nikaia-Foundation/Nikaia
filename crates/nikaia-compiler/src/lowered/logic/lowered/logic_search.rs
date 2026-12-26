@@ -105,7 +105,7 @@ pub(crate) fn lg_branch_refuted(state: &LgBranch, refutation: &LgRefutation) -> 
                 relies.extend((*(&state.held_why[nikaia_std::index::at(i)])).iter().cloned());
                 steps.push(LgStep::Hypothesis(*unsafe { nikaia_std::proven::read(&state.held_atoms, (i) as usize) }));
             },
-            _ => { steps.push(step.clone()); },
+            _ => { steps.push(step); },
         }
     }
     LgSearched::Done { certificate: LgCertificate::Refuted(LgRefutation { steps }), relies }
@@ -425,7 +425,7 @@ pub(crate) fn lg_follow(indexed: &LgIndexed, branch: &LgChecking, certificate: &
                 verdict.rejected = Some(LgRejected::NotOpen { disjunction: which });
                 return;
             }
-            let alternatives = (*(&indexed.ors[nikaia_std::index::at(which)])).copy_owned();
+            let alternatives = (&indexed.ors[nikaia_std::index::at(which)]);
             if (alternatives.len() as i64) != cases.len() as i64 {
                 verdict.rejected = Some(LgRejected::Cases { expected: alternatives.len() as i64, found: cases.len() as i64 });
                 return;

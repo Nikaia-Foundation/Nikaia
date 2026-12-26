@@ -426,7 +426,7 @@ pub fn declared_once(
 ) -> (i64, Finding)? {
 	let mut seen: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for at in 0..<paths.len() {
-		let path = paths[at].clone()
+		let path = paths[at]
 		for (name, span) in declared[at] {
 			if seen.contains_key(name) {
 				let first = (seen[name] ?? "").clone()

@@ -1656,8 +1656,8 @@ fn game_table(rows: Vec[Row], cases: Vec[String], newest: String, counted: Strin
 	)
 	for key in cases {
 		let parts: Vec[String] = key.split("\t").collect()
-		let suite = parts[0].clone()
-		let case = parts[1].clone()
+		let suite = parts[0]
+		let case = parts[1]
 		let speed = count_of(rows, newest, suite, case, "speed")
 		let fast = count_of(rows, newest, suite, case, "speed-unsafe")
 		let mut unsafe_program = "speed-unsafe.nika"
@@ -1963,8 +1963,8 @@ fn yaml_table(rows: Vec[Row], newest: String) -> String {
 	)
 	for key in keys {
 		let parts: Vec[String] = key.split("\t").collect()
-		let suite = parts[0].clone()
-		let case = parts[1].clone()
+		let suite = parts[0]
+		let case = parts[1]
 		let best = fastest_rust(rows, newest, suite, case)
 		let mut off: Row? = null
 		for r in rows {

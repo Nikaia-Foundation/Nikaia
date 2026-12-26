@@ -213,12 +213,12 @@ pub(crate) fn lost_sync_unplaced(message: &str, help: &str) -> String { format!(
 pub fn declared_once(paths: &[String], declared: &[Vec<(String, Span)>]) -> Option<(i64, Finding)> {
     let mut seen: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for at in 0..paths.len() as i64 {
-        let path = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&paths, (at) as usize) }).to_string());
+        let path = unsafe { nikaia_std::proven::read(&paths, (at) as usize) };
         for (name, span) in (*(&declared[(at) as usize])).iter() {
             let span = *span;
             if seen.contains_key(nikaia_std::index::as_text(&name)) {
                 let first = nikaia_std::block::Text::from(nikaia_std::index::or(*nikaia_std::index::get(&seen, name), || "").to_string());
-                if first == path { continue; }
+                if first == *path { continue; }
                 return Some((at, refusal("NK1148", span, format!("`{}` is declared twice in this package: in {} and in {}.", name, first, path), vec![String::from("All files of a package share their names.")], String::from("Rename one of the two, or keep one declaration and use it from the other file."))));
             }
             seen.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(path.to_string()));

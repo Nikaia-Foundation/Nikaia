@@ -272,7 +272,7 @@ pub(crate) fn lands_reads(words: &winnow_grammar::InternerContext, expr: &Expr, 
             if (signature.params.len() as i64) != args.len() as i64 { return 0; }
             let mut count: i64 = 0;
             for i in 0..args.len() as i64 {
-                let named = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0.to_string());
+                let named = &unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0;
                 if copy_run_variable(words, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) == list && !nikaia_std::list::contains(&signature.mutable, &named) && !nikaia_std::list::contains(&contract.keeps, &named) { count = unsafe { nikaia_std::proven::add::<i64>(count, 1) }; }
             }
             return count;

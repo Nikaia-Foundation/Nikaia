@@ -689,7 +689,7 @@ impl FmtPrinter {
         }
         self.head = head || continues && self.head;
         for k in 0..line.toks.len() as i64 {
-            let t = (*unsafe { nikaia_std::proven::read(&line.toks, (k) as usize) }).clone();
+            let t = unsafe { nikaia_std::proven::read(&line.toks, (k) as usize) };
             if t.kind == FmtKind::Open {
                 let rules = t.text == "{" && k == fmt_last_code(&line.toks) && fmt_opens_grammar(&line.toks);
                 let mut inner = indent + 1;
@@ -897,11 +897,11 @@ pub(crate) fn fmt_cut(line: &FmtLine, cuts: &[i64]) -> Vec<FmtLine> {
 // this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn fmt_broken(line: &FmtLine, open: i64, close: i64) -> Vec<FmtLine> {
-    let toks = line.toks.copy_owned();
-    let shape = fmt_shape(&toks);
+    let toks = &line.toks;
+    let shape = fmt_shape(toks);
     let inside = *(&shape.depth[(open) as usize]) + 1;
     let block = (&toks[(open) as usize]).text == "{";
-    let mut pieces: Vec<FmtLine> = vec![FmtLine { toks: fmt_slice(&toks, 0, open + 1), blank: line.blank }];
+    let mut pieces: Vec<FmtLine> = vec![FmtLine { toks: fmt_slice(toks, 0, open + 1), blank: line.blank }];
     let mut items: Vec<Vec<FmtToken>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut item: Vec<FmtToken> = vec![];
     let mut listed = false;
@@ -921,11 +921,11 @@ pub(crate) fn fmt_broken(line: &FmtLine, open: i64, close: i64) -> Vec<FmtLine> 
     if !item.is_empty() { items.push_in(item, nikaia_std::block::place::Block); }
     pieces.reserve(items.iter().size_hint().0); for each in items.iter() {
         let mut toks_of = each.copy_owned();
-        let end = (*(&toks_of[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(toks_of.len() as i64, 1) })])).clone();
+        let end = (&toks_of[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(toks_of.len() as i64, 1) })]);
         if listed && end.text != "," && unsafe { nikaia_std::proven::read(&toks_of, (0) as usize) }.text != ".." { toks_of.push(fmt_comma()); }
         pieces.push(FmtLine { toks: toks_of, blank: false });
     }
-    pieces.push(FmtLine { toks: fmt_slice(&toks, close, toks.len() as i64), blank: false });
+    pieces.push(FmtLine { toks: fmt_slice(toks, close, toks.len() as i64), blank: false });
     pieces
 }
 

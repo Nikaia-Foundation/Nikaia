@@ -1354,7 +1354,7 @@ fn check_core_call_copied_whole(
 		if at >= signature.params.len() as i64 || at >= found.len() as i64 {
 			return
 		}
-		let parameter = signature.params[at].0.clone()
+		let parameter = signature.params[at].0
 		at += 1
 		if !check_core_call_made_for_the_call(given) || found[at - 1].is_a_view() {
 			continue
@@ -1364,7 +1364,7 @@ fn check_core_call_copied_whole(
 			if parts.len() != 3 || parts[0] != parameter {
 				continue
 			}
-			let place = parts[1].clone()
+			let place = parts[1]
 			let element = parts[2]
 			let at_given = check_span_at(world, given, span)
 			let mut help = f"Let `{name}` keep `{parameter}` (`keep {parameter}: …`) and hand it over itself: write `{place} = {parameter}` or `{place}.push({parameter})` for the `.clone()`. A caller that still needs its value after the call then hands a `.clone()`, so the copy stands where it is needed."

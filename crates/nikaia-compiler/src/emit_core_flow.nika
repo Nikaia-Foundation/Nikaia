@@ -450,7 +450,7 @@ impl EmitState {
 		let mut changed: Vec[winnow_grammar::Symbol] = scope.changed.clone()
 		for each in mutable {
 			if !copied {
-				changed.push(each.clone())
+				changed.push(each)
 			}
 		}
 		// A lambda's `return` leaves the lambda, not the function around it, so
@@ -501,7 +501,7 @@ impl EmitState {
 				// #3047), as a function's group fails in the function's.
 				// **So does a `throw` in it** (#3846), by the lambda's own set.
 				failing_scope = inside_scope with {
-					channel: channel.clone(),
+					channel: channel,
 					fails_with: thrown.clone(),
 				}
 			}
@@ -619,7 +619,7 @@ impl EmitState {
 		let mut changed: Vec[winnow_grammar::Symbol] = []
 		for each in scope.changed {
 			if !params.contains(each) {
-				changed.push(each.clone())
+				changed.push(each)
 			}
 		}
 		k = 0

@@ -46,8 +46,8 @@ fn is_movable(body: ref Vec[String]) -> bool {
 fn main() throws {
     let mut args: Vec[String] = []
     for a in cli::args() { args.push(a) }
-    let rust_path = args[1].clone()
-    let dir = args[2].clone()
+    let rust_path = args[1]
+    let dir = args[2]
     // The Rust file and the test directory lie below the working directory.
     if !path::is_below(rust_path) || !path::is_below(dir) {
         println(f"refused: {rust_path} and {dir} must be relative paths below the working directory")
@@ -73,7 +73,7 @@ fn main() throws {
             body.push(lines[k].clone())
             k += 1
         }
-        let header = lines[i + 1].clone()
+        let header = lines[i + 1]
         let name = (header.strip_prefix("fn ") ?? "").split("(").next() ?? ""
         let refusal = text_has(body, "= refused(")
         if !is_movable(body) || name == "" || !(refusal || text_has(body, "= printed(")) {

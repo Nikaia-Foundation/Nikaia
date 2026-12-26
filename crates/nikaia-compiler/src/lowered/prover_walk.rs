@@ -731,9 +731,9 @@ pub(crate) fn prover_resumable(walk: &mut ProverWalk, scope: &mut ProverScope, t
                     }
                 }
                 let mut fields: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let names = names;
-                for path in scope.ints.copy_owned() {
+                fields.reserve(scope.ints.iter().size_hint().0); for path in scope.ints.iter() {
                     if !path.starts_with("self.") || path.contains('#') || path.ends_with(" =") { continue; }
-                    let now = walk.arena.var(&path);
+                    let now = walk.arena.var(path);
                     let at_entry = walk.arena.var(&format!("entry@{}", path));
                     scope.facts.push(walk.arena.equal(at_entry, now));
                     fields.push(nikaia_std::block::Text::from(path.to_string()));
@@ -5099,11 +5099,8 @@ pub(crate) fn prover_division_goal(walk: &mut ProverWalk, lhs: &Expr, rhs: &Expr
     let d = match lin_term(rhs, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, scope, name) }, &mut walk.arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let zero = walk.arena.int(0);
     let mut goal = walk.arena.unequal(d, zero);
-    let ty = nikaia_std::index::or(match *nikaia_std::index::get(&walk.state.divisions, &op_at) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || "".into());
-    let least: i64 = match &*ty {
+    let ty = nikaia_std::index::or(*nikaia_std::index::get(&walk.state.divisions, &op_at), || "");
+    let least: i64 = match ::core::convert::AsRef::<str>::as_ref(&ty) {
         "u8" => 0,
         "u32" => 0,
         "u64" => 0,

@@ -3519,8 +3519,8 @@ signature = "(s: ref Stream) -> bool"
 sync = "inferred"
 panics = false
 touches = []
-views = ["p: borrowed"]
-signature = "(p: ref ModelPattern) -> ModelPattern"
+views = ["p: borrowed", "<result>: borrowed"]
+signature = "(p: ref ModelPattern) -> ModelPattern from p"
 
 [fn."punct_tok"]
 sync = "inferred"

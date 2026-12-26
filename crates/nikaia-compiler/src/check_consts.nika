@@ -468,7 +468,7 @@ fn written_below(
 			if vector {
 				held = list_element(wanted)
 			}
-			let some_held: Ty? = held.clone()
+			let some_held: Ty? = held
 			let mut written: Vec[String] = []
 			for item in items {
 				let text = written_below(state, world, item, some_held, payloads, float_text)

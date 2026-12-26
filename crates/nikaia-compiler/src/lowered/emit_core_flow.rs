@@ -255,7 +255,7 @@ impl EmitState {
         let mut changed: Vec<winnow_grammar::Symbol> = scope.changed.copy_owned();
         for each in mutable.iter() {
             let each = *each;
-            if !copied { changed.push(each.copy_owned()); }
+            if !copied { changed.push(each); }
         }
         let inside = EmitFlow { in_lambda: !pauses, statement: flow.statement, ..EmitFlow::plain() };
         let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), changed: changed, tasks_channel: nikaia_std::block::Text::from(scope.tasks_channel.to_string()), tasks_function: nikaia_std::block::Text::from(scope.tasks_function.to_string()), ..EmitScope::plain() };
@@ -274,7 +274,7 @@ impl EmitState {
                 let thrown: Vec<String> = nikaia_std::index::or(through, || vec![].into());
                 let channel = self.channel_of(world, &thrown, true, "'_", "'_", false);
                 out.push(&format!("-> {}<_, {}> ", self.rust_result(), channel));
-                failing_scope = EmitScope { channel: nikaia_std::block::Text::from(channel.to_string()), fails_with: thrown.copy_owned(), ..inside_scope };
+                failing_scope = EmitScope { channel: channel, fails_with: thrown.copy_owned(), ..inside_scope };
             }
             out.push(&if leaves { String::from("{ ") } else { String::from("{ let __nikaia_done = ") });
             self.emit_core_block(world, walk, out, host, body, depth, EmitFlow { can_throw: true, ..inside }, &failing_scope, &value_tail)?;
@@ -337,7 +337,7 @@ impl EmitState {
         let mut changed: Vec<winnow_grammar::Symbol> = vec![];
         for each in scope.changed.iter() {
             let each = *each;
-            if !params.contains(&each) { changed.push(each.copy_owned()); }
+            if !params.contains(&each) { changed.push(each); }
         }
         k = 0;
         for p in params.iter() {
@@ -1545,8 +1545,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple111068| {
-        let (name, spelled) = __nikaia_tuple111068;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple111044| {
+        let (name, spelled) = __nikaia_tuple111044;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
     }).collect::<Vec<_>>()
 }

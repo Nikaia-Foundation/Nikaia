@@ -323,7 +323,7 @@ fn check_core_task_walked[H: CheckHost](
 	// D43): a task that names it first receives its failure, and the main
 	// line's later read throws `task::Abandoned`.
 	if found.fallible && state.facts.async_received.contains(id_of(expr) as i64) {
-		let function = state.current?.clone() ?? ""
+		let function = state.current ?? ""
 		check_core_async_fails(
 			state,
 			span,
@@ -1367,7 +1367,7 @@ fn check_core_expr_path(
 	state.a_constructor_written_as_new(world, names.join("::"), span)
 	if names.len() == 2 {
 		let ty = names[0].clone()
-		let member = names[1].clone()
+		let member = names[1]
 		if state.is_variant(ty, member) {
 			return check_core_expr_named(ty)
 		}
@@ -1665,7 +1665,7 @@ fn check_core_async_within[H: CheckHost](
 			f"This deadline is `{found_text}`, but `within:` takes a `{wanted_text}`."
 		},
 	)
-	let function = state.current?.clone() ?? ""
+	let function = state.current ?? ""
 	check_core_async_fails(
 		state,
 		span,
@@ -2186,7 +2186,7 @@ fn check_core_async_crash[H: CheckHost](
 /// step that ends it throws `task::TimedOut` once the deadline ran out, and
 /// that enters the function's throw set as any failing call's does.
 fn check_core_walk_timed_out(mut state: CheckState, span: ref Span) sync {
-	let function = state.current?.clone() ?? ""
+	let function = state.current ?? ""
 	check_core_async_fails(
 		state,
 		span,

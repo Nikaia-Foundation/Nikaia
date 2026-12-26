@@ -534,7 +534,7 @@ impl CxJava {
             taken.insert(format!("{}Exception", name));
         }
         for raising in ctx.codes.iter() {
-            let error = nikaia_std::block::Text::from(raising.error.to_string());
+            let error = &raising.error;
             let spelled = cx_java_pascal(&nikaia_std::block::Text::from(error.replace("::", "_")));
             errors.reserve_in(raising.codes.iter().size_hint().0, nikaia_std::block::place::Block); for code in raising.codes.iter() {
                 let word: String = nikaia_std::index::or(match code.variant.as_ref() {
@@ -604,10 +604,10 @@ impl CxJava {
         out
     }
     pub(crate) fn record(&self, record: &CxRecord, ctx: &CxCtx) -> String {
-        let name = nikaia_std::block::Text::from(record.name.to_string());
+        let name = &record.name;
         let (layout, _, _) = cx_java_record_laid(record, ctx);
         let mut members: String = String::from("");
-        let own = *nikaia_std::index::get(&self.classes, &name);
+        let own = *nikaia_std::index::get(&self.classes, name);
         if own.is_some() {
             let held = match own { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
             for member in held.iter() {

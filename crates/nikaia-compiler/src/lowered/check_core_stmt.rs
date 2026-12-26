@@ -330,7 +330,7 @@ pub(crate) fn check_core_stmt_mut_view(state: &mut CheckState, world: &CheckWorl
                         if found.without_mut.is_none() {
                             state.facts.mut_view_reads.insert(id_of(value) as i64, String::from(""));
                             state.facts.boxed_moves.remove(&(id_of(read) as i64));
-                        } else { state.a_changed_binding_says_mut(root, "a mutable view of the field is taken here", span.clone()); }
+                        } else { state.a_changed_binding_says_mut(root, &state.changed_place(world, root, read), "a mutable view of the field is taken here", span.clone()); }
                     }
                 },
                 Expr::Variable(_, _) => { if !copies && check_core_stmt_a_mut_parameter(&state, world, read) { state.facts.mut_view_reads.insert(id_of(value) as i64, String::from("")); } },
@@ -344,20 +344,20 @@ pub(crate) fn check_core_stmt_mut_view(state: &mut CheckState, world: &CheckWorl
                         if found.without_mut.is_none() {
                             state.facts.mut_view_reads.insert(id_of(value) as i64, String::from(""));
                             state.facts.mut_view_gets.insert(id_of(receiver) as i64);
-                        } else { state.a_changed_binding_says_mut(root, "a mutable view of the entry is taken here", span.clone()); }
+                        } else { state.a_changed_binding_says_mut(root, &state.changed_place(world, root, receiver), "a mutable view of the entry is taken here", span.clone()); }
                     }
                 },
                 Expr::Index { base, .. } => {
                     let base = nikaia_std::boxed::open(base);
                     let path = match dotted_path(world, base) { Some(__nikaia_value) => __nikaia_value, None => return };
                     let parts: Vec<&str> = path.split('.').collect::<Vec<_>>();
-                    let root = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string());
-                    let found = match state.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return };
+                    let root = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) };
+                    let found = match state.binding(root) { Some(__nikaia_value) => __nikaia_value, None => return };
                     if found.without_mut.is_none() {
                         let mut lend: String = String::from("&mut ");
                         if parts.len() == 1 && state.a_mut_parameter_place(world, base).is_some() { lend = String::from(""); }
                         state.facts.mut_view_reads.insert(id_of(value) as i64, lend);
-                    } else { state.a_changed_binding_says_mut(&root, "a mutable view of the entry is taken here", span.clone()); }
+                    } else { state.a_changed_binding_says_mut(root, &state.changed_place(world, root, base), "a mutable view of the entry is taken here", span.clone()); }
                 },
                 _ => { },
             }
@@ -1997,9 +1997,9 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     if declared_option && names.len() == 1 && shape.is_empty() { state.flow.declared_options.insert(local.id); }
     state.a_let_made_here(world, id, value, &local.ty);
     if !check_core_stmt_handed_out(&state, world, value) { state.a_name_kept_to_its_end(world, span.start as i64, &local); }
-    if !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() {
-        state.a_let_of_a_place_clone(world, id, &local.name, value, &local.ty, span);
-        state.a_let_of_a_handed_copy(world, id, &local.name, value, &local.ty, span);
+    if !mutable && names.len() == 1 && shape.is_empty() {
+        state.a_let_of_a_place_clone(world, id, &local.name, value, &local.ty, ty.is_some(), span);
+        if ty.is_none() { state.a_let_of_a_handed_copy(world, id, &local.name, value, &local.ty, span); }
     }
     if !named_lent && !state.facts.lent_lets.contains(&(span.start as i64)) { state.a_lent_let_rebound(&local.name); }
     state.bind_local(local);
@@ -2364,7 +2364,8 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         if rooted.is_some() {
             let root: String = nikaia_std::block::Text::from(nikaia_std::index::or(rooted.as_deref(), || "").to_string());
             let how: String = if check_core_stmt_a_name(target) { String::from("changed here") } else { String::from("one of its parts is changed here") };
-            state.a_changed_binding_says_mut(&root, &how, Span { start: span.start, end: span.end });
+            let place = state.changed_place(world, &root, target);
+            state.a_changed_binding_says_mut(&root, &place, &how, Span { start: span.start, end: span.end });
             state.a_shared_name_changed_in_parallel(&root, span);
         }
     }
@@ -2635,8 +2636,8 @@ pub(crate) fn check_core_stmt_for_a_range(state: &mut CheckState, world: &CheckW
             state.open_numbers_joined(&open);
             if !open.is_empty() && !frame.is_empty() { (*unsafe { nikaia_std::proven::slot(&mut *frame, (0) as usize) }).open_number = Some(state.open_root(*unsafe { nikaia_std::proven::read(&open, (0) as usize) })); }
             if open.is_empty() && state.number_shaped(world, start) && state.number_shaped(world, end) && !frame.is_empty() && unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.ty.is_open() {
-                let first: String = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.name.to_string());
-                state.flow.open_numbers.insert(span.start as i64, check_core_stmt_open_number(&first, false, span));
+                let first: &String = &unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.name;
+                state.flow.open_numbers.insert(span.start as i64, check_core_stmt_open_number(first, false, span));
                 (*unsafe { nikaia_std::proven::slot(&mut *frame, (0) as usize) }).open_number = Some(span.start as i64);
                 state.open_number_given(world, span.start as i64, start, span);
                 state.open_number_given(world, span.start as i64, end, span);
@@ -3148,7 +3149,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
                 None => {
                     mut_view = true;
                     state.facts.mut_view_reads.insert(id_of(iter) as i64, if value_only { String::from("map") } else { String::from("") });
-                    state.a_change_noted(&format!("{}", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }));
+                    state.a_change_noted(&format!("{}", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }), &written);
                 },
                 Some(ref kept) => { state.a_for_mut_over_a_list_not_mut(&written, &head, &kept.kind, span); },
             }
@@ -3249,8 +3250,8 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
                 let mut all_numbers = !items.is_empty();
                 for item in items.iter() { if all_numbers && !state.number_shaped(world, item) { all_numbers = false; } }
                 if all_numbers {
-                    let first: String = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.name.to_string());
-                    state.flow.open_numbers.insert(span.start as i64, check_core_stmt_open_number(&first, false, span));
+                    let first: &String = &unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.name;
+                    state.flow.open_numbers.insert(span.start as i64, check_core_stmt_open_number(first, false, span));
                     (*unsafe { nikaia_std::proven::slot(&mut frame, (0) as usize) }).open_number = Some(span.start as i64);
                     for item in items.iter() { state.open_number_given(world, span.start as i64, item, span); }
                 }

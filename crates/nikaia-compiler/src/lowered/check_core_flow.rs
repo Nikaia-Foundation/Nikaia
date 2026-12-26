@@ -2099,10 +2099,7 @@ pub(crate) fn check_core_flow_race<H: CheckHost>(state: &mut CheckState, world: 
         } else if seen != got { agree = false; }
     }
     if first_ok {
-        let function = nikaia_std::index::or(match state.current.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || "".into());
+        let function = nikaia_std::index::or(state.current.as_deref(), || "");
         check_core_async_fails(state, span, "task::AllFailed", "This function can fail, because every task of `async(race: task::Race::FirstOk)` can fail.", "When every task fails, the block fails with `task::AllFailed`, which keeps each failure in written order (ADR-async-v7 D44).", &format!("Add `throws` to `{}`, or write a fallback: `async(race: task::Race::FirstOk) {{ … }} catch {{ … }}`.", function));
     }
     if any && agree {

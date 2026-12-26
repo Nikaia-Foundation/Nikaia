@@ -44,9 +44,9 @@ impl CheckState {
             segments.push(nikaia_std::block::Text::from(world.words.resolve(part).to_string()));
         }
         if segments.len() < 2 || *unsafe { nikaia_std::proven::read(&segments, (0) as usize) } != "std" { return; }
-        let last = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }).to_string());
+        let last = unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) };
         let mut a_type = false;
-        for (entry_name, _) in world.library.types.iter() { if a_type_base(entry_name) == last { a_type = true; } }
+        for (entry_name, _) in world.library.types.iter() { if a_type_base(entry_name) == *last { a_type = true; } }
         if !a_type {
             let prefix = format!("{}::", last);
             for (entry_name, entry_value) in world.library.functions.iter() {

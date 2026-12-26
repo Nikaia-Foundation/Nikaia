@@ -498,8 +498,8 @@ fn in_source_order(found: Vec[Stored]) -> Vec[Stored] {
 // What one refusal says (Part III C.2): the headline says what is wrong, the
 // notes say why, and the help is the shape that works, written out.
 fn finding(stored: ref Stored) -> Finding {
-	let param = stored.param.clone()
-	let written = stored.ty.clone()
+	let param = stored.param
+	let written = stored.ty
 	let function = stored.function
 	let where_it_goes = match stored.into {
 		Destination::Field { owner, field, .. } => f"`{owner}.{field}`",
@@ -1128,7 +1128,7 @@ fn listed_struct(unit: ref Unit, asked: ref Asked, ty: ref Type?) -> String? {
 		|| asked.names.resolve(list.name) != "Vec" {
 		return null
 	}
-	let element = list.generics[0].clone()
+	let element = list.generics[0]
 	if element.generics.len() > 0
 		|| element.is_view
 		|| element.is_nullable

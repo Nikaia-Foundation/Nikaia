@@ -1035,7 +1035,7 @@ pub(crate) fn loop_flagged_origin() -> String { String::from("flag facts") }
 pub(crate) fn loop_flagged(arena: &mut logic::TermArena, record: &LoopRecord) -> Vec<(i64, String)> {
     #[allow(unused_mut)] let mut found: Vec<(i64, String)> = vec![];
     let start = record.start;
-    let state = record.problem.state.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
+    let state = &record.problem.state; #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
     let mut directions: collections::BTreeMap<String, Form> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
     for (name, deltas) in record.steps.iter() {
         if deltas.is_empty() { continue; }
@@ -1074,7 +1074,7 @@ pub(crate) fn loop_flagged(arena: &mut logic::TermArena, record: &LoopRecord) ->
                 let atom = *atom;
                 atoms(atom, &mut |at| { arena.at(at) }, &mut facts);
             }
-            let projected = loop_projected(&facts, &state, &directions);
+            let projected = loop_projected(&facts, state, &directions);
             let mut here: collections::BTreeMap<String, Form> = collections::BTreeMap::new();
             for f in projected.iter() { here.insert(loop_form_key(f), f.clone()); }
             if rises == 0 { common = here; } else {
@@ -1211,9 +1211,9 @@ pub(crate) fn loop_octagons(arena: &mut logic::TermArena, record: &LoopRecord) -
     names.reserve_in(record.steps.iter().size_hint().0, nikaia_std::block::place::Block); for (name, _) in record.steps.iter() { names.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); }
     for a in 0..names.len() as i64 {
         for b in unsafe { nikaia_std::proven::add::<i64>(a, 1) }..names.len() as i64 {
-            let x = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (a) as usize) }).to_string());
+            let x = unsafe { nikaia_std::proven::read(&names, (a) as usize) };
             let y = unsafe { nikaia_std::proven::read(&names, (b) as usize) };
-            let dx = match *nikaia_std::index::get(&record.steps, &x) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let dx = match *nikaia_std::index::get(&record.steps, x) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let dy = match *nikaia_std::index::get(&record.steps, y) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if dx.is_empty() || (dx.len() as i64) != dy.len() as i64 { continue; }
             let mut at_most = true;
@@ -1227,9 +1227,9 @@ pub(crate) fn loop_octagons(arena: &mut logic::TermArena, record: &LoopRecord) -
                 if *unsafe { nikaia_std::proven::read(&dy, (k) as usize) } != *unsafe { nikaia_std::proven::read(&dy, (0) as usize) } { y_steady = false; }
             }
             if x_steady && y_steady || at_most && at_least { continue; }
-            let mut left = arena.var(&x);
+            let mut left = arena.var(x);
             let mut right = arena.var(y);
-            let sx = loop_start_of(arena, record, &x);
+            let sx = loop_start_of(arena, record, x);
             let sy = loop_start_of(arena, record, y);
             if arena.text(sx) != arena.text(sy) {
                 left = arena.sub(left, sx);
@@ -1365,29 +1365,29 @@ pub(crate) fn loop_affine(arena: &mut logic::TermArena, record: &LoopRecord) -> 
 pub(crate) fn loop_alike(arena: &mut logic::TermArena, record: &LoopRecord) -> Vec<(i64, String)> {
     #[allow(unused_mut)] let mut found: Vec<(i64, String)> = vec![];
     let origin: &'static str = "closed forms"; #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
-    let names = record.problem.state.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
+    let names = &record.problem.state; #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
     for a in 0..names.len() as i64 {
         for b in unsafe { nikaia_std::proven::add::<i64>(a, 1) }..names.len() as i64 {
-            let x = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (a) as usize) }).to_string());
-            let y = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (b) as usize) }).to_string());
+            let x = unsafe { nikaia_std::proven::read(&names, (a) as usize) };
+            let y = unsafe { nikaia_std::proven::read(&names, (b) as usize) };
             if record.steps.contains_key(nikaia_std::index::as_text(&x)) && record.steps.contains_key(nikaia_std::index::as_text(&y)) { continue; }
             let mut fits = !record.turns.is_empty();
             let mut made_up = false;
             let mut x_stays = false;
             let mut y_stays = false;
             for turn in record.turns.iter() {
-                let vx = nikaia_std::index::or(*nikaia_std::index::get(&turn.values, &x), || arena.var(&x).into());
-                let vy = nikaia_std::index::or(*nikaia_std::index::get(&turn.values, &y), || arena.var(&y).into());
-                let dx = loop_constant_step(arena, &x, vx);
-                let dy = loop_constant_step(arena, &y, vy);
+                let vx = nikaia_std::index::or(*nikaia_std::index::get(&turn.values, x), || arena.var(x).into());
+                let vy = nikaia_std::index::or(*nikaia_std::index::get(&turn.values, y), || arena.var(y).into());
+                let dx = loop_constant_step(arena, x, vx);
+                let dy = loop_constant_step(arena, y, vy);
                 if dx.is_none() && dy.is_none() { made_up = true; } else if nikaia_std::index::or(dx, || 1) == 0 && dy.is_none() { x_stays = true; } else if nikaia_std::index::or(dy, || 1) == 0 && dx.is_none() { y_stays = true; } else if dx.is_none() || dy.is_none() || dx.unwrap() != dy.unwrap() {
                     fits = false;
                     break;
                 }
             }
             if !fits || !made_up || x_stays && y_stays { continue; }
-            let left = loop_scaled_offset(arena, record, &x, 1);
-            let right = loop_scaled_offset(arena, record, &y, 1);
+            let left = loop_scaled_offset(arena, record, x, 1);
+            let right = loop_scaled_offset(arena, record, y, 1);
             if x_stays { found.push((arena.le(left, right), nikaia_std::block::Text::from(origin.to_string()))); } else if y_stays { found.push((arena.ge(left, right), nikaia_std::block::Text::from(origin.to_string()))); } else { found.push((arena.equal(left, right), nikaia_std::block::Text::from(origin.to_string()))); }
         }
     }

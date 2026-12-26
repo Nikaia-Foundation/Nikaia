@@ -120,10 +120,7 @@ impl CheckState {
             _ => return,
         };
         if !is_a_hull(&held) { return; }
-        let container = nikaia_std::index::or(match self.set_receiver.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || "this lock".into());
+        let container = nikaia_std::index::or(self.set_receiver.as_deref(), || "this lock");
         self.findings.push(check_refusal("NK2208", span, format!("`{}` has no `set_after`. Write `set(…; after: …)` instead.", container), vec![String::from("`set` with `after:` compares and stores while holding the lock once."), String::from("Written like this, a failure would be silently dropped.")], Some(format!("Write `{}.set(neu; after: seen)`, where `seen` is the value you read from the lock.", container))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -135,10 +132,7 @@ impl CheckState {
             _ => return,
         };
         if !is_a_hull(&held) { return; }
-        let container = nikaia_std::index::or(match self.set_receiver.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || "this lock".into());
+        let container = nikaia_std::index::or(self.set_receiver.as_deref(), || "this lock");
         let mut stale = false;
         for ty in found.iter() { if ty.is_seen() { stale = true; } }
         if stale {

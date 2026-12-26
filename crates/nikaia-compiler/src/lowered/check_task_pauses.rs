@@ -18,7 +18,7 @@ impl CheckState {
             if held.contains(nikaia_std::index::as_text(&each.0)) {
                 let verdict = crossing(&each.1, &Walking { own: world.own, library: world.library, into: Going::Ours });
                 if verdict.refused_part().is_some() {
-                    let name = nikaia_std::block::Text::from(each.0.to_string());
+                    let name = &each.0;
                     #[allow(unused_mut)] let mut notes: Vec<String> = vec![String::from("A value a task still needs after a pause is kept inside the task, and the task can move to another thread.")];
                     let note = verdict.note(); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
                     if note.is_some() { notes.push(nikaia_std::index::or(note, || "".into())); }

@@ -292,17 +292,14 @@ pub(crate) fn lock_unnamed(touch: &Touch) -> Touch {
 #[inline(always)]
 pub(crate) fn passed_on(touch: &Touch, passes: &[TouchPass], callee: &str) -> Vec<Touch> {
     let mut out: Vec<Touch> = vec![];
-    let parameter = nikaia_std::index::or(match touch.parameter.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || "".into());
+    let parameter = nikaia_std::index::or(touch.parameter.as_deref(), || "");
     if parameter.is_empty() {
         out.push(touch.clone());
         return out;
     }
     for pass in passes.iter() {
         if pass.callee != callee { continue; }
-        let mine = nikaia_std::index::or(match *nikaia_std::index::get(&pass.params, &parameter) {
+        let mine = nikaia_std::index::or(match *nikaia_std::index::get(&pass.params, parameter) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || "".into());
@@ -568,11 +565,8 @@ pub(crate) fn door_at(expr: &Expr, names: &winnow_grammar::InternerContext, hole
                     _ => String::from(""),
                 };
                 if doors.locks.contains(nikaia_std::index::as_text(&on)) {
-                    let held = nikaia_std::index::or(match *nikaia_std::index::get(&doors.held, &on) {
-                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                        None => None,
-                    }, || "".into());
-                    let how: String = if door == "update" && args.len() == 1 && !held.is_empty() { check_walks_update_family(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &held, names) } else if door == "wait_until" { String::from("wait") } else { String::from("") };
+                    let held = nikaia_std::index::or(*nikaia_std::index::get(&doors.held, &on), || "");
+                    let how: String = if door == "update" && args.len() == 1 && !held.is_empty() { check_walks_update_family(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, held, names) } else if door == "wait_until" { String::from("wait") } else { String::from("") };
                     let touch = Touch { kind: String::from("lock"), parameter: Some(on), named: None, write, how };
                     if !holds_touch(&doors.named, &touch) { doors.named.push(touch); }
                 } else if !doors.values.contains(nikaia_std::index::as_text(&on)) { doors.other = true; }

@@ -253,6 +253,7 @@ impl CheckState {
 			let changed: String = root ?? ""
 			self.a_changed_binding_says_mut(
 				changed,
+				self.changed_place(world, changed, given_expr),
 				"handed to a `mut` parameter here",
 				check_span_at(world, given_expr, span),
 			)

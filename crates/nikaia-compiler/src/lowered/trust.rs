@@ -906,8 +906,8 @@ pub(crate) fn tm_flow(sink: &str, value: &Expr, words: &winnow_grammar::Interner
             let name = *name;
             let id = tm_resolve(name, &walk);
             if id >= 0 {
-                let node = nikaia_std::block::Text::from((*(&walk.nodes[nikaia_std::index::at(id)])).to_string());
-                mc_union(classes, sink, &node);
+                let node = (&walk.nodes[nikaia_std::index::at(id)]);
+                mc_union(classes, sink, node);
             } else {
                 mc_poison(classes, sink);
                 tm_walk_expr(value, words, library, env, classes, walk);

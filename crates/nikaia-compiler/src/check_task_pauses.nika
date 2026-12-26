@@ -42,7 +42,7 @@ impl CheckState {
 					Walking { own: world.own, library: world.library, into: Going::Ours },
 				)
 				if verdict.refused_part() != null {
-					let name = each.0.clone()
+					let name = each.0
 					let mut notes: Vec[String] = ["A value a task still needs after a pause is kept inside the task, and the task can move to another thread."]
 					let note = verdict.note()
 					if note != null {

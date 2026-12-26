@@ -1738,7 +1738,7 @@ fn emit_seeds_renamed(path: String) -> String {
 }
 
 fn emit_seeds_within_hit(place: ref EmitSeedsPlace, path: String) -> bool {
-	let target = place.within_target?.clone() ?? ""
+	let target = place.within_target ?? ""
 	return place.within_target != null && emit_seeds_last(path) == target
 }
 

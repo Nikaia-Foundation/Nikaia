@@ -1944,7 +1944,8 @@ impl EmitState {
         if channel == "nikaia_std::task::Crashed" && !plain { self.emit_core_block(world, walk, &mut body, host, block, depth, flow, scope, &EmitTail::Value)?; } else {
             let mut owner: String = String::from("");
             if outer == scope.channel { owner = nikaia_std::block::Text::from(scope.function.to_string()); }
-            self.emit_call_scope_body(world, walk, &mut body, host, block, depth, &flow, scope, &outer, &owner, walk.async_pausing)?;
+            let pausing = walk.async_pausing;
+            self.emit_call_scope_body(world, walk, &mut body, host, block, depth, &flow, scope, &outer, &owner, pausing)?;
         }
         walk.async_groups.pop();
         walk.async_handles = handles;

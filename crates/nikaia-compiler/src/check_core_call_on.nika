@@ -2345,7 +2345,7 @@ fn check_core_call_on_described[H: CheckHost](
 		let changed: String = state.flow.receiver_name?.clone() ?? ""
 		let takes = check_core_call_on_takes(state, world, contract)
 		if contract.mutates || takes {
-			state.a_change_noted(changed)
+			state.a_change_noted(changed, changed)
 		}
 	}
 	// **A method that walks a produced sequence consumes it** (ADR-105 D2).
@@ -3178,7 +3178,7 @@ fn check_core_call_on_raced(
 	state.flow.settled_methods.remove(written)
 	state.flow.pausing_methods.insert(written)
 	state.a_call_that_may_pause(key, true, false, span)
-	let function = state.current?.clone() ?? ""
+	let function = state.current ?? ""
 	check_core_async_fails(
 		state,
 		span,
@@ -3611,7 +3611,7 @@ fn check_core_safe_call_mut_entry(
 		Expr::Index { base, .. } => {
 			let path = dotted_path(world, base) ?? return
 			let parts: Vec[ref String] = path.split(".").collect()
-			let root = parts[0].clone()
+			let root = parts[0]
 			let found = state.binding(root) ?? return
 			if found.without_mut == null {
 				let mut lend: String = "&mut "
@@ -3620,7 +3620,12 @@ fn check_core_safe_call_mut_entry(
 				}
 				state.facts.mut_reaches.insert(id_of(receiver) as i64, lend)
 			} else {
-				state.a_changed_binding_says_mut(root, "the entry is changed here", span.clone())
+				state.a_changed_binding_says_mut(
+					root,
+					state.changed_place(world, root, base),
+					"the entry is changed here",
+					span.clone(),
+				)
 			}
 		},
 		else => {},

@@ -452,12 +452,12 @@ impl EmitState {
                     for entry in self.emit_fn_stores(&key) {
                         match entry.split_once(':') {
                             Some(pair) => {
-                                let stored = nikaia_std::block::Text::from(pair.0.to_string());
-                                let source = nikaia_std::block::Text::from(pair.1.to_string());
+                                let stored = pair.0;
+                                let source = pair.1;
                                 if !carries_input.contains(nikaia_std::index::as_text(&source)) {
                                     for each in args.iter() {
                                         if emit_text(world, each.name) == stored {
-                                            let spelled = self.emit_fn_ty(world, walk, host, &each.ty, &EmitLifetimes::Named, &key, &stored);
+                                            let spelled = self.emit_fn_ty(world, walk, host, &each.ty, &EmitLifetimes::Named, &key, stored);
                                             if spelled.contains("'a") { stores.push(EmitPair { first: nikaia_std::block::Text::from(stored.to_string()), second: nikaia_std::block::Text::from(source.to_string()) }); }
                                             break;
                                         }
@@ -575,7 +575,7 @@ impl EmitState {
                             None => { },
                         }
                     }
-                    let list = unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.clone();
+                    let list = &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty;
                     if list.generics.len() == 1 && emit_text(world, list.name) == "Vec" && !list.is_nullable && !list.is_slice {
                         let element = (*unsafe { nikaia_std::proven::read(&list.generics, (0) as usize) }).clone();
                         if self.carries_a_view(world, &element) && self.borrows(world, element.name) && element.generics.is_empty() && !element.is_view && !element.is_nullable {
@@ -1240,7 +1240,7 @@ pub(crate) fn emit_stores_its_elements(world: &EmitWorld<'_, '_, '_, '_, '_, '_,
         if pair.second != name { continue; }
         let place = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&a| { emit_text(world, a.name) == pair.first }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if place.ty.generics.len() != 1 || emit_text(world, place.ty.name) != "Vec" { return false; }
-        let held = (*unsafe { nikaia_std::proven::read(&place.ty.generics, (0) as usize) }).clone();
+        let held = unsafe { nikaia_std::proven::read(&place.ty.generics, (0) as usize) };
         if held.name == source.ty.name || !held.is_view { return false; }
     }
     true
@@ -1585,7 +1585,7 @@ pub(crate) fn emit_callee_lends_own_text(words: &winnow_grammar::InternerContext
                 };
                 if named {
                     if receiver.is_some() || !generics.is_empty() || ((at) as usize) >= args.len() { return true; }
-                    let arg = (*unsafe { nikaia_std::proven::read(&args, (at) as usize) }).clone();
+                    let arg = unsafe { nikaia_std::proven::read(&args, (at) as usize) };
                     if arg.keep || words.resolve(arg.name) == "" { return true; }
                     let mut reaches = match ret_type {
                         Some(each) => {

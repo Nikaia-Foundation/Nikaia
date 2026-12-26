@@ -159,7 +159,7 @@ impl CheckState {
         let root: Option<String> = self.rooted_at(world, given_expr);
         if root.is_some() {
             let changed: String = nikaia_std::index::or(root, || "".into());
-            self.a_changed_binding_says_mut(&changed, "handed to a `mut` parameter here", check_span_at(world, given_expr, span));
+            self.a_changed_binding_says_mut(&changed, &self.changed_place(world, &changed, given_expr), "handed to a `mut` parameter here", check_span_at(world, given_expr, span));
         }
         check_narrow_handed(&mut *self, world, given_expr, span.start as i64);
         check_narrow_written_through(&mut *self, given_expr);

@@ -6028,7 +6028,7 @@ fn keeps_uses_walked(
 			// value a body ends in leaves the call**, as a `return` does.
 			let mut context = KeepsBody {
 				parameters: parameters.clone(),
-				every_parameter: parameters.clone(),
+				every_parameter: parameters,
 				lent: lent,
 				fields: fields,
 				returns_a_view: returns_a_view,

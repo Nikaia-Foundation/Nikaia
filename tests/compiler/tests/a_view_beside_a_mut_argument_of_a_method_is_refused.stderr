@@ -1,0 +1,41 @@
+error[NK2305]: `doc` is read here, but `after` changes it in the same call.
+   --> tests/a_view_beside_a_mut_argument_of_a_method_is_refused.nika:29:12
+    |
+ 29 | 	log.after(doc, words)
+    |            ^^^ `after` changes `doc` and is handed a view into it
+    |
+    = note: A `mut` parameter lends `doc` for the whole call, so no argument it borrows is a view into `doc`.
+    = help: Hand `after` a copy of the view, with `.clone()`.
+error[NK2305]: `doc` is read here, but `before` changes it in the same call.
+   --> tests/a_view_beside_a_mut_argument_of_a_method_is_refused.nika:34:20
+    |
+ 34 | 	log.before(first, doc)
+    |                    ^^^ `before` changes `doc` and is handed a view into it
+    |
+    = note: A `mut` parameter lends `doc` for the whole call, so no argument it borrows is a view into `doc`.
+    = help: Hand `before` a copy of the view, with `.clone()`.
+error[NK2305]: `doc` is read here, but `after` changes it in the same call.
+   --> tests/a_view_beside_a_mut_argument_of_a_method_is_refused.nika:38:12
+    |
+ 38 | 	log.after(doc, doc.words)
+    |            ^^^ `doc` is handed to `after` to change, and read by a later argument
+    |
+    = note: A `mut` parameter lends `doc`, or a part of it, for the whole call, so no argument after it reads it.
+    = help: Read what you need into a name before the call, `let first = doc[0]`, and hand that.
+error[NK2305]: `doc` is read here, but `before` changes it in the same call.
+   --> tests/a_view_beside_a_mut_argument_of_a_method_is_refused.nika:42:13
+    |
+ 42 | 	log.before(doc.words, doc)
+    |             ^^^ `before` changes `doc` and is handed a view into it
+    |
+    = note: A `mut` parameter lends `doc` for the whole call, so no argument it borrows is a view into `doc`.
+    = help: Read what `before` needs into a name before the call, with `.clone()` where its type does not copy by itself, and hand that.
+error[NK2305]: `doc` is read here, but `asked` changes it in the same call.
+   --> tests/a_view_beside_a_mut_argument_of_a_method_is_refused.nika:46:12
+    |
+ 46 | 	log.asked(doc, fn() { return doc.seen })
+    |            ^^^ `doc` is handed to `asked` to change, and read by a later argument
+    |
+    = note: A `mut` parameter lends `doc`, or a part of it, for the whole call, so no argument after it reads it.
+    = help: Read what you need into a name before the call, `let first = doc[0]`, and hand that.
+5 changes to data a view still to be used may point into

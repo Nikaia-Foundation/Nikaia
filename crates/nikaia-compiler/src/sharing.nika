@@ -1781,7 +1781,7 @@ fn position(
 	asked: ref Asked,
 	mut walk: SharingWalk,
 ) {
-	let function = walk.function.clone()
+	let function = walk.function
 	if holds_shared(ty) {
 		walk.slots.note(function, named, ty.clone(), named == RESULT, true)
 		if is_public {
@@ -2661,7 +2661,7 @@ fn an_argument_that_is_not_a_handle(
 	if at >= known.params.len() {
 		return
 	}
-	let param = known.params[at].0.clone()
+	let param = known.params[at].0
 	if !by_value_shared(known.params[at].1) {
 		return
 	}
@@ -2739,7 +2739,7 @@ fn a_handle_handed_on(
 	moved: bool,
 	mut walk: SharingWalk,
 ) {
-	let function = walk.function.clone()
+	let function = walk.function
 	if described == null {
 		walk.slots.force(function, handle, unseen(called.callee), unseen_kind(called))
 		return
@@ -2755,7 +2755,7 @@ fn a_handle_handed_on(
 		)
 		return
 	}
-	let param = known.params[at].0.clone()
+	let param = known.params[at].0
 	// At its last use it is moved, not duplicated (D2, #1502).
 	if by_value_shared(known.params[at].1) && !moved {
 		walk.slots.duplicates(function, handle, handed_on_to(known.key, param))

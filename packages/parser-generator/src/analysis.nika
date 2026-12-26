@@ -1049,7 +1049,7 @@ fn compute_first_sets_and_errors(g: ref GrammarDefinition, nullable_rules: ref c
 	for rule in g.rules {
 		let mut i = 0
 		while i < rule.variants.len() {
-			let v1 = rule.variants[i].clone()
+			let v1 = rule.variants[i]
 			i += 1
 			// If an action returns an error, the parser backtracks to the
 			// next alternative, so this one cannot shadow anything.
@@ -1212,10 +1212,10 @@ fn collect_first_from_pattern(p: ref ModelPattern, first_sets: ref collections::
 //  Shadowing / Dead Code Analysis Helpers
 // =============================================================================
 
-fn peel(p: ref ModelPattern) -> ModelPattern {
+fn peel(p: ModelPattern) -> ModelPattern {
 	return match p {
 		ModelPattern::SpanBinding(inner, _) => peel(inner)
-		else => p.clone()
+		else => p
 	}
 }
 

@@ -130,7 +130,7 @@ impl CheckState {
 		if segments.len() < 2 || segments[0] != "std" {
 			return
 		}
-		let last = segments[segments.len() - 1].clone()
+		let last = segments[segments.len() - 1]
 		// **By the last segment**, because a `std` type carries its module
 		// since ADR-313 D3: the key is `collections::HashMap` and the word
 		// after the last `::` of the `use` is `HashMap`.

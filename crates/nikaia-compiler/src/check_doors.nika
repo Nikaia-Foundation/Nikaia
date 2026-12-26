@@ -297,7 +297,7 @@ impl CheckState {
 		if !is_a_hull(held) {
 			return
 		}
-		let container = self.set_receiver?.clone() ?? "this lock"
+		let container = self.set_receiver ?? "this lock"
 		self.findings.push(check_refusal(
 			"NK2208",
 			span,
@@ -332,7 +332,7 @@ impl CheckState {
 		if !is_a_hull(held) {
 			return
 		}
-		let container = self.set_receiver?.clone() ?? "this lock"
+		let container = self.set_receiver ?? "this lock"
 		// **The value**, wherever it was read.
 		let mut stale = false
 		for ty in found {

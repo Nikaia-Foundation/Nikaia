@@ -798,7 +798,7 @@ fn vc_call_at(
 				},
 				else => vc_variable(func, ask),
 			}
-			let lent = vc_lent_by(callee, false, args, taken, ask, holes_of)
+			let lent = vc_lent_by(callee, false, false, args, taken, ask, holes_of)
 			let mut handed: Vec[VcHanded] = []
 			if lent.at.len() > 0 {
 				for j in 0..<args.len() {
@@ -889,7 +889,7 @@ fn vc_method_call_at(
 	}
 	let called = ask.names.resolve(method).clone()
 	let taken = vc_taken_as(args, ask)
-	let lent = vc_lent_by(called, true, args, taken, ask, holes_of)
+	let lent = vc_lent_by(called, true, safe, args, taken, ask, holes_of)
 	let mut handed: Vec[VcHanded] = []
 	for j in 0..<args.len() {
 		if lent.at.len() > 0 || !receiver_read.contains(j) {
@@ -996,6 +996,7 @@ struct VcLent {
 fn vc_lent_by(
 	callee: String?,
 	method: bool,
+	safe: bool,
 	args: ref Vec[Expr],
 	taken: ref Vec[HandedAs],
 	ask: ref VcAsk,
@@ -1014,9 +1015,12 @@ fn vc_lent_by(
 		// and so is a later one made in the call (`f(w, g(w))`): the
 		// lowering binds it ahead (`emit_call_hoisted`). A place read
 		// after it reads `root` under the `&mut`; a lambda is looked at
-		// by `vc_view_beside_mut` (#4922).
+		// by `vc_view_beside_mut` (#4922). A method's later argument that
+		// copies is bound ahead too, except under `?.`.
 		for j in i + 1..<args.len() {
-			if !made_in_the_call(args[j])
+			let bound_ahead = made_in_the_call(args[j])
+				|| (method && !safe && ask.read_ahead.contains(id_of(args[j]) as i64))
+			if !bound_ahead
 				&& !vc_copied_before(args[j], taken, i, j)
 				&& vc_reads_path(args[j], path, ask.names, holes_of) {
 				lent.and_read.push(root.clone())
@@ -1387,6 +1391,9 @@ fn vc_changes(
 	check_visit_stmt_into(stmt, nodes)
 	for call in vc_calls_of(stmt, nodes, ask, holes_of) {
 		if call.method {
+			if call.lent_mut.iter().any(fn(place) { return place.0 == name }) {
+				return true
+			}
 			let root = call.root ?? continue
 			let method = call.callee ?? continue
 			if root == name && !vc_methods_all(method, call.on, false, ask) {
@@ -2318,7 +2325,13 @@ fn vc_view_of(
 					// a view as the call alone is.
 					let own = match left {
 						Expr::MethodCall { .. } => vc_view_of(at, name, left, outer, ask),
-						else => vc_got_view(at, name, left, outer, ask),
+						Expr::SafeMethod { receiver, .. } => if vc_copy_asked(left, ask)
+							&& vc_is_a_place(receiver) {
+							vc_place_view(at, name, receiver, outer, ask)
+						} else {
+							vc_got_view(at, name, left, outer, ask)
+						},
+						else => null,
 					}
 					return vc_either_view(own, other)
 				}
@@ -2441,6 +2454,9 @@ fn vc_view_of(
 			if ask.names.resolve(method) == "get" {
 				return vc_got_view(at, name, value, outer, ask)
 			}
+			if vc_copy_asked(value, ask) {
+				return vc_view_of(at, name, receiver, outer, ask)
+			}
 			if !ask.receiver_views.contains(id_of(value) as i64) {
 				return null
 			}
@@ -2518,10 +2534,24 @@ fn vc_view_of(
 	}
 }
 
+/// **A `.clone()` the checker asks about** (`NK1350`, #4956): read as the
+/// place it copies, to say whether the program holds without the copy. A
+/// clone is among the receiver's views only for that question.
+fn vc_copy_asked(value: ref Expr, ask: ref VcAsk) -> bool {
+	let method = match value {
+		Expr::MethodCall { method, .. } | Expr::SafeMethod { method, .. } => method,
+		else => return false,
+	}
+	return ask.receiver_views.contains(id_of(value) as i64) && ask.names.resolve(method) == "clone"
+}
+
 /// The list a `for` lends to its body (Part I 3.3): a variable or a field
 /// path, watched for the whole body.
 fn vc_loop_view(iter: ref Expr, at: ref Span, ask: ref VcAsk) -> VcView? {
 	match iter {
+		Expr::MethodCall { receiver, .. } => {
+			return if vc_copy_asked(iter, ask) { vc_loop_view(receiver, at, ask) } else { null }
+		}
 		Expr::Variable(_, _) => {}
 		Expr::Field { .. } => {}
 		else => return null,
@@ -2815,7 +2845,7 @@ fn vc_kept_in_places(
 		if pieces.len() < 2 {
 			continue
 		}
-		let place = pieces[0].clone()
+		let place = pieces[0]
 		let source = entry.bytes[place.bytes.len() + 1..<entry.bytes.len()].text() catch {
 			continue
 		}
@@ -3288,7 +3318,7 @@ fn vc_block_from(
 		let mut inner_views = views.clone()
 		if looping {
 			for mut view in inner_views {
-				let name = view.name.clone()
+				let name = view.name
 				if view.used == null
 					&& !view.lent_only
 					&& vc_mentions_stmt(stmt.node, name, ask, holes_of) {
@@ -3822,7 +3852,7 @@ fn vc_refuse_move(
 	if view.used == null {
 		return false
 	}
-	let viewer = view.name.clone()
+	let viewer = view.name
 	let position = refusal.position
 	let mut labels: Vec[CheckLabel] = [
 		vc_label(at.clone(), root, f"`{position}` must hold text of its own", true),
@@ -3913,7 +3943,7 @@ fn vc_refuse_hand_over(
 		vc_refuse_pointer(root, f"handed to `{callee}`", at, view, walk)
 		return
 	}
-	let name = view.name.clone()
+	let name = view.name
 	// **A C call that changes a handle ends the memory it owns**
 	// (ADR-c-boundary-v2 D19, D20): the view is of a handle, not of text,
 	// and a handle has no copy.
@@ -3998,7 +4028,7 @@ fn vc_refuse_given_cut(
 		return
 	}
 	let view = views[held]
-	let viewer = view.name.clone()
+	let viewer = view.name
 	let mut labels: Vec[CheckLabel] = [
 		vc_label(
 			at.clone(),
@@ -4792,7 +4822,7 @@ fn vc_refuse_by(
 		vc_refuse_pointer(root, "changed", at, view, walk)
 		return
 	}
-	let name = view.name.clone()
+	let name = view.name
 	let mut labels: Vec[CheckLabel] = [
 		vc_label(at.clone(), root, f"`{root}` changes here", true),
 		vc_label(view.made.clone(), name, view.from.clone(), false),

@@ -812,7 +812,7 @@ impl EmitState {
 	/// escaped, the values as the field's type holds them.
 	fn attribute_in_rust(ref self, world: ref EmitWorld, written: String) -> String {
 		let pieces: Vec[String] = written.split(" { ").collect()
-		let name = pieces[0].clone()
+		let name = pieces[0]
 		let mut inside: String = ""
 		if pieces.len() > 1 {
 			let mut rest: Vec[String] = []
@@ -833,7 +833,7 @@ impl EmitState {
 			if halves.len() < 2 {
 				continue
 			}
-			let field = halves[0].clone()
+			let field = halves[0]
 			let mut value_parts: Vec[String] = []
 			for at in 1..<halves.len() {
 				value_parts.push(halves[at].clone())

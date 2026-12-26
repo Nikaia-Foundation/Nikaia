@@ -340,7 +340,7 @@ pub fn parse_vis(mut s: Stream) -> Vec[Tok] {
 	s.pos += 1
 	match s.nth(0) ?? Tok::Punct("", false) {
 		Tok::Group(d, inner) => if d == "(" && inner.len() > 0 {
-			let first = inner[0].clone()
+			let first = inner[0]
 			if (inner.len() == 1 && (is_ident(first, "crate") || is_ident(first, "self") || is_ident(first, "super"))) || is_ident(first, "in") {
 				s.pos += 1
 			}

@@ -507,7 +507,7 @@ fn sv_nl_line(
 ) -> String {
 	let nl = sv_nl_engine(arena, facts, goal, budget, theory, reals, settings, defs)
 		?? return f"unknown (settings {settings}) 0"
-	let run = nl.run.clone()
+	let run = nl.run
 	if nl.why == "budget" {
 		return f"unknown (non-linear, budget) {run.work}"
 	}

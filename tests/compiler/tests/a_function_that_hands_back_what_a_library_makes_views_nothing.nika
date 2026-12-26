@@ -1,0 +1,20 @@
+// A function whose result a library function makes hands back text of its
+// own: the name it was handed is not viewed by the result, and moves into a
+// list while a view of the result is still read (ADR-views-v5 D1).
+use std::text
+
+fn shown(path: String) -> String {
+	return text::escape_control(path)
+}
+
+fn eat(keep words: Vec[String]) -> Vec[String] {
+	return words
+}
+
+fn main() throws {
+	let name = f" kept {1} "
+	let words = shown(name)
+	let trimmed = words.trim()
+	println(eat([name]).len())
+	println(trimmed)
+}

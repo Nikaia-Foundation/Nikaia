@@ -398,7 +398,7 @@ fn rust_fns(
 	let mut open: Vec[Open] = Vec()
 	let mut at = 0
 	while at < lines.len() {
-		let line = lines[at].clone()
+		let line = lines[at]
 		at += 1
 		let trimmed = line.trim()
 		if trimmed.is_empty()
@@ -535,8 +535,8 @@ fn the_rust(
 ) -> RustFn? {
 	let segments: Vec[String] = key.split("::").collect()
 	if segments.len() < 2 { return null }
-	let name = segments[segments.len() - 1].clone()
-	let owner = segments[segments.len() - 2].clone()
+	let name = segments[segments.len() - 1]
+	let owner = segments[segments.len() - 2]
 	let mut found: Vec[RustFn] = Vec()
 	if capital(owner) {
 		for f in fns {
@@ -577,7 +577,7 @@ fn disagreements(e: Entry, f: RustFn, copying: Vec[String]) -> Vec[String] {
 	}
 	let mut at = 0
 	while at < f.params.len() {
-		let p = e.params[at].clone()
+		let p = e.params[at]
 		let r = f.params[at]
 		at += 1
 		let rust_name = r.name.trim_start_matches("_").clone()

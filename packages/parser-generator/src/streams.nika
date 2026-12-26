@@ -183,7 +183,7 @@ struct StreamStep {
 
 // `step`: checks one rule of the path and finds where it continues.
 fn stream_step(rule: ref Rule, rules: ref collections::HashMap[String, Rule], stream: String) -> StreamStep throws {
-	let name = rule.name.clone()
+	let name = rule.name
 	if rule.variants.len() != 1 {
 		throw stream_err(stream, f"rule `{name}` has {rule.variants.len()} alternatives, and a rule on a stream's path has one: an item handed out cannot be taken back by an alternative that loses")
 	}
@@ -195,7 +195,7 @@ fn stream_step(rule: ref Rule, rules: ref collections::HashMap[String, Rule], st
 			throw stream_err(stream, f"rule `{name}` takes a parser and is inlined where it is called")
 		}
 	}
-	let v = rule.variants[0].clone()
+	let v = rule.variants[0]
 	if v.with_span || rule.label != null || v.label != null {
 		throw stream_err(stream, f"rule `{name}` takes a span or a label over its whole body, which a stream does not keep")
 	}
@@ -326,7 +326,7 @@ struct Bound {
 // that are used after it, and those bound after it that the action uses -
 // with types.
 fn stream_crossings(rule: ref Rule, at: i64, rules: ref collections::HashMap[String, Rule], g: ref GrammarDefinition, stream: String) -> Crossings throws {
-	let v = rule.variants[0].clone()
+	let v = rule.variants[0]
 	let mut action: collections::HashSet[String] = collections::HashSet()
 	idents_of_tokens(v.action, action)
 	// What is used after the prefix: by the path element (a fold's item

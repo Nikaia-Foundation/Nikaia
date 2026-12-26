@@ -2351,7 +2351,7 @@ fn check_pos_handed(
 		if at >= 0 && !check_pos_none(args[i]) {
 			let text: ref Expr = args[at]
 			let shown = written_expression(world.words, text)
-			let named: String = signature.params[at].0.clone()
+			let named: String = signature.params[at].0
 			let own: CheckPosText? = check_pos_text_named(state, world, text)
 			let own_key: String = own?.key?.clone() ?? ""
 			let help = f"Hand `{callee}` a position of `{shown}`: its `start()`, `end()`, a match of `{shown}.find(…)` or a move of one."

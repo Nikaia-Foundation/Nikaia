@@ -179,8 +179,8 @@ impl EmitState {
                             #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                             let mut handed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
                             for i in 0..walk.grammar_value_names.len() as i64 {
-                                let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&walk.grammar_value_names, (i) as usize) }).to_string());
-                                if name != x && emit_mentions(world, cond, &name) {
+                                let name = unsafe { nikaia_std::proven::read(&walk.grammar_value_names, (i) as usize) };
+                                if *name != x && emit_mentions(world, cond, name) {
                                     if (*(&walk.grammar_value_params[(i) as usize])).contains('\'') { return Ok(false); }
                                     params.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&walk.grammar_value_params, (i) as usize) }).to_string()), nikaia_std::block::place::Block);
                                     handed.push_in(format!("{} = {}", name, name), nikaia_std::block::place::Block);

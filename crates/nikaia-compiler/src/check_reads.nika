@@ -932,7 +932,7 @@ impl CheckState {
 		if self.scope.len() == 0 {
 			return
 		}
-		let frame = self.scope[self.scope.len() - 1].clone()
+		let frame = self.scope[self.scope.len() - 1]
 		let mut found: Vec[(String, i64)] = []
 		for (name, _) in parts {
 			for local in frame {

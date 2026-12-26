@@ -63,7 +63,7 @@ impl CheckState {
     pub(crate) fn narrow_by_width(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, into: &str, span: &Span) -> bool {
         let found = width_dependent(world, value, into);
         if found.len() < 2 { return false; }
-        let what = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).to_string());
+        let what = unsafe { nikaia_std::proven::read(&found, (0) as usize) };
         let before = unsafe { nikaia_std::proven::read(&found, (1) as usize) };
         let whole = written_expression(world.words, value);
         let message = format!("This {} is computed in a narrower type than the `{}` it is put into.", what, into);

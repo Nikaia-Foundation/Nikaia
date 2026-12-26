@@ -283,7 +283,7 @@ pub(crate) fn sv_euf_split(apps: &[SvUfTerm], model: &LgModel) -> Vec<SvPair> {
     } } } }
     for i in broken.iter() {
         let i = *i;
-        let app = (*(&apps[nikaia_std::index::at(i)])).clone();
+        let app = (&apps[nikaia_std::index::at(i)]);
         out.reserve(apps.iter().size_hint().0); for other in apps.iter() {
             if other.func != app.func || other.name == app.name { continue; }
             for k in 0..app.args.len() as i64 { if *unsafe { nikaia_std::proven::read(&app.args, (k) as usize) } != *(&other.args[(k) as usize]) { out.push(sv_pair(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&other.args, (k) as usize) }).to_string()), nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&app.args, (k) as usize) }).to_string()))); } }
