@@ -174,7 +174,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     found.summaries.insert(String::from("f"), Ensured { params: vec![String::from("a"), String::from("result")], chars: vec![false, true], options: vec![(String::from("limit"), String::from("\"a b\""))], conditions: vec![all, vec![], vec![logic::SolverTerm::Int(1)]] });
     found.summaries.insert(String::from("g"), pk_nothing());
     let text = prove_ledgered_text(&found);
-    let back = prove_ledgered_of_text(&nikaia_std::block::Text::from(text.to_string()));
+    let back = prove_ledgered_of_text(&text);
     if !(back.is_some()) { nikaia_std::abort::assertion_failed("assert(back != null)", None, &[("back", (&&nikaia_std::abort::Operand(&(back))).shown()), ]) };
     match back {
         None => { },

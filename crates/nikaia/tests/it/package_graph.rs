@@ -22,7 +22,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD, Sync};
+use nikaia::testing::contracts::{Ledger, STD, Sync};
 use nikaia::testing::emit::Build;
 use nikaia::testing::modules::Program;
 
@@ -52,7 +52,8 @@ fn contracts(name: &str, files: &[(&str, &str)]) -> Ledger {
 /// ([ADR-080](../../../docs/specification/adr/adr-080.md) §2) — a test on the
 /// inner one would find `NK1129` silent and conclude it was never raised.
 fn findings(program: &Program) -> Vec<String> {
-    let library = Ledger::parse(STD).expect("std ships a ledger this compiler can read");
+    let library =
+        nikaia_compiler::ledger::read(STD).expect("std ships a ledger this compiler can read");
     let packages = program.package_names();
     program
         .units
@@ -340,15 +341,22 @@ fn the_ledger_does_not_depend_on_the_order_the_units_arrive_in() {
     )
     .expect("the source parses");
 
-    let library = Ledger::parse(STD).expect("std ships a ledger this compiler can read");
-    let forwards = Ledger::infer_package(&[&a, &b], &library).render();
-    let backwards = Ledger::infer_package(&[&b, &a], &library).render();
+    let library =
+        nikaia_compiler::ledger::read(STD).expect("std ships a ledger this compiler can read");
+    let forwards = nikaia_compiler::ledger_text::ledger_text(&nikaia::contracts::infer_package(
+        &[&a, &b],
+        &library,
+    ));
+    let backwards = nikaia_compiler::ledger_text::ledger_text(&nikaia::contracts::infer_package(
+        &[&b, &a],
+        &library,
+    ));
     assert_eq!(forwards, backwards);
 
     // And it is an answer rather than two matching absences: the call graph
     // here runs `calls_across` → `twice` → `plain`, across the boundary in both
     // directions, and every step of it is `sync`.
-    let ledger = Ledger::infer_package(&[&a, &b], &library);
+    let ledger = nikaia::contracts::infer_package(&[&a, &b], &library);
     assert_eq!(ledger.functions["calls_across"].sync_claim, Sync::Inferred);
     assert_eq!(ledger.functions["twice"].sync_claim, Sync::Inferred);
 }

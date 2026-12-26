@@ -1095,7 +1095,7 @@ impl EmitState {
         if self.facts.given_cuts.contains(&node_key(value)) {
             let source = check_core_stmt_given_source(value);
             if source.is_some() {
-                let from = nikaia_std::index::or(source, || value.into());
+                let from = nikaia_std::index::or(source, || value);
                 out.push("{ let __cut = ");
                 self.emit_core_operand(world, walk, out, host, value, false, depth, flow, &inner)?;
                 out.push("; let __span = nikaia_std::index::cut_span(&");

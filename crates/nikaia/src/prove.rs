@@ -211,6 +211,25 @@ pub type Related = BTreeMap<String, nikaia_compiler::bounds_walk::BoundsReturns>
 /// The runner `prove_rounds` is lent, counting each run (#1117).
 type CountedRun<'a> = std::sync::Arc<dyn Fn(&Expr, &str, &[i64]) -> ClaimRun + 'a>;
 
+/// [`prove`] with no call run while it is built, for a package's ledger.
+pub(crate) fn prove_unrun(
+    parsed: &Parsed,
+    own: &Ledger,
+    library: &Ledger,
+    claims: &BTreeSet<(i64, i64)>,
+    comptimes: &Comptimes,
+) -> Proved {
+    prove(
+        parsed,
+        own,
+        library,
+        claims,
+        comptimes,
+        None,
+        &BTreeMap::new,
+    )
+}
+
 /// Prove every `assert` of the program (`prove_run::prove_rounds`). `claims`
 /// are the checker's: a call is an `assert` exactly where the checker
 /// recognised the prelude's. `run`, where the build can compile and run code,

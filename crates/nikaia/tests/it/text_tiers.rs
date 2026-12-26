@@ -13,7 +13,6 @@
 //! `tests/language/src/text_tiers.nika`.
 
 use crate::common;
-use nikaia::testing::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::process::Command;
@@ -79,9 +78,9 @@ fn ran(purpose: &str, source: &str, how: Build) -> String {
 
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
-    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
-        .expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library =
+        nikaia_compiler::ledger::read(nikaia::testing::contracts::STD).expect("std ships a ledger");
     nikaia::testing::check::check_program(
         &parsed,
         &own,
@@ -99,8 +98,8 @@ fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
 /// compiling them, and a check without one refuses them with NK1127 (ADR-321 D19).
 fn example_findings(path: &std::path::Path, source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
-        .expect("std ships a ledger");
+    let library =
+        nikaia_compiler::ledger::read(nikaia::testing::contracts::STD).expect("std ships a ledger");
     // A raw sink the package's manifest admits under `[allow]` is no refusal
     // (ADR-raw-sinks-1 D4, D6): the file-level check does not read the
     // manifest, so the key is read here.
@@ -310,7 +309,7 @@ fn main() throws {
 #[test]
 fn the_tiers_are_reported() {
     let parsed = parse_to_ast(MIXED).expect("the source parses");
-    let ledger = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let ledger = nikaia::contracts::infer(&parsed);
     let report = nikaia::testing::contracts::tether::report(&parsed, &ledger);
     assert!(
         report.contains("`Entry.key` is a view or text of its own, per value"),
@@ -321,7 +320,7 @@ fn the_tiers_are_reported() {
         "{report}"
     );
     let parsed = parse_to_ast(WALL).expect("the source parses");
-    let ledger = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let ledger = nikaia::contracts::infer(&parsed);
     let report = nikaia::testing::contracts::tether::report(&parsed, &ledger);
     assert!(
         report.contains("`Person.name` is a view: only views and literals flow into it"),
@@ -1076,7 +1075,7 @@ fn main() throws {
 "##;
     runs("published-mixed", source, "note 2 plain");
     let parsed = parse_to_ast(source).expect("the source parses");
-    let ledger = nikaia::testing::contracts::Ledger::infer(&parsed).render();
+    let ledger = nikaia_compiler::ledger_text::ledger_text(&nikaia::contracts::infer(&parsed));
     assert!(ledger.contains("\"pub note: String\""), "{ledger}");
     let rust = lowered(source, Build::default());
     assert!(rust.contains("String::from(\"plain\")"), "{rust}");

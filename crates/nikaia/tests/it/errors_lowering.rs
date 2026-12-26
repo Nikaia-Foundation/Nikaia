@@ -11,7 +11,6 @@
 //! switches on.
 
 use crate::common;
-use nikaia::testing::contracts::{Ledger, LedgerOps};
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -19,7 +18,9 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 /// The ledger this source produces, rendered the way it is committed.
 fn ledger_for(source: &str) -> String {
-    Ledger::infer(&parse_to_ast(source).expect("the source parses")).render()
+    nikaia_compiler::ledger_text::ledger_text(&nikaia::contracts::infer(
+        &parse_to_ast(source).expect("the source parses"),
+    ))
 }
 
 fn emit(source: &str) -> String {
@@ -560,7 +561,7 @@ fn the_ledger_is_never_published_for_a_caller_that_does_not_say_it_can_fail() {
     let parsed = parse_to_ast(source).expect("the source parses");
     let refused = nikaia::testing::project::check(
         &parsed,
-        &Ledger::infer(&parsed),
+        &nikaia::contracts::infer(&parsed),
         &std::collections::BTreeSet::new(),
         // Nothing declared and nothing described, which is a loose file's own
         // state: ADR-rust-boundary-1 D1 asks a question about the *build*'s boundary and

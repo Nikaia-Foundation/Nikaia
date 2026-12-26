@@ -9,14 +9,14 @@ use nikaia::testing::check::CodeOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger");
     nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -31,8 +31,8 @@ fn codes(source: &str) -> Vec<&'static str> {
 /// How each `assert` of the program is held, in the order they are written.
 fn held(source: &str) -> Vec<nikaia::testing::prove::Held> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger");
     nikaia::testing::check::check(&parsed, &own, &library)
         .facts
         .claims
@@ -473,8 +473,8 @@ fn a_shadowing_binding_is_not_a_contradiction() {
 /// a proof of a defect does not build.
 fn shown_false(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger");
     let found: Vec<_> = nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -1102,11 +1102,11 @@ fn checked_building_under(source: &str, table: &[&str]) -> nikaia::testing::chec
     let build_time_dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("claims-run");
     let reads = nikaia::testing::assets::Reads::at(&build_time_dir).building_in(&build_time_dir);
     let parsed = parse_to_ast(source).expect("the source parses");
-    let mut library = Ledger::parse(STD).expect("std's ledger");
+    let mut library = nikaia_compiler::ledger::read(STD).expect("std's ledger");
     let table: Vec<String> = table.iter().map(|key| key.to_text()).collect();
     nikaia_compiler::trust::trust_sources(&mut library, &table);
     // The program's own contracts follow the same `[trust]`.
-    let own = Ledger::infer_package(&[&parsed], &library);
+    let own = nikaia::contracts::infer_package(&[&parsed], &library);
     nikaia::testing::check::check_against(
         &parsed,
         &[],

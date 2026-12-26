@@ -285,11 +285,11 @@ fn text_outside_ascii_is_scanned_by_character() {
 /// checks, and a `let` that says something else is told so.
 #[test]
 fn an_html_block_is_text_to_the_checker() {
-    use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+    use nikaia::testing::contracts::STD;
     let findings = |source: &str| {
         let parsed = parse_to_ast(source).expect("the source parses");
-        let own = Ledger::infer(&parsed);
-        let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+        let own = nikaia::contracts::infer(&parsed);
+        let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
         // The helper writes `ref String` (`NK1261`, a warning).
         nikaia::testing::check::check(&parsed, &own, &library)
             .findings
@@ -315,11 +315,11 @@ fn an_html_block_is_text_to_the_checker() {
 /// `rustc`.
 #[test]
 fn a_template_loop_name_has_the_element_type() {
-    use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+    use nikaia::testing::contracts::STD;
     let findings = |source: &str| {
         let parsed = parse_to_ast(source).expect("the source parses");
-        let own = Ledger::infer(&parsed);
-        let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+        let own = nikaia::contracts::infer(&parsed);
+        let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
         nikaia::testing::check::check(&parsed, &own, &library).findings
     };
     let page = |hole: &str| {

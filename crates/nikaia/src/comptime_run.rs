@@ -215,8 +215,7 @@ impl tree::ComptimeLowerHost for LowerHost<'_> {
     }
 
     fn infer_package(&self, at: &[i64]) -> crate::contracts::Ledger {
-        use crate::contracts::LedgerOps;
-        crate::contracts::Ledger::infer_package(&self.those(at), crate::contracts::std_ledger())
+        crate::contracts::infer_package(&self.those(at), crate::contracts::std_ledger())
     }
 }
 
@@ -242,9 +241,9 @@ pub(crate) fn lowered_units(
         .collect();
     let provenance = match checked {
         Some(checked) => {
-            crate::contracts::trust::analyse_package_checked(&beside, library, checked).provenance
+            crate::trust::trust_analyse_package_checked(&beside, library, checked).provenance
         }
-        None => crate::contracts::trust::analyse_package(&beside, library).provenance,
+        None => crate::trust::trust_analyse_package(&beside, library).provenance,
     };
     let host = LowerHost::new(units, build, provenance);
     let Some(rust) = tree::comptime_lowered_units(&host, entry as i64, contracts, packages) else {
@@ -604,15 +603,18 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
         units: &[i64],
         packages: &BTreeMap<String, crate::contracts::Ledger>,
     ) -> crate::contracts::Ledger {
-        use crate::contracts::LedgerOps;
         let mut with_packages = self.library.clone();
         for (name, ledger) in packages {
-            with_packages.absorb(Some(name), ledger.clone());
+            nikaia_compiler::ledger_ops::absorb_into(
+                &mut with_packages,
+                Some(name),
+                &Default::default(),
+                &ledger,
+            );
         }
         let held = self.units.borrow();
         let refs: Vec<&Parsed> = units.iter().map(|&at| &held[at as usize]).collect();
-        let (ledger, checked) =
-            crate::contracts::Ledger::infer_package_checked(&refs, &with_packages);
+        let (ledger, checked) = crate::contracts::infer_package_checked(&refs, &with_packages);
         // **Kept for the lowering** (#2150): against `library` alone, it is
         // the pass the emitter would run over the same units again.
         *self.derived_checked.borrow_mut() = packages
