@@ -1,0 +1,93 @@
+no reviewers.toml:
+verdict: review
+- hello 0.1.0: a new package, whose name a human accepts
+- hello: `nikaia build` and `nikaia test` were not run (--static)
+exit 0
+accepted and waited out:
+verdict: merge
+- hello 0.1.0: a new package, whose name a human accepts
+- hello: accepted by grace, who approved HEAD
+- hello 0.1.0: the package is new and has waited 72 hours
+- hello: `nikaia build` and `nikaia test` were not run (--static)
+exit 0
+accepted, still waiting:
+verdict: wait
+- hello 0.1.0: a new package, whose name a human accepts
+- hello: accepted by grace, who approved HEAD
+- hello 0.1.0: the package is new: it waits 72 hours, until 2100-01-04T00:00:00Z
+- hello: `nikaia build` and `nikaia test` were not run (--static)
+exit 0
+no review:
+verdict: review
+- hello 0.1.0: a new package, whose name a human accepts
+- hello: `nikaia build` and `nikaia test` were not run (--static)
+exit 0
+an older commit approved:
+verdict: review
+- hello 0.1.0: a new package, whose name a human accepts
+- hello: grace approved 1111111111111111111111111111111111111111, and the change is now HEAD
+- hello: `nikaia build` and `nikaia test` were not run (--static)
+exit 0
+an account not listed:
+verdict: review
+- hello 0.1.0: a new package, whose name a human accepts
+- hello: `nikaia build` and `nikaia test` were not run (--static)
+exit 0
+the author's own approval:
+verdict: review
+- hello 0.1.0: a new package, whose name a human accepts
+- hello: `nikaia build` and `nikaia test` were not run (--static)
+exit 0
+an approval withdrawn:
+verdict: review
+- hello 0.1.0: a new package, whose name a human accepts
+- hello: `nikaia build` and `nikaia test` were not run (--static)
+exit 0
+a comment after the approval:
+verdict: merge
+- hello 0.1.0: a new package, whose name a human accepts
+- hello: accepted by grace, who approved HEAD
+- hello 0.1.0: the package is new and has waited 72 hours
+- hello: `nikaia build` and `nikaia test` were not run (--static)
+exit 0
+changes asked for by a second reviewer:
+verdict: review
+- hello 0.1.0: a new package, whose name a human accepts
+- hello: linus asks for changes
+- hello: `nikaia build` and `nikaia test` were not run (--static)
+exit 0
+the second reviewer content since:
+verdict: merge
+- hello 0.1.0: a new package, whose name a human accepts
+- hello: accepted by linus, who approved HEAD
+- hello 0.1.0: the package is new and has waited 72 hours
+- hello: `nikaia build` and `nikaia test` were not run (--static)
+exit 0
+a list the change extends:
+verdict: refuse
+- hello: the change touches reviewers.toml, and only he/hello.toml is the package's
+exit 1
+another owner, still waiting:
+verdict: wait
+- hello: the owners change from [ada] to [ada, grace]
+- hello: accepted by grace, who approved HEAD
+- hello: the list of owners is new: it waits 72 hours, until 2100-01-04T00:00:00Z
+- hello: `nikaia build` and `nikaia test` were not run (--static)
+exit 0
+another owner, waited out:
+verdict: merge
+- hello: the owners change from [ada] to [ada, grace]
+- hello: accepted by grace, who approved HEAD
+- hello: the list of owners is new and has waited 72 hours
+- hello: `nikaia build` and `nikaia test` were not run (--static)
+exit 0
+a version yanked:
+verdict: merge
+- hello: the state of version 0.1.0 changes
+- hello: accepted by grace, who approved HEAD
+- hello: `nikaia build` and `nikaia test` were not run (--static)
+exit 0
+a version rewritten:
+verdict: refuse
+- hello: the change rewrites version 0.1.0, whose entry stays as it was published
+exit 1

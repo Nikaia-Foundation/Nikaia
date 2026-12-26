@@ -6,13 +6,18 @@
 //
 // The checkout of the index is the pull request's: its commit is what is
 // asked for, and `--base` the commit it starts from. What GitHub knows, who
-// opened it, that person's keys and since when it is open, is handed in: this
-// tool reaches no network but Git's.
+// opened it, that person's keys, since when it is open and who reviewed it, is
+// handed in: this tool reaches no network but Git's.
+//
+// What a person decides is accepted by an approving review on GitHub (D5,
+// #5525): the reviewers are the ones the index names at `--base`, and the
+// approval is of `--head` and no other commit.
 //
 // The package's own code runs last, and only where nothing else is wrong. With
 // `--static` it does not run at all: the workflow that merges asks for the
 // verdict so, since foreign code could change what stands beside it (D3).
 
+use json
 use nkpkg
 use std::env
 use std::fs
@@ -20,9 +25,11 @@ use std::path
 use std::process
 use std::text
 use std::time
+use toml
 
-/// The hours a version waits where its key has signed none before (D5, #4610).
-fn key_wait() -> i64 {
+/// The hours a change waits so that the owners can object (D5, #4610): a
+/// version whose key has signed none before, a new package, a change of owner.
+fn waiting_hours() -> i64 {
 	return 72
 }
 
@@ -43,6 +50,17 @@ struct Asked {
 	since: String?,
 	/// Whether the package is neither built nor tested.
 	static: bool,
+	/// The file with the pull request's reviews as GitHub lists them; null
+	/// where they are not asked about, so that nothing is accepted.
+	reviews: String?,
+	/// The pull request's own newest commit, the one a reviewer approves.
+	head: String,
+}
+
+/// The index's `reviewers.toml`: the GitHub accounts that accept what a person
+/// decides.
+struct Reviewers {
+	reviewers: Vec[String],
 }
 
 /// What becomes of the pull request, `merge`, `wait`, `review` or `refuse`,
@@ -88,6 +106,9 @@ fn judged(asked: ref Asked) -> Verdict throws {
 	if !asked.author.split("-").all(fn(part) { part.scalars.all(fn(c) { c.is_alphanumeric() }) }) {
 		throw Refused { why: f"--author {asked.author} is no GitHub account" }
 	}
+	if asked.reviews != null && !is_commit(asked.head) {
+		throw Refused { why: f"--head {asked.head} is not a whole commit, 40 hexadecimal digits" }
+	}
 	let path = index_path(name)
 	one_file(asked, path)
 	let text = file_at(asked.index, "HEAD", path) ?? throw Refused {
@@ -111,7 +132,7 @@ fn judged(asked: ref Asked) -> Verdict throws {
 		}
 	}
 	if added.is_empty() {
-		return changed_head(before, after)
+		return changed_head(asked, before, after)
 	}
 	// Whatever else the change does shows against the index's own rule.
 	let entry = added[0].clone()
@@ -129,28 +150,28 @@ fn judged(asked: ref Asked) -> Verdict throws {
 			reasons: [f"{name} {number}: signed by {asked.author} with the key {key}, which signed a version before"],
 		}
 	}
-	return waiting(asked, f"{name} {number}", key)
+	return waiting(asked, f"{name} {number}: the key {key} is new for the package")
 }
 
-/// A key that signed no version before waits, so that who is robbed of an
-/// account can object (D5).
-fn waiting(asked: ref Asked, what: String, key: String) -> Verdict throws {
+/// What is new waits, so that who is robbed of an account can object (D5):
+/// `what` says what it is.
+fn waiting(asked: ref Asked, what: String) -> Verdict throws {
 	let since = match asked.since {
 		null => time::since_epoch(),
 		said => (text::parse_i64(said) ?? throw Refused {
 			why: f"--since {said} is no count of seconds"
 		}).seconds(),
 	}
-	let until = since + key_wait().hours()
+	let until = since + waiting_hours().hours()
 	if time::since_epoch() >= until {
 		return Verdict {
 			word: "merge",
-			reasons: [f"{what}: the key {key} is new for the package and has waited {key_wait()} hours"],
+			reasons: [f"{what} and has waited {waiting_hours()} hours"],
 		}
 	}
 	return Verdict {
 		word: "wait",
-		reasons: [f"{what}: the key {key} is new for the package: it waits {key_wait()} hours, until {time::utc_text(until)}"],
+		reasons: [f"{what}: it waits {waiting_hours()} hours, until {time::utc_text(until)}"],
 	}
 }
 
@@ -178,16 +199,18 @@ fn first_version(asked: ref Asked, after: ref IndexFile) -> Verdict throws {
 			reasons.push(f"{name}: the name is one typo away from the package {known}")
 		}
 	}
-	return Verdict { word: "review", reasons: reasons }
+	return reviewed(asked, reasons, f"{name} {entry.version}: the package is new")
 }
 
 /// A change without a new version: the owners (D5) and what is no longer
 /// offered (D15) are a human's to accept, and nothing else of a file changes.
-fn changed_head(before: ref IndexFile, after: ref IndexFile) -> Verdict throws {
+fn changed_head(asked: ref Asked, before: ref IndexFile, after: ref IndexFile) -> Verdict throws {
 	let name = before.package.name
 	let mut reasons: Vec[String] = []
+	let mut waits: String? = null
 	if before.package.owners != after.package.owners {
 		reasons.push(f"{name}: the owners change from [{before.package.owners.join(", ")}] to [{after.package.owners.join(", ")}]")
+		waits = f"{name}: the list of owners is new"
 	}
 	if before.version.len() != after.version.len() {
 		throw Refused { why: f"{name}: the change takes out a version, which stays in the file" }
@@ -208,7 +231,114 @@ fn changed_head(before: ref IndexFile, after: ref IndexFile) -> Verdict throws {
 	if reasons.is_empty() {
 		throw Refused { why: f"{name}: the change adds no version" }
 	}
-	return Verdict { word: "review", reasons: reasons }
+	return reviewed(asked, reasons, waits)
+}
+
+/// **What a person decides, as the reviews have it** (D5, #5525): `review`
+/// with `reasons` until it is accepted. Then it is merged, or waits first
+/// where `waits` says what is new.
+fn reviewed(asked: ref Asked, reasons: Vec[String], waits: String?) -> Verdict throws {
+	let file = asked.reviews ?? return Verdict { word: "review", reasons: reasons }
+	let answers = answers_in(file)
+	let listed = reviewers_at(asked)
+	let author = asked.author.to_lowercase()
+	let mut said = reasons
+	let mut by: String? = null
+	let mut against = false
+	for reviewer in listed {
+		let answer = answers.iter().rev().find(fn(a) { a.login == reviewer }) ?? continue
+		if answer.state == "CHANGES_REQUESTED" {
+			said.push(f"{asked.package}: {reviewer} asks for changes")
+			against = true
+		} else if answer.state == "APPROVED" && reviewer != author {
+			if answer.commit == asked.head {
+				by = reviewer.clone()
+			} else {
+				said.push(f"{asked.package}: {reviewer} approved {answer.commit}, and the change is now {asked.head}")
+			}
+		}
+	}
+	let reviewer = by ?? return Verdict { word: "review", reasons: said }
+	if against {
+		return Verdict { word: "review", reasons: said }
+	}
+	said.push(f"{asked.package}: accepted by {reviewer}, who approved {asked.head}")
+	let what = waits ?? return Verdict { word: "merge", reasons: said }
+	let then = waiting(asked, what)
+	said.extend(then.reasons)
+	return Verdict { word: then.word, reasons: said }
+}
+
+/// The accounts that may accept, in lowercase: the list as it stands at
+/// `--base`, never the one the change brings. Without the file it is nobody.
+fn reviewers_at(asked: ref Asked) -> Vec[String] throws {
+	let text = file_at(asked.index, asked.base, "reviewers.toml") ?? return []
+	let list = reviewers_read(text) catch {
+		throw Refused { why: f"reviewers.toml: {error}" }
+	}
+	return list.reviewers.iter().map(fn(login) { login.to_lowercase() }).collect()
+}
+
+fn reviewers_read(text: String) -> Reviewers throws {
+	return toml::read[Reviewers](text)
+}
+
+/// One review that says yes or no, or did until it was dismissed.
+struct Answer {
+	/// Who gave it, in lowercase.
+	login: String,
+	state: String,
+	commit: String,
+}
+
+/// The answers in the reviews GitHub lists, the oldest first as they are
+/// there. A comment is none, and neither is the review of an account that is
+/// gone, whose `user` is null.
+fn answers_in(path: String) -> Vec[Answer] throws {
+	let text = fs::read_to_string(path, fs::Root::Anywhere) catch {
+		throw Refused { why: f"--reviews {path}: {error}" }
+	}
+	let whole = json::parse(text) catch {
+		throw Refused { why: f"--reviews {path}: {error}" }
+	}
+	let list = match whole {
+		json::Value::Array(items) => items,
+		else => throw Refused { why: f"--reviews {path}: it is no list of reviews" },
+	}
+	let mut answers: Vec[Answer] = []
+	for review in list {
+		let state = text_in(review, "state")
+		if !["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].contains(state) {
+			continue
+		}
+		let user = member(review, "user") ?? continue
+		let login = text_in(user, "login").to_lowercase()
+		if login.is_empty() {
+			continue
+		}
+		answers.push(Answer { login: login, state: state, commit: text_in(review, "commit_id") })
+	}
+	return answers
+}
+
+/// The member `key` of an object; null where there is none.
+fn member(value: ref json::Value, key: String) -> json::Value? {
+	return match value {
+		json::Value::Object(members) => {
+			let found = members.iter().find(fn(m) { m.key == key }) ?? return null
+			found.value.clone()
+		}
+		else => null,
+	}
+}
+
+/// The text of the member `key`; empty where it is none.
+fn text_in(value: ref json::Value, key: String) -> String {
+	let found = member(value, key) ?? return ""
+	return match found {
+		json::Value::Str(text) => text,
+		else => "",
+	}
 }
 
 /// **The version shown to be what its entry says**, and the fingerprint of the
