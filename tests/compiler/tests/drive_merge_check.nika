@@ -29,7 +29,10 @@ fn main() throws {
 	let work = tmp.path().to_text()
 	let drive = f"{root()}/scripts/drive.nika"
 	let stub = "#!/bin/sh\necho \"$(basename \"$0\") $*\" >> WORK/ran\n[ -z \"$NIKAIA_WORK_LOG\" ] || echo WORK > \"$NIKAIA_WORK_LOG\"\nfor w in $(cat WORK/red); do case \"$*\" in *$w*) echo \"$w is red\"; exit 1 ;; esac; done\n"
-	sh(work, "mkdir -p bin target/fast crates/nikaia/src/check tests/compiler/tests packages/logic packages/logic-sound; touch red")
+	sh(
+		work,
+		"mkdir -p bin target/fast crates/nikaia/src/check tests/compiler/tests packages/logic packages/logic-sound; touch red",
+	)
 	fs::write("bin/cargo", tmp, stub.replace("WORK/", f"{work}/"))
 	fs::write("target/fast/nikaia", tmp, stub.replace("WORK/", f"{work}/"))
 	// The driver sizes the user's cache with `du` for its cache limit
@@ -69,10 +72,32 @@ fn main() throws {
 		println(report.join("\n"))
 		println(f"exit {out.code}, steps run: {sh(work, "wc -l < ran")}")
 	}
-	// A step runs only where the batch changes what it reads.
+	// A step the kernel killed beside the others (out of memory) runs again,
+	// alone, and that run is judged.
+	println("== clippy killed once")
 	fs::write("red", tmp, "")
+	let once = f"\ncase \"$*\" in clippy*) [ -e {work}/killed ] || {{ touch {work}/killed; echo '(signal: 9, SIGKILL: kill)'; exit 101; }} ;; esac\n"
+	fs::write("bin/cargo", tmp, stub.replace("WORK/", f"{work}/") + once)
+	sh(work, "rm -f ran target/drive-work*")
+	let killed = process::command(
+		toolchain(),
+		["run", drive.clone(), "--", "--merge-check", "HEAD~1"],
+	).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", cargo).run()
+	for line in killed.stdout.split("\n") {
+		if line.starts_with("LOCAL ") && line.contains("clippy") {
+			println(line.split(" (").collect()[0])
+		} else if line.starts_with("CHECK ") {
+			println(line)
+		}
+	}
+	println(f"exit {killed.code}, steps run: {sh(work, "wc -l < ran")}")
+	fs::write("bin/cargo", tmp, stub.replace("WORK/", f"{work}/"))
+	// A step runs only where the batch changes what it reads.
 	for file in ["notes.nika", "tests/samples/a.nika", "crates/nikaia-std/a.rs"] {
-		sh(work, f"rm -f ran; mkdir -p $(dirname {file}); echo a > {file}; git add {file}; git commit -q -m one")
+		sh(
+			work,
+			f"rm -f ran; mkdir -p $(dirname {file}); echo a > {file}; git add {file}; git commit -q -m one",
+		)
 		process::command(
 			toolchain(),
 			["run", drive.clone(), "--", "--merge-check", "HEAD~1"],
