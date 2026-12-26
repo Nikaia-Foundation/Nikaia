@@ -338,7 +338,7 @@ pub fn frame_check(g: ref GrammarDefinition, builtins: ref collections::HashSet[
 	//    nothing about the rule changes, so only a rule that *writes*
 	//    `frame_end` has a boundary to disagree about.
 	for frame_name in out.frame_names() {
-		let boundary = out.frames[frame_name]?.clone() ?? ""
+		let boundary = out.frames[frame_name] ?? ""
 		// Two walks over the same edges. `reachable` follows every call, so
 		// that `frame_end` resolves wherever it is written - `peek(frame_end)`
 		// names the boundary as much as consuming it does. `consuming` skips
@@ -1177,7 +1177,7 @@ fn check_par_fold(rule: ref Rule, frames: ref collections::HashMap[String, Strin
 	if found.len() == 0 {
 		return
 	}
-	let item = found[0].clone()
+	let item = found[0]
 	let sole = rule.variants.len() == 1 && rule.variants[0].pattern.len() == 1 && match rule.variants[0].pattern[0] {
 		ModelPattern::Fold(f) => f.merge != null
 		else => false

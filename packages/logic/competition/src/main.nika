@@ -90,7 +90,7 @@ fn main() throws {
 		eprintln("usage: nikaia_solver FILE.cnf [DIR [drat|veripb|veripb-sym]] | FILE.smt2")
 		process::exit(2)
 	}
-	let path = args[1].clone()
+	let path = args[1]
 	if path.ends_with(".smt2") {
 		println(logic::sv_smtcomp_answer(fs::read_to_string(path, fs::Root::Anywhere)))
 		return

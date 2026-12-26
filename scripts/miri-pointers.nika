@@ -111,7 +111,7 @@ fn main() throws {
 	let mut list = false
 	let mut i = 1
 	while i < args.len() {
-		let a = args[i].clone()
+		let a = args[i]
 		if a == "--list" {
 			list = true
 		} else if a == "--filter" {

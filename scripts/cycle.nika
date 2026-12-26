@@ -40,7 +40,7 @@ fn cycle_exe() -> String throws {
 fn cycle_ci(line: String) -> String {
     let parts = line.split(" ").collect()
     if parts.len() < 3 { return "CI unknown" }
-    let state = parts[2].clone()
+    let state = parts[2]
     if state == "success" { return f"CI {parts[1]} green" }
     if state == "failure" { return f"CI {parts[1]} red" }
     if state == "unknown" { return "CI unknown" }

@@ -21,7 +21,7 @@ fn main() throws {
 	}
 	let stats = args.len() > 1 && args[1] == "--stats"
 	let from = if stats { 2 } else { 1 }
-	let engine = args[from].clone()
+	let engine = args[from]
 	for path in args.iter().skip(from + 1) {
 		let source = fs::read_to_string(path.clone(), fs::Root::Anywhere)
 		println(logic::sv_line_stats(source, engine, stats))

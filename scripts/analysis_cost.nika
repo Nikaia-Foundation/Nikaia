@@ -415,7 +415,7 @@ fn main() throws {
     let mut want = 0
     let mut k = 1
     while k < args.len() {
-        let word = args[k].clone()
+        let word = args[k]
         if word == "--files" {
             files = true
             k += 1

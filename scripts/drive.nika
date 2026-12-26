@@ -1874,7 +1874,7 @@ fn drive_close_pushed(before: String, pushed: String) throws {
 	let short = drive_short(pushed)
 	for line in drive_closes_in(got.stdout) {
 		let words: Vec[String] = line.split(" ").collect()
-		let n = words[1].clone()
+		let n = words[1]
 		let state = process::command("gh", ["api", f"repos/{repo}/issues/{n}", "--jq", ".state"]).run().stdout.trim().clone()
 		if words[0] == "close" && state == "open" {
 			drive_comment(n, f"Driver: closed, its `Fixes` commit is on `develop` in {short} (owner, 2026-11-21: issues close on `develop`, not at `promote`).{drive_footer()}")
@@ -3169,7 +3169,7 @@ fn drive_pin_say(dry: bool, dir: String) throws {
 	let bin = drive_pin_binary(dir)
 	drive_say(
 		dry,
-		f"pinned ({dir}/pin.txt, #4192): no merge of origin/develop before an issue, the suite or the push ({kept}); agents run with {drive_parent(bin.clone())} first on PATH and a brief section on testing under the pin; a landing that leaves crates/, std/ and the Cargo manifests and locks alone is short-checked with {bin} alone by nikaia test in {package} and the compiler tests solver_ and prover_ (SUITE <sha8> pinned: <n> passed); --repin {dir} renews the pin, --handover {dir} runs on HEAD's built compiler, before the integration, the watched tests, nikaia test --std, lowered_digest_names_its_set and solver_ and prover_",
+		f"pinned ({dir}/pin.txt, #4192): no merge of origin/develop before an issue, the suite or the push ({kept}); agents run with {drive_parent(bin)} first on PATH and a brief section on testing under the pin; a landing that leaves crates/, std/ and the Cargo manifests and locks alone is short-checked with {bin} alone by nikaia test in {package} and the compiler tests solver_ and prover_ (SUITE <sha8> pinned: <n> passed); --repin {dir} renews the pin, --handover {dir} runs on HEAD's built compiler, before the integration, the watched tests, nikaia test --std, lowered_digest_names_its_set and solver_ and prover_",
 	)
 }
 
@@ -3198,7 +3198,7 @@ fn drive_pin_scope(paths: Vec[String]) -> bool {
 fn drive_short_kind(dir: String, paths: Vec[String]) -> String throws {
 	if drive_docs_only(paths) { return "docs" }
 	if drive_repairing() { return "repair" }
-	if drive_pinned(dir.clone()) && drive_pin_scope(paths) { return "pinned" }
+	if drive_pinned(dir) && drive_pin_scope(paths) { return "pinned" }
 	if drive_scripts_only(paths) { return "scripts" }
 	return "full"
 }
@@ -3242,7 +3242,7 @@ fn drive_pin_tests(dir: String, sha: String) -> String throws {
 		return f"the pinned compiler {bin} is missing: run scripts/drive.nika -- --repin {dir}"
 	}
 	let exe = drive_abs(bin)
-	let (failed, passed) = drive_package_tests(exe.clone(), drive_pin_package(dir))
+	let (failed, passed) = drive_package_tests(exe, drive_pin_package(dir))
 	if failed != "" { return failed }
 	let ran = process::command(exe, ["test", "--filter", "solver_", "--filter", "prover_"]).dir("tests/compiler").env("NIKAIA_CACHE_LIMIT", drive_cache_limit()).run()
 	let out = ran.stdout + ran.stderr
@@ -4516,8 +4516,8 @@ fn drive_known(command: String) -> i64 throws {
 	}
 	let mut commits: i64 = 0
 	for i in 0..<moved.len() {
-		let name = moved[i].0.clone()
-		let issues = moved[i].1.clone()
+		let name = moved[i].0
+		let issues = moved[i].1
 		let mut fixes: Vec[String] = []
 		for n in issues {
 			if !done.contains(n.clone()) { continue }
@@ -5624,7 +5624,7 @@ fn drive_check_branch(branch: String, name: String) throws {
 		drive_check_gone()
 	}
 	let words: Vec[String] = drive_read(result).trim().splitn(3, " ").collect()
-	let verdict = words[0].clone()
+	let verdict = words[0]
 	let tested = if words.len() > 1 { words[1].clone() } else { "" }
 	let what = if words.len() > 2 { words[2].clone() } else { "" }
 	// Only what holds the branch as it is now says something about it.
@@ -5854,7 +5854,7 @@ fn drive_slow_lines(lines: String) -> String throws {
 		}
 		i += 1
 	}
-	let judged = runs[0].clone()
+	let judged = runs[0]
 	let mut out: Vec[String] = []
 	let mut slow: Vec[String] = []
 	let mut n: i64 = 0
@@ -6335,7 +6335,7 @@ fn drive_tests_run(args: String) -> String throws {
 		let began = drive_now()
 		let alone = drive_tests_once(own, again)
 		let ended = f"TIMEOUT under load, alone: {if alone == "" { "ok" } else { "RED" }} ({drive_now() - began} s): {slow.join(" ")}"
-		drive_log(ended.clone())
+		drive_log(ended)
 		if others == 0 { out = alone } else { out = f"{out}\n{alone}\n{ended}\n" }
 	}
 	process::command("rm", ["-rf", own]).run()
@@ -6965,7 +6965,7 @@ fn drive_bins_gone() throws {
 fn drive_briefs_gone(dir: String) throws {
 	let reviewed = drive_read("docs/briefs/facts-reviewed.txt") + "\n"
 	let parts: Vec[String] = dir.trim_end_matches("/").split("/").collect()
-	let lane = parts[parts.len() - 1].clone()
+	let lane = parts[parts.len() - 1]
 	// Every path handed to `rm` starts with the operator's temporary
 	// directory or the lane's absolute path, so none reads as an option
 	// (ADR-raw-sinks-1 D18 items 1 and 4).
@@ -10020,7 +10020,7 @@ fn main() throws {
 	// What a lane takes before an issue, alone (drive_take_shared): STATE is
 	// develop's CI state, `green`, `pending`, `red` or `unknown`.
 	if args.len() == 7 && args[1] == "--take-shared" {
-		let lane = args[2].clone()
+		let lane = args[2]
 		if !path::is_below(lane) || !process::is_operand(lane) {
 			println(f"refused: the lane directory {lane} is not a relative path below the working directory, or reads as an option")
 			process::exit(2)
@@ -10034,7 +10034,7 @@ fn main() throws {
 	// What a lane's landing of HEAD would bring and check (drive_unlanded,
 	// drive_unpushed_paths, drive_shared_base), nothing run (for tests).
 	if args.len() == 3 && args[1] == "--landing" {
-		let lane = args[2].clone()
+		let lane = args[2]
 		if !path::is_below(lane) || !process::is_operand(lane) {
 			println(f"refused: the lane directory {lane} is not a relative path below the working directory, or reads as an option")
 			process::exit(2)
@@ -10048,7 +10048,7 @@ fn main() throws {
 	// The backup of a lane, alone (drive_backup): run in a repository with an
 	// `origin`; DIR the lane directory.
 	if args.len() == 3 && args[1] == "--backup" {
-		let lane = args[2].clone()
+		let lane = args[2]
 		if !path::is_below(lane) || !process::is_operand(lane) {
 			println(f"refused: the lane directory {lane} is not a relative path below the working directory, or reads as an option")
 			process::exit(2)
@@ -10059,7 +10059,7 @@ fn main() throws {
 	// The resume from a lane's backup, alone (drive_resume): DIR the lane
 	// directory, LOWER, BUILD, BADGES the commands of a conflicting merge.
 	if args.len() == 6 && args[1] == "--resume" {
-		let lane = args[2].clone()
+		let lane = args[2]
 		if !path::is_below(lane) || !process::is_operand(lane) {
 			println(f"refused: the lane directory {lane} is not a relative path below the working directory, or reads as an option")
 			process::exit(2)
@@ -10071,7 +10071,7 @@ fn main() throws {
 	// a repository with an `origin` and SHA at HEAD; CHECK the short checks'
 	// command. Prints the merge pushed, or `none`.
 	if args.len() == 7 && args[1] == "--push-merges" {
-		let check = args[6].clone()
+		let check = args[6]
 		if !process::is_operand(check) {
 			println(f"refused: the short checks' command {check} reads as an option")
 			process::exit(2)
@@ -10083,7 +10083,7 @@ fn main() throws {
 	// The known defects before a push, alone (#3667): COMMAND the command run
 	// in tests/compiler; prints the KNOWN lines and the commits made.
 	if args.len() == 3 && args[1] == "--known" {
-		let command = args[2].clone()
+		let command = args[2]
 		if !process::is_operand(command) {
 			println(f"refused: the known tests' command {command} reads as an option")
 			process::exit(2)
@@ -10100,7 +10100,7 @@ fn main() throws {
 	// `--check DIR`: what the driver does about lane DIR's check for its mark
 	// before an issue, alone; `--check-wait` the process of a claimed check.
 	if args.len() == 3 && args[1] == "--check" {
-		let dir = args[2].clone()
+		let dir = args[2]
 		if !path::is_below(dir) || !process::is_operand(dir) {
 			println(f"refused: {dir} is no directory in this checkout")
 			process::exit(2)
@@ -10181,7 +10181,7 @@ fn main() throws {
 	// The ledger refresh before a suite, alone (#1665): BUILD the command
 	// that builds this checkout's compiler.
 	if args.len() == 3 && args[1] == "--ledgers" {
-		let build = args[2].clone()
+		let build = args[2]
 		if !process::is_operand(build) {
 			println(f"refused: the build command {build} reads as an option")
 			process::exit(2)
@@ -10240,7 +10240,7 @@ fn main() throws {
 	if args.len() >= 3 && args[1] == "--queue-met" {
 		let mut numbers: Vec[String] = []
 		for k in 3..<args.len() { numbers.push(args[k].clone()) }
-		for (m, sha) in drive_met_on_queue(args[2].clone(), numbers) {
+		for (m, sha) in drive_met_on_queue(args[2], numbers) {
 			println(f"MET #{m} on queue/{drive_queue_lane(args[2])} ({sha})")
 		}
 		return
@@ -10281,7 +10281,7 @@ fn main() throws {
 	if args.len() >= 4 && args[1] == "--report-aside" {
 		let mut held: Vec[String] = []
 		for k in 4..<args.len() { held.push(args[k].clone()) }
-		let aside = args[2].clone()
+		let aside = args[2]
 		if !process::is_operand(aside) {
 			println(f"refused: the lane directory {aside} reads as an option")
 			process::exit(2)
@@ -10435,7 +10435,7 @@ fn main() throws {
 	}
 	// The cleanup after a step alone (#3668), on the target directory named.
 	if args.len() == 3 && args[1] == "--drop-incremental" {
-		let target = args[2].clone()
+		let target = args[2]
 		if !path::is_below(target) || !process::is_operand(target) {
 			println(f"refused: the target directory {target} is not a relative path below the working directory")
 			process::exit(2)
@@ -10468,7 +10468,7 @@ fn main() throws {
 	}
 	// The follow-up of DIR's runs the time limit cut off (#1885).
 	if args.len() == 3 && args[1] == "--pickup" {
-		let picked = args[2].clone()
+		let picked = args[2]
 		if !process::is_operand(picked) {
 			println(f"refused: the lane directory {picked} reads as an option")
 			process::exit(2)
@@ -10503,7 +10503,7 @@ fn main() throws {
 		return
 	}
 	if args.len() == 4 && args[1] == "--proved" {
-		let measured = args[3].clone()
+		let measured = args[3]
 		if !process::is_operand(measured) {
 			println(f"refused: the sha {measured} reads as an option")
 			process::exit(2)
@@ -10521,7 +10521,7 @@ fn main() throws {
 		return
 	}
 	if args.len() == 3 && args[1] == "--proved-report" {
-		let reported = args[2].clone()
+		let reported = args[2]
 		if !process::is_operand(reported) {
 			println(f"refused: the lane directory {reported} reads as an option")
 			process::exit(2)

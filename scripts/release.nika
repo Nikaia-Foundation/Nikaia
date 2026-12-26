@@ -218,7 +218,7 @@ fn release_ci() -> String throws {
     if lines.len() == 0 || lines[0] == "" { return "CI unknown" }
     let parts = lines[0].split(" ").collect()
     if parts.len() < 4 { return "CI unknown" }
-    let sha = parts[0].clone()
+    let sha = parts[0]
     let mut state = parts[1].clone()
     if state == "completed" { state = parts[2].clone() }
     if state != "failure" { return f"CI {sha} {state}" }

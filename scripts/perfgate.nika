@@ -311,8 +311,8 @@ fn build_nikaia(repo: String, work: String, at: String, nikaia: String, words: V
 	if words.len() < 3 {
 		error(f"a nikaia line needs a name and a source: {words.join(" ")}", "")
 	}
-	let name = words[1].clone()
-	let source = words[2].clone()
+	let name = words[1]
+	let source = words[2]
 	let dir = f"{work}/{name}"
 	let made = sh(f"mkdir -p {dir}/src {work}/bin && cp {repo}/{source} {dir}/src/main.nika")
 	if made.code != 0 { error(f"copy of {source}", f"{made.stdout}{made.stderr}") }
@@ -605,7 +605,7 @@ fn main() throws {
 	}
 	let mut i = 1
 	while i < args.len() {
-		let a = args[i].clone()
+		let a = args[i]
 		if a == "--bless" {
 			bless = true
 		} else if a == "--digests" {

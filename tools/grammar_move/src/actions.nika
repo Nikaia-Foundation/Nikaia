@@ -150,7 +150,7 @@ fn pushed_shape(lines: ref Vec[String]) -> Vec[String]? {
 	if parts.len() != 2 {
 		return null
 	}
-	let name = parts[0].clone()
+	let name = parts[0]
 	let lit = (parts[1].strip_suffix("\"") ?? return null).clone()
 	if lit.contains("{") || lit.contains("}") || lines[2] != name {
 		return null
