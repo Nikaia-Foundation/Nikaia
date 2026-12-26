@@ -1,0 +1,62 @@
+Gate: red short-checks
+cargo test --test it
+....................................................................................... 1827/2828
+....................................................................................... 1914/2828
+....................................................................................... 2001/2828
+....................................................................................... 2088/2828
+....................................................................................... 2175/2828
+......................................................test project::a_second_project_links_the_std_the_first_one_built has been running for over 60 seconds
+................................. 2262/2828
+....................................................................................... 2349/2828
+....................................................................................... 2436/2828
+....................................................................................... 2523/2828
+....................................................................................... 2610/2828
+....................................................................................... 2697/2828
+................................................. 2746/2828
+unsafe_follows_switches::with_every_switch_off_the_emitted_code_holds_no_unsafe --- FAILED
+.. 2749/2828
+unsafe_follows_switches::with_the_switches_on_each_unsafe_is_a_call_into_proven --- FAILED
+..........................................test target_has::has_answers_for_the_level_built_for has been running for over 60 seconds
+....................................
+failures:
+
+---- unsafe_follows_switches::with_every_switch_off_the_emitted_code_holds_no_unsafe stdout ----
+
+thread 'unsafe_follows_switches::with_every_switch_off_the_emitted_code_holds_no_unsafe' (13266) panicked at crates/nikaia/tests/it/unsafe_follows_switches.rs:62:5:
+unsafe-off did not lower:
+error[NK1300]: `assert(b.len() >= 64 && xs.len() == 8 && i >= 0 && i < 8 && k >= 0 && k < 64 && n > -5 && n < 5)`, the precondition of `f`, is not proved: one call does not prove it.
+  --> main.nika:4:5
+   |
+ 4 |     assert(b.len() >= 64 && xs.len() == 8 && i >= 0 && i < 8 && k >= 0 && k < 64 && n > -5 && n < 5)
+   |     ^^^^^^
+   |
+   = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+   = note: `nikaia check --asserts` lists every claim and why it is not proved.
+   = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+1 type error
+
+
+---- unsafe_follows_switches::with_the_switches_on_each_unsafe_is_a_call_into_proven stdout ----
+
+thread 'unsafe_follows_switches::with_the_switches_on_each_unsafe_is_a_call_into_proven' (13269) panicked at crates/nikaia/tests/it/unsafe_follows_switches.rs:62:5:
+unsafe-on did not lower:
+error[NK1300]: `assert(b.len() >= 64 && xs.len() == 8 && i >= 0 && i < 8 && k >= 0 && k < 64 && n > -5 && n < 5)`, the precondition of `f`, is not proved: one call does not prove it.
+  --> main.nika:4:5
+   |
+ 4 |     assert(b.len() >= 64 && xs.len() == 8 && i >= 0 && i < 8 && k >= 0 && k < 64 && n > -5 && n < 5)
+   |     ^^^^^^
+   |
+   = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+   = note: `nikaia check --asserts` lists every claim and why it is not proved.
+   = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+1 type error
+
+
+
+failures:
+    unsafe_follows_switches::with_every_switch_off_the_emitted_code_holds_no_unsafe
+    unsafe_follows_switches::with_the_switches_on_each_unsafe_is_a_call_into_proven
+
+test result: FAILED. 2814 passed; 2 failed; 12 ignored; 0 measured; 7 filtered out; finished in 597.22s
+
+error: test failed, to rerun pass `-p nikaia --test it`
