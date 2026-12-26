@@ -787,8 +787,8 @@ impl Slots {
 					if kinds.contains_key(root)
 						|| held.contains(root)
 						|| !not_a_word.contains(root) {
-							unfit.insert(callee.clone())
-						}
+						unfit.insert(callee.clone())
+					}
 					for key in members[root]?.clone() ?? [] {
 						if !key.starts_with(ref own) {
 							unfit.insert(callee.clone())
@@ -1024,28 +1024,124 @@ impl Slots {
 	/// union-find knows, because a slot another file owns has no handle here
 	/// and joining to it is the only trace of it there is.
 	fn foreign_slots_hold_the_floor(ref mut self) {
-		let field_prefix = f"{FIELDS}::"
+		for (key, named) in self.foreign() {
+			let why = f"`{named}` belongs to another file of this package, and that file's own pass decides its count - this one reads only one of the two"
+			self.forced.push(Forced { key: key.clone(), why: why, fallback: Fallback::ForeignFile })
+		}
+	}
+
+	/// The slots this file uses and another file owns, each with its name.
+	fn foreign(ref self) -> Vec[(String, String)] {
 		let mut foreign: Vec[(String, String)] = []
 		for key in self.index.keys() {
 			if !key.contains("::") {
 				continue
 			}
-			let mut owner = before_last(key, "::")
-			let mut named = key.clone()
-			if key.starts_with(ref field_prefix) {
-				let (_, after) = key.split_once("::") ?? (key, key)
-				named = after.clone()
-				owner = before_last(named, ".")
-			}
+			let (owner, named) = owner_of_slot(key)
 			if !self.declared_here.contains(owner) {
 				foreign.push((key.clone(), named))
 			}
 		}
-		for (key, named) in foreign {
-			let why = f"`{named}` belongs to another file of this package, and that file's own pass decides its count - this one reads only one of the two"
-			self.forced.push(Forced { key: key.clone(), why: why, fallback: Fallback::ForeignFile })
+		return foreign
+	}
+
+	/// **The other half of that floor** (#5602): a slot this file owns and
+	/// another file of the package uses is atomic there, and one allocation
+	/// has one count (ADR-037 D7), so it is atomic here as well. Where nothing
+	/// crosses, `outside` is what goes into a keep in some file of the package.
+	fn outside_holds(
+		ref mut self,
+		outside: ref collections::BTreeSet[String],
+		crossings_are_possible: bool,
+	) {
+		for key in outside {
+			if !self.index.contains_key(key) {
+				continue
+			}
+			let (owner, named) = owner_of_slot(key)
+			if !crossings_are_possible {
+				self.kept.push((
+					key.clone(),
+					f"`{named}` goes into a keep in another file of this package",
+				))
+			} else if self.declared_here.contains(owner) {
+				let why = f"another file of this package uses `{named}` too, and that file's own pass holds it at the atomic count - one allocation has one count"
+				self.forced.push(Forced {
+					key: key.clone(),
+					why: why,
+					fallback: Fallback::ForeignFile,
+				})
+			}
 		}
 	}
+
+	/// Every slot in a class that goes into a keep, here or by `outside`.
+	fn kept_with(ref mut self, outside: ref collections::BTreeSet[String]) -> Vec[String] {
+		let mut roots = self.kept_roots()
+		for key in outside {
+			if self.index.contains_key(key) {
+				roots.insert(self.class_of(key))
+			}
+		}
+		let mut keys: Vec[String] = []
+		if roots.len() == 0 {
+			return keys
+		}
+		for (root, members) in self.members_by_root() {
+			if roots.contains(root) {
+				keys.extend(members)
+			}
+		}
+		return keys
+	}
+}
+
+// Who owns a slot, and how a reader is told its name: `Tree` and `Tree.n` of
+// a field, `count` and `count::n` of a parameter.
+fn owner_of_slot(key: String) -> (String, String) {
+	let named = key.strip_prefix(ref f"{FIELDS}::")
+	if named != null {
+		return (before_last(named, "."), named.clone())
+	}
+	return (before_last(key, "::"), key.clone())
+}
+
+/// **Whether a package's files can share a count at all** (#5602): a field, a
+/// parameter or a result that holds a `Shared`. Where there is none, no slot
+/// of one file is used by another, and `sharing_outside` need not be asked.
+pub fn a_slot_can_be_shared(own: ref Ledger) -> bool {
+	return a_field_holds_shared(own) || own.functions.values().any(fn(contract) {
+		let signature = contract.signature ?? return false
+		return signature.params.iter().any(fn((_, ty)) { return holds_shared(ty) })
+			|| holds_shared(signature.result ?? Ty::Unknown)
+	})
+}
+
+/// **The slots whose count the files of one package have to agree on**
+/// (ADR-037 D7, #5602), from the walk of every file (`sharing_slots`): the
+/// ones a file uses that another owns. Where nothing crosses only a keep
+/// holds the atomic count, and it is every slot one reaches through any file.
+pub fn sharing_outside(
+	mut files: Vec[Slots],
+	crossings_are_possible: bool,
+) -> collections::BTreeSet[String] {
+	let mut outside: collections::BTreeSet[String] = collections::BTreeSet()
+	if crossings_are_possible {
+		for file in files {
+			for (key, _) in file.foreign() {
+				outside.insert(key)
+			}
+		}
+		return outside
+	}
+	let mut before = -1
+	while before != outside.len() {
+		before = outside.len()
+		for mut file in files {
+			outside.extend(file.kept_with(outside))
+		}
+	}
+	return outside
 }
 
 // Everything before the last `separator`, or the whole text where there is none.
@@ -1362,9 +1458,10 @@ fn class_before(a: ref Class, b: ref Class) -> bool {
 comptime PARALLEL: Array[ref String, 4] = ["par_iter", "par_pieces", "par_fold", "par_map"]
 
 /// Everything a file declares that a slot can belong to: its structs and
-/// enums, its functions, its `impl` targets and their methods as
-/// `Type::method`. A slot whose owner is not here belongs to another file
-/// (`Fallback::ForeignFile`).
+/// enums, its functions, and the methods of its `impl`s as `Type::method`.
+/// An `impl` does not declare its target: the fields are the file's that
+/// writes the type (#5602). A slot whose owner is not here belongs to another
+/// file (`Fallback::ForeignFile`).
 fn declared_here(
 	names: ref winnow_grammar::InternerContext,
 	items: ref Vec[Spanned[Item]],
@@ -1392,7 +1489,6 @@ fn declared_here(
 						out.insert(f"{owner}::{own}")
 					}
 				}
-				out.insert(owner)
 			}
 			else => {}
 		}
@@ -1737,6 +1833,8 @@ pub fn sharing_moves_of(facts: ref CheckFacts) -> SharingMoves {
 /// per-function summary. `ty_of` is the compiler's reading of a written type.
 /// Where nothing can cross, every count is plain (ADR-312 D10), applied to the
 /// finished answer so the duplication sites are kept as they were found.
+/// `outside` holds the slots the package's files agree on (`sharing_outside`),
+/// none where the unit stands alone.
 pub fn sharing_of(
 	program: ref Program,
 	asked: ref Asked,
@@ -1744,7 +1842,30 @@ pub fn sharing_of(
 	ty_of: fn(ref Type) -> Ty sync,
 	crossings_are_possible: bool,
 	moves: SharingMoves,
+	outside: ref collections::BTreeSet[String],
 ) -> Sharing {
+	let mut slots = sharing_slots(program, asked, holes_of, ty_of, crossings_are_possible, moves)
+	slots.outside_holds(outside, crossings_are_possible)
+	if !crossings_are_possible {
+		slots.only_keeps_force()
+	}
+	let mut sharing = decided(slots)
+	if !crossings_are_possible {
+		every_count_plain(sharing)
+	}
+	return sharing
+}
+
+/// The handles of a unit joined into classes, with what forces each, before
+/// anything is decided.
+pub fn sharing_slots(
+	program: ref Program,
+	asked: ref Asked,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	ty_of: fn(ref Type) -> Ty sync,
+	crossings_are_possible: bool,
+	moves: SharingMoves,
+) -> Slots {
 	let mut walk = SharingWalk {
 		slots: Slots(declared_here(asked.names, program.items)),
 		parallel: collections::BTreeSet(),
@@ -1790,18 +1911,16 @@ pub fn sharing_of(
 				if is_public {
 					public_fields(asked.names.resolve(name), fields, asked, ty_of, walk)
 				}
+				// Where nothing crosses, a field only another file fills is
+				// plain there, so it is plain here (#5602).
+				if !crossings_are_possible {
+					noted_fields(asked.names.resolve(name), fields, asked, ty_of, walk)
+				}
 			}
 			else => {},
 		}
 	}
-	if !crossings_are_possible {
-		walk.slots.only_keeps_force()
-	}
-	let mut sharing = decided(walk.slots)
-	if !crossings_are_possible {
-		every_count_plain(sharing)
-	}
-	return sharing
+	return walk.slots
 }
 
 /// The slot that stands for a function's keeps (ADR-tether-v1 D28): one per
@@ -1891,6 +2010,24 @@ pub fn keeps_count_of(
 		}
 	}
 	return (Count::Atomic, null)
+}
+
+// **Every `Shared` field of a type, noted with no crossing**: where nothing
+// crosses, the package's keeps decide the count, and a field is on the count
+// of what is put into them, in whichever file that is (#5602).
+fn noted_fields(
+	owner: String,
+	fields: ref Vec[FieldDef],
+	asked: ref Asked,
+	ty_of: fn(ref Type) -> Ty sync,
+	mut walk: SharingWalk,
+) {
+	for field in fields {
+		let ty = ty_of(field.ty)
+		if holds_shared(ty) {
+			walk.slots.note(FIELDS, f"{owner}.{asked.names.resolve(field.name)}", ty, true, false)
+		}
+	}
 }
 
 fn public_fields(
@@ -2420,7 +2557,13 @@ fn sharing_admission(
 	sharing_expression(strategy, asked, holes_of, ty_of, walk)
 	let why = "an `admission:` strategy is asked from a thread of the pool"
 	match strategy {
-		Expr::Variable(name, _) => a_crossing_reaches(asked.names.resolve(name), why, null, asked, walk),
+		Expr::Variable(name, _) => a_crossing_reaches(
+			asked.names.resolve(name),
+			why,
+			null,
+			asked,
+			walk,
+		),
 		else => {
 			let held = plain_type(held_type(strategy, asked) ?? return)
 			for (field, _) in shared_fields(held, asked, walk) {
@@ -2852,10 +2995,10 @@ fn door_opened(
 	let content = match ty {
 		Ty::Named { name, args: inner, .. } => if (name == "SharedMut" || name == "Locked")
 			&& inner.len() == 1 {
-				inner[0].clone()
-			} else {
-				return null
-			},
+			inner[0].clone()
+		} else {
+			return null
+		},
 		else => return null,
 	}
 	return match args[0] {

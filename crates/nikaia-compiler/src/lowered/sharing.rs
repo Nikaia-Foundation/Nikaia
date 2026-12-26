@@ -440,7 +440,6 @@ impl Slots {
         }
         not_a_word
     }
-    #[inline(always)]
     pub(crate) fn members_by_root(&mut self) -> collections::BTreeMap<i64, Vec<String>> {
         let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for key in self.index.keys() { keys.push_in(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::place::Block); }
@@ -606,11 +605,12 @@ impl Slots {
     }
     pub(crate) fn only_keeps_force(&mut self) {
         let kept = self.kept.copy_owned();
-        self.forced = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match kept.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple33996| {
-            let (key, why) = __nikaia_tuple33996;
+        self.forced = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match kept.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple33994| {
+            let (key, why) = __nikaia_tuple33994;
             Forced { key: nikaia_std::block::Text::from(key.to_string()), why: nikaia_std::block::Text::from(why.to_string()), fallback: None }
         }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     }
+    #[inline(always)]
     pub(crate) fn kept_roots(&mut self) -> collections::BTreeSet<i64> {
         let mut roots: collections::BTreeSet<i64> = collections::BTreeSet::new();
         let kept = self.kept.copy_owned();
@@ -628,24 +628,70 @@ impl Slots {
         self.moved.push((key, site));
     }
     pub(crate) fn foreign_slots_hold_the_floor(&mut self) {
-        let field_prefix = format!("{}::", FIELDS);
-        let mut foreign: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        for key in self.index.keys() {
-            if !key.contains("::") { continue; }
-            let mut owner = before_last(key, "::");
-            let mut named = nikaia_std::block::Text::from(key.to_string());
-            if key.starts_with(::core::convert::AsRef::<str>::as_ref(&field_prefix)) {
-                let (_, after) = nikaia_std::index::or(key.split_once("::"), || (key, key));
-                named = nikaia_std::block::Text::from(after.to_string());
-                owner = before_last(&named, ".");
-            }
-            if !self.declared_here.contains(nikaia_std::index::as_text(&owner)) { foreign.push_in((nikaia_std::block::Text::from(key.to_string()), named), nikaia_std::block::place::Block); }
-        }
-        for (key, named) in foreign.iter() {
+        for (key, named) in self.foreign() {
             let why = format!("`{}` belongs to another file of this package, and that file's own pass decides its count - this one reads only one of the two", named);
             self.forced.push(Forced { key: nikaia_std::block::Text::from(key.to_string()), why, fallback: Some(Fallback::ForeignFile) });
         }
     }
+    #[inline(always)]
+    pub(crate) fn foreign(&self) -> Vec<(String, String)> {
+        let mut foreign: Vec<(String, String)> = vec![];
+        for key in self.index.keys() {
+            if !key.contains("::") { continue; }
+            let (owner, named) = owner_of_slot(key);
+            if !self.declared_here.contains(nikaia_std::index::as_text(&owner)) { foreign.push((nikaia_std::block::Text::from(key.to_string()), named)); }
+        }
+        foreign
+    }
+    pub(crate) fn outside_holds(&mut self, outside: &collections::BTreeSet<String>, crossings_are_possible: bool) {
+        for key in outside.iter() {
+            if !self.index.contains_key(nikaia_std::index::as_text(&key)) { continue; }
+            let (owner, named) = owner_of_slot(key);
+            if !crossings_are_possible { self.kept.push((nikaia_std::block::Text::from(key.to_string()), format!("`{}` goes into a keep in another file of this package", named))); } else if self.declared_here.contains(nikaia_std::index::as_text(&owner)) {
+                let why = format!("another file of this package uses `{}` too, and that file's own pass holds it at the atomic count - one allocation has one count", named);
+                self.forced.push(Forced { key: nikaia_std::block::Text::from(key.to_string()), why, fallback: Some(Fallback::ForeignFile) });
+            }
+        }
+    }
+    #[inline(always)]
+    pub(crate) fn kept_with(&mut self, outside: &collections::BTreeSet<String>) -> Vec<String> {
+        let mut roots = self.kept_roots();
+        for key in outside.iter() { if self.index.contains_key(nikaia_std::index::as_text(&key)) { roots.insert(self.class_of(key)); } }
+        let mut keys: Vec<String> = vec![];
+        if roots.is_empty() { return keys; }
+        for (root, members) in self.members_by_root() { if roots.contains(&root) { keys.extend(members); } }
+        keys
+    }
+}
+
+pub(crate) fn owner_of_slot(key: &str) -> (String, String) {
+    let named = key.strip_prefix(::core::convert::AsRef::<str>::as_ref(&format!("{}::", FIELDS)));
+    if named.is_some() { return (before_last(named.as_ref().unwrap(), "."), nikaia_std::block::Text::from(named.as_ref().unwrap().to_string())); }
+    (before_last(key, "::"), nikaia_std::block::Text::from(key.to_string()))
+}
+
+pub fn a_slot_can_be_shared(own: &Ledger) -> bool {
+    a_field_holds_shared(own) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match own.functions.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |contract| {
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple38363| {
+            let (_, ty) = __nikaia_tuple38363;
+            holds_shared(ty)
+        }) { __nikaia_found = true; break; } } __nikaia_found } } }) || holds_shared(nikaia_std::index::or(signature.result.as_ref(), || &Ty::Unknown))
+    }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+pub fn sharing_outside(files: &mut Vec<Slots>, crossings_are_possible: bool) -> collections::BTreeSet<String> {
+    let mut outside: collections::BTreeSet<String> = collections::BTreeSet::new();
+    if crossings_are_possible {
+        for file in files.iter() { for (key, _) in file.foreign() { outside.insert(key); } }
+        return outside;
+    }
+    let mut before: i64 = -1;
+    while before != outside.len() as i64 {
+        before = outside.len() as i64;
+        for file in files.iter_mut() { outside.extend((*file).kept_with(&outside)); }
+    }
+    outside
 }
 
 pub(crate) fn before_last(text: &str, separator: &str) -> String {
@@ -871,7 +917,6 @@ pub(crate) fn declared_here(names: &winnow_grammar::InternerContext, items: &[Sp
                     let own = method_name(names, &method.node);
                     if !own.is_empty() { out.insert(format!("{}::{}", owner, own)); }
                 }
-                out.insert(owner);
             },
             _ => { },
         }
@@ -1081,7 +1126,16 @@ pub fn sharing_moves_of(facts: &CheckFacts) -> SharingMoves {
     SharingMoves { known: true, moved: facts.moved_handles.copy_owned(), stored: facts.stored_handles.copy_owned(), stored_fields: facts.stored_handle_fields.copy_owned(), task_handles: facts.task_handles.copy_owned(), pooled: facts.async_pooled.iter().copied().chain(facts.async_pooled_lent.iter().copied()).collect(), put_statements: statements, put_arguments: arguments, put_values: values, let_types: lets }
 }
 
-pub fn sharing_of(program: &Program, asked: &Asked<'_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut impl ::core::ops::FnMut(&Type) -> Ty, crossings_are_possible: bool, moves: SharingMoves) -> Sharing {
+pub fn sharing_of(program: &Program, asked: &Asked<'_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut impl ::core::ops::FnMut(&Type) -> Ty, crossings_are_possible: bool, moves: SharingMoves, outside: &collections::BTreeSet<String>) -> Sharing {
+    let mut slots = sharing_slots(program, asked, &mut *holes_of, &mut *ty_of, crossings_are_possible, moves);
+    slots.outside_holds(outside, crossings_are_possible);
+    if !crossings_are_possible { slots.only_keeps_force(); }
+    let mut sharing = decided(&mut slots);
+    if !crossings_are_possible { every_count_plain(&mut sharing); }
+    sharing
+}
+
+pub fn sharing_slots(program: &Program, asked: &Asked<'_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut impl ::core::ops::FnMut(&Type) -> Ty, crossings_are_possible: bool, moves: SharingMoves) -> Slots {
     let mut walk = SharingWalk { slots: Slots::new(declared_here(asked.names, &program.items)), parallel: collections::BTreeSet::new(), function: String::from(""), scope: collections::BTreeMap::new(), library_keys: collections::BTreeMap::new(), own_keys: collections::BTreeMap::new(), moves, variants: variants_here(asked.names, &program.items), keep_holders: collections::BTreeSet::new(), fields_asked: false, fields_hold: false, fields_of: collections::BTreeMap::new() };
     if crossings_are_possible {
         for item in program.items.iter() {
@@ -1104,14 +1158,12 @@ pub fn sharing_of(program: &Program, asked: &Asked<'_, '_, '_>, holes_of: &mut i
             Item::Struct { name, fields, is_public, .. } => {
                 let is_public = *is_public; let name = *name;
                 if is_public { public_fields(asked.names.resolve(name), fields, asked, &mut *ty_of, &mut walk); }
+                if !crossings_are_possible { noted_fields(asked.names.resolve(name), fields, asked, &mut *ty_of, &mut walk); }
             },
             _ => { },
         }
     }
-    if !crossings_are_possible { walk.slots.only_keeps_force(); }
-    let mut sharing = decided(&mut walk.slots);
-    if !crossings_are_possible { every_count_plain(&mut sharing); }
-    sharing
+    walk.slots
 }
 
 pub const KEEP: &str = "<keep>";
@@ -1161,6 +1213,14 @@ pub fn keeps_count_of(item: &Item, owner: &str, holders: collections::BTreeSet<S
         }
     }
     (Count::Atomic, None)
+}
+
+#[inline(always)]
+pub(crate) fn noted_fields(owner: &str, fields: &[FieldDef], asked: &Asked<'_, '_, '_>, ty_of: &mut impl ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
+    for field in fields.iter() {
+        let ty = ty_of(&field.ty);
+        if holds_shared(&ty) { walk.slots.note(FIELDS, &format!("{}.{}", owner, asked.names.resolve(field.name)), ty, true, false); }
+    }
 }
 
 #[inline(always)]
