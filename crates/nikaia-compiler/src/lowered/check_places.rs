@@ -90,11 +90,11 @@ impl CheckState {
     pub(crate) fn a_return_out_of_an_async_form(&mut self, span: &Span) { self.findings.push(check_refusal("NK1132", span, String::from("`return` leaves the function, but it stands inside an `async` form."), vec![String::from("A task is a boundary no jump leaves, and an `async { … }` waits for its tasks at its end.")], Some(String::from("For a task of several steps that can end early, write `async fn { … }`: `return` in it ends the task with its value.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn arguments_of(&self, on: &Ty) -> collections::BTreeMap<String, Ty> {
+    pub(crate) fn arguments_of(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty) -> collections::BTreeMap<String, Ty> {
         let mut bound: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
         match on {
             Ty::Named { name, args, .. } => {
-                let order = match *nikaia_std::index::get(&self.struct_parameters, name) { Some(__nikaia_value) => __nikaia_value, None => return bound };
+                let order = self.parameters_of(world, name);
                 let mut at: i64 = 0;
                 while at < order.len() as i64 && at < args.len() as i64 {
                     if !(*unsafe { nikaia_std::proven::read(&args, (at) as usize) }).is_open() { bound.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&order, (at) as usize) }).to_string()), (*unsafe { nikaia_std::proven::read(&args, (at) as usize) }).clone()); }
@@ -104,6 +104,17 @@ impl CheckState {
             _ => { },
         }
         bound
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn parameters_of(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<String> {
+        match self.struct_parameters.get(nikaia_std::index::as_text(&name)) {
+            None => { },
+            Some(order) => { return order.copy_owned(); },
+        }
+        if self.structs.contains_key(nikaia_std::index::as_text(&name)) { return vec![]; }
+        let contract = match *nikaia_std::index::get(&world.own.types, name) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.types, name) { Some(__nikaia_value) => __nikaia_value, None => return vec![] } };
+        type_params(contract)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

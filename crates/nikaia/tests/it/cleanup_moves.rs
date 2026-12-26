@@ -14,14 +14,14 @@ use std::process::Command;
 
 use nikaia::testing::assets::Reads;
 use nikaia::testing::check::{self, Finding, Kept, Newly};
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 
 fn findings(source: &str, moved: &[(&str, &str, bool)]) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     let mut newly = Newly::new();
     for (callee, param, now) in moved {
         newly.keeps.entry(callee.to_text()).or_default().push(Kept {
@@ -135,7 +135,7 @@ fn nothing_is_said_where_no_teardown_moved() {
 #[test]
 fn a_parameter_put_into_a_list_literal_is_kept() {
     let parsed = parse_to_ast(PROGRAM).expect("the source parses");
-    let own = Ledger::infer(&parsed);
+    let own = nikaia::contracts::infer(&parsed);
     let look = own.functions.get("look").expect("look is in the ledger");
     assert!(look.keeps.contains(&"h".to_text()), "{look:#?}");
 
