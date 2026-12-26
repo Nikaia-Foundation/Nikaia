@@ -1,0 +1,119 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/tree/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo test --test it
+warning: Unused rule: 'fn_arg_list'
+warning: Unused rule: 'ident_list'
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+
+running 2828 tests
+i...................................................................................... 87/2828
+........................................................................test build_time_dependencies::a_grammar_action_calls_a_dependency_at_build_time has been running for over 60 seconds
+test build_time_dependencies::a_grammar_action_calls_another_file_of_its_package has been running for over 60 seconds
+test build_time_dependencies::the_build_time_program_links_no_c_library has been running for over 60 seconds
+test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+............... 174/2828
+....................................................................................... 261/2828
+....................................................................................... 348/2828
+....................................................................................... 435/2828
+....................................................................................... 522/2828
+...................................................................... 592/2828
+examples::no_example_is_neither_run_nor_declared --- FAILED
+....................................................................................... 680/2828
+....................................................................................... 767/2828
+..........iii.....................................................................ii... 854/2828
+....................................................................................... 941/2828
+....................................................................................... 1028/2828
+....................................................................................... 1115/2828
+....................................................................................... 1202/2828
+....................................................................................... 1289/2828
+.................................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+...................................................... 1376/2828
+...............................iiiii................................................... 1463/2828
+....................................................................................... 1550/2828
+....................................................................................... 1637/2828
+...................i................................................................... 1724/2828
+....................................................................................... 1811/2828
+....................................................................................... 1898/2828
+....................................................................................... 1985/2828
+....................................................................................... 2072/2828
+....................................................................................... 2159/2828
+....................................................................................... 2246/2828
+....................................................................................... 2333/2828
+....................................................................................... 2420/2828
+....................................................................................... 2507/2828
+....................................................................................... 2594/2828
+....................................................................................... 2681/2828
+....................................................................................... 2768/2828
+............................................................
+failures:
+
+---- examples::no_example_is_neither_run_nor_declared stdout ----
+
+thread 'examples::no_example_is_neither_run_nor_declared' (26755) panicked at crates/nikaia/tests/it/examples.rs:104:13:
+examples/http/ checks nothing: give it an output test (`tests/NAME.stdout` or `tests/NAME.out/`, ADR-269 D13, ADR-247), or add the directory to DIRECTORIES_CHECKED_ELSEWHERE with the test that checks it
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    examples::no_example_is_neither_run_nor_declared
+
+test result: FAILED. 2815 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 380.05s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+7e7c6e34d6 ledgers: regenerate for the tree under test
+8bef0ee10b Merge origin/develop into the tree lane
+56a079a87b A view read out of a local struct or list points into what it views, not into the local
+01437d3bea Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+52c566dd81 known: a struct of views taken apart into a new struct ends in NK1343
+e87bd94630 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+30e362855e Merge origin/develop into the tree lane
+92ce690947 known: an_if_arm_moving_what_the_other_lends.nika passes, moved into tests/
+420e57b6c7 ledgers: regenerate for the tree under test
+8edcc5344f compiler: check --tree and check --walk agree on a call with a spread
+a49615da49 Merge origin/develop into the tree lane
+b263da87a2 `nikaia check --tree FILE` prints a program's syntax tree as JSON, with the numbers of `--walk`
+8a5a959d05 A result handed on `mut` before it is returned holds in each view what any of them held
+4c104ae9ff Merge remote-tracking branch 'origin/develop' into develop
+89d058b50b Text given to a field written `ref String` lives in the keep of what views it
+d5933e554d The known defects of text given to a field, a part or a with field written ref String
+e70406bfeb Merge remote-tracking branch 'origin/develop' into develop
+74c9496ce7 Merge remote-tracking branch 'origin/develop' into develop
+6802181b2d ledgers: regenerate for the tree under test
+5212dd7b46 A read made before a taking at the same place is not after it (Part of #5052)
+c82e46b3c6 Merge remote-tracking branch 'origin/develop' into develop
+84bb5eea83 The inclusive ranges of two #5178 tests say that they are meant
+4ec58d835f Merge remote-tracking branch 'origin/develop' into develop
+9e608b00f3 Merge remote-tracking branch 'origin/develop' into develop
+04e65409ac Text made beside a view in a `??` that jumps is read as a view
+db01173410 The known defect of text made beside a view in a `??` chain that jumps
+c975d53e9a Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c3d63c5771 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+506e96b7d4 The list's source is filed under a guard that bounds its name
+c1422453ef Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+97d491de68 A list, a map or a struct viewed past its block lives in the keep of what views it
+8d60822241 The known defect of a list made in an inner block and viewed past it
+270e616993 known: a_bare_number_loop_variable_indexes_a_list_after_its_name_is_reused.nika passes, moved into tests/
+86bff74a82 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+74eeb9a2b7 The syntax tree says how nested names are bound, and the views count their indexes again
+66c6d84937 Merge remote-tracking branch 'origin/develop' into develop
+7152726a8b The syntax tree's nodes say the words, marks and further names written with them
+5779116f1f An option made in the call is bound before it is opened
+0279b08ffe A struct of views lent to a method of a loop variable is not kept
+44770fc803 The known defect of a struct of views lent to a method of a loop variable
+a49a0e0117 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+63cbc85374 A name lent into a `ref` field of a struct literal is not taken for a move
+703f9999ea A view out of a lent struct can be stored in a `mut` parameter
+004fc1a1dd The known defect of a view out of a lent struct stored in a `mut` parameter
+b58839c6e6 A node's place in the tree ends at its last token
+
+Briefs and reports of this batch (docs/briefs/tree/unpushed.txt, untracked working files):
+docs/briefs/tree/issue-5433.md
+docs/briefs/tree/issue-5433.md.report.md
