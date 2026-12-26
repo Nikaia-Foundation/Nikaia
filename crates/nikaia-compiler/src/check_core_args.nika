@@ -1558,6 +1558,9 @@ fn check_core_list_literal[H: CheckHost](
 		// **A list of views is lent what it holds** (ADR-views-v5 D5, #4984),
 		// as a `ref` field is: `[own[0]]` under `Vec[ref P]` is a view.
 		let held: Ty = views_of?.clone() ?? Ty::Unknown
+		if check_core_places_held_view(held, walked[at]) {
+			state.facts.held_views.insert(node_key(item))
+		}
 		if check_core_args_lent_item(state, world, item, walked[at], held) {
 			// Under `Vec[ref P?]` the lent value stands in `Some(…)`.
 			if check_arguments_nullable(held) && !check_arguments_nullable(walked[at]) {

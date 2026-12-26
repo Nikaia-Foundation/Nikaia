@@ -720,13 +720,18 @@ fn check_walked_entries_kept(mut state: CheckState, world: ref CheckWorld) sync 
 
 /// **Where values and views go** (`NK2302`, `NK2305`, `NK2303`).
 @inline(never)
-fn check_walked_views[P: CheckWalkedPasses](mut state: CheckState, passes: ref P) sync {
+fn check_walked_views[P: CheckWalkedPasses](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	passes: ref P,
+) sync {
 	// Where a value goes, not what a type is (`NK2302`).
 	state.findings.extend(passes.view_findings(state.facts.let_types))
 	// Where a view points and when it is used (`NK2305`).
 	let coalesced = vc_coalesced(state.facts)
 	let mut_viewed = vc_mut_viewed(state.facts)
 	let lent_args = vc_lent_args(state.facts)
+	let lent_fields = vc_lent_fields(state.facts, world.here.viewed_arms)
 	state.findings.extend(passes.view_change_findings(
 		state.facts.lent_lets,
 		coalesced,
@@ -735,7 +740,7 @@ fn check_walked_views[P: CheckWalkedPasses](mut state: CheckState, passes: ref P
 		state.facts.view_holders,
 		state.facts.cut_gives,
 		state.facts.pos_views,
-		state.facts.lent_fields,
+		lent_fields,
 		lent_args,
 		state.facts.read_ahead,
 		state.facts.copied_views,
@@ -809,7 +814,7 @@ pub fn check_walked_walk[H: CheckHost, P: CheckWalkedPasses](
 	if computes {
 		check_walked_prove(state, passes)
 		check_walked_entries_kept(state, world)
-		check_walked_views(state, passes)
+		check_walked_views(state, world, passes)
 	}
 	// Part I 4.7: it reads the ledger's **finished** `sync` column (ADR-080).
 	state.findings.extend(passes.trait_findings())

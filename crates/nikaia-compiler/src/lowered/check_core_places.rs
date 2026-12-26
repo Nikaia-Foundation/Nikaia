@@ -527,8 +527,6 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
         Ty::Named { ref name, ref args, view } => view && args.is_empty() && (name == TEXT_VIEW || type_last_segment(name) == "String"),
         _ => false,
     };
-    let ends = !owned_text && check_core_places_ends_before(&state, world, expr, value, field);
-    if ends { state.facts.lent_fields.remove(&key); }
     if text_view && owned_text && state.facts.lent_fields.contains(&key) { found = want.clone(); }
     if !owned_text {
         let local = match value {
@@ -550,7 +548,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
             None => local,
             Some(v) => local || check_core_stmt_a_place(&state, v),
         };
-        if !opening.is_empty() && placed && !ends {
+        if !opening.is_empty() && placed {
             state.facts.lent_fields.insert(key);
             state.facts.opened_fields.insert(key, opening);
             let shorthand = if value.is_none() { state.binding_id(field) } else { None };
@@ -589,22 +587,6 @@ pub(crate) fn check_core_places_a_view_into_an_option(state: &CheckState, world:
     }
 }
 
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn check_core_places_ends_before(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, value: Option<&Expr>, field: &str) -> bool {
-    match expr {
-        Expr::With { .. } => { },
-        _ => { return false; },
-    }
-    let to = match state.flow.lent_to { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let root = match value {
-        None => nikaia_std::block::Text::from(field.to_string()),
-        Some(v) => match state.rooted_at(world, v) { Some(__nikaia_value) => __nikaia_value, None => return false },
-    };
-    let local = match state.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    !local.lent && state.frame_holding(&root) > to
-}
-
 #[inline(always)]
 pub(crate) fn check_core_places_field_type(declared: &[FieldContract], field: &str) -> Option<Ty> {
     for f in declared.iter() { if f.name == field { return Some(f.ty.clone()); } }
@@ -636,6 +618,7 @@ pub(crate) fn check_core_places_a_field_given<H: CheckHost>(state: &mut CheckSta
     let given = check_core_places_given(state, world, host, (init.value).as_ref(), &field, span);
     state.flow.lambda_expected = None;
     if check_core_places_lent_field(&field_ty, &given) { state.facts.lent_fields.insert(key); }
+    if check_core_places_held_view(&field_ty, &given) { state.facts.held_views.insert(key); }
     if code_field { check_core_places_stored(state, world, host, (init.value).as_ref(), &format!("{}.{}", name, field)); }
     given
 }
@@ -803,6 +786,16 @@ pub(crate) fn check_core_places_lent_field(want: &Ty, given: &Ty) -> bool {
         _ => false,
     };
     viewed && owned
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_places_held_view(want: &Ty, given: &Ty) -> bool {
+    let viewed = match want {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_a_view() },
+        _ => want.is_a_view(),
+    };
+    viewed && given.is_a_view()
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

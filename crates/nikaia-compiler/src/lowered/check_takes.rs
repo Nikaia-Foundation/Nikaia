@@ -1893,7 +1893,7 @@ pub fn a_taking_text_walk(words: &winnow_grammar::InternerContext, keeps: &colle
         _ => false,
     };
     if !owned { return false; }
-    a_walked_name_handed_whole(words, kept, bindings, body)
+    a_walked_name_handed_whole(words, kept, bindings, body, &collections::BTreeSet::new())
 }
 
 pub fn kept_params_of(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeMap<String, Vec<i64>> {
@@ -1933,7 +1933,7 @@ pub fn kept_params_of(words: &winnow_grammar::InternerContext, items: &[Spanned<
                             Some(__nikaia_it) => Some(__nikaia_it.contains(&at)),
                             None => None,
                         }, || true) { continue; }
-                        if a_name_handed_on(words, &kept, &vec![arg.name], body, false) { found.push_in(at, nikaia_std::block::place::Block); }
+                        if a_name_handed_on(words, &kept, &vec![arg.name], body, false, &collections::BTreeSet::new()) { found.push_in(at, nikaia_std::block::place::Block); }
                     } } } }
                     if !found.is_empty() {
                         let mut now = nikaia_std::index::or(match kept.get(nikaia_std::index::as_text(&callee)) {
@@ -1955,10 +1955,10 @@ pub fn kept_params_of(words: &winnow_grammar::InternerContext, items: &[Spanned<
     kept
 }
 
-pub fn a_walked_name_handed_whole(words: &winnow_grammar::InternerContext, kept: &collections::BTreeMap<String, Vec<i64>>, bindings: &[winnow_grammar::Symbol], body: &Block) -> bool { a_name_handed_on(words, kept, bindings, body, true) }
+pub fn a_walked_name_handed_whole(words: &winnow_grammar::InternerContext, kept: &collections::BTreeMap<String, Vec<i64>>, bindings: &[winnow_grammar::Symbol], body: &Block, lending: &collections::BTreeSet<(i64, String)>) -> bool { a_name_handed_on(words, kept, bindings, body, true, lending) }
 
 #[inline(always)]
-pub(crate) fn a_name_handed_on(words: &winnow_grammar::InternerContext, kept: &collections::BTreeMap<String, Vec<i64>>, bindings: &[winnow_grammar::Symbol], body: &Block, returns: bool) -> bool {
+pub(crate) fn a_name_handed_on(words: &winnow_grammar::InternerContext, kept: &collections::BTreeMap<String, Vec<i64>>, bindings: &[winnow_grammar::Symbol], body: &Block, returns: bool, lending: &collections::BTreeSet<(i64, String)>) -> bool {
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for b in bindings.iter() {
         let b = *b;
@@ -1980,23 +1980,23 @@ pub(crate) fn a_name_handed_on(words: &winnow_grammar::InternerContext, kept: &c
             Expr::MethodCall { method, args, .. } => { let method = *method; puts_its_argument(words.resolve(method)) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { walked_one_of(words, arg, &names, returns) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
             Expr::ListLit { items, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| { walked_one_of(words, item, &names, returns) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
             Expr::Tuple(items, _) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| { walked_one_of(words, item, &names, returns) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-            Expr::StructLit { fields, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| {
-                match &field.value {
-                    None => names.contains(nikaia_std::index::as_text(&(words.resolve(field.name)))),
-                    Some(value) => walked_one_of(words, value, &names, returns),
-                }
-            }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-            Expr::With { base, fields, .. } => { let base = nikaia_std::boxed::open(base); walked_one_of(words, base, &names, returns) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| {
-                match &field.value {
-                    None => names.contains(nikaia_std::index::as_text(&(words.resolve(field.name)))),
-                    Some(value) => walked_one_of(words, value, &names, returns),
-                }
-            }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
+            Expr::StructLit { fields, .. } => walked_in_a_field(words, node_key(expr), fields, &names, returns, lending),
+            Expr::With { base, fields, .. } => { let base = nikaia_std::boxed::open(base); walked_one_of(words, base, &names, returns) || walked_in_a_field(words, node_key(expr), fields, &names, returns, lending) },
             _ => false,
         };
         if handed { return true; }
     }
     walked_assigns_a_name(words, body, &names, returns)
+}
+
+pub(crate) fn walked_in_a_field(words: &winnow_grammar::InternerContext, node: i64, fields: &[FieldInit], names: &collections::BTreeSet<String>, returns: bool, lending: &collections::BTreeSet<(i64, String)>) -> bool {
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| {
+        if lending.contains(&(node, nikaia_std::block::Text::from(words.resolve(field.name).to_string()))) { return false; }
+        match &field.value {
+            None => names.contains(nikaia_std::index::as_text(&(words.resolve(field.name)))),
+            Some(value) => walked_one_of(words, value, names, returns),
+        }
+    }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 pub(crate) fn walked_one_of(words: &winnow_grammar::InternerContext, expr: &Expr, names: &collections::BTreeSet<String>, fields: bool) -> bool {

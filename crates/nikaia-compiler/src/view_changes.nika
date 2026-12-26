@@ -101,7 +101,8 @@ pub struct VcAsk {
 	pub positions: ref collections::BTreeMap[i64, Vec[(String, Expr)]],
 	/// The values lent into a `ref` field of a struct literal, or into a list
 	/// or a map of views by one of its methods, by their nodes
-	/// (`lent_fields`, ADR-views-v5 D5, #3019, #4982).
+	/// (`lent_fields`, ADR-views-v5 D5, #3019, #4982), and those that were
+	/// views already (`held_views`, `vc_lent_fields`).
 	pub lent_fields: ref collections::BTreeSet[i64],
 	/// The arguments the lowering writes a `&` for, by their nodes
 	/// (`lent_args`, ADR-views-v5 D1), and the places lent at the end of a
@@ -340,6 +341,22 @@ fn vc_coalesced(facts: ref CheckFacts) -> collections::BTreeSet[i64] {
 fn vc_lent_args(facts: ref CheckFacts) -> collections::BTreeSet[i64] {
 	let mut ids = facts.lent_args.clone()
 	ids.extend(facts.lent_reads.clone())
+	return ids
+}
+
+/// **What a field or a list holds as a view** (ADR-views-v5 D5): the values
+/// lent into it, and those that were views already. A name in `viewed`
+/// (`VcAsk.viewed`) stays in its keep and is watched as such.
+fn vc_lent_fields(
+	facts: ref CheckFacts,
+	viewed: ref collections::BTreeSet[i64],
+) -> collections::BTreeSet[i64] {
+	let mut ids = facts.lent_fields.clone()
+	for held in facts.held_views {
+		if !viewed.contains(held) {
+			ids.insert(held)
+		}
+	}
 	return ids
 }
 

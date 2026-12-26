@@ -1,0 +1,71 @@
+// **A list keeps the struct declared after it that it holds a view of**
+// (ADR-tether-v1 D9, #5140): the list is dropped last, so the struct stays
+// for it. A variable of a struct reads no view when it ends, so what is lent
+// to it stays where it is, also a struct with a `Shared` field.
+
+struct Tree {
+	name: String,
+}
+
+struct View {
+	t: ref Tree,
+}
+
+struct Holder {
+	items: Vec[View],
+}
+
+struct Part {
+	name: String,
+	uses: Shared[i64],
+}
+
+struct Seen {
+	part: ref Part,
+}
+
+fn tree(n: i64) -> Tree {
+	return Tree { name: f"t{n}" }
+}
+
+fn put(t: ref Tree, mut out: Vec[View]) {
+	out.push(View { t: t })
+}
+
+fn lists() throws {
+	let first = tree(0)
+	let mut out: Vec[View] = []
+	let mut again = [View { t: first }]
+	let mut held = Holder { items: [View { t: first }] }
+	println(f"before: {again[0].t.name} {held.items[0].t.name}")
+	let t = tree(1)
+	out.push(View { t: t })
+	let u = tree(2)
+	put(u, out)
+	println(f"pushed: {out[0].t.name} {out[1].t.name}")
+	let w = tree(3)
+	again = [View { t: w }]
+	println(f"assigned: {again[0].t.name}")
+	let x = tree(4)
+	held.items.push(View { t: x })
+	println(f"in a field: {held.items[1].t.name}")
+	let y = tree(5)
+	held = Holder { items: [View { t: y }] }
+	println(f"in a literal: {held.items[0].t.name}")
+}
+
+fn structs() throws {
+	let first = Part { name: "p1", uses: Shared(1) }
+	let mut v = Seen { part: first }
+	let mut typed: Seen? = null
+	println(f"before: {v.part.name} {typed == null}")
+	let p = Part { name: "p2", uses: Shared(2) }
+	v = Seen { part: p }
+	typed = Seen { part: p }
+	println(f"after: {v.part.name} {typed?.part?.name ?? "none"}")
+}
+
+fn main() throws {
+	lists()
+	structs()
+}

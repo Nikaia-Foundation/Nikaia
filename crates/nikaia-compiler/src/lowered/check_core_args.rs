@@ -815,6 +815,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || Ty::Unknown);
+        if check_core_places_held_view(&held, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }) { state.facts.held_views.insert(node_key(item)); }
         if check_core_args_lent_item(state, world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }, &held) {
             if check_arguments_nullable(&held) && !check_arguments_nullable(unsafe { nikaia_std::proven::read(&walked, (at) as usize) }) { state.some_at_the_tails(item); }
             { let __nikaia_stored = held; unsafe { nikaia_std::proven::write(&mut walked, (at) as usize, __nikaia_stored) }; }

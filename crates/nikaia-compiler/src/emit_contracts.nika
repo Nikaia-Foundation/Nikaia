@@ -450,6 +450,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	let coalesced = vc_coalesced(state.facts)
 	let mut_viewed = vc_mut_viewed(state.facts)
 	let lent_args = vc_lent_args(state.facts)
+	let lent_fields = vc_lent_fields(state.facts, units[0].viewed_arms)
 	let ask = VcAsk {
 		names: words,
 		items: items,
@@ -466,7 +467,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		view_holders: state.facts.view_holders,
 		cut_gives: state.facts.cut_gives,
 		positions: state.facts.pos_views,
-		lent_fields: state.facts.lent_fields,
+		lent_fields: lent_fields,
 		lent_args: lent_args,
 		read_ahead: state.facts.read_ahead,
 		copied_views: state.facts.copied_views,

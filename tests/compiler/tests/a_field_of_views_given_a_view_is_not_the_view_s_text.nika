@@ -1,0 +1,23 @@
+//! **A `ref` field given what is a view already holds the view** (ADR-views-v5
+//! D5): the text stays where it is, so changing the struct in place, or handing
+//! it on to be changed, changes no text another view still reads.
+struct One {
+	word: String,
+	n: i64,
+}
+
+fn grow(mut one: One) {
+	one.n += 1
+}
+
+fn main() throws {
+	let text = " ab "
+	let cut = text.trim()
+	let mut one = One { word: text, n: 0 }
+	one.word = "new"
+	grow(one)
+	println(f"{cut} {one.word} {one.n}")
+	let mut parts: Vec[ref String] = [text, cut]
+	parts.push("last")
+	println(f"{cut} {parts.len()}")
+}

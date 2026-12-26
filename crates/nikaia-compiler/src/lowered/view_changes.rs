@@ -167,6 +167,15 @@ pub(crate) fn vc_lent_args(facts: &CheckFacts) -> collections::BTreeSet<i64> {
     ids
 }
 
+pub(crate) fn vc_lent_fields(facts: &CheckFacts, viewed: &collections::BTreeSet<i64>) -> collections::BTreeSet<i64> {
+    let mut ids = facts.lent_fields.copy_owned();
+    for held in facts.held_views.iter() {
+        let held = *held;
+        if !viewed.contains(&held) { ids.insert(held); }
+    }
+    ids
+}
+
 pub(crate) fn vc_mut_viewed(facts: &CheckFacts) -> collections::BTreeSet<i64> {
     let mut ids: collections::BTreeSet<i64> = collections::BTreeSet::new();
     ids.extend(facts.mut_view_reads.keys().copied());

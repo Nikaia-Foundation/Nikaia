@@ -1,0 +1,52 @@
+// **A local lent to a variable outside and handed over whole afterwards stays
+// out of the function's keep** (#5140): the list takes it, and nothing reads
+// the view after that.
+
+struct Tree {
+	name: String,
+	n: i64,
+}
+
+struct View {
+	t: ref Tree,
+	n: i64,
+}
+
+struct Counted {
+	name: String,
+	n: Shared[i64],
+}
+
+struct Count {
+	of: ref Counted,
+}
+
+fn eat(t: Tree) -> i64 {
+	return t.n
+}
+
+fn main() throws {
+	let first = Tree { name: f"a{1}", n: 0 }
+	let mut v = View { t: first, n: 1 }
+	let mut kept: Vec[Tree] = []
+	if v.n == 1 {
+		let t = Tree { name: f"b{1}", n: 5 }
+		v = View { t: t, n: 2 }
+		println(v.n)
+		kept.push(t)
+	}
+	if kept.len() == 1 {
+		let t = Tree { name: f"c{1}", n: 6 }
+		v = View { t: t, n: 3 }
+		println(v.n)
+		println(eat(t))
+	}
+	println(f"{first.n} {kept[0].name}")
+	// A local of the variable's own block needs no keep, so one that cannot be
+	// put into it is lent as it is.
+	let one = Counted { name: f"d{1}", n: Shared(1) }
+	let mut count = Count { of: one }
+	let two = Counted { name: f"e{2}", n: Shared(2) }
+	count = Count { of: two }
+	println(count.of.name)
+}

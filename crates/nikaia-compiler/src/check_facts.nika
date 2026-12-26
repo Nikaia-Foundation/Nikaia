@@ -1402,6 +1402,10 @@ pub struct CheckFacts {
 	/// a list or map of views by one of its methods (#4982), by the value: the
 	/// counterpart of `lent_args` for a call.
 	pub lent_fields: collections::BTreeSet[i64],
+	/// **A value that is a view already and goes into a field, or a list
+	/// literal, declared to hold views** (ADR-views-v5 D5), by the value: it
+	/// goes in as a view like one of `lent_fields`, and no `&` is written.
+	pub held_views: collections::BTreeSet[i64],
 	/// **Of those, a `T?` of its own lent inside its option** (Part I 2.3,
 	/// #4290), by the value, with how it is opened below: `.as_deref()` or
 	/// `.as_ref()`, written in place of the `&`.
@@ -2220,6 +2224,7 @@ impl CheckFacts {
 			emitting_entries: collections::BTreeSet(),
 			emitting_rules: collections::BTreeSet(),
 			lent_fields: collections::BTreeSet(),
+			held_views: collections::BTreeSet(),
 			opened_fields: collections::BTreeMap(),
 			lookup_keys: collections::BTreeSet(),
 			boxed_members: collections::BTreeMap(),

@@ -400,12 +400,13 @@ pub(crate) fn check_walked_entries_kept(state: &mut CheckState, world: &CheckWor
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(never)]
-pub(crate) fn check_walked_views<P: CheckWalkedPasses>(state: &mut CheckState, passes: &P) {
+pub(crate) fn check_walked_views<P: CheckWalkedPasses>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, passes: &P) {
     state.findings.extend(passes.view_findings(&state.facts.let_types));
     let coalesced = vc_coalesced(&state.facts);
     let mut_viewed = vc_mut_viewed(&state.facts);
     let lent_args = vc_lent_args(&state.facts);
-    state.findings.extend(passes.view_change_findings(&state.facts.lent_lets, &coalesced, &mut_viewed, &state.facts.receiver_views, &state.facts.view_holders, &state.facts.cut_gives, &state.facts.pos_views, &state.facts.lent_fields, &lent_args, &state.facts.read_ahead, &state.facts.copied_views, &state.facts.handed_as));
+    let lent_fields = vc_lent_fields(&state.facts, world.here.viewed_arms);
+    state.findings.extend(passes.view_change_findings(&state.facts.lent_lets, &coalesced, &mut_viewed, &state.facts.receiver_views, &state.facts.view_holders, &state.facts.cut_gives, &state.facts.pos_views, &lent_fields, &lent_args, &state.facts.read_ahead, &state.facts.copied_views, &state.facts.handed_as));
     let (plans, refused) = passes.tethered();
     if plans.is_some() { state.facts.keep_plans = std::convert::identity(plans); }
     state.findings.extend(refused);
@@ -435,7 +436,7 @@ pub fn check_walked_walk<H: CheckHost, P: CheckWalkedPasses>(state: &mut CheckSt
     if computes {
         check_walked_prove(state, passes);
         check_walked_entries_kept(state, world);
-        check_walked_views(state, passes);
+        check_walked_views(state, world, passes);
     }
     state.findings.extend(passes.trait_findings());
     check_crossings_language_impls(state, world);
