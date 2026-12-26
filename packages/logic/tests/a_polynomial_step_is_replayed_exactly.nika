@@ -1,0 +1,30 @@
+// #4449: the polynomial steps (ADR-solver-proof-rules-v1 D4) over 0/1 atoms:
+// a clause's polynomial, a sum, a product, a modulus, an extension and a
+// clause read back from the ring are replayed exactly and accepted where
+// they refute the query, and rejected with their reason where not.
+use logic
+
+fn main() throws {
+	// The gate `z = x ∧ y` (atoms x 0, y 1, z 2) with z true and x false.
+	// Entry 5 is `z - xz` from `¬z ∨ x`, 6 is `1 - z`, 7 is `x`, 8 is `x`
+	// times `z`, and their sum (entry 9) is the constant 1: the empty clause.
+	let gate = "p cnf 3 5\n-3 1 0\n-3 2 0\n3 -1 -2 0\n3 0\n-1 0\n"
+	let inputs = "sv:i0,i1,i2,i3,i4"
+	let sum = ",p0,p3,p4,m7/1:2,a5.6.8/1.1.1"
+	println(f"valid refutation: {logic::sv_dimacs_check(gate, inputs + sum + ",L/9")}")
+	println(f"wrong product: {logic::sv_dimacs_check(gate, inputs + ",p0,p3,p4,m7/2:2,a5.6.8/1.1.1,L/9")}")
+	println(f"product of a clause: {logic::sv_dimacs_check(gate, inputs + ",m0/1:2")}")
+	println(f"sum with too few multipliers: {logic::sv_dimacs_check(gate, inputs + ",p0,p3,a5.6/1")}")
+	// 1 times 2 is 2, which modulo 4 is no 0: a contradiction; modulo 2 it is.
+	println(f"modulus 4: {logic::sv_dimacs_check(gate, inputs + sum + ",m9/2:,q10/4,L/11")}")
+	println(f"modulus 2: {logic::sv_dimacs_check(gate, inputs + sum + ",m9/2:,q10/2,L/11")}")
+	println(f"modulus 3 of 4: {logic::sv_dimacs_check(gate, inputs + sum + ",m9/2:,q10/4,q11/3")}")
+	// The fresh atom 3 is `xy`; the refutation follows, its entries one on.
+	let extended = ",e3/1:0.1,p0,p3,p4,m8/1:2,a6.7.9/1.1.1,L/10"
+	println(f"valid extension: {logic::sv_dimacs_check(gate, inputs + extended)}")
+	println(f"extension not 0/1: {logic::sv_dimacs_check(gate, inputs + ",e3/1:0_1:1")}")
+	println(f"extension on a used atom: {logic::sv_dimacs_check(gate, inputs + ",e2/1:0.1")}")
+	// `z - xz` with z true and x false is 1: the clause `¬z ∨ x` comes back.
+	println(f"clause from the ring: {logic::sv_dimacs_check(gate, inputs + ",p0,L5.0/5")}")
+	println(f"clause the ring does not give: {logic::sv_dimacs_check(gate, inputs + ",p0,L5/5")}")
+}

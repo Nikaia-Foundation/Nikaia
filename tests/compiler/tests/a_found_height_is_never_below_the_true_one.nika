@@ -1,0 +1,212 @@
+use std::collections
+// **What is found of a height is never below the true one** (#4793): each
+// function is called with 3 and the height of what it built is printed. The
+// `.bounds` file has what is found of it; of a value that grows where the walk
+// does not follow (a push of a wrapped copy, a loop, a call, a lambda) nothing.
+struct Stop {
+	at: i64,
+}
+impl Error for Stop {
+	fn message(self) -> String {
+		return f"stop {self.at}"
+	}
+}
+enum T {
+	Leaf,
+	One(T),
+	Many(Vec[T]),
+	Maybe(T?),
+	Named(collections::BTreeMap[String, T]),
+}
+fn high(t: ref T) -> i64 {
+	return match t {
+		T::Leaf => 0,
+		T::One(a) => high(a).saturating_add(1),
+		T::Many(xs) => {
+			let mut m = -1
+			for x in xs {
+				m = m.max(high(x))
+			}
+			m.saturating_add(1)
+		},
+		T::Maybe(m) => match m {
+			null => 0,
+			a => high(a).saturating_add(1),
+		},
+		T::Named(m) => {
+			let mut most = -1
+			for (_, x) in m {
+				most = most.max(high(x))
+			}
+			most.saturating_add(1)
+		},
+	}
+}
+fn base(d: i64) -> T {
+	if d >= 5 {
+		return T::Leaf
+	}
+	return T::Many([base(d + 1)])
+}
+// The old list is wrapped after a push.
+fn wrap(d: i64) -> T {
+	if d >= 5 {
+		return T::Leaf
+	}
+	let mut xs: Vec[T] = []
+	xs.push(wrap(d + 1))
+	let ys = xs.clone()
+	xs.push(T::Many(ys))
+	return T::Many(xs)
+}
+// Cleared, then a higher one put in.
+fn cleared(d: i64) -> T {
+	if d >= 5 {
+		return T::Leaf
+	}
+	let mut xs = [cleared(d + 1)]
+	xs.clear()
+	xs.push(T::One(T::One(T::One(T::Leaf))))
+	return T::Many(xs)
+}
+// The height read before the push.
+fn late(d: i64) -> T {
+	if d >= 5 {
+		return T::Leaf
+	}
+	let mut xs: Vec[T] = []
+	let before = xs.clone()
+	xs.push(late(d + 1))
+	let mut ys = before
+	ys.push(T::Many(xs))
+	return T::Many(ys)
+}
+// Grown in a loop, each turn one higher.
+fn grown(d: i64) -> T {
+	if d >= 5 {
+		return T::Leaf
+	}
+	let mut out = grown(d + 1)
+	for _ in 0..<3 {
+		out = T::Many([out])
+	}
+	return out
+}
+// Grown through a field path and an index.
+struct Bag {
+	xs: Vec[T],
+}
+fn bag(d: i64) -> T {
+	if d >= 5 {
+		return T::Leaf
+	}
+	let mut b = Bag { xs: [T::Leaf] }
+	b.xs[0] = bag(d + 1)
+	b.xs.push(T::One(bag(d + 1)))
+	return T::Many(b.xs)
+}
+fn put(mut xs: Vec[T], t: T) {
+	xs.push(T::One(T::One(t)))
+}
+// Changed by a call.
+fn called(d: i64) -> T {
+	if d >= 5 {
+		return T::Leaf
+	}
+	let mut xs: Vec[T] = []
+	put(xs, called(d + 1))
+	return T::Many(xs)
+}
+// A null part.
+fn maybe(d: i64) -> T {
+	if d >= 5 {
+		return T::Maybe(null)
+	}
+	return T::Maybe(maybe(d + 1))
+}
+fn opt(d: i64) -> T? {
+	if d >= 5 {
+		return null
+	}
+	let t = opt(d + 1) ?? T::One(T::One(T::Leaf))
+	return T::Many([t])
+}
+// A handler that goes on with a higher one.
+fn thrown(d: i64) -> T throws {
+	if d >= 5 {
+		throw Stop { at: d }
+	}
+	let t = thrown(d + 1) catch {
+		T::One(T::One(T::One(T::Leaf)))
+	}
+	return T::Many([t])
+}
+// The loop's own variable, moved on.
+fn swapped(d: i64) -> T {
+	if d >= 5 {
+		return T::Leaf
+	}
+	let mut a = T::Leaf
+	let mut b = swapped(d + 1)
+	for _ in 0..<2 {
+		let c = a.clone()
+		a = T::One(b.clone())
+		b = c
+	}
+	return T::Many([a, b])
+}
+fn mapped(d: i64) -> T {
+	if d >= 5 {
+		return T::Leaf
+	}
+	let mut m: collections::BTreeMap[String, T] = collections::BTreeMap()
+	m.insert("a", mapped(d + 1))
+	return T::Named(m)
+}
+// The same name bound again further in.
+fn hidden(d: i64) -> T {
+	if d >= 5 {
+		return T::Leaf
+	}
+	let t = hidden(d + 1)
+	let mut xs: Vec[T] = []
+	if d > 0 {
+		let t = T::One(T::One(hidden(d + 1)))
+		xs.push(t)
+	}
+	xs.push(t)
+	return T::Many(xs)
+}
+fn popped(d: i64) -> T {
+	if d >= 5 {
+		return T::Leaf
+	}
+	let mut xs = [popped(d + 1), T::Leaf]
+	xs.truncate(1)
+	return T::Many(xs)
+}
+fn lambda(d: i64) -> T {
+	if d >= 5 {
+		return T::Leaf
+	}
+	let t = lambda(d + 1)
+	let xs = [1, 2].iter().map(fn(_) { T::One(t.clone()) }).collect()
+	return T::Many(xs)
+}
+fn main() throws {
+	println(f"base {high(base(3))}")
+	println(f"wrap {high(wrap(3))}")
+	println(f"cleared {high(cleared(3))}")
+	println(f"late {high(late(3))}")
+	println(f"grown {high(grown(3))}")
+	println(f"bag {high(bag(3))}")
+	println(f"called {high(called(3))}")
+	println(f"maybe {high(maybe(3))}")
+	println(f"opt {high(opt(3) ?? T::Leaf)}")
+	println(f"thrown {high(thrown(3))}")
+	println(f"swapped {high(swapped(3))}")
+	println(f"mapped {high(mapped(3))}")
+	println(f"hidden {high(hidden(3))}")
+	println(f"popped {high(popped(3))}")
+	println(f"lambda {high(lambda(3))}")
+}

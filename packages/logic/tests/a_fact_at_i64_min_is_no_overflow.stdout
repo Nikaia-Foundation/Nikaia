@@ -1,0 +1,3 @@
+min <= a: proved
+a >= min: proved
+-1 <= a + min: proved

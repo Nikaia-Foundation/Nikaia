@@ -1,0 +1,4 @@
+build: exit 0
+imports: env.nikaia_random function
+distinct: 3
+after init: 4

@@ -1,0 +1,43 @@
+// Eleven pigeons do not fit into ten holes. Each pigeon's row,
+// `2·x0 + 3·x1 + ... + 3·x9 >= 2`, says it sits in a hole, but only once its
+// coefficients are cut down to the degree and divided: its linear
+// relaxation has room for every pigeon, so the theory's check at level 0
+// does not refute it. Every row is pseudo-Boolean, so the pick hands the
+// rows to the SAT core as constraints and learns a cut from each of their
+// conflicts (#4075, `sv_pb.nika`, RoundingSat): the cuts refute it in a few
+// conflicts, the log of the search checked (`proved`). With `pb=clauses`
+// the same constraints learn clauses, and resolution needs more conflicts
+// than the budget allows.
+use logic
+
+// The SMT-LIB file of `n + 1` pigeons in `n` holes, `x{i}_{h}` true where
+// pigeon `i` sits in hole `h`.
+fn pigeons(n: i64) -> String {
+	let mut text = "(set-logic QF_LIA)\n(set-info :status unsat)\n"
+	for i in 0..<n + 1 {
+		for h in 0..<n {
+			text = text + f"(declare-const x{i}_{h} Int)\n(assert (<= 0 x{i}_{h} 1))\n"
+		}
+	}
+	for i in 0..<n + 1 {
+		let mut sum = f" (* 2 x{i}_0)"
+		for h in 1..<n {
+			sum = sum + f" (* 3 x{i}_{h})"
+		}
+		text = text + f"(assert (>= (+{sum}) 2))\n"
+	}
+	for h in 0..<n {
+		let mut sum = ""
+		for i in 0..<n + 1 {
+			sum = sum + f" x{i}_{h}"
+		}
+		text = text + f"(assert (<= (+{sum}) 1))\n"
+	}
+	return text + "(check-sat)\n"
+}
+
+fn main() throws {
+	let file = pigeons(10)
+	println(f"cuts: {logic::sv_line_stats(file, "new", false)}")
+	println(f"clauses: {logic::sv_line_stats(file, "new:pb=clauses", false)}")
+}

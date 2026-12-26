@@ -1,0 +1,14 @@
+// #562, #3162, ADR-text-representation-v2 D22: the same through a `let` in a
+// `pub` function is handed back too: the published result is mixed.
+fn int_text(n: i64) -> String {
+    return f"{n}"
+}
+
+pub fn h(s: String, c: bool) -> String {
+    let y = if c { s } else { int_text(1) }
+    return y
+}
+
+fn main() throws {
+    println(h("a", true))
+}

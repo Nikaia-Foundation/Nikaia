@@ -1,0 +1,23 @@
+// Associated types (ADR-associated-types-v1 D1-D3, #4113): `Source`
+// declares `type Item`, `Digits` fixes it to `i64`, and `head` names it
+// through its bound as `S.Item`, which is `i64` at the call.
+
+trait Source {
+	type Item
+	fn first(ref self) -> Self.Item
+}
+struct Digits {
+	n: i64,
+}
+impl Source for Digits {
+	type Item = i64
+	fn first(ref self) -> i64 {
+		return self.n
+	}
+}
+fn head[S: Source](s: ref S) -> S.Item {
+	return s.first()
+}
+fn main() throws {
+	println(head(Digits { n: 7 }))
+}

@@ -1,0 +1,87 @@
+// tools/bench-history.nika page (#3746): the game's wall time, relative to
+// the fastest program of the same run. Per problem with time rows two more
+// panels: the ratio day by day of Nikaia's two programs and of the two
+// fastest other languages of each day (the full run of 2026-12-01 timed
+// every language; Go, Java, C#, Ada and Python are slower than C and Rust
+// there and so not drawn), a dashed rule with the new fastest's name where
+// the fastest changed (C, then Rust on 2026-12-03); and the bars of the
+// newest full run, fastest first, Python last, its bar cut at the top of a
+// scale that holds the others. Each line's and bar's colour is fixed by its
+// language: Nikaia `bh-a`/`bh-c`, Rust `bh-b`/`bh-d`, C `bh-e`, C++
+// `bh-f`, Ada `bh-g`, every other grey `bh-x`. A problem with time rows and
+// no full run has its trend and no bars.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain()
+	let dir = tmp.path().to_text()
+	let mut history = String()
+	let full = [
+		("speed", 1300),
+		("speed-unsafe", 1200),
+		("c", 1000),
+		("cpp", 1100),
+		("rust", 1050),
+		("rust-safe", 1150),
+		("go", 1500),
+		("java", 1800),
+		("csharp", 1700),
+		("ada", 1250),
+		("python", 45000),
+	]
+	let nights = [
+		("2026-12-01", full),
+		("2026-12-02", [("speed", 1250), ("speed-unsafe", 1150), ("c", 1000), ("rust", 1040)]),
+		("2026-12-03", [("speed", 1200), ("speed-unsafe", 1100), ("c", 1020), ("rust", 1000)]),
+	]
+	for (day, timed) in nights {
+		let head = f"{day}\t123456789\t0.0.1700\tgame"
+		history.push_str(f"{head}\tn-body\trust\t100\t1\n")
+		history.push_str(f"{head}\tn-body\tspeed\t120\t1\n")
+		history.push_str(f"{head}\tspectral-norm\tspeed\t300\t1\n")
+		for (variant, ratio) in timed {
+			history.push_str(f"{head}\tn-body\ttime:{variant}\t{ratio}\t5\n")
+		}
+	}
+	history.push_str("2026-12-01\t123456789\t0.0.1700\tgame\tn-body\ttime-full\t11\t5\n")
+	history.push_str("2026-12-03\t123456789\t0.0.1700\tgame\tspectral-norm\ttime:speed\t1000\t5\n")
+	history.push_str("2026-12-03\t123456789\t0.0.1700\tgame\tspectral-norm\ttime:cpp\t1400\t5\n")
+	fs::write("history.tsv", tmp, history)
+	fs::create_dir("out", tmp)
+	let r = process::command(
+		nikaia,
+		[
+			"run",
+			f"{repo}/tools/bench-history.nika",
+			"--",
+			"page",
+			"--history",
+			"history.tsv",
+			"--out",
+			"out",
+		],
+	).dir(dir).run()
+	if !r.ok { println(f"page failed: {r.stderr}") }
+	println("chart.html, the panels of wall time:")
+	let mut timed = false
+	for line in fs::read_to_string("out/chart.html", tmp).split("\n") {
+		if line.starts_with("<svg") {
+			timed = line.contains("wall time")
+		}
+		if timed { println(line) }
+	}
+}

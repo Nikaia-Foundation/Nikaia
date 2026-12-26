@@ -1,0 +1,14 @@
+Item::Fn 1
+Stmt::Let 2
+Expr::LitInt 2
+Stmt::Expr 3
+Expr::Match 3
+Expr::Variable 3
+MatchPattern::Literal 4
+Expr::LitInt 4
+Expr::Call 4
+Expr::Variable 4
+Expr::LitStr 4
+MatchPattern::Otherwise 5
+Expr::Block 5
+Checked a.nika

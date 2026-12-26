@@ -1,0 +1,21 @@
+// #730 item 3: a stored function type that hands back one of two views it is
+// handed holds no view of the struct's own: its result is the call's.
+
+struct Picker {
+    pick: fn(a: String, b: String) -> String from a | b sync,
+}
+
+fn longer(a: String, b: String) -> String sync {
+    if a.bytes.len() >= b.bytes.len() {
+        return a
+    }
+    return b
+}
+
+fn main() throws {
+    let p = Picker { pick: longer }
+    let a = "abc"
+    let b = "de"
+    println(p.pick(a, b))
+    println(p.pick(b, "wxyz"))
+}

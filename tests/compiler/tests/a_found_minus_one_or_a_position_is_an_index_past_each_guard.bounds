@@ -1,0 +1,12 @@
+bounds in tests/a_found_minus_one_or_a_position_is_an_index_past_each_guard.nika: 8 indexes, 8 proved; 3 operations, 3 proved
+    10  xs[i]          proved
+    13  i += 1         proved
+    20  xs[i]          proved
+    36  self.cells[i]  proved
+    39  i += 1         proved
+    47  self.cells[i]  proved
+    50  i += 1         proved
+    60  self.cells[v]  proved
+    68  xs[r]          proved
+    72  xs[a]          proved
+    76  xs[b]          proved

@@ -1,0 +1,21 @@
+// `s.run(at)` through a function field that takes `mut` changes `at` (#4775):
+// the index is checked, and the program stops with the index error.
+fn jump(mut a: i64) sync {
+	a = 1000000
+}
+
+struct Step {
+	run: fn(mut i64) -> i64 sync,
+}
+
+fn main() throws {
+	let v = [10, 20, 30]
+	let s = Step { run: fn(a) {
+		jump(a)
+		return 1
+	} }
+	let mut at = 0
+	let got = s.run(at)
+	println(f"{got} {at}")
+	println(f"{v[at]}")
+}

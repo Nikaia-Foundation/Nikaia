@@ -1,0 +1,74 @@
+// #3543 (ADR-prover-found-facts-v1 D12, ADR-prover-walk-v1 D3): a method of
+// another file of the package changes only what it takes `mut`. One that
+// takes nothing `mut` keeps a loop's guard `at < self.v.len()` past its
+// call, so the indexes after it are proved, as with the method in the same
+// file; one that takes its receiver `mut` forgets the receiver's length,
+// even under a name a `std` method keeps it with (`fill`), so `t.v[0]`
+// after a `fill` that empties the list keeps its check. The frame is found
+// by the method's type: a `push` of the other file leaves a list's `push`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn project(tmp: ref fs::Root, name: String, main: String, other: String) throws {
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/{name}/src"]).run()
+	fs::write(f"{name}/nikaia.toml", tmp, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n")
+	fs::write(f"{name}/src/main.nika", tmp, main)
+	fs::write(f"{name}/src/other.nika", tmp, other)
+}
+
+/// The bounds report of `src/main.nika`, without the other file's.
+fn bounds(tmp: ref fs::Root, name: String) throws {
+	let out = process::command(
+		toolchain(),
+		["check", "--bounds", "src/main.nika"],
+	).dir(f"{tmp.path().to_text()}/{name}").run()
+	println(f"== {name}")
+	let mut on = false
+	for line in out.stdout.lines() {
+		if line.starts_with("bounds in src/main.nika") {
+			on = true
+		} else if line.starts_with("---") || line.starts_with("bounds in") {
+			on = false
+		}
+		if on {
+			println(line)
+		}
+	}
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let kind = "struct St {\n\tv: Vec[i64],\n}\n\n"
+	project(
+		tmp,
+		"quiet",
+		kind
+			+ "impl St {\n\tfn mark(mut self) sync {\n\t\tlet mut at = 0\n\t\twhile at < self.v.len() as i64 {\n\t\t\tif self.small() {\n\t\t\t\tself.v[at] = 1\n\t\t\t}\n\t\t\tat += 1\n\t\t}\n\t}\n}\n\nfn main() throws {\n\tlet mut s = St { v: [3, 4] }\n\ts.mark()\n\tprintln(s.v.len())\n}\n",
+		"impl St {\n\tpub fn small(self) -> bool sync {\n\t\treturn self.v.len() < 3\n\t}\n}\n",
+	)
+	bounds(tmp, "quiet")
+	project(
+		tmp,
+		"changing",
+		kind
+			+ "fn main() throws {\n\tlet mut t = St { v: [] }\n\tt.v.push(1)\n\tt.fill()\n\tprintln(t.v[0])\n}\n",
+		"impl St {\n\tpub fn fill(mut self) sync {\n\t\tself.v.clear()\n\t}\n}\n",
+	)
+	bounds(tmp, "changing")
+	// A `push` of its own type does not change what a list's `push` proves.
+	project(
+		tmp,
+		"named",
+		kind + "fn main() throws {\n\tlet mut v: Vec[i64] = []\n\tv.push(5)\n\tprintln(v[0])\n}\n",
+		"impl St {\n\tpub fn push(mut self, x: i64) sync {\n\t\tself.v.push(x)\n\t}\n}\n",
+	)
+	bounds(tmp, "named")
+}

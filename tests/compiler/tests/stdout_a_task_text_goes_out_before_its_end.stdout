@@ -1,0 +1,44 @@
+2 threads, exit 0:
+group task
+after the group
+handle task
+after the join
+before the pause
+after the pause
+after the pausing task
+detached task
+after the detached task
+end of main
+unjoined task
+before the walk
+element
+element
+element
+element
+element
+element
+element
+element
+after the walk 72
+1 threads, exit 0:
+group task
+after the group
+handle task
+after the join
+before the pause
+after the pause
+after the pausing task
+detached task
+after the detached task
+end of main
+unjoined task
+before the walk
+element
+element
+element
+element
+element
+element
+element
+element
+after the walk 72

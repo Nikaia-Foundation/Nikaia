@@ -1,0 +1,12 @@
+exit 1
+main.nika:11  assert(cols.len() == b.ks.len())  refused, not proved: nothing before it shows it
+main.nika:16  assert(seen.len() == b.ks.len())  refused, not proved: `b` is not a whole number the prover reads
+main.nika:21  assert(some.len() == b.ks.len())  refused, not proved: nothing before it shows it
+main.nika:27  assert(xs.len() == 2)  refused, not proved: nothing before it shows it
+main.nika:33  assert(cols.len() == b.ks.len())  refused, not proved: nothing before it shows it
+main.nika:9  assert(b.cols.len() == b.ks.len())  proved
+main.nika:14  assert(b.cols.len() == b.ks.len())  proved
+main.nika:19  assert(b.cols.len() == b.ks.len())  proved
+main.nika:24  assert(b.cols.len() == b.ks.len())  proved
+main.nika:30  assert(b.cols.len() == b.ks.len())  proved
+main.nika:32  assert(cols.len() == 0 || cols.len() == b.ks.len())  proved

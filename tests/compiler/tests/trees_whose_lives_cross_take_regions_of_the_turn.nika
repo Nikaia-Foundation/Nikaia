@@ -1,0 +1,85 @@
+// ADR-327 D21, *Lives that cross take separate regions*: where a tree dies
+// before a later one is built and another still lives, `--sharing` names the
+// region each lies in. In `crossing` the second `b` takes the place of `a`.
+// In `five` three of the five trees that live at once have a region, the
+// others stay in the turn's own to its end, and `after` takes the first
+// region again. In `around` the inner loop leaves the region of `outer`
+// alone. In `to_the_end` no tree is built after one is dead, so none needs a
+// region.
+enum Tree { Leaf, Node(Tree, Tree) }
+
+fn build(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node(build(depth - 1), build(depth - 1))
+}
+
+fn count(tree: Tree) -> i64 sync {
+	match tree {
+		Tree::Leaf => { return 1 }
+		Tree::Node(left, right) => { return 1 + count(left) + count(right) }
+	}
+}
+
+fn crossing() -> i64 {
+	let mut nodes = 0
+	for depth in 1..<5 {
+		let a = build(depth)
+		let c = build(depth + 1)
+		nodes += count(a)
+		let b = build(depth + 2)
+		nodes += count(b) + count(c)
+	}
+	return nodes
+}
+
+fn five() -> i64 {
+	let mut nodes = 0
+	for depth in 1..<5 {
+		let first = build(depth)
+		let second = build(depth + 1)
+		let third = build(depth + 2)
+		let fourth = build(depth + 3)
+		let fifth = build(depth + 4)
+		nodes += count(first)
+		nodes += count(second) + count(third)
+		let after = build(depth)
+		nodes += count(fourth) + count(fifth) + count(after)
+	}
+	return nodes
+}
+
+fn around() -> i64 {
+	let mut nodes = 0
+	for depth in 1..<5 {
+		let outer = build(depth)
+		let beside = build(depth + 1)
+		for more in 0..<3 {
+			let a = build(more)
+			let c = build(more + 1)
+			nodes += count(a)
+			let b = build(more + 2)
+			nodes += count(b) + count(c)
+		}
+		nodes += count(outer)
+		let after = build(depth)
+		nodes += count(after) + count(beside)
+	}
+	return nodes
+}
+
+fn to_the_end() -> i64 {
+	let mut nodes = 0
+	for depth in 1..<5 {
+		let a = build(depth)
+		let c = build(depth + 1)
+		nodes += count(a) + count(c)
+	}
+	return nodes
+}
+
+fn main() throws {
+	println(f"{crossing()} crossing")
+	println(f"{five()} of five")
+	println(f"{around()} around")
+	println(f"{to_the_end()} to the end")
+}

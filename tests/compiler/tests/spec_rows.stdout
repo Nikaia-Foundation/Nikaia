@@ -1,0 +1,88 @@
+old-1 with old-2: clash in docs/specification/30-nikaia-tooling.md docs/specification/adr/README.md
+== spec_rows 
+docs/specification/30-nikaia-tooling.md: not one line per entry in order; nikaia run scripts/spec_rows.nika -- --write
+docs/specification/adr/README.md: not one line per entry in order; nikaia run scripts/spec_rows.nika -- --write
+docs/history/adr/README.md: not one line per entry in order; nikaia run scripts/spec_rows.nika -- --write
+exit 1
+== spec_rows --write
+docs/specification/30-nikaia-tooling.md: written
+docs/specification/adr/README.md: written
+docs/history/adr/README.md: written
+exit 0
+### C.3. Codes
+
+**`NK1xxx`: Types.**
+
+| Code | Meaning |
+| :--- | :--- |
+| `NK1101` | a count. |
+| `NK1103` | a `let`, as in `NK1101`. |
+| `NK1105` | a target. `NK1101` also says so. |
+| `NK1107` | a field: `a | b`. (Part I, 2.) |
+
+**`NK25xx`: Suspension.**
+
+Built so far.
+
+| Code | Meaning |
+| :--- | :--- |
+| `NK2501` | a wait. |
+
+After the table.
+## Records
+
+| ADR | Decides | Status | Built |
+| :--- | :--- | :--- | :--- |
+| [cli-v1](adr-cli-v1.md) | options | Accepted | yes |
+| [maps-v1](adr-maps-v1.md) | maps | Accepted | no |
+| [wire-v1](adr-wire-v1.md) | wires | Accepted | yes |
+
+## Topics in use
+
+* `cli`
+* `maps`
+* `wire`
+
+## Reserved numbers
+| ADR | Title | Now | Its decisions there |
+| :--- | :--- | :--- | :--- |
+| [cli-1](adr-cli-1.md) | options | cli-v1 | D1 |
+| [wire-1](adr-wire-1.md) | wires | wire-v1 | D1 |
+
+| Displaced or amended | By | What moved |
+| :--- | :--- | :--- |
+| [cli-1](adr-cli-1.md), a part | cli-v1 | second |
+| [cli-1](adr-cli-1.md), a rest | cli-v1 | first |
+| [wire-1](adr-wire-1.md), whole | wire-v1 | nothing |
+== spec_rows --write
+exit 0
+== spec_rows 
+exit 0
+new-1 with new-2: merges
+new-3 with new-4: clash in docs/specification/30-nikaia-tooling.md
+UU docs/specification/30-nikaia-tooling.md
+UU docs/specification/adr/README.md
+== spec_rows --resolve
+docs/specification/30-nikaia-tooling.md: merged
+docs/specification/adr/README.md: merged
+exit 0
+M  docs/specification/30-nikaia-tooling.md
+M  docs/specification/adr/README.md
++| `NK1102` | an argument. |
++| `NK1106` | a struct. |
++| [async-v1](adr-async-v1.md) | tasks | Accepted | no |
++| [net-v1](adr-net-v1.md) | sockets | Accepted | no |
++* `async`
++* `net`
+== spec_rows --resolve
+docs/specification/30-nikaia-tooling.md: 1 conflicts left
+exit 1
+UU docs/specification/30-nikaia-tooling.md
+<<<<<<< ours
+| `NK1105` | a new target. `NK1101` also says so. |
+=======
+| `NK1105` | an old target. `NK1101` also says so. |
+>>>>>>> theirs
+== spec_rows --sideways
+usage: nikaia run scripts/spec_rows.nika -- [--write | --resolve]
+exit 2

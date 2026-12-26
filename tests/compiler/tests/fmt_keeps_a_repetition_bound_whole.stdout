@@ -1,0 +1,12 @@
+grammar Pair {
+	rule WS = "" -> { }
+	entry rule top -> String = "#" r:hex_digit{2} g:hex_digit{2} b:hex_digit{2} eof -> {
+		f"{r} {g} {b}"
+	}
+	entry rule more -> String = "#" r:digit{1,3} g:hex_digit{2,} "." b:digit{2} eof -> {
+		f"{r} {g} {b} and a tail"
+	}
+}
+
+fn main() {}
+idempotent: true

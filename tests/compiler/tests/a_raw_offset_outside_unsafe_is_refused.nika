@@ -1,0 +1,7 @@
+use std::raw
+
+fn main() throws {
+	let p = unsafe { raw::alloc[i64](2) } ?? return
+	let q = p.offset(1)
+	println(p == q)
+}

@@ -1,0 +1,59 @@
+// A part read through `?.` and used in place keeps nothing (#4788): bound by a
+// `let`, compared, matched, read deeper or in a hole, the caller has its value.
+struct Cell {
+	value: i64,
+	name: String,
+	next: Cell?,
+}
+
+fn first(c: Cell?) -> i64 {
+	return c?.value ?? 0
+}
+
+fn bound(c: Cell?) -> i64 {
+	let n = c?.next
+	return first(n) + first(n)
+}
+
+fn compared(c: Cell?) -> bool {
+	return c?.next == null
+}
+
+fn matched(c: Cell?) -> i64 {
+	return match c?.next {
+		null => 0,
+		n => n.value,
+	}
+}
+
+fn deeper(c: Cell?) -> i64 {
+	return first(c?.next?.next)
+}
+
+fn a_number_deeper(c: Cell?) -> i64? {
+	return c?.next?.value
+}
+
+fn a_number_of_a_name(c: Cell?) -> i64? {
+	let n = c?.next
+	return n?.value
+}
+
+fn hole(c: Cell?) -> String {
+	return f"{c?.name ?? "-"}"
+}
+
+// The view of a text is not a part of it either.
+fn view_of_a_text(c: Cell?) -> i64 {
+	let bytes = c?.next?.name?.bytes ?? return -1
+	return bytes.len()
+}
+
+fn main() throws {
+	let third = Cell { value: 3, name: "c", next: null }
+	let list: Cell? = Cell { value: 1, name: "a", next: Cell { value: 2, name: "b", next: third } }
+	for _ in 0..<2 {
+		println(f"{bound(list)} {compared(list)} {matched(list)} {deeper(list)}")
+		println(f"{a_number_deeper(list) ?? 0} {a_number_of_a_name(list) ?? 0} {hole(list)} {view_of_a_text(list)}")
+	}
+}

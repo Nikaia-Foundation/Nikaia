@@ -1,0 +1,33 @@
+// `connection.write(bytes, within: d)` gives up after `d` where the peer does
+// not read (ADR-external-waits-v1, #3725), and closes the connection: how
+// much the peer got is not known, so the next write fails.
+use std::net
+use std::task
+use std::time
+
+fn main() throws {
+	let listener = net::listen("127.0.0.1:0")
+	let mut connection = net::connect(listener.address())
+	let deaf = listener.accept()
+	let chunk = "x".repeat(65536)
+	let mut round = 0
+	while round < 100000 {
+		connection.write(chunk.clone(); within: 200.millis()) catch {
+			match error {
+				task::TimedOut => {
+					println("timed out")
+					connection.write("more") catch {
+						println("closed")
+						return
+					}
+					println("still open")
+					return
+				}
+				else => throw error
+			}
+		}
+		round += 1
+	}
+	println(f"wrote {round} chunks to a peer that does not read")
+	deaf.close()
+}

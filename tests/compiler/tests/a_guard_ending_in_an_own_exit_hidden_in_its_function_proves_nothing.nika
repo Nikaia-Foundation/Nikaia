@@ -1,0 +1,54 @@
+// A function of the program that ends in a call that never comes back
+// never comes back either (ADR-raw-sinks-1 D14, D18): a guard ending in
+// `refuse` proves the name after it, as in `opened`. Where such a function
+// binds that name itself anywhere in its body, in a `match` arm's pattern
+// (`picked`) or a `let` in a block inside (`shadowed`), its last call may
+// be the other one: it is not taken to leave, a guard ending in it proves
+// nothing, and the name after it stays `NK1308` (here a warning under
+// `raw-sinks = "warn"`). The body is read once for all such names, then
+// once per name only where one of them is bound again.
+use std::cli
+use std::fs
+use std::path
+use std::process
+
+fn refuse(why: String) throws {
+    eprintln(why)
+    process::exit(2)
+}
+
+fn picked(why: String, pick: i64) throws {
+    match pick {
+        refuse => println(refuse),
+    }
+    refuse(why)
+}
+
+fn shadowed(why: String) throws {
+    if why.is_empty() {
+        let refuse = 0
+        println(refuse)
+    }
+    refuse(why)
+}
+
+fn opened(name: String) -> bool throws {
+    if !path::is_component(name) { refuse("bad name") }
+    return fs::exists(f"data/{name}", fs::Root::Anywhere)
+}
+
+fn matched(name: String) -> bool throws {
+    if !path::is_component(name) { picked("bad name", 1) }
+    return fs::exists(f"data/{name}", fs::Root::Anywhere)
+}
+
+fn rebound(name: String) -> bool throws {
+    if !path::is_component(name) { shadowed("bad name") }
+    return fs::exists(f"data/{name}", fs::Root::Anywhere)
+}
+
+fn main() throws {
+    println(opened(cli::args().nth(1) ?? "notes.txt"))
+    println(matched(cli::args().nth(2) ?? "notes.txt"))
+    println(rebound(cli::args().nth(3) ?? "notes.txt"))
+}

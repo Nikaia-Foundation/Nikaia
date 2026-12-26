@@ -1,0 +1,9 @@
+error[NK1298]: A lookup's index can be 16, outside the 16 lanes of a `simd::Fixed[u8, 16]`.
+   --> tests/comptime_simd_lookup_outside.nika:17:2
+    |
+ 17 | 	println(f"{perm.lookup(SHIFTED).lane(0)}")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Each lane of the index picks a byte of the table, from 0 to 15; the checker proves it from a `simd::Fixed::from([…])` of constants, `& simd::splat(c)`, `.min(simd::splat(c))`, a `simd::select` of two proved vectors, a lookup from a proved table, or an element of a `let` list of these (ADR-377 D10).
+    = help: Write `lookup_or_zero`, which answers 0 for an index of 16 or more, or bound the index with `& simd::splat(15)`.
+1 type error

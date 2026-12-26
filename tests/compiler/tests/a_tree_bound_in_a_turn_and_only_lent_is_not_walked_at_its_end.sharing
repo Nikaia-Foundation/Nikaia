@@ -1,0 +1,8 @@
+no `Shared` value here, so there is nothing to choose.
+
+Boxes of recursive types (ADR-327 D16):
+    build: `Tree::Node` in the turn: its result ends with a loop turn at every call (ADR-327 D18)
+    main: `once` is not dropped box by box: it is only lent, and its place is given back after its last use (ADR-327 D21)
+    main: `written` is not dropped box by box: it is only lent, and its place is given back after its last use (ADR-327 D21)
+    main: `Tree::Node` outside: it is stored into a place
+    main: `again` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)

@@ -1,0 +1,657 @@
+// packages/logic/src/sv_ask.nika
+//
+// **The compiler's questions to the solvers** (ADR-270 D8, #1285 item 2):
+// every question the prover and the bounds walk ask (`proofs_search`) comes
+// here. Fourier-Motzkin (`lg_check`) answers first; the new engine
+// (`sv_smt_engine`) is asked only where Fourier-Motzkin answers *unknown*, so
+// a question costs Fourier-Motzkin's work and the new engine's only on the few
+// it gives up on (D8: Fourier-Motzkin stays an engine the strategy keeps for
+// small dense problems).
+//
+// **The new engine's proof is its log** (D5, D19): `sv_log_text` writes it as
+// one word of `nikaia.proofs`, `sv_log_of` reads it back, and
+// `sv_log_verified` replays it with `sv_check` against the query the normal
+// form gives (D20), so the book needs no more trust than the checker.
+//
+// **The debug mode** (`NIKAIA_SOLVER_COMPARE` set): both engines run on every
+// question and must agree where both answer; a disagreement, or a log or a
+// model that does not check, stops the compiler.
+//
+// The log's text: `sv:` and its steps, comma-separated. A step is a letter and
+// its fields, `/`-separated; a list is its items `.`-separated (empty for
+// none); a row is `cols:ks:constant`; a source `l` (a literal) or `e` (an
+// entry) and its number.
+//
+//     i<id>  l<lits>/<hints>  d<id>  f<lits>/<srcs>/<ks>/<k>  c<srcs>/<ks>
+//     r<entry>/<d>  s<row>/<row>  x<row>/<m>/<entry>  F<lits>/<srcs>/<ks>/<k>
+//     u<lits>/<witness>
+//
+// `F` is a Farkas lemma whose multipliers do not fit `i64` (#2749), each in
+// `BigInt::to_text`'s decimal text.
+//
+// The book keeps the log trimmed (`sv_trim`, #2939): `st:` and the steps the
+// empty clause reaches, no input and no deletion, its entries numbered after
+// the query's clauses.
+
+use std::bigint
+use std::collections
+use std::env
+use std::text
+
+/// The variable that turns on the debug mode.
+pub comptime SV_ASK_COMPARE: ref String = "NIKAIA_SOLVER_COMPARE"
+
+/// The variable that turns on the counters of a bounds question's layers
+/// (#4013): each passage prints `nikaia-count WHAT` to standard error, and
+/// `sort | uniq -c` sums them. Nothing it counts changes an answer.
+pub comptime SV_ASK_COUNT: ref String = "NIKAIA_BOUNDS_COUNT"
+
+/// **One passage through the layer `what`** (#4013), where `SV_ASK_COUNT`
+/// is set. The variable is read at each passage: a flag kept in the
+/// walk's state would be a value from outside the program there.
+pub fn sv_count(what: String) sync {
+	if env::var(SV_ASK_COUNT) != null {
+		eprintln(f"nikaia-count {what}") catch {}
+	}
+}
+
+/// What a log's text starts with, in `nikaia.proofs`; a certificate of
+/// `lg_certificate_text` starts with `R` or `S`.
+pub comptime SV_LOG_PREFIX: ref String = "sv:"
+
+/// **The new engine on a compiler question**, by the hand pick's pipeline
+/// (`table=false`): the strategy table's rows were found on the QF_LIA
+/// files (#4021), and its `d-lin-small-sparse` row (`hermite>walk@100>
+/// search@250>search[theory=fm]`) leaves open what the pick's own fast path
+/// proves in 36 steps, such as `0 <= 4 * h + 1 - l < 2 * n` under
+/// `0 <= l < 2 * n`, `2 * h <= l <= 2 * h + 1` (the bounds walk's `l ^ 1`).
+fn sv_ask_engine(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+) -> SvEngineRun sync {
+	let none: collections::BTreeSet[String] = collections::BTreeSet()
+	return sv_smt_engine_set(arena, facts, goal, budget, "both", none, "table=false")
+		?? sv_engine_unknown(LgUnknown::NoContradiction, 0)
+}
+
+/// **Whether `facts` imply `goal`**: Fourier-Motzkin's answer where it has
+/// one, else the new engine's: a proof is its log (`SvDriven::Proved`), a
+/// model or an unknown an `LgAnswer` as `lg_check` gives them. Nothing here
+/// is checked yet: the caller checks what it keeps.
+pub fn sv_ask(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+) -> SvDriven sync {
+	let fm = lg_check(arena, facts, goal, budget)
+	if env::var(SV_ASK_COMPARE) != null {
+		return sv_ask_compared(arena, facts, goal, budget, fm)
+	}
+	if env::var(SV_ASK_COUNT) != null {
+		return sv_ask_counted(arena, facts, goal, budget, fm)
+	}
+	return match fm {
+		LgAnswer::Unknown { .. } => sv_ask_engine(arena, facts, goal, budget).driven,
+		else => SvDriven::Answer(fm),
+	}
+}
+
+/// **The cheap tier of `sv_ask`** (ADR-prover-graph-v1 D6): Fourier-Motzkin,
+/// then where it gives up the engine's fast paths (`sv_fast`, the interval
+/// and the difference path); neither the preprocessing nor the search runs.
+/// Fourier-Motzkin's unknown where neither decides. Nothing here is checked
+/// yet: the caller checks what it keeps.
+pub fn sv_ask_cheap(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+) -> SvDriven sync {
+	let fm = lg_check(arena, facts, goal, budget)
+	match fm {
+		// A disjunction left to split: the fast paths take none.
+		LgAnswer::Unknown { why: LgUnknown::TooManyCases } => return SvDriven::Answer(fm),
+		LgAnswer::Unknown { .. } => {},
+		else => return SvDriven::Answer(fm),
+	}
+	let reals: collections::BTreeSet[String] = collections::BTreeSet()
+	let apps: Vec[SvUfTerm] = []
+	let unames: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut why = lg_why()
+	let cnf = sv_cnf_euf(arena, facts, goal, reals, apps, unames, why)
+		?? return SvDriven::Answer(fm)
+	if !sv_fast_applies(cnf) {
+		return SvDriven::Answer(fm)
+	}
+	let mut book = sv_book(cnf.query) ?? return SvDriven::Answer(fm)
+	book.log.limit = sv_params().steps
+	let mut ids: Vec[u32] = []
+	let mut c: u32 = 0
+	for _ in cnf.query.clauses {
+		ids.push(book.input(c))
+		c += 1
+	}
+	let fast = sv_fast(book, cnf, ids)
+	return match fast.end {
+		SvFastEnd::Unsat => SvDriven::Proved(cnf.query.clone(), book.log.steps.clone()),
+		SvFastEnd::Sat(values) => SvDriven::Answer(lg_consistent_answer(
+			arena,
+			facts,
+			goal,
+			true,
+			values,
+		)),
+		SvFastEnd::Skip => SvDriven::Answer(fm),
+	}
+}
+
+/// `sv_ask` with its counters (#4013): what Fourier-Motzkin answered, and
+/// where it gave up, the engine's path (`interval` or `difference` a fast
+/// path, `pre` the elimination, empty the search) and answer.
+fn sv_ask_counted(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+	fm: LgAnswer,
+) -> SvDriven sync {
+	match fm {
+		LgAnswer::Proved { .. } => sv_count("solver.fm proved"),
+		LgAnswer::Refuted { .. } => sv_count("solver.fm refuted"),
+		LgAnswer::Unknown { .. } => {
+			let run = sv_ask_engine(arena, facts, goal, budget)
+			let kind = match run.driven {
+				SvDriven::Proved(_, _) => "proved",
+				SvDriven::RealModel(_) => "real-model",
+				SvDriven::Answer(answer) => match answer {
+					LgAnswer::Proved { .. } => "proved",
+					LgAnswer::Refuted { .. } => "refuted",
+					LgAnswer::Unknown { .. } => "unknown",
+				},
+			}
+			sv_count(f"solver.engine path={run.path} {kind}")
+			return run.driven
+		},
+	}
+	return SvDriven::Answer(fm)
+}
+
+/// The debug mode: the new engine run beside Fourier-Motzkin's answer `fm`,
+/// each answer checked, the two compared; the answer `sv_ask` gives.
+fn sv_ask_compared(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+	fm: LgAnswer,
+) -> SvDriven sync {
+	let new = sv_ask_engine(arena, facts, goal, budget).driven
+	let fm_kind = sv_ask_fm_kind(arena, facts, goal, fm)
+	let new_kind = sv_ask_new_kind(arena, facts, goal, new)
+	if fm_kind != "unknown" && new_kind != "unknown" && fm_kind != new_kind {
+		panic(f"sv_ask: Fourier-Motzkin says {fm_kind}, the new engine {new_kind}, on {lg_normal_of(arena, facts, goal).text()}")
+	}
+	return match fm {
+		LgAnswer::Unknown { .. } => new,
+		else => SvDriven::Answer(fm),
+	}
+}
+
+/// What Fourier-Motzkin's answer comes to once checked: `proved`,
+/// `refuted` or `unknown`; one that does not check stops the compiler.
+fn sv_ask_fm_kind(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	fm: ref LgAnswer,
+) -> String {
+	match fm {
+		LgAnswer::Proved { certificate } => {
+			let why = lg_verify(arena, facts, goal, certificate)
+			if why != null {
+				panic(f"sv_ask: Fourier-Motzkin's certificate does not check ({why.debug()})")
+			}
+			return "proved"
+		},
+		LgAnswer::Refuted { model } => {
+			if !lg_verify_model(arena, facts, goal, model) {
+				panic("sv_ask: Fourier-Motzkin's model does not check")
+			}
+			return "refuted"
+		},
+		LgAnswer::Unknown { .. } => return "unknown",
+	}
+}
+
+/// What the new engine's answer comes to once checked, as
+/// `sv_ask_fm_kind`; its log is replayed through its text, as the book
+/// reads it.
+fn sv_ask_new_kind(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	new: ref SvDriven,
+) -> String {
+	match new {
+		SvDriven::Proved(_, steps) => {
+			let read = sv_log_of(sv_log_text(steps.list()))
+				?? panic("sv_ask: the new engine's log does not read back")
+			if !sv_log_verified(arena, facts, goal, read) {
+				panic("sv_ask: the new engine's log does not check")
+			}
+			return "proved"
+		},
+		SvDriven::Answer(LgAnswer::Refuted { model }) => {
+			if !lg_verify_model(arena, facts, goal, model) {
+				panic("sv_ask: the new engine's model does not check")
+			}
+			return "refuted"
+		},
+		SvDriven::RealModel(values) => {
+			if !sv_real_model_holds(arena, facts, goal, values) {
+				panic("sv_ask: the new engine's model does not check")
+			}
+			return "refuted"
+		},
+		else => return "unknown",
+	}
+}
+
+/// **Whether `log` refutes the query of `facts` and `goal`'s negation**:
+/// the clauses `sv_cnf` makes of them, the log replayed by `sv_check`.
+pub fn sv_log_verified(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	log: ref Vec[SvStep],
+) -> bool sync {
+	let mut why = lg_why()
+	let cnf = sv_cnf(arena, facts, goal, why) ?? return false
+	return sv_check(cnf.query, sv_steps_of(log)).ok
+}
+
+/// **Whether a book's text is a log** (`sv_trimmed_text`, or `sv_log_text`
+/// of the old format), which it is when it starts with `SV_TRIMMED_PREFIX`
+/// or `SV_LOG_PREFIX`: a package that keeps the logs asks here, as the
+/// prefix itself does not reach it (ADR-287, *open*: a `pub comptime` in
+/// another package's ledger).
+pub fn sv_log_written(text: ref String) -> bool sync {
+	return text.starts_with(SV_TRIMMED_PREFIX) || text.starts_with(SV_LOG_PREFIX)
+}
+
+/// **Whether a book's text is a log written before logs were kept
+/// trimmed** (#2939): read as missing.
+pub fn sv_log_untrimmed(text: ref String) -> bool sync {
+	return text.starts_with(SV_LOG_PREFIX)
+}
+
+/// **The log as the book writes it**: `SV_LOG_PREFIX` and its steps.
+pub fn sv_log_text(log: ref Vec[SvStep]) -> String sync {
+	let mut steps: Vec[String] = []
+	for step in log {
+		steps.push(sv_step_text(step))
+	}
+	return f"{SV_LOG_PREFIX}{steps.join(",")}"
+}
+
+fn sv_step_text(step: ref SvStep) -> String {
+	return match step {
+		SvStep::Input(id) => f"i{id}",
+		SvStep::Learn(lits, hints) => f"l{sv_u32s_text(lits)}/{sv_u32s_text(hints)}",
+		SvStep::Delete(id) => f"d{id}",
+		SvStep::Farkas(lits, srcs, ks, k) => f"f{sv_u32s_text(lits)}/{sv_srcs_text(srcs)}/{sv_i64s_text(ks)}/{k}",
+		SvStep::BigFarkas(lits, srcs, ks, k) => {
+			f"F{sv_u32s_text(lits)}/{sv_srcs_text(srcs)}/{sv_bigs_text(ks)}/{k}"
+		},
+		SvStep::Combine(srcs, ks) => f"c{sv_srcs_text(srcs)}/{sv_i64s_text(ks)}",
+		SvStep::Round(entry, d) => f"r{entry}/{d}",
+		SvStep::ClauseBound(entry, lits, srcs, ks) => {
+			f"b{entry}/{sv_u32s_text(lits)}/{sv_srcs_text(srcs)}/{sv_i64s_text(ks)}"
+		},
+		SvStep::Split(a, b) => f"s{sv_row_word(a)}/{sv_row_word(b)}",
+		SvStep::Extend(row, m, entry) => f"x{sv_row_word(row)}/{m}/{entry}",
+		SvStep::XorInput(k) => f"X{k}",
+		SvStep::XorSum(ids) => f"S{sv_u32s_text(ids)}",
+		SvStep::XorClause(lits, ids) => f"C{sv_u32s_text(lits)}/{sv_u32s_text(ids)}",
+		SvStep::XorGather(vars, odd, ids) => {
+			let parity = if odd { 1 } else { 0 }
+			f"G{sv_u32s_text(vars)}/{parity}/{sv_u32s_text(ids)}"
+		},
+		SvStep::Substitute(lits, witness) => f"u{sv_u32s_text(lits)}/{sv_u32s_text(witness)}",
+		SvStep::EufClause(lits) => f"E{sv_u32s_text(lits)}",
+		SvStep::Define(atom, flat, hints) => f"D{atom}/{sv_u32s_text(flat)}/{sv_u32s_text(hints)}",
+		SvStep::PolyClause(id) => f"p{id}",
+		SvStep::PolySum(ids, ks) => f"a{sv_u32s_text(ids)}/{sv_bigs_text(ks)}",
+		SvStep::PolyMul(id, q) => f"m{id}/{sv_poly_text(q)}",
+		SvStep::PolyMod(id, m) => f"q{id}/{m.to_text()}",
+		SvStep::PolyExtend(v, q) => f"e{v}/{sv_poly_text(q)}",
+		SvStep::PolyLemma(lits, id) => f"L{sv_u32s_text(lits)}/{id}",
+	}
+}
+
+fn sv_u32s_text(items: ref Vec[u32]) -> String {
+	let mut words: Vec[String] = []
+	for item in items {
+		words.push(f"{item}")
+	}
+	return words.join(".")
+}
+
+fn sv_i64s_text(items: ref Vec[i64]) -> String {
+	let mut words: Vec[String] = []
+	for item in items {
+		words.push(f"{item}")
+	}
+	return words.join(".")
+}
+
+fn sv_bigs_text(items: ref Vec[bigint::BigInt]) -> String {
+	let mut words: Vec[String] = []
+	for item in items {
+		words.push(item.to_text())
+	}
+	return words.join(".")
+}
+
+fn sv_srcs_text(srcs: ref Vec[SvSrc]) -> String {
+	let mut words: Vec[String] = []
+	for src in srcs {
+		words.push(match src {
+			SvSrc::Lit(l) => f"l{l}",
+			SvSrc::Fact(e) => f"e{e}",
+		})
+	}
+	return words.join(".")
+}
+
+fn sv_row_word(row: ref SvRow) -> String {
+	return f"{sv_u32s_text(row.cols)}:{sv_i64s_text(row.ks)}:{row.constant}"
+}
+
+/// **`sv_log_text` read back**, or nothing for text it did not write.
+pub fn sv_log_of(text: ref String) -> Vec[SvStep]? sync {
+	let body = text.strip_prefix(SV_LOG_PREFIX) ?? return null
+	let mut steps: Vec[SvStep] = []
+	if body.is_empty() {
+		return steps
+	}
+	for word in body.split(",") {
+		steps.push(sv_step_of(word) ?? return null)
+	}
+	return steps
+}
+
+fn sv_step_of(word: ref String) -> SvStep? {
+	for letter in ["i", "l", "d", "f", "F", "c", "r", "b", "s", "x", "X", "S", "C", "G", "u", "E", "D", "p", "a", "m", "q", "e", "L"] {
+		let rest = word.strip_prefix(letter) ?? continue
+		let fields: Vec[ref String] = rest.split("/").collect()
+		return sv_step_from(letter, fields)
+	}
+	return null
+}
+
+/// A step of kind `kind` (its letter) from its `/`-separated fields.
+fn sv_step_from(kind: ref String, fields: ref Vec[ref String]) -> SvStep? {
+	if kind == "i" && fields.len() == 1 {
+		return SvStep::Input(sv_u32_of(fields[0]) ?? return null)
+	}
+	if kind == "l" && fields.len() == 2 {
+		return SvStep::Learn(
+			sv_u32s_of(fields[0]) ?? return null,
+			sv_u32s_of(fields[1]) ?? return null,
+		)
+	}
+	if kind == "d" && fields.len() == 1 {
+		return SvStep::Delete(sv_u32_of(fields[0]) ?? return null)
+	}
+	if kind == "f" && fields.len() == 4 {
+		return SvStep::Farkas(
+			sv_u32s_of(fields[0]) ?? return null,
+			sv_srcs_of(fields[1]) ?? return null,
+			sv_i64s_of(fields[2]) ?? return null,
+			text::parse_i64(fields[3]) ?? return null,
+		)
+	}
+	if kind == "F" && fields.len() == 4 {
+		return SvStep::BigFarkas(
+			sv_u32s_of(fields[0]) ?? return null,
+			sv_srcs_of(fields[1]) ?? return null,
+			sv_bigs_of(fields[2]) ?? return null,
+			text::parse_i64(fields[3]) ?? return null,
+		)
+	}
+	if kind == "c" && fields.len() == 2 {
+		return SvStep::Combine(
+			sv_srcs_of(fields[0]) ?? return null,
+			sv_i64s_of(fields[1]) ?? return null,
+		)
+	}
+	if kind == "r" && fields.len() == 2 {
+		return SvStep::Round(
+			sv_u32_of(fields[0]) ?? return null,
+			text::parse_i64(fields[1]) ?? return null,
+		)
+	}
+	if kind == "b" && fields.len() == 4 {
+		return SvStep::ClauseBound(
+			sv_u32_of(fields[0]) ?? return null,
+			sv_u32s_of(fields[1]) ?? return null,
+			sv_srcs_of(fields[2]) ?? return null,
+			sv_i64s_of(fields[3]) ?? return null,
+		)
+	}
+	if kind == "s" && fields.len() == 2 {
+		return SvStep::Split(
+			sv_row_from(fields[0]) ?? return null,
+			sv_row_from(fields[1]) ?? return null,
+		)
+	}
+	if kind == "X" && fields.len() == 1 {
+		return SvStep::XorInput(sv_u32_of(fields[0]) ?? return null)
+	}
+	if kind == "S" && fields.len() == 1 {
+		return SvStep::XorSum(sv_u32s_of(fields[0]) ?? return null)
+	}
+	if kind == "C" && fields.len() == 2 {
+		return SvStep::XorClause(
+			sv_u32s_of(fields[0]) ?? return null,
+			sv_u32s_of(fields[1]) ?? return null,
+		)
+	}
+	if kind == "u" && fields.len() == 2 {
+		return SvStep::Substitute(
+			sv_u32s_of(fields[0]) ?? return null,
+			sv_u32s_of(fields[1]) ?? return null,
+		)
+	}
+	if kind == "p" && fields.len() == 1 {
+		return SvStep::PolyClause(sv_u32_of(fields[0]) ?? return null)
+	}
+	if kind == "a" && fields.len() == 2 {
+		return SvStep::PolySum(
+			sv_u32s_of(fields[0]) ?? return null,
+			sv_bigs_of(fields[1]) ?? return null,
+		)
+	}
+	if kind == "m" && fields.len() == 2 {
+		return SvStep::PolyMul(
+			sv_u32_of(fields[0]) ?? return null,
+			sv_poly_from(fields[1]) ?? return null,
+		)
+	}
+	if kind == "q" && fields.len() == 2 {
+		return SvStep::PolyMod(
+			sv_u32_of(fields[0]) ?? return null,
+			bigint::BigInt::parse(fields[1]) ?? return null,
+		)
+	}
+	if kind == "e" && fields.len() == 2 {
+		return SvStep::PolyExtend(
+			sv_u32_of(fields[0]) ?? return null,
+			sv_poly_from(fields[1]) ?? return null,
+		)
+	}
+	if kind == "L" && fields.len() == 2 {
+		return SvStep::PolyLemma(
+			sv_u32s_of(fields[0]) ?? return null,
+			sv_u32_of(fields[1]) ?? return null,
+		)
+	}
+	if kind == "D" && fields.len() == 3 {
+		return SvStep::Define(
+			sv_u32_of(fields[0]) ?? return null,
+			sv_u32s_of(fields[1]) ?? return null,
+			sv_u32s_of(fields[2]) ?? return null,
+		)
+	}
+	if kind == "G" && fields.len() == 3 {
+		let parity = text::parse_i64(fields[1]) ?? return null
+		if parity != 0 && parity != 1 {
+			return null
+		}
+		return SvStep::XorGather(
+			sv_u32s_of(fields[0]) ?? return null,
+			parity == 1,
+			sv_u32s_of(fields[2]) ?? return null,
+		)
+	}
+	if kind == "E" && fields.len() == 1 {
+		return SvStep::EufClause(sv_u32s_of(fields[0]) ?? return null)
+	}
+	if kind == "x" && fields.len() == 3 {
+		return SvStep::Extend(
+			sv_row_from(fields[0]) ?? return null,
+			text::parse_i64(fields[1]) ?? return null,
+			sv_u32_of(fields[2]) ?? return null,
+		)
+	}
+	return null
+}
+
+fn sv_u32_of(word: ref String) -> u32? {
+	let n = text::parse_i64(word) ?? return null
+	return n.checked_u32()
+}
+
+fn sv_u32s_of(word: ref String) -> Vec[u32]? {
+	let mut out: Vec[u32] = []
+	if word.is_empty() {
+		return out
+	}
+	for item in word.split(".") {
+		out.push(sv_u32_of(item) ?? return null)
+	}
+	return out
+}
+
+fn sv_i64s_of(word: ref String) -> Vec[i64]? {
+	let mut out: Vec[i64] = []
+	if word.is_empty() {
+		return out
+	}
+	for item in word.split(".") {
+		out.push(text::parse_i64(item) ?? return null)
+	}
+	return out
+}
+
+fn sv_bigs_of(word: ref String) -> Vec[bigint::BigInt]? {
+	let mut out: Vec[bigint::BigInt] = []
+	if word.is_empty() {
+		return out
+	}
+	for item in word.split(".") {
+		out.push(bigint::BigInt::parse(item) ?? return null)
+	}
+	return out
+}
+
+fn sv_srcs_of(word: ref String) -> Vec[SvSrc]? {
+	let mut out: Vec[SvSrc] = []
+	if word.is_empty() {
+		return out
+	}
+	for item in word.split(".") {
+		let lit = item.strip_prefix("l")
+		if lit != null {
+			out.push(SvSrc::Lit(sv_u32_of(lit) ?? return null))
+			continue
+		}
+		let fact = item.strip_prefix("e") ?? return null
+		out.push(SvSrc::Fact(sv_u32_of(fact) ?? return null))
+	}
+	return out
+}
+
+fn sv_row_from(word: ref String) -> SvRow? {
+	let parts: Vec[ref String] = word.split(":").collect()
+	if parts.len() != 3 {
+		return null
+	}
+	let cols = sv_u32s_of(parts[0]) ?? return null
+	let ks = sv_i64s_of(parts[1]) ?? return null
+	if cols.len() != ks.len() {
+		return null
+	}
+	return SvRow { cols: cols, ks: ks, constant: text::parse_i64(parts[2]) ?? return null }
+}
+
+/// What a trimmed log's text starts with (`sv_trimmed_text`, #2939): its
+/// entries start with the query's clauses, and it is checked by
+/// `sv_check_trimmed`. A book entry of `SV_LOG_PREFIX` is of the old format
+/// and is read as missing.
+pub comptime SV_TRIMMED_PREFIX: ref String = "st:"
+
+/// **The log the book keeps** (ADR-270 D19 as amended, #2939): `log` cut
+/// back from the empty clause to the steps it reaches, renumbered, the
+/// query's clauses not listed; `null` where `log` is no refutation of the
+/// query of `facts` and `goal`'s negation as `sv_cnf` makes it.
+pub fn sv_log_trimmed(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	log: ref SvSteps,
+) -> Vec[SvStep]? sync {
+	let mut why = lg_why()
+	let cnf = sv_cnf(arena, facts, goal, why) ?? return null
+	return sv_trim(cnf.query, log)
+}
+
+/// **Whether a trimmed `log` refutes the query of `facts` and `goal`'s
+/// negation**, replayed by `sv_check_trimmed`.
+pub fn sv_trimmed_verified(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	log: ref Vec[SvStep],
+) -> bool sync {
+	let mut why = lg_why()
+	let cnf = sv_cnf(arena, facts, goal, why) ?? return false
+	return sv_check_trimmed(cnf.query, log).ok
+}
+
+/// **A trimmed log as the book writes it**: `SV_TRIMMED_PREFIX` and its
+/// steps, as `sv_log_text` writes them.
+pub fn sv_trimmed_text(log: ref Vec[SvStep]) -> String sync {
+	let mut steps: Vec[String] = []
+	for step in log {
+		steps.push(sv_step_text(step))
+	}
+	return f"{SV_TRIMMED_PREFIX}{steps.join(",")}"
+}
+
+/// **`sv_trimmed_text` read back**, or nothing for text it did not write.
+pub fn sv_trimmed_of(text: String) -> Vec[SvStep]? sync {
+	let body = text.strip_prefix(SV_TRIMMED_PREFIX) ?? return null
+	let mut steps: Vec[SvStep] = []
+	if body.is_empty() {
+		return steps
+	}
+	for word in body.split(",") {
+		steps.push(sv_step_of(word) ?? return null)
+	}
+	return steps
+}

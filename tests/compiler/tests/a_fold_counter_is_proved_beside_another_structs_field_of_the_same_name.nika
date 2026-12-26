@@ -1,0 +1,42 @@
+// #4421: a field a fold's counter bounds is looked up by its struct and its
+// name. `Tally::add` adds an unbounded `level` to `Tally.total`; that does not
+// touch `Acc.total`, which `H`'s fold grows by 4 a step and is proved.
+grammar G {
+	rule ROW -> i64 = d:dec[i64](digit+) "\n" -> { d }
+	entry rule file -> Tally = fold(ROW, Tally, fn(t, r) { t.add(r) })
+}
+
+grammar H {
+	rule ROW -> i32 = "x\n" -> { 1 }
+	entry rule file -> Acc = fold(ROW, Acc, fn(acc, _r) { acc.total += 4 })
+}
+
+struct Tally {
+	total: i64,
+}
+
+impl Tally {
+	fn() -> Tally {
+		return Tally { total: 0 }
+	}
+
+	fn add(mut self, level: i64) {
+		self.total += level
+	}
+}
+
+struct Acc {
+	total: i64,
+}
+
+impl Acc {
+	fn() -> Acc {
+		return Acc { total: 0 }
+	}
+}
+
+fn main() throws {
+	let t = G::file("12\n345\n") catch { return }
+	let a = H::file("x\nx\n") catch { return }
+	println(f"{t.total} {a.total}")
+}

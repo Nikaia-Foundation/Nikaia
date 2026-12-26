@@ -1,0 +1,664 @@
+// packages/logic/src/logic_search.nika
+//
+// **The search, and the checker that trusts nothing of it** (ADR-270 D5):
+// `logic_lia.nika`'s bounds, searched with a split on demand, and a
+// certificate replayed against the query. Moved from `nikaia-logic` (ADR-294,
+// #125).
+
+use std::collections
+
+/// What one branch of the search holds: the atoms that hold in it, in the order
+/// they arrived, and the disjunctions not yet split - each with the choices
+/// that brought it in.
+struct LgBranch {
+    held_atoms: Vec[i64],
+    held_why: Vec[collections::BTreeSet[i64]],
+    open_ors: Vec[i64],
+    open_why: Vec[collections::BTreeSet[i64]],
+}
+
+impl LgBranch {
+    fn absorb(ref mut self, items: ref Vec[LgItem], why: ref collections::BTreeSet[i64]) {
+        for item in items {
+            if item.atom {
+                if !self.held_atoms.contains(item.n) {
+                    self.held_atoms.push(item.n)
+                    self.held_why.push(why.clone())
+                }
+            } else {
+                self.open_ors.push(item.n)
+                self.open_why.push(why.clone())
+            }
+        }
+    }
+}
+
+/// Whether `values` break each disjunction `state` holds open. A congruence is
+/// judged by the values of its indexes and reads, each worked out once for all
+/// its pairs: broken where the two indexes are one and the two reads are not,
+/// and where an index has no value in `i64`.
+fn lg_open_broken(
+    query: ref LgDeferred,
+    state: ref LgBranch,
+    values: ref collections::BTreeMap[String, i64],
+) -> Vec[bool] {
+    let mut index: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+    let mut read: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+    for (id, row) in query.rows.iter() {
+        let at = lg_value_under(row, values)
+        if at != null {
+            index.insert(id, at ?? 0)
+        }
+        read.insert(id, values.get(lg_read_name(id)) ?? 0)
+    }
+    let mut broken: Vec[bool] = Vec(capacity: state.open_ors.len())
+    for one in state.open_ors {
+        if one < query.first_or {
+            broken.push(!lg_or_kept(query.indexed, one, values))
+            continue
+        }
+        let pair = query.pairs[one - query.first_or]
+        let x = index.get(pair.a)
+        let y = index.get(pair.b)
+        broken.push(x == null || y == null || (x == y && read.get(pair.a) != read.get(pair.b)))
+    }
+    return broken
+}
+
+/// How many branches the search has looked at.
+struct LgWork {
+    n: i64,
+}
+
+/// How the search of a branch ended.
+enum LgSearched {
+    /// A certificate, and the disjunctions it relies on.
+    Done { certificate: LgCertificate, relies: collections::BTreeSet[i64] },
+    /// Consistent over the rationals, with integer values where there are some.
+    Consistent { found: bool, values: collections::BTreeMap[String, i64] },
+    Unknown(LgUnknown),
+}
+
+/// Whether `values` keep one alternative of the disjunction `n`; a name they
+/// do not give is zero, as `lg_refuted` gives it.
+fn lg_or_kept(indexed: ref LgIndexed, n: i64, values: ref collections::BTreeMap[String, i64]) -> bool {
+    for alternative in indexed.ors[n] {
+        let mut holds = true
+        for item in alternative {
+            let one = if item.atom {
+                lg_atom_kept(indexed.atoms[item.n], values)
+            } else {
+                lg_or_kept(indexed, item.n, values)
+            }
+            if !one {
+                holds = false
+                break
+            }
+        }
+        if holds {
+            return true
+        }
+    }
+    return false
+}
+
+/// Whether `atom <= 0` under `values`; not where a sum leaves `i64`.
+fn lg_atom_kept(atom: ref LgLin, values: ref collections::BTreeMap[String, i64]) -> bool {
+    let sum = lg_value_under(atom, values) ?? return false
+    return sum <= 0
+}
+
+/// `row`'s value under `values`, a name they do not give being zero; `null`
+/// where it leaves `i64`.
+fn lg_value_under(row: ref LgLin, values: ref collections::BTreeMap[String, i64]) -> i64? {
+    let mut sum = row.constant
+    for (name, k) in row.terms {
+        let product = k.checked_mul(values.get(name) ?? 0) ?? return null
+        sum = sum.checked_add(product) ?? return null
+    }
+    return sum
+}
+
+/// The branch `state` closed by `refutation`: its steps over the atoms of the
+/// query, and the disjunctions the ones it uses came from.
+fn lg_branch_refuted(state: ref LgBranch, refutation: ref LgRefutation) -> LgSearched {
+    let mut relies: collections::BTreeSet[i64] = collections::BTreeSet()
+    let mut steps: Vec[LgStep] = []
+    for step in refutation.steps {
+        match step {
+            LgStep::Hypothesis(i) => {
+                relies.extend(state.held_why[i].clone())
+                steps.push(LgStep::Hypothesis(state.held_atoms[i]))
+            },
+            else => steps.push(step.clone()),
+        }
+    }
+    return LgSearched::Done { certificate: LgCertificate::Refuted(LgRefutation { steps: steps }), relies: relies }
+}
+
+/// The place in `state.open_ors` of the disjunction to split next: of those
+/// `open` allows (all where it is empty), the one with the fewest
+/// alternatives, the lowest on a tie.
+fn lg_next_split(query: ref LgDeferred, state: ref LgBranch, open: ref Vec[bool]) -> i64 {
+    let mut at = 0
+    let mut index = 1
+    while index < state.open_ors.len() {
+        let here = state.open_ors[index]
+        let best = state.open_ors[at]
+        let fewer = query.width(here) < query.width(best)
+        let same = query.width(here) == query.width(best)
+        let may = open.is_empty() || open[index]
+        let kept = open.is_empty() || open[at]
+        if may && (!kept || fewer || (same && here < best)) {
+            at = index
+        }
+        index += 1
+    }
+    return at
+}
+
+/// **Splitting on demand** (ADR-270 D5): refute what the branch holds; where it
+/// is consistent, split the open disjunction with the fewest alternatives, of
+/// those its values break where it has values, and refute each. A case that did not rely on the alternative it was given
+/// refutes the branch as it stands, so the disjunction's other alternatives are
+/// not looked at - the search jumps back to the last choice it relied on. The
+/// certificate is the tree that is left, and the choices it relies on come with
+/// it.
+fn lg_search(
+    mut query: LgDeferred,
+    state: ref LgBranch,
+    budget: ref LgBudget,
+    mut work: LgWork,
+) -> LgSearched {
+    work.n += 1
+    if work.n > budget.cases {
+        return LgSearched::Unknown(LgUnknown::TooManyCases)
+    }
+    let closed = lg_contradictory_at(query.indexed.atoms, state.held_atoms, budget)
+    // Whether each open disjunction may be split; empty where all may.
+    let mut open: Vec[bool] = []
+    match closed {
+        LgClosed::Refuted(refutation) => {
+            return lg_branch_refuted(state, refutation)
+        },
+        LgClosed::Consistent { found, values } => {
+            if state.open_ors.len() == 0 {
+                return LgSearched::Consistent { found: found, values: values.clone() }
+            }
+            // **Only a disjunction the values break is worth a split**: where
+            // they keep every open one, they are the branch's model.
+            if found {
+                open = lg_open_broken(query, state, values)
+                let broken = open.iter().filter(fn(one) { one }).count()
+                if broken == 0 {
+                    return LgSearched::Consistent { found: found, values: values.clone() }
+                }
+                // More of them broken than the budget has cases: a search
+                // that would spend all of it is not started. Every proof of
+                // `packages/logic`'s bounds walk (30 738) breaks at most 32.
+                if broken > budget.cases {
+                    return LgSearched::Unknown(LgUnknown::TooManyCases)
+                }
+            }
+        },
+        LgClosed::Unknown(why) => {
+            return LgSearched::Unknown(why)
+        },
+    }
+    let at = lg_next_split(query, state, open)
+    let mut rest = LgBranch {
+        held_atoms: state.held_atoms.clone(),
+        held_why: state.held_why.clone(),
+        open_ors: [],
+        open_why: [],
+    }
+    let mut position = 0
+    let mut disjunction = 0
+    let mut brought: collections::BTreeSet[i64] = collections::BTreeSet()
+    while position < state.open_ors.len() {
+        if position == at {
+            disjunction = state.open_ors[position]
+            brought = state.open_why[position].clone()
+        } else {
+            rest.open_ors.push(state.open_ors[position])
+            rest.open_why.push(state.open_why[position].clone())
+        }
+        position += 1
+    }
+    let mut why = brought.clone()
+    why.insert(disjunction)
+    let mut cases: Vec[LgCertificate] = []
+    let mut reliance = brought
+    let alternatives = query.alternatives(disjunction)
+        ?? return LgSearched::Unknown(LgUnknown::Overflow)
+    for alternative in alternatives {
+        let mut branch = LgBranch {
+            held_atoms: rest.held_atoms.clone(),
+            held_why: rest.held_why.clone(),
+            open_ors: rest.open_ors.clone(),
+            open_why: rest.open_why.clone(),
+        }
+        branch.absorb(alternative, why)
+        let found = lg_search(query, branch, budget, work)
+        match found {
+            LgSearched::Done { certificate, relies } => {
+                if !relies.contains(disjunction) {
+                    return LgSearched::Done {
+                        certificate: certificate.clone(),
+                        relies: relies.clone(),
+                    }
+                }
+                for one in relies {
+                    if one != disjunction {
+                        reliance.insert(one)
+                    }
+                }
+                cases.push(certificate.clone())
+            },
+            LgSearched::Consistent { found, values } => {
+                return LgSearched::Consistent { found: found, values: values.clone() }
+            },
+            LgSearched::Unknown(why_not) => {
+                return LgSearched::Unknown(why_not)
+            },
+        }
+    }
+    return LgSearched::Done {
+        certificate: LgCertificate::Split { disjunction: disjunction, cases: cases },
+        relies: reliance,
+    }
+}
+
+/// A case's values made a model of the whole query: every variable the query
+/// reads is given - zero where the case did not mention it - and the model is
+/// checked by evaluating the query, so a fault in the back-substitution is an
+/// *unknown*, never a wrong model.
+fn lg_refuted(arena: ref TermArena, facts: ref Vec[i64], goal: i64, values: ref collections::BTreeMap[String, i64]) -> LgModel? {
+    let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+    for fact in facts {
+        arena.variables(fact, names)
+    }
+    arena.variables(goal, names)
+    let mut given = values.clone()
+    for name in names {
+        if given.get(name) == null {
+            given.insert(name.clone(), 0)
+        }
+    }
+    let model = LgModel { values: given }
+    if lg_verify_model(arena, facts, goal, model) {
+        return model
+    }
+    return null
+}
+
+/// The branch a search starts from: what `query` holds without a choice, its
+/// congruences last.
+fn lg_first_branch(query: ref LgDeferred) -> LgBranch {
+    let mut state = LgBranch { held_atoms: [], held_why: [], open_ors: [], open_why: [] }
+    let none: collections::BTreeSet[i64] = collections::BTreeSet()
+    state.absorb(query.indexed.top, none)
+    for at in 0..<query.pairs.len() {
+        state.open_ors.push(query.first_or + at)
+        state.open_why.push(none.clone())
+    }
+    return state
+}
+
+/// Fourier-Motzkin elimination with integer tightening (ADR-270 D1): the
+/// reference solver's answer to whether `facts` imply `goal`.
+pub fn lg_check(
+    arena: ref TermArena,
+    facts: ref Vec[i64],
+    goal: i64,
+    budget: ref LgBudget,
+) -> LgAnswer sync {
+    let mut work = LgWork { n: 0 }
+    let mut why = lg_why()
+    let mut query = lg_deferred(arena, facts, goal)
+        ?? lg_undeferred(lg_indexed(arena, facts, goal, why) ?? return LgAnswer::Unknown { why: why.unknown })
+    let found = lg_search(query, lg_first_branch(query), budget, work)
+    return match found {
+        LgSearched::Done { certificate, .. } => LgAnswer::Proved {
+            certificate: certificate.clone()
+        },
+        LgSearched::Consistent { found, values } => lg_consistent_answer(
+            arena,
+            facts,
+            goal,
+            found,
+            values,
+        ),
+        LgSearched::Unknown(why_not) => LgAnswer::Unknown { why: why_not },
+    }
+}
+
+fn lg_consistent_answer(arena: ref TermArena, facts: ref Vec[i64], goal: i64, found: bool, values: ref collections::BTreeMap[String, i64]) -> LgAnswer {
+    if !found {
+        return LgAnswer::Unknown { why: LgUnknown::NoContradiction }
+    }
+    let model = lg_refuted(arena, facts, goal, values)
+    if model == null {
+        return LgAnswer::Unknown { why: LgUnknown::NoContradiction }
+    }
+    return LgAnswer::Refuted { model: model ?? LgModel { values: collections::BTreeMap() } }
+}
+
+// --- The checker ---
+
+/// A Boolean term's value under `values`, where it has one, with the
+/// values of the terms already met in `known`: a shared term is evaluated
+/// once, where a walk of an XOR chain as a tree costs 2^n (ADR-solver-xor-v1 D7).
+/// The terms below are evaluated first, on a stack of its own: a blasted
+/// ripple adder is a chain of gates tens of thousands deep, which a call per
+/// term walked off the thread's stack (#4502). A term without a value makes
+/// the whole term without one, as each junction hands it up.
+fn lg_bool_known(arena: ref TermArena, id: i64, values: ref collections::BTreeMap[String, i64], mut known: collections::BTreeMap[i64, bool]) -> bool? {
+    let mut todo: Vec[i64] = [id]
+    while todo.len() > 0 {
+        let at = todo[todo.len() - 1]
+        if known.get(at) != null {
+            todo.pop()
+        } else {
+            let node = arena.nodes[at]
+            let waiting = match node {
+                SolverTerm::Not(a) => lg_bool_pending([a], known, todo),
+                SolverTerm::And(parts) => lg_bool_pending(parts, known, todo),
+                SolverTerm::Or(parts) => lg_bool_pending(parts, known, todo),
+                else => false,
+            }
+            if !waiting {
+                todo.pop()
+                let value = match node {
+                    SolverTerm::Bool(x) => x,
+                    SolverTerm::Not(a) => !(known.get(a) ?? false),
+                    SolverTerm::And(parts) => {
+                        let mut all = true
+                        for part in parts {
+                            all = all && (known.get(part) ?? false)
+                        }
+                        all
+                    },
+                    SolverTerm::Or(parts) => {
+                        let mut any = false
+                        for part in parts {
+                            any = any || (known.get(part) ?? false)
+                        }
+                        any
+                    },
+                    SolverTerm::Le(a, b) => lg_compared(arena, a, b, 1, values),
+                    SolverTerm::Lt(a, b) => lg_compared(arena, a, b, 0, values),
+                    SolverTerm::Ge(a, b) => lg_compared(arena, a, b, 3, values),
+                    SolverTerm::Gt(a, b) => lg_compared(arena, a, b, 2, values),
+                    SolverTerm::Eq(a, b) => lg_compared(arena, a, b, 4, values),
+                    SolverTerm::Ne(a, b) => lg_compared(arena, a, b, 5, values),
+                    else => null,
+                }
+                known.insert(at, value ?? return null)
+            }
+        }
+    }
+    return known.get(id)
+}
+
+/// Pushes onto `todo` each of `parts` without a value in `known`; `true`
+/// where it pushed one.
+fn lg_bool_pending(parts: ref Vec[i64], known: ref collections::BTreeMap[i64, bool], mut todo: Vec[i64]) -> bool {
+    let mut pushed = false
+    for part in parts {
+        if known.get(part) == null {
+            todo.push(part)
+            pushed = true
+        }
+    }
+    return pushed
+}
+
+fn lg_compared(arena: ref TermArena, a: i64, b: i64, op: i64, values: ref collections::BTreeMap[String, i64]) -> bool? {
+    let x = arena.int_value(a, values) ?? return null
+    let y = arena.int_value(b, values) ?? return null
+    if op == 0 {
+        return x < y
+    }
+    if op == 1 {
+        return x <= y
+    }
+    if op == 2 {
+        return x > y
+    }
+    if op == 3 {
+        return x >= y
+    }
+    if op == 4 {
+        return x == y
+    }
+    return x != y
+}
+
+/// A Boolean term's value under `values` by a walk of the term as a tree,
+/// counting its nodes in `visits`: 1 true, 0 false, 2 no value, 3 the walk
+/// passed 512 nodes. Most queries are small trees, where a walk
+/// without the memo of `lg_bool_known` is cheaper; a shared DAG (an XOR
+/// chain) stops at the budget and is evaluated with the memo.
+fn lg_bool_tree(arena: ref TermArena, id: i64, values: ref collections::BTreeMap[String, i64], mut visits: i64) -> i64 {
+    visits += 1
+    if visits > 512 {
+        return 3
+    }
+    let node = arena.nodes[id]
+    return match node {
+        SolverTerm::Bool(x) => if x { 1 } else { 0 },
+        SolverTerm::Not(a) => {
+            let x = lg_bool_tree(arena, a, values, visits)
+            if x < 2 { 1 - x } else { x }
+        },
+        SolverTerm::And(parts) => lg_parts_tree(arena, parts, values, visits, 1),
+        SolverTerm::Or(parts) => lg_parts_tree(arena, parts, values, visits, 0),
+        SolverTerm::Le(a, b) => lg_code(lg_compared(arena, a, b, 1, values)),
+        SolverTerm::Lt(a, b) => lg_code(lg_compared(arena, a, b, 0, values)),
+        SolverTerm::Ge(a, b) => lg_code(lg_compared(arena, a, b, 3, values)),
+        SolverTerm::Gt(a, b) => lg_code(lg_compared(arena, a, b, 2, values)),
+        SolverTerm::Eq(a, b) => lg_code(lg_compared(arena, a, b, 4, values)),
+        SolverTerm::Ne(a, b) => lg_code(lg_compared(arena, a, b, 5, values)),
+        else => 2,
+    }
+}
+
+/// The conjunction (`unit` 1) or disjunction (`unit` 0) of `parts` as a code
+/// of `lg_bool_tree`; no value or the budget ends the walk at once.
+fn lg_parts_tree(arena: ref TermArena, parts: ref Vec[i64], values: ref collections::BTreeMap[String, i64], mut visits: i64, unit: i64) -> i64 {
+    let mut result = unit
+    for part in parts {
+        let x = lg_bool_tree(arena, part, values, visits)
+        if x >= 2 {
+            return x
+        }
+        if x != unit {
+            result = x
+        }
+    }
+    return result
+}
+
+fn lg_code(value: bool?) -> i64 {
+    let x = value ?? return 2
+    return if x { 1 } else { 0 }
+}
+
+/// Whether `model` makes every fact of the query true and its goal false.
+/// The facts and the goal are walked as trees first (`lg_bool_tree`); past
+/// its budget the walk starts again with the memo.
+pub fn lg_verify_model(arena: ref TermArena, facts: ref Vec[i64], goal: i64, model: ref LgModel) -> bool sync {
+    let mut visits: i64 = 0
+    let mut walked = true
+    for fact in facts {
+        let held = lg_bool_tree(arena, fact, model.values, visits)
+        if held == 3 {
+            walked = false
+            break
+        }
+        if held != 1 {
+            return false
+        }
+    }
+    if walked {
+        let goal_code = lg_bool_tree(arena, goal, model.values, visits)
+        if goal_code != 3 {
+            return goal_code == 0
+        }
+    }
+    let mut known: collections::BTreeMap[i64, bool] = collections::BTreeMap()
+    for fact in facts {
+        let held = lg_bool_known(arena, fact, model.values, known)
+        if held == null || !(held ?? false) {
+            return false
+        }
+    }
+    let goal_value = lg_bool_known(arena, goal, model.values, known)
+    return goal_value != null && !(goal_value ?? true)
+}
+
+/// The atoms a branch holds and the disjunctions it has not split.
+pub struct LgChecking {
+    pub held: collections::BTreeSet[i64],
+    pub open: collections::BTreeSet[i64],
+}
+
+impl LgChecking {
+    pub fn absorb(ref mut self, items: ref Vec[LgItem]) sync {
+        for item in items {
+            if item.atom {
+                self.held.insert(item.n)
+            } else {
+                self.open.insert(item.n)
+            }
+        }
+    }
+}
+
+/// How the checker has got on: nothing wrong yet, or why the certificate is
+/// rejected.
+struct LgVerdict {
+    rejected: LgRejected?,
+    case: i64,
+}
+
+/// Whether `certificate` shows that the query's facts imply its goal: nothing
+/// where it does, why not otherwise.
+pub fn lg_verify(arena: ref TermArena, facts: ref Vec[i64], goal: i64, certificate: ref LgCertificate) -> LgRejected? sync {
+    let mut why = lg_why()
+    let read = lg_indexed(arena, facts, goal, why)
+    if read == null {
+        return LgRejected::NotReadable
+    }
+    let indexed = read ?? return LgRejected::NotReadable
+    let mut branch = LgChecking { held: collections::BTreeSet(), open: collections::BTreeSet() }
+    branch.absorb(indexed.top)
+    let mut verdict = LgVerdict { rejected: null, case: 0 }
+    lg_follow(indexed, branch, certificate, verdict)
+    return verdict.rejected?.clone()
+}
+
+fn lg_follow(indexed: ref LgIndexed, branch: ref LgChecking, certificate: ref LgCertificate, mut verdict: LgVerdict) {
+    if verdict.rejected != null {
+        return
+    }
+    match certificate {
+        LgCertificate::Refuted(refutation) => {
+            let at = verdict.case
+            verdict.case += 1
+            verdict.rejected = lg_replay(indexed, branch, refutation, at)
+        },
+        LgCertificate::Split { disjunction, cases } => {
+            let which = disjunction
+            if !branch.open.contains(which) {
+                verdict.rejected = LgRejected::NotOpen { disjunction: which }
+                return
+            }
+            let alternatives = indexed.ors[which].clone()
+            if alternatives.len() != cases.len() {
+                verdict.rejected = LgRejected::Cases { expected: alternatives.len(), found: cases.len() }
+                return
+            }
+            let mut at = 0
+            while at < alternatives.len() {
+                let mut next = LgChecking { held: branch.held.clone(), open: branch.open.clone() }
+                next.open.remove(which)
+                next.absorb(alternatives[at])
+                lg_follow(indexed, next, cases[at], verdict)
+                if verdict.rejected != null {
+                    return
+                }
+                at += 1
+            }
+        },
+    }
+}
+
+pub fn lg_replay(indexed: ref LgIndexed, branch: ref LgChecking, refutation: ref LgRefutation, case: i64) -> LgRejected? sync {
+    let mut made: Vec[LgLin] = []
+    let mut at = 0
+    for step in refutation.steps {
+        let bound = lg_replayed(indexed, branch, step, made, at, case)
+        if bound.rejected != null {
+            return bound.rejected?.clone()
+        }
+        made.push(bound.lin ?? lg_constant(0))
+        at += 1
+    }
+    if made.len() > 0 {
+        let last = made[made.len() - 1]
+        if last.terms.len() == 0 && last.constant > 0 {
+            return null
+        }
+    }
+    return LgRejected::NotAContradiction { case: case }
+}
+
+struct LgReplayed {
+    lin: LgLin?,
+    rejected: LgRejected?,
+}
+
+fn lg_replayed(indexed: ref LgIndexed, branch: ref LgChecking, step: ref LgStep, made: ref Vec[LgLin], at: i64, case: i64) -> LgReplayed {
+    let reference = LgRejected::Reference { case: case, step: at }
+    match step.clone() {
+        LgStep::Hypothesis(a) => {
+            if branch.held.contains(a) {
+                return LgReplayed { lin: indexed.atoms[a].clone(), rejected: null }
+            }
+            return LgReplayed { lin: null, rejected: reference }
+        },
+        LgStep::Tighten(from) => {
+            if from < 0 || from >= at {
+                return LgReplayed { lin: null, rejected: reference }
+            }
+            return LgReplayed { lin: lg_tightened(made[from]), rejected: null }
+        },
+        LgStep::Combine { left, by_left, right, by_right } => {
+            if by_left <= 0 || by_right <= 0 {
+                return LgReplayed { lin: null, rejected: LgRejected::Multiplier { case: case, step: at } }
+            }
+            let overflow = LgRejected::Overflow { case: case, step: at }
+            if left < 0 || left >= at {
+                return LgReplayed { lin: null, rejected: reference }
+            }
+            let l = lg_scale(made[left], by_left)
+            if l == null {
+                return LgReplayed { lin: null, rejected: overflow }
+            }
+            if right < 0 || right >= at {
+                return LgReplayed { lin: null, rejected: reference }
+            }
+            let r = lg_scale(made[right], by_right)
+            if r == null {
+                return LgReplayed { lin: null, rejected: overflow }
+            }
+            let sum = lg_add(l ?? lg_constant(0), r ?? lg_constant(0))
+            if sum == null {
+                return LgReplayed { lin: null, rejected: overflow }
+            }
+            return LgReplayed { lin: sum, rejected: null }
+        },
+    }
+}

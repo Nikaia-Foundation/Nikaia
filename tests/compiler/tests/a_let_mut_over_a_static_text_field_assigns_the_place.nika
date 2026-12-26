@@ -1,0 +1,52 @@
+// A whole assignment through a `let mut` over a `String` field that only
+// literals fill reaches the field (ADR-views-v5 D18, #3959): the field was
+// held as static text and the name a copy of it, so `t.s` kept `x`. The tier
+// is a representation and changes no output (ADR-text-representation-v2).
+struct Inner { pub s: String }
+struct Bag { pub s: String, pub inner: Inner }
+
+fn made() -> Bag {
+	return Bag { s: "x", inner: Inner { s: "x" } }
+}
+
+fn own() -> String {
+	let mut t = Bag { s: "x", inner: Inner { s: "x" } }
+	let mut s = t.s
+	s = "yz"
+	return t.s
+}
+
+fn nested() -> String {
+	let mut t = made()
+	let mut s = t.inner.s
+	s = "yz"
+	return t.inner.s
+}
+
+fn param(mut t: Bag, wide: bool) throws {
+	let mut s = t.s
+	if wide {
+		s = "wide"
+	} else {
+		s = "narrow"
+	}
+	println(t.s)
+}
+
+fn twice() -> String {
+	let mut t = made()
+	let mut s = t.s
+	s = "a"
+	s = "ab"
+	return t.s
+}
+
+fn main() throws {
+	println(own())
+	println(nested())
+	let mut b = made()
+	param(b, true)
+	param(b, false)
+	println(b.s)
+	println(twice())
+}

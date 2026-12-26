@@ -1,0 +1,53 @@
+/// The package's bounds proof follows the plan Nikaia makes
+/// (`bounds_package_plan`, ADR-prover-found-facts-v1 D4, D11, #4040): a
+/// file whose private function `pick` the two others call is proved after
+/// them, and takes what both calls proved; `main` reads `level`'s found
+/// return. Both callers' sites and the callee's are proved.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn clamp_source() -> String {
+	return "fn pick(xs: Vec[i64], i: i64) -> i64 {\n\treturn xs[i]\n}\n\npub fn level(n: i64) -> i64 {\n\tif n < 0 {\n\t\treturn 0\n\t}\n\tif n > 2 {\n\t\treturn 2\n\t}\n\treturn n\n}\n"
+}
+
+fn first_source() -> String {
+	return "pub fn first(xs: Vec[i64]) -> i64 {\n\tif xs.len() >= 3 {\n\t\tif pick(xs, 2) > 0 {\n\t\t\treturn xs[2]\n\t\t}\n\t}\n\treturn 0\n}\n"
+}
+
+fn main_source() -> String {
+	return "fn main() throws {\n\tlet ys = [1, 2, 3]\n\tprintln(pick(ys, 1))\n\tprintln(first(ys))\n\tprintln(ys[level(7)])\n}\n"
+}
+
+fn package(files: Vec[(String, String)]) -> fs::Root throws {
+	let tmp = fs::scratch()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"planned\"\nversion = \"0.1.0\"\n")
+	for (name, text) in files {
+		fs::write(f"src/{name}", tmp, text)
+	}
+	return tmp
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let three = package([
+		("clamp.nika", clamp_source()),
+		("first.nika", first_source()),
+		("main.nika", main_source()),
+	])
+	let out = process::command(
+		nikaia,
+		["check", "--bounds", "src/main.nika"],
+	).dir(three.path().to_text()).run()
+	println(f"three files: exit {out.code}")
+	print(out.stdout)
+}

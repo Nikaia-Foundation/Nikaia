@@ -1,0 +1,9 @@
+error[NK2302]: `rebuilt` hands back a view of `n`, which it takes by value, so the data is gone when the call returns.
+   --> tests/a_view_of_a_by_value_parameter_stored_through_a_let_is_refused.nika:31:5
+    |
+ 31 |     return Node { tag: full, n: n.n }
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `n` is moved into `rebuilt` and ends with it; a view of it can't outlive the call.
+    = help: Take it as `ref`, so the view is of the caller's data, or hand back a copy: declare `-> String` and write `.clone()`.
+1 view kept past the call that was given it

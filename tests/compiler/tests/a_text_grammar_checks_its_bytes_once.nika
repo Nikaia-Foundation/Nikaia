@@ -1,0 +1,25 @@
+// A grammar marked `@text` (ADR-grammar-input-v1 D14) entered with a `Bytes`:
+// checked as UTF-8 once, then parsed as text, its `here` a `text::Pos` as over
+// a `String`, and the output the same; a byte that is not UTF-8 in the middle
+// fails with the error and offset a grammar over bytes gives.
+use std::text
+
+@text
+grammar Words {
+	entry rule list -> String = first:Word rest:More* -> { f"{first}{rest.join("")}" }
+	rule More -> String = "," w:Word -> { f"|{w}" }
+	rule Word -> String = a:here w:text(Ch+) -> { f"{w}@{a.bytes()}/{a.scalars()}" }
+	rule Ch = not(",") any -> { }
+}
+
+fn main() throws {
+	let text = f"hä,b{1},čc"
+	println(Words::list(text))
+	println(Words::list(Bytes(text.bytes().collect())))
+	let r = Words::list(Bytes([104, 105, 44, 98, 255, 120, 44, 99])) catch {
+		let said = f"{error}"
+		println(said.lines().next() ?? "")
+		return
+	}
+	println(r)
+}

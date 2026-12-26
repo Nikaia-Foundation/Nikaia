@@ -1,0 +1,3 @@
+struct name:maybe text d:struct
+list of i64
+exit 0

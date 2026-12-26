@@ -1,0 +1,90 @@
+// In a `catch` arm that names one of the errors that can arrive, `error` is
+// that error, so its own fields and methods are reached there (ADR-280 D30,
+// #4785). It was refused with NK1171 and NK1107, whose help says to call the
+// method in that very arm.
+struct Crowded {
+	size: i64,
+}
+
+impl Error for Crowded {
+	fn message(ref self) -> String {
+		return f"full at {self.size}"
+	}
+}
+
+impl Crowded {
+	fn half(ref self) -> i64 {
+		return self.size / 2
+	}
+}
+
+enum Gone {
+	Moved(String),
+	Lost,
+}
+
+impl Error for Gone {
+	fn message(ref self) -> String {
+		return "gone"
+	}
+}
+
+impl Gone {
+	fn place(ref self) -> String {
+		return match self {
+			Gone::Moved(to) => to.clone(),
+			Gone::Lost => "nowhere",
+		}
+	}
+}
+
+fn store(n: i64) -> i64 throws {
+	if n > 10 {
+		throw Crowded { size: n }
+	}
+	if n == 1 {
+		throw Gone::Moved("there")
+	}
+	if n == 0 {
+		throw Gone::Lost
+	}
+	return n
+}
+
+fn told(n: i64) -> String {
+	let kept = store(n) catch {
+		Crowded if error.size > 100 => return f"far too much, {error.half()}",
+		Crowded => return f"{error}, half {error.half()} of {error.size}",
+		Gone::Lost => return f"lost, {error.place()}",
+		Gone => return f"moved to {error.place()}",
+	}
+	return f"kept {kept}"
+}
+
+fn matched(n: i64) -> String {
+	let kept = store(n) catch {
+		let said = match error {
+			Crowded { .. } => f"half {error.half()}",
+			else => error.message(),
+		}
+		return said
+	}
+	return f"kept {kept}"
+}
+
+fn passed(n: i64) -> i64 throws {
+	return store(n) catch {
+		Crowded => error.half(),
+		Gone => throw error,
+	}
+}
+
+fn main() throws {
+	for n in [200, 20, 1, 0, 5] {
+		println(told(n))
+		println(matched(n))
+	}
+	println(passed(30))
+	let p = passed(0) catch { -1 }
+	println(p)
+}

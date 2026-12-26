@@ -1,0 +1,2418 @@
+// crates/nikaia-compiler/src/bounds_frame.nika
+//
+// **What each function of the program may write** (ADR-prover-found-facts-v1 D12, #1328): its
+// frame, the paths it may change through `mut self` and through each `mut`
+// parameter - a field, a field's length, an element. A call then forgets
+// only what its callee's frame names, where it forgot every fact about the
+// receiver (ADR-prover-walk-v1 D3).
+//
+// A frame is what the walk takes a block to change (`bounding_changed`),
+// read off the function's body and kept for the paths that start at `self`
+// or at a `mut` parameter, each written from its root: `#self` for the
+// receiver, `#0`, `#1`, ... for the parameters by position. A call in the
+// body adds its callee's frame, put onto what it is handed; so every frame
+// is found again from the last ones until none changes, starting from
+// nothing, over the call graph. A call the walk cannot resolve writes what
+// it wrote before: every path it is handed, any part of its receiver.
+//
+// Nothing here changes a meaning or a check: a frame only keeps facts the
+// walk would throw away (ADR-prover-found-facts-v1 D12), and it is never published (D4).
+
+use std::collections
+use std::text
+
+/// **The deepest a frame's path goes below its root.** A deeper one, which
+/// only a recursion through a part of a part reaches, is cut there and taken
+/// as written whole: the frames stay finite, and so does their search.
+fn frame_depth() -> i64 {
+	return 4
+}
+
+/// **The function fields that change what they are handed** (#4775): `run:
+/// fn(mut i64) -> i64` of a struct of `program`, by the field's name with
+/// `true` at each `mut` parameter. `s.run(at)` is read as a call of a method
+/// `run`, and changes `at` as one that takes it `mut` does.
+fn changing_fields(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, Vec[bool]] {
+	let mut out: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
+	for item in program.items {
+		match item.node {
+			Item::Struct { fields, .. } => {
+				for field in fields {
+					if field.ty.code == null || !field.ty.generics.iter().any(fn(p) { p.is_mut }) {
+						continue
+					}
+					changing_params_join(
+						out,
+						words.resolve(field.name).clone(),
+						field.ty.generics.iter().map(fn(p) { p.is_mut }).collect(),
+					)
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// **What the program around every body says about a call**: each free
+/// function's parameters, `true` where one is `mut`; the methods that take a
+/// parameter `mut`, of this program and of what `ledgers` describe; those
+/// that take their receiver `mut` (ADR-prover-walk-v1 D3); and every function's frame,
+/// by its name or by `Type::method` (ADR-prover-found-facts-v1 D12). `beside` is what each of
+/// the package's other files says ([`bounds_beside`]): a private function's
+/// call sites may stand there (ADR-prover-found-facts-v1 D11). `opened`
+/// makes the `pub` fields of `pub` types rule candidates (#4009).
+fn bounds_around(
+	program: ref Program,
+	beside: ref Vec[ref BoundsBeside],
+	foreign: ref Vec[ref DerivedFunction],
+	taken: ref collections::BTreeMap[String, Vec[String]],
+	ledgers: ref Vec[ref Ledger],
+	std_receivers: ref collections::BTreeMap[i64, String],
+	simd_loads: ref collections::BTreeMap[i64, i64],
+	opened: bool,
+	words: ref winnow_grammar::InternerContext,
+) -> Around {
+	let mut around = Around {
+		functions: bm_free_functions(ledgers),
+		changing_methods: bm_changing_methods(ledgers),
+		changing_params: bm_changing_params(ledgers),
+		changing_receivers: collections::BTreeSet(),
+		lands: bm_lands(ledgers),
+		frames: collections::BTreeMap(),
+		rules: [],
+		rules_unread: collections::BTreeSet(),
+		rules_open: collections::BTreeSet(),
+		rule_types: collections::BTreeMap(),
+		rule_fields: collections::BTreeMap(),
+		held: collections::BTreeMap(),
+		held_reads: collections::BTreeMap(),
+		checked: collections::BTreeMap(),
+		derived: no_derived(),
+		fields: collections::BTreeSet(),
+		field_writers: collections::BTreeSet(),
+		field_bounds: collections::BTreeMap(),
+		returning: collections::BTreeSet(),
+		rule_seeds: collections::BTreeMap(),
+		rule_phase: "found",
+		rule_seen: collections::BTreeMap(),
+		rule_unseeded: false,
+	}
+	for (name, params) in changing_fields(program, words) {
+		around.changing_methods.insert(name.clone())
+		changing_params_join(around.changing_params, name.clone(), params.clone())
+	}
+	for item in program.items {
+		match item.node {
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { name, args, receiver, .. } => {
+							let written = name ?? continue
+							if args.iter().any(fn(a) { a.mutable }) {
+								around.changing_methods.insert(words.resolve(written).clone())
+								changing_params_join(
+									around.changing_params,
+									words.resolve(written).clone(),
+									args.iter().map(fn(a) { a.mutable }).collect(),
+								)
+							}
+							if receiver?.is_mut ?? false {
+								around.changing_receivers.insert(words.resolve(written).clone())
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			Item::Fn { name, receiver, args, .. } => {
+				let written = name ?? continue
+				if receiver == null {
+					around.functions.insert(
+						words.resolve(written).clone(),
+						args.iter().map(fn(a) { a.mutable }).collect(),
+					)
+				}
+			},
+			else => {},
+		}
+	}
+	// **A variant's constructor changes none of its arguments** (#3371): a
+	// counter handed to `Owner::Variant(name, at)` keeps its bound, the
+	// file's own enums and those of the files beside it alike.
+	bounds_constructors(program, words, around.functions)
+	for other in beside {
+		for (name, params) in other.constructors {
+			around.functions.insert(name.clone(), params.clone())
+		}
+		// **A method of a file beside changes what it takes `mut`**, and only
+		// that (#3543): its receiver, its `mut` parameters.
+		for name in other.changing_receivers {
+			around.changing_receivers.insert(name.clone())
+		}
+		for (name, params) in other.changing_params {
+			around.changing_methods.insert(name.clone())
+			changing_params_join(around.changing_params, name.clone(), params.clone())
+		}
+	}
+	let mut context = frame_context(around, std_receivers, simd_loads)
+	// The search starts from every function writing nothing: a call to one
+	// not found yet would write what it wrote before, and a recursion
+	// would never get below that.
+	for (key, _) in frames_round(program, context, words) {
+		context.around.frames.insert(key.clone(), nothing_changed())
+	}
+	frames_beside(context.around.frames, beside)
+	// **Settled by removal** (ADR-prover-graph-v1 D4): a frame is the claim
+	// that its function writes no path outside it, assumed while it stands; a
+	// round that finds a write outside removes that claim, joining the path
+	// in. Paths are cut at `frame_depth`, so there are finitely many, and a
+	// frame only grows: the search settles without a cap on its rounds.
+	while true {
+		let mut next = frames_round(program, context, words)
+		frames_beside(next, beside)
+		for (key, before) in context.around.frames {
+			frame_join(next, key.clone(), before.clone())
+		}
+		if next == context.around.frames {
+			break
+		}
+		context.around.frames = next
+	}
+	// **The rules between list fields** read with the frames found
+	// (ADR-369 D4, `bounds_rules.nika`): checked where a body uses them.
+	let rules = rules_candidates(program, beside, context, opened, words)
+	context.around.rules = rules.0
+	context.around.rules_unread = rules.1
+	context.around.rule_fields = rules_plain_fields(rules.2)
+	context.around.rule_types = rules.2
+	context.around.rules_open = rules.3
+	// **The private functions their callers may bound** (ADR-prover-found-facts-v1 D11),
+	// those of the files beside it asked at its calls, and its own taken
+	// with what their calls there proved (#1402).
+	let met = derived_met(program, beside, words)
+	context.around.derived = derived_of(program, met, foreign, taken, ledgers, words)
+	// **The list fields whose every write the walks see** (ADR-prover-found-facts-v1 D2):
+	// their bounds are found by `bounds_fields`, before the bodies' walks.
+	let seen = fields_seen(program, beside, context.around, words)
+	context.around.fields = seen.keys
+	context.around.field_writers = seen.writers
+	return context.around
+}
+
+/// The context the search reads a body's changes with: only what a call
+/// needs, `around` and the receivers' types.
+fn frame_context(
+	around: Around,
+	std_receivers: ref collections::BTreeMap[i64, String],
+	simd_loads: ref collections::BTreeMap[i64, i64],
+) -> BoundsContext {
+	return BoundsContext {
+		lengths: collections::BTreeSet(),
+		sized: collections::BTreeSet(),
+		arithmetic: collections::BTreeMap(),
+		nonnegative: collections::BTreeSet(),
+		handed: null,
+		char_codes: collections::BTreeSet(),
+		ensured: collections::BTreeMap(),
+		required: collections::BTreeMap(),
+		each: collections::BTreeMap(),
+		collected: collections::BTreeMap(),
+		std_receivers: std_receivers.clone(),
+		wide_calls: collections::BTreeMap(),
+		simd_loads: simd_loads.clone(),
+		simd_lanes: collections::BTreeMap(),
+		shifts: collections::BTreeMap(),
+		divisions: collections::BTreeMap(),
+		given: collections::BTreeMap(),
+		negations: collections::BTreeMap(),
+		conversions: collections::BTreeMap(),
+		classes: collections::BTreeMap(),
+		text_lengths: collections::BTreeMap(),
+		text_classes: collections::BTreeMap(),
+		around: around,
+		whole_fields: collections::BTreeSet(),
+		whole_types: collections::BTreeMap(),
+		whole_loops: collections::BTreeMap(),
+		whole_parts: collections::BTreeMap(),
+		whole_arms: collections::BTreeMap(),
+		null_calls: collections::BTreeSet(),
+		failure_leaves: collections::BTreeSet(),
+		failing_loops: collections::BTreeSet(),
+		failing_lets: collections::BTreeSet(),
+		array_lengths: collections::BTreeMap(),
+		through_loops: false,
+		kani: false,
+		trace: [],
+		decided: collections::BTreeMap(),
+		computed: collections::BTreeMap(),
+		list_indices: collections::BTreeSet(),
+		text_bytes: collections::BTreeSet(),
+		text_scalars: collections::BTreeSet(),
+		returns: collections::BTreeMap(),
+		tall: no_tall_types(),
+		owner: "",
+		questions: [],
+	}
+}
+
+/// **Every function's frame, from the frames `context` holds.** Methods of
+/// one type under one name are joined.
+fn frames_round(
+	program: ref Program,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, BoundsChanged] {
+	let mut out: collections::BTreeMap[String, BoundsChanged] = collections::BTreeMap()
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, receiver, args, body, .. } => {
+				let written = name ?? continue
+				frame_join(
+					out,
+					words.resolve(written).clone(),
+					frame_of_body(receiver, args, body, context, words),
+				)
+			},
+			Item::Impl { target, methods, .. } => {
+				let owner = words.resolve(target.name).clone()
+				for method in methods {
+					match method.node {
+						Item::Fn { name, receiver, args, body, .. } => {
+							let written = name ?? continue
+							frame_join(
+								out,
+								f"{owner}::{words.resolve(written)}",
+								frame_of_body(receiver, args, body, context, words),
+							)
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+fn frame_join(
+	mut frames: collections::BTreeMap[String, BoundsChanged],
+	key: String,
+	frame: BoundsChanged,
+) {
+	let mut joined = frames.get(key)?.clone() ?? nothing_changed()
+	bounding_extend(joined, frame)
+	frames.insert(key, joined)
+}
+
+/// **One function's frame**: what its body changes, kept for the paths from
+/// `self`, where the receiver is `mut`, and from each `mut` parameter, each
+/// written from its root. A name bound to a part of one of them - a `for`
+/// binding, a `match` arm's, a lambda's parameter handed to a method on it -
+/// writes there: what it changes is that part, written whole.
+fn frame_of_body(
+	receiver: ref Receiver?,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) -> BoundsChanged {
+	let mut out = nothing_changed()
+	let mut roots: collections::BTreeMap[String, String] = collections::BTreeMap()
+	if receiver?.is_mut ?? false {
+		roots.insert("self", "#self")
+	}
+	for (at, arg) in args.iter().enumerate() {
+		if arg.mutable {
+			roots.insert(words.resolve(arg.name).clone(), f"#{at}")
+		}
+	}
+	if roots.is_empty() {
+		return out
+	}
+	let changed = bounding_changed(body, context, words)
+	let mut aliases: collections::BTreeMap[String, String] = collections::BTreeMap()
+	// Two rounds: one alias may be bound to a part of another.
+	frame_aliases_block(body, roots, aliases, words)
+	frame_aliases_block(body, roots, aliases, words)
+	for path in changed.values {
+		frame_put(out, path, 0, roots, aliases)
+	}
+	for path in changed.lengths {
+		frame_put(out, path, 1, roots, aliases)
+	}
+	for path in changed.falls {
+		frame_put(out, path, 3, roots, aliases)
+	}
+	for path in changed.parts {
+		frame_put(out, path, 2, roots, aliases)
+	}
+	for place in changed.elements {
+		let pieces: Vec[ref String] = place.split("|").collect()
+		if pieces.len() != 3 {
+			continue
+		}
+		let list = pieces[0]
+		if roots.contains_key(path_root(list)) {
+			let mapped = frame_rooted(list, roots)
+			if frame_deep(mapped) {
+				out.values.insert(frame_cut(mapped))
+			} else {
+				// The element's index is the callee's own name: at the
+				// call, any element.
+				out.elements.insert(f"{mapped}||{pieces[2]}")
+			}
+		} else {
+			frame_put(out, list, 0, roots, aliases)
+		}
+	}
+	return out
+}
+
+/// A path the body changes, as `kind` says (0 its value, 1 its length, 2
+/// the parts of it, 3 its length otherwise than by adding, #1414), put into
+/// the frame from its root; through an alias, the part the alias is bound
+/// to, written whole; a path from a local of the body's own, nowhere.
+fn frame_put(
+	mut out: BoundsChanged,
+	path: String,
+	kind: i64,
+	roots: ref collections::BTreeMap[String, String],
+	aliases: ref collections::BTreeMap[String, String],
+) {
+	let mut at = path.clone()
+	let mut whole = false
+	let mut steps = 0
+	while !roots.contains_key(path_root(at)) {
+		let source = aliases.get(path_root(at)) ?? return
+		at = source.clone()
+		whole = true
+		steps += 1
+		if steps > aliases.len() {
+			// Bound to itself, through another: every root, written whole.
+			for (_, root) in roots {
+				out.values.insert(root.clone())
+			}
+			return
+		}
+	}
+	let mapped = frame_rooted(at, roots)
+	if whole || kind == 0 || frame_deep(mapped) {
+		out.values.insert(frame_cut(mapped))
+	} else if kind == 1 {
+		out.lengths.insert(mapped)
+	} else if kind == 3 {
+		changed_falls(out, mapped)
+	} else {
+		out.parts.insert(mapped)
+	}
+}
+
+/// `path` with its root written as the frame writes it: `#self.rows`.
+fn frame_rooted(path: String, roots: ref collections::BTreeMap[String, String]) -> String {
+	let root = path_root(path)
+	let mapped = roots.get(root) ?? return path.clone()
+	let rest = path.strip_prefix(root) ?? ""
+	return f"{mapped}{rest}"
+}
+
+fn frame_deep(path: String) -> bool {
+	return path.split(".").count() > frame_depth() + 1
+}
+
+/// `path` cut to the frame's depth below its root.
+fn frame_cut(path: String) -> String {
+	let kept: Vec[ref String] = path.split(".").take(frame_depth() + 1).collect()
+	return kept.join(".")
+}
+
+/// **The names a body binds to a part of a root or of another such name**,
+/// each with the path of that part.
+fn frame_aliases_block(
+	block: ref Block,
+	roots: ref collections::BTreeMap[String, String],
+	mut aliases: collections::BTreeMap[String, String],
+	words: ref winnow_grammar::InternerContext,
+) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::For { bindings, iter, .. } => {
+				let source = frame_source(iter, roots, aliases, words)
+				if source != null {
+					for name in bindings {
+						aliases.insert(words.resolve(name).clone(), (source ?? "").clone())
+					}
+				}
+			},
+			else => {},
+		}
+		for expr in check_visit_stmt(stmt.node) {
+			match expr {
+				Expr::Match { value, arms, .. } => {
+					let source = frame_source(value, roots, aliases, words) ?? continue
+					let mut names: Vec[String] = []
+					for arm in arms {
+						frame_pattern_names(arm.pattern, words, names)
+					}
+					for name in names {
+						aliases.insert(name.clone(), source.clone())
+					}
+				},
+				Expr::MethodCall { receiver, args, .. } => frame_lambda_aliases(
+					receiver,
+					args,
+					roots,
+					aliases,
+					words,
+				),
+				Expr::SafeMethod { receiver, args, .. } => frame_lambda_aliases(
+					receiver,
+					args,
+					roots,
+					aliases,
+					words,
+				),
+				else => {},
+			}
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			frame_aliases_block(inner, roots, aliases, words)
+		}
+	}
+}
+
+/// A lambda handed to a method on a part of a root: its parameters may be
+/// that part's values, changed in place (`m.update(k) fn(mut v) { ... }`).
+fn frame_lambda_aliases(
+	receiver: ref Expr,
+	args: ref Vec[Expr],
+	roots: ref collections::BTreeMap[String, String],
+	mut aliases: collections::BTreeMap[String, String],
+	words: ref winnow_grammar::InternerContext,
+) {
+	let source = frame_source(receiver, roots, aliases, words) ?? return
+	for arg in args {
+		match arg {
+			Expr::Closure { params, .. } => {
+				for name in params {
+					aliases.insert(words.resolve(name).clone(), source.clone())
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// **The part of a root an expression reads**, as a path of fields: `x.rows`
+/// of `x.rows[i]`, of `x.rows.iter()`, of `x.rows[i] ?? d`; none where it
+/// starts at no root and no alias.
+fn frame_source(
+	expr: ref Expr,
+	roots: ref collections::BTreeMap[String, String],
+	aliases: ref collections::BTreeMap[String, String],
+	words: ref winnow_grammar::InternerContext,
+) -> String? {
+	let path = path_of(expr, words)
+	if path != null {
+		let found = path ?? ""
+		let root = path_root(found)
+		if roots.contains_key(root) || aliases.contains_key(root) {
+			return found.clone()
+		}
+		return null
+	}
+	return match expr {
+		Expr::Index { base, .. } => frame_source(base, roots, aliases, words),
+		Expr::Field { base, .. } => frame_source(base, roots, aliases, words),
+		Expr::SafeField { base, .. } => frame_source(base, roots, aliases, words),
+		Expr::MethodCall { receiver, .. } => frame_source(receiver, roots, aliases, words),
+		Expr::SafeMethod { receiver, .. } => frame_source(receiver, roots, aliases, words),
+		Expr::Coalesce { value, .. } => frame_source(value, roots, aliases, words),
+		Expr::Unary { expr, .. } => frame_source(expr, roots, aliases, words),
+		Expr::Try(inner, _) => frame_source(inner, roots, aliases, words),
+		Expr::Cast { expr, .. } => frame_source(expr, roots, aliases, words),
+		else => null,
+	}
+}
+
+/// Every symbol a pattern names, bound or not: too many costs only a fact.
+fn frame_pattern_names(
+	pattern: ref MatchPattern,
+	words: ref winnow_grammar::InternerContext,
+	mut out: Vec[String],
+) {
+	match pattern {
+		MatchPattern::Path(segments) => {
+			for s in segments {
+				out.push(words.resolve(s).clone())
+			}
+		},
+		MatchPattern::Tuple { parts, .. } => {
+			for p in parts {
+				frame_pattern_names(p, words, out)
+			}
+		},
+		MatchPattern::List(parts) => {
+			for p in parts {
+				frame_pattern_names(p, words, out)
+			}
+		},
+		MatchPattern::RestNamed(name) => out.push(words.resolve(name).clone()),
+		MatchPattern::Named { fields, .. } => {
+			for field in fields {
+				frame_pattern_names(field.pat, words, out)
+			}
+		},
+		MatchPattern::Or(alternatives) => {
+			for p in alternatives {
+				frame_pattern_names(p, words, out)
+			}
+		},
+		else => {},
+	}
+}
+
+// --- a frame at a call -------------------------------------------------------
+
+/// **What a call changes by its callee's frame** (ADR-prover-found-facts-v1 D12): each path put
+/// onto the receiver's path and the arguments' (`handed`, none where one is
+/// not a path of fields). A value written is a value changed otherwise than
+/// by a step, and its length with it.
+fn frame_at_call(
+	frame: ref BoundsChanged,
+	receiver: String?,
+	handed: ref Vec[String?],
+) -> BoundsChanged {
+	let mut out = nothing_changed()
+	for path in frame.values {
+		let on = frame_onto(path, receiver, handed) ?? continue
+		out.values.insert(on.clone())
+		out.jumps.insert(on.clone())
+		out.drops.insert(on.clone())
+		changed_falls(out, on)
+		out.lengths.insert(on)
+	}
+	for path in frame.lengths {
+		out.lengths.insert(frame_onto(path, receiver, handed) ?? continue)
+	}
+	for path in frame.falls {
+		changed_falls(out, frame_onto(path, receiver, handed) ?? continue)
+	}
+	for path in frame.parts {
+		out.parts.insert(frame_onto(path, receiver, handed) ?? continue)
+	}
+	for place in frame.elements {
+		let pieces: Vec[ref String] = place.split("|").collect()
+		if pieces.len() != 3 {
+			continue
+		}
+		let list = frame_onto(pieces[0], receiver, handed) ?? continue
+		out.elements.insert(f"{list}|{pieces[1]}|{pieces[2]}")
+	}
+	return out
+}
+
+/// A frame's path from `#self` or `#n`, put onto the receiver's path or the
+/// `n`-th argument's.
+fn frame_onto(path: String, receiver: String?, handed: ref Vec[String?]) -> String? {
+	let root = path_root(frame_list(path))
+	let rest = path.strip_prefix(root) ?? ""
+	if root == "#self" {
+		let on = receiver ?? return null
+		return f"{on}{rest}"
+	}
+	for (at, given) in handed.iter().enumerate() {
+		if root == f"#{at}" {
+			let on = given ?? return null
+			return f"{on}{rest}"
+		}
+	}
+	return null
+}
+
+/// The path part of a frame's entry: the list of an element's place.
+fn frame_list(entry: String) -> String {
+	// The first piece alone: the others are not collected.
+	return (entry.split("|").next() ?? "").clone()
+}
+
+/// **Whether a frame writes anything from `root`** (`#self`, `#0`, ...).
+fn frame_writes(frame: ref BoundsChanged, root: String) -> bool {
+	return frame.values.iter().any(fn(e) { frame_from(e, root) })
+		|| frame.lengths.iter().any(fn(e) { frame_from(e, root) })
+		|| frame.parts.iter().any(fn(e) { frame_from(e, root) })
+		|| frame.elements.iter().any(fn(e) { frame_from(e, root) })
+}
+
+fn frame_from(entry: String, root: String) -> bool {
+	return path_root(frame_list(entry)) == root
+}
+
+/// **The list fields every write of which a walk sees** (ADR-prover-found-facts-v1 D2,
+/// #1397): a field of whole numbers no other package writes (D22), of a
+/// type with no parameters, with no default, named by no other field and
+/// written by nothing beside (#1414); each
+/// written only by a literal, a `with`, an assignment of the field, an
+/// assignment of one of its elements or a method that puts one value in
+/// (`writes_a_value`), and touched otherwise only by a method that keeps
+/// its values or only removes some, an index or a `for`, in a function's
+/// body. Any other mention may hand it on, and takes it out. `keys` are
+/// written `.name`; `writers` are where the bodies that write one start.
+pub struct FieldsSeen {
+	pub keys: collections::BTreeSet[String],
+	pub writers: collections::BTreeSet[i64],
+}
+
+struct FieldsScan {
+	live: collections::BTreeMap[String, bool],
+	/// Inside a body the walks go through, rather than a lambda, a task,
+	/// a test or a file beside.
+	walked: bool,
+	/// The body being scanned wrote a field.
+	wrote: bool,
+	/// Scanning the file being proved: a write in a file beside, whose
+	/// bodies `bounds_fields` does not walk, takes the field out (#1414).
+	here: bool,
+	/// Scanning a file beside on its own ([`bounds_beside`]): each field
+	/// written or mentioned goes into `lost`, whatever `live` holds.
+	recording: bool,
+	lost: collections::BTreeSet[String],
+	/// Recording, each field written, grown, emptied or reordered (`push`,
+	/// `clear`, `sort`), or handed to a call as it is: a mention that only
+	/// reads it is not here. One reached through `self` in an `impl`, or
+	/// given in a literal, is named with its type (`Row.cols`).
+	changed: collections::BTreeSet[String],
+	/// Each field a call is handed one element of (`fill(t.occ[i])`), as
+	/// `callee|at|field` (`fields_callee`), the field named as `changed`
+	/// names it: changed where the callee takes that parameter `mut`.
+	handed: collections::BTreeSet[String],
+	/// The type of the `impl` scanned, `""` outside one.
+	self_type: String,
+	/// Each parameter of the function scanned, with the last name of its
+	/// type: a write through `mut plan: BufferPlan` is named `BufferPlan.holds`.
+	/// A local whose `let` declares its type or binds a literal of one too.
+	typed: collections::BTreeMap[String, String],
+	/// Each local bound to a call of a function by its name, with that name:
+	/// a write through `let mut out = bag()` is named `bag().values`, which
+	/// [`rules_candidates`] reads with the declared result of `bag` (#1930).
+	calls: collections::BTreeMap[String, String],
+	/// Each parameter or local that holds a list (`Vec[T]`, `List[T]`) of
+	/// one plain type, with the last name of that type: `next[k]` of `mut
+	/// next: Vec[LoopPath]` is a `LoopPath` (#1943).
+	items: collections::BTreeMap[String, String],
+	/// The type of each field of each struct the file declares, by
+	/// `T.f`, where it is one plain type, and the item type of a list
+	/// field by `T.f[]`: `end.path` of an `end: LoopEnd` is a `LoopPath`
+	/// (#1943).
+	/// The item type of the list whose method the lambda walked next is
+	/// handed to (`xs.any fn(x) {..}`), `""` anywhere else.
+	each: String,
+	field_types: collections::BTreeMap[String, String],
+	/// Of `changed`, each field written past an element or a call
+	/// (`h.walks[i].at = 1`, `h.walks[i].cols.push(1)`), which the paths of
+	/// a frame do not name; `T.f[]` where one element of it is.
+	deep: collections::BTreeSet[String],
+	/// Each such field a call is handed, as `handed` names one.
+	deep_handed: collections::BTreeSet[String],
+	/// Scanning the file's own `test` blocks ([`bounds_tests_changed`]):
+	/// a literal of a named type changes none of its fields, since
+	/// [`rules_candidates`] reads it as the file's other literals, by
+	/// what it builds each field as (#3262).
+	tests: bool,
+}
+
+/// **What a file beside the one proved says to its walks**, read once per
+/// file of the package rather than once for each file proved (#1581): the
+/// names its items call or hand on (`derived_item_names`, ADR-prover-found-facts-v1 D11), the
+/// fields its structs declare, its `pub` fields of `pub` structs (ADR-prover-found-facts-v1
+/// D3), whether it declares `main`, and every field it writes or
+/// mentions where it may be handed on (#1414). Each takes out of the file
+/// proved exactly what reading the file beside whole took out.
+pub struct BoundsBeside {
+	pub names: collections::BTreeSet[String],
+	/// Of `names`, those met only as the callee of a call in a body the
+	/// walks visit (ADR-prover-found-facts-v1 D11, #1402): a private
+	/// function of another file named only so takes what these calls prove.
+	pub called: collections::BTreeSet[String],
+	pub declared: collections::BTreeSet[String],
+	pub reached: collections::BTreeSet[String],
+	pub has_main: bool,
+	pub lost: collections::BTreeSet[String],
+	/// Each field it writes, grows, empties or reorders, or hands to a call
+	/// (#1755): a found rule over that field no longer holds of it. One
+	/// written through a local bound to a call is `f().field` (#1930).
+	pub changed: collections::BTreeSet[String],
+	/// Each field it hands a call one element of (`FieldsScan.handed`):
+	/// changed where the callee, in any file, takes that parameter `mut`.
+	pub handed: collections::BTreeSet[String],
+	/// The last name of the type each function of the file declares as its
+	/// result, where that is one plain type ([`fields_returns`]).
+	pub returns: collections::BTreeMap[String, String],
+	/// Each variant of its enums that carries values, as `Enum::Variant`,
+	/// with a `false` for each value: it changes none of them (#3371). And
+	/// each free function, `true` for each parameter it takes `mut`: a name
+	/// is one function's in a package.
+	pub constructors: collections::BTreeMap[String, Vec[bool]],
+	/// The field types its structs declare ([`fields_types`]): a write
+	/// another file names by a path through a type declared here
+	/// (`Holder.others[].rows`) is named with its type (#1924).
+	pub field_types: collections::BTreeMap[String, String],
+	/// Each method's frame, as `Type::method` (ADR-prover-found-facts-v1
+	/// D12, #3543): what it takes `mut`, its receiver and its parameters,
+	/// written whole; one that takes nothing `mut` writes nothing.
+	pub frames: collections::BTreeMap[String, BoundsChanged],
+	/// The methods that take their receiver `mut` under a name
+	/// `keeps_length` keeps (ADR-prover-walk-v1 D3, #3543): a call of one
+	/// whose type the checker left unnamed forgets its receiver's parts.
+	pub changing_receivers: collections::BTreeSet[String],
+	/// The methods that take a parameter `mut`, `true` for each such one
+	/// (#3543).
+	pub changing_params: collections::BTreeMap[String, Vec[bool]],
+}
+
+/// **What `program`'s methods may write**, for [`BoundsBeside`]: each
+/// one's frame into `frames` as `Type::method`, what it takes `mut` written
+/// whole; those that take their receiver `mut` under a name `keeps_length`
+/// keeps into `receivers`, those that take a parameter `mut` into `params`
+/// (#3543).
+fn beside_methods(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	mut frames: collections::BTreeMap[String, BoundsChanged],
+	mut receivers: collections::BTreeSet[String],
+	mut params: collections::BTreeMap[String, Vec[bool]],
+) {
+	for item in program.items {
+		match item.node {
+			Item::Impl { target, methods, .. } => {
+				let owner = words.resolve(target.name).clone()
+				for method in methods {
+					match method.node {
+						Item::Fn { name, args, receiver, .. } => {
+							let written = name ?? continue
+							let method_name = words.resolve(written).clone()
+							let changes_receiver = receiver?.is_mut ?? false
+							let changes_args = args.iter().any(fn(a) { a.mutable })
+							if changes_args {
+								changing_params_join(
+									params,
+									method_name.clone(),
+									args.iter().map(fn(a) { a.mutable }).collect(),
+								)
+							}
+							let mut frame = nothing_changed()
+							if changes_receiver {
+								frame.values.insert("#self")
+								if keeps_length(method_name) {
+									receivers.insert(method_name.clone())
+								}
+							}
+							for (at, arg) in args.iter().enumerate() {
+								if arg.mutable {
+									frame.values.insert(f"#{at}")
+								}
+							}
+							frame_join(frames, f"{owner}::{method_name}", frame)
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// **The frames of the methods of the files beside** (#3543): a call of
+/// one in this file forgets only what it takes `mut`, found by its type, so
+/// a method of the same name on another type is not taken for it. One of
+/// this file's own frames under the same key is kept.
+fn frames_beside(
+	mut frames: collections::BTreeMap[String, BoundsChanged],
+	beside: ref Vec[ref BoundsBeside],
+) {
+	for other in beside {
+		for (key, frame) in other.frames {
+			if !frames.contains_key(key) {
+				frames.insert(key.clone(), frame.clone())
+			}
+		}
+	}
+}
+
+/// **The constructors of `program`'s enums**, as [`Around`]'s functions
+/// hold a callee's parameters: `Enum::Variant`, no value `mut` (#3371).
+fn bounds_constructors(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeMap[String, Vec[bool]],
+) {
+	for item in program.items {
+		match item.node {
+			Item::Enum { name, variants, .. } => {
+				for variant in variants {
+					let count = match variant.fields {
+						VariantFields::Tuple(types) => types.len(),
+						else => continue,
+					}
+					let mut params: Vec[bool] = []
+					for _ in 0..<count {
+						params.push(false)
+					}
+					out.insert(f"{words.resolve(name)}::{words.resolve(variant.name)}", params)
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// [`BoundsBeside`] of one file, `words` its words.
+pub fn bounds_beside(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> BoundsBeside {
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in program.items {
+		derived_item_names(item.node, words, names)
+	}
+	for item in program.set_aside {
+		derived_item_names(item.node, words, names)
+	}
+	let mut calls = derived_scan()
+	for item in program.items {
+		match item.node {
+			Item::Fn { args, config, body, .. } => {
+				derived_body(args, config, body, words, calls)
+			},
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { args, config, body, .. } => {
+							derived_body(args, config, body, words, calls)
+						},
+						else => {},
+					}
+				}
+			},
+			else => derived_item_names(item.node, words, calls.values),
+		}
+	}
+	for item in program.set_aside {
+		derived_item_names(item.node, words, calls.values)
+	}
+	let mut called: collections::BTreeSet[String] = collections::BTreeSet()
+	for (name, _) in calls.calls {
+		if !calls.values.contains(name) {
+			called.insert(name.clone())
+		}
+	}
+	let mut scan = fields_recording(program, words)
+	let mut reached: collections::BTreeSet[String] = collections::BTreeSet()
+	let has_main = fields_declared(program, words, false, scan, reached)
+	let mut declared: collections::BTreeSet[String] = collections::BTreeSet()
+	for (name, _) in scan.live {
+		declared.insert(name.clone())
+	}
+	let mut ignored: collections::BTreeSet[i64] = collections::BTreeSet()
+	for item in program.items {
+		fields_item(item, words, scan, ignored)
+	}
+	for item in program.set_aside {
+		fields_item(item, words, scan, ignored)
+	}
+	let mut constructors: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
+	bounds_constructors(program, words, constructors)
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, receiver, args, .. } => {
+				let written = name ?? continue
+				if receiver == null {
+					constructors.insert(
+						words.resolve(written).clone(),
+						args.iter().map(fn(a) { a.mutable }).collect(),
+					)
+				}
+			},
+			else => {},
+		}
+	}
+	let mut frames: collections::BTreeMap[String, BoundsChanged] = collections::BTreeMap()
+	let mut changing_receivers: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut changing_params: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
+	beside_methods(program, words, frames, changing_receivers, changing_params)
+	for (name, params) in changing_fields(program, words) {
+		changing_params_join(changing_params, name.clone(), params.clone())
+	}
+	return BoundsBeside {
+		names,
+		called,
+		declared,
+		reached,
+		has_main,
+		lost: scan.lost,
+		changed: scan.changed,
+		handed: scan.handed,
+		returns: fields_returns(program, words),
+		constructors,
+		field_types: scan.field_types,
+		frames,
+		changing_receivers,
+		changing_params,
+	}
+}
+
+/// **The fields the file writes past an element or a call**
+/// (`h.walks[i].at = 1`), each with its type where the scan can tell it and
+/// by its name alone elsewhere, `T.f[]` where one element of it is written.
+/// The paths of a frame end at the list whose element is reached, so a rule
+/// over a field behind it is not asked for there: `rules_candidates` takes
+/// it as not holding.
+fn bounds_deep_changed(
+	program: ref Program,
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut scan = fields_recording(program, words)
+	let mut ignored: collections::BTreeSet[i64] = collections::BTreeSet()
+	for item in program.items {
+		match item.node {
+			Item::Test { .. } => {},
+			else => fields_item(item, words, scan, ignored),
+		}
+	}
+	for item in program.set_aside {
+		match item.node {
+			Item::Test { .. } => {},
+			else => fields_item(item, words, scan, ignored),
+		}
+	}
+	let mut out = scan.deep.clone()
+	out.extend(fields_handed_written(scan.deep_handed, around))
+	return out
+}
+
+/// A scan that records what a file changes, nothing seen yet.
+fn fields_recording(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> FieldsScan {
+	return FieldsScan {
+		live: collections::BTreeMap(),
+		walked: false,
+		wrote: false,
+		here: false,
+		recording: true,
+		lost: collections::BTreeSet(),
+		changed: collections::BTreeSet(),
+		handed: collections::BTreeSet(),
+		deep: collections::BTreeSet(),
+		deep_handed: collections::BTreeSet(),
+		self_type: "",
+		typed: collections::BTreeMap(),
+		calls: collections::BTreeMap(),
+		items: collections::BTreeMap(),
+		each: "",
+		field_types: fields_types(program, words),
+		tests: false,
+	}
+}
+
+/// **What the file's own `test` blocks change** (ADR-prover-loops-v1 D18,
+/// #3756): each field a test writes, grows, empties, reorders or hands on,
+/// named as [`bounds_beside`] names those of a file beside. A file is proved
+/// with its tests left in, so a found rule over such a field
+/// ([`rules_candidates`]) is not taken as holding. A literal of a named
+/// type is no change here: `rules_candidates` reads it as it reads the
+/// file's other literals, by what it builds each field as (#3262).
+fn bounds_tests_changed(
+	program: ref Program,
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut scan = fields_recording(program, words)
+	scan.tests = true
+	for item in program.items {
+		match item.node {
+			Item::Test { body, .. } => fields_block(body, words, scan),
+			else => {},
+		}
+	}
+	for item in program.set_aside {
+		match item.node {
+			Item::Test { body, .. } => fields_block(body, words, scan),
+			else => {},
+		}
+	}
+	let mut out = scan.changed.clone()
+	out.extend(fields_handed_written(scan.handed, around))
+	return out
+}
+
+/// The last name of `ty` where it is one plain type, not generic, optional
+/// or a tuple; `""` otherwise.
+fn fields_plain(ty: ref Type, words: ref winnow_grammar::InternerContext) -> String {
+	if !ty.generics.is_empty() || ty.is_tuple {
+		return ""
+	}
+	return rules_last_name(words.resolve(ty.name))
+}
+
+/// The item type of `ty` where it is a list (`Vec[T]`, `List[T]`) of one
+/// plain type ([`fields_plain`]); `""` otherwise.
+fn fields_item_type(ty: ref Type, words: ref winnow_grammar::InternerContext) -> String {
+	let list = rules_last_name(words.resolve(ty.name))
+	if ty.generics.len() != 1
+		|| ty.is_tuple
+		|| ty.generics[0].is_nullable
+		|| (list != "Vec" && list != "List") {
+		return ""
+	}
+	return fields_plain(ty.generics[0], words)
+}
+
+/// The last name of the type of the values of a map type (`BTreeMap[i64,
+/// SvIte]`), where that is one plain type; `""` otherwise.
+fn fields_value_type(ty: ref Type, words: ref winnow_grammar::InternerContext) -> String {
+	if ty.generics.len() != 2
+		|| ty.is_tuple
+		|| !rules_last_name(words.resolve(ty.name)).ends_with("Map") {
+		return ""
+	}
+	return fields_plain(ty.generics[1], words)
+}
+
+/// The names a declaration's own type parameters have.
+fn fields_parameters(
+	generics: ref Vec[GenericParam],
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for g in generics {
+		out.insert(words.resolve(g.name).clone())
+	}
+	return out
+}
+
+/// What a call hands back, by the name `called` of it: the type under
+/// `called`, or, of a tuple, each part's under `f#i()`.
+fn fields_handed_back(
+	called: String,
+	ty: ref Type,
+	unknown: ref collections::BTreeSet[String],
+	mut out: collections::BTreeMap[String, String],
+	words: ref winnow_grammar::InternerContext,
+) {
+	let plain = fields_plain(ty, words)
+	if !plain.is_empty() && !unknown.contains(plain) {
+		out.insert(called.clone(), plain)
+	}
+	if ty.is_tuple {
+		for (at, part) in ty.generics.iter().enumerate() {
+			let of = fields_plain(part, words)
+			if !of.is_empty() && !unknown.contains(of) {
+				out.insert(fields_part(called, at), of)
+			}
+		}
+	}
+}
+
+/// The name of part `at` of the tuple the call named `called` hands back:
+/// `f#1()` of `f()`, `f#1` of `f`.
+fn fields_part(called: String, at: i64) -> String {
+	let bare = called.strip_suffix("()")
+	return if bare == null { f"{called}#{at}" } else { f"{bare ?? ""}#{at}()" }
+}
+
+/// The type of each field of each struct `program` declares, by `T.f`,
+/// where it is one plain type, a list field's item type by `T.f[]`, a map
+/// field's value type by `T.f{}`, and the result of each method by `T.m()`,
+/// of a tuple by its parts (`fields_part`).
+fn fields_types(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, String] {
+	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for item in program.items {
+		match item.node {
+			Item::Struct { name, generics, fields, .. } => {
+				let unknown = fields_parameters(generics, words)
+				let owner = rules_last_name(words.resolve(name))
+				for field in fields {
+					let f = words.resolve(field.name)
+					let plain = fields_plain(field.ty, words)
+					if !plain.is_empty() && !unknown.contains(plain) {
+						out.insert(f"{owner}.{f}", plain)
+					}
+					let inner = fields_item_type(field.ty, words)
+					if !inner.is_empty() && !unknown.contains(inner) {
+						out.insert(f"{owner}.{f}[]", inner)
+					}
+					let value = fields_value_type(field.ty, words)
+					if !value.is_empty() && !unknown.contains(value) {
+						out.insert(f"{owner}.{f}{{}}", value)
+					}
+				}
+			},
+			// The result each method declares, by `T.m()`, where it is
+			// one plain type and the method is not generic (#2777).
+			Item::Impl { target, bounds, methods, .. } => {
+				let mut unknown = fields_parameters(bounds, words)
+				for g in target.generics {
+					unknown.insert(rules_last_name(words.resolve(g.name)))
+				}
+				let owner = rules_last_name(words.resolve(target.name))
+				for method in methods {
+					match method.node {
+						Item::Fn { name, generics, ret_type, receiver, .. } => {
+							let named = name ?? continue
+							let ty = ret_type ?? continue
+							if receiver != null && generics.is_empty() {
+								let called = f"{owner}.{words.resolve(named)}()"
+								fields_handed_back(called, ty, unknown, out, words)
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// The last name of the type `expr` has, where the scan can tell (#1943):
+/// `self` in an `impl`, a typed local or parameter, a field of one by
+/// the file's struct declarations (`field_types`), an item of a list it
+/// knows the items of, a `clone()` of any of these, a method's result
+/// and an `if` both of whose branches end in one of them; `""` otherwise.
+/// A field or a method of a type this file does not declare it in is the
+/// path to it (`Holder.others[]`, `Holder.view()`): another file of the
+/// package may declare that type, and `rules_changed_name` reads the path
+/// against them all (#1924).
+fn fields_type_of(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	scan: ref FieldsScan,
+) -> String {
+	match expr {
+		Expr::Variable(v, _) => {
+			let name = words.resolve(v)
+			if name == "self" {
+				return scan.self_type.clone()
+			}
+			return scan.typed.get(name)?.clone() ?? ""
+		},
+		Expr::Field { base, name, .. } => {
+			let of = fields_type_of(base, words, scan)
+			if of.is_empty() {
+				return ""
+			}
+			let path = f"{of}.{words.resolve(name)}"
+			return scan.field_types.get(path)?.clone() ?? path
+		},
+		Expr::SafeField { base, name, .. } => {
+			let of = fields_type_of(base, words, scan)
+			if of.is_empty() {
+				return ""
+			}
+			let path = f"{of}.{words.resolve(name)}"
+			return scan.field_types.get(path)?.clone() ?? path
+		},
+		Expr::Index { base, index, .. } => {
+			return match index {
+				Expr::Range { .. } => "",
+				else => fields_element_type(base, words, scan),
+			}
+		},
+		Expr::SafeMethod { receiver, method, args, .. } => {
+			if words.resolve(method) == "clone" && args.is_empty() {
+				return fields_type_of(receiver, words, scan)
+			}
+			return ""
+		},
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let m = words.resolve(method)
+			if m == "clone" && args.is_empty() {
+				return fields_type_of(receiver, words, scan)
+			}
+			// An item a list or a map hands out, `null` aside.
+			if fields_hands_out(m) {
+				let each = fields_element_type(receiver, words, scan)
+				if !each.is_empty() && !each.ends_with("[]") {
+					return each
+				}
+			}
+			// A method of a type the scan can tell, by the result it
+			// declares (#2777): `self.view(l, book)` in `impl SvSimplex`.
+			let of = fields_type_of(receiver, words, scan)
+			if of.is_empty() {
+				return ""
+			}
+			let path = f"{of}.{words.resolve(method)}()"
+			return scan.field_types.get(path)?.clone() ?? path
+		},
+		// What a function hands back, by its name, as the path to it: the
+		// function may be another file's (`rules_changed_name`).
+		Expr::Call { func, .. } => {
+			match func {
+				Expr::Variable(f, _) => return f"{words.resolve(f)}()",
+				else => return "",
+			}
+		},
+		// What is left once `null` or an error is dealt with is of the same
+		// type.
+		Expr::Coalesce { value, .. } => return fields_type_of(value, words, scan),
+		Expr::Try(inner, _) => return fields_type_of(inner, words, scan),
+		Expr::TryCatch { expr: inner, .. } => return fields_type_of(inner, words, scan),
+		// Both branches ending in a value of one type it can tell (#2777):
+		// `if upper { self.upper[v] } else { self.lower[v] }`.
+		Expr::If { then_branch, else_branch, .. } => {
+			let other = else_branch ?? return ""
+			let mut ends = block_tail(then_branch)
+			ends.extend(block_tail(other))
+			if ends.len() != 2 || then_branch.stmts.len() != 1 || other.stmts.len() != 1 {
+				return ""
+			}
+			let of = fields_type_of(ends[0], words, scan)
+			if of.is_empty() || fields_type_of(ends[1], words, scan) != of {
+				return ""
+			}
+			return of
+		},
+		// Every arm that leaves a value ending in one of one type.
+		Expr::Match { value, arms, .. } => {
+			let mut of: String = ""
+			for arm in arms {
+				if fields_arm_leaves(arm.body) {
+					continue
+				}
+				let ends = fields_arm_ends(arm.body)
+				if ends.len() != 1 {
+					return ""
+				}
+				let end = ends[0]
+				if bounding_leaves(end) || fields_is_null(end) {
+					continue
+				}
+				let ty = if fields_whole_name(arm.pattern, end, words) {
+					fields_type_of(value, words, scan)
+				} else if fields_binds(arm.pattern,
+					words) { "" } else { fields_type_of(end, words, scan) }
+				if ty.is_empty() || (!of.is_empty() && ty != of) {
+					return ""
+				}
+				of = ty
+			}
+			return of
+		},
+		else => return "",
+	}
+}
+
+/// Whether the arm `body` of a `match` is a block that jumps away at its
+/// end, so it leaves the `match` no value.
+fn fields_arm_leaves(body: ref Expr) -> bool {
+	return match body {
+		Expr::Block(block, _) => check_texts_ends_in_a_jump(block),
+		else => false,
+	}
+}
+
+/// What the arm `body` of a `match` ends in: its value, or the one statement
+/// of its block. None where a name the block binds may be read there.
+fn fields_arm_ends(body: ref Expr) -> Vec[ref Expr] {
+	return match body {
+		Expr::Block(block, _) => if block.stmts.len() == 1 { block_tail(block) } else { [] },
+		else => [body],
+	}
+}
+
+fn fields_is_null(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::LitNull(_) => true,
+		else => false,
+	}
+}
+
+/// Whether `pattern` binds a name.
+fn fields_binds(pattern: ref MatchPattern, words: ref winnow_grammar::InternerContext) -> bool {
+	let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
+	names_a_pattern_binds(pattern, words, bound)
+	return !bound.is_empty()
+}
+
+/// The name `pattern` gives the whole value (`row => ..`), `""` where it is
+/// no lone name.
+fn fields_pattern_name(
+	pattern: ref MatchPattern,
+	words: ref winnow_grammar::InternerContext,
+) -> String {
+	match pattern {
+		MatchPattern::Path(segments) => {
+			if segments.len() == 1 && !names_a_type(words.resolve(segments[0])) {
+				return words.resolve(segments[0]).clone()
+			}
+		},
+		else => {},
+	}
+	return ""
+}
+
+/// Whether `pattern` is one name for the whole value, and `end` that name or
+/// a copy of it: `row => row`.
+fn fields_whole_name(
+	pattern: ref MatchPattern,
+	end: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let named = fields_pattern_name(pattern, words)
+	return match end {
+		Expr::Variable(v, _) => words.resolve(v) == named,
+		Expr::MethodCall { receiver, method, .. } => words.resolve(method) == "clone"
+			&& fields_whole_name(pattern, receiver, words),
+		else => false,
+	}
+}
+
+/// Whether the method `m` of a list or a map hands out one of its values.
+fn fields_hands_out(m: String) -> bool {
+	return m == "first" || m == "last" || m == "pop" || m == "get" || m == "remove"
+}
+
+/// The type of what an index or a `get` reads of `expr`: an item of a list
+/// ([`fields_items_of`]) or a value of a map field.
+fn fields_element_type(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	scan: ref FieldsScan,
+) -> String {
+	match expr {
+		Expr::Field { base, name, .. } => {
+			let of = fields_type_of(base, words, scan)
+			let value = scan.field_types.get(f"{of}.{words.resolve(name)}{{}}")
+			if value != null {
+				return value?.clone() ?? ""
+			}
+		},
+		else => {},
+	}
+	return fields_items_of(expr, words, scan)
+}
+
+/// Whether a list's method `m` hands on the same items.
+fn fields_same_items(m: String) -> bool {
+	return m == "clone"
+		|| m == "iter"
+		|| m == "filter"
+		|| m == "rev"
+		|| m == "skip"
+		|| m == "take"
+		|| m == "cloned"
+		|| m == "collect"
+}
+
+/// The last name of the item type of the list `expr` is, where the scan
+/// can tell: a local or parameter in `items`, a list field of a value whose
+/// type it knows (the path to it where this file does not declare that
+/// type, as [`fields_type_of`]), a part of one (`xs[1..<n]`), and what a
+/// method hands on with the same items ([`fields_same_items`]); `""`
+/// otherwise.
+fn fields_items_of(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	scan: ref FieldsScan,
+) -> String {
+	match expr {
+		Expr::Variable(v, _) => return scan.items.get(words.resolve(v))?.clone() ?? "",
+		Expr::Field { base, name, .. } => {
+			let of = fields_type_of(base, words, scan)
+			if of.is_empty() {
+				return ""
+			}
+			let path = f"{of}.{words.resolve(name)}[]"
+			return scan.field_types.get(path)?.clone() ?? path
+		},
+		Expr::Index { base, index, .. } => {
+			return match index {
+				Expr::Range { .. } => fields_items_of(base, words, scan),
+				else => "",
+			}
+		},
+		Expr::MethodCall { receiver, method, .. } => {
+			if fields_same_items(words.resolve(method)) {
+				return fields_items_of(receiver, words, scan)
+			}
+			return ""
+		},
+		Expr::Coalesce { value, .. } => return fields_items_of(value, words, scan),
+		Expr::Try(inner, _) => return fields_items_of(inner, words, scan),
+		else => return "",
+	}
+}
+
+/// The result each function of `program` declares, by the function's
+/// name, where it is one plain type ([`fields_plain`]) and the function is
+/// not generic: what a local bound to a call of it holds (#1930).
+fn fields_returns(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, String] {
+	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, generics, ret_type, .. } => {
+				let named = name ?? continue
+				let ty = ret_type ?? continue
+				let unknown = fields_parameters(generics, words)
+				fields_handed_back(words.resolve(named), ty, unknown, out, words)
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// What the local `name` of a `let` holds, where the scan can tell: the
+/// type the `let` declares, a struct literal's type, the function a call
+/// names (`calls`), or the type of a value it can tell ([`fields_type_of`],
+/// [`fields_items_of`], #1943).
+fn fields_let(
+	name: String,
+	ty: ref Type?,
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+) {
+	if ty != null {
+		let declared = ty ?? return
+		let plain = fields_plain(declared, words)
+		if !plain.is_empty() {
+			scan.typed.insert(name.clone(), plain)
+		}
+		let inner = fields_item_type(declared, words)
+		if !inner.is_empty() {
+			scan.items.insert(name.clone(), inner)
+		}
+		return
+	}
+	let of = fields_type_of(value, words, scan)
+	if !of.is_empty() {
+		scan.typed.insert(name.clone(), of)
+		return
+	}
+	let inner = fields_items_of(value, words, scan)
+	if !inner.is_empty() {
+		scan.items.insert(name.clone(), inner)
+		return
+	}
+	match value {
+		Expr::StructLit { name: of, .. } => {
+			let mut t = rules_last_name(words.resolve(of))
+			if t == "Self" {
+				t = scan.self_type.clone()
+			}
+			if !t.is_empty() {
+				scan.typed.insert(name.clone(), t)
+			}
+		},
+		Expr::Call { func, .. } => {
+			match func {
+				Expr::Variable(f, _) => {
+					scan.calls.insert(name.clone(), words.resolve(f).clone())
+				},
+				else => {},
+			}
+		},
+		else => {},
+	}
+}
+
+fn fields_seen(
+	program: ref Program,
+	beside: ref Vec[ref BoundsBeside],
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+) -> FieldsSeen {
+	let mut scan = FieldsScan {
+		live: collections::BTreeMap(),
+		walked: false,
+		wrote: false,
+		here: true,
+		recording: false,
+		lost: collections::BTreeSet(),
+		changed: collections::BTreeSet(),
+		handed: collections::BTreeSet(),
+		deep: collections::BTreeSet(),
+		deep_handed: collections::BTreeSet(),
+		self_type: "",
+		typed: collections::BTreeMap(),
+		calls: collections::BTreeMap(),
+		items: collections::BTreeMap(),
+		each: "",
+		field_types: collections::BTreeMap(),
+		tests: false,
+	}
+	let mut reached: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut a_program = fields_declared(program, words, true, scan, reached)
+	// A field a file beside declares is no candidate (`fields_declared`
+	// with `here` off).
+	for other in beside {
+		for name in other.declared {
+			scan.live.insert(name.clone(), false)
+		}
+		for name in other.reached {
+			reached.insert(name.clone())
+		}
+		a_program = other.has_main || a_program
+	}
+	// **A `pub` field of a `pub` type** is written only by this package's
+	// files where the package is a program, which no other package
+	// imports (ADR-prover-found-facts-v1 D3); a library's may be written anywhere.
+	if !a_program {
+		for name in reached {
+			fields_lose(name, scan)
+		}
+	}
+	let mut writers: collections::BTreeSet[i64] = collections::BTreeSet()
+	for item in program.items {
+		fields_item(item, words, scan, writers)
+	}
+	for item in program.set_aside {
+		fields_item(item, words, scan, writers)
+	}
+	// A write or a mention beside takes the field out (`fields_write` and
+	// `fields_lose` with `here` off).
+	for other in beside {
+		for name in other.lost {
+			fields_lose(name, scan)
+		}
+		for name in fields_handed_written(other.handed, around) {
+			fields_lose(fields_last(name), scan)
+		}
+	}
+	for name in fields_handed_written(scan.handed, around) {
+		fields_lose(name, scan)
+	}
+	let mut keys: collections::BTreeSet[String] = collections::BTreeSet()
+	for (name, live) in scan.live {
+		if live {
+			keys.insert(f".{name}")
+		}
+	}
+	return FieldsSeen { keys, writers }
+}
+
+/// Every field a struct declares: a candidate where `here` and it is one,
+/// a `pub` field of a `pub` struct in `reached` (ADR-prover-found-facts-v1 D3). Whether the
+/// file declares the function `main`.
+fn fields_declared(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	here: bool,
+	mut scan: FieldsScan,
+	mut reached: collections::BTreeSet[String],
+) -> bool {
+	let mut has_main = false
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, .. } => {
+				let named = name ?? continue
+				has_main = has_main || words.resolve(named) == "main"
+			},
+			Item::Struct { generics, fields, is_extern, is_public, .. } => {
+				for field in fields {
+					let name = words.resolve(field.name).clone()
+					let ty = ref field.ty
+					if field.is_public && is_public {
+						reached.insert(name.clone())
+					}
+					let mut fits = here && generics.is_empty() && !is_extern
+						&& field.default == null && field.attributes.is_empty()
+					let list = words.resolve(ty.name)
+					// A map's values are held as a list's (ADR-prover-found-facts-v1 D5).
+					let map_name: String = (list.split("::").last() ?? "").clone()
+					let map = (map_name == "BTreeMap" || map_name == "HashMap")
+						&& ty.generics.len() == 2
+					fits = fits
+						&& (((list == "Vec" || list == "List") && ty.generics.len() == 1) || map)
+					if fits {
+						let inner = ref ty.generics[ty.generics.len() - 1]
+						fits = inner.generics.is_empty()
+							&& is_whole_number(words.resolve(inner.name))
+					}
+					let was = scan.live.get(name) ?? true
+					scan.live.insert(name, was && fits)
+				}
+			},
+			else => {},
+		}
+	}
+	return has_main
+}
+
+/// One item: a function's or a method's body is walked, and where it
+/// writes a field it is one of `writers`; anything else is not.
+fn fields_item(
+	item: ref Spanned[Item],
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+	mut writers: collections::BTreeSet[i64],
+) {
+	match item.node {
+		Item::Fn { args, config, body, .. } => {
+			let had = scan.typed.clone()
+			let had_calls = scan.calls.clone()
+			let had_items = scan.items.clone()
+			for arg in args {
+				scan.calls.remove(words.resolve(arg.name))
+				// A parameter written `G[K]` is a `G`, whose fields are no
+				// other type's (#3488, as `rules_typed`, #3684): `mut s:
+				// SvSmt[T]` writing `s.head` keeps `SvSat`'s `head`.
+				if !arg.ty.is_tuple {
+					scan.typed.insert(
+						words.resolve(arg.name).clone(),
+						rules_last_name(words.resolve(arg.ty.name)),
+					)
+				} else {
+					scan.typed.remove(words.resolve(arg.name))
+				}
+				let inner = fields_item_type(arg.ty, words)
+				if inner.is_empty() {
+					scan.items.remove(words.resolve(arg.name))
+				} else {
+					scan.items.insert(words.resolve(arg.name).clone(), inner)
+				}
+			}
+			scan.walked = false
+			for param in config {
+				fields_expr(param.default, words, scan)
+			}
+			scan.walked = true
+			scan.wrote = false
+			fields_block(body, words, scan)
+			if scan.wrote {
+				writers.insert(item.span.start)
+			}
+			scan.walked = false
+			scan.typed = had
+			scan.calls = had_calls
+			scan.items = had_items
+		},
+		Item::Impl { target, methods, .. } => {
+			let was = scan.self_type.clone()
+			scan.self_type = rules_last_name(words.resolve(target.name))
+			for method in methods {
+				fields_item(method, words, scan, writers)
+			}
+			scan.self_type = was
+		},
+		Item::Struct { rules, .. } => {
+			for rule in rules {
+				fields_expr(rule.node, words, scan)
+			}
+		},
+		Item::Test { body, .. } => fields_block(body, words, scan),
+		Item::Bench { body, .. } => fields_block(body, words, scan),
+		Item::Comptime { value, .. } => fields_expr(value, words, scan),
+		Item::Grammar(def) => {
+			for rule in def.rules {
+				for param in rule.config {
+					fields_expr(param.default, words, scan)
+				}
+				for alt in rule.alts {
+					let action = alt.action ?? continue
+					fields_block(action, words, scan)
+				}
+			}
+		},
+		else => {},
+	}
+}
+
+/// A method that keeps a list's length and moves or rewrites its elements.
+fn fields_reorders(method: String) -> bool {
+	return method == "sort"
+		|| method == "sort_by"
+		|| method == "sort_by_key"
+		|| method == "reverse"
+		|| method == "swap"
+		|| method == "fill"
+}
+
+/// The field `name` is written here: seen where a walk goes, lost elsewhere.
+fn fields_write(name: String, mut scan: FieldsScan) {
+	if scan.recording {
+		scan.lost.insert(name.clone())
+		return
+	}
+	if !(scan.live.get(name) ?? false) {
+		return
+	}
+	if scan.walked && scan.here {
+		scan.wrote = true
+	} else {
+		scan.live.insert(name.clone(), false)
+	}
+}
+
+/// The field `name` is changed otherwise than by a value written (`+=`, a
+/// method that may change its length): lost, and changed when recording.
+fn fields_change(
+	base: ref Expr,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+) {
+	fields_mark(base, name, words, scan)
+	fields_lose(name, scan)
+}
+
+/// Recording, the field `name` of `base` is changed: named with its type
+/// where the scan can tell that type, by its name alone elsewhere.
+fn fields_mark(
+	base: ref Expr,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+) {
+	if scan.recording {
+		let named = fields_named(base, name, words, scan)
+		if path_of(base, words) == null {
+			scan.deep.insert(named.clone())
+		}
+		scan.changed.insert(named)
+	}
+}
+
+/// Recording, one element of the field `name` of `base` is written: as
+/// [`fields_mark`], and past an element or a call its elements alone.
+fn fields_mark_element(
+	base: ref Expr,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+) {
+	if scan.recording {
+		let named = fields_named(base, name, words, scan)
+		if path_of(base, words) == null {
+			scan.deep.insert(f"{named}[]")
+		}
+		scan.changed.insert(named)
+	}
+}
+
+/// The field a call is handed past an element or a call: `h.walks[i].cols`,
+/// `h.walks[i].cols[j]`.
+fn fields_deep_of(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	scan: ref FieldsScan,
+) -> String? {
+	return match expr {
+		Expr::Field { base, name, .. } => {
+			if path_of(base, words) != null {
+				return null
+			}
+			fields_named(base, words.resolve(name), words, scan)
+		},
+		Expr::Index { base, .. } => fields_deep_of(base, words, scan),
+		else => null,
+	}
+}
+
+/// The field `name` of `base`, with its type where the scan can tell it.
+fn fields_named(
+	base: ref Expr,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+	scan: ref FieldsScan,
+) -> String {
+	match base {
+		Expr::Variable(v, _) => {
+			if words.resolve(v) == "self" && !scan.self_type.is_empty() {
+				return f"{scan.self_type}.{name}"
+			}
+			let ty = scan.typed.get(words.resolve(v))
+			if ty != null {
+				return f"{ty ?? ""}.{name}"
+			}
+			let called = scan.calls.get(words.resolve(v))
+			if called != null {
+				return f"{called ?? ""}().{name}"
+			}
+		},
+		else => {
+			// A field of a field, an item of a list or a `clone()`, of a
+			// type the scan can tell (#1943): `next[k].values` of `mut
+			// next: Vec[LoopPath]` is `LoopPath.values`.
+			let of = fields_type_of(base, words, scan)
+			if !of.is_empty() {
+				return f"{of}.{name}"
+			}
+		},
+	}
+	return name.clone()
+}
+
+/// The key `FieldsScan.handed` names a call's callee by: a function by its
+/// name, a method as `.name`; `""` where the call names neither.
+fn fields_callee(func: ref Expr, words: ref winnow_grammar::InternerContext) -> String {
+	return match func {
+		Expr::Variable(name, _) => words.resolve(name).clone(),
+		Expr::Path(segments, _) => {
+			let names: Vec[String] = segments.iter().map(fn(s) {
+				words.resolve(s).clone()
+			}).collect()
+			names.join("::")
+		},
+		else => "",
+	}
+}
+
+/// Each field `callee` is handed one element of, noted in `scan.handed`.
+fn fields_elements_handed(
+	callee: String,
+	args: ref Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+) {
+	for (at, arg) in args.iter().enumerate() {
+		if scan.recording {
+			let past = fields_deep_of(arg, words, scan)
+			if past != null {
+				scan.deep_handed.insert(f"{callee}|{at}|{past ?? ""}")
+			}
+		}
+		let named = fields_element_of(arg, words, scan) ?? continue
+		scan.handed.insert(f"{callee}|{at}|{named}")
+	}
+}
+
+/// The field `expr` is an element of (`t.occ[i]`, `t.occ[i][j]`), named as
+/// `changed` names it when recording, by its name alone elsewhere.
+fn fields_element_of(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	scan: ref FieldsScan,
+) -> String? {
+	return match expr {
+		Expr::Index { base, .. } => match base {
+			Expr::Field { base: owner, name, .. } => {
+				let text = words.resolve(name).clone()
+				if scan.recording { fields_named(owner, text, words, scan) } else { text }
+			},
+			else => fields_element_of(base, words, scan),
+		},
+		else => null,
+	}
+}
+
+/// The field alone of a name `Type.field`.
+fn fields_last(name: String) -> String {
+	return (name.rsplit(".").next() ?? "").clone()
+}
+
+/// Of `handed` (`FieldsScan.handed`), the fields the callee may change.
+fn fields_handed_written(
+	handed: ref collections::BTreeSet[String],
+	around: ref Around,
+) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for entry in handed {
+		let parts: Vec[ref String] = entry.split("|").collect()
+		if parts.len() != 3 {
+			continue
+		}
+		let callee = parts[0]
+		let at = text::parse_i64(parts[1]) ?? 0
+		let method = callee.strip_prefix(".")
+		let written = if method == null {
+			hands_on(around.functions.get(callee)?.clone(), at)
+		} else {
+			let name = method ?? ""
+			around.changing_methods.contains(name) && changes_argument(around, name, at)
+		}
+		if written {
+			out.push(parts[2].clone())
+		}
+	}
+	return out
+}
+
+/// Recording, each field handed to a call as it is: a `mut` parameter
+/// may change it there.
+fn fields_handed(
+	args: ref Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+) {
+	if !scan.recording {
+		return
+	}
+	for arg in args {
+		match arg {
+			Expr::Field { base, name, .. } => fields_mark(base, words.resolve(name), words, scan),
+			else => {},
+		}
+	}
+}
+
+/// The field `name` is mentioned where it may be handed on.
+fn fields_lose(name: String, mut scan: FieldsScan) {
+	if scan.recording {
+		scan.lost.insert(name.clone())
+		return
+	}
+	if scan.live.get(name) ?? false {
+		scan.live.insert(name.clone(), false)
+	}
+}
+
+fn fields_block(
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+) {
+	// A name the block binds again is what it was past the block.
+	let mut again: collections::BTreeSet[String] = collections::BTreeSet()
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, .. } => {
+				for n in names {
+					again.insert(words.resolve(n).clone())
+				}
+			},
+			else => {},
+		}
+	}
+	let was = fields_hidden(again, scan)
+	for stmt in block.stmts {
+		fields_stmt(stmt.node, words, scan)
+	}
+	fields_shown(again, was, scan)
+}
+
+/// What the scan knows of each of `names`: its type, the call it is bound to
+/// and its items' type, `""` where it knows none.
+fn fields_hidden(
+	names: ref collections::BTreeSet[String],
+	scan: ref FieldsScan,
+) -> Vec[(String, String, String)] {
+	let mut out: Vec[(String, String, String)] = []
+	for name in names {
+		out.push(
+			(
+				scan.typed.get(name)?.clone() ?? "",
+				scan.calls.get(name)?.clone() ?? "",
+				scan.items.get(name)?.clone() ?? "",
+			),
+		)
+	}
+	return out
+}
+
+/// What the scan knew of `names` ([`fields_hidden`]) known again, and what it
+/// learned of them since forgotten.
+fn fields_shown(
+	names: ref collections::BTreeSet[String],
+	was: ref Vec[(String, String, String)],
+	mut scan: FieldsScan,
+) {
+	fields_forget(names, scan)
+	let mut at = 0
+	for name in names {
+		if at < was.len() {
+			let (ty, call, item) = was[at].clone()
+			if !ty.is_empty() {
+				scan.typed.insert(name.clone(), ty)
+			}
+			if !call.is_empty() {
+				scan.calls.insert(name.clone(), call)
+			}
+			if !item.is_empty() {
+				scan.items.insert(name.clone(), item)
+			}
+		}
+		at += 1
+	}
+}
+
+/// Whether a list's method `m` hands its lambda one item at a time.
+fn fields_asks_each(m: String) -> bool {
+	return m == "map"
+		|| m == "filter"
+		|| m == "any"
+		|| m == "all"
+		|| m == "retain"
+		|| m == "position"
+		|| m == "sort_by_key"
+}
+
+fn fields_is_closure(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::Closure { .. } => true,
+		else => false,
+	}
+}
+
+/// The scan knows nothing of `names`: a lambda's parameter or a pattern's
+/// name hides what a name outside it holds.
+fn fields_forget(names: ref collections::BTreeSet[String], mut scan: FieldsScan) {
+	for name in names {
+		scan.typed.remove(name)
+		scan.calls.remove(name)
+		scan.items.remove(name)
+	}
+}
+
+fn fields_stmt(stmt: ref Stmt, words: ref winnow_grammar::InternerContext, mut scan: FieldsScan) {
+	match stmt {
+		Stmt::Let { names, ty, value, .. } => {
+			fields_expr(value, words, scan)
+			// A name bound again is no longer the parameter whose type it had.
+			for n in names {
+				scan.typed.remove(words.resolve(n))
+				scan.calls.remove(words.resolve(n))
+				scan.items.remove(words.resolve(n))
+			}
+			if names.len() == 1 {
+				fields_let(words.resolve(names[0]), ty, value, words, scan)
+			} else {
+				let whole = fields_type_of(value, words, scan)
+				if whole.ends_with("()") {
+					for (at, n) in names.iter().enumerate() {
+						scan.typed.insert(words.resolve(n).clone(), fields_part(whole, at))
+					}
+				}
+			}
+		},
+		Stmt::Comptime { value, .. } => fields_expr(value, words, scan),
+		Stmt::Assign { target, op, value } => {
+			fields_expr(value, words, scan)
+			match target {
+				Expr::Field { base, name, .. } => {
+					let text = words.resolve(name)
+					if op == null {
+						fields_write(text, scan)
+						fields_mark(base, text, words, scan)
+					} else {
+						fields_change(base, text, words, scan)
+					}
+					fields_expr(base, words, scan)
+				},
+				Expr::Index { base: list, index, .. } => {
+					match list {
+						Expr::Field { base: owner, name, .. } => {
+							let text = words.resolve(name)
+							if op == null {
+								fields_write(text, scan)
+							} else {
+								fields_lose(text, scan)
+							}
+							fields_mark_element(owner, text, words, scan)
+							fields_expr(owner, words, scan)
+						},
+						else => fields_expr(list, words, scan),
+					}
+					fields_expr(index, words, scan)
+				},
+				else => fields_expr(target, words, scan),
+			}
+		},
+		Stmt::For { bindings, iter, body, handler, mutable, mut_names, .. } => {
+			// `for mut x in t.xs` may write each element of the field.
+			let writes = mutable || mut_names.contains(true)
+			if writes {
+				match iter {
+					Expr::Field { base, name, .. } => fields_mark(
+						base,
+						words.resolve(name),
+						words,
+						scan,
+					),
+					// `for mut x in t.occ[i]`: an inner list's.
+					else => {
+						let inner = fields_element_of(iter, words, scan)
+						if inner != null {
+							let named = inner ?? ""
+							if scan.recording {
+								scan.changed.insert(named.clone())
+								let past = fields_deep_of(iter, words, scan)
+								if past != null {
+									scan.deep.insert(past ?? "")
+								}
+							}
+							fields_lose(fields_last(named), scan)
+						}
+					},
+				}
+			}
+			match iter {
+				Expr::Field { base, .. } => fields_expr(
+					if writes { iter } else { base },
+					words,
+					scan,
+				),
+				else => fields_expr(iter, words, scan),
+			}
+			let inner = fields_items_of(iter, words, scan)
+			for n in bindings {
+				scan.typed.remove(words.resolve(n))
+				scan.calls.remove(words.resolve(n))
+				scan.items.remove(words.resolve(n))
+			}
+			// One binding over a list the scan knows the items of holds
+			// one of them (#1943); past the loop the name is not it.
+			if bindings.len() == 1 && !inner.is_empty() {
+				scan.typed.insert(words.resolve(bindings[0]).clone(), inner)
+			}
+			// `for (i, x) in xs.iter().enumerate()`: the second one does.
+			if bindings.len() == 2 {
+				match iter {
+					Expr::MethodCall { receiver, method, .. } => {
+						let each = fields_items_of(receiver, words, scan)
+						if words.resolve(method) == "enumerate" && !each.is_empty() {
+							scan.typed.insert(words.resolve(bindings[1]).clone(), each)
+						}
+					},
+					else => {},
+				}
+			}
+			fields_block(body, words, scan)
+			for n in bindings {
+				scan.typed.remove(words.resolve(n))
+			}
+			if handler != null {
+				fields_block(handler ?? return, words, scan)
+			}
+		},
+		Stmt::While { cond, body } => {
+			fields_expr(cond, words, scan)
+			fields_block(body, words, scan)
+		},
+		Stmt::Return(value) => fields_maybe(value, words, scan),
+		Stmt::Expr(inner) => fields_expr(inner, words, scan),
+		else => {},
+	}
+}
+
+fn fields_maybe(expr: ref Expr?, words: ref winnow_grammar::InternerContext, mut scan: FieldsScan) {
+	fields_expr(expr ?? return, words, scan)
+}
+
+fn fields_all(
+	all: ref Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+) {
+	for each in all {
+		fields_expr(each, words, scan)
+	}
+}
+
+/// A lambda's or a task's body: the walks do not go through it.
+fn fields_unwalked(
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+) {
+	let was = scan.walked
+	scan.walked = false
+	fields_block(block, words, scan)
+	scan.walked = was
+}
+
+/// The fields a literal of `of` gives (`""` where its type is not known).
+fn fields_inits(
+	fields: ref Vec[FieldInit],
+	of: String,
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+) {
+	for field in fields {
+		let named = words.resolve(field.name)
+		fields_write(named, scan)
+		if scan.recording && !(scan.tests && !of.is_empty()) {
+			scan.changed.insert(if of.is_empty() { named.clone() } else { f"{of}.{named}" })
+		}
+		fields_maybe(field.value, words, scan)
+	}
+}
+
+fn fields_expr(expr: ref Expr, words: ref winnow_grammar::InternerContext, mut scan: FieldsScan) {
+	match expr {
+		Expr::Field { base, name, .. } => {
+			fields_lose(words.resolve(name), scan)
+			fields_expr(base, words, scan)
+		},
+		Expr::SafeField { base, name, .. } => {
+			fields_lose(words.resolve(name), scan)
+			fields_expr(base, words, scan)
+		},
+		Expr::Index { base, index, .. } => {
+			match base {
+				Expr::Field { base: owner, .. } => fields_expr(owner, words, scan),
+				else => fields_expr(base, words, scan),
+			}
+			fields_expr(index, words, scan)
+		},
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let called = words.resolve(method)
+			match receiver {
+				Expr::Field { base: owner, name, .. } => {
+					let text = words.resolve(name)
+					if writes_a_value(called, args.len()) != null {
+						fields_write(text, scan)
+						fields_mark(owner, text, words, scan)
+					} else if !keeps_length(called) && !only_removes(called) {
+						fields_change(owner, text, words, scan)
+					}
+					if only_removes(called) || fields_reorders(called) {
+						fields_mark(owner, text, words, scan)
+					}
+					fields_expr(owner, words, scan)
+				},
+				else => {
+					// `t.occ[i].push(x)`: an inner list's.
+					if scan.recording
+						&& (!keeps_length(called) || fields_reorders(called)
+								|| writes_a_value(called, args.len()) != null) {
+									let named = fields_element_of(receiver, words, scan)
+									if named != null {
+										scan.changed.insert((named ?? "").clone())
+									}
+									let past = fields_deep_of(receiver, words, scan)
+									if past != null {
+										scan.deep.insert(past ?? "")
+									}
+								}
+					fields_expr(receiver, words, scan)
+				},
+			}
+			fields_handed(args, words, scan)
+			fields_elements_handed(f".{called}", args, words, scan)
+			for arg in args {
+				scan.each = if fields_asks_each(called) && fields_is_closure(arg) {
+					fields_items_of(receiver, words, scan)
+				} else { "" }
+				fields_expr(arg, words, scan)
+				scan.each = ""
+			}
+		},
+		Expr::SafeMethod { receiver, method, args, .. } => {
+			fields_expr(receiver, words, scan)
+			fields_handed(args, words, scan)
+			fields_elements_handed(f".{words.resolve(method)}", args, words, scan)
+			fields_all(args, words, scan)
+		},
+		Expr::StructLit { name, fields, .. } => {
+			let mut of = rules_last_name(words.resolve(name))
+			if of == "Self" {
+				of = scan.self_type.clone()
+			}
+			fields_inits(fields, of, words, scan)
+		},
+		Expr::With { base, fields, .. } => {
+			fields_expr(base, words, scan)
+			fields_inits(fields, "", words, scan)
+		},
+		Expr::Block(block, _) => fields_block(block, words, scan),
+		Expr::Unsafe(block, _) => fields_block(block, words, scan),
+		Expr::AsyncGroup(block, _, _, _, _) => fields_unwalked(block, words, scan),
+		Expr::Closure { params, body, .. } => {
+			let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+			for param in params {
+				names.insert(words.resolve(param).clone())
+			}
+			let was = fields_hidden(names, scan)
+			fields_forget(names, scan)
+			// The one parameter of a list's `map` or `any` is an item.
+			if params.len() == 1 && !scan.each.is_empty() {
+				scan.typed.insert(words.resolve(params[0]).clone(), scan.each.clone())
+			}
+			scan.each = ""
+			fields_unwalked(body, words, scan)
+			fields_shown(names, was, scan)
+		},
+		Expr::Spawn { body, .. } => {
+			let was = scan.walked
+			scan.walked = false
+			fields_expr(body, words, scan)
+			scan.walked = was
+		},
+		Expr::Async(inner, _, _, _, _) => {
+			let was = scan.walked
+			scan.walked = false
+			fields_expr(inner, words, scan)
+			scan.walked = was
+		},
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			fields_expr(cond, words, scan)
+			fields_block(then_branch, words, scan)
+			if else_branch != null {
+				fields_block(else_branch ?? return, words, scan)
+			}
+		},
+		Expr::Call { func, args, .. } => {
+			fields_expr(func, words, scan)
+			fields_handed(args, words, scan)
+			fields_elements_handed(fields_callee(func, words), args, words, scan)
+			fields_all(args, words, scan)
+		},
+		Expr::Match { value, arms, .. } => {
+			fields_expr(value, words, scan)
+			let matched = fields_type_of(value, words, scan)
+			for arm in arms {
+				let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+				names_a_pattern_binds(arm.pattern, words, names)
+				let was = fields_hidden(names, scan)
+				fields_forget(names, scan)
+				let whole = fields_pattern_name(arm.pattern, words)
+				if !whole.is_empty() && !matched.is_empty() {
+					scan.typed.insert(whole, matched.clone())
+				}
+				fields_maybe(arm.guard, words, scan)
+				fields_expr(arm.body, words, scan)
+				fields_shown(names, was, scan)
+			}
+		},
+		Expr::Tuple(parts, _) => fields_all(parts, words, scan),
+		Expr::ListLit { items, .. } => fields_all(items, words, scan),
+		Expr::ListRepeat { value, count, .. } => {
+			fields_expr(value, words, scan)
+			fields_expr(count, words, scan)
+		},
+		Expr::Unary { expr: inner, .. } => fields_expr(inner, words, scan),
+		Expr::Binary { lhs, rhs, .. } => {
+			fields_expr(lhs, words, scan)
+			fields_expr(rhs, words, scan)
+		},
+		Expr::Try(inner, _) => fields_expr(inner, words, scan),
+		Expr::Throw(inner, _) => fields_expr(inner, words, scan),
+		Expr::Return(value, _) => fields_maybe(value, words, scan),
+		Expr::Cast { expr: inner, .. } => fields_expr(inner, words, scan),
+		Expr::Coalesce { value, fallback, .. } => {
+			fields_expr(value, words, scan)
+			fields_expr(fallback, words, scan)
+		},
+		Expr::TryCatch { expr: inner, handler, .. } => {
+			fields_expr(inner, words, scan)
+			fields_block(handler, words, scan)
+		},
+		Expr::LitInterpolated { parts, .. } => {
+			for part in parts {
+				match part {
+					FPart::Hole { expr: hole, .. } => fields_expr(hole, words, scan),
+					else => {},
+				}
+			}
+		},
+		else => {},
+	}
+}

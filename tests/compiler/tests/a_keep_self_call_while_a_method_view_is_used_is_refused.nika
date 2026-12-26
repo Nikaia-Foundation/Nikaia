@@ -1,0 +1,21 @@
+// A `keep self` call while a view a method made of the same value is used is NK2305, not an internal compiler error (NK1343, #3720)
+//
+// ADR-views-v5 D9: handing a value to a `keep` parameter while a view of it
+// is still to be used is refused with NK2305. `r.name()` hands back a view
+// of `r` (D12), as `first(r)` does; `r.tags()` takes `r` (`keep self`).
+
+struct Row { name: String, tags: Vec[i64] }
+
+impl Row {
+	fn name(self) -> String { return self.name }
+	fn tags(keep self) -> Vec[i64] { return self.tags }
+}
+
+fn main() throws {
+	let mut n = String()
+	n.push_str("a")
+	let r = Row { name: n, tags: [7] }
+	let a = r.name()
+	let t = r.tags()
+	println(f"{a} {t[0]}")
+}

@@ -1,0 +1,649 @@
+// crates/nikaia-compiler/src/check_arms.nika
+//
+// **Arms that meet at `T?`, and a lambda that ends in text** (ADR-text-representation-v2 D4,
+// ADR-279, ADR-285, #312, #435), moved from the compiler's checker (ADR-294,
+// #125, #558, C-5d).
+
+use std::collections
+
+/// One arm of a choice as the checker saw it: the value it ends in, where it
+/// has one, and the type that came out.
+pub struct CheckArm {
+	pub tail: ref Expr?,
+	pub ty: Ty,
+}
+
+fn an_arm_ends_in_null(arm: ref CheckArm) -> bool {
+	let tail = arm.tail ?? return false
+	return ends_in_null(tail)
+}
+
+fn an_arm_is_a_nullable(arm: ref CheckArm) -> bool {
+	return match arm.ty {
+		Ty::Nullable(_) => true,
+		else => false,
+	}
+}
+
+/// A number written down takes its type from where it stands (ADR-285).
+fn an_arm_is_a_number(arm: ref CheckArm) -> bool {
+	let tail = arm.tail ?? return false
+	return match tail {
+		Expr::LitInt { .. } => true,
+		Expr::LitFloat(_, _) => true,
+		Expr::Unary { op, expr, .. } => op == UnaryOp::Neg && a_written_number(expr),
+		else => false,
+	}
+}
+
+fn a_written_number(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::LitInt { .. } => true,
+		Expr::LitFloat(_, _) => true,
+		else => false,
+	}
+}
+
+/// **A number written down that the other arms' type cannot hold** (Part I
+/// 2.4, ADR-285): `1` beside text or beside an `f64`, `2.5` beside an `i64`
+/// or beside `1`. Such arms meet at no `T?`: they disagree.
+fn a_number_beside_another_kind(arms: ref Vec[CheckArm], plain: ref Ty?) -> bool sync {
+	let mut whole = false
+	let mut float = false
+	for arm in arms {
+		if an_arm_is_a_number(arm) {
+			let tail = arm.tail ?? continue
+			if an_integer_literal(tail) {
+				whole = true
+			} else {
+				float = true
+			}
+		}
+	}
+	if !whole && !float {
+		return false
+	}
+	if whole && float {
+		return true
+	}
+	let beside = plain ?? return false
+	let kind = match beside {
+		Ty::Named { name, .. } => a_kind_by_name(name) ?? return false,
+		else => return false,
+	}
+	return kind != "a number" || a_float_type(value_of_a_copy(beside)) != float
+}
+
+fn an_arm_is_a_text_literal(arm: ref CheckArm) -> bool {
+	let tail = arm.tail ?? return false
+	return match tail {
+		Expr::LitStr { .. } => true,
+		else => false,
+	}
+}
+
+/// A `String?` whose arm is not a literal: text of its own beside the arms.
+fn an_arm_is_owned_text(arm: ref CheckArm, text: ref Ty) -> bool {
+	if arm.ty == text {
+		return true
+	}
+	if an_arm_is_a_text_literal(arm) {
+		return false
+	}
+	return match arm.ty {
+		Ty::Nullable(inner) => inner == text,
+		else => false,
+	}
+}
+
+fn the_type_inside(ty: ref Ty) -> Ty {
+	return match ty {
+		Ty::Nullable(inner) => inner.clone(),
+		else => ty.clone(),
+	}
+}
+
+/// **Two arm types that agree where both are known** (the fix forward of
+/// 43312d30): `xs.clone()` beside `[]` or `[5]`, a `Vec[i64]` beside a
+/// `Vec` whose element nothing typed yet, meet at `Vec[i64]`; a tuple meets
+/// part by part. An unknown part takes the other's; any other difference is
+/// no meeting (`null`).
+fn the_types_meet_with_holes(a: ref Ty, b: ref Ty) -> Ty? {
+	if a.is_open() {
+		return b.clone()
+	}
+	if b.is_open() {
+		return a.clone()
+	}
+	return match (a, b) {
+		(Ty::Named { name: x, args: xa, view: xv }, Ty::Named { name: y, args: ya, view: yv }) => {
+			if x != y || xv != yv || xa.len() != ya.len() {
+				return null
+			}
+			let args = the_parts_meet_with_holes(xa, ya) ?? return null
+			Ty::Named { name: x.clone(), args: args, view: xv }
+		},
+		(Ty::Tuple(xs), Ty::Tuple(ys)) => {
+			if xs.len() != ys.len() {
+				return null
+			}
+			let parts = the_parts_meet_with_holes(xs, ys) ?? return null
+			Ty::Tuple(parts)
+		},
+		(Ty::Nullable(x), Ty::Nullable(y)) => {
+			let inner = the_types_meet_with_holes(x, y) ?? return null
+			Ty::Nullable(inner)
+		},
+		// **Two kept chains meet as a lending one only where both lend**
+		// (ADR-chain-loop-v2 D7, #2899): the enum of their states lends
+		// where each state does.
+		(Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes }, Ty::Seq { shape: other, .. }) => {
+			let plain = Ty::Seq {
+				item: item.clone(),
+				is_sync: is_sync,
+				pauses: pauses,
+				fails: fails.clone(),
+				resumes: resumes.clone(),
+				parallel: parallel,
+				shape: shape.clone() with { lends: false },
+			}
+			let other_plain = match b {
+				Ty::Seq { item, is_sync, pauses, fails, parallel, .. } => Ty::Seq {
+					item: item.clone(),
+					is_sync: is_sync,
+					pauses: pauses,
+					fails: fails.clone(),
+					resumes: resumes.clone(),
+					parallel: parallel,
+					shape: other.clone() with { lends: false },
+				},
+				else => b.clone(),
+			}
+			if plain != other_plain {
+				return null
+			}
+			if shape.lends && other.lends { a.clone() } else { plain }
+		},
+		else => {
+			if a != b {
+				return null
+			}
+			a.clone()
+		},
+	}
+}
+
+/// The parts of two types of as many parts, met one by one.
+fn the_parts_meet_with_holes(xs: ref Vec[Ty], ys: ref Vec[Ty]) -> Vec[Ty]? {
+	let mut met: Vec[Ty] = []
+	for (x, y) in xs.iter().zip(ys.iter()) {
+		let part = the_types_meet_with_holes(x, y) ?? return null
+		met.push(part)
+	}
+	return met
+}
+
+/// **Arms that meet where each is known** (`the_types_meet_with_holes`): the
+/// type of the choice, or `null` where two arms differ in a known part or
+/// an arm is of no known type at all.
+fn arms_meet_with_holes(arms: ref Vec[CheckArm]) -> Ty? {
+	if arms.len() < 2 {
+		return null
+	}
+	let mut met: Ty = Ty::Unknown
+	for arm in arms {
+		// **A hole is a part of an arm's type, never the whole arm**: an arm
+		// of no known type - a number a use types, a choice whose own arms
+		// disagree - is the position's to settle, as before.
+		if arm.ty.is_open() {
+			return null
+		}
+		met = the_types_meet_with_holes(met, arm.ty) ?? return null
+	}
+	return met
+}
+
+/// Whether the type seen so far, if any, is this one.
+fn the_plain_type_agrees(plain: ref Ty?, inner: ref Ty) -> bool {
+	let seen = plain ?? return true
+	return seen == inner
+}
+
+impl CheckState {
+	/// **Arms that meet at `T?`** because one of them is `null`: the plain ones
+	/// are `Some(…)` below, and the choice is a `T?`. Asked only where every
+	/// arm that is not `null` is a `T` or a `T?` of one `T`, so a choice this
+	/// cannot type stays unknown. Or because one of them is a `T?` already
+	/// (#435). A number takes its type from where it stands, and a text literal
+	/// takes `String` where its neighbours are text of their own (ADR-text-representation-v2 D4).
+	fn arms_meet_at_null(ref mut self, world: ref CheckWorld, arms: ref Vec[CheckArm]) -> Ty? sync {
+		return self.arms_or_parts_meet_at_null(world, arms, false)
+	}
+
+	/// The same for the arms, or for one part of each of several tuples
+	/// (`parts`). Text literals alone are text of their own as arms; as a
+	/// tuple's parts they stay the views a tuple's literals are (#750), and
+	/// the type asked of the tuple builds them where it keeps text.
+	fn arms_or_parts_meet_at_null(
+		ref mut self,
+		world: ref CheckWorld,
+		arms: ref Vec[CheckArm],
+		parts: bool,
+	) -> Ty? sync {
+		let mut asked = false
+		for arm in arms {
+			if an_arm_ends_in_null(arm) || an_arm_is_a_nullable(arm) {
+				asked = true
+			}
+			// **An arm with no value** (an `if` without `else`, Part I 3.2)
+			// meets no `T?`: the choice has none either.
+			if arm.ty == Ty::Tuple([]) {
+				return null
+			}
+		}
+		if !asked {
+			return null
+		}
+		let text = a_string_type()
+		let mut literals_own = false
+		let mut all_literals = true
+		for arm in arms {
+			if an_arm_is_owned_text(arm, text) {
+				literals_own = true
+			}
+			if !(an_arm_ends_in_null(arm) || an_arm_is_a_text_literal(arm)) {
+				all_literals = false
+			}
+		}
+		literals_own = literals_own || (all_literals && !parts)
+		let mut plain: Ty? = null
+		let mut literals = false
+		// **Whole numbers written down are a number their use decides** (Part
+		// I 2.2), as in `[1, 2]`: `[0, null]` holds an open integer's `T?`,
+		// unless an arm is of a type not worked out.
+		let mut whole = false
+		let mut untyped = false
+		for arm in arms {
+			if an_arm_ends_in_null(arm) {
+				continue
+			}
+			if an_arm_is_a_number(arm) {
+				let tail = arm.tail ?? continue
+				whole = whole || an_integer_literal(tail)
+				continue
+			}
+			if literals_own && an_arm_is_a_text_literal(arm) {
+				literals = true
+				continue
+			}
+			let inner = the_type_inside(arm.ty)
+			// A `T?` needs no `Some`, so it needs no end to write it at.
+			if arm.tail == null && !an_arm_is_a_nullable(arm) {
+				return null
+			}
+			// **An arm of a type not worked out beside a `null`** is a plain
+			// value too (#586): `if even { x } else { null }` in a lambda,
+			// whose parameter has no written type, wrote `x` beside `None`.
+			// A `T?` arm is known as one (`an_arm_is_a_nullable`), so what is
+			// left is plain.
+			if inner.is_unknown() {
+				untyped = true
+				continue
+			}
+			// **Arms meet where each is known** (`the_types_meet_with_holes`):
+			// `if found { [] } else { null }` beside a `Vec[String]` is a
+			// `Vec[String]?`, its `[]` of no known element yet.
+			let seen: Ty = plain ?? Ty::Unknown
+			plain = the_types_meet_with_holes(seen, inner) ?? return null
+		}
+		if literals {
+			if !the_plain_type_agrees(plain, text) {
+				return null
+			}
+			if plain == null {
+				plain = text.clone()
+			}
+		}
+		if a_number_beside_another_kind(arms, plain) {
+			return null
+		}
+		for arm in arms {
+			self.an_arm_beside_a_null(world, arm, literals, text)
+		}
+		self.reads_beside_an_owned_arm(world, arms)
+		if whole && !untyped && plain == null {
+			return Ty::Nullable(Ty::OpenInteger)
+		}
+		return Ty::Nullable(plain ?? Ty::Unknown)
+	}
+
+	/// **Tuples that meet at `T?` part by part** (#1164): `("a", 0)` beside
+	/// `("b", null)` holds a `T?` second, so its `0` is `Some(0)` below, as
+	/// it is in `[0, null]`; at any depth. Each arm's type with those parts
+	/// in it, or `null` where no part meets so. A part of a tuple that is not
+	/// written out, a name's or a call's, has no end to write the `Some` at:
+	/// it meets only as the `T?` it is already.
+	fn tuples_meet_at_null(
+		ref mut self,
+		world: ref CheckWorld,
+		arms: ref Vec[CheckArm],
+	) -> Vec[Ty]? sync {
+		let mut rows: Vec[Vec[Ty]] = []
+		for arm in arms {
+			match arm.ty {
+				Ty::Tuple(parts) => rows.push(parts.clone()),
+				else => return null,
+			}
+		}
+		if rows.len() < 2 {
+			return null
+		}
+		let width = rows[0].len()
+		for row in rows {
+			if row.len() != width {
+				return null
+			}
+		}
+		let mut any = false
+		for p in 0..<width {
+			let mut column: Vec[CheckArm] = []
+			// Where each arm's part begins in the column: an `if` has one an end.
+			let mut starts: Vec[i64] = []
+			let mut r = 0
+			for arm in arms {
+				let row = rows.get(r) ?? return null
+				let ty = row.get(p)?.clone() ?? return null
+				r += 1
+				starts.push(column.len())
+				let mut written = false
+				if arm.tail != null {
+					let tail: ref Expr = arm.tail ?? continue
+					let direct = match tail {
+						Expr::Tuple(_, _) => true,
+						else => false,
+					}
+					if direct || (!check_overflow_a_nullable(ty) && ends_in_tuple(tail)) {
+						for end in tuple_ends(tail) {
+							let parts = literal_tuple_parts(end)
+							if parts.len() == width {
+								column.push(CheckArm { tail: parts[p], ty: ty.clone() })
+								written = true
+							}
+						}
+					}
+				}
+				if !written {
+					column.push(CheckArm { tail: null, ty: ty })
+				}
+			}
+			let met = self.arms_or_parts_meet_at_null(world, column, true)
+			if met != null {
+				any = true
+				let part = met ?? Ty::Unknown
+				for i in 0..<rows.len() {
+					tuple_part_set(rows[i], p, part)
+				}
+				continue
+			}
+			let deeper = self.tuples_meet_at_null(world, column) ?? continue
+			any = true
+			for i in 0..<rows.len() {
+				let start = starts.get(i) ?? return null
+				let part = deeper.get(start) ?? return null
+				tuple_part_set(rows[i], p, part)
+			}
+		}
+		if !any {
+			return null
+		}
+		let mut out: Vec[Ty] = []
+		for row in rows {
+			out.push(Ty::Tuple(row.clone()))
+		}
+		return out
+	}
+
+	/// **A map's read beside an arm of its own is copied out** (ADR-collections-v4 D26,
+	/// ADR-387 D1, #2170): `match lit { true => 3, else => m[k] }` is an `i64?`
+	/// of its own, since one owned arm decides it, so the read arm is copied
+	/// out as `a_map_read_kept` copies one where a `T?` is wanted. Arms that
+	/// are all reads (or `null`) stay the view a lone read is.
+	fn reads_beside_an_owned_arm(
+		ref mut self,
+		world: ref CheckWorld,
+		arms: ref Vec[CheckArm],
+	) sync {
+		let mut owned = false
+		for arm in arms {
+			let tail = arm.tail ?? continue
+			if an_arm_is_a_number(arm) {
+				owned = true
+				continue
+			}
+			if ends_in_null(tail) || self.flow.map_read_sites.contains(id_of(tail) as i64) {
+				continue
+			}
+			let inner = the_type_inside(arm.ty)
+			if !inner.is_a_view() && !inner.is_unknown() {
+				owned = true
+			}
+		}
+		if !owned {
+			return
+		}
+		for arm in arms {
+			let tail = arm.tail ?? continue
+			let node = id_of(tail) as i64
+			if !self.flow.map_read_sites.contains(node) || self.facts.copied_walks.contains(node) {
+				continue
+			}
+			let read = match arm.ty {
+				Ty::Nullable(read) => read.clone(),
+				else => continue,
+			}
+			if read.is_a_view() || read.is_unknown() {
+				continue
+			}
+			if self.copied(world, read) {
+				let added = self.facts.copied_reads.insert(node)
+			}
+		}
+	}
+
+	/// A plain arm is `Some` below, and a text literal among them a `String`.
+	fn an_arm_beside_a_null(
+		ref mut self,
+		world: ref CheckWorld,
+		arm: ref CheckArm,
+		literals: bool,
+		text: ref Ty,
+	) sync {
+		let tail = arm.tail ?? return
+		if an_arm_is_a_nullable(arm) || ends_in_null_literal(tail) {
+			return
+		}
+		if literals && an_arm_is_a_text_literal(arm) {
+			self.text_literal(world, text, tail, true)
+		}
+		self.some_at_the_tails(tail)
+	}
+
+	/// **A lambda's text literal is built where its type keeps text**: the value
+	/// a lambda ends in is handed to whoever calls it, as a function's is
+	/// (ADR-text-representation-v2 D4).
+	fn a_lambdas_text_is_its_own(
+		ref mut self,
+		world: ref CheckWorld,
+		want: ref Ty,
+		value: ref Expr,
+	) sync {
+		match want {
+			Ty::Fn { result, .. } => {
+				match value {
+					Expr::Closure { body, .. } => self.a_closure_ends_in(world, result, body),
+					else => {},
+				}
+			},
+			else => {},
+		}
+	}
+
+	fn a_closure_ends_in(
+		ref mut self,
+		world: ref CheckWorld,
+		result: ref Ty?,
+		body: ref Block,
+	) sync {
+		let kept = result ?? return
+		let tail = block_tail(body)
+		if tail.len() == 1 {
+			self.text_literal(world, kept, tail[0], true)
+		}
+	}
+}
+
+fn ends_in_null_literal(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::LitNull(_) => true,
+		else => false,
+	}
+}
+
+/// An arm that ends in an integer literal, through braces.
+fn an_arm_is_an_integer(arm: ref CheckArm) -> bool {
+	let tail = arm.tail ?? return false
+	return match check_peeled(tail) {
+		Expr::LitInt { .. } => true,
+		else => false,
+	}
+}
+
+/// **Arms that are known and disagree** (#596, `NK1245`): the compiler cannot
+/// tell the type of the value, and no arm is unknown for another refusal's
+/// sake. The finding stands at `span`; the caller moves the caret to the first
+/// arm that is not the first one's type (#107).
+fn arms_that_disagree(arms: ref Vec[CheckArm], is_if: bool, span: ref Span) -> CheckFinding? {
+	if arms.len() < 2 {
+		return null
+	}
+	// A number nothing typed yet is a use's to type, so it is a number.
+	let mut known: Vec[Ty] = []
+	let mut numbers = 0
+	let mut open: Vec[Ty] = []
+	for arm in arms {
+		let ty = arm.ty.unseen()
+		if wholly_known(ty) {
+			let unit = match ty {
+				Ty::Tuple(parts) => parts.len() == 0,
+				else => false,
+			}
+			if unit {
+				return null
+			}
+			known.push(ty)
+		} else if an_arm_is_an_integer(arm) {
+			numbers = numbers + 1
+		} else if open_only_in_numbers(ty) {
+			open.push(ty)
+		} else {
+			return null
+		}
+	}
+	let mut alike = true
+	let mut at = 1
+	while at < known.len() {
+		if known[at] != known[at - 1] {
+			alike = false
+		}
+		at = at + 1
+	}
+	if numbers > 0 {
+		for ty in known {
+			if integer_named(value_of_a_copy(ty)) == null {
+				alike = false
+			}
+		}
+	}
+	// A tuple with a number nothing typed yet disagrees only where another
+	// part does (#4884).
+	if open.len() > 0 {
+		alike = numbers == 0
+		for ty in known {
+			open.push(ty.clone())
+		}
+		for one in open {
+			for other in open {
+				if the_types_meet_with_holes(one, other) == null {
+					alike = false
+				}
+			}
+		}
+		known = open.clone()
+	}
+	if alike {
+		return null
+	}
+	let mut word: String = "match"
+	let mut article: String = "`match`"
+	if is_if {
+		word = "if"
+		article = "`if`"
+	}
+	let mut shown: Vec[String] = []
+	// Each type as a message says it (ADR-views-v5 D4, #1528), a view in
+	// words.
+	for ty in known {
+		let text = spoken(ty, null)
+		if !shown.contains(text) {
+			shown.push(text)
+		}
+	}
+	if numbers > 0 {
+		shown.push("a number")
+	}
+	let mut listed: String = ""
+	let mut index = 0
+	while index < shown.len() {
+		let one = shown[index].clone()
+		if index + 1 == shown.len() {
+			listed = f"{listed} and {one}"
+		} else if index == 0 {
+			listed = one
+		} else {
+			listed = f"{listed}, {one}"
+		}
+		index = index + 1
+	}
+	return check_refusal(
+		"NK1245",
+		span,
+		f"The arms of this {article} are {listed}, so the compiler can't tell what type its value is.",
+		[f"What is not known is not checked, so the value of a `{word}` whose arms disagree is refused rather than left to the language below."],
+		f"Make the arms of the {article} the same type.",
+	)
+}
+
+/// A tuple known in every part but a number its uses will type.
+fn open_only_in_numbers(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Tuple(parts) => {
+			if parts.len() == 0 {
+				return false
+			}
+			for part in parts {
+				if part != Ty::OpenInteger && !wholly_known(part) && !open_only_in_numbers(part) {
+					return false
+				}
+			}
+			true
+		},
+		else => false,
+	}
+}
+
+/// Writes `part` at `p` of the tuple's parts `row`.
+fn tuple_part_set(mut row: Vec[Ty], p: i64, part: ref Ty) sync {
+	if p >= 0 && p < row.len() {
+		row[p] = part.clone()
+	}
+}

@@ -1,0 +1,35 @@
+// `wait_until` pauses until a shared value meets a test (ADR-281 D39): a
+// write door that changes the value wakes who waits on it, and the test runs
+// again through the read door, so no lock is held while it waits. One wait
+// per shape: a word that crosses to tasks, a list that crosses, and a value
+// that stays in its task.
+fn count(n: SharedMut[i64]) -> i64 {
+	for _ in 0..<1000 {
+		n.update fn(mut v) { v += 1 }
+	}
+	return 1000
+}
+
+fn fill(l: SharedMut[Vec[i64]]) -> i64 {
+	for i in 0..<3 {
+		l.update fn(mut v) { v.push(i) }
+	}
+	return 3
+}
+
+fn main() throws {
+	let n = SharedMut(0)
+	let t1 = async(detached) fn { count(n) }
+	let t2 = async(detached) fn { count(n) }
+	n.wait_until fn(v) { v >= 2000 }
+	println(f"word reached {n.get()} ({t1.join() + t2.join()} steps)")
+
+	let l: SharedMut[Vec[i64]] = SharedMut([])
+	let filled = async(detached) fn { fill(l) }
+	l.wait_until fn(v) { v.len() == 3 }
+	println(f"list has {l.get().len()} items ({filled.join()} pushed)")
+
+	let local = SharedMut(0)
+	local.wait_until fn(v) { v == 0 }
+	println("a test that holds at once does not wait")
+}

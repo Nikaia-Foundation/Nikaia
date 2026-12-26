@@ -1,0 +1,49 @@
+// A `mut self` method called through `?.` on a map entry changes the entry
+// in place (#3625, Part I 6.5: an entry of a map is a place): through a
+// local, a field of a `mut self` and a `mut` parameter.
+use std::collections
+
+struct Count {
+	n: i64,
+}
+
+impl Count {
+	fn add(mut self, k: i64) {
+		self.n += k
+	}
+}
+
+struct Tally {
+	counts: collections::HashMap[String, Count],
+}
+
+impl Tally {
+	fn bump(mut self, name: String) {
+		if self.counts[name]?.add(1) == null {
+			self.counts.insert(name, Count { n: 1 })
+		}
+	}
+}
+
+fn add_five(mut counts: collections::HashMap[String, Count], name: String) {
+	counts[name]?.add(5)
+}
+
+fn main() throws {
+	let mut m: collections::HashMap[String, Count] = collections::HashMap()
+	let name = "a"
+	if m[name]?.add(1) == null {
+		m.insert(name, Count { n: 1 })
+	}
+	m[name]?.add(1)
+	m["missing"]?.add(1)
+	println((m[name] ?? Count { n: 0 }).n)
+	println(m.contains_key("missing"))
+	let mut tally = Tally { counts: collections::HashMap() }
+	tally.bump("b")
+	tally.bump("b")
+	tally.bump("b")
+	println((tally.counts["b"] ?? Count { n: 0 }).n)
+	add_five(tally.counts, "b")
+	println((tally.counts["b"] ?? Count { n: 0 }).n)
+}

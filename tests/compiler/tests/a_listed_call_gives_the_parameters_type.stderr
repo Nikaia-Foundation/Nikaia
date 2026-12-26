@@ -1,0 +1,27 @@
+error[NK1102]: The parameter `name` of `Books::title` is a `String`, and the lambda gives an `i64` for it.
+   --> tests/a_listed_call_gives_the_parameters_type.nika:17:3
+    |
+ 17 | 		let _result = f.call(service) fn(_p) { 1 }
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: The lambda of `f.call(…)` gives the value of each parameter in turn, so its type is the parameter's, `p.ty`.
+    = note: This happened while going through `S::functions` for `Books`, at the function `title` and its parameter `name`.
+    = help: Give a `String` for `name`: a function called as `read[p.ty](…)` can give each parameter its own type.
+error[NK1102]: `Books::title` is called on a value of type `Books`, and this one is `ref String`.
+   --> tests/a_listed_call_gives_the_parameters_type.nika:18:3
+    |
+ 18 | 		let _other = f.call("no service") fn(p) { p.name }
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `S::functions` lists the functions of `S`, so each is called on a value of `S`.
+    = note: This happened while going through `S::functions` for `Books`, at the function `title`.
+    = help: Pass a value of type `Books`.
+error[NK1180]: A function from `S::functions` is called with its value and a lambda that gives each argument.
+   --> tests/a_listed_call_gives_the_parameters_type.nika:19:3
+    |
+ 19 | 		let _none = f.call(service)
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: The lambda takes one parameter of the function, one of `f.params`, and gives the value to pass for it.
+    = help: Write `f.call(service) fn(p) { … }`.
+3 type errors

@@ -1,0 +1,36 @@
+// `nikaia run` with no `cargo` to start (#4052): the refusal names the
+// program it could not run and then says what is missing and where it
+// usually lives, since a Nikaia installation requires a stable Rust
+// toolchain (Part III, *Prerequisites*): here an empty `PATH` and no `CARGO`.
+// A `cargo` that cannot be started for another reason (here a `CARGO`
+// naming a file that may not be run) keeps its message alone. The `PATH`
+// is empty in both runs since a program with no dependencies is built by
+// `rustc` directly where one is found, and Cargo is then never started.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+/// Runs `nikaia run hi.nika` in `tmp` with `vars`, and prints its exit code
+/// and what it said, the scratch directory as `TMP`.
+fn ran(nikaia: String, tmp: ref fs::Root, vars: Vec[(String, String)], unset: Vec[String]) throws {
+    let out = process::command(nikaia, ["run", "hi.nika"]).dir(tmp.path().to_text()).envs(vars).env_removes(unset).run()
+    println(f"exit {out.code}")
+    println(out.stderr.trim().replace(tmp.path().to_text(), "TMP"))
+}
+
+fn main() throws {
+    let nikaia = toolchain()
+    let tmp = fs::scratch()
+    fs::write("hi.nika", tmp, "fn main() throws {\n    print(\"never built: no cargo starts\")\n}\n")
+    let empty = f"{tmp.path().to_text()}/empty"
+    process::command("mkdir", ["-p", empty.clone()]).run()
+    fs::write("empty/notexec", tmp, "not a program\n")
+    ran(nikaia, tmp, [("PATH", empty.clone()), ("RUST_BACKTRACE", "0")], ["CARGO"])
+    ran(nikaia, tmp, [("PATH", empty.clone()), ("CARGO", f"{empty}/notexec"), ("RUST_BACKTRACE", "0")], [])
+}

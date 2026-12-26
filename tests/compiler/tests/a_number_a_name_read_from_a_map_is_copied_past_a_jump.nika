@@ -1,0 +1,43 @@
+// A name a `let` binds to a map's read holds a view of what the map keeps:
+// `kind ?? continue` and `kind ?? return` read the number or `bool` out of
+// it, as `m[k] ?? continue` does (#456, #3784). It was a reference below,
+// which rustc refused (NK1343).
+
+use std::collections
+
+fn weigh(flag: bool, n: i64) -> i64 {
+	if flag { n } else { 0 }
+}
+
+fn total(
+	flags: ref collections::BTreeMap[String, bool],
+	counts: ref collections::BTreeMap[String, i64],
+	keys: ref Vec[String],
+) -> i64 {
+	let mut sum = 0
+	for key in keys {
+		let flag = flags[key]
+		let count = counts.get(key)
+		let n = count ?? continue
+		sum += weigh(flag ?? continue, n)
+	}
+	return sum
+}
+
+fn first(counts: ref collections::BTreeMap[String, i64], key: String) -> i64 {
+	let count = counts[key]
+	return weigh(true, count ?? return -1)
+}
+
+fn main() throws {
+	let mut flags: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	let mut counts: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	flags.insert("a", true)
+	flags.insert("b", false)
+	counts.insert("a", 3)
+	counts.insert("b", 5)
+	counts.insert("c", 7)
+	println(total(flags, counts, ["a", "b", "c", "d"]))
+	println(first(counts, "c"))
+	println(first(counts, "x"))
+}

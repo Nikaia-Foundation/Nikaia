@@ -1,0 +1,7 @@
+// ADR-347 D3: the short form of an enum with several variants is NK1252, and
+// the help names each variant's long form.
+enum Shape { Circle(i64), Square(i64) }
+
+fn main() {
+	let s = Shape(1)
+}

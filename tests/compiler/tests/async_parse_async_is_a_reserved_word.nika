@@ -1,0 +1,6 @@
+// `async` is a reserved word (ADR-async-v7 D5): it starts a task, so it is no name.
+
+fn main() throws {
+    let async = 1
+    println(f"{async}")
+}

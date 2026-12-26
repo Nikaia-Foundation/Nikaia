@@ -1,0 +1,58 @@
+// #4434 step 2: after `mode_init` (1000) conflicts the search switches to
+// the stable mode, which restarts by the Luby sequence in units of
+// `reluctant_int` (1024) conflicts and decides by the target phases (the
+// longest conflict-free trail since the last restart); the modes then take
+// turns, each mode of a round given the same search ticks. The stats line
+// counts the mode switches and the stable restarts; the package's test
+// "the stable mode decides by the target phase" (`sv_sat.nika`) shows a
+// decision follow the target and not the saved phase. Every answer is
+// checked as in `a_sat_focused_mode_restarts_on_glue`.
+use logic
+
+// Pigeonhole: `p` pigeons into `h` holes, unsatisfiable where `p > h`.
+fn pigeons(p: i64, h: i64) -> String {
+    let mut clauses: Vec[String] = []
+    for i in 0..<p {
+        let mut line = ""
+        for j in 0..<h {
+            line = line + f"{i * h + j + 1} "
+        }
+        clauses.push(line + "0")
+    }
+    for j in 0..<h {
+        for a in 0..<p {
+            for b in (a + 1)..<p {
+                clauses.push(f"-{a * h + j + 1} -{b * h + j + 1} 0")
+            }
+        }
+    }
+    return f"p cnf {p * h} {clauses.len()}\n" + clauses.join("\n") + "\n"
+}
+
+// `m` clauses of three distinct variables of `n`, from `seed`.
+fn random3(n: i64, m: i64, seed: i64) -> String {
+    let mut state = seed
+    let mut clauses: Vec[String] = []
+    for _ in 0..<m {
+        let mut vars: Vec[i64] = []
+        let mut line = ""
+        while vars.len() < 3 {
+            state = (state * 1103515245 + 12345) % 2147483648
+            let v = (state / 65536) % n + 1
+            if vars.contains(v) {
+                continue
+            }
+            vars.push(v)
+            state = (state * 1103515245 + 12345) % 2147483648
+            line = line + if (state / 65536) % 2 == 1 { f"-{v} " } else { f"{v} " }
+        }
+        clauses.push(line + "0")
+    }
+    return f"p cnf {n} {m}\n" + clauses.join("\n") + "\n"
+}
+
+fn main() throws {
+    println("pigeonhole 8-into-7: " + logic::sv_dimacs_line_limited(pigeons(8, 7), 200000, 300, 5, 12, 0, true))
+    println("random 3-SAT 170/724 seed 1: " + logic::sv_dimacs_line_limited(random3(170, 724, 1), 100000, 300, 5, 12, 0, true))
+    println("random 3-SAT 170/724 seed 4: " + logic::sv_dimacs_line_limited(random3(170, 724, 4), 100000, 300, 5, 12, 0, true))
+}

@@ -1,0 +1,6 @@
+file: built
+exit 0
+plain build: exit 0: no opt-level
+release build: exit 0: opt-level = 3
+release run: built
+table, release build: exit 0: opt-level = "s"

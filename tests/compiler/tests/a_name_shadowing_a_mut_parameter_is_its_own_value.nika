@@ -1,0 +1,139 @@
+// A name shadowing a `mut` parameter is a value of its own (#4971)
+//
+// A name bound again inside the function is a value of its own (Part I): it is
+// read, written, lent and handed on as that, and the parameter's place in the
+// caller keeps what was written to the parameter.
+
+struct Point { x: i64, label: String }
+
+enum Shape { Dot(i64), None }
+
+fn add(mut n: i64) {
+	n += 1
+}
+
+fn grow(mut list: Vec[i64]) {
+	list.push(1)
+}
+
+fn assigned(mut n: i64) -> i64 {
+	n = 5
+	if n == 5 {
+		let mut n = 1
+		n = 2
+		return n
+	}
+	return 0
+}
+
+fn a_struct(mut p: Point) -> i64 {
+	p.x = 5
+	if p.x == 5 {
+		let mut p = Point { x: 1, label: "a" }
+		p = Point { x: 2, label: "b" }
+		p.x += 1
+		return p.x
+	}
+	return 0
+}
+
+fn at_the_top(mut n: i64) -> i64 {
+	n += 5
+	let mut n = n * 2
+	n += 1
+	return n
+}
+
+fn and_after(mut n: i64) -> i64 {
+	if n > 0 {
+		let mut n = 1
+		n += 1
+	}
+	n = n + 1
+	return n
+}
+
+fn read(mut n: i64) -> i64 {
+	n += 5
+	if n > 5 {
+		let n = 7
+		return (n + 1) * n.max(3)
+	}
+	return n
+}
+
+fn other_bindings(mut n: i64, shape: Shape, list: Vec[i64]) -> i64 {
+	n += 5
+	let mut sum = 0
+	for n in list {
+		sum += n
+	}
+	match shape {
+		Shape::Dot(n) => { sum += n },
+		Shape::None => {},
+	}
+	for each in list.iter().map(fn(n) { n * 10 }).collect() {
+		sum += each
+	}
+	return sum + n
+}
+
+fn a_list(mut list: Vec[i64], at: i64) -> i64 {
+	list[0] = 9
+	if list.len() > 1 {
+		let mut list = [1, 2, 3]
+		list[0] = 5
+		list[1] += 2
+		if at >= 0 && at < list.len() {
+			list[at] = 8
+			list[at] += 1
+		}
+		list = [list[0], list[1], list[2]]
+		return list[0] * 100 + list[1] * 10 + list[2]
+	}
+	return 0
+}
+
+fn a_text(mut text: String) -> String {
+	text.push_str("a")
+	if !text.is_empty() {
+		let mut text = String()
+		text.push_str("in-ner")
+		text = text.replace("-", "+")
+		text += "!"
+		return text
+	}
+	return ""
+}
+
+fn handed_on(mut n: i64, mut list: Vec[i64]) -> i64 {
+	add(n)
+	grow(list)
+	if n > 0 {
+		let mut n = 10
+		add(n)
+		let mut list = [1, 2]
+		grow(list)
+		return n + list.len()
+	}
+	return 0
+}
+
+fn main() throws {
+	let mut n = 0
+	println(f"{assigned(n)} {n}")
+	let mut p = Point { x: 0, label: "z" }
+	println(f"{a_struct(p)} {p.x} {p.label}")
+	n = 1
+	println(f"{at_the_top(n)} {n}")
+	println(f"{and_after(n)} {n}")
+	println(f"{read(n)} {n}")
+	n = 1
+	println(f"{other_bindings(n, Shape::Dot(4), [1, 2, 3])} {n}")
+	let mut list = [1, 2]
+	println(f"{a_list(list, 2)} {list[0]} {list.len()}")
+	let mut text = String()
+	println(f"{a_text(text)} {text}")
+	n = 1
+	println(f"{handed_on(n, list)} {n} {list.len()}")
+}

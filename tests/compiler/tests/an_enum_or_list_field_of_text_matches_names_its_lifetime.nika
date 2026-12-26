@@ -1,0 +1,48 @@
+// An enum case, a list, an option and a struct nesting one hold `std`'s views of a
+// text as a plain field does (#3888, ADR-text-positions-v3 D2, D6): each names
+// the lifetime of the text it views.
+use std::text
+
+enum Tok {
+	At(text::Cursor),
+	None,
+}
+
+struct Many {
+	ms: Vec[text::Match],
+	one: text::Match?,
+}
+
+struct Outer {
+	inner: Many,
+	n: i64,
+}
+
+fn first(o: Outer) -> String {
+	let mut out = String()
+	for m in o.inner.ms {
+		out.push_str(m.text())
+	}
+	return out
+}
+
+fn rest(t: Tok) -> String {
+	let mut out = String()
+	match t {
+		Tok::At(c) => { out.push_str(c.rest()) },
+		Tok::None => {},
+	}
+	return out
+}
+
+fn main() throws {
+	let mut t = String()
+	t.push_str("a,b,c")
+	let mut ms: Vec[text::Match] = []
+	let m = t.find(",") ?? return
+	ms.push(m)
+	let o = Outer { inner: Many { ms: ms, one: t.find("b") }, n: 1 }
+	println(first(o))
+	println(rest(Tok::At(text::Cursor(t))))
+	println(f"[{rest(Tok::None)}]")
+}

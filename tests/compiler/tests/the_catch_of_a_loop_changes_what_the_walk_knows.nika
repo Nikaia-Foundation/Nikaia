@@ -1,0 +1,106 @@
+// **What the `catch` at a loop's end does is part of the loop**
+// (ADR-loop-failure-v2 D8): it changes lists and numbers, hands back values
+// and reads on by `continue`. The walk took none of it into account and
+// removed checks the program needed: `xs[at]` of `moved` and `cleared` is
+// checked, that of `inside` is proved from the handler's own test.
+enum Hiccup {
+	Again,
+}
+
+impl Error for Hiccup {
+	fn message(ref self) -> String {
+		return "hiccup"
+	}
+}
+
+/// Counts to 4 and fails once, at `bad`.
+struct Ticks {
+	n: i64,
+	bad: i64,
+}
+
+impl Iterator for Ticks resumes(Hiccup) {
+	fn next(mut self) -> i64? throws {
+		self.n += 1
+		if self.n == self.bad {
+			throw Hiccup::Again
+		}
+		if self.n > 4 {
+			return null
+		}
+		return self.n
+	}
+}
+
+/// 7 where the handler ran, so no position of three elements.
+fn handed_back(bad: i64) -> i64 {
+	let ticks = Ticks { n: 0, bad: bad }
+	for t in ticks {
+		if t > 90 {
+			return 0
+		}
+	} catch {
+		else => return 7
+	}
+	return 1
+}
+
+/// The list is empty past the loop where the handler ran.
+fn cleared(bad: i64) -> i64 {
+	let mut xs = [10, 20, 30]
+	let at = xs.len() - 1
+	let ticks = Ticks { n: 0, bad: bad }
+	for t in ticks {
+		if t > 90 {
+			return 0
+		}
+	} catch {
+		else => xs.clear()
+	}
+	return xs[at]
+}
+
+/// The position lies outside at the head the handler reads on at.
+fn moved(bad: i64) -> i64 {
+	let xs = [10, 20, 30]
+	let mut at = 0
+	let mut sum = 0
+	let ticks = Ticks { n: 0, bad: bad }
+	for t in ticks {
+		sum = (sum + xs[at] + t) % 100000
+	} catch {
+		Hiccup::Again => {
+			at = 9
+			continue
+		}
+		else => {}
+	}
+	return sum
+}
+
+/// Read inside the handler, which knows what holds at every head.
+fn inside(bad: i64) -> i64 {
+	let xs = [10, 20, 30]
+	let mut at = 0
+	let ticks = Ticks { n: 0, bad: bad }
+	for t in ticks {
+		at = t % 3
+	} catch {
+		else => {
+			if at >= 0 && at < xs.len() {
+				return xs[at]
+			}
+		}
+	}
+	return -2
+}
+
+fn main() throws {
+	let xs = [10, 20, 30]
+	println(xs[handed_back(99)])
+	println(handed_back(2))
+	println(cleared(99))
+	println(moved(99))
+	println(inside(2))
+	println(inside(99))
+}

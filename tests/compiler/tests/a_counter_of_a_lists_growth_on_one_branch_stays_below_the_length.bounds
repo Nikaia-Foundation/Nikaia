@@ -1,0 +1,5 @@
+bounds in tests/a_counter_of_a_lists_growth_on_one_branch_stays_below_the_length.nika: 0 indexes, 0 proved; 4 operations, 3 proved
+    16  positions.len() - before              proved
+    18  of_params + positions.len() - before  proved
+    18  of_params + positions.len()           proved
+    21  start + of_params                     checked: a name the loop on line 12 sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)

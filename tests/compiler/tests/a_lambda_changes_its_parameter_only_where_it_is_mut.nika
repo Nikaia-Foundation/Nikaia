@@ -1,0 +1,31 @@
+// #3335: a lambda changes its parameter only where it is `mut`, by its own
+// `mut` name or by a `fn(mut T)` it is handed to.
+struct Box {
+	n: i64,
+}
+
+impl Box {
+	fn bump(ref mut self) -> i64 {
+		self.n += 1
+		return self.n
+	}
+}
+
+fn ask(f: fn(Box) -> i64) throws {
+	let b = Box { n: 1 }
+	println(f(b))
+}
+
+fn ask_mut(f: fn(mut Box) -> i64) throws {
+	let mut b = Box { n: 10 }
+	println(f(b))
+	println(b.n)
+}
+
+fn main() throws {
+	ask(fn(b) { b.n + 1 })
+	ask_mut(fn(mut b) { b.bump() })
+	let v = [Box { n: 3 }]
+	let m = v.iter().map(fn(b) { b.n * 2 }).collect()
+	println(m[0])
+}

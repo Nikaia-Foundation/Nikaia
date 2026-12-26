@@ -1,0 +1,9 @@
+error[NK1131]: You can't give away `ns[0].raw` here: it is part of an element of `ns`, which keeps it.
+   --> tests/element_field_given_away.nika:16:2
+    |
+ 16 | 	let mut e = E { v: ns[0].raw }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `ns[0]` reads an element `ns` keeps, and what `ns` keeps is lent, whether `ns` is owned here or borrowed. Giving it away by value would take it out of `ns`, and Nikaia never copies behind your back.
+    = help: Write `ns[0].raw.clone()` for a copy.
+1 type error

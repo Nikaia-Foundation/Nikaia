@@ -1,0 +1,7 @@
+error[NK1252]: `Shape` has 2 variants, so it can't be written by its type's name alone.
+  --> tests/one_variant_several_is_nk1252.nika:6:10
+   |
+ 6 | 	let s = Shape(1)
+   |          ^^^^^^^^
+   |
+   = help: Write the variant you mean: `Shape::Circle`, `Shape::Square`. Only an enum with exactly one variant is written by its type's name.

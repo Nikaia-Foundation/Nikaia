@@ -1,0 +1,14 @@
+// `of` names the handle parameter whose memory the result is
+// (ADR-c-boundary-v2 D19): a number is no handle, and is `NK1408`.
+
+extern {
+	opaque type sqlite3_stmt released by sqlite3_finalize
+	fn sqlite3_finalize(stmt: sqlite3_stmt) -> i32
+	fn sqlite3_column_bytes(ref stmt: sqlite3_stmt, column: i32) -> i32
+	fn sqlite3_column_blob(mut stmt: sqlite3_stmt, column: i32) -> ref Array[u8]? of column
+		len sqlite3_column_bytes(stmt, column)
+}
+
+fn main() throws {
+	println("never built")
+}

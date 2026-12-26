@@ -1,0 +1,56 @@
+// A main-line change or move of a binding a task names is allowed once the
+// main line has waited for the task, where its value is read (ADR-async-v7
+// D8, #3032): in `main`'s own group, inside `async { }`, for a task that
+// pauses, and a move after the join. Each was `rustc`'s borrow error, NK1343,
+// before: the task's cell borrowed the binding to its block's end. A change
+// before the join stays NK2104 (async_main_changes_a_binding_a_task_reads).
+use std::time
+
+struct Cfg { count: i64, items: Vec[i64] }
+
+fn total(c: Cfg) -> i64 {
+	let mut s = 0
+	for x in c.items { s = s + x }
+	return s
+}
+
+fn slow_total(c: Cfg) -> i64 {
+	time::sleep(1.millis())
+	return total(c)
+}
+
+fn count_of(c: Cfg) -> i64 {
+	return c.count
+}
+
+fn keep(c: Cfg) -> Cfg {
+	return c
+}
+
+fn main() throws {
+	let mut cfg = Cfg { count: 1, items: [1, 2, 3] }
+	let t = async total(cfg)
+	let n = count_of(cfg)
+	println(f"{t} {n}")
+	cfg.count = 3
+	println(f"{cfg.count}")
+	async {
+		let u = async total(cfg)
+		let m = count_of(cfg)
+		println(f"{u} {m}")
+		cfg.count = 4
+		println(f"{cfg.count}")
+	}
+	async {
+		let v = async slow_total(cfg)
+		let k = count_of(cfg)
+		println(f"{v} {k}")
+		cfg.items.push(4)
+		println(f"{total(cfg)}")
+	}
+	let w = async total(cfg)
+	let j = count_of(cfg)
+	println(f"{w} {j}")
+	let moved = keep(cfg)
+	println(f"{moved.count}")
+}

@@ -1,0 +1,7 @@
+use std::cli
+
+fn main() throws {
+    let args = cli::args()
+    println(args[1])
+    println(cli::args()[1])
+}

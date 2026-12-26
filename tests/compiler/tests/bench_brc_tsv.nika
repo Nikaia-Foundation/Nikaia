@@ -1,0 +1,77 @@
+// benches/brc/brc.nika -- --tsv (#3292): the rows of the daily history, one
+// per program and case, `brc case program instructions mispredicted`,
+// whole-run totals; the cases are the codegen units, 1 and 16, and `16-v3`,
+// 16 units at `x86-64-v3` (#3544); every Nikaia program is counted as it is
+// built by default. Then a size row per program, `brc size size:program
+// tokens unsafe-blocks`. `--dry-run` counts nothing and
+// gives every Nikaia row one fixed count, every other row counted another and
+// every size a third; `--rust-from FILE` takes the Rust and human rows FILE
+// holds, here those of one codegen unit and the human programs' sizes, and
+// counts the rest.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain()
+	let mut rows = String()
+	for program in [
+		"naive",
+		"ai1",
+		"ai2",
+		"human-beowolx",
+		"human-sheplu",
+		"human-automataia-v20",
+		"human-automataia-v16",
+		"human-lehuyduc",
+	] {
+		rows.push_str(f"brc\t1\t{program}\t{program.bytes.len() * 1000}\t{program.bytes.len()}\n")
+		if program.starts_with("human-") {
+			rows.push_str(f"brc\tsize\tsize:{program}\t{program.bytes.len() * 100}\t{program.bytes.len()}\n")
+		}
+	}
+	fs::write("rust.tsv", tmp, rows)
+	let dir = tmp.path().to_text()
+	let all = process::command(
+		nikaia,
+		[
+			"run",
+			f"{repo}/benches/brc/brc.nika",
+			"--",
+			"200000",
+			"--tsv",
+			"--dry-run",
+		],
+	).dir(dir).run()
+	println("every program counted:")
+	print(all.stdout)
+	if !all.ok { println(all.stderr) }
+	let taken = process::command(
+		nikaia,
+		[
+			"run",
+			f"{repo}/benches/brc/brc.nika",
+			"--",
+			"200000",
+			"--tsv",
+			"--dry-run",
+			"--rust-from",
+			"rust.tsv",
+		],
+	).dir(dir).run()
+	println("the rows of one codegen unit from rust.tsv, the rest counted:")
+	print(taken.stdout)
+	if !taken.ok { println(taken.stderr) }
+}

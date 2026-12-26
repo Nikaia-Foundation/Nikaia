@@ -1,0 +1,19 @@
+// A pattern that looks into a boxed named field inside another one goes
+// further than the lowering reaches (ADR-246 D4, #3075): `NK1193`, as for a
+// tuple part.
+
+enum Shape {
+    Leaf(i64),
+    Pair { left: Shape, right: Shape },
+}
+
+fn deep(s: Shape) -> bool {
+    return match s {
+        Shape::Pair { left: Shape::Pair { left: Shape::Leaf(_), .. }, .. } => true,
+        else => false,
+    }
+}
+
+fn main() throws {
+    println(f"{deep(Shape::Leaf(1))}")
+}

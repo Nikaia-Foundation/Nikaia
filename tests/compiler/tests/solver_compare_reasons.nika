@@ -1,0 +1,68 @@
+// `compare` splits ours' unsolved files by reason (#2259): a file that
+// leaves `i64` (the rod's `unknown (overflow)`, ADR-270 D11) counts as
+// `overflow`, a run past the limit as `timeout`, any other as `unknown`;
+// before, all three were one uncounted rest beside `solved`. z3 and cvc5
+// are named by paths that do not exist, so only ours runs; each row is cut
+// before its PAR-2, which is wall time.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia`: the nearest ancestor whose executable has that name
+// (`nikaia run` replaces itself with its program, #1305).
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain()
+	let tmp = fs::scratch()
+	// The script takes only names below the directory it runs in
+	// (ADR-raw-sinks-1 D14, #2364): it runs in `tmp` on `files`.
+	let dir = tmp.join("files")
+	process::command("mkdir", [dir.path().to_text()]).run()
+	let head = "(set-logic QF_LIA)\n(set-info :status sat)\n(declare-const x Int)\n"
+	// A numeral past `i64`: the reader answers `unknown (overflow)`.
+	fs::write(
+		"big.smt2",
+		dir,
+		head + "(assert (<= 99999999999999999999 x))\n(check-sat)\n",
+	)
+	fs::write(
+		"small.smt2",
+		dir,
+		head + "(assert (<= 1 x))\n(assert (<= x 3))\n(check-sat)\n",
+	)
+	let out = process::command(
+		"env",
+		[
+			"Z3=/nonexistent/z3",
+			"CVC5=/nonexistent/cvc5",
+			nikaia,
+			"run",
+			f"{repo}/scripts/solver.nika",
+			"--",
+			"compare",
+			"--files",
+			"files",
+		],
+	).dir(tmp.path().to_text()).run()
+	println(f"exit {out.code}")
+	for line in out.stdout.lines() {
+		let at = line.find(" PAR-2") ?? continue
+		println(line.before(at.start).trim())
+	}
+	for line in out.stdout.lines() {
+		if line.contains("not on the path") { println(line.trim()) }
+	}
+}

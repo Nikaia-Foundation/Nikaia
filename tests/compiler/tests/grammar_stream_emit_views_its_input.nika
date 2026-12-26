@@ -1,0 +1,24 @@
+// An emitted `@stream` item views its input (ADR-grammar-typed-read-v2 D7,
+// #2834): `Item.word` takes the view `w` of the input in an `emit`, as it does
+// in an item rule's result, with nothing copied. The checker refused it with
+// NK1106 ("`Item` keeps its `word` after this line"): the tiers pass did not
+// walk an `emit`'s value, so the field took the tier of text of its own.
+
+struct Item {
+    word: String,
+    at: u32,
+}
+
+grammar Counted {
+    rule WS = "" -> { }
+    @stream entry rule items -> Item = group*
+    rule group = w:text(letter+) ";" -> { emit Item { word: w, at: 0 } }
+    rule letter = x:any if(x >= 'a' && x <= 'z') -> { }
+}
+
+fn main() throws {
+    let input = "ab;cd;efg;"
+    for it in Counted::items(input) {
+        println(f"{it.word} {it.at}")
+    }
+}

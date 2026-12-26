@@ -1,0 +1,4 @@
+bytes: line 2, byte 4, 3 bytes: 104 255 33
+not valid UTF-8: bytes:2 (byte 4)
+refused
+ok

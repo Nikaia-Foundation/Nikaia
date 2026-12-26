@@ -1,0 +1,12 @@
+bounds in tests/a_binding_of_a_ruled_type_holds_its_rule_after_construction_and_a_changing_call.nika: 8 indexes, 8 proved; 0 operations, 0 proved
+    32  self.slots[0]  proved
+    37  self.slots[3]  proved
+    47  p.slots[3]     proved
+    50  q.slots[3]     proved
+    55  r.slots[3]     proved
+    57  s.slots[2]     proved
+    59  s.slots[0]     proved
+    61  s.slots[1]     proved
+  derived  add_last: 0 <= n, proved at the calls on lines 52
+  derived  bump: 0 < self.slots.len(), proved at the calls on lines 49, 58
+  derived  fail: 0 <= n, proved at the calls on lines 36

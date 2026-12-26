@@ -1,0 +1,37 @@
+// A map or set in a `pub` signature or a `pub` struct's field is lowered with
+// its hasher parameter on both sides (#3733): a set the function makes and
+// returns takes the result's hasher, and a map whose values are lists takes
+// the parameter itself, not its last value's type.
+use std::collections
+
+pub struct C {
+	pub m: collections::HashMap[String, Vec[String]],
+}
+
+pub fn count(s: ref collections::HashSet[String]) -> i64 {
+	return s.len()
+}
+
+pub fn make() -> collections::HashSet[String] {
+	let mut s: collections::HashSet[String] = collections::HashSet()
+	s.insert("a")
+	s.insert(f"b{count(s)}")
+	return s
+}
+
+pub fn table() -> collections::HashMap[String, Vec[String]] {
+	let mut m: collections::HashMap[String, Vec[String]] = collections::HashMap()
+	m["k"] = ["v", "w"]
+	return m
+}
+
+pub fn size(c: ref C) -> i64 {
+	return c.m.len()
+}
+
+fn main() throws {
+	println(count(make()))
+	let mut c = C { m: table() }
+	c.m["a"] = ["b"]
+	println(f"{size(c)} {table().len()}")
+}

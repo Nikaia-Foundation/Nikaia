@@ -1,0 +1,31 @@
+// ADR-async-v7 D3: a crash cancels the siblings of a child task, the running
+// ones too, each at its next pause, so a sibling that pauses for ever does not
+// hold the group up. The group throws the crash at its end.
+//
+// D47 fixes only that: how far a sibling got before the crash arrived is not
+// fixed. Moved to the pool by D45, a sibling can be cancelled before its first
+// poll, so what it would have built and cleaned up may never exist (#3277).
+// That each built cleanup runs once is shown at one thread, where it is fixed,
+// by async_group_a_crash_is_thrown_at_its_end_at_each_setting.
+use std::time
+
+fn held() {
+    while true {
+        time::sleep(1.millis())
+    }
+}
+
+fn late() {
+    time::sleep(1.millis())
+    panic("after a pause")
+}
+
+fn main() throws {
+    let said = async {
+        async held()
+        async held()
+        async late()
+        "finished"
+    } catch { f"thrown: {error.message}" }
+    println(said)
+}

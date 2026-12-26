@@ -1,0 +1,68 @@
+// A binding of a match over a lent enum is a field of a view (Part II), so
+// it is handed back as a field read of a lent struct is (#4500): under a
+// result of text of its own, the function hands back a view of the caller's
+// text, with nothing copied. `return h.name` of `h: ref Holder` is the
+// shape it follows.
+
+enum Sync {
+	From(String),
+	Plain,
+}
+
+enum Named {
+	Called { name: String, count: i64 },
+	Unnamed,
+}
+
+struct Holder {
+	claim: Sync,
+}
+
+// The issue's probe: `return name` in the arm, under `String?`.
+fn from(claim: ref Sync) -> String? sync {
+	match claim {
+		Sync::From(name) => return name,
+		else => return null,
+	}
+}
+
+// The same as the function's last value, under `String`.
+fn from_or_empty(claim: ref Sync) -> String sync {
+	match claim {
+		Sync::From(name) => name,
+		else => "",
+	}
+}
+
+// Over a place a `ref` parameter lends.
+fn held(holder: ref Holder) -> String sync {
+	return match holder.claim {
+		Sync::From(name) => name,
+		else => "plain",
+	}
+}
+
+// A named variant's field.
+fn called(named: ref Named) -> String? sync {
+	match named {
+		Named::Called { name, .. } => return name,
+		else => return null,
+	}
+}
+
+fn made(text: String) -> String {
+	let mut out = String()
+	out.push_str(text)
+	return out
+}
+
+fn main() throws {
+	let claim = Sync::From(made("x"))
+	println(from(claim) ?? "none")
+	println(from(Sync::Plain) ?? "none")
+	println(from_or_empty(claim))
+	let holder = Holder { claim: Sync::From(made("y")) }
+	println(held(holder))
+	let named = Named::Called { name: made("z"), count: 1 }
+	println(called(named) ?? "none")
+}

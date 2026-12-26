@@ -1,0 +1,85 @@
+// #2483 (ADR-raw-sinks-1 D17 item 7): the record that lets a build skip
+// Cargo is read only below the outer build's roots, the project's root, the
+// sysroot of `std`'s sources and the target directory. Through a Cargo that
+// counts its calls: a program built twice skips Cargo the second time; a
+// record that names a file below none of the roots, its length, time and
+// digest as they are, stands for nothing, so Cargo runs again; the record
+// that build writes skips Cargo again.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+/// How many times Cargo was started since the last call, and the log emptied.
+fn calls(log: String) -> String throws {
+	let counted = process::command(
+		"sh",
+		["-c", f"cat {log} 2>/dev/null | wc -l; rm -f {log}"],
+	).run().stdout.trim().clone()
+	return counted
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let real = process::command(
+		"sh",
+		["-c", "echo ${CARGO:-$(command -v cargo)}"],
+	).run().stdout.trim().clone()
+	let path = process::command("sh", ["-c", "echo $PATH"]).run().stdout.trim().clone()
+	process::command(
+		"mkdir",
+		["-p", f"{tmp.path().to_text()}/p/src", f"{tmp.path().to_text()}/bin"],
+	).run()
+	let shim = tmp.join("bin/cargo")
+	fs::write("bin/cargo", tmp, SHIM)
+	process::command("chmod", ["+x", shim.path().to_text()]).run()
+	let log = f"{tmp.path().to_text()}/cargo.log"
+	let env = [
+		("RUST_BACKTRACE", "0"),
+		("CARGO_TERM_COLOR", "never"),
+		("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache"),
+		("CARGO", shim.path().to_text()),
+		("REAL_CARGO", real),
+		("SHIM_LOG", log.clone()),
+		("PATH", f"{tmp.path().to_text()}/bin:{path}"),
+	]
+
+	let p = tmp.join("p")
+	fs::write(
+		"nikaia.toml",
+		p,
+		"[package]\nname = \"rooted\"\nversion = \"0.1.0\"\n",
+	)
+	fs::write(
+		"src/main.nika",
+		p,
+		"fn main() throws {\n\tprintln(\"one\")\n}\n",
+	)
+	let first = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
+	println(f"build: {first.code}, Cargo started: {calls(log)}")
+	let second = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
+	println(f"build again: {second.code}, Cargo started: {calls(log)}")
+	// A file outside the project, the sysroot and the target directory,
+	// named in the record with its length, time and digest as they are.
+	fs::write("outside.txt", tmp, "outside\n")
+	let named = process::command(
+		"sh",
+		["-c", f"f={tmp.path().to_text()}/outside.txt; echo \"$(stat -c %s $f):$(date -r $f +%s%N):$(sha256sum $f | cut -d' ' -f1):$f\" >> {p.path().to_text()}/target/nikaia/build/cargo-fresh"],
+	).run()
+	println(f"record names a path outside the roots: {named.code}")
+	let third = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
+	println(f"build with that record: {third.code}, Cargo started: {calls(log)}")
+	let fourth = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env).run()
+	println(f"build after the new record: {fourth.code}, Cargo started: {calls(log)}")
+}
+
+comptime SHIM: String = "#!/bin/bash\n# Cargo, with each start counted.\necho \"$1\" >> \"$SHIM_LOG\"\nexec \"$REAL_CARGO\" \"$@\"\n"

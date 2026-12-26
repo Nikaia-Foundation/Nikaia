@@ -1,0 +1,25 @@
+// Eliminating `x` from `x <= y`, `y <= x + 3` leaves no bound on `y`: any
+// value will do for it, and the model is found with zero.
+use logic
+
+fn main() throws {
+    let source = "(set-logic QF_LIA)\n(declare-const x Int)\n(declare-const y Int)\n(assert (<= x y))\n(assert (<= y (+ x 3)))\n(check-sat)\n"
+    let script = match logic::lg_smtlib_read(source) {
+        logic::LgRead::Script(script) => script,
+        logic::LgRead::Failed(_) => {
+            println("not read")
+            return
+        }
+    }
+    let mut arena = script.arena.clone()
+    let goal = arena.boolean(false)
+    match logic::lg_check(arena, script.assertions, goal, logic::lg_budget()) {
+        logic::LgAnswer::Proved { .. } => println("unsat"),
+        logic::LgAnswer::Refuted { model } => {
+            for (name, value) in model.values {
+                println(f"{name} = {value}")
+            }
+        }
+        logic::LgAnswer::Unknown { .. } => println("unknown"),
+    }
+}

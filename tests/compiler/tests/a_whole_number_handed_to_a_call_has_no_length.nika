@@ -1,0 +1,26 @@
+// #3690: a whole number handed to a callee the bounds walk does not know
+// (`simd::splat(tag)`) is no list whose length the loop changes, so the loop
+// state holds no `tag.len()`, the inner `for` over the vector's positions,
+// with its `return`, is followed, and `stride + 16` is proved by the mask's
+// interval (the probe loop of `benches/map/reference.nika`).
+use std::simd
+
+fn probe(tag: u8, n: i64) -> i64 sync {
+	let mut stride = 0
+	let mut turns = 0
+	while turns < n {
+		let group: simd::Fixed[u8, 16] = simd::splat(3)
+		for bit in group.eq(simd::splat(tag)).positions() {
+			if bit == 7 {
+				return bit
+			}
+		}
+		stride = (stride + 16) & 1023
+		turns += 1
+	}
+	return stride
+}
+
+fn main() throws {
+	println(f"{probe(5, 70)} {probe(3, 2)}")
+}

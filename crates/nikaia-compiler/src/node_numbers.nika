@@ -1,0 +1,1254 @@
+// crates/nikaia-compiler/src/node_numbers.nika
+//
+// **The numbering pass** ([ADR-383](../../../docs/specification/adr/adr-383.md)):
+// the grammar builds every node with a parsed, unnumbered id
+// (`NodeId::parsed()`), and this walk gives them their numbers, once, right
+// after the parse and before the first rewrite (D2). It walks the finished
+// tree in the order it stands in the input - a node before its children,
+// children left to right - and gives every parsed node the next number from
+// `first`, so the ids of a file are `first .. first + n` with no gap, the same
+// on any number of cores (D3). A node with a fresh id (ADR-340 D2) is passed
+// over; its children are not.
+//
+// **Where a node was read moves into the span table here** (D4): the span a
+// rule put on the id is the entry `id - first` of the list the pass returns,
+// `null` where no rule gave one. The tree goes in and comes out by value
+// (ADR-views-v5 D33).
+//
+// **A condition's weight comes off the tree here** (ADR-370 D3, #3920):
+// `@likely(c)` and `@unlikely(c)`, which the grammar reads as a call of the
+// word, `@` and all, stand in a condition as `c` itself, and the weight is
+// kept beside the tree by `c`'s number. So every pass after this one sees the
+// condition it would see without the weight (a `null` test still narrows, a
+// bound still proves), and only the emitter, which reads the table, writes
+// it. Elsewhere (`let f = @likely(c)`) the call stays, typed and written as
+// `std` describes it.
+//
+// **A tuple spread in a call is written out here** (ADR-call-spread-v1 D1,
+// `spread.nika`), where the checker has said how wide it is: before anything
+// is numbered, so the values it passes are nodes like any other.
+
+use std::node_id
+use std::winnow_grammar
+
+/// A file's items, numbered: the tree, the span of each number less `first`,
+/// and the next free number.
+pub struct NodeNumbersItems {
+	pub items: Vec[Spanned[Item]],
+	pub spans: Vec[Span?],
+	pub next: u32,
+	/// Each weighed condition's number, `true` for `@likely`.
+	pub weights: Vec[(i64, bool)],
+	/// Each call written with a spread, by its number.
+	pub spreads: Vec[(i64, SpreadCall)],
+	/// Whether a spread stands in the tree still, its width not known.
+	pub spread_left: bool,
+}
+
+/// One expression, numbered - a hole of a template, a type's rule read
+/// again: the tree, its spans, and the next free number.
+pub struct NodeNumbersExpr {
+	pub expr: Expr,
+	pub spans: Vec[Span?],
+	pub next: u32,
+}
+
+/// A copy's alternatives with an id of their own on every node, and each
+/// new number with the number it replaced (`node_numbers_alts_again`).
+pub struct NodeNumbersAgain {
+	pub alts: Vec[GrammarAlt],
+	pub pairs: Vec[(u32, u32)],
+}
+
+/// What the walk carries: the next number and the spans given so far, or,
+/// numbering a copy `again`, the new numbers with the old.
+struct NodeNumbersState {
+	next: u32,
+	spans: Vec[Span?],
+	again: bool,
+	pairs: Vec[(u32, u32)],
+	/// `@likely` and `@unlikely` as the file interned them, or none.
+	weight_words: Vec[winnow_grammar::Symbol],
+	weights: Vec[(i64, bool)],
+	/// How wide the file's spreads are, or none.
+	plan: SpreadPlan?,
+	spreads: Vec[(i64, SpreadCall)],
+	spread_left: bool,
+}
+
+/// Numbers a parsed file's items from `first`.
+/// `weight_words` are `@likely` and `@unlikely` as the file's interner has
+/// them: the conditions they weigh come off the tree. `plan` is how wide the
+/// spreads of the file's calls are, where the checker has said so.
+pub fn node_numbers_items(
+	items: Vec[Spanned[Item]],
+	first: u32,
+	weight_words: Vec[winnow_grammar::Symbol],
+	plan: SpreadPlan?,
+) -> NodeNumbersItems {
+	let mut st = NodeNumbersState {
+		next: first,
+		spans: [],
+		again: false,
+		pairs: [],
+		weight_words: weight_words,
+		weights: [],
+		plan: plan,
+		spreads: [],
+		spread_left: false,
+	}
+	let numbered = numbers_items(items, st)
+	return NodeNumbersItems {
+		items: numbered,
+		spans: st.spans,
+		next: st.next,
+		weights: st.weights,
+		spreads: st.spreads,
+		spread_left: st.spread_left,
+	}
+}
+
+/// Numbers one parsed expression from `first`.
+pub fn node_numbers_expr(expr: Expr, first: u32) -> NodeNumbersExpr {
+	let mut st = NodeNumbersState {
+		next: first,
+		spans: [],
+		again: false,
+		pairs: [],
+		weight_words: [],
+		weights: [],
+		plan: null,
+		spreads: [],
+		spread_left: false,
+	}
+	let numbered = numbers_expr(expr, st)
+	return NodeNumbersExpr { expr: numbered, spans: st.spans, next: st.next }
+}
+
+/// **A rule copied once per list of types gives each copy's nodes ids of
+/// their own** (ADR-grammar-typed-read-v2 D1, ADR-340 D2): what the checker
+/// learns of a node is keyed on its id (ADR-383 D4), so two copies sharing
+/// one would type the second's actions by the first's types (#2602). Every
+/// node gets a fresh id; `pairs` holds each with the one it replaced, whose
+/// span the caller gives it.
+pub fn node_numbers_alts_again(alts: Vec[GrammarAlt]) -> NodeNumbersAgain {
+	let mut st = NodeNumbersState {
+		next: 0,
+		spans: [],
+		again: true,
+		pairs: [],
+		weight_words: [],
+		weights: [],
+		plan: null,
+		spreads: [],
+		spread_left: false,
+	}
+	let numbered = numbers_alts(alts, st)
+	return NodeNumbersAgain { alts: numbered, pairs: st.pairs }
+}
+
+/// A copy of a function with an id of its own on every node, and each new
+/// number with the number it replaced (`node_numbers_item_again`).
+pub struct NodeNumbersItemAgain {
+	pub item: Item,
+	pub pairs: Vec[(u32, u32)],
+}
+
+/// **A function copied per type**, numbered as a rule's copy is
+/// ([`node_numbers_alts_again`]).
+pub fn node_numbers_item_again(item: Item) -> NodeNumbersItemAgain {
+	let mut st = NodeNumbersState {
+		next: 0,
+		spans: [],
+		again: true,
+		pairs: [],
+		weight_words: [],
+		weights: [],
+		plan: null,
+		spreads: [],
+		spread_left: false,
+	}
+	let numbered = numbers_item(item, st)
+	return NodeNumbersItemAgain { item: numbered, pairs: st.pairs }
+}
+
+/// The next number for a parsed id, with its span recorded; any other id as
+/// it is. Numbering a copy again, a fresh id for any.
+fn numbers_id(id: node_id::NodeId, mut st: NodeNumbersState) -> node_id::NodeId {
+	if st.again {
+		let made = node_id::NodeId::fresh()
+		st.pairs.push((made.get(), id.get()))
+		return made
+	}
+	if !id.is_parsed() {
+		return id
+	}
+	let read = id.span()
+	if read == null {
+		let none: Span? = null
+		st.spans.push(none)
+	} else {
+		let pair = read ?? (0, 0)
+		st.spans.push(Span { start: pair.0, end: pair.1 })
+	}
+	let numbered = node_id::NodeId::numbered(st.next)
+	st.next = st.next + 1
+	return numbered
+}
+
+fn numbers_items(items: Vec[Spanned[Item]], mut st: NodeNumbersState) -> Vec[Spanned[Item]] {
+	let mut out: Vec[Spanned[Item]] = []
+	for item in items.drain() {
+		let attributes = numbers_attributes(item.attributes, st)
+		let node = numbers_item(item.node, st)
+		out.push(Spanned { node: node, span: item.span, doc: item.doc, attributes: attributes })
+	}
+	return out
+}
+
+fn numbers_attributes(attributes: Vec[Attribute], mut st: NodeNumbersState) -> Vec[Attribute] {
+	let mut out: Vec[Attribute] = []
+	for a in attributes.drain() {
+		let args = numbers_exprs(a.args, st)
+		let config = numbers_config(a.config, st)
+		out.push(Attribute { name: a.name, args: args, config: config, span: a.span })
+	}
+	return out
+}
+
+fn numbers_item(item: Item, mut st: NodeNumbersState) -> Item {
+	match item {
+		Item::Fn { name, generics, receiver, args, config, spread, ret_type, body, is_sync, sync_by, is_public, can_throw, is_extern, ret_from } => {
+			let args2 = numbers_fn_args(args, st)
+			let config2 = numbers_config_params(config, st)
+			let body2 = numbers_block(body, st)
+			return Item::Fn {
+				name: name,
+				generics: generics,
+				receiver: receiver,
+				args: args2,
+				config: config2,
+				spread: spread,
+				ret_type: ret_type,
+				body: body2,
+				is_sync: is_sync,
+				sync_by: sync_by,
+				is_public: is_public,
+				can_throw: can_throw,
+				is_extern: is_extern,
+				ret_from: ret_from,
+			}
+		},
+		Item::Enum { name, variants, is_public, is_extern } => {
+			let mut variants2: Vec[EnumVariant] = []
+			for v in variants.drain() {
+				let attributes = numbers_attributes(v.attributes, st)
+				let fields = match v.fields {
+					VariantFields::Named(defs) => VariantFields::Named(numbers_field_defs(
+						defs,
+						st,
+					)),
+					other => other,
+				}
+				variants2.push(EnumVariant {
+					name: v.name,
+					fields: fields,
+					attributes: attributes,
+					span: v.span,
+				})
+			}
+			return Item::Enum {
+				name: name,
+				variants: variants2,
+				is_public: is_public,
+				is_extern: is_extern,
+			}
+		},
+		Item::Struct { name, generics, fields, is_public, is_extern, rules } => {
+			let fields2 = numbers_field_defs(fields, st)
+			let mut rules2: Vec[Spanned[Expr]] = []
+			for rule in rules.drain() {
+				let attributes = numbers_attributes(rule.attributes, st)
+				let node = numbers_expr(rule.node, st)
+				rules2.push(Spanned {
+					node: node,
+					span: rule.span,
+					doc: rule.doc,
+					attributes: attributes,
+				})
+			}
+			return Item::Struct {
+				name: name,
+				generics: generics,
+				fields: fields2,
+				is_public: is_public,
+				is_extern: is_extern,
+				rules: rules2,
+			}
+		},
+		Item::Impl { trait_name, target, methods, words: said, bounds, trait_args, generics, types } => {
+			return Item::Impl {
+				trait_name: trait_name,
+				target: target,
+				methods: numbers_items(methods, st),
+				words: said,
+				bounds: bounds,
+				trait_args: trait_args,
+				generics: generics,
+				types: types,
+			}
+		},
+		Item::Trait { name, methods, is_public, generics, types } => {
+			return Item::Trait {
+				name: name,
+				methods: numbers_trait_methods(methods, st),
+				is_public: is_public,
+				generics: generics,
+				types: types,
+			}
+		},
+		Item::Extern { abi, library, declarations, opaque } => {
+			let declarations2 = numbers_trait_methods(declarations, st)
+			let mut opaque2: Vec[Spanned[OpaqueType]] = []
+			for o in opaque.drain() {
+				let attributes = numbers_attributes(o.attributes, st)
+				opaque2.push(Spanned {
+					node: o.node,
+					span: o.span,
+					doc: o.doc,
+					attributes: attributes,
+				})
+			}
+			return Item::Extern {
+				abi: abi,
+				library: library,
+				declarations: declarations2,
+				opaque: opaque2,
+			}
+		},
+		Item::Test { name, body } => {
+			return Item::Test { name: name, body: numbers_block(body, st) }
+		},
+		Item::Bench { name, body } => {
+			return Item::Bench { name: name, body: numbers_block(body, st) }
+		},
+		Item::Grammar(def) => {
+			let mut rules: Vec[GrammarRule] = []
+			for rule in def.rules.drain() {
+				let alts = numbers_alts(rule.alts, st)
+				let args = numbers_fn_args(rule.args, st)
+				let config = numbers_config_params(rule.config, st)
+				rules.push(GrammarRule {
+					name: rule.name,
+					is_entry: rule.is_entry,
+					is_main: rule.is_main,
+					stream: rule.stream,
+					frame: rule.frame,
+					ret_type: rule.ret_type,
+					label: rule.label,
+					alts: alts,
+					span: rule.span,
+					args: args,
+					config: config,
+					generics: rule.generics,
+					copied_for: rule.copied_for,
+				})
+			}
+			return Item::Grammar(GrammarDef {
+				name: def.name,
+				rules: rules,
+				public: def.public,
+				closed: def.closed,
+			})
+		},
+		Item::Comptime { name, ty, value, public, bounds } => {
+			let value2 = numbers_expr(value, st)
+			let bounds2 = numbers_config(bounds, st)
+			return Item::Comptime {
+				name: name,
+				ty: ty,
+				value: value2,
+				public: public,
+				bounds: bounds2,
+			}
+		},
+		Item::Import { path, alias } => {
+			return Item::Import { path: path, alias: alias }
+		},
+	}
+}
+
+fn numbers_trait_methods(
+	methods: Vec[Spanned[TraitMethod]],
+	mut st: NodeNumbersState,
+) -> Vec[Spanned[TraitMethod]] {
+	let mut out: Vec[Spanned[TraitMethod]] = []
+	for m in methods.drain() {
+		let attributes = numbers_attributes(m.attributes, st)
+		let node = numbers_trait_method(m.node, st)
+		out.push(Spanned { node: node, span: m.span, doc: m.doc, attributes: attributes })
+	}
+	return out
+}
+
+fn numbers_trait_method(method: TraitMethod, mut st: NodeNumbersState) -> TraitMethod {
+	let args = numbers_fn_args(method.args, st)
+	let config = numbers_config_params(method.config, st)
+	return TraitMethod {
+		name: method.name,
+		generics: method.generics,
+		receiver: method.receiver,
+		args: args,
+		config: config,
+		ret_type: method.ret_type,
+		ret_from: method.ret_from,
+		is_sync: method.is_sync,
+		can_throw: method.can_throw,
+		ret_of: method.ret_of,
+		ret_released: method.ret_released,
+		ret_grown: method.ret_grown,
+		ret_len: numbers_maybe_expr(method.ret_len, st),
+	}
+}
+
+fn numbers_fn_args(args: Vec[FnArg], mut st: NodeNumbersState) -> Vec[FnArg] {
+	let mut out: Vec[FnArg] = []
+	for a in args.drain() {
+		let attributes = numbers_attributes(a.attributes, st)
+		out.push(FnArg {
+			name: a.name,
+			ty: a.ty,
+			mutable: a.mutable,
+			is_ref: a.is_ref,
+			keep: a.keep,
+			is_comptime: a.is_comptime,
+			maybe_comptime: a.maybe_comptime,
+			from_param: a.from_param,
+			span: a.span,
+			attributes: attributes,
+		})
+	}
+	return out
+}
+
+fn numbers_config_params(params: Vec[ConfigParam], mut st: NodeNumbersState) -> Vec[ConfigParam] {
+	let mut out: Vec[ConfigParam] = []
+	for p in params.drain() {
+		let default = numbers_expr(p.default, st)
+		out.push(ConfigParam {
+			name: p.name,
+			ty: p.ty,
+			default: default,
+			default_span: p.default_span,
+		})
+	}
+	return out
+}
+
+fn numbers_field_defs(fields: Vec[FieldDef], mut st: NodeNumbersState) -> Vec[FieldDef] {
+	let mut out: Vec[FieldDef] = []
+	for f in fields.drain() {
+		let attributes = numbers_attributes(f.attributes, st)
+		let mut default: FieldDefault? = null
+		if f.default != null {
+			let given = f.default
+				?? FieldDefault {
+					value: Expr::LitNull(node_id::NodeId::numbered(0)),
+					span: Span::nowhere(),
+				}
+			default = FieldDefault { value: numbers_expr(given.value, st), span: given.span }
+		}
+		out.push(FieldDef {
+			name: f.name,
+			ty: f.ty,
+			is_public: f.is_public,
+			span: f.span,
+			default: default,
+			attributes: attributes,
+			doc: f.doc,
+		})
+	}
+	return out
+}
+
+fn numbers_spanned_pattern(
+	pattern: Spanned[Pattern],
+	mut st: NodeNumbersState,
+) -> Spanned[Pattern] {
+	let attributes = numbers_attributes(pattern.attributes, st)
+	let node = numbers_pattern(pattern.node, st)
+	return Spanned { node: node, span: pattern.span, doc: pattern.doc, attributes: attributes }
+}
+
+fn numbers_alts(alts: Vec[GrammarAlt], mut st: NodeNumbersState) -> Vec[GrammarAlt] {
+	let mut out: Vec[GrammarAlt] = []
+	for alt in alts.drain() {
+		let pattern = numbers_spanned_pattern(alt.pattern, st)
+		let action = numbers_maybe_block(alt.action, st)
+		out.push(GrammarAlt { pattern: pattern, action: action })
+	}
+	return out
+}
+
+fn numbers_spanned_patterns(
+	patterns: Vec[Spanned[Pattern]],
+	mut st: NodeNumbersState,
+) -> Vec[Spanned[Pattern]] {
+	let mut out: Vec[Spanned[Pattern]] = []
+	for p in patterns.drain() {
+		out.push(numbers_spanned_pattern(p, st))
+	}
+	return out
+}
+
+fn numbers_pattern(pattern: Pattern, mut st: NodeNumbersState) -> Pattern {
+	match pattern {
+		Pattern::Seq(parts) => {
+			return Pattern::Seq(numbers_spanned_patterns(parts, st))
+		},
+		Pattern::Choice(parts) => {
+			return Pattern::Choice(numbers_spanned_patterns(parts, st))
+		},
+		Pattern::Bind { name, pat } => {
+			return Pattern::Bind { name: name, pat: numbers_spanned_pattern(pat, st) }
+		},
+		Pattern::Ref { name, generics, args, config } => {
+			return Pattern::Ref {
+				name: name,
+				generics: generics,
+				args: numbers_spanned_patterns(args, st),
+				config: numbers_config(config, st),
+			}
+		},
+		Pattern::Repeat { pat, rep } => {
+			return Pattern::Repeat { pat: numbers_spanned_pattern(pat, st), rep: rep }
+		},
+		Pattern::Group(pat) => {
+			return Pattern::Group(numbers_spanned_pattern(pat, st))
+		},
+		Pattern::Call { name, generics, args, config } => {
+			return Pattern::Call {
+				name: name,
+				generics: generics.clone(),
+				args: numbers_exprs(args, st),
+				config: numbers_config(config, st),
+			}
+		},
+		Pattern::Counted { pat, low, high, comma } => {
+			let inner = numbers_spanned_pattern(pat, st)
+			let low2 = numbers_expr(low, st)
+			let high2 = numbers_maybe_expr(high, st)
+			return Pattern::Counted { pat: inner, low: low2, high: high2, comma: comma }
+		},
+		Pattern::Guard { cond, expected } => {
+			return Pattern::Guard { cond: numbers_expr(cond, st), expected: expected }
+		},
+		Pattern::Choose { value, arms } => {
+			let value2 = numbers_expr(value, st)
+			let mut arms2: Vec[GrammarArm] = []
+			for arm in arms.drain() {
+				let pattern = numbers_match_pattern(arm.pattern, st)
+				arms2.push(GrammarArm {
+					pattern: pattern,
+					alts: numbers_alts(arm.alts, st),
+					span: arm.span,
+				})
+			}
+			return Pattern::Choose { value: value2, arms: arms2 }
+		},
+		Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } => {
+			let key2 = numbers_spanned_pattern(key, st)
+			let sep2 = numbers_spanned_pattern(sep, st)
+			return Pattern::Members {
+				ty: ty,
+				key: key2,
+				value: value,
+				sep: sep2,
+				on_null: on_null,
+				on_unknown: on_unknown,
+				on_name: on_name,
+				fields: fields,
+			}
+		},
+		Pattern::Fold(spec) => {
+			let args = numbers_exprs(spec.args, st)
+			let options = numbers_config(spec.options, st)
+			let init = numbers_expr(spec.init, st)
+			let step = numbers_expr(spec.step, st)
+			let merge = numbers_maybe_expr(spec.merge, st)
+			let config = numbers_config(spec.config, st)
+			return Pattern::Fold(FoldSpec {
+				parallel: spec.parallel,
+				rule: spec.rule,
+				args: args,
+				options: options,
+				init: init,
+				step: step,
+				merge: merge,
+				config: config,
+			})
+		},
+		other => {
+			return other
+		},
+	}
+}
+
+fn numbers_block(block: Block, mut st: NodeNumbersState) -> Block {
+	let mut out: Vec[Spanned[Stmt]] = []
+	for s in block.stmts.drain() {
+		let attributes = numbers_attributes(s.attributes, st)
+		let node = numbers_stmt(s.node, st)
+		out.push(Spanned { node: node, span: s.span, doc: s.doc, attributes: attributes })
+	}
+	return Block { stmts: out }
+}
+
+fn numbers_maybe_block(block: Block?, mut st: NodeNumbersState) -> Block? {
+	if block == null {
+		return null
+	}
+	return numbers_block(block ?? Block { stmts: [] }, st)
+}
+
+fn numbers_stmt(stmt: Stmt, mut st: NodeNumbersState) -> Stmt {
+	match stmt {
+		Stmt::Let { names, shape, mutable, mut_names, deep, ty, value } => {
+			return Stmt::Let {
+				names: names,
+				shape: shape,
+				mutable: mutable,
+				mut_names: mut_names,
+				deep: deep,
+				ty: ty,
+				value: numbers_expr(value, st),
+			}
+		},
+		Stmt::Comptime { name, ty, value, bounds } => {
+			let value2 = numbers_expr(value, st)
+			let bounds2 = numbers_config(bounds, st)
+			return Stmt::Comptime { name: name, ty: ty, value: value2, bounds: bounds2 }
+		},
+		Stmt::Assign { target, op, value } => {
+			let target2 = numbers_expr(target, st)
+			let value2 = numbers_expr(value, st)
+			return Stmt::Assign { target: target2, op: op, value: value2 }
+		},
+		Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => {
+			let iter2 = numbers_expr(iter, st)
+			let body2 = numbers_block(body, st)
+			let handler2 = numbers_maybe_block(handler, st)
+			return Stmt::For {
+				bindings: bindings,
+				shape: shape,
+				mutable: mutable,
+				mut_names: mut_names,
+				iter: iter2,
+				body: body2,
+				handler: handler2,
+				caught: caught,
+				armed: armed,
+			}
+		},
+		Stmt::While { cond, body } => {
+			let cond2 = numbers_condition(cond, st)
+			let body2 = numbers_block(body, st)
+			return Stmt::While { cond: cond2, body: body2 }
+		},
+		Stmt::Return(value) => {
+			return Stmt::Return(numbers_maybe_expr(value, st))
+		},
+		Stmt::Expr(value) => {
+			return Stmt::Expr(numbers_expr(value, st))
+		},
+		// **An `emit`'s item is numbered as any value is** (ADR-383 D2,
+		// #3197): left out, every node of every item kept the one parsed
+		// id, so what the checker learnt of one (an argument lent) it
+		// learnt of all of them.
+		Stmt::Emit(value) => {
+			return Stmt::Emit(numbers_expr(value, st))
+		},
+		other => {
+			return other
+		},
+	}
+}
+
+/// **A condition, its weights taken off** (ADR-370 D3): an `if`'s, a
+/// `while`'s, a guard's, and an operand of `&&`, `||` or `!` there, where the
+/// weighed `c` is a `bool` because the condition is.
+fn numbers_condition(expr: Expr, mut st: NodeNumbersState) -> Expr {
+	match expr {
+		Expr::Call { func, args, config, id } => {
+			let weight = numbers_weight(st, func, args, config)
+			if weight < 0 {
+				return numbers_expr(
+					Expr::Call { func: func, args: args, config: config, id: id },
+					st,
+				)
+			}
+			let mut taken = args
+			let inner = numbers_condition(taken.remove(0), st)
+			st.weights.push((node_key(inner), weight == 1))
+			return inner
+		},
+		Expr::Binary { op, lhs, rhs, span, grouped, id } => {
+			let logical = match op {
+				BinaryOp::And => true,
+				BinaryOp::Or => true,
+				else => false,
+			}
+			if !logical {
+				return numbers_expr(
+					Expr::Binary {
+						op: op,
+						lhs: lhs,
+						rhs: rhs,
+						span: span,
+						grouped: grouped,
+						id: id,
+					},
+					st,
+				)
+			}
+			let id2 = numbers_id(id, st)
+			let lhs2 = numbers_condition(lhs, st)
+			let rhs2 = numbers_condition(rhs, st)
+			return Expr::Binary {
+				op: op,
+				lhs: lhs2,
+				rhs: rhs2,
+				span: span,
+				grouped: grouped,
+				id: id2,
+			}
+		},
+		Expr::Unary { op, expr: inner, id } => {
+			let not = match op {
+				UnaryOp::Not => true,
+				else => false,
+			}
+			if !not {
+				return numbers_expr(Expr::Unary { op: op, expr: inner, id: id }, st)
+			}
+			let id2 = numbers_id(id, st)
+			return Expr::Unary { op: op, expr: numbers_condition(inner, st), id: id2 }
+		},
+		other => return numbers_expr(other, st),
+	}
+}
+
+/// `1` for `@likely(c)`, `0` for `@unlikely(c)`, `-1` for any other call.
+fn numbers_weight(
+	st: ref NodeNumbersState,
+	func: ref Expr,
+	args: ref Vec[Expr],
+	config: ref Vec[ConfigArg],
+) -> i64 {
+	if st.weight_words.len() != 2 || args.len() != 1 || config.len() != 0 {
+		return -1
+	}
+	return match func {
+		Expr::Variable(word, _) => if word == st.weight_words[0] {
+			1
+		} else if word == st.weight_words[1] { 0 } else { -1 },
+		else => -1,
+	}
+}
+
+fn numbers_maybe_condition(expr: Expr?, mut st: NodeNumbersState) -> Expr? {
+	if expr == null {
+		return null
+	}
+	return numbers_condition(expr ?? Expr::LitNull(node_id::NodeId::numbered(0)), st)
+}
+
+fn numbers_exprs(exprs: Vec[Expr], mut st: NodeNumbersState) -> Vec[Expr] {
+	let mut out: Vec[Expr] = []
+	for e in exprs.drain() {
+		out.push(numbers_expr(e, st))
+	}
+	return out
+}
+
+fn numbers_maybe_expr(expr: Expr?, mut st: NodeNumbersState) -> Expr? {
+	if expr == null {
+		return null
+	}
+	return numbers_expr(expr ?? Expr::LitNull(node_id::NodeId::numbered(0)), st)
+}
+
+fn numbers_config(config: Vec[ConfigArg], mut st: NodeNumbersState) -> Vec[ConfigArg] {
+	let mut out: Vec[ConfigArg] = []
+	for c in config.drain() {
+		out.push(ConfigArg { name: c.name, value: numbers_expr(c.value, st) })
+	}
+	return out
+}
+
+fn numbers_field_inits(fields: Vec[FieldInit], mut st: NodeNumbersState) -> Vec[FieldInit] {
+	let mut out: Vec[FieldInit] = []
+	for f in fields.drain() {
+		out.push(FieldInit { name: f.name, value: numbers_maybe_expr(f.value, st) })
+	}
+	return out
+}
+
+fn numbers_match_pattern(pattern: MatchPattern, mut st: NodeNumbersState) -> MatchPattern {
+	match pattern {
+		MatchPattern::List(parts) => {
+			return MatchPattern::List(numbers_match_patterns(parts, st))
+		},
+		MatchPattern::Literal(value) => {
+			return MatchPattern::Literal(numbers_expr(value, st))
+		},
+		MatchPattern::Tuple { path, parts } => {
+			return MatchPattern::Tuple { path: path, parts: numbers_match_patterns(parts, st) }
+		},
+		MatchPattern::Named { path, fields, rest } => {
+			let mut fields2: Vec[PatternField] = []
+			for f in fields.drain() {
+				fields2.push(PatternField { name: f.name, pat: numbers_match_pattern(f.pat, st) })
+			}
+			return MatchPattern::Named { path: path, fields: fields2, rest: rest }
+		},
+		MatchPattern::Or(parts) => {
+			return MatchPattern::Or(numbers_match_patterns(parts, st))
+		},
+		MatchPattern::Range { start, end } => {
+			let start2 = numbers_expr(start, st)
+			let end2 = numbers_expr(end, st)
+			return MatchPattern::Range { start: start2, end: end2 }
+		},
+		other => {
+			return other
+		},
+	}
+}
+
+fn numbers_match_patterns(
+	patterns: Vec[MatchPattern],
+	mut st: NodeNumbersState,
+) -> Vec[MatchPattern] {
+	let mut out: Vec[MatchPattern] = []
+	for p in patterns.drain() {
+		out.push(numbers_match_pattern(p, st))
+	}
+	return out
+}
+
+/// Where the call `expr` has its one spread, and how wide it is, or `null`
+/// for any other expression.
+fn numbers_spread(expr: ref Expr, st: ref NodeNumbersState) -> (i64, i64)? {
+	let plan = st.plan ?? return null
+	return match expr {
+		Expr::Call { args, .. } => spread_known(plan, args),
+		Expr::MethodCall { args, .. } => spread_known(plan, args),
+		Expr::SafeMethod { args, .. } => spread_known(plan, args),
+		else => null,
+	}
+}
+
+/// Whether `func` is the word of a spread.
+fn numbers_a_spread(func: ref Expr, st: ref NodeNumbersState) -> bool {
+	let plan = st.plan ?? return false
+	return match func {
+		Expr::Variable(name, _) => name == plan.word,
+		else => false,
+	}
+}
+
+/// **A call with a spread, written out** (ADR-call-spread-v1 D1) and then
+/// numbered as if the file wrote it so: the call itself, or the block that
+/// binds its values first.
+fn numbers_spread_out(expr: Expr, at: i64, width: i64, mut st: NodeNumbersState) -> Expr {
+	let plan = st.plan?.clone() ?? return expr
+	let mut lets: Vec[Spanned[Stmt]] = []
+	let mut value: Expr = Expr::LitNull(node_id::NodeId::parsed())
+	let mut read: (u32, u32)? = null
+	let mut call = expr
+	match call {
+		Expr::Call { func, args, config, id } => {
+			let made = spread_written(plan, func, args, at, width)
+			lets = made.lets
+			value = made.value
+			read = id.span()
+			call = Expr::Call { func: made.receiver, args: made.args, config: config, id: id }
+		},
+		Expr::MethodCall { receiver, method, types, args, config, id } => {
+			let made = spread_written(plan, receiver, args, at, width)
+			lets = made.lets
+			value = made.value
+			read = id.span()
+			call = Expr::MethodCall {
+				receiver: made.receiver,
+				method: method,
+				types: types,
+				args: made.args,
+				config: config,
+				id: id,
+			}
+		},
+		Expr::SafeMethod { receiver, method, args, config, id } => {
+			let made = spread_written(plan, receiver, args, at, width)
+			lets = made.lets
+			value = made.value
+			read = id.span()
+			call = Expr::SafeMethod {
+				receiver: made.receiver,
+				method: method,
+				args: made.args,
+				config: config,
+				id: id,
+			}
+		},
+		else => {},
+	}
+	let binds = !lets.is_empty()
+	let where = read ?? (0, 0)
+	let around = numbers_id_where(binds, where, st)
+	let mut block = numbers_block(Block { stmts: lets }, st)
+	let written = numbers_expr(call, st)
+	st.spreads.push((id_of(written) as i64, SpreadCall { at: at, width: width, value: value }))
+	if !binds {
+		return written
+	}
+	block.stmts.push(Spanned {
+		node: Stmt::Expr(written),
+		span: Span { start: where.0, end: where.1 },
+		doc: null,
+		attributes: [],
+	})
+	return Expr::Block(block, around)
+}
+
+/// The number of the block around a written-out call, where there is one.
+fn numbers_id_where(
+	binds: bool,
+	where: (u32, u32),
+	mut st: NodeNumbersState,
+) -> node_id::NodeId {
+	let id = node_id::NodeId::parsed().at(where.0, where.1)
+	if !binds {
+		return id
+	}
+	return numbers_id(id, st)
+}
+
+/// Whether the last spread written out is the last statement of `expr`.
+fn numbers_spread_made(expr: ref Expr, st: ref NodeNumbersState) -> bool {
+	let last = st.spreads.last() ?? return false
+	return match expr {
+		Expr::Block(block, _) => {
+			let end = block.stmts.last() ?? return false
+			match end.node {
+				Stmt::Expr(call) => id_of(call) as i64 == last.0,
+				else => false,
+			}
+		},
+		else => false,
+	}
+}
+
+/// `fn { … }` over a block.
+fn numbers_as_a_lambda(expr: Expr, mut st: NodeNumbersState) -> Expr {
+	match expr {
+		Expr::Block(block, _) => return Expr::Closure {
+			params: [],
+			types: [],
+			mutable: [],
+			body: block,
+			id: numbers_id(node_id::NodeId::parsed(), st),
+		},
+		other => return other,
+	}
+}
+
+/// One expression: its own number first, then its children in the order they
+/// are written.
+fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
+	let spread = numbers_spread(expr, st)
+	if spread != null {
+		return numbers_spread_out(expr, spread.0, spread.1, st)
+	}
+	match expr {
+		Expr::LitInt { value, negative, id } => {
+			return Expr::LitInt { value: value, negative: negative, id: numbers_id(id, st) }
+		},
+		Expr::Match { value, arms, id } => {
+			let id2 = numbers_id(id, st)
+			let value2 = numbers_expr(value, st)
+			let mut arms2: Vec[MatchArm] = []
+			for arm in arms.drain() {
+				let pattern = numbers_match_pattern(arm.pattern, st)
+				let guard = numbers_maybe_condition(arm.guard, st)
+				let body = numbers_expr(arm.body, st)
+				arms2.push(MatchArm { pattern: pattern, guard: guard, body: body })
+			}
+			return Expr::Match { value: value2, arms: arms2, id: id2 }
+		},
+		Expr::Range { start, end, inclusive, id } => {
+			let id2 = numbers_id(id, st)
+			let start2 = numbers_expr(start, st)
+			let end2 = numbers_expr(end, st)
+			return Expr::Range { start: start2, end: end2, inclusive: inclusive, id: id2 }
+		},
+		Expr::Tuple(items, id) => {
+			let id2 = numbers_id(id, st)
+			return Expr::Tuple(numbers_exprs(items, st), id2)
+		},
+		Expr::ListLit { items, id } => {
+			let id2 = numbers_id(id, st)
+			return Expr::ListLit { items: numbers_exprs(items, st), id: id2 }
+		},
+		Expr::ListRepeat { value, count, id } => {
+			let id2 = numbers_id(id, st)
+			let value2 = numbers_expr(value, st)
+			let count2 = numbers_expr(count, st)
+			return Expr::ListRepeat { value: value2, count: count2, id: id2 }
+		},
+		Expr::LitStr { text, id } => {
+			return Expr::LitStr { text: text, id: numbers_id(id, st) }
+		},
+		Expr::LitInterpolated { parts, id } => {
+			let id2 = numbers_id(id, st)
+			let mut parts2: Vec[FPart] = []
+			for part in parts.drain() {
+				parts2.push(match part {
+					FPart::Hole { expr, spec, at } => FPart::Hole {
+						expr: numbers_expr(expr, st),
+						spec: spec,
+						at: at,
+					},
+					other => other,
+				})
+			}
+			return Expr::LitInterpolated { parts: parts2, id: id2 }
+		},
+		Expr::LitChar(text, id) => {
+			return Expr::LitChar(text, numbers_id(id, st))
+		},
+		Expr::LitBool(value, id) => {
+			return Expr::LitBool(value, numbers_id(id, st))
+		},
+		Expr::LitNull(id) => {
+			return Expr::LitNull(numbers_id(id, st))
+		},
+		Expr::TypeArgument(ty, id) => {
+			return Expr::TypeArgument(ty, numbers_id(id, st))
+		},
+		Expr::Variable(name, id) => {
+			return Expr::Variable(name, numbers_id(id, st))
+		},
+		Expr::Block(block, id) => {
+			let id2 = numbers_id(id, st)
+			return Expr::Block(numbers_block(block, st), id2)
+		},
+		Expr::AsyncGroup(block, id, within, limit, admission) => {
+			let id2 = numbers_id(id, st)
+			let within2 = numbers_maybe_expr(within, st)
+			let limit2 = numbers_maybe_expr(limit, st)
+			let admission2 = numbers_maybe_expr(admission, st)
+			return Expr::AsyncGroup(numbers_block(block, st), id2, within2, limit2, admission2)
+		},
+		Expr::Select(arms, id, policy, within, limit, raced) => {
+			let id2 = numbers_id(id, st)
+			let policy2 = numbers_maybe_expr(policy, st)
+			let within2 = numbers_maybe_expr(within, st)
+			let limit2 = numbers_maybe_expr(limit, st)
+			let mut arms2: Vec[SelectArm] = []
+			for arm in arms.drain() {
+				let value = numbers_expr(arm.value, st)
+				let body = numbers_block(arm.body, st)
+				arms2.push(SelectArm {
+					binding: arm.binding,
+					value: value,
+					body: body,
+					at: arm.at,
+					end: arm.end,
+				})
+			}
+			return Expr::Select(arms2, id2, policy2, within2, limit2, raced)
+		},
+		Expr::If { cond, then_branch, else_branch, id } => {
+			let id2 = numbers_id(id, st)
+			let cond2 = numbers_condition(cond, st)
+			let then2 = numbers_block(then_branch, st)
+			let else2 = numbers_maybe_block(else_branch, st)
+			return Expr::If { cond: cond2, then_branch: then2, else_branch: else2, id: id2 }
+		},
+		Expr::Call { func, args, config, id } => {
+			let id2 = numbers_id(id, st)
+			st.spread_left = st.spread_left || numbers_a_spread(func, st)
+			let func2 = numbers_expr(func, st)
+			let args2 = numbers_exprs(args, st)
+			let config2 = numbers_config(config, st)
+			return Expr::Call { func: func2, args: args2, config: config2, id: id2 }
+		},
+		Expr::Spawn { body, written_async, child, deferred, within, admission, id } => {
+			let id2 = numbers_id(id, st)
+			let within2 = numbers_maybe_expr(within, st)
+			return Expr::Spawn {
+				body: numbers_expr(body, st),
+				written_async: written_async,
+				child: child,
+				deferred: deferred,
+				within: within2,
+				admission: numbers_maybe_expr(admission, st),
+				id: id2,
+			}
+		},
+		Expr::Dsl { target, package, entry, context, content, id } => {
+			return Expr::Dsl {
+				target: target,
+				package: package,
+				entry: entry,
+				context: context,
+				content: content,
+				id: numbers_id(id, st),
+			}
+		},
+		Expr::Path(segments, id) => {
+			return Expr::Path(segments, numbers_id(id, st))
+		},
+		Expr::MethodCall { receiver, method, types, args, config, id } => {
+			let id2 = numbers_id(id, st)
+			let receiver2 = numbers_expr(receiver, st)
+			let args2 = numbers_exprs(args, st)
+			let config2 = numbers_config(config, st)
+			return Expr::MethodCall {
+				receiver: receiver2,
+				method: method,
+				types: types,
+				args: args2,
+				config: config2,
+				id: id2,
+			}
+		},
+		Expr::Field { base, name, id } => {
+			let id2 = numbers_id(id, st)
+			return Expr::Field { base: numbers_expr(base, st), name: name, id: id2 }
+		},
+		Expr::StructLit { name, fields, id } => {
+			let id2 = numbers_id(id, st)
+			return Expr::StructLit { name: name, fields: numbers_field_inits(fields, st), id: id2 }
+		},
+		Expr::With { base, fields, at, id } => {
+			let id2 = numbers_id(id, st)
+			let base2 = numbers_expr(base, st)
+			let fields2 = numbers_field_inits(fields, st)
+			return Expr::With { base: base2, fields: fields2, at: at, id: id2 }
+		},
+		Expr::Closure { params, types, mutable, body, id } => {
+			let id2 = numbers_id(id, st)
+			return Expr::Closure {
+				params: params,
+				types: types,
+				mutable: mutable,
+				body: numbers_block(body, st),
+				id: id2,
+			}
+		},
+		Expr::Unary { op, expr, id } => {
+			let id2 = numbers_id(id, st)
+			return Expr::Unary { op: op, expr: numbers_expr(expr, st), id: id2 }
+		},
+		Expr::Binary { op, lhs, rhs, span, grouped, id } => {
+			let id2 = numbers_id(id, st)
+			let lhs2 = numbers_expr(lhs, st)
+			let rhs2 = numbers_expr(rhs, st)
+			return Expr::Binary {
+				op: op,
+				lhs: lhs2,
+				rhs: rhs2,
+				span: span,
+				grouped: grouped,
+				id: id2,
+			}
+		},
+		Expr::SafeField { base, name, id } => {
+			let id2 = numbers_id(id, st)
+			return Expr::SafeField { base: numbers_expr(base, st), name: name, id: id2 }
+		},
+		Expr::SafeMethod { receiver, method, args, config, id } => {
+			let id2 = numbers_id(id, st)
+			let receiver2 = numbers_expr(receiver, st)
+			let args2 = numbers_exprs(args, st)
+			let config2 = numbers_config(config, st)
+			return Expr::SafeMethod {
+				receiver: receiver2,
+				method: method,
+				args: args2,
+				config: config2,
+				id: id2,
+			}
+		},
+		Expr::Try(inner, id) => {
+			let id2 = numbers_id(id, st)
+			return Expr::Try(numbers_expr(inner, st), id2)
+		},
+		Expr::Async(inner, id, within, admission, on) => {
+			let id2 = numbers_id(id, st)
+			let within2 = numbers_maybe_expr(within, st)
+			let admission2 = numbers_maybe_expr(admission, st)
+			let on2 = numbers_maybe_expr(on, st)
+			// The task binds what a spread of it needs bound, so the prefix
+			// stands before a lambda and not before a block.
+			let work = numbers_expr(inner, st)
+			let bound = match work {
+				Expr::Block(_, _) => numbers_spread_made(work, st),
+				else => false,
+			}
+			if bound {
+				return Expr::Async(numbers_as_a_lambda(work, st), id2, within2, admission2, on2)
+			}
+			return Expr::Async(work, id2, within2, admission2, on2)
+		},
+		Expr::Throw(inner, id) => {
+			let id2 = numbers_id(id, st)
+			return Expr::Throw(numbers_expr(inner, st), id2)
+		},
+		Expr::Return(value, id) => {
+			let id2 = numbers_id(id, st)
+			return Expr::Return(numbers_maybe_expr(value, st), id2)
+		},
+		Expr::Break(id) => {
+			return Expr::Break(numbers_id(id, st))
+		},
+		Expr::Continue(id) => {
+			return Expr::Continue(numbers_id(id, st))
+		},
+		Expr::LitFloat(text, id) => {
+			return Expr::LitFloat(text, numbers_id(id, st))
+		},
+		Expr::Index { base, index, id } => {
+			let id2 = numbers_id(id, st)
+			let base2 = numbers_expr(base, st)
+			let index2 = numbers_expr(index, st)
+			return Expr::Index { base: base2, index: index2, id: id2 }
+		},
+		Expr::Cast { expr, ty, id } => {
+			let id2 = numbers_id(id, st)
+			return Expr::Cast { expr: numbers_expr(expr, st), ty: ty, id: id2 }
+		},
+		Expr::Coalesce { value, fallback, id } => {
+			let id2 = numbers_id(id, st)
+			let value2 = numbers_expr(value, st)
+			let fallback2 = numbers_expr(fallback, st)
+			return Expr::Coalesce { value: value2, fallback: fallback2, id: id2 }
+		},
+		Expr::Asm { bindings, code, id } => {
+			return Expr::Asm { bindings: bindings, code: code, id: numbers_id(id, st) }
+		},
+		Expr::Unsafe(block, id) => {
+			let id2 = numbers_id(id, st)
+			return Expr::Unsafe(numbers_block(block, st), id2)
+		},
+		Expr::TryCatch { expr, handler, id } => {
+			let id2 = numbers_id(id, st)
+			let expr2 = numbers_expr(expr, st)
+			let handler2 = numbers_block(handler, st)
+			return Expr::TryCatch { expr: expr2, handler: handler2, id: id2 }
+		},
+	}
+}

@@ -1,0 +1,41 @@
+// #3974: under `check --bounds --bounds-trace LINE` an open goal says why:
+// the parts of it the facts do not prove, the names of it no fact reads,
+// and where the budget of the nearest facts left connected ones out, how
+// many and whether the goal follows with them. Line 3 reads `ys` under a
+// test of `xs`: its open part is `i < ys.len()`. Line 72 reads `xs` past a
+// chain of sixty `let`s: the test that bounds it is farther than the
+// nearest facts a question takes, so the budget row says that it cut a
+// fact the goal needs.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    let mut program = "fn other(xs: Vec[i64], ys: Vec[i64], i: i64) -> i64 {\n    if i >= 0 && i < xs.len() {\n        return ys[i]\n    }\n    return 0\n}\n\n"
+    program = program + "fn far(xs: Vec[i64], i: i64) -> i64 {\n    if i < 0 || i + 60 >= xs.len() {\n        return 0\n    }\n    let b0 = i + 1\n"
+    for k in 1..<60 {
+        program = program + f"    let b{k} = b{k - 1} + 1\n"
+    }
+    program = program + "    return xs[b59]\n}\n\nfn main() throws {\n    println(other([1], [2], 0))\n    println(far([1, 2, 3], 1))\n}\n"
+    fs::write("main.nika", tmp, program)
+    for asked in ["3", "72"] {
+        let out = process::command(nikaia, ["check", "--bounds", "--bounds-trace", asked.clone(), "main.nika"]).dir(tmp.path().to_text()).run().stdout.clone()
+        println(f"line {asked}:")
+        for line in out.lines() {
+            if line.starts_with("  goal") || line.starts_with("    open part") || line.starts_with("    nothing known") {
+                println(line)
+            } else if line.starts_with("    budget:") {
+                let parts: Vec[String] = line.split(": ").collect()
+                println(f"{parts[0]}: {parts[1]}: {parts[2]}")
+            }
+        }
+    }
+}

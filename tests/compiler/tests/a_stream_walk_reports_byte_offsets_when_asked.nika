@@ -1,0 +1,51 @@
+// **A call chooses what an error's position says** (ADR-grammar-variants-v1
+// D1-D4): `positions: winnow_grammar::Positions::Offsets` builds the copy that
+// counts no newlines, and its error names the byte offset and the column, with
+// no line number; `Lines`, the default, is today's message. A value known only
+// at run time chooses at the call (D2): the items are the same either way,
+// only the message differs. Over a `String` and over standard input alike,
+// walked or held.
+use std::io
+
+struct Item {
+	word: String,
+}
+
+grammar Words {
+	@stream entry rule items -> Item = item*
+	rule item -> Item = "[" w:until("]") "]" ";" -> { Item { word: w.clone() } }
+}
+
+fn walk(text: String, positions: winnow_grammar::Positions) -> i64 throws {
+	let mut seen = 0
+	for it in Words::items(text; positions: positions) {
+		println(it.word)
+		seen += 1
+	}
+	return seen
+}
+
+fn read_stdin(positions: winnow_grammar::Positions) -> i64 throws {
+	let items = Words::items(io::Stream::stdin(); positions: positions)
+	let mut seen = 0
+	for it in items {
+		println(it.word)
+		seen += 1
+	}
+	return seen
+}
+
+fn main() throws {
+	for positions in [winnow_grammar::Positions::Lines, winnow_grammar::Positions::Offsets] {
+		let n = walk("[a];\n[b];x", positions) catch {
+			println(f"walk: {error}")
+			-1
+		}
+		println(n)
+	}
+	let n = read_stdin(winnow_grammar::Positions::Offsets) catch {
+		println(f"stdin: {error}")
+		-1
+	}
+	println(n)
+}

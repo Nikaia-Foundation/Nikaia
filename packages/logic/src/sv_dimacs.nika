@@ -1,0 +1,312 @@
+// packages/logic/src/sv_dimacs.nika
+//
+// **DIMACS CNF with XOR lines** (ADR-solver-xor-v1): the reader of the
+// SAT core's input format and the run over it.
+//
+// * `p cnf VARS CLAUSES` heads the file; `c` lines are comments; a clause
+//   is its literals (`3`, `-7`) ended by `0`, and may span lines. A `%`
+//   line ends the file, as SATLIB's files do: the lone `0` after it is no
+//   empty clause.
+// * An `x` line is one XOR constraint, the dialect CryptoMiniSat reads:
+//   `x1 -2 3 0` (or `x 1 -2 3 0`) says the XOR of the literals is true,
+//   so `x1 2 0` is `x1 ≠ x2` and `x-1 2 0` is `x1 = x2`. It stays an XOR
+//   (`SvXor`), never expanded into clauses.
+//
+// Variable `v` of the file is atom `v - 1` of the query, a Boolean atom
+// no theory reads (`0 <= 0`).
+
+use std::text
+
+/// What reading a DIMACS text gave: the query, or why there is none.
+pub enum SvDimacsRead {
+	Query(SvQuery),
+	Failed(String),
+}
+
+/// The literal of the DIMACS literal `n` (not `0`).
+fn sv_dimacs_lit(n: i64) -> u32 {
+	return if n > 0 { ((n - 1) * 2) as u32 } else { ((-n - 1) * 2 + 1) as u32 }
+}
+
+/// **Reads a DIMACS CNF text with XOR lines** into a query: its clauses and
+/// its XORs, over as many Boolean atoms as the header says (or the largest
+/// variable named, where that is more).
+pub fn sv_dimacs_read(source: String) -> SvDimacsRead sync {
+	let mut vars: i64 = 0
+	let mut clauses: Vec[Vec[u32]] = []
+	let mut xors: Vec[SvXor] = []
+	let mut clause: Vec[u32] = []
+	let mut line_no = 0
+	for raw in source.lines() {
+		line_no += 1
+		let line = raw.replace("\t", " ").trim().clone()
+		if line.starts_with("%") {
+			break
+		}
+		if line.is_empty() || line.starts_with("c") {
+			continue
+		}
+		if line.starts_with("p") {
+			let mut fields: Vec[String] = []
+			for f in line.split(" ") {
+				if !f.is_empty() {
+					fields.push(f.clone())
+				}
+			}
+			if fields.len() != 4 || fields[1] != "cnf" {
+				return SvDimacsRead::Failed(f"line {line_no}: the header is not `p cnf VARS CLAUSES`")
+			}
+			vars = text::parse_i64(fields[2])
+				?? return SvDimacsRead::Failed(f"line {line_no}: no variable count")
+			continue
+		}
+		let is_xor = line.starts_with("x")
+		let body = if is_xor { (line.strip_prefix("x") ?? "").clone() } else { line }
+		let mut lits: Vec[u32] = []
+		let mut ended = false
+		for word in body.split(" ") {
+			if word.is_empty() {
+				continue
+			}
+			let n = text::parse_i64(word)
+				?? return SvDimacsRead::Failed(f"line {line_no}: `{word}` is no literal")
+			if n == 0 {
+				ended = true
+				if is_xor {
+					break
+				}
+				clauses.push(clause.clone())
+				clause.truncate(0)
+				continue
+			}
+			if n > 2147483647 || n < -2147483647 {
+				return SvDimacsRead::Failed(f"line {line_no}: variable {n} is out of range")
+			}
+			let v = if n > 0 { n } else { -n }
+			if v > vars {
+				vars = v
+			}
+			if is_xor {
+				lits.push(sv_dimacs_lit(n))
+			} else {
+				clause.push(sv_dimacs_lit(n))
+			}
+		}
+		if is_xor {
+			if !ended {
+				return SvDimacsRead::Failed(f"line {line_no}: the XOR does not end with 0")
+			}
+			xors.push(sv_xor_of_lits(lits))
+		}
+	}
+	if clause.len() > 0 {
+		clauses.push(clause)
+	}
+	let mut atoms: Vec[SvAtom] = []
+	let mut v = 0
+	while v < vars {
+		atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le })
+		v += 1
+	}
+	let columns: u32 = 0
+	return SvDimacsRead::Query(SvQuery {
+		atoms: atoms,
+		clauses: clauses,
+		columns: columns,
+		reals: [],
+		xors: xors,
+		apps: [],
+	})
+}
+
+/// **Solves a DIMACS text with XOR lines** within `budget` conflicts, the
+/// components of at most `max_rows` XORs eliminated: `sat`, `unsat` or
+/// `unknown`, each answer checked - a model on every clause and XOR, a
+/// refutation by `sv_check` - else `wrong (why)`; where `stats`, the
+/// counters on a second line. The XORs of up to five atoms the clauses
+/// spell out are gathered.
+pub fn sv_dimacs_line(source: String, budget: i64, max_rows: i64, stats: bool) -> String sync {
+	return sv_dimacs_line_with(source, budget, max_rows, 5, stats)
+}
+
+/// `sv_dimacs_line` gathering the XORs of up to `gather` atoms.
+pub fn sv_dimacs_line_with(
+	source: String,
+	budget: i64,
+	max_rows: i64,
+	gather: i64,
+	stats: bool,
+) -> String sync {
+	return sv_dimacs_line_tuned(source, budget, max_rows, gather, 0, stats)
+}
+
+/// `sv_dimacs_line_with` taking out the variables no clause names by
+/// concatenating XORs up to `concat` variables (`sv_sat_xor_tuned`).
+pub fn sv_dimacs_line_tuned(
+	source: String,
+	budget: i64,
+	max_rows: i64,
+	gather: i64,
+	concat: i64,
+	stats: bool,
+) -> String sync {
+	return sv_dimacs_line_limited(source, budget, max_rows, gather, concat, 0, stats)
+}
+
+/// `sv_dimacs_line_tuned` with the proof log held to at most `steps` steps
+/// (`SvLog.limit`, `0` for none): a search that would log more answers
+/// `unknown (steps)` (#4085).
+pub fn sv_dimacs_line_limited(
+	source: String,
+	budget: i64,
+	max_rows: i64,
+	gather: i64,
+	concat: i64,
+	steps: i64,
+	stats: bool,
+) -> String sync {
+	return sv_dimacs_line_set(
+		source,
+		budget,
+		max_rows,
+		gather,
+		concat,
+		steps,
+		true,
+		0,
+		0,
+		1,
+		SV_DIMACS_KEEP,
+		stats,
+	)
+}
+
+/// How many numbers of the proof log a DIMACS run gathers before it checks
+/// and drops them: 4 MB, a power of two so that the list never grows past
+/// it by doubling. A log that stays below it is checked at the end, and a
+/// satisfiable file that small pays for no check.
+pub comptime SV_DIMACS_KEEP: i64 = 1048576
+
+/// `sv_dimacs_line_limited` with learned-clause minimization on or off
+/// (`minimize`, #4436) and symmetries broken within `sym` work (`0`: none,
+/// #4448) and products of clauses replaced by fresh atoms within `bva`
+/// work (`0`: none, #4447) and variables eliminated between restarts
+/// (`elim`, `0`: none, #4435) and the proof log checked and dropped each time
+/// it holds `keep` numbers (`0`: kept whole and checked at the end, #4453).
+pub fn sv_dimacs_line_set(
+	source: String,
+	budget: i64,
+	max_rows: i64,
+	gather: i64,
+	concat: i64,
+	steps: i64,
+	minimize: bool,
+	sym: i64,
+	bva: i64,
+	elim: i64,
+	keep: i64,
+	stats: bool,
+) -> String sync {
+	let query = match sv_dimacs_read(source) {
+		SvDimacsRead::Query(q) => q,
+		SvDimacsRead::Failed(why) => return f"malformed ({why})",
+	}
+	let mut s = sv_sat_xor_bva(query, max_rows, gather, concat, sym, bva)
+		?? return "unknown (overflow)"
+	s.book.log.limit = steps
+	s.minimize = minimize
+	s.inproc.elim = elim
+	// Moved into the log, not copied: a big file's clauses are held once.
+	let mut whole: SvQuery? = null
+	if keep > 0 {
+		s.book.log.stream_to(query, keep)
+	} else {
+		whole = query
+	}
+	let answer = s.solve(budget)
+	let mut out = match answer {
+		SvSatAnswer::Sat => {
+			if sv_dimacs_model_holds(whole, s) { "sat" } else {
+				"wrong (the model breaks a clause or an XOR)"
+			}
+		},
+		SvSatAnswer::Unsat => {
+			let v = sv_dimacs_verdict(whole, s)
+			if v.ok { "unsat" } else { f"wrong (the log is rejected at step {v.step}: {v.reason})" }
+		},
+		SvSatAnswer::Unknown => if s.book.log.over() { "unknown (steps)" } else { "unknown" },
+	}
+	if stats {
+		let a = s.stats
+		let g = s.gauss.stats
+		out = out
+			+ f"\nstats: decisions {a.decisions}, propagations {a.propagations}, conflicts {a.conflicts}, restarts {a.restarts}, mode switches {a.mode_switches}, stable restarts {a.stable_restarts}, rephases {a.rephases}, reductions {a.reductions}; xor: gathered {g.gathered}, eliminated {g.eliminated}, dense rows {g.dense}, plain rows {g.plain}, pivots {g.pivots}, row additions {g.row_ops}, implied {g.propagations}, conflicts {g.conflicts}; log steps {s.book.log.count()}; learned {a.learned}, learned literals {a.learned_lits}, minimized literals {a.minimized}, shrinkable literals {a.shrinkable}, shrunken literals {a.shrunk}"
+		if a.breaks > 0 {
+			out = out + f"; symmetry breaks {a.breaks}"
+		}
+		if a.defined > 0 {
+			out = out
+				+ f"; bva definitions {a.defined}, clauses replaced {a.replaced}, clauses added {a.added}"
+		}
+		if s.inproc.rounds > 0 {
+			out = out
+				+ f"; inprocessing rounds {s.inproc.rounds}, satisfied clauses dropped {s.inproc.satisfied}"
+		}
+		if s.inproc.eliminated > 0 {
+			out = out
+				+ f"; variables eliminated {s.inproc.eliminated}, clauses removed {s.inproc.removed}, resolvents {s.inproc.resolvents}"
+		}
+		if g.switched_off > 0 {
+			out = out
+				+ f"; xor switched off: {g.switched_off} of {s.xor_dense_components()} dense components, {g.checks} checks, {g.hits} propagated or conflicted"
+		}
+	}
+	return out
+}
+
+/// The checker's verdict on the proof log `log` (its text, `sv_log_of`)
+/// for the DIMACS query `source`: `accepted`, or the step it rejects and
+/// why (#4448).
+pub fn sv_dimacs_check(source: String, log: String) -> String sync {
+	let query = match sv_dimacs_read(source) {
+		SvDimacsRead::Query(q) => q,
+		SvDimacsRead::Failed(why) => return f"malformed ({why})",
+	}
+	let steps = sv_log_of(log) ?? return "malformed (log)"
+	let v = sv_check(query, sv_steps_of(steps))
+	if v.ok {
+		return "accepted"
+	}
+	return f"rejected at step {v.step}: {v.reason}"
+}
+
+/// The checker's verdict on the log of `s`: the stream's, or that on the
+/// whole log against the query `whole`.
+fn sv_dimacs_verdict(whole: ref SvQuery?, mut s: SvSat) -> SvVerdict sync {
+	let streamed = s.book.log.stream_done()
+	if streamed != null {
+		return streamed
+	}
+	let query = whole
+		?? return SvVerdict { ok: false, step: -1, reason: "no query to check against" }
+	return sv_check(query, s.book.log.steps)
+}
+
+/// Whether the model of `s` holds every clause and XOR of the query, which
+/// is `whole` or lies in the stream of its log.
+fn sv_dimacs_model_holds(whole: ref SvQuery?, s: ref SvSat) -> bool {
+	let query = whole ?? s.book.log.stream?.query ?? return false
+	for clause in query.clauses {
+		let mut ok = false
+		for l in clause {
+			if s.holds(l) {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	return s.xor_model_holds(query.xors)
+}

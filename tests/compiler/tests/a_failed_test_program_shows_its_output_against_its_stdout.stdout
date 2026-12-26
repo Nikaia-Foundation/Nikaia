@@ -1,0 +1,11 @@
+exit 1
+failures:
+
+--- program "counts" (tests/counts.nika)
+standard output (- expected, + printed):
+  1
++ 2
+- two
+  3
+
+test result: FAILED. 0 passed; 1 failed

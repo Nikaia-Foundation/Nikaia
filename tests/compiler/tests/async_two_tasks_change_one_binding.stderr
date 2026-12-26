@@ -1,0 +1,9 @@
+error[NK2107]: You're changing `a` in an `async` task, and `a` is bound outside it.
+  --> tests/async_two_tasks_change_one_binding.nika:3:5
+   |
+ 3 |     let p = (async a.push(1), async a.push(2))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A task runs at the same time as everything after its start, so it would write `a` while the rest of the program reads or writes it.
+   = help: Have the task produce a value, `let n = async count()`, and use it after, or keep `a` in a `SharedMut` and change it through `update`.
+1 name changed from code that runs at the same time as other code

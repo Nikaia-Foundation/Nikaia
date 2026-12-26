@@ -1,0 +1,9 @@
+error[NK1392]: This function is declared `-> never`, so it can't `return`.
+  --> tests/a_return_in_a_never_function_is_refused.nika:5:9
+   |
+ 5 |         return
+   |         ^^^^^^
+   |
+   = note: A function that says `-> never` never comes back to its caller; a `return` would (ADR-never-v1).
+   = help: Leave the function another way - `throw`, `panic(…)` or a call of another `never` function - or declare the type it hands back.
+1 type error

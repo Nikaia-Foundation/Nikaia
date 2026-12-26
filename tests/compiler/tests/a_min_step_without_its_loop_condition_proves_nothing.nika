@@ -1,0 +1,25 @@
+// A counter stepped by a `min` keeps its bound only where the loop's
+// condition bounds the step (#3085): `pos += (m - pos).min(4)` under
+// `while turns < 3` may step below zero, and `peek`'s precondition stays
+// refused.
+fn peek(data: Vec[u8], at: i64) -> i64 {
+    assert(0 <= at)
+    return at
+}
+
+fn unbounded(data: Vec[u8], m: i64) -> i64 {
+    let mut pos = 0
+    let mut turns = 0
+    let mut last = 0
+    while turns < 3 {
+        turns += 1
+        last = peek(data, pos)
+        pos += (m - pos).min(4)
+    }
+    return last + pos
+}
+
+fn main() throws {
+    let d: Vec[u8] = [1, 2, 3, 4, 5, 6, 7]
+    println(f"{unbounded(d, 9)}")
+}

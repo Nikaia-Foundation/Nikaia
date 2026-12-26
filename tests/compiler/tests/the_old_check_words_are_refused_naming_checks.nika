@@ -1,0 +1,37 @@
+// ADR-prover-checks-v2 D15: whether a proved check is removed is `[build]
+// checks` and `--checks`, its names `proven-bounds-checks` and
+// `proven-overflow-checks`, its levels `remove` (the default) and `keep`. The
+// words before it, `remove-bounds-checks` and `remove-overflow-checks` under
+// `optimization`, are refused naming the word that replaces them, in the
+// manifest and on the command line alike; `on` and `off` as a level of the
+// new names are refused naming `remove` and `keep`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let nikaia = toolchain()
+    let tmp = fs::scratch()
+    let dir = tmp.path().to_text()
+    process::command("mkdir", ["-p", f"{dir}/src"]).run()
+    fs::write("src/main.nika", tmp, "fn main() throws {\n    println(\"never\")\n}\n")
+    fs::write("nikaia.toml", tmp, "[package]\nname = \"checks\"\nversion = \"0.1.0\"\n\n[build]\noptimization = \"remove-bounds-checks:off\"\n")
+    let manifest = process::command(nikaia, ["build"]).dir(dir).env("RUST_BACKTRACE", "0").run()
+    println(f"exit {manifest.code}")
+    println(manifest.stderr.trim().replace(dir, "TMP"))
+    fs::write("nikaia.toml", tmp, "[package]\nname = \"checks\"\nversion = \"0.1.0\"\n")
+    let flag = process::command(nikaia, ["check", "--optimization", "remove-overflow-checks:on", "src/main.nika"]).dir(dir).env("RUST_BACKTRACE", "0").run()
+    println(f"exit {flag.code}")
+    println(flag.stderr.trim().replace(dir, "TMP"))
+    let level = process::command(nikaia, ["check", "--checks", "proven-bounds-checks:off", "src/main.nika"]).dir(dir).env("RUST_BACKTRACE", "0").run()
+    println(f"exit {level.code}")
+    println(level.stderr.trim().replace(dir, "TMP"))
+    let kept = process::command(nikaia, ["check", "--checks", "proven-bounds-checks:keep,proven-overflow-checks:keep", "src/main.nika"]).dir(dir).env("RUST_BACKTRACE", "0").run()
+    println(f"exit {kept.code}")
+}

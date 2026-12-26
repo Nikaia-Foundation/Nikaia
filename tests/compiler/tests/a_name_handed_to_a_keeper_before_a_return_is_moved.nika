@@ -1,0 +1,45 @@
+// A local handed to a parameter its callee keeps, in an `if` or a `match`
+// arm that returns, and again after it: each call is the name's last use on
+// its path, so both move it (#3875). The call before the `return` lent it,
+// the parameter became mixed, and Rust refused the code with E0597.
+
+struct Walk {
+	names: Vec[String],
+}
+
+fn bind(mut walk: Walk, name: String) {
+	walk.names.push(name)
+}
+
+fn walk_let(mut walk: Walk, words: ref Vec[String], early: bool) {
+	let name = words[0].clone()
+	if early {
+		bind(walk, name)
+		return
+	}
+	bind(walk, name)
+}
+
+fn walk_match(mut walk: Walk, words: ref Vec[String], k: i64) {
+	let name = words[1].clone()
+	match k {
+		0 => {
+			bind(walk, name)
+			return
+		},
+		else => {},
+	}
+	bind(walk, name)
+}
+
+fn main() throws {
+	let words = ["a", "b"]
+	let mut walk = Walk { names: [] }
+	walk_let(walk, words, true)
+	walk_let(walk, words, false)
+	walk_match(walk, words, 0)
+	walk_match(walk, words, 1)
+	println(walk.names.len())
+	println(walk.names[0])
+	println(walk.names[3])
+}

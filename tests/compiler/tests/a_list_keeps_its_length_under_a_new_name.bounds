@@ -1,0 +1,9 @@
+bounds in tests/a_list_keeps_its_length_under_a_new_name.nika: 4 indexes, 3 proved; 0 operations, 0 proved
+    14  ys[i]           proved
+    24  ys[i]           proved
+    33  shelf.books[i]  proved
+    43  ys[i]           checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+  derived  assigned: 0 <= i, proved at the calls on lines 49
+  derived  bound: 0 <= i, proved at the calls on lines 48
+  derived  shelved: 0 <= i, proved at the calls on lines 50
+  derived  shortened: 0 <= i, proved at the calls on lines 51

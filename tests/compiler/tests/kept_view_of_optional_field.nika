@@ -1,0 +1,51 @@
+// A view of an optional text field of a struct this frame made leaves it
+// through the keep (#3406): `cut(d.tag)` points into `d`, as a view of a
+// plain `String` field does, so `d` lives in the caller's keep.
+
+struct Doc {
+	tag: String?,
+}
+
+struct Ev {
+	tag: String?,
+}
+
+fn made(w: String) -> String sync {
+	return f"<{w}>"
+}
+
+fn cut(t: String?) -> String? sync {
+	let s = t ?? return null
+	return s.strip_prefix("<")
+}
+
+fn cut_one(t: String) -> String? sync {
+	return t.strip_prefix("<")
+}
+
+// Lent to a call as it stands.
+fn lent(w: String) -> Ev {
+	let d = Doc { tag: made(w) }
+	return Ev { tag: cut(d.tag) }
+}
+
+// Lent as the value of a `??`.
+fn lent_or(w: String) -> String? {
+	let d = Doc { tag: made(w) }
+	return cut_one(d.tag ?? "")
+}
+
+// The receiver of a `?.` call.
+fn safe(w: String) -> String? {
+	let d = Doc { tag: made(w) }
+	return d.tag?.strip_prefix("<")
+}
+
+fn main() throws {
+	let all = ["x", "yy"]
+	for w in all {
+		println(lent(w).tag ?? "none")
+		println(lent_or(w) ?? "none")
+		println(safe(w) ?? "none")
+	}
+}

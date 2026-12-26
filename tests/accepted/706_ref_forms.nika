@@ -1,0 +1,14 @@
+// #706: the same with `ref String` and `Vec[ref String]` written out.
+
+fn words(s: String, mut v: Vec[String]) {
+    for w in s.split(",") {
+        v.push(w)
+    }
+}
+
+fn main() throws {
+    let mut v: Vec[String] = []
+    words(f"a,b,{3}", v)
+    println(v.len())
+    println(v[2])
+}

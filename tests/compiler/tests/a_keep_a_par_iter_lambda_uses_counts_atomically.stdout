@@ -1,0 +1,2 @@
+the keep of `text` counts atomically: `recent` holds a view of it: a lambda handed to `map` uses it, and that lambda runs on a thread the program asked for
+exit 0

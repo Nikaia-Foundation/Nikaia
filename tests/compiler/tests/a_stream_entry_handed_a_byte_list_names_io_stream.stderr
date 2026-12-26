@@ -1,0 +1,9 @@
+error[NK1282]: `Words::items` parses a `String`, a `Bytes` or an `io::Stream`, and is handed a `Vec[u8]`.
+   --> tests/a_stream_entry_handed_a_byte_list_names_io_stream.nika:16:2
+    |
+ 16 | 	for it in Words::items(raw) {
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `@stream` grammar entry reads text, bytes or a stream; the argument decides which.
+    = help: Hand it the text or the bytes to parse, or an `io::Stream`: `io::Stream::stdin()` for standard input.
+1 type error

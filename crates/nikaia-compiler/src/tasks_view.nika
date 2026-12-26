@@ -1,0 +1,39 @@
+// crates/nikaia-compiler/src/tasks_view.nika
+//
+// **`nikaia tasks PID`** (ADR-tasks-view-v1 D5): asks a running program built
+// with `[build] task-view = "yes"` for its tasks, and hands back the dump it
+// writes.
+
+use std::env
+use std::fs
+use std::process
+use std::time
+
+/// **The dump of the program `pid` is**: `SIGQUIT` sent to it (D4), then its
+/// file `nikaia-tasks-PID.txt` in the temporary directory (D5) waited for,
+/// at most five seconds, and read. An older dump of the same number is
+/// removed first, so the one read is the answer to this signal.
+pub fn tasks_view_show(pid: i64) -> String throws {
+	let temp = env::temp_dir()
+	let root = fs::Root::Dir(temp.display())
+	let name = f"nikaia-tasks-{pid}.txt"
+	let path = temp.join(name)
+	fs::remove(name, root) catch {}
+	let sent = process::command("kill", ["-QUIT", f"{pid}"]).run() catch {
+		throw Refused::Because(f"`kill` could not be run to ask process {pid} for its tasks: {error}")
+	}
+	if !sent.ok {
+		let said = sent.stderr.trim()
+		throw Refused::Because(f"process {pid} could not be asked for its tasks: {said}")
+	}
+	for _ in 0..<100 {
+		let text = fs::read_to_string(name, root) catch {
+			time::sleep(50.millis())
+			continue
+		}
+		return text
+	}
+	throw Refused::Because(
+		f"process {pid} wrote no dump of its tasks to {path.display()} within five seconds; was it built with `[build] task-view = \"yes\"`?",
+	)
+}

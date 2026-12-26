@@ -1,0 +1,12 @@
+# The package's own Rust (ADR-rust-boundary-1 D25), reviewed against
+# `rust/build_env.rs`: one accessor per build constant (ADR-host-primitives-v1
+# D1), `pub = false` (D26).
+version = 4
+
+[fn."build_env::package_version"]
+pub = false
+sync = true
+touches = []
+locks = false
+threads = false
+signature = "() -> String"

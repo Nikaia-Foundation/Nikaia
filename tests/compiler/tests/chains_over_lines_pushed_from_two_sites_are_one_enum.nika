@@ -1,0 +1,19 @@
+// Chains over `io::lines()` pushed into one list from two push sites are
+// an enum of their states, as the elements of one list literal are
+// (ADR-chain-loop-v2 D7, #2932): the emitter sees every chain pushed into
+// the list before it writes the first push. Each was a state of its own,
+// which rustc refused (NK1343). The first walk reads every line, so the
+// one after it finds none.
+use std::io
+
+fn main() throws {
+    let mut ss = []
+    ss.push(io::lines().take(1))
+    ss.push(io::lines().skip(1))
+    for s in ss.drain() { println(f"{s.count()}") }
+    let mut ts = [io::lines().take(2)]
+    if ts.len() > 0 {
+        ts.push(io::lines().filter(fn(l) { l.bytes.len() > 1 }))
+    }
+    println(ts.len())
+}

@@ -1,0 +1,21 @@
+// An open number stays an open number where it is carried on (Part I 2.2):
+// an element of a list of literals, a method of an open number that hands
+// back its own type, `!` on one, and what a lambda over open numbers hands
+// back are open numbers the uses decide, not values of no known type.
+use std::task
+
+fn narrow(b: u8) -> u8 {
+	return b
+}
+
+fn main() throws {
+	let xs = [1, 2, 3]
+	let first = xs[0]
+	println(f"{narrow(first)}")
+	let i = 0
+	let from = i.max(2)
+	println(f"{narrow(from)}")
+	println(f"{!5}")
+	let doubled = xs.par_iter(race: task::Race::FirstEnds).map fn(n) { n * 2 }
+	println(f"{doubled > 0}")
+}

@@ -1,0 +1,18 @@
+struct C {
+	pub n: i64,
+}
+
+impl C {
+	pub fn around[T](ref self, f: fn() -> T) -> T sync(f) {
+		return f()
+	}
+
+	pub fn run(ref self) -> i64 sync {
+		return self.around(fn() { 41 + 1 })
+	}
+}
+
+fn main() throws {
+	let c = C { n: 1 }
+	println(f"{c.run()}")
+}

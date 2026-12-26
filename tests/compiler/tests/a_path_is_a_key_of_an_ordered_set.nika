@@ -1,0 +1,38 @@
+// A path orders, equates and hashes as its `==` does (ADR-319 D9, #1116): part
+// by part, each by its bytes. So it keys an ordered set, a map (inside an
+// option and a tuple too) and a hash set, and `a//b` is the key `a/b`.
+use std::collections
+use std::fs
+
+fn main() throws {
+	let mut names: collections::BTreeSet[fs::Path] = collections::BTreeSet()
+	names.insert("a/c")
+	names.insert("a//b")
+	names.insert("a/b")
+	names.insert("a.b")
+	names.insert("a")
+	println(names.len())
+	for name in names {
+		println(name.display())
+	}
+
+	let b: fs::Path = "b"
+	let ab: fs::Path = "a/b"
+	let doubled: fs::Path = "a//b"
+	let mut lines: collections::BTreeMap[(fs::Path?, i64), String] = collections::BTreeMap()
+	lines.insert((b, 1), "b one")
+	lines.insert((ab.clone(), 2), "a/b two")
+	lines.insert((ab, 1), "a/b one")
+	lines.insert((null, 7), "no path")
+	lines.insert((doubled, 2), "a//b two")
+	println(lines.len())
+	for (key, line) in lines {
+		println(f"{key.1}: {line}")
+	}
+
+	let mut seen: collections::HashSet[fs::Path] = collections::HashSet()
+	println(seen.insert("a/b"))
+	println(seen.insert("a//b"))
+	println(seen.insert("a/c"))
+	println(seen.len())
+}

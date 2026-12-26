@@ -1,0 +1,13 @@
+// #4704: a function named by its package's path types the lambda a `let` binds,
+// as one of the file's own does.
+use compiler_tests
+
+fn main() throws {
+	let item = compiler_tests::LentItem { n: 4, name: "x" }
+	let read = fn(a) { a.n }
+	println(f"{compiler_tests::lent_beside_one(item, read)}")
+	let more = fn(a: ref compiler_tests::LentItem) { a.n + 1 }
+	println(f"{compiler_tests::lent_beside_one(item, more)}")
+	let count = fn(a) { a.len() }
+	println(f"{compiler_tests::lent_beside_all([item], count)}")
+}

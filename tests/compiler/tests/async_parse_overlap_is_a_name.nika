@@ -1,0 +1,17 @@
+// `overlap` left the reserved words (ADR-async-v7): a program may name a
+// value so, beside the `async` form that replaced `overlap { … }`.
+
+fn sum(xs: Vec[i64]) -> i64 {
+    let mut s = 0
+    for x in xs {
+        s = s + x
+    }
+    return s
+}
+
+fn main() throws {
+    let overlap = 3
+    println(f"{overlap}")
+    let r = (async sum([1, 2, 3]), async sum([4, 5]))
+    println(f"{r.0} {r.1}")
+}

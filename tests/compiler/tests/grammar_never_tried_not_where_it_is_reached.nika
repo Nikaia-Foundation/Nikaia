@@ -1,0 +1,41 @@
+// What NK1386 leaves alone (Part II 10.8): the longer alternative first, an
+// earlier alternative whose action can fail (the parse goes on to the next),
+// and a rule handed values, which is never written alike.
+
+enum Big { Big }
+
+impl Error for Big {
+	fn message(ref self) -> String {
+		"big"
+	}
+}
+
+fn check(n: i64) -> i64 throws {
+	if n > 5 {
+		throw Big::Big
+	}
+	return n
+}
+
+grammar P {
+	entry rule le -> String =
+		"<=" -> { "le" }
+		| "<" -> { "lt" }
+	entry rule ab -> String =
+		"a" "b" -> { "ab" }
+		| "a" -> { "a" }
+	entry rule optional -> i64 =
+		"x"? -> { check(9) }
+		| "9" -> { 100 }
+	entry rule handed -> i64 =
+		digits(1) "x" -> { 1 }
+		| digits(2) -> { 2 }
+	rule digits(n: i64) -> i64 = digit{n} -> { n }
+}
+
+fn main() throws {
+	println(P::le("<=") catch { "fail" })
+	println(P::ab("ab") catch { "fail" })
+	println(f"{P::optional("9") catch { -1 }}")
+	println(f"{P::handed("42") catch { -1 }}")
+}

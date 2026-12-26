@@ -1,0 +1,51 @@
+// ADR-text-representation-v2 D36: a package decodes the text it reads with a
+// rule of its own, `impl text::Decode`, and `text::decoded(raw, rule)` hands
+// back the decoded text: `raw` itself where `plain` says there is nothing to
+// decode, else the pieces in order (D38: decoded once, into text of its own).
+// `pieces` stops where `each` answers `false`.
+
+use std::text
+
+// `''` in a single-quoted YAML scalar is one `'`.
+struct Doubled {}
+
+impl text::Decode for Doubled {
+	fn plain(ref self, raw: String) -> bool sync {
+		return !raw.contains("''")
+	}
+
+	fn pieces(ref self, raw: String, each: fn(text::Piece) -> bool sync) sync {
+		let bs = raw.bytes
+		let n = bs.len() as i64
+		let mut start = 0
+		let mut i = 0
+		while i < n {
+			if bs[i] == 39 && i + 1 < n && bs[i + 1] == 39 {
+				if !each(text::Piece::Raw(start, i)) {
+					return
+				}
+				if !each(text::Piece::Char('\'')) {
+					return
+				}
+				i += 2
+				start = i
+			} else {
+				i += 1
+			}
+		}
+		each(text::Piece::Raw(start, n))
+	}
+}
+
+fn main() throws {
+	println(text::decoded("it''s ''x''", Doubled {}))
+	println(text::decoded("nothing to decode", Doubled {}))
+	println(text::decoded("''''", Doubled {}))
+	println(text::decoded("", Doubled {}))
+	let mut seen = 0
+	Doubled {}.pieces("a''b''c", fn(p) {
+		seen += 1
+		return seen < 2
+	})
+	println(f"{seen} pieces asked for")
+}

@@ -1,0 +1,65 @@
+// A failure that leaves a group early waits for the group's tasks still
+// running, and their failures are joined to it with `and then:`
+// (ADR-async-v7 D21, "Early exit waits; it does not cancel", #2981). The
+// later task still sleeps where the first one's failure arrives; dropped at
+// its pause, its failure was lost.
+
+use std::time
+
+enum LoadError {
+	Missing(String),
+	Broken(String),
+}
+
+impl Error for LoadError {
+	fn message(ref self) -> String {
+		match self {
+			LoadError::Missing(w) => { return f"{w} is missing" }
+			LoadError::Broken(w) => { return f"{w} is broken" }
+		}
+	}
+}
+
+fn load_later(which: String, wait: i64) -> String throws {
+	time::sleep(wait.millis())
+	if which == "a" { throw LoadError::Missing(which) }
+	throw LoadError::Broken(which)
+}
+
+fn tuple() -> String throws {
+	async {
+		let (x, y) = (async load_later("a", 1), async load_later("b", 50))
+		println(x)
+		println(y)
+	}
+	return ""
+}
+
+fn bindings() -> String throws {
+	async {
+		let x = async load_later("a", 1)
+		let y = async load_later("b", 50)
+		println(x)
+		println(y)
+	}
+	return ""
+}
+
+fn earlier_binding() -> String throws {
+	async {
+		let y = async load_later("b", 50)
+		let x = async load_later("a", 1)
+		println(x)
+		println(y)
+	}
+	return ""
+}
+
+fn main() throws {
+	let a = tuple() catch { error.full() }
+	println(a)
+	let b = bindings() catch { error.full() }
+	println(b)
+	let c = earlier_binding() catch { error.full() }
+	println(c)
+}

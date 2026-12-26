@@ -1,0 +1,29 @@
+bounds in tests/bounds_an_inner_lists_length_is_a_length_of_the_walk.nika: 18 indexes, 10 proved; 10 operations, 5 proved
+    15  self.ws[0]     checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    20  self.ws[0][i]  proved
+    20  self.ws[0]     proved
+    21  i += 1         proved
+    22  self.ws[0][j]  proved
+    22  self.ws[0]     proved
+    23  j += 1         proved
+    24  t += …         checked: a counter the loop on line 19 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    30  self.ws[f]     checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)
+    34  self.ws[f][i]  checked: a counter the loop on line 33 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    34  self.ws[f]     proved
+    35  i += 1         proved
+    36  self.ws[1]     checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    37  t += …         checked: a counter the loop on line 33 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    44  ws[f]          checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)
+    48  ws[f][i]       proved
+    48  ws[f]          proved
+    49  ws[f][i]       proved
+    49  ws[f]          proved
+    49  w + 1          checked: a value read out of a list, of which the walk knows no fact (#797, #798): another read
+    50  i += 1         proved
+    51  t += …         checked: a counter the loop on line 47 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    57  ws[f]          checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)
+    61  ws[f][i]       checked: a counter the loop on line 60 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    61  ws[f]          proved
+    62  ws[1]          checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    63  i += 1         proved
+    64  t += …         checked: a counter the loop on line 60 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)

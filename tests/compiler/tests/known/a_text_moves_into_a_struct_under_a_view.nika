@@ -1,0 +1,11 @@
+// Known defect: A text moved into a struct while a view of it is still read is an internal compiler error (#4866)
+
+struct Named { text: String }
+
+fn main() throws {
+	let text = f"ab{1}"
+	let v = text.bytes
+	let n = Named { text: text }
+	println(v.len())
+	println(n.text)
+}

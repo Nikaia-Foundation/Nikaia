@@ -1,0 +1,13 @@
+// Known defect: A part two fields deep that leaves its parameter is an internal compiler error (#4867)
+
+struct In { xs: Vec[i64], one: Vec[i64]? }
+struct Out { i: In }
+
+fn some(o: Out) -> Vec[i64]? {
+	return o.i.one
+}
+
+fn main() throws {
+	let o = Out { i: In { xs: [1], one: [2] } }
+	println(some(o)?.len() ?? 0)
+}

@@ -1,0 +1,110 @@
+// A block that joins on the executor pauses, and its branches travel in the
+// function's own channel (ADR-292): what an `async` group and `select` compute. The
+// `sync` column, what they lower to, a failure that leaves `main` and what
+// `rustc` says stay in `crates/nikaia/tests/joining.rs`.
+
+fn joining_twice(n: i64) -> i64 {
+    return n * 2
+}
+
+// D1: a tuple of tasks that cannot pause is still a pause.
+test "a tuple of tasks that cannot pause is a pause" {
+    let pair = (async joining_twice(3), async joining_twice(4))
+    assert(pair.0 == 6)
+    assert(pair.1 == 8)
+}
+
+fn joining_a() -> i64 { return 1 }
+fn joining_b() -> i64 { return 2 }
+
+// The same for a race, because it is the same mechanism. One of the two tasks
+// wins and the other is cancelled; which one is the executor's to say, so
+// this asserts that a task answered.
+test "a race of tasks that cannot pause is a pause" {
+    let got = async(race) {
+        joining_a()
+        joining_b()
+    }
+    assert(got == 1 || got == 2)
+}
+
+// An error type of this program's own, so the channel is a `Thrown<E>`.
+enum JoiningLoadError {
+    Missing(String),
+    Broken(String),
+}
+
+impl Error for JoiningLoadError {
+    fn message(self) -> String {
+        match self {
+            JoiningLoadError::Missing(w) => { return f"{w} is missing" }
+            JoiningLoadError::Broken(w) => { return f"{w} is broken" }
+        }
+    }
+}
+
+fn joining_load(keep which: String) -> String throws {
+    if which == "a" {
+        throw JoiningLoadError::Missing(which)
+    }
+    if which == "b" {
+        throw JoiningLoadError::Broken(which)
+    }
+    return which
+}
+
+fn joining_own_channel() -> String throws {
+    let pair = (async joining_load("c"), async joining_load("d"))
+    return f"{pair.0} {pair.1}"
+}
+
+// D2: a branch travels in the function's own channel.
+test "a branch travels in the functions own channel" {
+    let got = joining_own_channel()
+    assert(got == "c d")
+}
+
+fn joining_catch_on_the_block() -> String {
+    let pair = async { (async joining_load("a"), async joining_load("b")) } catch {
+        return f"caught: {error}"
+    }
+    return f"{pair.0} {pair.1}"
+}
+
+// D1: a `catch` after an `async` group takes the group's failure
+// (ADR-async-v7 D21, D22 step 4), as ADR-292 D4's own written example meant.
+test "a handler on the block gets the blocks outcome" {
+    let got = joining_catch_on_the_block()
+    assert(got == "caught: a is missing")
+}
+
+fn joining_match_on_the_block() -> String {
+    let pair = async { (async joining_load("a"), async joining_load("b")) } catch {
+        match error {
+            JoiningLoadError::Missing(w) => { return f"missing {w}" }
+            JoiningLoadError::Broken(w) => { return f"broken {w}" }
+        }
+    }
+    return f"{pair.0} {pair.1}"
+}
+
+// D2: and the handler binds what the tasks threw. The first failure in start
+// order is what the handler is handed.
+test "a handler on the block matches the branches variants" {
+    let got = joining_match_on_the_block()
+    assert(got == "missing a")
+}
+
+fn joining_catch_on_a_race() -> String {
+    let got = async(race) {
+        joining_load("a")
+        joining_load("b")
+    } catch { return f"caught: {error}" }
+    return got
+}
+
+// The same for a race, whose first task to end is its outcome, a failure too.
+test "a handler on a race gets the blocks outcome" {
+    let got = joining_catch_on_a_race()
+    assert(got == "caught: a is missing" || got == "caught: b is broken")
+}

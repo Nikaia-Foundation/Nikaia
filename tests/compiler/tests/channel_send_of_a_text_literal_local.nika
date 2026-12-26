@@ -1,0 +1,22 @@
+// A local of static text sent on a channel of `String` is text of its own
+// (#3401): the send keeps its value (`keeps = ["value"]`), as `v.push(s)`
+// does, so the lowering declares the local `String`; it was `&str`, and
+// rustc refused the send.
+use std::channel
+
+fn main() throws {
+	let (tx, rx) = channel::bounded[String](8)
+	// The sends run in a task of their own: `main` holds `rx` (ADR-wait-order-v1 D2).
+	let w = async(detached) fn {
+		let s = "v"
+		tx.send(s)
+		let t = "w"
+		match tx.try_send(t) {
+			channel::TrySend::Sent => {},
+			else => println("not sent"),
+		}
+	}
+	println(rx.recv() ?? "none")
+	println(rx.recv() ?? "none")
+	w.join()
+}

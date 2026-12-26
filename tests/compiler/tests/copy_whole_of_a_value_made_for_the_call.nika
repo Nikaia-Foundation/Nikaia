@@ -1,0 +1,29 @@
+// **`NK1394` on a value made for a call and lent to a parameter the callee
+// copies whole** (#3823): `build(i)` is made for the call, and `append` copies
+// every element of `ts` into `out`, so the list is copied and dropped where
+// handing it over would cost nothing.
+enum Tree {
+	Leaf(String),
+	Node(String, Vec[Tree]),
+}
+
+// Copies every element of the lent `ts` into `out`.
+fn append(mut out: Vec[Tree], ts: Vec[Tree]) {
+	for t in ts {
+		out.push(t.clone())
+	}
+}
+
+fn build(i: i64) -> Vec[Tree] {
+	return [Tree::Node(f"n{i}", [Tree::Leaf("a"), Tree::Leaf("b")])]
+}
+
+fn main() throws {
+	let mut out: Vec[Tree] = []
+	let mut i = 0
+	while i < 3 {
+		append(out, build(i))
+		i += 1
+	}
+	println(f"{out.len()}")
+}

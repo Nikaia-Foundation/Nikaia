@@ -1,0 +1,10 @@
+error[NK1407]: `sqlite3_column_blob` can't take its result's length from `n + 1`.
+  --> tests/a_c_length_from_an_expression_is_refused.nika:9:2
+   |
+ 9 | 	fn sqlite3_column_blob(mut stmt: sqlite3_stmt, n: i32) -> ref Array[u8]? of stmt
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `len n + 1` is none of the four sources a length is taken from.
+   = note: A `len` names a parameter of the declaration that is a number, an out-parameter that is a `ref mut` of a number, a constant, or a call of another declaration of the same block whose arguments are parameters of this one and whose every handle parameter is `ref` (ADR-c-boundary-v2 D15).
+   = help: Write one of the four: `len n`, `len size` for a `ref mut` number the call fills, `len 16`, or `len f(h, i)` for a declaration that only reads the handle; a length worked out of several is worked out in C or after the call.
+1 type error

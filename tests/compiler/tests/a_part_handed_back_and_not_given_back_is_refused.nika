@@ -1,0 +1,38 @@
+/// **A part of a `mut` parameter handed back leaves the parameter without
+/// it** (`NK2108`, ADR-views-v5 D33, #4969): by `return`, as the last value,
+/// and on the branch that did not hand it on, since the arm took it out where
+/// it opened. The last one lost the caller's value and said nothing.
+enum Kind { Text(Vec[i64]), None }
+
+fn returned(mut kind: Kind) -> Vec[i64] {
+	match kind {
+		Kind::Text(list) => return list,
+		Kind::None => return [],
+	}
+}
+
+fn last_value(mut kind: Kind) -> Vec[i64] {
+	match kind {
+		Kind::Text(list) => list,
+		Kind::None => [],
+	}
+}
+
+fn on_one_branch(mut kind: Kind, wanted: bool) -> Vec[i64] {
+	match kind {
+		Kind::Text(list) => {
+			if wanted {
+				let mine = list
+				kind = Kind::None
+				return mine
+			}
+		},
+		Kind::None => {},
+	}
+	return []
+}
+
+fn main() throws {
+	let mut kind = Kind::Text([7, 8])
+	println(f"{returned(kind).len()} {last_value(kind).len()} {on_one_branch(kind, false).len()}")
+}

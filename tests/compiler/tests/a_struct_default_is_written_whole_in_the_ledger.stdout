@@ -1,0 +1,8 @@
+13
+9
+
+exit 0
+[fn."Digits::called"] signature = "(input: ?; limits: Limits = Limits { a: 3, b: 4 }) -> i64"
+[fn."Digits::given"] signature = "(input: ?; limits: Limits = Limits { a: 5, b: 6 }) -> i64"
+[fn."f"] signature = "(n: i64; limits: Limits = Limits { a: 1, b: 2 }) -> i64"
+[fn."g"] signature = "(n: i64; limits: Limits = Limits { a: 3, b: 4 }) -> i64"

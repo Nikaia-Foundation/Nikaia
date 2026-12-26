@@ -1,0 +1,15 @@
+hä|bčd|x
+hä|bčd|x€
+a,b
+[]
+[ž ž]
+[ab€]
+ééé
+unexpected end of input, expected `x == a` at line 1, column 4
+expected `word_char(x, stop)`; found unexpected token `x` at line 1, column 2
+invalid UTF-8 at byte 4: 0xff at line 1, column 5
+aé
+bc
+dé
+€f
+scans: 1

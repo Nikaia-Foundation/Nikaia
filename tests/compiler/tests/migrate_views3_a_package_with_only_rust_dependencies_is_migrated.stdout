@@ -1,0 +1,5 @@
+exit: 0
+migrated TMP/words/src/main.nika
+pub fn count(text: String) -> i64 {
+    return text.bytes.len()
+}

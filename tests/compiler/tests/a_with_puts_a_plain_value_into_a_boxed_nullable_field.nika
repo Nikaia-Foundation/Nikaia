@@ -1,0 +1,25 @@
+// A field of a recursive type is held in a box (ADR-246 D3); a `with` that
+// gives a nullable one a plain value puts it in the box as present (Part I
+// 2.3), as a literal does.
+struct Branch { leaf: i64, back: Tree? }
+
+struct Tree { n: i64, branch: Branch? }
+
+fn grown(tree: Tree, leaf: i64) -> Tree {
+	return tree with { branch: Branch { leaf: leaf, back: null } }
+}
+
+fn main() throws {
+	let bare = Tree { n: 1, branch: null }
+	let one = bare with { n: 2, branch: Branch { leaf: 3, back: null } }
+	println(f"a value: {one.n} {one.branch?.leaf ?? 0}")
+	let branch = Branch { leaf: 4, back: one }
+	let two = Tree { n: 5, branch: null } with { branch }
+	println(f"the shorthand: {two.branch?.leaf ?? 0} {two.branch?.back?.branch?.leaf ?? 0}")
+	let maybe: Branch? = Branch { leaf: 6, back: null }
+	let three = two with { branch: maybe }
+	println(f"a nullable value: {three.branch?.leaf ?? 0}")
+	let four = three with { branch: null }
+	println(f"null: {four.branch == null}")
+	println(f"handed back: {grown(four, 7).branch?.leaf ?? 0}")
+}

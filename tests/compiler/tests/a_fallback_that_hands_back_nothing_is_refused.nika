@@ -1,0 +1,15 @@
+// Known defect: The checker accepts a `??` whose fallback is a call returning nothing (#3662)
+// `a ?? b` is one value, so the fallback is of the type the left side holds
+// (Part I 3.5): a call that hands back nothing is refused as NK1103, never
+// left to rustc (`i64: From<()>`).
+use std::text
+
+fn stop(_said: String) {}
+
+fn main() throws {
+	let s = "a/b"
+	let x: i64 = text::parse_i64(s) ?? stop("no")
+	let (a, b) = s.split_once("/") ?? stop("no")
+	text::parse_i64(s) ?? stop("no")
+	println(f"{x} {a} {b}")
+}

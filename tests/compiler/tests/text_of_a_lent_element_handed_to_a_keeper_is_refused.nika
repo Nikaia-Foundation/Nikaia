@@ -1,0 +1,41 @@
+// Known defect: Text of an element of a lent list handed to a keeper reaches rustc, not NK1131 (#3687)
+struct P { n: String }
+
+struct B { all: Vec[String] }
+
+fn put(mut b: B, keep x: String) sync {
+	b.all.push(x)
+}
+
+fn pushed(path: ref Vec[String]) -> String sync {
+	let mut s: Vec[String] = []
+	s.push(path[0])
+	return s.join(" ")
+}
+
+fn inserted(path: ref Array[String]) -> String sync {
+	let mut s: Vec[String] = []
+	s.insert(0, path[0])
+	return s.join(" ")
+}
+
+fn kept(path: ref Vec[String]) -> String sync {
+	let mut b = B { all: [] }
+	put(b, path[0])
+	return b.all.join(" ")
+}
+
+fn a_field(path: ref Vec[P]) -> String sync {
+	let mut s: Vec[String] = []
+	s.push(path[0].n)
+	return s.join(" ")
+}
+
+fn main() throws {
+	let p: Vec[String] = [f"a{1}", "b"]
+	println(pushed(p))
+	println(inserted(p))
+	println(kept(p))
+	let q: Vec[P] = [P { n: f"c{2}" }]
+	println(a_field(q))
+}

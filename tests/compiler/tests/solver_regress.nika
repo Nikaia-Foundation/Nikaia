@@ -1,0 +1,91 @@
+// The solver's regression set (`tests/solver/regress`, #1961): files of the
+// SMT-LIB set (`tests/solver/SOURCES.md`) a fix brought within the limit,
+// run under a work budget of 300000 steps of the proof log (`--budget`,
+// #2107), so a file whose elimination or search grows past it shows as
+// `unknown (steps)` in the diff. A count, not a wall-clock limit: the arm64
+// CI runner overran 10 s on the two SMPT files that take 4 s and 2 s on an
+// x86 machine (`docs/measuring.md`: count, never time). The files need 31128
+// (Diffusion2D), 225922 (Referendum), 851 (c_inference, which its cases stop
+// first), 9967 (bofill) and 79 steps (clock_synchro), the same on every
+// machine.
+// QF_LIA bofill-scheduling SMT_real_LIA-ex2360_2400_100 took about 25 s on the rod before c29e706e1
+// (the equality elimination compared every pair of bounds each round, #1957)
+// and about 2 s since. QF_LIA 20231117-c_inference 30_30_86_7_sat ran past
+// its time limit while only the theory checks that pivot counted toward the
+// budget (#2011); since a check costs one case and two more a pivot (#2048)
+// it ended `unknown (cases)` within about 3 s; since the strategy table's
+// row for its class walks first (#4021), the walk refutes it in 76 cases.
+// QF_LIA 20220307-SMPT Diffusion2D-PT-D50N010-RC-00 took about 19 s while
+// each round of the equality elimination copied and tidied every bound
+// again; since it substitutes in place and tidies only what changed, about
+// 4 s (#2012). Referendum-PT-0200-RF-00 took about 20 s while each
+// combination looked every assumed literal up in the other set, in the
+// engine and in the certificate checker; since the two sorted sets are
+// merged, about 2 s (#2012). RwMutex-PT-r0100w0010-RF-00 ran past 10 s on
+// 4c891b92 while each bound carried the literals it assumes; since a Farkas
+// lemma walks its sources' steps (dd6a788ff) and the elimination reads
+// them in place (5a15299ba), about 1 s (#2086). SharedMemory-PT-000020-RF-00
+// ran past 60 s while each reduction step of the elimination walked every
+// row for each pair of columns; since it sums each pair over the rows of
+// one column, about 2.5 s (#2086). Both are costs per step, not more steps:
+// on the unfixed tree this test ran past its 300 s.
+// QF_LRA sal carpark-Carpark2-ausgabe-6 (#1967) took about 6 s on the rod
+// until 310f645c6 (the simplex's propagation scanned the trail for each
+// atom), and QF_LRA spider_benchmarks current_frame.base (#1968) about 8 s;
+// at opt-level 3 (c41d26781, #2004) both take under 0.1 s. They need 7983
+// and 4541 steps. Their old cost was the price of each step, not the number
+// of steps, so the budget does not catch its return; the measuring rod's
+// count of instructions does (`docs/measuring.md`).
+// QF_LRA clock_synchro clocksynchro_8clocks.main_invar.base answered
+// `unknown (overflow)` until 45c6fe94b (#2307, #2400): every pivot of its
+// simplex formed a row past `i64` in single width; combined in double width
+// and reduced by its gcd it fits, and the file is proved in 79 steps.
+// QF_LIA rings_preprocessed ring_2exp4_5vars_3ite_unsat needs 31150 cases,
+// past the build-time 1024 (its line in the first run is `unknown (cases)`),
+// so a second run gives it alone a case budget of 65536 (`--cases`, #1962):
+// `compare` scored it unknown at 10 s until fe3e835a5 (#2090) ran ours there
+// under the time limit alone, and dfbb7772a (the simplex refreshes only the
+// rows a changed variable stands in) brought it to about 8 s.
+// RwMutex-PT-r0100w0010-RF-00 was refuted in 2208 cases while a theory
+// check could spend past its case share; since each check stops at its
+// share (#4089) it needs 3234, so a third run gives it 4096, the smallest
+// power of four that solves it.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia`: the nearest ancestor whose executable has that name.
+// `nikaia run` replaces itself with its program, so the compiler is not
+// always the parent (#1305). No path is guessed: without one the test stops
+// and says why.
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain()
+	let ring = "tests/solver/regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2"
+	let rw = "tests/solver/regress/20220307-SMPT-RwMutex-PT-r0100w0010-RF-00.smt2"
+	for extra in [["tests/solver/regress"], ["--cases", "65536", ring], ["--cases", "4096", rw]] {
+		let mut all: Vec[String] = ["run", "scripts/solver.nika", "--", "run", "--budget", "300000"]
+		for a in extra { all.push(a.clone()) }
+		let out = process::command(nikaia, all.clone()).dir(repo).run()
+		println(out.stdout.trim())
+		// A failed inner run names its cause in the diff (#1305).
+		if !out.ok || !out.stderr.trim().is_empty() {
+			println(f"inner run `nikaia {all.join(" ")}` exited {out.code}, stderr:")
+			let said = out.stderr.trim()
+			if said.is_empty() { println("(empty)") } else { println(said) }
+		}
+	}
+}

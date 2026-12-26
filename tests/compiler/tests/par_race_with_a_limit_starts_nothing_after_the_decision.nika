@@ -1,0 +1,22 @@
+// #3505: with `limit: 2`, a race over a walk (ADR-async-v7 D48) runs two
+// elements at once, and an element not yet started when the race is
+// decided never starts.
+use std::task
+use std::time
+
+fn visit(n: i64) -> i64 throws {
+	println(f"start {n}")
+	if n == 1 {
+		time::sleep(10.millis())
+	} else {
+		time::sleep(100.millis())
+	}
+	return n
+}
+
+fn main() throws {
+	let won = [1, 2, 3, 4].par_iter(limit: 2, race: task::Race::FirstEnds).map fn(n) { visit(n) }
+	println(f"won {won}")
+	time::sleep(200.millis())
+	println("end")
+}

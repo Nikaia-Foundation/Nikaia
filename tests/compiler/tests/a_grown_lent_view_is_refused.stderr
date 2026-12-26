@@ -1,0 +1,10 @@
+error[NK2106]: `w` is given to `s`, which changes it, but `w` is only borrowed here.
+  --> tests/a_grown_lent_view_is_refused.nika:6:3
+   |
+ 6 | 		let mut s = w
+   |   ^^^^^^^^^^^^^
+   |
+   = note: `w` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place): a view that changes takes its text, which is not yours to give (ADR-text-representation-v2 D33).
+   = note: Nikaia never makes a copy behind your back.
+   = help: Hand over a copy: `w.clone()`; or, where `w` is a parameter, take it as `keep w`.
+

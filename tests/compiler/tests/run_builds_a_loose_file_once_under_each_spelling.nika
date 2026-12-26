@@ -1,0 +1,48 @@
+// A file outside any project, run under two spellings of its path in turn
+// (`stop.nika`, `./stop.nika`), is lowered once: the program is built under
+// the file's canonical path, and `nikaia run` hands the spelling it was given
+// to the program, whose stop still names the file that way (ADR-300 D10,
+// #2449). Before the fix each switch of spelling built the program again.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn run(nikaia: String, tmp: ref fs::Root, given: String) throws {
+	let at = tmp.path().to_text()
+	let out = process::command(
+		"sh",
+		[
+			"-c",
+			"cd \"$2\" && : > trace && NIKAIA_WRAPPER_TRACE=\"$2/trace\" NIKAIA_CACHE_DIR=\"$2/cache\" \"$0\" run \"$1\" 2>&1",
+			nikaia,
+			given.clone(),
+			at.clone(),
+		],
+	).run()
+	let built = process::command(
+		"sh",
+		["-c", "grep -c '^stop ledger inferred' \"$0/trace\"", at],
+	).run().stdout.trim().clone()
+	let stop = out.stdout.trim().clone()
+	println(f"{given}: lowered {built} time(s), stop names it: {stop.starts_with(f"{given}:6: the program stopped")}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	fs::write(
+		"stop.nika",
+		tmp,
+		"use std::env\n\nfn main() throws {\n\tlet xs = [1, 2, 3]\n\tlet i = 7 - (env::var(\"NIKAIA_NO_SUCH_WORDS\") ?? \"\").bytes.len()\n\tprintln(f\"{xs[i]}\")\n}\n",
+	)
+	run(nikaia.clone(), tmp, "stop.nika")
+	run(nikaia.clone(), tmp, "./stop.nika")
+	run(nikaia.clone(), tmp, "stop.nika")
+	run(nikaia, tmp, "./stop.nika")
+}

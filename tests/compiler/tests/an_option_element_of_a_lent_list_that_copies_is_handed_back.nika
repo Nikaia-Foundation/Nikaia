@@ -1,0 +1,32 @@
+// What copies out of a lent list of options, and a copy taken with
+// `clone`, still run (#3741).
+struct P {
+	x: i64,
+}
+
+fn number(v: ref Vec[i64?], j: i64) -> i64? {
+	return v[j]
+}
+
+fn point(v: ref Vec[P?], j: i64) -> P? {
+	return v[j]
+}
+
+fn copied(v: ref Vec[String?], j: i64, b: bool) -> String? {
+	let n = match b {
+		true => null,
+		else => v[j]?.clone(),
+	}
+	return n
+}
+
+fn main() throws {
+	let ns: Vec[i64?] = [4, null]
+	println(f"{number(ns, 0) ?? 0}")
+	let ps: Vec[P?] = [P { x: 3 }, null]
+	let p = point(ps, 0) ?? P { x: 0 }
+	println(f"{p.x}")
+	let ss: Vec[String?] = ["a", null]
+	println(copied(ss, 0, false) ?? "-")
+	println(copied(ss, 1, false) ?? "-")
+}

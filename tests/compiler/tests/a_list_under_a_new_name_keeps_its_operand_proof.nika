@@ -1,0 +1,77 @@
+// A list whose every value is checked keeps that under a new name, and when
+// another such list is appended (ADR-raw-sinks-1 D18): `renamed` hands on
+// `let listed = files`, `joined` extends it by a second checked list.
+// Their twins stay `NK1308` (here warnings, `raw-sinks = "warn"`):
+// `loose_join` extends by a list nobody checked, `loose_push` puts an
+// unchecked text into the renamed list, `loose_name` renames a list that
+// already holds one.
+// The programs run in a branch not taken.
+use std::cli
+use std::process
+
+fn outside() -> String throws {
+    return process::command("git", ["diff", "--name-only"]).run().stdout.trim().clone()
+}
+
+fn renamed() throws {
+    let mut files: Vec[String] = []
+    let name = outside()
+    if !process::is_operand(name) { process::exit(2) }
+    files.push(name)
+    let listed = files
+    process::command("git", listed).run()
+}
+
+fn joined() throws {
+    let mut files: Vec[String] = []
+    let mut partial: Vec[String] = []
+    let name = outside()
+    if !process::is_operand(name) { process::exit(2) }
+    files.push(name)
+    let other = outside()
+    if !process::is_operand(other) { process::exit(2) }
+    partial.push(other)
+    let mut listed = files
+    listed.extend(partial)
+    process::command("git", listed).run()
+}
+
+fn loose_join() throws {
+    let mut files: Vec[String] = []
+    let mut partial: Vec[String] = []
+    let name = outside()
+    if !process::is_operand(name) { process::exit(2) }
+    files.push(name)
+    partial.push(outside())
+    let mut listed = files
+    listed.extend(partial)
+    process::command("git", listed).run()
+}
+
+fn loose_push() throws {
+    let mut files: Vec[String] = []
+    let name = outside()
+    if !process::is_operand(name) { process::exit(2) }
+    files.push(name)
+    let mut listed = files
+    listed.push(outside())
+    process::command("git", listed).run()
+}
+
+fn loose_name() throws {
+    let mut files: Vec[String] = []
+    files.push(outside())
+    let listed = files
+    process::command("git", listed).run()
+}
+
+fn main() throws {
+    if cli::args().len() > 7 {
+        renamed()
+        joined()
+        loose_join()
+        loose_push()
+        loose_name()
+    }
+    println("built")
+}

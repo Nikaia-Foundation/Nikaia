@@ -1,0 +1,2 @@
+asserts in tests/a_written_value_name_refutes_the_old_one.nika: 1 - not proved 1 (refused 1, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 0 (proved 0, preconditions proved at every call 0)
+  tests/a_written_value_name_refutes_the_old_one.nika:11  assert(r.why == "")  refused, not proved: it is false every time it is reached (the value written before it is not the one it names)

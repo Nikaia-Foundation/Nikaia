@@ -1,0 +1,25 @@
+error[NK1253]: `P` names its fields, so its pattern is `P { … }`, not `P(…)`.
+   --> tests/a_pattern_of_the_other_shape_is_refused.nika:17:2
+    |
+ 17 | 	match p {
+    |  ^^^^^^^^^
+    |
+    = note: A struct and a variant with named fields are matched field by field; only a variant that carries its values by position is matched by position (Part I 3.4).
+    = help: Write `P { .. }` and name the fields you need; over `error`, `P => …` takes the whole error.
+error[NK1253]: `E::B` names its fields, so its pattern is `E::B { … }`, not `E::B(…)`.
+   --> tests/a_pattern_of_the_other_shape_is_refused.nika:21:2
+    |
+ 21 | 	match b {
+    |  ^^^^^^^^^
+    |
+    = note: A struct and a variant with named fields are matched field by field; only a variant that carries its values by position is matched by position (Part I 3.4).
+    = help: Write `E::B { .. }` and name the fields you need; over `error`, `E::B => …` takes the whole error.
+error[NK1253]: `E::A` carries its values by position, so its pattern is `E::A(…)`, not `E::A { … }`.
+   --> tests/a_pattern_of_the_other_shape_is_refused.nika:25:2
+    |
+ 25 | 	match a {
+    |  ^^^^^^^^^
+    |
+    = note: A variant that carries its values by position is matched by position, in order (Part I 3.4).
+    = help: Write `E::A(_)` and bind the parts you need.
+3 type errors

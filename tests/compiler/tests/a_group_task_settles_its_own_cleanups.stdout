@@ -1,0 +1,14 @@
+the first task
+  raised at refuse
+  started at both
+  arrived at both
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  cleaning up a `Flaky` failed: first would not flush
+    raised at both
+  and then:
+  cleaning up a `Flaky` failed: second would not flush
+    raised at both
+    started at both
+    arrived at both
+both 0

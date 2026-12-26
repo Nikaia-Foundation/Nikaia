@@ -1,0 +1,11 @@
+fallback: the task is over its memory budget
+0
+crash fallback
+1
+paused crash fallback
+2
+bound crash fallback
+3
+detached crash fallback
+4
+2

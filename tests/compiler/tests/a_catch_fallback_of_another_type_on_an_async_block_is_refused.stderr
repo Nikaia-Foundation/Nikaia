@@ -1,0 +1,29 @@
+error[NK1103]: This `catch` hands back `()`, but the value it guards is `i64`.
+   --> tests/a_catch_fallback_of_another_type_on_an_async_block_is_refused.nika:21:5
+    |
+ 21 |     let k = async(within: 20.millis()) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Hand back an `i64`, or `null` to make the value an `i64?` (Part I 7.1).
+error[NK1103]: This `catch` hands back `()`, but the value it guards is `i64`.
+   --> tests/a_catch_fallback_of_another_type_on_an_async_block_is_refused.nika:29:5
+    |
+ 29 |     let k = async {
+    |     ^^^^^^^^^^^^^^^
+    |
+    = help: Hand back an `i64`, or `null` to make the value an `i64?` (Part I 7.1).
+error[NK1103]: This `catch` hands back `()`, but the value it guards is `i64`.
+   --> tests/a_catch_fallback_of_another_type_on_an_async_block_is_refused.nika:37:5
+    |
+ 37 |     let k = async(race) {
+    |     ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Hand back an `i64`, or `null` to make the value an `i64?` (Part I 7.1).
+error[NK1103]: This `catch` hands back `()`, but the value it guards is `i64`.
+   --> tests/a_catch_fallback_of_another_type_on_an_async_block_is_refused.nika:45:5
+    |
+ 45 |     let k = fails(5) catch { println("caught") }
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Hand back an `i64`, or `null` to make the value an `i64?` (Part I 7.1).
+4 type errors

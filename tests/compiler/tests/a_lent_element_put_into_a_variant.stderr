@@ -1,0 +1,8 @@
+error[NK1106]: `Box2::One` holds a `Part` of its own, but you're giving it a view of a `Part`.
+  --> tests/a_lent_element_put_into_a_variant.nika:7:20
+   |
+ 7 | 		return Box2::One(one)
+   |                    ^^^
+   |
+   = help: Write `.clone()` to turn this view into a value of its own.
+1 type error

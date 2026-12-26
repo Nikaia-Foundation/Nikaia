@@ -1,0 +1,12 @@
+use std::collections
+
+fn first(places: collections::HashMap[String, Vec[(i64, bool)]], k: String) -> (i64, bool)? {
+	return places.get(k)?.get(0)
+}
+
+fn main() throws {
+	let mut m: collections::HashMap[String, Vec[(i64, bool)]] = collections::HashMap()
+	m.insert("a", [(1, true)])
+	let r = first(m, "a")
+	println(r?.0 ?? 0)
+}

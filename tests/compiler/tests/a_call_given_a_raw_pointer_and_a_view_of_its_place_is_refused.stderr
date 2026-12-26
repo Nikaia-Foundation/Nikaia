@@ -1,0 +1,11 @@
+error[NK2305]: `v` is read here, but `poke` may change `xs` through `p` in the same call.
+   --> tests/a_call_given_a_raw_pointer_and_a_view_of_its_place_is_refused.nika:15:3
+    |
+ 14 | 		let v = xs[0..<2]
+    |       - `v` is a view into `xs`
+ 15 | 		println(f"{poke(p, v)}")
+    |   ^ `xs` is handed to `poke` to change through `p`, and read through `v`
+    |
+    = note: A `raw::PointerMut` into `xs` lends `xs` for the whole call, as a `mut` parameter does, so no argument beside it reads `xs`.
+    = help: Read what you need into a value of its own before the call, with `v.clone()`, and hand that.
+1 change to data a view still to be used may point into

@@ -1,0 +1,13 @@
+// #2575, ADR-pointers-v1 D6: a pointer into a place handed back as the
+// function's value leaves the place's scope (NK2307).
+use std::raw
+
+fn first(mut xs: Vec[i64]) -> raw::PointerMut[i64] {
+	unsafe { raw::address_mut(xs[0]) }
+}
+
+fn main() throws {
+	let mut v: Vec[i64] = [1, 2]
+	let p = first(v)
+	println(f"{v.len()}")
+}

@@ -1,0 +1,36 @@
+// A kind arm handing back the narrowed text of a `ref K` parameter beside an
+// arm that never gives a value (`panic`, a function returning `never`, a
+// `throw`) is a view of the parameter, as beside a jump (Part I 7.1,
+// ADR-type-kinds-v1 D10, #3987)
+use std::process
+
+fn text[K](key: ref K) -> String sync {
+	return match K::kind {
+		Text => key,
+		else => panic("no"),
+	}
+}
+
+fn stop() -> never {
+	panic("stop")
+}
+
+fn own[K](key: ref K) -> String sync {
+	return match K::kind {
+		Text => key,
+		else => stop(),
+	}
+}
+
+fn ended[K](key: ref K) -> String throws {
+	return match K::kind {
+		Text => key,
+		else => process::exit(2),
+	}
+}
+
+fn main() throws {
+	println(text("ab"))
+	println(own("cd"))
+	println(ended("ef"))
+}

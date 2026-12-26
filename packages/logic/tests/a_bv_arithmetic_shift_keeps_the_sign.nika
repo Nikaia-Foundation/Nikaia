@@ -1,0 +1,24 @@
+// The arithmetic shift of ADR-solver-bv-v1 D4: `bvashr` a barrel shifter of
+// `⌈log2 w⌉` stages whose vacated bits are the sign bit, so a shift by `w`
+// or more gives every bit the sign. Every `unsat` is its log checked against
+// the re-blasted script, every `sat` its model on words by `sv_bv_eval` (D6);
+// the exhaustive comparison at widths 1 to 4 is the package's `test` in
+// `sv_bv_eval.nika`.
+use logic
+
+fn line(body: String, status: String) -> String {
+	let text = f"(set-logic QF_BV)\n(set-info :status {status})\n(declare-const x (_ BitVec 4))\n(declare-const y (_ BitVec 4))\n{body}(check-sat)\n"
+	return logic::sv_line_stats(text, "new", false)
+}
+
+fn main() throws {
+	println(f"#x8 shifted by one is #xc: {line("(assert (distinct (bvashr #x8 #x1) #xc))\n", "unsat")}")
+	println(f"a negative shifted past the width is all ones: {line("(assert (bvuge y #x4))\n(assert (bvslt x #x0))\n(assert (distinct (bvashr x y) #xf))\n", "unsat")}")
+	println(f"a non-negative shifted past the width is zero: {line("(assert (bvuge y #x4))\n(assert (bvsge x #x0))\n(assert (distinct (bvashr x y) #x0))\n", "unsat")}")
+	println(f"the sign is kept: {line("(assert (distinct (bvslt (bvashr x y) #x0) (bvslt x #x0)))\n", "unsat")}")
+	println(f"on a non-negative it is bvlshr: {line("(assert (bvsge x #x0))\n(assert (distinct (bvashr x y) (bvlshr x y)))\n", "unsat")}")
+	println(f"it is the complement of bvlshr of the complement: {line("(assert (bvslt x #x0))\n(assert (distinct (bvashr x y) (bvnot (bvlshr (bvnot x) y))))\n", "unsat")}")
+	println(f"it differs from bvlshr on a negative: {line("(assert (distinct (bvashr x y) (bvlshr x y)))\n", "sat")}")
+	println(f"a shift to minus one: {line("(assert (= (bvashr x y) #xf))\n(assert (distinct x #xf))\n", "sat")}")
+	println(f"bvashr of three operands: {line("(assert (= (bvashr x y x) y))\n", "sat")}")
+}

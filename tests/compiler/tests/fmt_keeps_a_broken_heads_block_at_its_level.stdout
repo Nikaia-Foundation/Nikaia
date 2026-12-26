@@ -1,0 +1,17 @@
+fn main() throws {
+	let first_condition_holds = true
+	let second_condition_holds = false
+	if first_condition_holds && second_condition_holds
+		|| first_condition_holds && !second_condition_holds {
+		println("x")
+	}
+	let mut remaining_count = 2
+	while remaining_count > 0 && first_condition_holds
+		|| remaining_count > 0 && second_condition_holds {
+		remaining_count -= 1
+	}
+	println(f"y {remaining_count}")
+}
+idempotent: true
+x
+y 0

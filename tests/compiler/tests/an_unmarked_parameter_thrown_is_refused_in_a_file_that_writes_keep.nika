@@ -1,0 +1,27 @@
+// Known defect: a parameter thrown whole and not marked `keep` is NK1343, not NK2302 (#5043)
+// A thrown value leaves the call with the error, so a body that throws a
+// parameter keeps it, and one not marked `keep` is refused at the `throw`
+// (NK2302, ADR-views-v5 D2) in a file that writes `keep`.
+
+struct Named {
+	name: String
+}
+
+impl Error for Named {
+	fn message(self) -> String {
+		return f"named {self.name}"
+	}
+}
+
+fn marked(keep failed: Named) throws {
+	throw failed
+}
+
+fn unmarked(failed: Named) throws {
+	throw failed
+}
+
+fn main() throws {
+	marked(Named { name: "a" }) catch { println(f"{error}") }
+	unmarked(Named { name: "b" }) catch { println(f"{error}") }
+}

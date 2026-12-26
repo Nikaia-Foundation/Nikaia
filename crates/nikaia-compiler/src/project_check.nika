@@ -1,0 +1,1165 @@
+// crates/nikaia-compiler/src/project_check.nika
+//
+// **What `check` says at its end**, for the compiler's `project`: the switches
+// that turn a finding into a warning, the tally of a refused program, and the
+// `--locked` refusals of the proofs and the ledger. Moved from Rust (ADR-294,
+// #125, P2). The check's tally, the contracts that moved since the committed
+// ledger and the order of `--explain`'s reports followed (P5d): the walks, the
+// renderer and the reports stay Rust, behind `ProjectCheckHost` and
+// `ProjectCheckExplainHost`.
+
+use std::collections
+use std::env
+use std::fs
+
+/// **The tally of a refused program**: one line per family of the errors in
+/// `findings` (its warnings are not counted), and `violations`, the calls
+/// `contracts::sync` found a `sync` function may not make, joined with `, `.
+pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -> String {
+	let mut refused: Vec[String] = []
+	// One line per family, because a family is what a reader can act on in one
+	// go. The `NK1xxx` codes are types; `NK23xx` is a view kept past its call;
+	// `NK25xx` is a value on the wrong thread; `NK2605` and `NK2701` are one
+	// rule counted together, because they *are* one rule (ADR-loop-failure-v2 D1) - a call
+	// that can fail, written or not, in a function that does not declare
+	// `throws`.
+
+	// **`NK1207` is counted apart from the types** (ADR-269 D8): it is a
+	// claim the compiler showed false with values, and the way out is the
+	// program or the claim, never a type.
+	let refuted = project_check_count(findings, "NK1207")
+	if refuted > 0 {
+		refused.push(f"{refuted} claim{project_check_plural(refuted)} shown false")
+	}
+	let types = project_check_count(findings, "NK1") - refuted
+	if types > 0 {
+		refused.push(f"{types} type error{project_check_plural(types)}")
+	}
+	// **`NK2503` is counted apart from the other `NK25xx` codes**
+	// ([ADR-281](../../docs/specification/adr/adr-281.md) D32), for the reason
+	// every split in this tally has: it must say what it counted. The others
+	// are a *value* on the wrong thread; this one is a *call* that can reach a
+	// lock, and the way out is keeping the lock out of its reach rather than
+	// anything about the value.
+	let reaching = project_check_count(findings, "NK2503")
+	if reaching > 0 {
+		refused.push(f"{reaching} call{project_check_plural(reaching)} that can reach a lock")
+	}
+	// **And `NK2504` is not a crossing at all**, which the tally said it was:
+	// it is a crate nobody described, and *a value that may not cross a thread*
+	// is a sentence about no part of it. Same rule as the split above — the
+	// tally has to say what it counted — measured on a project whose only
+	// refusal was an undescribed crate.
+	let undescribed = project_check_count(findings, "NK2504")
+	if undescribed > 0 {
+		refused.push(f"{undescribed} Rust crate{project_check_plural(undescribed)} nothing describes")
+	}
+	// **And `NK2505` is a third thing again**: a crate that *is* described, by
+	// a file about a version of it that is no longer there
+	// ([ADR-rust-boundary-1](../../docs/specification/adr/adr-rust-boundary-1.md) D5). What a reader
+	// does about it is neither of the two above.
+	let stale = project_check_count(findings, "NK2505")
+	if stale > 0 {
+		refused.push(f"{stale} description{project_check_plural(stale)} of a crate that has moved")
+	}
+	// **And `NK2506` is a list or text a Rust owner takes** (ADR-327 D8,
+	// #1541): no thread is in it, and the way out is a `.clone()`.
+	let unfollowed = project_check_count(findings, "NK2506")
+	if unfollowed > 0 {
+		refused.push(f"{unfollowed} value{project_check_plural(unfollowed)} handed to Rust that the compiler can't follow back")
+	}
+	// **And `NK2507` and `NK2508` are the package's own Rust**
+	// (ADR-rust-boundary-1 D26, D28): a name meaning two things, an entry
+	// that publishes.
+	let clashing = project_check_count(findings, "NK2507")
+	if clashing > 0 {
+		refused.push(f"{clashing} name{project_check_plural(clashing)} both a Rust and a Nikaia module")
+	}
+	let published = project_check_count(findings, "NK2508")
+	if published > 0 {
+		refused.push(f"{published} entr{if published == 1 { "y" } else { "ies" }} of the package's own Rust marked `pub = true`")
+	}
+	// **And `NK2509` and `NK2510` are a list in a C library's place**
+	// (ADR-c-boundary-v2 D17, D18): no thread is in them either, and the way
+	// out is a `.clone()`.
+	let lost = project_check_count(findings, "NK2509")
+	if lost > 0 {
+		refused.push(f"{lost} list{project_check_plural(lost)} in C's memory the compiler can't follow")
+	}
+	let ungrown = project_check_count(findings, "NK2510")
+	if ungrown > 0 {
+		refused.push(f"{ungrown} growth{project_check_plural(ungrown)} of a list in C's memory its declaration doesn't allow")
+	}
+	let crossings = project_check_count(
+		findings,
+		"NK25",
+	).saturating_sub(lost).saturating_sub(ungrown) -
+		reaching -
+		undescribed -
+		stale -
+		unfollowed -
+		clashing -
+		published
+	if crossings > 0 {
+		refused.push(f"{crossings} value{project_check_plural(crossings)} that may not cross a thread")
+	}
+	// `NK23xx` is aliasing: who else points at the thing this one is about.
+	// Counted on its own because the way out is a different one - a shape to
+	// change rather than a declaration to add.
+	let aliases = project_check_count(findings, "NK2302")
+	if aliases > 0 {
+		refused.push(f"{aliases} view{project_check_plural(aliases)} kept past the call that was given it")
+	}
+	// **The tether's own line** ([ADR-tether-v1](../../docs/specification/adr/adr-tether-v1.md)
+	// D4). Counted apart from `NK2302` although both are `NK23xx`, because the
+	// tally has to say what it counted and these are two different shapes: one
+	// is a view given to a call and kept, the other a view of a buffer the body
+	// made and handed back.
+	// **Data changed under a view** (ADR-views-v5 D9): the way out is an order of
+	// statements, or a copy.
+	let changed_under = project_check_count(findings, "NK2305")
+	if changed_under > 0 {
+		refused.push(f"{changed_under} change{project_check_plural(changed_under)} to data a view still to be used may point into")
+	}
+	let tethered = project_check_count(findings, "NK2303")
+	if tethered > 0 {
+		refused.push(f"{tethered} view{project_check_plural(tethered)} that would keep a buffer alive without a declaration saying so")
+	}
+	// **What a tether cannot be lowered to** (ADR-tether-v1), a line of its own for
+	// the same reason: the way out is a shape to change, not a word to add.
+	let untethered = project_check_count(findings, "NK2304")
+	if untethered > 0 {
+		refused.push(f"{untethered} buffer{project_check_plural(untethered)} whose views have no one place to live")
+	}
+	// **A view of a stream's item kept where it grows** (ADR-stream-buffers-v1 D2).
+	let streamed = project_check_count(findings, "NK2308")
+	if streamed > 0 {
+		refused.push(f"{streamed} view{project_check_plural(streamed)} of a stream kept in a place that grows")
+	}
+	// **A label that views the input, kept from one block of a stream to the
+	// next** (#3321).
+	let crossing_blocks = project_check_count(findings, "NK2309")
+	if crossing_blocks > 0 {
+		refused.push(f"{crossing_blocks} view{project_check_plural(crossing_blocks)} of the input kept from one block of a stream to the next")
+	}
+	// `NK21xx` is running things at once, and its two rules want two lines: what
+	// a task took with it is a value to clone, and the tasks of a group
+	// that meet are a group to take apart. Counted apart from the line below
+	// for the reason they are counted at all - the tally has to say what it
+	// counted, and "a place that can fail without saying so" is neither of them.
+	let moved = project_check_count(findings, "NK2101")
+	if moved > 0 {
+		refused.push(f"{moved} value{project_check_plural(moved)} a task took with it")
+	}
+	let together = project_check_count(findings, "NK2104")
+	if together > 0 {
+		let hole_84 = if together == 1 { "" } else { "es" }
+		refused.push(f"{together} branch{hole_84} that cannot run beside the others")
+	}
+	// **A name a parallel lambda or an `async` task changes** (ADR-235 D2,
+	// ADR-async-v7 D7): the way out is a value combined afterwards, or a
+	// lock, which is neither line above.
+	let raced = project_check_count(findings, "NK2107")
+	if raced > 0 {
+		refused.push(f"{raced} name{project_check_plural(raced)} changed from code that runs at the same time as other code")
+	}
+	let tasks = project_check_count(findings, "NK21")
+	// **A sequence walked twice is not a place that can fail**
+	// ([ADR-105](../../docs/specification/adr/adr-105.md) D2), so it does not
+	// land in the line below: the way out is a `collect()` and not a `throws`,
+	// which is the same reason the two `NK21xx` rules have lines of their own.
+	let walked = project_check_count(findings, "NK2702")
+	// **A sequence a list lends, used up** (#1424): the way out is `drain()`.
+	let lent_out = findings.iter().filter(fn(f) {
+		f.severity == CheckSeverity::Error
+			&& f.code == "NK2702"
+			&& f.message.contains("would take it out of")
+	}).count()
+	if lent_out > 0 {
+		refused.push(f"{lent_out} sequence{project_check_plural(lent_out)} used up out of a list")
+	}
+	let walked = walked - lent_out
+	if walked > 0 {
+		refused.push(f"{walked} sequence{project_check_plural(walked)} walked a second time")
+	}
+	// **`NK2202` is counted with the other `sync` violations and not below**,
+	// wherever it came from. The free call is `contracts::sync`'s and the
+	// method call is the type checker's
+	// ([ADR-149](../../docs/specification/adr/adr-149.md) D2), because only one
+	// of the two knows what `tx.send(1)` goes to — but they are one rule, and a
+	// tally that has to say what it counted must not call one of them *a place
+	// that can fail without saying so*.
+	let pausing = project_check_count(findings, "NK2202")
+	// **A pause inside a door is the same code and another sentence**
+	// ([ADR-233](../../docs/specification/adr/adr-233.md) D3): it is no `sync`
+	// function's, and the way out is moving the call out of the block.
+	let paused_in_a_door = findings.iter().filter(fn(f) {
+		f.severity == CheckSeverity::Error
+			&& f.code == "NK2202"
+			&& f.message.contains("holding a lock")
+	}).count()
+	if paused_in_a_door > 0 {
+		refused.push(f"{paused_in_a_door} pause{project_check_plural(paused_in_a_door)} with a lock held")
+	}
+	let pausing = pausing - paused_in_a_door
+	// **A pause where nothing may pause** - a grammar's action, a fold, a
+	// parallel lambda (ADR-grammar-actions-v1 D1, ADR-235 D2) - is not a place that can fail.
+	let pauses_forbidden = project_check_count(findings, "NK2209")
+	if pauses_forbidden > 0 {
+		refused.push(f"{pauses_forbidden} call{project_check_plural(pauses_forbidden)} that can pause where nothing may")
+	}
+	// **A file read with a lock held is not a place that can fail either**
+	// ([ADR-281](../../docs/specification/adr/adr-281.md) D35), and lands on the
+	// same reasoning as the two above: the tally has to say what it counted,
+	// and the way out here is moving the read rather than declaring anything.
+	let under_a_lock = project_check_count(findings, "NK2201")
+	if under_a_lock > 0 {
+		refused.push(f"{under_a_lock} read{project_check_plural(under_a_lock)} of a file with a lock held")
+	}
+	// **A place that can fail without saying so is `NK2605` and `NK2701`**, and
+	// nothing else: this line used to be the remainder, which named every rule
+	// the tally had no line for - a lock taken twice, a direct write to shared
+	// state - as a failure nobody declared.
+	let rules = project_check_count(findings, "NK2605") + project_check_count(findings, "NK2701")
+	if rules > 0 {
+		refused.push(f"{rules} place{project_check_plural(rules)} that can fail without saying so")
+	}
+	// **The rules about locks** that are not a pause: a lock inside a lock,
+	// shared state written past its door, a value read from a lock and stored
+	// back, a door written by hand.
+	let locks = ["NK2203", "NK2204", "NK2205", "NK2207", "NK2208"].iter().map(fn(code) {
+		project_check_count(findings, code)
+	}).sum()
+	if locks > 0 {
+		refused.push(f"{locks} mistake{project_check_plural(locks)} with a lock")
+	}
+	let others = findings.iter().filter(fn(f) {
+		f.severity == CheckSeverity::Error
+	}).count().saturating_sub(lost).saturating_sub(ungrown) -
+		locks -
+		rules -
+		refuted -
+		types -
+		crossings -
+		reaching -
+		undescribed -
+		stale -
+		unfollowed -
+		clashing -
+		published -
+		aliases -
+		changed_under -
+		tethered -
+		untethered -
+		streamed -
+		crossing_blocks -
+		tasks -
+		walked -
+		lent_out -
+		pausing -
+		paused_in_a_door -
+		pauses_forbidden -
+		under_a_lock
+	if others > 0 {
+		refused.push(f"{others} other error{project_check_plural(others)}")
+	}
+	let may_not = violations + pausing
+	if may_not > 0 {
+		let hole_118 = if may_not == 1 { "" } else { "s" }
+		refused.push(f"{may_not} call{hole_118} a `sync` function may not make")
+	}
+	return refused.join(", ")
+}
+
+/// How many errors in `findings` have a code that starts with `family`.
+fn project_check_count(findings: ref Vec[CheckFinding], family: String) -> i64 {
+	return findings.iter().filter(fn(f) {
+		f.severity == CheckSeverity::Error && f.code.starts_with(family)
+	}).count()
+}
+
+/// The `s` of a count other than one.
+fn project_check_plural(n: i64) -> String {
+	if n == 1 { "" } else { "s" }
+}
+
+/// **`refuted-claims = "warn"`: a claim shown false with values builds**
+/// ([ADR-269](../../docs/specification/adr/adr-269.md) D8), as a warning, and
+/// is checked where it is reached. The bypass for the day a better prover
+/// refutes what an older one let through; without it the build stops.
+fn project_check_let_refuted_claims_through(
+	mut findings: Vec[CheckFinding],
+	refuted_claims: String,
+) {
+	if refuted_claims != "warn" {
+		return
+	}
+	for mut finding in findings {
+		if finding.code != "NK1207" {
+			continue
+		}
+		finding.severity = CheckSeverity::Warning
+		finding.notes.push("`refuted-claims = \"warn\"` lets this build through: the claim is checked when the program runs, and stops it there")
+	}
+}
+
+/// **`unproved-claims = "warn"`: a claim the compiler did not prove builds**
+/// ([ADR-380](../../docs/specification/adr/adr-380.md) D2), as a warning, and
+/// is checked where it is reached, as every claim was before the switch. An
+/// index that data from outside reaches and the build does not prove
+/// (`NK1302`) is such a claim too ([ADR-prover-refusals-v1](../../docs/specification/adr/adr-prover-refusals-v1.md) D8).
+fn project_check_let_unproved_claims_through(
+	mut findings: Vec[CheckFinding],
+	unproved_claims: String,
+) {
+	if unproved_claims != "warn" {
+		return
+	}
+	for mut finding in findings {
+		if finding.code != "NK1300" && finding.code != "NK1302" {
+			continue
+		}
+		// **`resumes(…)` is never believed unproved** (ADR-iterator-v2 D9,
+		// #3847): nothing checks its progress when the program runs.
+		if finding.message.starts_with("`resumes(") {
+			continue
+		}
+		finding.severity = CheckSeverity::Warning
+		finding.notes.push("`unproved-claims = \"warn\"` lets this build through: the claim is checked when the program runs, and a false one stops it there")
+	}
+}
+
+/// **What the build allows of data from outside at a raw sink**
+/// (ADR-raw-sinks-1 D3, D4, D5, D15): an `NK1308` whose key the build allows
+/// goes, the key alone (`true`) or with the finding's source
+/// (`untrusted-paths-read=args`, from `untrusted-paths-read = ["args"]`);
+/// `untrusted-paths-anywhere` stands for each path key. A dependency's
+/// (`package` is its name) is allowed by the application's `NAME:key`
+/// alone, and refused otherwise as `NK1309`, whose help names the table to
+/// add; `raw-sinks = "warn"` makes each that stays a warning.
+fn project_check_let_raw_sinks_through(
+	findings: Vec[CheckFinding],
+	raw_sinks: String,
+	allow: ref Vec[String],
+	package: String,
+) -> Vec[CheckFinding] {
+	let mut kept: Vec[CheckFinding] = []
+	for finding in findings {
+		if finding.code != "NK1308" {
+			kept.push(finding.clone())
+			continue
+		}
+		let help = finding.help ?? ""
+		let (key, source) = project_check_raw_sink_key(help)
+		if project_check_raw_sink_allowed(help, allow, package) {
+			continue
+		}
+		let value = if source.is_empty() { "true" } else { f"[\"{source}\"]" }
+		let mut said = finding.clone()
+		if !package.is_empty() {
+			said.code = "NK1309"
+			said.message = f"{said.message} The package `{package}` hands it on, and the application does not allow it."
+			said.help = f"If the application means to let `{package}` do this, `{key} = {value}` under `[allow.packages.{package}]` in its manifest builds it, or `--allow={package}:{key}` for one build."
+		}
+		// **A part no run-time check can stand for stays refused**
+		// (ADR-raw-sinks-1 D7): the prover's note says so, read under
+		// `warn` alone.
+		let notes = raw_sink_unchecked_notes()
+		let unchecked = said.notes.iter().any(fn(one) { notes.contains(one) })
+		if raw_sinks != "warn" {
+			said.notes.retain(fn(one) { !notes.contains(one) })
+		}
+		if raw_sinks == "warn" && !unchecked {
+			said.severity = CheckSeverity::Warning
+			said.notes.push("`raw-sinks = \"warn\"` lets this build through.")
+		}
+		kept.push(said)
+	}
+	return kept
+}
+
+/// **A dependency's pointer code builds where the application admits it**
+/// (ADR-pointers-v1 D10, as ADR-raw-sinks-1 D4, D5 for a raw sink): the
+/// application's own code (`package` empty) needs no key; a dependency's
+/// first operation on a raw pointer is refused with `NK1309` unless
+/// `unsafe-pointers = true` under `[allow.packages.NAME]` or
+/// `--allow=NAME:unsafe-pointers` admits it. `operations` are in source
+/// order, as `ProjectCheckHost::pointer_operations` hands them.
+fn project_check_pointers_admitted(
+	operations: Vec[CheckFinding],
+	allow: ref Vec[String],
+	package: String,
+) -> Vec[CheckFinding] {
+	let mut refused: Vec[CheckFinding] = []
+	if package.is_empty() || project_check_pointers_allowed(allow, package) {
+		return refused
+	}
+	let first = operations.first() ?? return refused
+	let mut said = first.clone()
+	said.message = f"{said.message} The package `{package}` holds pointer code, and the application does not admit it."
+	said.notes.push(f"Only the first pointer operation of the file is named; `--trust` lists each of `{package}`'s.")
+	said.help = f"If the application trusts `{package}`'s pointer code, `unsafe-pointers = true` under `[allow.packages.{package}]` in its manifest builds it, or `--allow={package}:unsafe-pointers` for one build."
+	refused.push(said)
+	return refused
+}
+
+/// **Whether the application admits `package`'s pointer code**
+/// (ADR-pointers-v1 D10): `NAME:unsafe-pointers` among the words of its
+/// `[allow.packages.NAME]` and `--allow`.
+pub fn project_check_pointers_allowed(allow: ref Vec[String], package: String) -> bool {
+	let word = f"{package}:unsafe-pointers"
+	return allow.iter().any(fn(given) { given == word })
+}
+
+/// **The `[allow]` key and source a raw sink's `NK1308` names**
+/// (ADR-raw-sinks-1 D15), read from its help: `untrusted-paths-read` and
+/// `args` from ``untrusted-paths-read = ["args"]``; the source empty where
+/// the help says `true`.
+fn project_check_raw_sink_key(help: String) -> (String, String) {
+	let mut key: String = ""
+	for known in raw_sinks_allow_keys() {
+		if help.contains(f"`{known} = ") {
+			key = known.clone()
+		}
+	}
+	let mut source: String = ""
+	match help.split_once(f"`{key} = [\"") {
+		(_, rest) => {
+			match rest.split_once("\"") {
+				(named, _) => {
+					source = named.clone()
+				},
+				null => {},
+			}
+		},
+		null => {},
+	}
+	return (key, source)
+}
+
+/// **Whether the build allows the raw sink whose `NK1308` has this help**
+/// (ADR-raw-sinks-1 D4, D5, D15): its key alone or with its source;
+/// `untrusted-paths-anywhere` stands for each path key; a dependency's
+/// (`package` is its name) by the application's `NAME:key` alone.
+fn project_check_raw_sink_allowed(
+	help: String,
+	allow: ref Vec[String],
+	package: String,
+) -> bool {
+	let (key, source) = project_check_raw_sink_key(help)
+	let mut keys: Vec[String] = [key.clone()]
+	if key.starts_with("untrusted-paths-") && key != "untrusted-paths-anywhere" {
+		keys.push("untrusted-paths-anywhere")
+	}
+	for one in keys {
+		let word = if package.is_empty() { one.clone() } else { f"{package}:{one}" }
+		if allow.iter().any(fn(given) {
+			given == word || (!source.is_empty() && given == f"{word}={source}")
+		}) {
+			return true
+		}
+	}
+	return false
+}
+
+/// **The calls whose path from outside is checked where they run**
+/// (ADR-raw-sinks-1 D7): under `raw-sinks = "warn"`, each call that hands
+/// `fs::Root::Anywhere` a path from outside it does not prove, and the
+/// build does not allow, by the id of the root it writes, with the root's
+/// index, which the call opens as `Dir(".")` instead. None under `error`,
+/// which refuses each.
+pub fn project_check_raw_path_checks(
+	sites: ref collections::BTreeMap[i64, RawPathCheck],
+	raw_sinks: String,
+	allow: ref Vec[String],
+	package: String,
+) -> collections::BTreeMap[i64, i64] {
+	let mut out: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+	if raw_sinks != "warn" {
+		return out
+	}
+	for (call, site) in sites {
+		if site.helps.iter().any(fn(help) {
+			!project_check_raw_sink_allowed(help, allow, package)
+		}) {
+			out.insert(call, site.root)
+		}
+	}
+	return out
+}
+
+/// **`std` and the toolchain are built at the default, `raw-sinks =
+/// "warn"`** (ADR-raw-sinks-1 D3): the file check of `lower-std` reads no
+/// manifest, so it lets each `NK1308` of `std`'s Nikaia through as the
+/// default lets a program's, a warning with no `[allow]` key.
+pub fn project_check_raw_sinks_in_std(findings: ref Vec[CheckFinding]) -> Vec[CheckFinding] {
+	let allow: Vec[String] = []
+	return project_check_let_raw_sinks_through(findings, "warn", allow, "")
+}
+
+/// **What a unit's walk lets through, by where the unit is**: a package
+/// within `std` is checked as `std` is (#1976), its `assume`s refused
+/// (`NK1295`, ADR-376 D3), a `pub` generic no shape walk (`NK1389`,
+/// ADR-type-kinds-v1 D11), `std`'s own helpers reached (`NK1110`, #1606) and
+/// its `NK1308` warnings at the default `raw-sinks` (ADR-raw-sinks-1 D3);
+/// and a package's own test programs, whose packages are `tested`, see its
+/// private names (`NK1110`, ADR-403 D1). `findings` and `facts` are the walk's.
+pub fn project_check_adjusted(
+	findings: Vec[CheckFinding],
+	facts: ref CheckFacts,
+	within_std: bool,
+	tested: ref collections::BTreeSet[String],
+) -> Vec[CheckFinding] {
+	let mut all = findings
+	if within_std {
+		all.extend(check_claims_assumes_in_std(facts.claims))
+		all.extend(check_function_shape_walks_in_std(facts))
+		all = check_access_inside_std(all, facts.std_helpers_reached)
+		all = project_check_raw_sinks_in_std(all)
+	}
+	if !tested.is_empty() {
+		all = check_access_in_own_tests(all, facts.privates_reached, tested)
+	}
+	return all
+}
+
+/// **The variable that makes every warning an error** (#4269): `nikaia
+/// --deny-warnings` sets it to `1` for itself and every run it starts, a
+/// nested build included, as `-D warnings` is for Rust.
+pub fn project_check_deny_var() -> String {
+	return "NIKAIA_DENY_WARNINGS"
+}
+
+/// Whether this run makes every warning an error (`project_check_deny_var`).
+pub fn project_check_denying() -> bool {
+	return (env::var(project_check_deny_var()) ?? "") == "1"
+}
+
+/// **A warning is an error where the run denies warnings** (#4269): each
+/// keeps its code, its text and its help, and gains a note that says why it
+/// stops the build. Called last, after the switches that turn an error into a
+/// warning: `--unproved-claims warn` lets a claim through as a warning, and a
+/// run that denies warnings refuses it as one.
+pub fn project_check_denied(mut findings: Vec[CheckFinding]) {
+	if !project_check_denying() {
+		return
+	}
+	for mut finding in findings {
+		if finding.severity != CheckSeverity::Warning {
+			continue
+		}
+		finding.severity = CheckSeverity::Error
+		finding.notes.push("`--deny-warnings` makes this warning an error")
+	}
+}
+
+/// **The ledger a unit is checked against** (issue #159): a dependency's
+/// unit as its own package writes it, `as_its_own` of its `package` (the
+/// program's `contracts` qualified its keys and the types inside them, and
+/// the package's file writes the bare word), else the program's
+/// `contracts`; the program's own unit, which has no package, against the
+/// contracts it `promised`.
+pub fn project_check_contracts_of(
+	package: String?,
+	as_its_own: ref collections::BTreeMap[String, Ledger],
+	contracts: ref Ledger,
+	promised: ref Ledger,
+) -> ref Ledger {
+	let name = package ?? return promised
+	let own = as_its_own.get(name) ?? return contracts
+	return own
+}
+
+/// **What finishing a file's check asks of the host** (#4161): the walks that
+/// need the file's parsed form, the program's other files and the views pass,
+/// which the host holds beside the walk's facts.
+pub trait ProjectCheckFinishing {
+	/// The written `keep` against the inferred keeps (`NK2302`, `NK1334`,
+	/// ADR-views-v5 D2): `keep_marks_check` over the file and its neighbours.
+	fn keep_marks(ref self) -> Vec[CheckFinding] sync
+	/// What keeps a parameter an `NK1102` names (#851): `keep_marks_sites`,
+	/// over every file of the program, each with its own holes.
+	fn keep_mark_sites(ref self, mut findings: Vec[CheckFinding]) sync
+	/// A result's written `from` against the body (`NK1335`, `NK1336`,
+	/// ADR-views-v5 D8): `result_from_check`, handed what the views pass finds
+	/// each body reaches before a written `from` replaces it.
+	fn result_from(ref self) -> Vec[CheckFinding] sync
+}
+
+/// **The steps after the walk, in their order** (#4161): a claim the compiler
+/// did not prove is refused (`NK1300`, ADR-380 D1), then the written `keep`
+/// marks are checked and the `NK1102`s told what keeps their parameter, then
+/// each written `from`. A `keep` site is named on the findings the claims
+/// added too, and the `from` check sees none of them.
+pub fn project_check_finished[H: ProjectCheckFinishing](
+	host: ref H,
+	findings: Vec[CheckFinding],
+	claims: ref collections::BTreeMap[(i64, i64), FactClaim],
+) -> Vec[CheckFinding] {
+	let mut all = findings
+	all.extend(check_claims_unproved(all, claims))
+	all.extend(host.keep_marks())
+	host.keep_mark_sites(all)
+	all.extend(host.result_from())
+	return all
+}
+
+/// **`--locked` and a `nikaia.proofs` that would change**
+/// ([ADR-270](../../docs/specification/adr/adr-270.md) D21, D22): `file` the
+/// path shown, `why` what changed, `places` where the questions were asked,
+/// `name` the file's name to commit.
+fn project_check_locked_proofs(file: String, why: String, places: String, name: String) -> String {
+	return f"--locked: {file} does not hold the prover's answers for these sources ({why}).{places}\nRun `nikaia build` and commit `{name}`."
+}
+
+/// **`--locked` and no ledger to compare with.**
+fn project_check_locked_ledger_missing(path: String) -> String {
+	return f"--locked, but {path} is not there; run without --locked to write it"
+}
+
+/// **`--locked` and a ledger that would change**: the determinism guarantee
+/// (13.5) lets the build compare bytes, so a difference is a change in a
+/// contract; `changed` is the lines it does not have (`changed_lines`).
+fn project_check_locked_ledger_changed(path: String, changed: String) -> String {
+	return f"--locked: the contracts changed and {path} does not say so.\nWhat the build inferred and the ledger does not have:\n{changed}\nRun without --locked to record it, and read the diff."
+}
+
+/// **What the check of one unit needs from the compiler**, which stays Rust:
+/// the walks over the parsed file, the renderer, and where a warning goes.
+/// `project.rs`'s `CheckHost` holds the file, the build's facts (`Around`)
+/// and the library, and keeps what the walks found for the caller.
+pub trait ProjectCheckHost {
+	/// The checker's findings for the unit (`check::check_against_in`, or the
+	/// check asked already, #727); the host keeps the walk's facts, handed
+	/// through as the walk made them (ADR-platform-layer-v1 D2), for the
+	/// questions below and for an emitter that would ask the same.
+	fn check_against(ref self) -> Vec[CheckFinding] sync
+	/// `walked` with the unit's adjustments (`project_check_adjusted`), over the
+	/// facts `check_against` kept, whether the package is within `std` (#1976)
+	/// and the packages whose own `tests/` the unit is a program of (ADR-403 D1).
+	fn adjusted(ref self, walked: Vec[CheckFinding]) -> Vec[CheckFinding] sync
+	/// The findings at the boundary of the build (`foreign::check`): it needs
+	/// the manifest rather than a ledger.
+	fn foreign_check(ref self) -> Vec[CheckFinding] sync
+	/// **The entry points a library for `triple` cannot build yet**
+	/// (`check_extern`'s `ext_memory_only`, ADR-284 D36): it needs the ledgers.
+	fn memory_only(ref self, triple: String) -> Vec[CheckFinding] sync
+	/// **Each index, overflow and division the walk does not prove**, as
+	/// `NK1313` (`bounds_report_unproved`, ADR-prover-refusals-v1 D5), over the facts
+	/// `check_against` kept, where `refuses` (`unproved-checks = "error"`); and
+	/// each index a rule over a `pub` field another package may write would
+	/// prove, as `NK1316` (ADR-prover-found-facts-v1 D3), a warning unless
+	/// `refuses`. Asked only at `unproved-checks = "warn"` or `"error"`.
+	fn unproved_checks(ref self, source: String, refuses: bool) -> Vec[CheckFinding] sync
+	/// **Each operation on a raw pointer the walk met** (ADR-pointers-v1 D10),
+	/// in source order, as an `NK1309`, over the facts `check_against` kept.
+	fn pointer_operations(ref self) -> Vec[CheckFinding] sync
+	/// How many calls a `sync` function may not make (`contracts::sync`); the
+	/// host keeps them, named by their index.
+	fn sync_violations(ref self) -> i64 sync
+	/// The violation `at`, rendered against the file.
+	fn render_sync_violation(ref self, at: i64, path: String, source: String) -> String sync
+	/// A finding, rendered against the file's lines.
+	fn render_finding_in(
+		ref self,
+		finding: ref CheckFinding,
+		path: String,
+		lines: ref Vec[String],
+	) -> String sync
+	/// Whether this is the `rustc` wrapper's lowering, or a build that has
+	/// said its warnings already (#481).
+	fn in_the_wrapper(ref self) -> bool sync
+	/// `text` on standard error, as it is: a rendered finding ends in its
+	/// own newline.
+	fn eprint(ref self, text: String) sync
+}
+
+/// **What the check said**: the warnings as they were said, suppressed or
+/// not (the build cache keeps them with the lowering, and a build that reuses
+/// it says them again), and the tally of a refused program.
+pub struct ProjectCheckSaid {
+	pub warnings: String,
+	pub refused: String?,
+}
+
+/// **Check one unit and say what was found**: the checker's findings and the
+/// build's boundary, in source order, through the switches that turn some
+/// into warnings, printed; a program with an error or a `sync` violation is
+/// refused with the tally.
+///
+/// A `NK25xx` crossing is refused at every build: a program is built once
+/// and runs at any `user-pool` (ADR-threads-v3 D1, D2), so no build exists
+/// where the crossing does not happen.
+///
+/// `unproved_checks` is the package's `unproved-checks`: at `error` each
+/// check the walk does not prove is refused (ADR-prover-refusals-v1 D5); at
+/// `warn` each one a rule over a `pub` field another package may write would
+/// prove is a warning (`NK1316`, ADR-prover-found-facts-v1 D3); a dependency
+/// is checked at `allow`.
+pub fn project_check_check[H: ProjectCheckHost](
+	host: ref H,
+	path: String,
+	source: String,
+	refuted_claims: String,
+	unproved_claims: String,
+	unproved_checks: String,
+	raw_sinks: String,
+	allow: ref Vec[String],
+	package: String,
+	building_a_library: bool,
+	memory_only: String?,
+) -> ProjectCheckSaid {
+	let walked = host.check_against()
+	let mut all = host.adjusted(walked)
+	// **A dependency is built at `allow`** (ADR-prover-refusals-v1 D5): only
+	// the program's own units, which have no package, are checked at the
+	// level the manifest asks.
+	let level = if package == "" { unproved_checks } else { "allow" }
+	// **`NK1238` is the checker's answer for a build it knows nothing of**
+	// (ADR-284 D4): a library build exports its entry points.
+	if building_a_library {
+		all = all.iter().filter(fn(finding) { finding.code != "NK1238" }).map(fn(finding) {
+			finding.clone()
+		}).collect()
+	}
+	// A separate walk, for the reason the three inside `check_program` are
+	// separate: it asks about the **boundary** of the build rather than about a
+	// type, and it needs the manifest rather than a ledger.
+	all.extend(host.foreign_check())
+	// **A target whose rows are not built** (ADR-284 D36): `wasm32-unknown`'s
+	// library exports only what touches the program's memory.
+	match memory_only?.clone() {
+		triple => all.extend(host.memory_only(triple)),
+		null => {},
+	}
+	all.extend(project_check_pointers_admitted(host.pointer_operations(), allow, package))
+	if level == "error" || level == "warn" {
+		all.extend(host.unproved_checks(source, level == "error"))
+	}
+	all.sort_by_key(fn(finding) { finding.span.start })
+	project_check_let_refuted_claims_through(all, refuted_claims)
+	project_check_let_unproved_claims_through(all, unproved_claims)
+	all = project_check_let_raw_sinks_through(all, raw_sinks, allow, package)
+	project_check_denied(all)
+	let violations = host.sync_violations()
+	if all.is_empty() && violations == 0 {
+		return ProjectCheckSaid { warnings: "", refused: null }
+	}
+
+	// A warning is printed and does not stop anything: a string that looks
+	// like an `f"…"` (ADR-309 D15), or a `??` or `?.` after a value that
+	// cannot be absent (ADR-279 D13).
+	//
+	// **Once** (#481): the build lowers every member before `cargo` runs, and
+	// the wrapper lowers it again inside, so the wrapper keeps its warnings to
+	// itself. An error is still said - the build has stopped before the
+	// wrapper on any it saw.
+	let in_the_wrapper = host.in_the_wrapper()
+	let mut warnings: String = ""
+	let lines: Vec[String] = source.split("\n").map(fn(line) { line.clone() }).collect()
+	for finding in all {
+		let rendered = host.render_finding_in(finding, path, lines)
+		if finding.severity == CheckSeverity::Warning {
+			warnings.push_str(rendered)
+			if in_the_wrapper {
+				continue
+			}
+		}
+		host.eprint(rendered)
+	}
+	if !all.iter().any(fn(f) { f.severity == CheckSeverity::Error }) && violations == 0 {
+		return ProjectCheckSaid { warnings: warnings, refused: null }
+	}
+	for at in 0..<violations {
+		host.eprint(host.render_sync_violation(at, path, source))
+	}
+
+	// A refusal and not a failure of this compiler, so it leaves without a
+	// backtrace: the diagnostics above have already said everything, and this
+	// is the tally (`diagnostics::Refused`).
+	return ProjectCheckSaid { warnings: warnings, refused: project_check_summary(all, violations) }
+}
+
+/// **What each function has newly gained in its `throws` set** since the
+/// ledger committed beside it
+/// ([ADR-308](../../docs/specification/adr/adr-308.md) D1).
+///
+/// The ledger records `throws` as a **set** (ADR-023 D1), so a callee that
+/// gains a failure is a set that gained a member, and every `catch` over that
+/// callee now receives something it did not when it was written. A function
+/// the committed ledger does not name is **new**, so nothing was ever written
+/// against its set: a new function's whole set is not a set that grew. (No
+/// committed ledger, or one that does not parse, is `project.rs`'s `newly`.)
+pub fn project_check_gained(
+	committed: ref Ledger,
+	inferred: ref Ledger,
+) -> collections::BTreeMap[String, Vec[String]] {
+	let mut out: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	for (name, contract) in inferred.functions {
+		let before = committed.functions.get(name) ?? continue
+		let gained: Vec[String] = contract.fails_with.iter().filter(fn(error) {
+			!before.fails_with.contains(error)
+		}).map(fn(x) {
+			x.clone()
+		}).collect()
+		if !gained.is_empty() {
+			out.insert(name.clone(), gained)
+		}
+	}
+	return out
+}
+
+/// **A parameter whose `keeps` moved** (ADR-297 D12), `check::Kept` on the
+/// Rust side: `now` is `true` where the callee keeps it now and did not,
+/// `false` where it kept it and only reads it now; `ty` its type's text.
+pub struct ProjectCheckKept {
+	pub param: String,
+	pub now: bool,
+	pub ty: String,
+}
+
+/// **The parameters whose `keeps` changed**
+/// ([ADR-297](../../docs/specification/adr/adr-297.md) D12): kept now and not
+/// before, or kept before and only read now. A parameter the old signature
+/// does not have is **new** rather than moved, as a new function's set is not
+/// a set that grew. Whether the type's teardown does anything is the checker's
+/// question, which has both ledgers. The parameters are a call's, after a
+/// `self` (`SignatureOps::arguments`).
+pub fn project_check_keeps_that_moved(
+	committed: ref Ledger,
+	inferred: ref Ledger,
+) -> collections::BTreeMap[String, Vec[ProjectCheckKept]] {
+	let mut out: collections::BTreeMap[String, Vec[ProjectCheckKept]] = collections::BTreeMap()
+	for (name, contract) in inferred.functions {
+		let before = committed.functions.get(name) ?? continue
+		let now = contract.signature ?? continue
+		let then = before.signature ?? continue
+		let moved: Vec[ProjectCheckKept] = now.params.iter().filter(fn((param, _)) {
+			param != "self" && then.params.iter().any(fn((p, _)) { p == param })
+		}).filter_map(fn((param, ty)) {
+			let kept = contract.keeps.contains(param)
+			return if kept != before.keeps.contains(param) {
+				ProjectCheckKept { param: param.clone(), now: kept, ty: ty.text() }
+			} else {
+				null
+			}
+		}).collect()
+		if !moved.is_empty() {
+			out.insert(name.clone(), moved)
+		}
+	}
+	return out
+}
+
+/// **The reports `--explain` asks of one program**, which stay Rust: per unit
+/// the overlap, sharing, tether, assert, bounds and trust reports, and the
+/// facts the unrolling report is made of. Units are named by index.
+pub trait ProjectCheckExplainHost {
+	/// How many units the program has.
+	fn units(ref self) -> i64 sync
+	/// The path of unit `at`, as shown.
+	fn unit_path(ref self, at: i64) -> String sync
+	/// The walk's facts of unit `at` for the unrolling report (ADR-304 D9),
+	/// with no file read at build time.
+	fn unrolling_facts(ref self, at: i64) -> CheckFacts sync
+	/// The report `kind` (`overlaps`, `sharing`, `tethers`, `asserts`,
+	/// `bounds`, `trust`, `order-free`, `constructs`, `races`) of unit `at`; `races` is
+	/// the rows of `CheckFacts::races_rows`.
+	fn explain_report(ref self, kind: String, at: i64) -> String sync
+}
+
+/// **Print the explanations a run asked for**, over every file of the
+/// package: the unrolling once, if `comptime_asked`, then each of `kinds` per
+/// unit, in that order.
+///
+/// **The unrolling once for the program and not once per file**
+/// ([ADR-304](../../docs/specification/adr/adr-304.md) D10): an unrolling is a
+/// fact about a **call**, and the call may stand in a different file from the
+/// function it names. The file name is printed where there is more than one,
+/// because a slot key (`zaehle::counts`) does not say which file it is in.
+pub fn project_check_explain[H: ProjectCheckExplainHost](
+	host: ref H,
+	comptime_asked: bool,
+	kinds: ref Vec[String],
+) throws {
+	if !comptime_asked && kinds.is_empty() {
+		return
+	}
+	if comptime_asked {
+		print(check_walked_unrolling_report(host.units(), fn(at) { host.unrolling_facts(at) }))
+	}
+	let mut races: String? = null
+	let mut each: Vec[String] = []
+	for kind in kinds {
+		if kind.starts_with("races") {
+			races = kind.clone()
+		} else {
+			each.push(kind.clone())
+		}
+	}
+	let units = host.units()
+	if !each.is_empty() {
+		for at in 0..<units {
+			if units > 1 {
+				println(f"--- {host.unit_path(at)}")
+			}
+			for kind in each {
+				print(host.explain_report(kind, at))
+			}
+		}
+	}
+	let asked = races ?? return
+	let mut rows = ""
+	for at in 0..<units {
+		rows.push_str(host.explain_report("races", at))
+	}
+	print(project_check_races(rows, asked))
+}
+
+/// **What `nikaia build --races` prints** (ADR-races-v1 D6): the rows of
+/// every unit (`CheckFacts::races_rows`), kept where they match what was
+/// asked - `asked` is `races`, the kind or `kind:resource`, the status,
+/// the module and `json` or `text`, split by `\u{1f}`, each empty where
+/// not asked - as lines or as one JSON array.
+pub fn project_check_races(rows: String, asked: String) -> String {
+	let parts: Vec[String] = asked.split("\u{1f}").collect()
+	let wanted = if parts.len() > 1 { parts[1].clone() } else { "" }
+	let status = if parts.len() > 2 { parts[2].clone() } else { "" }
+	let module = if parts.len() > 3 { parts[3].clone() } else { "" }
+	let json = parts.len() > 4 && parts[4] == "json"
+	let mut kind = wanted.clone()
+	let mut resource = ""
+	let split = wanted.split_once(":")
+	if split != null {
+		let (k, r) = split ?? ("", "")
+		kind = f"{k}"
+		resource = f"{r}"
+	}
+	let mut out = ""
+	let mut count = 0
+	for row in rows.split("\n") {
+		let fields: Vec[String] = row.split("\t").collect()
+		if fields.len() < 7 {
+			continue
+		}
+		if !kind.is_empty() && fields[0] != kind {
+			continue
+		}
+		if !resource.is_empty()
+			&& fields[1] != resource
+			&& !fields[1].starts_with(f"{resource} (") {
+			continue
+		}
+		if !status.is_empty() && fields[5] != status && !fields[5].ends_with(f": {status}") {
+			continue
+		}
+		if !module.is_empty() && fields[6] != module {
+			continue
+		}
+		if json {
+			let separator = if count == 0 { "" } else { ",\n" }
+			out.push_str(f"{separator}  {{\"kind\": {project_check_json(fields[0])}, \"resource\": {project_check_json(fields[1])}, \"first\": {project_check_json(fields[2])}, \"second\": {project_check_json(fields[3])}, \"task\": {project_check_json(fields[4])}, \"status\": {project_check_json(fields[5])}, \"module\": {project_check_json(fields[6])}}}")
+		} else {
+			let named = if fields[1].is_empty() { "" } else { f" `{fields[1]}`" }
+			out.push_str(f"{fields[0]}{named}: {fields[2]} and {fields[3]}, task `{fields[4]}`: {fields[5]}\n")
+		}
+		count += 1
+	}
+	if json {
+		if count == 0 {
+			return "[]\n"
+		}
+		return f"[\n{out}\n]\n"
+	}
+	if count == 0 {
+		return "no task meets anything here\n"
+	}
+	return out
+}
+
+/// `text` as a JSON string, quoted: every character below U+0020 is escaped,
+/// as JSON asks.
+fn project_check_json(text: String) -> String {
+	let mut out = "\""
+	for c in text.scalars {
+		if c == '"' {
+			out.push_str("\\\"")
+		} else if c == '\\' {
+			out.push_str("\\\\")
+		} else if c == '\n' {
+			out.push_str("\\n")
+		} else if c == '\t' {
+			out.push_str("\\t")
+		} else if (c as i64) < 32 {
+			let hex = hex_of(c as i64)
+			out.push_str(f"\\u{"0".repeat(4 - hex.bytes.len())}{hex}")
+		} else {
+			out.push(c)
+		}
+	}
+	out.push_str("\"")
+	return out
+}
+
+/// **The per-unit reports a run asked for** (`Explain`'s switches), in the
+/// order they are printed in: overlaps, sharing, tethers, asserts, bounds,
+/// trust, order-free, constructs (#3666), and the races last (`races`:
+/// what `--races` keeps, `null` where it is not asked).
+pub fn project_check_explain_kinds(
+	overlaps: bool,
+	sharing: bool,
+	tethers: bool,
+	asserts: bool,
+	bounds: bool,
+	trust: bool,
+	order_free: bool,
+	constructs: bool,
+	races: String?,
+) -> Vec[String] {
+	let mut kinds: Vec[String] = [
+		("overlaps", overlaps),
+		("sharing", sharing),
+		("tethers", tethers),
+		("asserts", asserts),
+		("bounds", bounds),
+		("trust", trust),
+		("order-free", order_free),
+		("constructs", constructs),
+	]
+		.iter()
+		.filter(fn((_, asked)) {
+			asked
+		}).map(fn((kind, _)) {
+			kind.clone()
+		}).collect()
+	// `nikaia build --races` (ADR-races-v1 D6): what it keeps rides along,
+	// `project_check_races`'s `asked`.
+	let filter = races ?? return kinds
+	kinds.push(f"races\u{1f}{filter}")
+	return kinds
+}
+
+/// **What checking one program of a project said** (#5435): whether it is
+/// accepted, and every line its check printed, its warnings and its refusal,
+/// each line with its end.
+pub struct ProjectCheckProgramSaid {
+	pub accepted: bool,
+	pub said: String,
+}
+
+/// What `project_check_project` asks of the compiler: the check of programs
+/// of one project, which reads what they share once and runs the checker.
+pub trait ProjectCheckProjectHost {
+	/// **Checks each of `files` as a program of its own**, as `nikaia check
+	/// FILE` checks it, and says what each said, in the order of `files`. They
+	/// are all of one project, and all test programs of it or none.
+	fn check_programs(ref self, files: ref Vec[fs::Path]) -> Vec[ProjectCheckProgramSaid] sync
+	/// Prints what a check said to standard error, as it stands.
+	fn eprint(ref self, said: String) sync
+}
+
+/// The names in `dir`, sorted; none where it does not read.
+fn project_check_names(dir: ref fs::Path) -> collections::BTreeSet[String] {
+	let names = fs::read_dir(dir, fs::Root::Anywhere) catch { return collections::BTreeSet() }
+	return names.iter().map(fn(name) { name.text_of().clone() }).collect()
+}
+
+/// The file the package itself is checked by: `src/main.nika`, or a library's
+/// first source, since a package is read whole from any of its files; none
+/// where `src` holds no source.
+fn project_check_entry(src: ref fs::Path) -> fs::Path? {
+	let names = project_check_names(src)
+	let sources: Vec[String] = names.iter().filter(fn(name) {
+		name.ends_with(".nika")
+	}).map(fn(name) {
+		name.clone()
+	}).collect()
+	if sources.contains("main.nika") {
+		return src.join("main.nika")
+	}
+	let first = sources.first() ?? return null
+	return src.join(first)
+}
+
+/// **The test programs in `tests` that are meant to compile**: each
+/// `NAME.nika` with neither `NAME.stderr`, the refusal it is to draw, nor
+/// `NAME.stops` beside it.
+fn project_check_programs(tests: ref fs::Path) -> Vec[fs::Path] {
+	let names = project_check_names(tests)
+	let mut programs: Vec[fs::Path] = []
+	for name in names.iter() {
+		let stem = name.strip_suffix(".nika") ?? continue
+		if !names.contains(f"{stem}.stderr") && !names.contains(f"{stem}.stops") {
+			programs.push(tests.join(name))
+		}
+	}
+	return programs
+}
+
+/// **`nikaia check` without a file** (#5435): the project the working
+/// directory is in, its package first and then every test program that is
+/// meant to compile, each a program of its own. A refused program is named
+/// with its findings and does not stop the others; a refused package does,
+/// since every test program uses it. The exit code is 1 where something is
+/// refused. `one_file` is a switch of the call whose output is about one file;
+/// it refuses the call.
+pub fn project_check_project[H: ProjectCheckProjectHost](
+	host: ref H,
+	one_file: String?,
+) -> i32 throws {
+	match one_file {
+		switch => {
+			eprintln(f"`{switch}` checks one file, and this call names none. Name it: `nikaia check {switch} src/main.nika`.")
+			return 1
+		},
+		null => {},
+	}
+	let start = fs::canonical(".", fs::Root::Anywhere)
+	let mut root = start.clone()
+	while !fs::exists(root.join("nikaia.toml"), fs::Root::Anywhere) {
+		root = root.parent() ?? {
+			eprintln(f"There's no `nikaia.toml` in {start.display()} or any folder above it.\n`nikaia check` alone checks a project. To check a single file, name it: `nikaia check main.nika`.")
+			return 1
+		}
+	}
+	// From the project's own folder its files are shown as a person there
+	// names them.
+	let here: fs::Path = ""
+	let shown = if root.text_of() == start.text_of() { here } else { root }
+
+	let entry = project_check_entry(shown.join("src"))
+	let mut package: Vec[fs::Path] = []
+	match entry {
+		entry => package.push(entry),
+		null => {},
+	}
+	for one in host.check_programs(package) {
+		host.eprint(one.said)
+		if !one.accepted {
+			eprintln("error: the package is refused, so its test programs are not checked")
+			return 1
+		}
+	}
+
+	let programs = project_check_programs(shown.join("tests"))
+	let checked = host.check_programs(programs)
+	let mut refused = 0
+	for (program, one) in programs.iter().zip(checked.iter()) {
+		if !one.accepted {
+			refused += 1
+			eprintln(f"error: {program.display()} is refused")
+		}
+		host.eprint(one.said)
+	}
+	let all = project_check_programs_counted(programs.len() as i64)
+	if refused > 0 {
+		eprintln(f"{refused} of {all} refused")
+		return 1
+	}
+	println(if package.is_empty() { f"Checked {all}" } else { f"Checked the package and {all}" })
+	return 0
+}
+
+fn project_check_programs_counted(n: i64) -> String {
+	return if n == 1 { "1 test program" } else { f"{n} test programs" }
+}

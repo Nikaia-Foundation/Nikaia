@@ -1,0 +1,72 @@
+// ADR-prover-array-terms-v1 D9 (#3461): `xs.push(e)` is the write
+// `xs[n] = e` at the old length `n`, with `xs.len() == n + 1`, and every
+// read of `xs` held before it stays. So `s.place[1]` read after the push
+// is `-1`, and in a loop that pushes once a turn, `s.place[v]` is the
+// element just pushed: the builder's call proves `heap_insert`'s derived
+// `self.place[v] < 0`, as `undo`'s guard does, among more facts than a
+// question takes, since an element and its list's reads are one way.
+pub struct P {
+	place: Vec[i64],
+	heap: Vec[u32],
+	value: Vec[i64],
+	level: Vec[i64],
+	reason: Vec[i64],
+	seen: Vec[bool],
+}
+
+pub fn once() -> i64 {
+	let ys = [1]
+	let mut s = P { place: [7], heap: [], value: [], level: [], reason: [], seen: [] }
+	s.place.push(-1)
+	let q = s.place[1]
+	let r = s.place[0]
+	return ys[q + 1] + r
+}
+
+pub fn grow(n: i64) -> i64 {
+	let ys = [1]
+	let mut s = P { place: [], heap: [], value: [], level: [], reason: [], seen: [] }
+	let mut v = 0
+	let mut t = 0
+	while v < n {
+		s.place.push(-1)
+		let q = s.place[v]
+		t = ys[q + 1]
+		v += 1
+	}
+	return t
+}
+
+pub fn build(vars: u32) -> P {
+	let mut s = P { place: [], heap: [], value: [], level: [], reason: [], seen: [] }
+	let mut v: u32 = 0
+	while v < vars {
+		s.value.push(0)
+		s.level.push(0)
+		s.reason.push(-1)
+		s.place.push(-1)
+		s.seen.push(false)
+		s.heap_insert(v)
+		v += 1
+	}
+	return s
+}
+
+impl P {
+	pub fn undo(ref mut self, v: i64) {
+		if v >= 0 && v < self.place.len() && self.place[v] < 0 {
+			self.heap_insert(v as u32)
+		}
+	}
+
+	fn heap_insert(ref mut self, v: u32) {
+		self.place[v as i64] = self.heap.len()
+		self.heap.push(v)
+	}
+}
+
+fn main() throws {
+	let mut s = build(3)
+	s.undo(1)
+	println(f"{once()} {grow(2)} {s.heap.len()}")
+}

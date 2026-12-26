@@ -1,0 +1,186 @@
+// Programs whose waits have an order pass the wait-order check
+// (ADR-wait-order-v1 D9): a pipeline, also built in a loop, a worker pool
+// with its own producer task, request and reply with `channel::reply`,
+// servers calling servers in a line, an event loop over one enum channel,
+// results through `join` and recursive divide and conquer.
+use std::channel
+
+fn pipeline() -> i64 throws {
+	let (tx_1, rx_1) = channel::bounded[i64](1)
+	let (tx_2, rx_2) = channel::bounded[i64](1)
+	async(detached) fn {
+		for n in 1..<4 {
+			tx_1.send(n)
+		}
+	}
+	async(detached) fn {
+		while true {
+			let n = rx_1.recv() ?? break
+			tx_2.send(n * 10)
+		}
+	}
+	let mut sum = 0
+	while true {
+		let n = rx_2.recv() ?? break
+		sum += n
+	}
+	return sum
+}
+
+fn pipeline_in_a_loop() -> i64 throws {
+	let (first, source) = channel::bounded[i64](1)
+	let mut previous = source
+	for _ in 0..<3 {
+		let (tx, rx) = channel::bounded[i64](1)
+		let input = previous
+		async(detached) fn {
+			while true {
+				let n = input.recv() ?? break
+				tx.send(n + 1)
+			}
+		}
+		previous = rx
+	}
+	async(detached) fn {
+		first.send(1)
+		first.send(2)
+	}
+	let mut sum = 0
+	while true {
+		let n = previous.recv() ?? break
+		sum += n
+	}
+	return sum
+}
+
+fn pool() -> i64 throws {
+	let (to_one, one_inbox) = channel::bounded[i64](2)
+	let (to_two, two_inbox) = channel::bounded[i64](2)
+	let (results, outbox) = channel::bounded[i64](2)
+	async(detached) fn {
+		for n in 1..<4 {
+			to_one.send(n)
+			to_two.send(n + 3)
+		}
+	}
+	let give = results.clone()
+	async(detached) fn {
+		while true {
+			let job = one_inbox.recv() ?? break
+			give.send(job * job)
+		}
+	}
+	async(detached) fn {
+		while true {
+			let job = two_inbox.recv() ?? break
+			results.send(job * job)
+		}
+	}
+	let mut sum = 0
+	while true {
+		let n = outbox.recv() ?? break
+		sum += n
+	}
+	return sum
+}
+
+struct Ask {
+	key: i64,
+	reply: channel::Reply[i64],
+}
+
+fn request_reply() -> i64 throws {
+	let (requests, inbox) = channel::bounded[Ask](1)
+	async(detached) fn {
+		while true {
+			let ask = inbox.recv() ?? break
+			ask.reply.fill(ask.key * 2)
+		}
+	}
+	let mut sum = 0
+	for key in 1..<4 {
+		let (slot, answer) = channel::reply[i64]()
+		requests.send(Ask { key: key, reply: slot })
+		sum += answer.wait() ?? 0
+	}
+	return sum
+}
+
+fn servers_in_a_line() -> i64 throws {
+	let (to_low, low_inbox) = channel::bounded[Ask](1)
+	let (to_high, high_inbox) = channel::bounded[Ask](1)
+	async(detached) fn {
+		while true {
+			let ask = low_inbox.recv() ?? break
+			ask.reply.fill(ask.key + 1)
+		}
+	}
+	async(detached) fn {
+		while true {
+			let ask = high_inbox.recv() ?? break
+			let (slot, answer) = channel::reply[i64]()
+			to_low.send(Ask { key: ask.key, reply: slot })
+			ask.reply.fill((answer.wait() ?? 0) * 100)
+		}
+	}
+	let (slot, answer) = channel::reply[i64]()
+	to_high.send(Ask { key: 4, reply: slot })
+	return answer.wait() ?? 0
+}
+
+enum Event {
+	Tick(i64),
+	Word(String),
+}
+
+fn event_loop() -> i64 throws {
+	let (events, inbox) = channel::bounded[Event](2)
+	let ticks = events.clone()
+	async(detached) fn {
+		ticks.send(Event::Tick(3))
+		ticks.send(Event::Tick(4))
+	}
+	async(detached) fn {
+		events.send(Event::Word("hi"))
+	}
+	let mut seen = 0
+	while true {
+		let event = inbox.recv() ?? break
+		match event {
+			Event::Tick(n) => seen += n,
+			Event::Word(w) => seen += w.bytes.len() as i64,
+		}
+	}
+	return seen
+}
+
+fn through_join() -> i64 throws {
+	let a = async(detached) fn { return 20 }
+	let b = async(detached) fn { return 22 }
+	return a.join() + b.join()
+}
+
+fn halves(low: i64, high: i64) -> i64 throws {
+	if high - low < 4 {
+		let mut sum = 0
+		for n in low..<high {
+			sum += n
+		}
+		return sum
+	}
+	let middle = (low + high) / 2
+	let left = async(detached) fn { return halves(low, middle) }
+	let right = halves(middle, high)
+	return left.join() + right
+}
+
+fn main() throws {
+	println(f"pipeline {pipeline()}")
+	println(f"pipeline in a loop {pipeline_in_a_loop()}")
+	println(f"pool {pool()}")
+	println(f"request and reply {request_reply()}")
+	println(f"servers in a line {servers_in_a_line()}")
+	println(f"event loop {event_loop()}")
+	println(f"through join {through_join()}")
+	println(f"divide and conquer {halves(0, 20)}")
+}

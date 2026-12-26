@@ -1,0 +1,30 @@
+// A group that writes neither `limit:` nor `admission:` is under std's
+// strategy too (ADR-async-v7 D18, D37, D51, #986): while the main line waits
+// for one task, the others the strategy's stage admits run, so the short task
+// has ended when the long one is joined. The short one is started first: the
+// first stage is at least `task::cores()` (D51 rule 2), and a stage that is
+// used up grows, or one task starts each beat (rule 5).
+use std::time
+
+fn long(n: i64) -> i64 {
+	time::sleep(20.millis())
+	return n
+}
+
+fn short(done: SharedMut[i64]) -> i64 {
+	time::sleep(1.millis())
+	done.update fn(mut v) { v += 1 }
+	return 1
+}
+
+fn main() throws {
+	let done = SharedMut(0)
+	let total = async {
+		let b = async short(done)
+		let a = async long(1)
+		let first = a
+		println(f"after the long one, {done.get()} short ended")
+		first + b
+	}
+	println(f"total {total}")
+}

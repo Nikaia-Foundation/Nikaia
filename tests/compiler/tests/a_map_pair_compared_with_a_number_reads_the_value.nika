@@ -1,0 +1,36 @@
+// A map's `iter()` hands its pairs as views; a part compared with a number
+// written out, or an open one, reads the value, and a part that views text
+// compares with text (#2944).
+
+use std::collections
+
+fn main() throws {
+	let mut m: collections::HashMap[String, i64] = collections::HashMap()
+	m.insert("a", 1)
+	m.insert("bb", 2)
+	println(f"{m.iter().filter(fn(kv) { kv.1 > 1 }).count()}")
+	println(f"{m.iter().any(fn(kv) { kv.1 > 1 })}")
+	println(f"{m.iter().all(fn(kv) { 0 < kv.1 })}")
+	println(f"{m.iter().filter(fn(kv) { kv.1 == 2 }).count()}")
+	println(f"{m.iter().filter(fn(kv) { kv.1 != -1 }).count()}")
+	println(f"{m.iter().filter(fn(kv) { kv.0 == "bb" }).count()} {m.iter().any(fn(kv) { "a" != kv.0 })}")
+	for (k, v) in m.iter() {
+		if v >= 2 {
+			println(k)
+		}
+	}
+	let mut b: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	b.insert(1, "x")
+	b.insert(2, "y")
+	b.insert(3, "z")
+	for (k, v) in b.iter().filter(fn(kv) { kv.0 > 1 }) {
+		println(f"{k} {v}")
+	}
+	for r in 0..<2 {
+		println(f"{m.iter().filter(fn(kv) { kv.1 > r * 1 }).count()} {b.iter().filter(fn(kv) { kv.0 > r }).count()}")
+	}
+	let mut f: collections::BTreeMap[String, f64] = collections::BTreeMap()
+	f.insert("p", 0.5)
+	f.insert("q", 2.5)
+	println(f"{f.iter().filter(fn(kv) { kv.1 < 1.0 }).count()}")
+}

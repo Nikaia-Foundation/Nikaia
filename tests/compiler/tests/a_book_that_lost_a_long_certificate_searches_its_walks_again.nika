@@ -1,0 +1,70 @@
+// #3444: a certificate longer than 4 KiB is kept in its own file under
+// `nikaia.proofs.d/`, and the book's line says `proved @` (ADR-270 D19 as
+// amended on #2941). Where that file is gone, the entry reads as missing,
+// while the walk's trace still matches (a kept question with no entry reads
+// as searched and not proved), so the walk was adopted with its check not
+// proved: the committed `lowered/lsp.rs` wrote `high * 16 + low` of
+// `lsp_uri_path` checked, `--bounds` said proved. A book with a lost side
+// file keeps no trace, and its walks are searched again, so each side file
+// is written again and a `--locked` build then finds every entry it reads.
+// Since the cheap tier decides what Fourier-Motzkin proves before any search
+// and writes no entry for it (ADR-prover-graph-v1 D6 as amended, #4428),
+// the long certificate is the engine's log of a parity argument: twenty
+// numbers, each 1 or -1, never sum to 1 (a 4400-byte side file for sixteen
+// on 2026-12-20, so twenty leave a margin). How long the log is follows the
+// prover's encoding, so the test asks only that one passes 4 KiB.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn program() -> String {
+	let mut params: Vec[String] = []
+	let mut ones: Vec[String] = []
+	let mut names: Vec[String] = []
+	let mut args: Vec[String] = []
+	for i in 0..<20 {
+		params.push(f"x{i}: i64")
+		ones.push(f"(x{i} == 1 || x{i} == -1)")
+		names.push(f"x{i}")
+		args.push(if i == 19 { "-1" } else { "1" })
+	}
+	return f"fn odd({params.join(", ")}) -> i64 sync {{\n\tif {ones.join(" && ")} {{\n\t\tassert({names.join(" + ")} != 1)\n\t\treturn 1\n\t}}\n\treturn 0\n}}\n\nfn main() throws {{\n\tprintln(odd({args.join(", ")}))\n}}\n"
+}
+
+fn sh(dir: ref fs::Root, script: String) -> String throws {
+	return process::command(
+		"sh",
+		["-c", script.clone()]).dir(dir.path().to_text()).run().stdout.trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", tmp.join("cache").path().to_text())]
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"]).run()
+	let p = tmp.join("p")
+	fs::write("nikaia.toml", p, "[package]\nname = \"parity\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", p, program())
+	let first = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
+	let sides = sh(p, "grep -c ' proved @$' nikaia.proofs")
+	println(f"fresh: {first.code}, a line points to a side file: {sides != "0"}")
+	process::command("rm", ["-rf", "nikaia.proofs.d"]).dir(p.path().to_text()).run()
+	let again = process::command(
+		nikaia,
+		["build", "--no-cache"]).dir(p.path().to_text()).envs(env.clone()).run()
+	let written = sh(p, "ls nikaia.proofs.d | wc -l")
+	println(f"the side file gone: {again.code}, written again: {if written == sides { "each" } else { "not each" }}")
+	let locked = process::command(
+		nikaia,
+		["build", "--no-cache", "--locked"]).dir(p.path().to_text()).envs(env).run()
+	println(f"--locked: {locked.code}")
+}

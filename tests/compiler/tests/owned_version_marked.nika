@@ -1,0 +1,34 @@
+// ADR-views-v5 D36 (#4760): `--tethers` prints one line per call that hands its
+// list to the owned version of a function that rebuilds it, by a `for` that
+// pushes or by `iter().map(…).collect()`. None for a function whose result
+// points into the list, for a list whose elements have a cleanup the program
+// wrote, or for a body that pushes on some turns only.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let program = "struct Row { name: String, n: i64 }\nstruct Res { n: i64 }\n\nimpl Cleanup for Res {\n    fn cleanup(mut self) sync {}\n}\n\nfn walked(xs: Vec[i64]) -> Vec[i64] {\n    let mut out: Vec[i64] = []\n    for x in xs { out.push(x + 1) }\n    return out\n}\n\nfn mapped(xs: Vec[i64]) -> Vec[i64] {\n    return xs.iter().map(fn(x) { x * 2 }).collect()\n}\n\nfn names(rows: Vec[Row]) -> Vec[ref String] {\n    return rows.iter().map(fn(r) { r.name }).collect()\n}\n\nfn numbers(all: Vec[Res]) -> Vec[i64] {\n    let mut out: Vec[i64] = []\n    for r in all { out.push(r.n) }\n    return out\n}\n\nfn large(xs: Vec[i64]) -> Vec[i64] {\n    let mut out: Vec[i64] = []\n    for x in xs { if x > 1 { out.push(x) } }\n    return out\n}\n\nfn made() -> Vec[i64] {\n    let mut xs: Vec[i64] = []\n    for i in 0..<4 { xs.push(i) }\n    return xs\n}\n\nfn main() throws {\n    let a = made()\n    println(walked(a)[0])\n    println(mapped(made())[1])\n    let mut rows: Vec[Row] = []\n    rows.push(Row { name: \"r\", n: 1 })\n    println(names(rows)[0])\n    let mut all: Vec[Res] = []\n    all.push(Res { n: 7 })\n    println(numbers(all)[0])\n    let b = made()\n    println(large(b)[0])\n}\n"
+	fs::write("main.nika", tmp, program)
+	let out = process::command(toolchain(), ["lower", "--tethers", "main.nika"])
+		.dir(tmp.path().to_text())
+		.run()
+	for line in out.stdout.lines() {
+		if line.starts_with("main.nika:") {
+			println(line)
+		}
+	}
+	println(f"exit {out.code}")
+	print(out.stderr)
+	let rust = fs::read_to_string("main.rs", tmp)
+	for name in ["walked", "mapped", "names", "numbers", "large"] {
+		println(f"{name}: {if rust.contains(f"fn {name}__owned(") { "two versions" } else { "one version" }}")
+	}
+}

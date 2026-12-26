@@ -1,0 +1,55 @@
+error[NK1300]: `assert(s == "")` is not proved: nothing before it shows it.
+   --> tests/value_names_compare_for_equality.nika:17:2
+    |
+ 17 | 	assert(s == "")
+    |  ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(r.why == "")` is not proved: nothing before it shows it.
+   --> tests/value_names_compare_for_equality.nika:22:2
+    |
+ 22 | 	assert(r.why == "")
+    |  ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(s < "x")` is not proved: it is not a comparison of whole numbers the prover reads.
+   --> tests/value_names_compare_for_equality.nika:27:2
+    |
+ 27 | 	assert(s < "x")
+    |  ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(k == Kind::A)` is not proved: nothing before it shows it.
+   --> tests/value_names_compare_for_equality.nika:31:2
+    |
+ 31 | 	assert(k == Kind::A)
+    |  ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(b == true)` is not proved: nothing before it shows it.
+   --> tests/value_names_compare_for_equality.nika:36:2
+    |
+ 36 | 	assert(b == true)
+    |  ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(s == t)` is not proved: nothing before it shows it.
+   --> tests/value_names_compare_for_equality.nika:41:2
+    |
+ 41 | 	assert(s == t)
+    |  ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+6 type errors

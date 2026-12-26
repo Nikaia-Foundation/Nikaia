@@ -1,0 +1,39 @@
+// #3505: over no elements nothing wins a race over a walk (ADR-async-v7
+// D48): it throws `task::AllFailed` holding no failure, under either policy.
+use std::task
+
+struct Boom {}
+
+impl Error for Boom {
+	fn message(ref self) -> String {
+		return "boom"
+	}
+}
+
+fn checked(n: i64) -> i64 throws {
+	if n < 0 {
+		throw Boom {}
+	}
+	return n
+}
+
+fn ends(xs: Vec[i64]) -> i64 throws {
+	return xs.par_iter(race: task::Race::FirstEnds).map fn(n) { n }
+}
+
+fn oks(xs: Vec[i64]) -> i64 throws {
+	return xs.par_iter(race: task::Race::FirstOk).map fn(n) { checked(n) }
+}
+
+fn main() throws {
+	let none: Vec[i64] = []
+	let a = ends(none) catch {
+		println(f"FirstEnds: [{error.message()}]")
+			-1
+	}
+	let b = oks(none) catch {
+		println(f"FirstOk: [{error.message()}]")
+			-1
+	}
+	println(f"{a} {b}")
+}

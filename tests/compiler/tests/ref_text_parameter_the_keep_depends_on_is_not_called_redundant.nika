@@ -1,0 +1,34 @@
+// #3338: `NK1102` asks for `ref` on `core_suffix`'s `s` (written `String`,
+// the body moves it into `full` and hands back a view of it: `NK2302` and
+// `NK1102` at `named_kind(s)`). Written `ref String`, `NK1261` must not call
+// that `ref` redundant: the function's own contract hands back a view into
+// `s`, so `ref` may change the inferred keep. A `ref String` the function
+// only reads (`length`) is still `NK1261`.
+
+fn core_suffix(s: ref String, p: String) -> String? sync {
+	let mut full = s
+	if p.bytes.len() > 0 {
+		full = f"{p}{full}"
+	}
+	return full.strip_prefix("!!")
+}
+
+fn length(s: ref String) -> i64 sync {
+	return s.bytes.len()
+}
+
+fn named_kind(s: String) -> i64 sync {
+	let r = core_suffix(s, "") ?? ""
+	return r.bytes.len() + length(s)
+}
+
+fn tag_kind(t: String?) -> i64 sync {
+	return match t {
+		null => -1
+		s => named_kind(s)
+	}
+}
+
+fn main() throws {
+	println(f"{tag_kind("!!int")} {tag_kind(null)}")
+}

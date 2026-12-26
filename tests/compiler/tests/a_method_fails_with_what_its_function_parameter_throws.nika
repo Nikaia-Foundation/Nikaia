@@ -1,0 +1,100 @@
+// Known defect: `from(p)` is not inferred for a method's parameter of code (#3835)
+// ADR-351 D3, D4: a parameter of code of a method is a place, given what
+// every caller hands it, as a free function's is; the caller of a `pub`
+// method, or of one that answers a trait, replaces `from(p)` with what it
+// passed.
+use std::io
+
+struct Late { at: i64 }
+impl Error for Late {
+	fn message(ref self) -> String { f"late at {self.at}" }
+}
+
+struct Boom { by: i64 }
+impl Error for Boom {
+	fn message(ref self) -> String { "boom" }
+}
+
+trait Runs {
+	fn answer(ref self, body: fn() sync throws) sync throws
+}
+
+struct Runner { n: i64 }
+
+impl Runner {
+	fn pass(ref self, body: fn() sync throws) sync throws {
+		body()
+		io::stdout().flush()
+	}
+
+	fn make(body: fn() sync throws) sync throws {
+		body()
+		io::stdout().flush()
+	}
+
+	fn again(ref self, body: fn() sync throws) sync throws {
+		body() catch { throw error }
+		io::stdout().flush()
+	}
+
+	fn on(ref self, body: fn() sync throws) sync throws {
+		self.pass(body)
+	}
+
+	pub fn open(ref self, body: fn() sync throws) sync throws {
+		body()
+		io::stdout().flush()
+	}
+
+	fn only(ref self, body: fn() sync throws) sync throws {
+		body()
+	}
+}
+
+impl Runs for Runner {
+	fn answer(ref self, body: fn() sync throws) sync throws {
+		body()
+		io::stdout().flush()
+	}
+}
+
+struct Holder[T] { v: T }
+
+impl[T] Holder[T] {
+	fn given(ref self, n: i64, body: fn(i64) sync throws) sync throws {
+		body(n)
+		io::stdout().flush()
+	}
+}
+
+fn boom() sync throws { throw Boom { by: 1 } }
+
+fn opened(r: ref Runner) sync throws {
+	r.open(fn { throw Late { at: 7 } })
+}
+
+fn bound[T: Runs](r: ref T) sync throws {
+	r.answer(fn { throw Late { at: 8 } })
+}
+
+fn main() throws {
+	let r = Runner { n: 1 }
+	r.pass(fn { throw Late { at: 2 } }) catch { println(f"pass: {error}") }
+	Runner::make(fn { throw Late { at: 3 } }) catch { println(f"make: {error}") }
+	r.again(fn { throw Late { at: 4 } }) catch { println(f"again: {error}") }
+	r.on(fn { throw Late { at: 5 } }) catch { println(f"on: {error}") }
+	r.open(fn { throw Late { at: 6 } }) catch {
+		Late { at } => println(f"open: late {at}"),
+		else => println("open: other"),
+	}
+	r.open(boom) catch {
+		Boom { by } => println(f"open: boom {by}"),
+		else => println("open: other"),
+	}
+	opened(r) catch { println(f"opened: {error}") }
+	bound(r) catch { println(f"bound: {error}") }
+	r.answer(fn { throw Late { at: 9 } }) catch { println(f"answer: {error}") }
+	r.only(boom) catch { println(f"only: {error}") }
+	Holder { v: 1 }.given(10, fn(at) { throw Late { at: at } }) catch { println(f"given: {error}") }
+	r.pass(fn { println("nothing thrown") })
+}

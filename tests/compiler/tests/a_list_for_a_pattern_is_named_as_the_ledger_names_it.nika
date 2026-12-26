@@ -1,0 +1,9 @@
+// Which text method takes a pattern, and what its parameter is called, is the
+// ledger's (D17, #586): `matches` names it `pat`, and a list handed for it is
+// refused under that name.
+fn main() throws {
+    let s = "aabba"
+    for part in s.matches(['a', 'b']) {
+        println(part)
+    }
+}

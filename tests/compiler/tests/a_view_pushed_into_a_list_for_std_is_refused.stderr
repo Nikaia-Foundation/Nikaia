@@ -1,0 +1,21 @@
+error[NK1102]: `Vec::push` expects `value` to be a `String` of its own here, but you're passing a view of a `String`.
+   --> tests/a_view_pushed_into_a_list_for_std_is_refused.nika:13:36
+    |
+ 13 |         for a in extra { args.push(a) }
+    |                                    ^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: `Vec::push` keeps its `value` after the call returns, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1102]: `Vec::push` expects `value` to be a `String` of its own here, but you're passing a view of a `String`.
+   --> tests/a_view_pushed_into_a_list_for_std_is_refused.nika:19:19
+    |
+ 19 |         args.push(part)
+    |                   ^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: `Vec::push` keeps its `value` after the call returns, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+2 type errors

@@ -1,0 +1,15 @@
+use std::raw
+
+fn clear(p: raw::Pointer[u8]) {
+	unsafe {
+		p[0..<8].fill(0)
+	}
+}
+
+fn main() throws {
+	let p = unsafe { raw::alloc[u8](8) } ?? return
+	clear(p.reading())
+	unsafe {
+		raw::free(p)
+	}
+}

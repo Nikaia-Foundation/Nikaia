@@ -1,0 +1,25 @@
+// `1 << n` is a number its own uses type, whatever integer `n` is: the count's
+// `u32` was written onto the `1`, and rustc refused `code & bit` (`NK1343`,
+// #4749).
+fn top(code: i64) -> i64 {
+	let bit = 1 << (63 - code.leading_zeros())
+	return (code & (bit - 1)) | (bit << 1)
+}
+
+fn has(code: i64, n: u32) -> bool {
+	return (code & (1 << n)) != 0
+}
+
+fn wide(n: u32) -> i64 {
+	return 1 << n
+}
+
+fn bits(n: u8) -> u64 {
+	let mut out: u64 = 0
+	out |= 1 << n
+	return out
+}
+
+fn main() throws {
+	println(f"{top(9)} {has(12, 2)} {has(12, 1)} {wide(40)} {bits(33)}")
+}

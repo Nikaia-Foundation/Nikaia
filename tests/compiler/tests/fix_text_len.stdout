@@ -1,0 +1,42 @@
+before: exit 1, 9 NK1383 refusals
+fix: TMP/main.nika:9: NK1383: replaced `.len()` with `.bytes.len()`
+TMP/main.nika:10: NK1383: replaced `.len()` with `.is_empty()`
+TMP/main.nika:10: NK1383: deleted ` == 0`
+TMP/main.nika:11: NK1383: inserted `!`
+TMP/main.nika:11: NK1383: replaced `.len()` with `.is_empty()`
+TMP/main.nika:11: NK1383: deleted ` != 0`
+TMP/main.nika:12: NK1383: inserted `!`
+TMP/main.nika:12: NK1383: replaced `.len()` with `.is_empty()`
+TMP/main.nika:12: NK1383: deleted ` > 0`
+TMP/main.nika:13: NK1383: deleted `0 == `
+TMP/main.nika:13: NK1383: replaced `.len()` with `.is_empty()`
+TMP/main.nika:14: NK1383: replaced `0 < ` with `!`
+TMP/main.nika:14: NK1383: replaced `.len()` with `.is_empty()`
+TMP/main.nika:15: NK1383: replaced `.len()` with `.bytes.len()`
+TMP/main.nika:15: NK1383: replaced `.len()` with `.bytes.len()`
+TMP/main.nika:17: NK1383: replaced `?.len()` with `?.bytes?.len()`
+struct P {
+    name: String,
+    note: String?,
+}
+
+fn main() throws {
+    let s = "hä"
+    let p = P { name: "ab", note: "xyz" }
+    println(s.bytes.len())
+    if s.is_empty() { println("empty") }
+    if !s.is_empty() { println("full") }
+    if !p.name.is_empty() { println("named") }
+    if p.name.is_empty() { println("unnamed") }
+    if !(s + "x").is_empty() { println("joined") }
+    let width = s.bytes.len() + p.name.bytes.len() * 2
+    println(width)
+    println(p.note?.bytes?.len() ?? 0)
+}
+check: Checked TMP/main.nika
+3
+full
+named
+joined
+7
+3

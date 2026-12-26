@@ -1,0 +1,29 @@
+exit 0
+stdout:
+solver	QF_LIA	ours	3000000	1
+solver	QF_LIA	z3	14000000	0
+solver	QF_LIA	cvc5	19000000	0
+solver	QF_LRA	ours	0	0
+solver	QF_LRA	z3	0	0
+solver	QF_LRA	cvc5	0	0
+solver	all	ours	3000000	1
+solver	all	z3	14000000	0
+solver	all	cvc5	19000000	0
+stderr, the per-file lines:
+files/qflia/c.smt2 [sat] ours sat 5ms 100KiB 5000000i | z3 sat 5ms 100KiB 16000000i | cvc5 sat 5ms 100KiB 21000000i
+files/qflia/seeds/a.smt2 [sat] ours sat 5ms 100KiB 3000000i | z3 sat 5ms 100KiB 14000000i | cvc5 sat 5ms 100KiB 19000000i
+files/qflia/seeds/b.smt2 [unsat] ours sat 5ms 100KiB 1000000i | z3 unsat 5ms 100KiB 10000000i | cvc5 unsat 5ms 100KiB 20000000i DISAGREE
+files/qflra/d.smt2 [unsat] ours overflow 5ms 100KiB | z3 unsat 5ms 100KiB 8000000i | cvc5 unsat 5ms 100KiB 9000000i
+recorded:
+ours	files/qflia/c.smt2	sat	5	100	5000000
+z3	files/qflia/c.smt2	sat	5	100	16000000
+cvc5	files/qflia/c.smt2	sat	5	100	21000000
+ours	files/qflia/seeds/a.smt2	sat	5	100	3000000
+z3	files/qflia/seeds/a.smt2	sat	5	100	14000000
+cvc5	files/qflia/seeds/a.smt2	sat	5	100	19000000
+ours	files/qflia/seeds/b.smt2	sat	5	100	1000000
+z3	files/qflia/seeds/b.smt2	unsat	5	100	10000000
+cvc5	files/qflia/seeds/b.smt2	unsat	5	100	20000000
+ours	files/qflra/d.smt2	overflow	5	100	-1
+z3	files/qflra/d.smt2	unsat	5	100	8000000
+cvc5	files/qflra/d.smt2	unsat	5	100	9000000

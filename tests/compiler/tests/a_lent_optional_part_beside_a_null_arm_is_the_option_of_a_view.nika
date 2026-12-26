@@ -1,0 +1,42 @@
+// A `String?` part a `ref` match hands out beside a `null` arm is the option
+// of a view, so both arms meet (ADR-views-v5 D7, D8).
+
+pub enum M {
+	Call(String?, Vec[i64]),
+	Other,
+}
+
+pub struct V {
+	pub pattern: Vec[M],
+}
+
+fn take(s: String) -> i64 {
+	return s.bytes.len()
+}
+
+pub struct G {
+	pub n: i64,
+}
+
+impl G {
+	pub fn first(mut self, vs: ref Vec[V]) -> i64 {
+		for v in vs {
+			let b = match v.pattern[0] {
+				M::Call(b, _) => b
+				else => null
+			}
+			let got = match b {
+				name => take(name)
+				null => 0
+			}
+			self.n += got
+		}
+		return self.n
+	}
+}
+
+fn main() throws {
+	let vs = [V { pattern: [M::Call("abc", [1])] }, V { pattern: [M::Other] }]
+	let mut g = G { n: 0 }
+	println(g.first(vs))
+}

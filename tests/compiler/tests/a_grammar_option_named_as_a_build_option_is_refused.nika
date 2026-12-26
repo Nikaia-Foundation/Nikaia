@@ -1,0 +1,12 @@
+// **A build option's name is the compiler's** (ADR-grammar-variants-v1 D5):
+// `positions:` and `words:` at a call choose how the grammar is built, so a
+// rule may not declare an option of either name; a call could not say which
+// of the two it sets.
+
+grammar Marks {
+    entry rule marks(positions: bool = false) -> i64 = n:count("!") eof -> { n }
+}
+
+fn main() throws {
+    println(Marks::marks("!!") catch { -1 })
+}

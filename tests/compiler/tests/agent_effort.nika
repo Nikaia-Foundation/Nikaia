@@ -1,0 +1,45 @@
+// scripts/agent.nika: a brief's `effort:` (low|medium|high, default medium)
+// goes to claude as `--effort` and to `--info` as its fifth word; another
+// value is refused with an ESCALATE line (owner, 2026-11-01).
+use std::env
+use std::fs
+use std::process
+
+// The checkout: the working directory, or (under `nikaia test`, which runs a
+// test in a directory of its own) the one `nikaia` was started in.
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// The toolchain that runs this test (CI builds target/release only); if the
+// test was started otherwise, the first built one in the checkout.
+fn toolchain(repo: String) -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return f"{repo}/target/fast/nikaia"
+}
+
+// The word after `--effort` in a dry run's command, or the whole output.
+fn effort_of(out: String) -> String {
+    let words = out.trim().split(" ").collect()
+    for i in 0..<words.len() {
+        if words[i] == "--effort" && i + 1 < words.len() { return words[i + 1].clone() }
+    }
+    return out.trim().clone()
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let repo = root()
+    let nikaia = toolchain(repo)
+    fs::write("low.md", tmp, "---\nagent: builder\neffort: low\n---\nbody\n")
+    fs::write("plain.md", tmp, "---\nagent: builder\n---\nbody\n")
+    fs::write("huge.md", tmp, "---\nagent: builder\neffort: huge\n---\nbody\n")
+    for name in ["low", "plain", "huge"] {
+        let brief = f"{name}.md"
+        let dry = process::command(nikaia, ["run", f"{repo}/scripts/agent.nika", "--", brief.clone(), "--dry-run"]).dir(tmp.path().to_text()).run()
+        let info = process::command(nikaia, ["run", f"{repo}/scripts/agent.nika", "--", "--info", brief]).dir(tmp.path().to_text()).run()
+        println(f"{name}: exit {dry.code} {effort_of(dry.stdout).replace(tmp.path().to_text(), "T")} | info {info.stdout.trim()}")
+    }
+    println(f"no ESCALATE file: {!fs::exists("ESCALATE", tmp)}")
+}

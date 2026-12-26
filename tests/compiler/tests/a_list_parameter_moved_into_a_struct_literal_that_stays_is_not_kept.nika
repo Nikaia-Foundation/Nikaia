@@ -1,0 +1,56 @@
+// Known defect: A `Vec` parameter moved into a non-view field of a struct literal that stays in the function is refused as kept (#3934)
+// ADR-views-v5 D5: a struct literal built in a function lends what it is
+// given while the value stays in the function, and building it is not
+// keeping, whatever the field's type. `parse` and `parse_public` take a
+// list, `wrap` a struct, and none of them keeps its parameter.
+struct R {
+	t: Vec[i64],
+	pos: i64,
+}
+
+struct Inner {
+	n: Vec[i64],
+}
+
+struct Outer {
+	inner: Inner,
+}
+
+fn hold(keep s: String) -> String {
+	return s
+}
+
+fn first(r: R) -> i64 {
+	return r.t[r.pos]
+}
+
+fn parse(v: Vec[i64]) -> i64 {
+	let r = R { t: v, pos: 0 }
+	return first(r)
+}
+
+pub fn parse_public(v: Vec[i64]) -> i64 {
+	let r = R { t: v, pos: 1 }
+	return first(r)
+}
+
+fn wrap(inner: Inner) -> i64 {
+	let o = Outer { inner: inner }
+	return o.inner.n.len()
+}
+
+fn main() throws {
+	let mut v: Vec[i64] = []
+	v.push(4)
+	println(parse(v))
+	let mut w: Vec[i64] = []
+	w.push(5)
+	w.push(6)
+	println(parse_public(w))
+	let mut n: Vec[i64] = []
+	n.push(7)
+	println(wrap(Inner { n: n }))
+	let mut kept = String()
+	kept.push_str("kept")
+	println(hold(kept))
+}

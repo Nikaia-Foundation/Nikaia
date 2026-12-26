@@ -1,0 +1,72 @@
+// Generic traits, step 4 (ADR-generic-traits-v1 D5, D4; Part I 4.7; #3963):
+// a type parameter named only in a bound's arguments is read off the one
+// `impl` of the trait for the type the call passes, so the call writes no
+// brackets. `size(s)` binds `S = Shelf[String]` from the argument and `T =
+// String` from `impl Store[T] for Shelf[T]`; `first(s)` hands that `T` back,
+// typed; `keys(m)` reads `K` and `V` off the program's own `impl Map[K, V]`
+// for `collections::BTreeMap`.
+use std::collections
+
+trait Store[T] {
+	fn put(mut self, item: T) sync
+	fn count(self) -> i64 sync
+	fn first(self) -> T sync
+}
+
+struct Shelf[T] {
+	items: Vec[T],
+}
+
+impl Store[T] for Shelf[T: Clone] {
+	fn put(mut self, item: T) sync {
+		self.items.push(item)
+	}
+
+	fn count(self) -> i64 sync {
+		return self.items.len()
+	}
+
+	fn first(self) -> T sync {
+		return self.items[0].clone()
+	}
+}
+
+fn size[S: Store[T], T](s: S) -> i64 {
+	return s.count()
+}
+
+fn first[S: Store[T], T](s: S) -> T {
+	return s.first()
+}
+
+trait Map[K, V] {
+	fn keys_of(self) -> Vec[K] sync
+}
+
+impl Map[K, V] for collections::BTreeMap[K: Ord + Clone, V] {
+	fn keys_of(self) -> Vec[K] sync {
+		let mut out: Vec[K] = []
+		for k in self.keys() {
+			out.push(k.clone())
+		}
+		return out
+	}
+}
+
+fn keys[M: Map[K, V], K, V](m: M) -> Vec[K] {
+	return m.keys_of()
+}
+
+fn main() throws {
+	let mut s: Shelf[String] = Shelf { items: [] }
+	s.put("shelf")
+	s.put("box")
+	println(f"{size(s)}")
+	let head = first(s)
+	println(f"{head} {head.bytes.len()}")
+	let mut m: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	m.insert(2, "b")
+	m.insert(1, "a")
+	let ks = keys(m)
+	println(f"{ks[0] + ks[1]}")
+}

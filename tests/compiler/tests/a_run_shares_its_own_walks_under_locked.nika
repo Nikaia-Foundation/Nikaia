@@ -1,0 +1,92 @@
+// ADR-prover-loops-v1 D19 as amended on 2026-12-22: a run that vouches for its
+// cache (`NIKAIA_RUN_WALKS`, as `scripts/ledgers.nika`) takes a walk it made
+// itself under `--locked` too, and logs the walk's `WORK` line again. The kept
+// walks' counts are made 7777 here, so a line with 7777 is one of a walk that
+// was taken, not made. Without the variable the file is walked again. A
+// `--locked` build whose book lost its entries is refused, and so is every build
+// after it that finds its walks in the cache.
+// The question is the engine's (three numbers, each 1 or -1, never sum to 0):
+// what the cheap tier decides writes no entry the book could lose
+// (ADR-prover-graph-v1 D6).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn sh(tmp: ref fs::Root, script: String) -> String throws {
+	return process::command("sh", ["-c", script.clone()]).dir(tmp.path().to_text()).run().stdout.trim().clone()
+}
+
+// `build --locked` of PACKAGE with no `target/` (`lib/target` keeps what `app` lowered of it), the cache CACHE and the work
+// log LOG; whether it passed or was refused for its book.
+fn locked(
+	tmp: ref fs::Root,
+	package: String,
+	cache: String,
+	log: String,
+	vouched: bool,
+) -> String throws {
+	let nikaia = toolchain()
+	let at = tmp.path().to_text()
+	sh(tmp, "rm -rf lib/target app/target")
+	let mut env: Vec[(String, String)] = [
+		("RUST_BACKTRACE", "0"),
+		("NIKAIA_CACHE_DIR", f"{at}/{cache}"),
+		("NIKAIA_WORK_LOG", f"{at}/{log}"),
+	]
+	if vouched { env.push(("NIKAIA_RUN_WALKS", "1")) }
+	let out = process::command(nikaia, ["build", "--locked"]).dir(f"{at}/{package}").envs(env).run()
+	if out.code == 0 { return "current" }
+	return if out.stderr.contains("no entry that checks") { "refused" } else {
+		f"failed: {out.stderr}"
+	}
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let at = tmp.path().to_text()
+	sh(tmp, "mkdir -p lib/src app/src")
+	fs::write(
+		"lib/nikaia.toml",
+		tmp,
+		"[package]\nname = \"lib\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n",
+	)
+	fs::write(
+		"lib/src/main.nika",
+		tmp,
+		"fn odd(a: i64, b: i64, c: i64) -> i64 sync {\n\tif (a == 1 || a == -1) && (b == 1 || b == -1) && (c == 1 || c == -1) {\n\t\tassert(a + b + c != 0)\n\t\treturn 1\n\t}\n\treturn 0\n}\n\nfn total(xs: ref Vec[i64]) -> i64 sync {\n\tlet mut i = 0\n\tlet mut s = 0\n\twhile i < xs.len() {\n\t\ts = s + xs[i] % 7\n\t\ti += 1\n\t}\n\treturn s\n}\n\npub fn pick(x: i64) -> i64 sync {\n\tlet v = [1, 2, 3]\n\treturn odd(x, 1, -1) + total(v)\n}\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use lib\n\nfn main() throws {\n\tprintln(lib::pick(5))\n}\n",
+	)
+	for package in ["lib", "app"] {
+		let built = process::command(nikaia, ["build"]).dir(f"{at}/{package}").envs([("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", f"{at}/first")]).run()
+		println(f"{package} built: {built.code}")
+	}
+	println(f"lib --locked: {locked(tmp, "lib", "run", "one.log", true)}")
+	sh(tmp, "sed -i 's/\\\\swalks\\\\s[0-9]*/\\\\swalks\\\\s7777/' run/walks/*/lowered.rs")
+	println(f"app --locked in the same run: {locked(tmp, "app", "run", "two.log", true)}")
+	println(f"lib's walk taken and logged: {sh(tmp, "grep -c 'lib/src/main.nika walks 7777 ' two.log") != "0"}")
+	println(f"app --locked, not vouched: {locked(tmp, "app", "run", "three.log", false)}")
+	println(f"lib walked again: {sh(tmp, "grep -c 'lib/src/main.nika walks ' three.log") != "0" && sh(tmp, "grep -c 7777 three.log") == "0"}")
+	sh(tmp, "cp lib/nikaia.proofs whole; grep -E '^#|^trace ' whole > lib/nikaia.proofs")
+	println(f"lib's book lost entries: {sh(tmp, "cmp -s whole lib/nikaia.proofs || echo yes") == "yes"}")
+	println(f"lib --locked without its entries: {locked(tmp, "lib", "stale", "four.log", true)}")
+	println(f"app --locked after it: {locked(tmp, "app", "stale", "five.log", true)}")
+}

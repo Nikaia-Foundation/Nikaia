@@ -1,0 +1,59 @@
+// crates/nikaia-std/src/runtime/float_checked.nika
+//
+// **A float's conversion to an integer that asks whether it fits**
+// (ADR-285 D13), written in Nikaia: `x.checked_i32()` and the other four on
+// an `f64`, which the emitter writes as calls of these. Each answers the
+// value rounded toward zero, as `truncating_` rounds, and `null` where that
+// lies outside the type.
+//
+// Every bound is a float that holds its number exactly, a power of two or an
+// integer below 2^53: the first value past the type's end, asked with `<` or
+// `>`, since `i64`'s and `u64`'s own largest value is no `f64` and rounds up.
+// A value that is not a number answers every comparison with no, so it is
+// `null` with no question of its own.
+
+/// `x.checked_i32()`: above -2147483649, below 2^31.
+@inline
+pub fn float_checked_i32(x: f64) -> i32? sync {
+	if x > -2147483649.0 && x < 2147483648.0 {
+		return x.truncating_i32()
+	}
+	return null
+}
+
+/// `x.checked_i64()`: from -2^63, which an `f64` holds and the number before
+/// it does not, to below 2^63.
+@inline
+pub fn float_checked_i64(x: f64) -> i64? sync {
+	if x >= -9223372036854775808.0 && x < 9223372036854775808.0 {
+		return x.truncating_i64()
+	}
+	return null
+}
+
+/// `x.checked_u8()`: above -1, below 256. `-0.5` rounds to 0, which fits.
+@inline
+pub fn float_checked_u8(x: f64) -> u8? sync {
+	if x > -1.0 && x < 256.0 {
+		return x.truncating_u8()
+	}
+	return null
+}
+
+/// `x.checked_u32()`: above -1, below 2^32.
+@inline
+pub fn float_checked_u32(x: f64) -> u32? sync {
+	if x > -1.0 && x < 4294967296.0 {
+		return x.truncating_u32()
+	}
+	return null
+}
+
+/// `x.checked_u64()`: above -1, below 2^64.
+@inline
+pub fn float_checked_u64(x: f64) -> u64? sync {
+	if x > -1.0 && x < 18446744073709551616.0 {
+		return x.truncating_u64()
+	}
+	return null
+}

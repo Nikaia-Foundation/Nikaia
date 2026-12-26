@@ -1,0 +1,25 @@
+error[NK1131]: You can't give away `rows[0].cells` here: it is part of an element of `rows`, which keeps it.
+   --> tests/a_part_of_a_lists_element_behind_a_fallback_is_not_given_away.nika:11:2
+    |
+ 11 | 	return rows[0].cells ?? none
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `rows[0]` reads an element `rows` keeps, and what `rows` keeps is lent, whether `rows` is owned here or borrowed. Giving it away by value would take it out of `rows`, and Nikaia never copies behind your back.
+    = help: Write `rows[0].cells.clone()` for a copy.
+error[NK1131]: You can't give away `rows[0].cells` here: it is part of an element of `rows`, which keeps it.
+   --> tests/a_part_of_a_lists_element_behind_a_fallback_is_not_given_away.nika:18:2
+    |
+ 18 | 	all.push(rows[0].cells ?? none)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `rows[0]` reads an element `rows` keeps, and what `rows` keeps is lent, whether `rows` is owned here or borrowed. Giving it away by value would take it out of `rows`, and Nikaia never copies behind your back.
+    = help: Write `rows[0].cells.clone()` for a copy.
+error[NK1131]: You can't give away `rows[0].spare` here: it is part of an element of `rows`, which keeps it.
+   --> tests/a_part_of_a_lists_element_behind_a_fallback_is_not_given_away.nika:20:2
+    |
+ 20 | 	all.push(given ?? rows[0].spare)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `rows[0]` reads an element `rows` keeps, and what `rows` keeps is lent, whether `rows` is owned here or borrowed. Giving it away by value would take it out of `rows`, and Nikaia never copies behind your back.
+    = help: Write `rows[0].spare.clone()` for a copy.
+3 type errors

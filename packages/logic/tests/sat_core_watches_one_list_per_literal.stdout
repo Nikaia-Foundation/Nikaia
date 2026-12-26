@@ -1,0 +1,6 @@
+planted, 80 variables, 300 clauses: sat
+planted, 150 variables, 640 clauses: sat
+pigeonhole 5-into-4: unsat
+pigeonhole 7-into-6: unsat
+a binary conflict on a literal long clauses watch: unsat
+the same without the unit: sat

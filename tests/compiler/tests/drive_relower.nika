@@ -1,0 +1,276 @@
+// scripts/drive.nika --merge-fetched LOWER BUILD BADGES (#1430, #1333): the
+// merge of a rejected push, in a temp repository with a bare remote. A
+// conflict only in the generated lowered files is resolved by re-lowering
+// (here a stub that writes them from the `.nika` source) and committed, the
+// autostashed local change back after it; a conflict also in a `.nika`, or a
+// lowering that fails, aborts and escalates with no merge left open. A clean
+// merge that brought a change under `crates/` is re-lowered and its badges
+// regenerated (a stub that lists the sources) in the merge commit, before it
+// could be pushed; one of documentation only is merged as it is. A clean
+// merge that brought a change under `examples/` has its ledgers refreshed
+// (#1591; here a stub `scripts/ledgers.nika` that writes one) and committed
+// in the merge too, with the compiler the lowering settled on where the
+// merge's BUILD built it in the tree target (#2154). A conflict only in the
+// lowered index `lowered.rs` beside the lowered directory (both sides moved
+// its digest line) is re-lowered too (#1784), and named once; a round that
+// changed only its `LOWERED_DIGEST` line settles the lowering (#2154). A
+// conflicted lowered file keeps what each side changed in it alone, so the
+// merged tree builds with both (#2078). A
+// conflict whose regeneration fails from their side of the lowered files is
+// regenerated from ours (#2253); when ours fails too, with the compiler of
+// their commit (#2432: their emitter change), built with the merged
+// `std.contracts` where ours changed it (#5253: a function declared there that
+// a runtime `.nika` calls) or, when that does not build or refuses the merged
+// file, as it is; and it escalates only when all fail. Each
+// step's seconds are logged. A conflict only in the runtime's lowered index
+// `runtime/lowered.rs`, which `lower-std` writes too, is re-lowered, not
+// escalated as a source (#2256). The proofs book `nikaia.proofs` the
+// lowering rewrites beside the lowered files is copied into the merge with
+// them, not left as git merged its text (#3117). The ledger step of the merge
+// leaves the lowered files in the tree worktree as the lowering wrote them,
+// not written again with new times, for which the next merge's `cargo build`
+// would compile the whole compiler. That step tells a ledgers script that
+// knows `--unbuilt` to build no program, and does not tell an older one.
+use std::env
+use std::fs
+use std::process
+use std::text
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// The output with each step's seconds of `MERGE timing` (#2154) as `Ns`:
+// the steps and their order stay checked, the seconds vary.
+fn untimed(said: String) -> String throws {
+    let mut lines: Vec[String] = []
+    for line in said.split("\n") {
+        if !line.starts_with("MERGE timing ") {
+            lines.push(line.clone())
+            continue
+        }
+        let mut words: Vec[String] = []
+        for word in line.split(" ") {
+            let bare = word.strip_suffix(",") ?? word
+            let digits = bare.strip_suffix("s") ?? "x"
+            let comma = if word.ends_with(",") { "," } else { "" }
+            if text::parse_i64(digits) != null { words.push(f"Ns{comma}") } else { words.push(word.clone()) }
+        }
+        lines.push(words.join(" "))
+    }
+    return lines.join("\n")
+}
+
+// The real `cargo`: the one Cargo names, else the one on PATH.
+fn real_cargo() -> String throws {
+    return env::var("CARGO") ?? process::command("sh", ["-c", "command -v cargo"]).run().stdout.trim().clone()
+}
+
+fn sh(dir: String, script: String) -> String throws {
+    let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+    if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+    return out.stdout.trim().clone()
+}
+
+// A repository `work` and a clone `other`, both from the bare `origin`;
+// `other` pushes, `work` commits, keeps an uncommitted change and fetches.
+// KIND "lowered": both sides change the lowered file, theirs a new source;
+// "both": both also change the same source; "clean": theirs a new source,
+// ours another source; "docs": theirs only a note in `docs/`; "index": both
+// change only the lowered index `lowered.rs`, theirs a new source;
+// "runtime": both change only the runtime's lowered index, theirs a new source;
+// "halves": both change the lowered index, each another line, and both its
+// digest line, theirs a new source (#2078); "overlap": as "halves", with one
+// line both change instead of the digest, and a part each adds to one line;
+// "emitter": as "lowered" (theirs brings the new emitter, #2432); "declared":
+// as "emitter", and each side declares a function in `std.contracts`, ours
+// with a runtime `.nika` that calls it (#5253); "declared unbuilt": as
+// "declared", where no compiler builds with our declaration.
+fn setup(tmp: ref fs::Root, name: String, kind: String) -> String throws {
+    let base = f"{tmp.path().to_text()}/{name}"
+    let low = "crates/nikaia-compiler/src/lowered"
+    let rt = "crates/nikaia-std/src/runtime/lowered"
+    let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
+    sh(tmp.path().to_text(), f"mkdir -p {name}; cd {name}; git init -q --bare origin.git; git init -q -b develop work")
+    let work = f"{base}/work"
+    sh(work, f"{id}; mkdir -p {low} crates/src crates/nikaia-std/src; echo base > {low}/a.rs; echo file > crates/nikaia-std/src/abort.rs; echo index > {low}.rs; echo base > crates/nikaia-compiler/src/nikaia.proofs; echo base > crates/src/a.nika; echo notes > notes.txt; mkdir -p assets/badges; echo old > assets/badges/self-hosted.svg; git add -A; git commit -q -m base; git remote add origin ../origin.git; git push -q origin develop; echo target/ >> .git/info/exclude")
+    if kind == "runtime" { sh(work, f"mkdir -p {rt}; echo index > {rt}.rs; git add -A; git commit -q -m runtime; git push -q origin develop") }
+    let std = "crates/nikaia-std"
+    if kind.starts_with("declared") { sh(work, f"printf 'one\\ntwo\\nthree\\nfour\\nfive\\n' > {std}/std.contracts; git add -A; git commit -q -m contracts; git push -q origin develop") }
+    if kind == "halves" || kind == "overlap" { sh(work, f"printf 'first\\n1\\n2\\n3\\nlast\\n4\\nS {{ a, b, c }}\\n5\\n6\\npub const LOWERED_DIGEST: &str = \"base\";\\n' > {low}.rs; git add -A; git commit -q -m halves; git push -q origin develop") }
+    sh(base, "git clone -q -b develop origin.git other")
+    let other = f"{base}/other"
+    let lowered = kind == "lowered" || kind == "both" || kind.starts_with("emitter") || kind.starts_with("declared")
+    let mut theirs = if kind == "both" { "echo theirs > crates/src/a.nika; " } else { "echo theirs-side > crates/src/b.nika; " }
+    if kind == "docs" { theirs = "mkdir -p docs; echo theirs > docs/x.md; " }
+    if kind.starts_with("example") { theirs = "mkdir -p examples/a/src; echo theirs > examples/a/src/main.nika; " }
+    if lowered { theirs = f"echo theirs > {low}/a.rs; {theirs}" }
+    if kind == "index" { theirs = f"echo theirs > {low}.rs; {theirs}" }
+    if kind == "overlap" { theirs = f"sed -i 's/^last/last of theirs/; s/^2$/2 of theirs/; s/^S {{ a, b, c }}/S {{ t, a, b, c }}/' {low}.rs; {theirs}" }
+    if kind == "halves" { theirs = f"sed -i 's/^last/last of theirs/; s/\"base\"/\"theirs\"/' {low}.rs; {theirs}" }
+    if kind == "runtime" { theirs = f"echo theirs > {rt}.rs; {theirs}" }
+    if kind.starts_with("declared") { theirs = f"sed -i '1i their_fn' {std}/std.contracts; {theirs}" }
+    sh(other, f"{id}; {theirs}git add -A; git commit -q -m theirs; git push -q origin develop")
+    // Ours changes a generator input too (but for "docs"): with only one side
+    // changing inputs the merge takes that side's generated files unchanged
+    // (drive_merge_one_side, tests/compiler/tests/drive_merge_one_side.nika).
+    let mut ours = if kind == "both" { "echo ours > crates/src/a.nika; " } else if kind == "docs" { "echo ours > ours.txt; " } else { "echo ours > ours.txt; echo ours-side > crates/src/c.nika; " }
+    if lowered { ours = f"echo ours > {low}/a.rs; {ours}" }
+    if kind == "index" { ours = f"echo ours > {low}.rs; {ours}" }
+    if kind == "overlap" { ours = f"sed -i 's/^first/first of ours/; s/^2$/2 of ours/; s/^S {{ a, b, c }}/S {{ a, b, o, c }}/' {low}.rs; {ours}" }
+    if kind == "halves" { ours = f"sed -i 's/^first/first of ours/; s/\"base\"/\"ours\"/' {low}.rs; {ours}" }
+    if kind == "runtime" { ours = f"echo ours > {rt}.rs; {ours}" }
+    if kind.starts_with("declared") { ours = f"echo our_fn >> {std}/std.contracts; mkdir -p {std}/src/runtime; echo our_fn > {std}/src/runtime/stdout.nika; {ours}" }
+    sh(work, f"{ours}git add -A; git commit -q -m ours; echo local > notes.txt; git fetch -q origin develop")
+    return work
+}
+
+fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, kind: String, lower: String) throws {
+    case_built(nikaia, repo, tmp, name, kind, lower, "true")
+}
+
+// BUILD, where not "true": a stub build command run in the tree worktree.
+fn case_built(nikaia: String, repo: String, tmp: ref fs::Root, name: String, kind: String, lower: String, stub_build: String) throws {
+    let work = setup(tmp, name.replace(" ", "-"), kind)
+    // BUILD: none here, or for "example built" the merge's own, into the tree
+    // target, whose binary the ledgers then take unbuilt (#2154).
+    let mut build = stub_build
+    if kind == "example built" { build = f"CARGO_TARGET_DIR='{work}/target/ledger-target' cargo build -q --profile fast -p nikaia" }
+    if kind.starts_with("example") {
+        // The stub ledgers script: it rewrites one ledger and says so, run by
+        // this compiler as the checkout's `target/fast/nikaia`. It writes
+        // whether it was told to build no program, which only a script that
+        // names the flag may be ("example built"), not one from before it.
+        let knows = if kind == "example built" { "// knows --unbuilt\n" } else { "" }
+        let stub = knows + "use std::cli\nuse std::fs\n\nfn main() throws {\n    let mut said = \"refreshed\"\n    for arg in cli::args() {\n        if arg.ends_with(\"unbuilt\") { said = \"refreshed, no program built\" }\n    }\n    fs::write(\"examples/a/nikaia.contracts\", fs::Root::Anywhere, said + \"\\n\")\n    println(\"refreshed examples/a/nikaia.contracts\")\n}\n"
+        sh(work, f"mkdir -p scripts target/fast; cp {nikaia} target/fast/nikaia; printf 'target/\\nscripts/\\n' > .git/info/exclude")
+        fs::write(f"{name.replace(" ", "-")}/work/scripts/ledgers.nika", tmp, stub)
+        // The driver builds the compiler of the tree in a worktree of its own
+        // (#1665) with `cargo build`; a stub `cargo` first on PATH makes that
+        // compiler this one and puts the stub ledgers script in the worktree
+        // (`scripts/` is not tracked here); it counts its runs. A copy, not a
+        // link: drive opens the compiler under fs::Root::Dir("."), which
+        // refuses a link that leaves the checkout (ADR-raw-sinks-1 D11).
+        sh(work.clone(), f"mkdir -p bin; printf '#!/bin/sh\\necho run >> {work}/target/cargo-runs\\nmkdir -p scripts \"$CARGO_TARGET_DIR/fast\"\\ncp {work}/scripts/ledgers.nika scripts/\\nrm -f \"$CARGO_TARGET_DIR/fast/nikaia\"; cp {nikaia} \"$CARGO_TARGET_DIR/fast/nikaia\"\\n' > bin/cargo; chmod +x bin/cargo; echo bin/ >> .git/info/exclude")
+    }
+    if !kind.starts_with("example") {
+        // A conflict both sides fail to regenerate builds the compiler of
+        // their commit with `cargo build` in the tree worktree (drive_tree_exe,
+        // #2432); the stub `cargo` writes as that "compiler" the sources of
+        // the tree it was built from, and the declarations built into it.
+        let refuse = if kind == "declared unbuilt" { "if grep -qx our_fn crates/nikaia-std/std.contracts; then echo \"error: our_fn does not build\"; exit 1; fi\\n" } else { "" }
+        sh(work, f"mkdir -p bin; printf '#!/bin/sh\\n{refuse}mkdir -p \"$CARGO_TARGET_DIR/fast\"\\n(ls crates/src; cat crates/nikaia-std/std.contracts 2>/dev/null || true) > \"$CARGO_TARGET_DIR/fast/nikaia\"\\n' > bin/cargo; chmod +x bin/cargo; echo bin/ >> .git/info/exclude")
+    }
+    // "emitter own": the checkout's binary refuses, the one the stub `cargo`
+    // builds in the tree worktree lowers.
+    if kind == "emitter own" {
+        fs::write(f"{name.replace(" ", "-")}/work/bin/lowering", tmp, "#!/bin/sh\ncat crates/src/*.nika > crates/nikaia-compiler/src/lowered/a.rs; echo new > crates/nikaia-compiler/src/lowered/new.rs\n")
+        sh(work, "mkdir -p target/fast; printf '#!/bin/sh\\necho \"error: the old emitter\"; exit 1\\n' > target/fast/nikaia; chmod +x target/fast/nikaia bin/lowering")
+        sh(work, f"printf '#!/bin/sh\\nmkdir -p \"$CARGO_TARGET_DIR/fast\"\\ncp {work}/bin/lowering \"$CARGO_TARGET_DIR/fast/nikaia\"\\n' > bin/cargo")
+    }
+    // The stub badges: the sources of the tree they are measured on.
+    let badges = "ls crates/src | tr '\\n' ' ' > assets/badges/self-hosted.svg"
+    let path = process::command("sh", ["-c", "echo $PATH"]).run().stdout.trim().clone()
+    // The stub is the drive's `cargo`, never the compiler's (#3256): `nikaia
+    // run` builds drive.nika with `CARGO`, else the `cargo` on PATH, whenever
+    // its run bundle's record is stale (a `std` source changed, another
+    // process rebuilt the bundle), and with the stub it ended without a word.
+    // Its own temp directory: after the ledgers the drive removes the
+    // sandboxes of dead runs from it and prints a line where one was.
+    let own = tmp.path().to_text() + "/drive-tmp"
+    sh(work, f"mkdir -p {own}")
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--merge-fetched", lower, build, badges]).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", real_cargo()).env("TMPDIR", own).run()
+    let head = sh(work, "git rev-parse HEAD").bytes[0..<8].text().clone()
+    println(f"== {name}")
+    println(untimed(out.stdout.trim().replace(head, "SHA")))
+    println(f"exit ok: {out.ok}")
+    // A drive that ended without a word (one CI run, flaky): its stderr says why.
+    if !out.ok && out.stdout.trim() == "" { eprintln(f"drive_relower {name}: the drive failed silently, its stderr:\n{out.stderr}") }
+    let state = sh(work, "git log --format=%s -1; git log --format=%p -1 | wc -w; test -f .git/MERGE_HEAD && echo merge open || echo no merge open; git status --porcelain --untracked-files=all; git show --format= --name-only HEAD | sort; cat crates/nikaia-compiler/src/lowered/a.rs; cat crates/nikaia-compiler/src/lowered.rs; cat crates/nikaia-std/src/runtime/lowered.rs 2>/dev/null || true; cat assets/badges/self-hosted.svg; echo; cat notes.txt; cat examples/a/nikaia.contracts 2>/dev/null || true")
+    println(state)
+    if kind.starts_with("example") { println("cargo runs: " + sh(work, "cat target/cargo-runs 2>/dev/null | wc -l")) }
+    if name == "clean, an example, merge build" { println("lowered files after the ledgers: " + sh(work, "cd target/ledger-tree; stat -c '%n %i %y' crates/nikaia-compiler/src/lowered/*.rs > ../after; cmp -s ../lowered-stat ../after && echo untouched || echo written again")) }
+    if name == "the book" { println("book: " + sh(work, "cat crates/nikaia-compiler/src/nikaia.proofs | tr '\\n' ' '")) }
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let repo = root()
+    let nikaia = toolchain()
+    let low = "crates/nikaia-compiler/src/lowered"
+    // The stub lowering: the lowered file from the sources, and a new file.
+    let lower = f"cat crates/src/*.nika > {low}/a.rs; echo new > {low}/new.rs"
+    case(nikaia, repo, tmp, "lowered only", "lowered", lower.clone())
+    // The lowering rewrites the proofs book too (#3117): the merge carries it.
+    case(nikaia, repo, tmp, "the book", "lowered", f"{lower}; cat crates/src/*.nika > crates/nikaia-compiler/src/nikaia.proofs")
+    case(nikaia, repo, tmp, "also a nika", "both", lower.clone())
+    case(nikaia, repo, tmp, "lowering fails", "lowered", f"echo new > {low}/new.rs; false")
+    case(nikaia, repo, tmp, "clean, a source", "clean", lower.clone())
+    case(nikaia, repo, tmp, "clean, docs only", "docs", lower.clone())
+    case(nikaia, repo, tmp, "clean, lowering fails", "clean", f"echo new > {low}/new.rs; false")
+    case(nikaia, repo, tmp, "clean, an example", "example", lower.clone())
+    case(nikaia, repo, tmp, "clean, an example, merge build", "example built", f"{lower}; stat -c '%n %i %y' {low}/*.rs > ../lowered-stat")
+    // The stub lowering of the index: its digest from the sources.
+    case(nikaia, repo, tmp, "index only", "index", f"{lower}; cat crates/src/*.nika | wc -l > {low}.rs")
+    // A lowering that writes a new `LOWERED_DIGEST` line each round (#2154):
+    // a set that differs only there is settled, after two rounds, not five.
+    case(nikaia, repo, tmp, "index digest only", "index", f"{lower}; mkdir -p target; echo $(( $(cat target/rounds 2>/dev/null || echo 0) + 1 )) > target/rounds; echo \"pub const LOWERED_DIGEST: &str = \\\"round $(cat target/rounds)\\\";\" > {low}.rs")
+    // Each side changed another line of the index and both its digest (#2078):
+    // the merged tree builds only with both lines in it, so the first build
+    // is of the merged compiler and no older one lowers.
+    let needs_both = f"if ! grep -qx 'first of ours' {low}.rs || ! grep -qx 'last of theirs' {low}.rs; then echo 'error[E0425]: one side is missing'; exit 1; fi"
+    // Both changed the same line as well, and only ours builds: from our side
+    // of that line their other line stays, and no compiler of one side lowers.
+    let needs_ours = f"{needs_both}; if ! grep -qx '2 of ours' {low}.rs || ! grep -qx 'S {{ t, a, b, o, c }}' {low}.rs; then echo 'error[E0560]: a field is missing'; false; fi"
+    case_built(nikaia, repo, tmp, "index, a line of each side", "halves", lower.clone(), needs_both)
+    case_built(nikaia, repo, tmp, "index, a line both changed", "overlap", lower.clone(), needs_ours)
+    // The runtime's lowered index (#2256): lowered from the sources too.
+    let rt = "crates/nikaia-std/src/runtime/lowered"
+    case(nikaia, repo, tmp, "runtime index only", "runtime", f"{lower}; cat crates/src/*.nika | wc -l > {rt}.rs")
+    // Their lowered emitter lacks our change (#2253): from their side of the
+    // lowered file the build fails and their lowering keeps the broken file;
+    // from ours it builds and settles.
+    let theirs_broken = f"if grep -qx theirs {low}/a.rs; then echo theirs > {low}/a.rs; else cat crates/src/*.nika > {low}/a.rs; fi; echo new > {low}/new.rs"
+    let refuses_theirs = f"if grep -qx theirs {low}/a.rs; then echo 'error[E0603]: function `file` is private'; false; fi"
+    case_built(nikaia, repo, tmp, "theirs fails, ours builds", "lowered", theirs_broken, refuses_theirs)
+    // Both sides fail to build: one escalation, naming both.
+    case_built(nikaia, repo, tmp, "both sides fail", "lowered", lower.clone(), "echo 'error: broken'; false")
+    // Their side changed the emitter (#2432): either side's lowered file is
+    // the old emitter's, which the merged Rust refuses, and the lowering
+    // fails unless the compiler in the tree target is the one built from
+    // their commit (which has `b.nika`); with it the merge settles.
+    let target = f"{tmp.path().to_text()}/their-emitter/work/target/ledger-target/fast/nikaia"
+    let their_lower = f"if ! grep -qx b.nika '{target}' 2>/dev/null; then echo 'error: the old emitter'; exit 1; fi; {lower}"
+    let refuses_old = f"if grep -qx -e theirs -e ours {low}/a.rs; then echo 'error[E0433]: failed to resolve: Box'; false; fi"
+    case_built(nikaia, repo, tmp, "their emitter", "emitter", their_lower, refuses_old.clone())
+    // Each side brings something the other needs (#5253): their emitter, and
+    // our declaration in `std.contracts`, which the lowering of our runtime
+    // `.nika` asks of the compiler. Only their compiler with both sides'
+    // declarations lowers the merge.
+    let declared = f"{tmp.path().to_text()}/their-emitter,-our-declaration/work/target/ledger-target/fast/nikaia"
+    let needs_both = f"for w in b.nika their_fn our_fn; do if ! grep -qx $w '{declared}' 2>/dev/null; then echo \"error: the compiler lacks $w\"; exit 1; fi; done; {lower}"
+    case_built(nikaia, repo, tmp, "their emitter, our declaration", "declared", needs_both, refuses_old.clone())
+    // Their compiler refuses the merged `std.contracts`: their commit as it is.
+    let refusing = f"{tmp.path().to_text()}/merged-declarations-refused/work/target/ledger-target/fast/nikaia"
+    let refuses_ours = f"if ! grep -qx b.nika '{refusing}' 2>/dev/null; then echo 'error: the old emitter'; exit 1; fi; if grep -qx our_fn '{refusing}'; then echo 'error: unknown key our_fn'; exit 1; fi; {lower}"
+    case_built(nikaia, repo, tmp, "merged declarations refused", "declared", refuses_ours, refuses_old.clone())
+    // Their compiler does not build with it: the same.
+    let unbuilt = f"{tmp.path().to_text()}/merged-declarations-unbuilt/work/target/ledger-target/fast/nikaia"
+    let as_it_is = f"if ! grep -qx b.nika '{unbuilt}' 2>/dev/null; then echo 'error: the old emitter'; exit 1; fi; {lower}"
+    case_built(nikaia, repo, tmp, "merged declarations unbuilt", "declared unbuilt", as_it_is, refuses_old.clone())
+    // The same where LOWER names the checkout's own binary, as a check's merge
+    // does (drive_check_suite): that binary refuses the merged sources, so the
+    // first lowering with their emitter runs the compiler just built in the
+    // tree target (the stub `cargo` writes it as a script that lowers); the
+    // merge's build then makes the checkout's binary from the merged tree.
+    let own_work = f"{tmp.path().to_text()}/their-emitter,-own-binary/work"
+    let own_exe = f"{own_work}/target/fast/nikaia"
+    let own_build = f"{refuses_old} && cp '{own_work}/target/ledger-target/fast/nikaia' '{own_exe}'"
+    case_built(nikaia, repo, tmp, "their emitter, own binary", "emitter own", f"'{own_exe}' lower-std", own_build)
+}

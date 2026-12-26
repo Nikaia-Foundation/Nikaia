@@ -1,0 +1,110 @@
+// ADR-solver-xor-v1, gathered XORs: a parity written out as clauses (the
+// 2^(k-1) clauses over its k atoms that the assignments of the wrong
+// parity falsify) is read back as an XOR and eliminated like a native one;
+// every answer checked - a model on every clause, a refutation (with its
+// `XorGather` steps) by the proof checker.
+use logic
+
+// The clauses of the XOR of `vars` (1-based) with parity `odd`: one per
+// assignment of the other parity, the clause that names its true atoms
+// negated.
+fn spelled(vars: ref Vec[i64], odd: bool) -> String {
+    let k = vars.len()
+    let mut text = ""
+    let mut mask = 0
+    while mask < (1 << k) {
+        let mut parity = false
+        let mut words: Vec[String] = []
+        let mut j = 0
+        while j < k {
+            if (mask >> j) % 2 == 1 {
+                parity = !parity
+                words.push(f"-{vars[j]}")
+            } else {
+                words.push(f"{vars[j]}")
+            }
+            j += 1
+        }
+        if parity != odd {
+            text = text + f"{words.join(" ")} 0\n"
+        }
+        mask += 1
+    }
+    return text
+}
+
+// `m` random XORs of 3 variables of `n` from `seed`, spelled as clauses
+// with the parity of a hidden assignment (satisfiable); where `flip`, the
+// last one's parity turned, which makes the system unsatisfiable only if
+// the XORs are dependent.
+fn planted(n: i64, m: i64, seed: i64, flip: bool) -> String {
+    let mut state = seed
+    let mut hidden: Vec[bool] = []
+    for _ in 0..<n {
+        state = (state * 1103515245 + 12345) % 2147483648
+        hidden.push((state / 65536) % 2 == 1)
+    }
+    let mut text = f"p cnf {n} {m * 4}\n"
+    let mut i = 0
+    while i < m {
+        let mut vars: Vec[i64] = []
+        while vars.len() < 3 {
+            state = (state * 1103515245 + 12345) % 2147483648
+            let v = (state / 65536) % n
+            if !vars.contains(v + 1) {
+                vars.push(v + 1)
+            }
+        }
+        let mut parity = false
+        for v in vars {
+            if hidden[v - 1] {
+                parity = !parity
+            }
+        }
+        if flip && i == m - 1 {
+            parity = !parity
+        }
+        text = text + spelled(vars, parity)
+        i += 1
+    }
+    return text
+}
+
+// Two chains of 3-XORs over the same `x1..xn` that join at both ends,
+// `y(i-1) + xi + yi` and `z(i-1) + xi + zi`, one of them with an odd link:
+// their sum is `0 = 1`, which elimination sees at once and resolution
+// only slowly.
+fn ring(n: i64) -> String {
+    let mut text = f"p cnf {3 * n} {n * 8}\n"
+    let mut i = 1
+    while i <= n {
+        text = text + spelled([link(n, n, i - 1), i, link(n, n, i)], false)
+        text = text + spelled([link(n, 2 * n, i - 1), i, link(n, 2 * n, i)], i == n)
+        i += 1
+    }
+    return text
+}
+
+// The atom of link `i` of the chain whose inner links start after `base`;
+// both chains share their first (`3n`) and last (`2n`) link.
+fn link(n: i64, base: i64, i: i64) -> i64 {
+    if i == 0 {
+        return 3 * n
+    }
+    if i == n {
+        return 2 * n
+    }
+    return base + i
+}
+
+fn main() throws {
+    println("a ring of 40 parities: " + logic::sv_dimacs_line(ring(40), 100000, 300, true))
+    println("the same, nothing gathered: " + logic::sv_dimacs_line_with(ring(40), 3000, 300, 0, true))
+    let sat = planted(80, 70, 7, false)
+    println("planted 80 variables, 70 XORs of 3: " + logic::sv_dimacs_line(sat, 100000, 300, true))
+    let unsat = planted(40, 60, 3, true)
+    println("40 variables, 60 XORs of 3, one turned: " + logic::sv_dimacs_line(unsat, 100000, 300, true))
+    println("the same, nothing gathered: " + logic::sv_dimacs_line_with(unsat, 100000, 300, 0, true))
+    println("one clause short of an XOR: " + logic::sv_dimacs_line("p cnf 3 3\n1 2 3 0\n1 -2 -3 0\n-1 2 -3 0\n", 100, 300, true))
+    println("an XOR and its opposite: " + logic::sv_dimacs_line("p cnf 3 8\n" + spelled([1, 2, 3], true) + spelled([1, 2, 3], false), 100, 300, true))
+}

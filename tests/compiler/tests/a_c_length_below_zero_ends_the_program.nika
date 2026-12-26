@@ -1,0 +1,16 @@
+// A length below 0 ends the program with a message naming the declaration
+// (ADR-c-boundary-v2 D15), as a broken non-null claim does (D12): the length
+// is the declaration's claim, checked where the run is made.
+
+extern {
+	opaque type DIR released by closedir
+	fn opendir(path: ref Array[u8]) -> DIR?
+	fn closedir(dir: DIR) -> i32
+	fn readdir(mut dir: DIR) -> ref Array[u8]? of dir len -1
+}
+
+fn main() throws {
+	let mut dir = unsafe { opendir("/\0") } ?? return
+	let entry = unsafe { readdir(dir) } ?? []
+	println(f"{entry.len()}")
+}

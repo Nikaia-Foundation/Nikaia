@@ -1,0 +1,17 @@
+// Known defect: A struct literal's shorthand over a value already handed over is an internal compiler error (#4940)
+
+struct Person {
+	name: String,
+}
+
+struct Wrap {
+	p: Person,
+}
+
+fn main() throws {
+	let mut team: Vec[Person] = []
+	let p = Person { name: f"Ada{1}" }
+	team.push(p)
+	let w = Wrap { p }
+	println(w.p.name)
+}

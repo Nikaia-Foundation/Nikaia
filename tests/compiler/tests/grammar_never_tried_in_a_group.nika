@@ -1,0 +1,15 @@
+// Every choice of a grammar is read, not a rule's alternatives alone (Part II
+// 10.8, NK1386): a `|` in a group and one in a built-in's argument.
+
+grammar Y {
+	entry rule y -> String =
+		("a" | "a" "b") "!" -> { "ok" }
+}
+
+grammar Until {
+	entry rule t -> String =
+		until("<" | "<=") -> { "t" }
+}
+
+fn main() {
+}

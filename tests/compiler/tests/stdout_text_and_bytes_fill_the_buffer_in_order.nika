@@ -1,0 +1,49 @@
+// #3838: a print of text or bytes outside every call is copied straight into
+// the thread's buffer, and one it has no room for goes out with the buffer in
+// one write, a piece of 4 KiB or more not copied (ADR-output-buffering-v1
+// D5.1, D5.2). Into a pipe, text and bytes prints mixed with formatted ones
+// over many buffers keep their order, two pieces over the buffer's 64 KiB
+// arrive whole in place, and after `buffering(io::Buffering::Line)` and back
+// the prints go on in order.
+use std::env
+use std::fs
+use std::io
+use std::process
+
+fn fill() throws {
+	let text = "0123456789abcdef"
+	let bytes = text.bytes
+	for i in 0..<3000 {
+		if i % 2 == 0 {
+			print(bytes)
+		} else {
+			print(text)
+		}
+		println(f" {i}")
+	}
+	let big = "b".repeat(70000)
+	print(big.bytes)
+	println("")
+	println(big.bytes)
+	println(big)
+	io::stdout().buffering(io::Buffering::Line)
+	for i in 0..<3 {
+		print(bytes)
+		println(f" line {i}")
+	}
+	io::stdout().buffering(io::Buffering::Block)
+	println(bytes)
+	print(text)
+}
+
+fn main() throws {
+	if (env::var("BUFFER_CHILD") ?? "") == "fill" {
+		fill()
+		return
+	}
+	let tmp = fs::scratch()
+	let script = "set -- $(tr '\\0' ' ' < /proc/$PPID/cmdline)\nBUFFER_CHILD=fill \"$@\" | cat > out\necho \"status $?\"\nawk 'NR <= 3000 && $0 != \"0123456789abcdef \" (NR - 1) { bad++ } END { print \"out of place:\", bad + 0 }' out\nawk '{ print length($0) }' out | uniq -c\ntail -n 5 out\n"
+	let out = process::command("sh", ["-c", script]).dir(tmp.path().to_text()).run()
+	print(out.stdout)
+	print(out.stderr)
+}

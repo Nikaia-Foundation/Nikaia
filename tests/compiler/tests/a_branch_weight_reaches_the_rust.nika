@@ -1,0 +1,29 @@
+// #3920: `@cold` lowers to `#[cold]` and `@likely`/`@unlikely` to a
+// call of std's empty cold function on the side they say is rare (ADR-370 D3;
+// `core::hint::cold_path` is above the Rust floor, ADR-305),
+// as `@inline`'s word reaches the Rust.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	fs::write("w.nika", tmp, "@cold\nfn rare(n: i64) -> i64 {\n\treturn n + 1\n}\n\nfn main() throws {\n\tlet n = 3\n\tif @likely(n > 2) {\n\t\tprintln(rare(n))\n\t}\n\twhile @unlikely(n < 0) {\n\t\tbreak\n\t}\n}\n")
+	let lowered = process::command("sh", ["-c", f"{toolchain()} lower w.nika 2>&1"]).dir(dir).run()
+	if lowered.code != 0 {
+		println(lowered.stdout)
+	}
+	let cold = process::command("sh", ["-c", "grep -A1 '#\\[cold\\]' w.rs | grep -c 'fn rare('"]).dir(dir).run()
+	println(f"#[cold] before rare: {cold.stdout.trim()}")
+	let likely = process::command("sh", ["-c", "grep -c 'if !weighed { nikaia_std::runtime::cold_path(); }' w.rs"]).dir(dir).run()
+	println(f"@likely's cold side: {likely.stdout.trim()}")
+	let unlikely = process::command("sh", ["-c", "grep -c 'if weighed { nikaia_std::runtime::cold_path(); }' w.rs"]).dir(dir).run()
+	println(f"@unlikely's cold side: {unlikely.stdout.trim()}")
+}

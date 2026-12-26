@@ -1,0 +1,18 @@
+bounds in tests/a_found_relation_holds_through_a_recursion.nika: 6 indexes, 5 proved; 6 operations, 5 proved
+     7  depth - 1   proved
+    13  depth + 1   proved
+    19  xs[at]      proved
+    20  at + 1      proved
+    27  depth + 1   proved
+    28  above - 2   checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+    36  depth + 1   proved
+    44  self.xs[k]  proved
+    52  xs[k]       proved
+    59  xs[k]       proved
+    66  ys[k]       proved
+    73  xs[k]       checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+  derived  down: 0 <= depth, proved at the calls on lines 7, 50
+  derived  lost: 0 <= depth, proved at the calls on lines 27, 71
+  derived  rise: 0 <= depth, proved at the calls on lines 36, 42
+  derived  seek: 0 <= at, proved at the calls on lines 20, 64
+  derived  up: 0 <= depth, proved at the calls on lines 13, 57

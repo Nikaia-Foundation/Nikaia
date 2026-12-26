@@ -1,0 +1,8 @@
+warning[NK1216]: `p` always has a value, so `??` has nothing to replace.
+   --> tests/a_match_binding_given_to_a_coalesce_with_nothing_to_replace_is_taken.nika:19:13
+    |
+ 19 |             out.push(p ?? return false)
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `??` replaces a `null`, and a value of type `P` is never `null`: only a type written with `?` can be.
+    = help: Remove `??` and what follows it.

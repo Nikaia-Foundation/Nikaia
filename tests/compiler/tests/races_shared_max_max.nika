@@ -1,0 +1,11 @@
+// Two updates that take the max of one SharedMut commute, with the value on
+// either side of `max`, so they are not refused (ADR-races-v1 D3, #3359).
+// Nikaia writes `max(v, k)` as `v.max(k)`.
+fn main() throws {
+	let n: SharedMut[i64] = SharedMut(5)
+	async {
+		async n.update fn(mut v) { v = v.max(7) }
+		async n.update fn(mut v) { v = v.max(9) }
+	}
+	println(f"{n.get()}")
+}

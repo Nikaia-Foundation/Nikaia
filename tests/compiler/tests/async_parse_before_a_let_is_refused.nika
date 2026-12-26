@@ -1,0 +1,7 @@
+// `async` before a `let` is refused (ADR-async-v7 D5, `NK2115`): `async` is a
+// prefix of an expression and stands on the right of the `=`.
+
+fn main() throws {
+	async let x = 1
+	println(f"{x}")
+}

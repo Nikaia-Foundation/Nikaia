@@ -1,0 +1,118 @@
+// Sixteen lanes of one byte compare and select in one register
+// (`byte_blocks::compare16`, #4302): each order answers what the scalars
+// answer, unsigned for `u8` past 127, signed for `i8` below 0, `select`
+// takes each lane from the side its mask names, and a mask reads its first,
+// last and count of lanes as its positions do (aarch64 reads them four bits
+// a lane).
+use std::simd
+
+// The lanes where `m` holds, as `0 3 15`.
+fn held(m: simd::Mask[u8, 16]) -> String {
+	let mut out = ""
+	for p in m.positions() {
+		out = out + f"{p} "
+	}
+	return out.trim_end().clone()
+}
+
+fn held_signed(m: simd::Mask[i8, 16]) -> String {
+	let mut out = ""
+	for p in m.positions() {
+		out = out + f"{p} "
+	}
+	return out.trim_end().clone()
+}
+
+fn main() throws {
+	let left: Array[u8, 16] = [0, 1, 127, 128, 200, 255, 255, 7, 128, 0, 129, 254, 3, 3, 90, 255]
+	let right: Array[u8, 16] = [0, 2, 128, 127, 200, 0, 255, 9, 255, 255, 128, 255, 2, 4, 90, 254]
+	let a: simd::Fixed[u8, 16] = simd::Fixed::from(left)
+	let b: simd::Fixed[u8, 16] = simd::Fixed::from(right)
+	// What the scalars answer, lane by lane, beside what the lanes answer.
+	let mut lt = ""
+	let mut le = ""
+	let mut gt = ""
+	let mut ge = ""
+	let mut eq = ""
+	let mut ne = ""
+	for i in 0..<16 {
+		if left[i] < right[i] {
+			lt = lt + f"{i} "
+		}
+		if left[i] <= right[i] {
+			le = le + f"{i} "
+		}
+		if left[i] > right[i] {
+			gt = gt + f"{i} "
+		}
+		if left[i] >= right[i] {
+			ge = ge + f"{i} "
+		}
+		if left[i] == right[i] {
+			eq = eq + f"{i} "
+		}
+		if left[i] != right[i] {
+			ne = ne + f"{i} "
+		}
+	}
+	println(f"u8 lt {held(a.lt(b))} {held(a.lt(b)) == lt.trim_end()}")
+	println(f"u8 le {held(a.le(b))} {held(a.le(b)) == le.trim_end()}")
+	println(f"u8 gt {held(a.gt(b))} {held(a.gt(b)) == gt.trim_end()}")
+	println(f"u8 ge {held(a.ge(b))} {held(a.ge(b)) == ge.trim_end()}")
+	println(f"u8 eq {held(a.eq(b))} {held(a.eq(b)) == eq.trim_end()}")
+	println(f"u8 ne {held(a.ne(b))} {held(a.ne(b)) == ne.trim_end()}")
+	let m = a.lt(b)
+	println(f"lt first {m.first() ?? -1} last {m.last() ?? -1} count {m.count()} any {m.any()}")
+	let none = a.lt(simd::splat(0))
+	println(f"none first {none.first() ?? -1} last {none.last() ?? -1} count {none.count()} any {none.any()} [{held(none)}]")
+	let all = a.ge(simd::splat(0))
+	println(f"all first {all.first() ?? -1} last {all.last() ?? -1} count {all.count()} all {all.all()}")
+	let picked = simd::select(a.lt(b), a, b)
+	println(f"select {picked.lane(0)} {picked.lane(3)} {picked.lane(5)} {picked.lane(8)} {picked.lane(13)}")
+	println(f"min {picked.eq(a.min(b)).all()}")
+	let x: simd::Fixed[i8, 16] = simd::Fixed::from([
+		-128,
+		-1,
+		0,
+		1,
+		127,
+		-5,
+		5,
+		-1,
+		-128,
+		127,
+		0,
+		-2,
+		3,
+		-3,
+		100,
+		-100,
+	])
+	let y: simd::Fixed[i8, 16] = simd::Fixed::from([
+		127,
+		0,
+		-1,
+		1,
+		-128,
+		-5,
+		-5,
+		-2,
+		-127,
+		126,
+		0,
+		-1,
+		-3,
+		3,
+		-100,
+		100,
+	])
+	println(f"i8 lt {held_signed(x.lt(y))}")
+	println(f"i8 le {held_signed(x.le(y))}")
+	println(f"i8 gt {held_signed(x.gt(y))}")
+	println(f"i8 ge {held_signed(x.ge(y))}")
+	println(f"i8 eq {held_signed(x.eq(y))}")
+	println(f"i8 ne {held_signed(x.ne(y))}")
+	let n = x.lt(y)
+	println(f"i8 lt first {n.first() ?? -1} last {n.last() ?? -1} count {n.count()} any {n.any()}")
+	println(f"i8 min {simd::select(x.lt(y), x, y).eq(x.min(y)).all()}")
+}

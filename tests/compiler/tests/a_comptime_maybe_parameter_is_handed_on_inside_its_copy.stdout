@@ -1,0 +1,6 @@
+6 42 10
+exit 0
+lower exit 0
+fn outer__comptime_0() -> i64: calls a copy of inner true
+fn outer(n: i64) -> i64: calls a copy of inner false
+fn from_fixed__comptime_0() -> i64: calls a copy of inner true

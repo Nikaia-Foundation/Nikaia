@@ -1,0 +1,20 @@
+// Known defect: an error with a view, thrown in a lambda handed to a step, draws NK1343 (#3846)
+// The error points into the rows the walk reads, which outlive the call.
+struct Odd {
+    row: ref Array[i64],
+}
+
+impl Error for Odd {
+    fn message(ref self) -> String {
+        return f"odd row of {self.row.len()}"
+    }
+}
+
+fn main() throws {
+    let rows = [[1, 2], [3, 4, 5], [6, 7]]
+    rows.iter().for_each(fn(row) { if row.len() == 3 { throw Odd { row: row } } }) catch { println(error.message()) }
+    rows.iter().for_each(fn(row) {
+        println(row.len())
+        if row.len() == 3 { throw Odd { row: row } }
+    }) catch { println(error.message()) }
+}

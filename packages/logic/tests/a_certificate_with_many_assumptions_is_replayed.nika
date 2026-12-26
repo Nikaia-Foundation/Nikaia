@@ -1,0 +1,37 @@
+// The replay checks a lemma that assumes many literals by testing each
+// literal its walk finds against the lemma's clause, with no list of them
+// built and sorted (#4357): on a chain x0 <= x1 <= ... <= x199 with
+// x0 >= 0 and x199 < 0, each link a disjunction whose other side its own
+// bound x < 1000 shuts, refuted with every link assumed, the certificate is
+// still replayed whole and the answer is `proved` with its step counts.
+// A lemma whose clause leaves out the negation of a literal it assumes is
+// still rejected.
+use logic
+
+fn main() throws {
+	let n = 200
+	let mut source = "(set-logic QF_LIA)\n"
+	for at in 0..<n {
+		source = f"{source}(declare-const x{at} Int)\n"
+	}
+	for at in 0..<(n - 1) {
+		source = f"{source}(assert (or (<= x{at} x{at + 1}) (>= x{at} 1000)))\n(assert (< x{at} 1000))\n"
+	}
+	source = f"{source}(assert (>= x0 0))\n(assert (< x{n - 1} 0))\n(check-sat)\n"
+	println(logic::sv_line_stats(source, "new", true))
+	let small = "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (> x 3))\n(assert (< x 2))\n(check-sat)\n"
+	let script = match logic::lg_smtlib_read(small) {
+		logic::LgRead::Script(script) => script,
+		logic::LgRead::Failed(_) => {
+			println("not read")
+			return
+		},
+	}
+	let mut arena = script.arena.clone()
+	let goal = arena.boolean(false)
+	let facts = script.assertions
+	let whole = logic::sv_trimmed_of("st:f0.3/l1.l2/1.1/1,l/0.1.2") ?? []
+	println(f"every negation, checked: {logic::sv_trimmed_verified(arena, facts, goal, whole)}")
+	let short = logic::sv_trimmed_of("st:f3/l1.l2/1.1/1,l/0.1") ?? []
+	println(f"a negation left out, checked: {logic::sv_trimmed_verified(arena, facts, goal, short)}")
+}

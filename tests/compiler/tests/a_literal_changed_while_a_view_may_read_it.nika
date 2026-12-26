@@ -1,0 +1,10 @@
+// A text a kept view may point into is changed while the view is still read:
+// `NK2305` at the change, not `NK2105` at the call (#1215).
+fn longest(a: String, b: String) -> String { return if a.bytes.len() > b.bytes.len() { a } else { b } }
+fn main() throws {
+	let x = "abc"
+	let mut y = "short"
+	let r = longest(x, y)
+	y.push_str("er")
+	println(r)
+}

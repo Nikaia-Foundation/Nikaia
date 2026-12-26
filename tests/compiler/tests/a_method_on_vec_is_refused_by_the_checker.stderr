@@ -1,0 +1,9 @@
+error[NK1171]: `Vec` is code, and code has no method called `filled`.
+  --> tests/a_method_on_vec_is_refused_by_the_checker.nika:5:5
+   |
+ 5 |     let b: Vec[u8] = Vec.filled(0 as u8, 4)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A value of type `fn() -> Vec[?] sync` is called, `Vec(…)`; no declaration, ledger or description gives it methods.
+   = help: `Vec` here is its constructor: call it, `Vec(…)` with the options it takes, and call `filled` on the value it makes, or write `Vec::filled(…)` for a function of the type.
+1 type error

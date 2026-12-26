@@ -1,0 +1,27 @@
+// Text becomes an `fs::Path` where the slot itself asks for one (ADR-319 D2),
+// not inside a tuple or a list already made: a `let` of `(fs::Path, i64)`
+// refuses `("a", 1)`, and so does a collection that holds such tuples (#1116).
+// The other way, a path is no text (D5), alone or inside.
+use std::collections
+use std::fs
+
+fn main() throws {
+	let mut plain: collections::BTreeSet[fs::Path] = collections::BTreeSet()
+	plain.insert("a")
+	println(plain.contains("a"))
+
+	let mut keys: collections::BTreeSet[(fs::Path?, i64)] = collections::BTreeSet()
+	keys.insert(("a", 1))
+	let mut pairs: Vec[(fs::Path, i64)] = []
+	pairs.push(("a", 1))
+	let mut lists: Vec[Vec[fs::Path]] = []
+	lists.push(["a"])
+	let mut counts: collections::BTreeMap[(fs::Path, i64), i64] = collections::BTreeMap()
+	println(counts.contains_key(("a", 1)))
+
+	let p: fs::Path = "a"
+	let mut texts: Vec[String] = []
+	texts.push(p.clone())
+	let mut named: Vec[(String, i64)] = []
+	named.push((p, 1))
+}

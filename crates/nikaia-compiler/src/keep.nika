@@ -1,0 +1,468 @@
+// crates/nikaia-compiler/src/keep.nika
+//
+// Where a buffer lives once views of it outlive the scope that made it
+// (ADR-tether-v1, Part I 6.6) - the questions the compiler's `contracts::keep` asks
+// of a type, a method's name and a ledger, moved from Rust (ADR-294, #125).
+// What stays Rust is the walk that follows views by origin and the plan it
+// decides, whose statement numbers are `usize` doors this language does not
+// have.
+//
+// **It errs towards a keep, never towards a refusal**: a destination whose
+// type nothing here can read holds a view.
+
+use std::collections
+
+/// What a whole unit says about views: which types hold one, and what the
+/// structs among them are made of.
+pub struct KeepContext {
+	/// Every struct or enum that holds a view.
+	pub borrowing: collections::BTreeSet[String],
+	/// Every struct, by its name.
+	pub structs: collections::BTreeMap[String, DeclaredStruct],
+	/// **Every variant of an enum, as `Enum::Variant`** (#3780): a call to
+	/// one builds a value, whichever unit of the package declares the enum.
+	pub variants: collections::BTreeSet[String],
+}
+
+/// One struct as a unit declares it: whether it has type parameters, and its
+/// fields.
+pub struct DeclaredStruct {
+	pub generic: bool,
+	pub fields: Vec[(String, Type)],
+	/// The fields that hold text of their own (`owns_text`), read where the
+	/// struct is declared: a type name is read with its own file's interner.
+	pub owned: collections::BTreeSet[String],
+	/// **The names of the file that declares it**: a field's type is written
+	/// in them, and a struct may stand beside the file that asks.
+	pub names: winnow_grammar::InternerContext,
+}
+
+impl KeepContext {
+	/// One unit's declarations.
+	pub fn of(
+		names: ref winnow_grammar::InternerContext,
+		items: ref Vec[Spanned[Item]],
+	) -> KeepContext {
+		let mut structs: collections::BTreeMap[String, DeclaredStruct] = collections::BTreeMap()
+		let mut variants: collections::BTreeSet[String] = collections::BTreeSet()
+		for item in items {
+			match item.node {
+				Item::Enum { name, variants: declared, .. } => {
+					for one in declared {
+						variants.insert(f"{names.resolve(name)}::{names.resolve(one.name)}")
+					}
+				}
+				Item::Struct { name, generics, fields, .. } => {
+					let mut written: Vec[(String, Type)] = []
+					let mut owned: collections::BTreeSet[String] = collections::BTreeSet()
+					for field in fields {
+						if owns_text(names, field.ty) {
+							owned.insert(names.resolve(field.name).clone())
+						}
+						written.push((names.resolve(field.name).clone(), field.ty.clone()))
+					}
+					structs.insert(
+						names.resolve(name).clone(),
+						DeclaredStruct {
+							generic: generics.len() > 0,
+							fields: written,
+							owned: owned,
+							names: names.clone(),
+						},
+					)
+				}
+				else => {}
+			}
+		}
+		return KeepContext {
+			borrowing: borrowing_types(names, items),
+			structs: structs,
+			variants: variants,
+		}
+	}
+
+	/// Why a value of this type **cannot** be carried into a handle, or
+	/// nothing where it can (ADR-tether-v1 D16): every view in it is text, or a list
+	/// or a nullable of one, or a struct made only of such fields. That is
+	/// what `tether::Rebase` is written for, and the one property `Holding`
+	/// needs beyond it - covariance - holds for every such struct.
+	fn not_held(
+		ref self,
+		names: ref winnow_grammar::InternerContext,
+		ty: ref Type,
+		mut seen: Vec[String],
+	) -> String? {
+		let name = names.resolve(ty.name)
+		if ty.is_view {
+			if name == "String" && ty.generics.len() == 0 {
+				return null
+			}
+			return f"a view of `{name}` rather than of text"
+		}
+		if ty.is_tuple && self.carries(names, ty) {
+			return "a tuple of views"
+		}
+		if self.structs.contains_key(name) && self.borrowing.contains(name) {
+			return self.struct_not_held(name, seen)
+		}
+		if !self.carries(names, ty) {
+			return null
+		}
+		// **A map or a set of text views is held too** (ADR-tether-v1 D12:
+		// a view is compared and hashed by content; #2858); a struct of views
+		// in one is refused by `element_refusals`, which names the list.
+		let kind = last_segment(name)
+		if name == "Vec"
+			|| name == "List"
+			|| kind == "HashMap"
+			|| kind == "BTreeMap"
+			|| kind == "HashSet"
+			|| kind == "BTreeSet" {
+				for argument in ty.generics {
+					let why = self.not_held(names, argument, seen)
+					if why != null {
+						return why
+					}
+				}
+				return null
+			}
+		return f"a `{name}` of views"
+	}
+
+	/// `not_held` for a struct, by its name.
+	fn struct_not_held(
+		ref self,
+		name: String,
+		mut seen: Vec[String],
+	) -> String? {
+		let declared = self.structs[name] ?? return null
+		if declared.generic {
+			return f"`{name}`, a struct of views with type parameters"
+		}
+		for one in seen {
+			if one == name {
+				return null
+			}
+		}
+		seen.push(name.clone())
+		for (field, ty) in declared.fields {
+			let why = self.not_held(declared.names, ty, seen)
+			if why != null {
+				let held = why ?? ""
+				return f"`{name}.{field}`, which holds {held}"
+			}
+		}
+		return null
+	}
+
+	/// Whether a written type holds a view: it is one, or names a type that
+	/// holds one, or an argument of it does.
+	pub fn carries(ref self, names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+		if (ty.is_view && !ty.lasting) || self.borrowing.contains(names.resolve(ty.name)) {
+			return true
+		}
+		for argument in ty.generics {
+			if self.carries(names, argument) {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+/// Text of its own: `String` the tier pass left so (#1368).
+fn owns_text(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+	if ty.is_view || ty.is_tuple || ty.code != null || ty.is_nullable || ty.lasting {
+		return false
+	}
+	return last_segment(names.resolve(ty.name)) == "String"
+}
+
+/// The struct of views a written type names, outermost first.
+fn struct_in(
+	names: ref winnow_grammar::InternerContext,
+	ty: ref Type,
+	borrowing: ref collections::BTreeSet[String],
+) -> String? {
+	let name = names.resolve(ty.name)
+	if borrowing.contains(name) {
+		return name.clone()
+	}
+	for argument in ty.generics {
+		let found = struct_in(names, argument, borrowing)
+		if found != null {
+			return found
+		}
+	}
+	return null
+}
+
+/// Whether a written type names a struct of views anywhere in it.
+fn names_a_struct_of_views(
+	names: ref winnow_grammar::InternerContext,
+	ty: ref Type,
+	borrowing: ref collections::BTreeSet[String],
+) -> bool {
+	if borrowing.contains(names.resolve(ty.name)) {
+		return true
+	}
+	for argument in ty.generics {
+		if names_a_struct_of_views(names, argument, borrowing) {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether a ledger type holds a view anywhere in it - and a type nobody
+/// worked out may.
+fn a_ledger_type_with_a_view(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { view, args, .. } => view || any_with_a_view(args),
+		Ty::Nullable(inner) => a_ledger_type_with_a_view(inner),
+		Ty::Tuple(parts) => any_with_a_view(parts),
+		Ty::Unknown | Ty::OpenInteger => true,
+		else => false,
+	}
+}
+
+fn any_with_a_view(types: ref Vec[Ty]) -> bool {
+	for one in types {
+		if a_ledger_type_with_a_view(one) {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether a contract takes a keep from its caller: some position of it is
+/// tethered.
+pub fn takes_a_keep(contract: ref FnContract) -> bool {
+	for held in contract.views {
+		if held.state == State::Tethered {
+			return true
+		}
+	}
+	return false
+}
+
+/// **The `std` type a call of a `std` method hands back** (#3988), where
+/// every entry of `std` by that name that takes a receiver hands back one
+/// named type: `text.split(" ")` is a `Seq`. A result of a type parameter
+/// (`list.first()`) may be of the program's own type, so it answers nothing,
+/// as a name `std` does not declare does. One answer for the text tiers and
+/// the buffers' plan, so a program's method of the same name (a `next` of
+/// its own) is not taken for `std`'s on its value.
+fn std_method_result_type(library: ref Ledger, methods: ref MethodIndex, method: String) -> String? {
+	let mut found: String? = null
+	for key in method_keys(methods, method) {
+		let contract = library.functions[key] ?? continue
+		let signature = contract.signature ?? return null
+		if !signature.takes_a_receiver() {
+			continue
+		}
+		let result = signature.result ?? return null
+		let name = match result {
+			Ty::Named { name, .. } => name.clone(),
+			Ty::Seq { .. } => "Seq",
+			else => return null,
+		}
+		if found != null && found != name {
+			return null
+		}
+		found = name
+	}
+	return found
+}
+
+/// The ledger key of a method that takes a keep: `self.load(…)` inside its
+/// `impl`, or a name only one keeping function in the ledger has. One answer
+/// for the plan and for the emitter, so the call and its keep cannot part.
+///
+/// **A receiver whose type is known narrows the name to its type's**
+/// (#4262): `ex.proof.step(body)` on an `LgProof` is `LgProof::step`, which
+/// takes no keep, even where `SvReplay::step` is the one keeping `step`.
+fn keeping_method_key(
+	ledger: ref Ledger,
+	methods: ref MethodIndex,
+	target: String?,
+	on_self: bool,
+	method: String,
+	owner: String?,) -> String? {
+	if on_self && target != null {
+		let owner = target ?? ""
+		let key = f"{owner}::{method}"
+		let contract = ledger.functions[key] ?? return null
+		if takes_a_keep(contract) {
+			return key
+		}
+		return null
+	}
+	let typed = owner?.clone() ?? ""
+	let narrowed = if owner != null { methods_of(methods, method, typed) } else { [] }
+	let keys = if narrowed.len() > 0 { narrowed } else { method_keys(methods, method) }
+	let mut found: String? = null
+	for key in keys {
+		let contract = ledger.functions[key] ?? continue
+		if takes_a_keep(contract) {
+			if found != null {
+				return null
+			}
+			found = key.clone()
+		}
+	}
+	return found
+}
+
+/// The name a call's callee is written as. `unaliased` resolves a package's
+/// alias (ADR-286 D12).
+pub fn written_callee(
+	names: ref winnow_grammar::InternerContext,
+	func: ref Expr,
+	unaliased: fn(ref String) -> String sync,
+) -> String? {
+	return match func {
+		Expr::Variable(name, _) => names.resolve(name).clone(),
+		Expr::Path(segments, _) => unaliased(joined_segments(segments, names)),
+		else => null,
+	}
+}
+
+/// The local an expression is rooted in: `xs`, `self.items`, `m[k]`.
+pub fn root_of(names: ref winnow_grammar::InternerContext, expr: ref Expr) -> String? {
+	return match expr {
+		Expr::Variable(name, _) => names.resolve(name).clone(),
+		Expr::Field { base, .. } => root_of(names, base),
+		Expr::Index { base, .. } => root_of(names, base),
+		Expr::SafeField { base, .. } => root_of(names, base),
+		Expr::Unary { expr, .. } => root_of(names, expr),
+		else => null,
+	}
+}
+
+/// The local a removal takes an element out of: `kept.remove(0)`,
+/// `kept.pop()`, and the same under `?` or a `catch`.
+fn taken_from(names: ref winnow_grammar::InternerContext, value: ref Expr) -> String? {
+	return match value {
+		Expr::MethodCall { receiver, method, .. } => if hands_back_what_it_removes(names.resolve(method)) {
+			root_of(names, receiver)
+		} else {
+			null
+		},
+		Expr::Try(inner, _) => taken_from(names, inner),
+		Expr::Async(inner, _, _, _, _) => taken_from(names, inner),
+		Expr::TryCatch { expr, .. } => taken_from(names, expr),
+		else => null,
+	}
+}
+
+// Methods whose result is a value of its own, not a view of the receiver.
+comptime OWNED: Array[ref String, 16] = [
+	"to_owned",
+	"clone_text",
+	"len",
+	"is_empty",
+	"count",
+	"starts_with",
+	"ends_with",
+	"contains",
+	"contains_key",
+	"parse",
+	"to_uppercase",
+	"to_lowercase",
+	"join",
+	"repeat",
+	"replace",
+	"replacen",
+]
+
+// Methods that keep what they are given in their receiver.
+comptime KEEPS: Array[ref String, 6] = [
+	"push",
+	"insert",
+	"extend",
+	"append",
+	"push_front",
+	"push_back",
+]
+
+// Methods that drop entries from their receiver.
+comptime SHEDS: Array[ref String, 10] = [
+	"clear",
+	"remove",
+	"swap_remove",
+	"drain",
+	"pop",
+	"truncate",
+	"retain",
+	"pop_front",
+	"pop_back",
+	"take",
+]
+
+// Methods that hand back the element they remove.
+comptime TAKES: Array[ref String, 6] = [
+	"remove",
+	"pop",
+	"pop_front",
+	"pop_back",
+	"swap_remove",
+	"take",
+]
+
+/// A method whose result is a value of its own, not a view of the receiver.
+fn hands_back_its_own(method: String) -> bool {
+	for one in OWNED {
+		if one == method {
+			return true
+		}
+	}
+	return false
+}
+
+/// A method that keeps what it is given in its receiver.
+fn keeps_what_it_is_given(method: String) -> bool {
+	for one in KEEPS {
+		if one == method {
+			return true
+		}
+	}
+	return false
+}
+
+/// A method that drops entries from its receiver.
+fn drops_entries(method: String) -> bool {
+	for one in SHEDS {
+		if one == method {
+			return true
+		}
+	}
+	return false
+}
+
+/// A method that hands back the element it removes.
+fn hands_back_what_it_removes(method: String) -> bool {
+	for one in TAKES {
+		if one == method {
+			return true
+		}
+	}
+	return false
+}
+
+/// A sentence's first letter made a capital.
+fn capitalised(text: String) -> String {
+	let mut out: String = ""
+	let mut first = true
+	for c in text.scalars {
+		if first {
+			let mut letter: String = ""
+			letter.push(c)
+			out.push_str(ref letter.to_uppercase())
+			first = false
+		} else {
+			out.push(c)
+		}
+	}
+	return out
+}

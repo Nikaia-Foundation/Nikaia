@@ -1,0 +1,17 @@
+error[NK1386]: Alternative 2 of a choice in rule `y`, `"a" "b"`, is never tried: alternative 1, `"a"`, matches the start of every input `"a" "b"` matches.
+  --> tests/grammar_never_tried_in_a_group.nika:6:10
+   |
+ 6 | 		("a" | "a" "b") "!" -> { "ok" }
+   |          ^^^^^^^
+   |
+   = note: A choice tries its alternatives in the order written and takes the first that matches (Part II 10.1); only a pattern or an action that fails sends the parse on to the next.
+   = help: Write the longer alternative `"a" "b"` before `"a"`.
+error[NK1386]: Alternative 2 of a choice in rule `t`, `"<="`, is never tried: alternative 1, `"<"`, matches the start of every input `"<="` matches (`"<"` begins `"<="`).
+   --> tests/grammar_never_tried_in_a_group.nika:11:15
+    |
+ 11 | 		until("<" | "<=") -> { "t" }
+    |               ^^^^
+    |
+    = note: A choice tries its alternatives in the order written and takes the first that matches (Part II 10.1); only a pattern or an action that fails sends the parse on to the next.
+    = help: Write the longer alternative `"<="` before `"<"`.
+2 type errors

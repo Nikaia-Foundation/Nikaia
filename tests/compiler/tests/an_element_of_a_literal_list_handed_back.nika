@@ -1,0 +1,19 @@
+fn pick() -> String throws {
+	for s in ["a", "b"] {
+		if s == "b" { return s }
+	}
+	return ""
+}
+fn take(s: String) throws {
+	println(s)
+}
+fn main() throws {
+	let s = pick()
+	if s == "" { return }
+	let mut i = 0
+	while i < 2 {
+		take(s)
+		i += 1
+	}
+	take(s)
+}

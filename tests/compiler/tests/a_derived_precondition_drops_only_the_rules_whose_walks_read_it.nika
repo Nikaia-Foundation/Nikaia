@@ -1,0 +1,101 @@
+// ADR-369 D4, ADR-prover-found-facts-v1 D11 (#3326): a derived
+// precondition added drops only the held rules whose settle read it. When
+// `heap_insert`'s `v < self.place.len()` comes, `H`'s rules are found
+// again from it (as #2777's test: `self.value[v]` in `pick` is proved
+// with them), while `Budget`'s, whose methods' walks never read it, stand
+// as a fresh settle finds them: `used <= limit` still proves the raise in
+// `tick`, walked after it.
+struct Budget {
+	used: i64,
+	limit: i64,
+}
+
+impl Budget {
+	fn tick(mut self) -> bool sync {
+		if self.used == self.limit {
+			return false
+		}
+		self.used += 1
+		return true
+	}
+
+	fn spend(mut self, times: i64) -> i64 {
+		let mut done = 0
+		for _ in 0..<times {
+			if self.tick() {
+				done += 1
+			}
+		}
+		return done
+	}
+}
+
+fn budget(n: i64) -> Budget {
+	if n < 0 {
+		return Budget { used: 0, limit: 0 }
+	}
+	return Budget { used: 0, limit: n }
+}
+
+pub struct H {
+	value: Vec[i64],
+	activity: Vec[i64],
+	heap: Vec[u32],
+	place: Vec[i64],
+	trail: Vec[u32],
+}
+
+pub fn h_new(vars: u32) -> H {
+	let mut s = H { value: [], activity: [], heap: [], place: [], trail: [] }
+	let mut v: u32 = 0
+	while v < vars {
+		s.value.push(0)
+		s.activity.push(0)
+		s.place.push(-1)
+		v += 1
+	}
+	return s
+}
+
+impl H {
+	pub fn pick(ref mut self) -> u32? {
+		while self.heap.len() > 0 {
+			let v = self.heap_pop()
+			if self.value[v as i64] == 0 {
+				return v
+			}
+		}
+		return null
+	}
+
+	pub fn undo(ref mut self, v: u32) {
+		if v as i64 < self.value.len() && self.place[v as i64] < 0 {
+			self.heap_insert(v)
+		}
+	}
+
+	fn heap_insert(ref mut self, v: u32) {
+		self.place[v as i64] = self.heap.len()
+		self.heap.push(v)
+	}
+
+	fn heap_pop(ref mut self) -> u32 {
+		let top = self.heap[0]
+		let last = self.heap.len() - 1
+		let moved = self.heap[last]
+		self.heap[0] = moved
+		self.place[moved as i64] = 0
+		self.heap.truncate(last)
+		self.place[top as i64] = -1
+		return top
+	}
+}
+
+fn main() throws {
+	let mut b = budget(2)
+	println(b.spend(3))
+	let mut h = h_new(4)
+	h.undo(2)
+	println(f"{h.pick() ?? 9}")
+	println(b.tick())
+}

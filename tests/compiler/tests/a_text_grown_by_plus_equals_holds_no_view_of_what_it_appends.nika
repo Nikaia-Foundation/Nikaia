@@ -1,0 +1,19 @@
+fn tagged(s: String, p: String) -> String? sync {
+	let mut full = f"{s}"
+	if !p.is_empty() {
+		full += p
+	}
+	return full.strip_prefix("!!")
+}
+
+fn kind(s: String, p: String) -> i64 sync {
+	return match tagged(s, p) ?? "" {
+		"int" => 1
+		"in!" => 2
+		else => 0
+	}
+}
+
+fn main() throws {
+	println(f"{kind("!!int", "")} {kind("!!in", "!")} {kind("int", "")}")
+}

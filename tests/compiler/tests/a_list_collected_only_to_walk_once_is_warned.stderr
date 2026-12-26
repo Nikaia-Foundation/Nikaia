@@ -1,0 +1,22 @@
+warning[NK1372]: `parts` copies `s.scalars` into a list only to walk it once: the `for` can walk the sequence itself.
+  --> tests/a_list_collected_only_to_walk_once_is_warned.nika:5:40
+   |
+ 5 |     let parts: Vec[scalar] = s.scalars.collect()
+   |                                        ^^^^^^^ copied here
+   ...
+ 7 |     for g in parts {
+   |              ----- only read here
+   |
+   = note: A `for` walks a sequence one item at a time (Part I 3.3), and `parts` is read nowhere else, so the copy buys nothing.
+   = help: Write `for g in s.scalars` and delete the `let`; `nikaia fix` makes both edits.
+warning[NK1372]: `cs` copies `s.scalars` into a list only to read each item once, front to back: the sequence reads them so itself.
+   --> tests/a_list_collected_only_to_walk_once_is_warned.nika:14:37
+    |
+ 14 |     let cs: Vec[scalar] = s.scalars.collect()
+    |                                     ^^^^^^^ copied here
+    ...
+ 17 |     while i < cs.len() {
+    |               -- only read here
+    |
+    = note: `cs` is only counted and read at `i`, which starts at 0 and grows by 1 at the end of the one loop that reads it, so every item is read once, in order.
+    = help: Write `for c in s.scalars` and read `c` for `cs[i]`; the loop ends where `cs.len()` items are read.

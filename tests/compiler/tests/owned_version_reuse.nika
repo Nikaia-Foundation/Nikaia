@@ -1,0 +1,100 @@
+// ADR-views-v5 D36 (#4760): a function that rebuilds its list writes into the
+// list's buffer where the call is the list's last use. Counted: a buffer of the
+// same size is one allocation fewer. A list read again, by the statement, a
+// later one, a later round or a view, is lent, and so is one handed through a
+// function value.
+use std::mem
+
+struct Row { name: String, n: i64 }
+
+fn bumped(xs: Vec[i64]) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	for x in xs { out.push(x + 1) }
+	return out
+}
+
+fn doubled(xs: Vec[i64]) -> Vec[i64] {
+	return xs.iter().map(fn(x) { x * 2 }).collect()
+}
+
+fn summed(rows: Vec[Row]) -> Vec[Row] {
+	let k = rows.len()
+	let mut sum = 0
+	let mut out: Vec[Row] = []
+	for r in rows {
+		let m = r.n + k
+		sum += m
+		out.push(Row { name: r.name.clone(), n: sum })
+	}
+	return out
+}
+
+fn swapped(ps: Vec[(i64, i64)]) -> Vec[(i64, i64)] {
+	let mut out: Vec[(i64, i64)] = []
+	for (a, b) in ps { out.push((b, a)) }
+	return out
+}
+
+fn made(n: i64) -> Vec[i64] {
+	let mut xs: Vec[i64] = []
+	xs.reserve(n)
+	for i in 0..<n { xs.push(i) }
+	return xs
+}
+
+fn total(a: Vec[i64], b: Vec[i64]) -> i64 { return a[0] + b[0] }
+
+fn main() throws {
+	let mut xs: Vec[i64] = []
+	for i in 0..<1000 { xs.push(i) }
+	let start = mem::allocations()
+	let ys = bumped(xs)
+	let lent = mem::allocations() - start
+	println(xs[999] + ys[999])
+	let before = mem::allocations()
+	let zs = bumped(ys)
+	let owned = mem::allocations() - before
+	println(zs[999])
+	println(f"lent {lent}, owned {owned}")
+
+	// A value made for the call, and a name given its next list.
+	let one = mem::allocations()
+	let ds = doubled(bumped(made(100)))
+	println(f"{ds[99]}, made and rebuilt twice: {mem::allocations() - one}")
+	let mut turns = made(3)
+	let round = mem::allocations()
+	for _ in 0..<5 { turns = bumped(turns) }
+	println(f"{turns[0]}, five rounds: {mem::allocations() - round}")
+
+	let mut rows: Vec[Row] = []
+	rows.push(Row { name: "a" + "!", n: 1 })
+	rows.push(Row { name: "b" + "!", n: 2 })
+	let sums = summed(rows)
+	println(f"{sums[1].name} {sums[1].n}")
+	println(swapped([(1, 2), (3, 4)])[1].0)
+	println(bumped(made(0)).len())
+
+	// Read again: lent.
+	let a = made(3)
+	println(total(a, bumped(a)))
+	let d = made(3)
+	for i in 0..<2 { println(bumped(d)[i]) }
+	let g = made(3)
+	let part = g[0..<2]
+	let h = bumped(g)
+	println(part[1] + h[1])
+	let q = made(3)
+	match q.first() {
+		null => {},
+		v => {
+			let r = bumped(q)
+			println(v + r[0])
+		},
+	}
+	let k = made(3)
+	let run: fn() -> i64 = fn() { bumped(k)[0] }
+	println(run() + run())
+	let f = bumped
+	let through = made(2)
+	println(f(through)[1])
+}

@@ -1,0 +1,10 @@
+error[NK1143]: `.write()` is an operation on a raw pointer, so it has to happen inside an `unsafe` block.
+  --> tests/a_raw_write_outside_unsafe_is_refused.nika:5:2
+   |
+ 5 | 	p.write(1)
+   |  ^^^^^^^^^^
+   |
+   = note: Nothing checks where a raw pointer points, so every operation on one is marked where it happens.
+   = note: Holding, storing and handing on a pointer is not an operation; taking, reading, writing, moving and casting one, and making and freeing raw memory, are.
+   = help: Write `unsafe { … }` around the `.write()`.
+1 type error

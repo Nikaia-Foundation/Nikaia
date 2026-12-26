@@ -1,0 +1,65 @@
+// A list's `map` whose result is walked by its `iter` runs element by element
+// with the chain after it (ADR-chain-loop-v2 D1, #595): no list is built
+// between them, which a second step that stops the task shows, since it
+// stops at the first element before the first step reaches the third (D2).
+// A map that yields floats keeps its own pass into a `for` or a float step
+// (D5: fused, it counted more), and is fused into a `map` that yields
+// integers and into `len()`; the output is the same either way.
+
+fn numbers(n: i64) -> Vec[i64] {
+	let mut xs: Vec[i64] = []
+	for i in 1..<n + 1 {
+		xs.push(i)
+	}
+	return xs
+}
+
+fn halves(n: i64) -> Vec[f64] {
+	let mut xs: Vec[f64] = []
+	for i in 1..<n + 1 {
+		xs.push(i as f64 / 2.0)
+	}
+	return xs
+}
+
+fn stepped(big: i64) -> i64 throws {
+	let total = numbers(3).map(fn(x) {
+		x * big
+	}).iter().map(fn(y) {
+		y + (i64::MAX - big + 1)
+	}).sum()
+	println(f"never reached: {total}")
+	return total
+}
+
+fn quiet() -> i64 {
+	return 1
+}
+
+fn walked() -> i64 throws {
+	let a = async stepped(i64::MAX / 3 + 1)
+	let b = async quiet()
+	return a + b
+}
+
+fn main() throws {
+	println(f"summed: {numbers(4).map(fn(x) { x * 3 }).iter().map(fn(y) { y + 1 }).sum()}")
+	let found = numbers(5).map(fn(x) { x * x }).iter().filter(fn(y) { y > 4 }).count()
+	println(f"over four: {found}")
+	let mut seen = 0.0
+	for h in halves(4).map(fn(x) { x * 2.0 + 1.0 }).map(fn(y) { y * y }) {
+		seen += h
+	}
+	println(f"floats: {seen}")
+	let rounded = halves(4).map(fn(x) { x * 4.0 }).map(fn(y) { y as i64 }).iter().sum()
+	println(f"rounded: {rounded}")
+	println(f"counted: {halves(3).map(fn(x) { x + 1.0 }).len()}")
+	let m = walked() catch {
+		match error {
+			task::Crashed { .. } => println("the second step stopped the task"),
+			else => println(f"caught: {error}"),
+		}
+		0
+	}
+	println(f"after: {m}")
+}

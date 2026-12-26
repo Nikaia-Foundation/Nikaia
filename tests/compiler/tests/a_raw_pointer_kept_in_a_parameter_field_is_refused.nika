@@ -1,0 +1,20 @@
+// #2575, ADR-pointers-v1 D6: a pointer into a local kept in a field of a
+// parameter outlives the local (NK2307).
+use std::raw
+
+struct Holder {
+	at: raw::Pointer[i64]?,
+}
+
+fn remember(mut h: Holder) {
+	let xs: Vec[i64] = [1, 2]
+	unsafe {
+		h.at = raw::address(xs[0])
+	}
+}
+
+fn main() throws {
+	let mut h = Holder { at: null }
+	remember(h)
+	println(f"{h.at == null}")
+}

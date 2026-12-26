@@ -1,0 +1,10 @@
+[package]
+name = "wasm-bench-idle"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "bench_idle"
+path = "lib.rs"
+crate-type = ["cdylib", "staticlib"]

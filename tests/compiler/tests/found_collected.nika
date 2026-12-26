@@ -1,0 +1,69 @@
+// batch.nika and drive.nika (supervisor, 2026-11-06): a report's `Found:` no
+// longer cuts the batch; the driver appends `<brief>: Found: ...` to
+// DIR/found.txt (created when missing) and prints a `FOUND` line, one per
+// `Found:` line (#1677). A
+// `Deviation:` still cuts. A report with no Found whose `Needs: supervisor
+// decision: <gap>` names its gap gives that gap as its Found (#1744).
+use std::env
+use std::fs
+use std::process
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn toolchain(repo: String) -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return f"{repo}/target/fast/nikaia"
+}
+
+// A lane of this test's own under the checkout's target/drive-test/ (#2577):
+// drive opens every name under fs::Root::Dir("."), the checkout it runs in, so
+// it gets the lane's names relative to it. The scratch directory's name keeps
+// the two runs of `--both-settings` apart.
+fn test_lane(repo: String, name: String) -> String throws {
+    let id = fs::scratch().path().file_name()?.to_text() ?? "run"
+    let lane = f"target/drive-test/{name}/{id}"
+    fs::create_dir(lane, fs::Root::Dir(repo); recursive: true)
+    return lane
+}
+
+fn main() throws {
+    let repo = root()
+    let lane = test_lane(repo.clone(), "found_collected")
+    let tmp = fs::Root::Dir(f"{repo}/{lane}")
+    let nikaia = toolchain(repo)
+    // The scripts run in their lane's directory, which lies below the
+    // working directory; they find the toolchain and scripts under the
+    // checkout's names.
+    process::command("ln", ["-s", f"{repo}/target", f"{repo}/{lane}/target"]).run()
+    process::command("ln", ["-s", f"{repo}/scripts", f"{repo}/{lane}/scripts"]).run()
+    fs::write("batch.txt", tmp, "a.md\n")
+    fs::write("a.md", tmp, "body\n")
+    let head = "Result: done\nPushed: local abc\nGate: green\n"
+    fs::write("a.md.report.md", tmp, head + "Found: NK1131 refuses a lent field (probe p.nika)\nDeviation: none\nChangelog: none\n")
+    let batch = process::command(nikaia, ["run", f"{repo}/scripts/batch.nika", "--", "."]).dir(f"{repo}/{lane}").run()
+    print(f"batch: {batch.stdout}")
+    for k in 0..<2 {
+        let found = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--found", lane.clone(), f"{lane}/a.md"]).dir(repo).run()
+        print(f"drive {k}: {found.stdout}")
+    }
+    print("found.txt:\n" + fs::read_to_string("found.txt", tmp))
+    // One defect per `Found:` line (#1677): two lines are two findings.
+    fs::write("b.md.report.md", tmp, head + "Found: NK1131 refuses a lent field (probe p.nika)\nFound: describe writes ? for [T; N] (probe q.nika)\nFound: none\nDeviation: none\n")
+    let two = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--found", lane.clone(), f"{lane}/b.md"]).dir(repo).run()
+    print(f"two: {two.stdout}")
+    fs::write("c.md.report.md", tmp, head + "Found: none\nNeeds: supervisor decision: ADR-prover-found-facts-v1 has no rule for a struct result's fields\n")
+    let gap = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--found", lane.clone(), f"{lane}/c.md"]).dir(repo).run()
+    print(f"needs gap: {gap.stdout}")
+    fs::write("c.md.report.md", tmp, head + "Found: none\nNeeds: supervisor decision\n")
+    let bare = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--found", lane.clone(), f"{lane}/c.md"]).dir(repo).run()
+    print(f"needs bare: {bare.stdout}")
+    fs::write("a.md.report.md", tmp, head + "Found: none\nDeviation: step 2 not built\nChangelog: none\n")
+    let cut = process::command(nikaia, ["run", f"{repo}/scripts/batch.nika", "--", "."]).dir(f"{repo}/{lane}").run()
+    print(f"deviation: {cut.stdout}")
+    let none = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--found", lane.clone(), f"{lane}/a.md"]).dir(repo).run()
+    print(f"no found: {none.stdout}")
+    fs::remove(lane, fs::Root::Dir(repo); recursive: true)
+}

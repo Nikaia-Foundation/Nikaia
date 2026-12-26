@@ -1,0 +1,16 @@
+// A tuple has no view (`a_view_of_type`): handed to a parameter that reads a
+// `Point` through `ref`, it is refused as the mismatch it is, not taken as a
+// view nothing typed that fits every type.
+struct Point {
+    x: i64,
+    y: i64,
+}
+
+fn across(p: ref Point) -> i64 {
+    return p.x + p.y
+}
+
+fn main() throws {
+    let pair = (1, 2)
+    println(f"{across(pair)}")
+}

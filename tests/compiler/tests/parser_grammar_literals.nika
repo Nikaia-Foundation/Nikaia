@@ -1,0 +1,73 @@
+// The literal rules of `crates/nikaia-compiler/src/parser_grammar.nika` (#557
+// step 4c): strings and characters with their escapes kept whole, digit runs
+// without their separators, and the pieces the scan does not reach (an
+// exponent, a path's segment, a grammar built-in, an `f"…"` text and spec),
+// each through an entry of its own.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// The text as one rule of the grammar reads it, by the compiler's own
+// `nikaia grammars --piece`.
+fn read(nikaia: String, tmp: ref fs::Root, piece: String, source: String) -> String throws {
+	fs::write("case.txt", tmp, source)
+	let args: Vec[String] = ["grammars", "--piece", piece.clone(), "case.txt"]
+	let out = process::command(nikaia, args).dir(tmp.path().to_text()).run()
+	return if out.code == 0 { out.stdout.trim_end().clone() } else { out.stderr }
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	let q = "\""
+	let b = "\\"
+	let cases: Vec[String] = [
+		// Strings: an escaped quote and backslash kept whole, an empty one,
+		// a `//` and a `/*` that are text, and one never closed.
+		f"{q}a{b}{q}b{q} {q}{q} {q}x{b}{b}{q} {q}// not a comment{q} {q}/* nor this{q}",
+		f"{q}open",
+		// Characters: plain, escaped, `'ab'` (read here, refused below), a
+		// stray `'` before a line break.
+		f"'x' '{b}n' '{b}'' 'ab' ' x",
+		// Digit runs of ADR-285 D1/D3: the separator is left out.
+		"0 255 1_000_000 007 1_2_3 1__0",
+		"exponent\te5",
+		"exponent\te-12",
+		"exponent\te+3",
+		"exponent\tE5",
+		"exponent\te",
+		"segment\ttype",
+		"segment\tx2",
+		"segment\t2x",
+		"g_builtin\ttext",
+		"g_builtin\tuntil",
+		"g_builtin\ttexts",
+		"g_builtin\tname",
+		f"f_text\ta{{{{b}}}}{b}u{{41}}{b}n",
+		"f_text\ta{b",
+		f"f_text\tsay {q}",
+		"f_spec\t:>8",
+		"f_spec\t:",
+	]
+	for c in cases {
+		let at = c.find("\t") ?? {
+			println(read(nikaia, tmp, "tokens", c))
+			continue
+		}
+		let piece = c.before(at.start)
+		let source = c.after(at.end)
+		let said = read(nikaia, tmp, piece, source)
+		println(f"{piece} {source}: {if said.starts_with("refused") { "refused" } else { said }}")
+	}
+}

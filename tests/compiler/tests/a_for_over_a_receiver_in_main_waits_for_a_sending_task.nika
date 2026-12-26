@@ -1,0 +1,20 @@
+// **A `for` over a receiver in `main` waits for a task that sends**
+// (ADR-wait-order-v1 D1, Part II 12.5, #3701): the walk is a wait point, so
+// it takes each value the detached task sends and ends once the task, the
+// last sender, is gone. Fixed under #3538 ("A `for` over a channel receiver
+// waits for each value"); before it rustc refused `rx.iter()` (NK1343).
+use std::channel
+
+fn main() throws {
+	let (tx, rx) = channel::bounded[i64](2)
+	let w = async(detached) fn {
+		tx.send(1)
+		tx.send(2)
+	}
+	let mut sum = 0
+	for x in rx {
+		sum += x
+	}
+	w.join()
+	println(f"{sum}")
+}

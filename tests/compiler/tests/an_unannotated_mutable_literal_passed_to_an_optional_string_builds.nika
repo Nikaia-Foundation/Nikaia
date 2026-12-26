@@ -1,0 +1,50 @@
+// An unannotated `let mut` of a literal, later passed to a `String?`
+// parameter, takes the type that use needs (#2831): a view where the
+// parameter is one, owned text where the parameter is kept in a field.
+
+struct Finding {
+	help: String?,
+}
+
+fn refusal(message: String, help: String?) -> Finding sync {
+	return Finding { help: f"{message}: {help ?? "-"}" }
+}
+
+fn length(help: String?) -> i64 sync {
+	return (help ?? "").bytes.len()
+}
+
+fn reassigned_literal(c: bool) -> Finding sync {
+	let mut help = "a"
+	if c {
+		help = "b"
+	}
+	return refusal("literal", help)
+}
+
+fn reassigned_format(c: bool) -> Finding sync {
+	let mut help = "a"
+	if c {
+		help = f"{help} b"
+	} else {
+		help = f"{help} c"
+	}
+	return refusal("format", help)
+}
+
+fn viewed(c: bool) -> i64 sync {
+	let mut help = "a"
+	if c {
+		help = "bcd"
+	}
+	return length(help)
+}
+
+fn main() throws {
+	println(reassigned_literal(true).help ?? "")
+	println(reassigned_literal(false).help ?? "")
+	println(reassigned_format(true).help ?? "")
+	println(reassigned_format(false).help ?? "")
+	println(viewed(true))
+	println(viewed(false))
+}

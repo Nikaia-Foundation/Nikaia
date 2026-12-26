@@ -1,0 +1,70 @@
+// #4704: the parameters of a lambda a `let` binds are written below as the `fn`
+// type it is handed to writes them: a view, a list, a map, an optional, a `mut`
+// one, and the lambda's own type where the callee is generic.
+use std::collections
+
+struct Item {
+	n: i64,
+	name: String,
+}
+
+fn one(x: ref Item, f: fn(ref Item) -> i64 sync) -> i64 {
+	return f(x)
+}
+
+fn may_pause(x: ref Item, f: fn(ref Item) -> i64) -> i64 {
+	return f(x)
+}
+
+fn both(x: ref Item, k: i64, f: fn(ref Item, i64) -> i64 sync) -> i64 {
+	return f(x, k)
+}
+
+fn all(xs: ref Vec[Item], f: fn(ref Vec[Item]) -> i64 sync) -> i64 {
+	return f(xs)
+}
+
+fn counts(
+	m: ref collections::HashMap[String, i64],
+	f: fn(ref collections::HashMap[String, i64]) -> i64 sync,
+) -> i64 {
+	return f(m)
+}
+
+fn maybe(x: ref Item?, f: fn(ref Item?) -> i64 sync) -> i64 {
+	return f(x)
+}
+
+fn change(mut x: Item, f: fn(mut Item) sync) {
+	f(x)
+}
+
+fn any[T](x: ref T, f: fn(ref T) -> i64 sync) -> i64 {
+	return f(x)
+}
+
+fn main() throws {
+	let mut item = Item { n: 3, name: "ab" }
+	let read = fn(e: ref Item) { e.n }
+	println(f"{one(item, read)} {one(Item { n: 9, name: "c" }, read)}")
+	let untyped = fn(e) { e.n + 1 }
+	println(f"{one(item, untyped)}")
+	let paused = fn(e: ref Item) { e.n + 2 }
+	println(f"{may_pause(item, paused)}")
+	let sum = fn(e: ref Item, k: i64) { e.n + k }
+	println(f"{both(item, 10, sum)}")
+	let length = fn(e: ref Vec[Item]) { e.len() }
+	println(f"{all([Item { n: 1, name: "d" }], length)}")
+	let mut m: collections::HashMap[String, i64] = collections::HashMap()
+	m.insert("k", 2)
+	let size = fn(e: ref collections::HashMap[String, i64]) { e.len() }
+	println(f"{counts(m, size)}")
+	let there = fn(e: ref Item?) { if e == null { 0 } else { 5 } }
+	let held: Item? = Item { n: 1, name: "e" }
+	println(f"{maybe(held, there)}")
+	let grow = fn(mut e) { e.n += 1 }
+	change(item, grow)
+	println(f"{item.n}")
+	let generic = fn(e: ref Item) { e.n * 2 }
+	println(f"{any(item, generic)}")
+}

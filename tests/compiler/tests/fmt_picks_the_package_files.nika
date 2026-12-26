@@ -1,0 +1,42 @@
+use std::env
+use std::fs
+use std::process
+
+// `nikaia fmt` alone formats the files of the package it is started in
+// (`fmt_sources_under` in `fmt.nika`, #4027): every `.nika` below its root in
+// name order, but none under `target/`, a hidden directory or a directory
+// with a `nikaia.toml` of its own. A directory named is read the same way.
+// Every file here is written unformatted, so `--check` names each one it reads.
+fn main() throws {
+	let tmp = fs::scratch()
+	let unformatted = "fn main() {\nlet x=1\n}\n"
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"picked\"\nversion = \"0.1.0\"\n")
+	for dir in ["src", "src/sub", "target", ".hidden", "inner", "inner/src"] {
+		fs::create_dir(dir, tmp)
+	}
+	for file in ["top.nika", "src/main.nika", "src/sub/b.nika", "target/c.nika", ".hidden/d.nika", "inner/e.nika", "inner/src/f.nika"] {
+		fs::write(file, tmp, unformatted)
+	}
+	fs::write("src/notes.txt", tmp, unformatted)
+	fs::write("inner/nikaia.toml", tmp, "[package]\nname = \"inner\"\nversion = \"0.1.0\"\n")
+	let dir = tmp.path().to_text()
+	let nikaia = toolchain()
+	println("the package:")
+	show(process::command(nikaia, ["fmt", "--check"]).dir(f"{dir}/src/sub").run(), dir)
+	println("a directory named:")
+	show(process::command(nikaia, ["fmt", "--check", "inner"]).dir(dir).run(), dir)
+}
+
+fn show(out: process::Output, dir: String) throws {
+	for line in out.stdout.split("\n") {
+		if line.is_empty() { continue }
+		println(f"  {line.strip_prefix(f"{dir}/") ?? line}")
+	}
+	println(f"  exit {out.code}")
+}
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}

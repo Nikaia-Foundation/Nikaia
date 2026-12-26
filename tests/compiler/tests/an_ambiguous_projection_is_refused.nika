@@ -1,0 +1,20 @@
+// A projection names one associated type (ADR-associated-types-v1 D3,
+// #4113): `S.Item`, where both bounds of `S` declare `Item`, is `NK1402`,
+// its help naming both traits.
+
+trait Source {
+	type Item
+	fn first(ref self) -> Self.Item
+}
+
+trait Sink {
+	type Item
+	fn last(ref self) -> Self.Item
+}
+
+fn head[S: Source + Sink](s: ref S) -> S.Item {
+	return s.first()
+}
+
+fn main() {
+}

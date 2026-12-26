@@ -1,0 +1,56 @@
+// `list[i].field ?? "…"` reads the text the list keeps (ADR-279 D12, #4597): a
+// view of it, as `list[i] ?? "…"` is, wherever it stands. It was an internal
+// compiler error (NK1343) wherever the value was bound or handed on.
+struct Child {
+	message: String?,
+	name: String,
+}
+
+struct Read {
+	children: Vec[Child],
+}
+
+impl Read {
+	fn first(ref self) -> String {
+		return (self.children[0].message ?? "none").clone()
+	}
+}
+
+fn text(said: String) -> String {
+	let mut made = String()
+	made.push_str(said)
+	return made
+}
+
+fn read() -> Read {
+	return Read {
+		children: [
+			Child { message: text("lent"), name: text("a") },
+			Child { message: null, name: text("b") },
+		],
+	}
+}
+
+fn second(one: ref Read) -> String {
+	return (one.children[1].message ?? "none").clone()
+}
+
+fn both(one: ref Read) -> (String, String) {
+	return (one.children[0].message?.clone() ?? "none", one.children[1].message?.clone() ?? "none")
+}
+
+fn main() throws {
+	let one = read()
+	let bound = one.children[0].message ?? "none"
+	let missing = one.children[1].message ?? "none"
+	println(f"{bound} {missing}")
+	println(one.first() + " " + second(one))
+	let (a, b) = both(one)
+	println(f"{a} {b}")
+	let mut kept: Vec[String] = []
+	for k in 0..<one.children.len() {
+		kept.push((one.children[k].message ?? "none").clone())
+	}
+	println(kept.join(","))
+	println(one.children[0].name)
+}

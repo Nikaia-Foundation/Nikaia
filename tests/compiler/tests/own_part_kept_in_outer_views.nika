@@ -1,0 +1,44 @@
+// A part of a value the body owns, kept as a view in a list that outlives it,
+// is refused by the checker (#3462, ADR-views-v5 D5), not by rustc (NK1343).
+
+struct Arm {
+	name: String,
+	body: Tree,
+}
+
+enum Tree {
+	Leaf(i64),
+	Arms(Vec[Arm]),
+}
+
+fn make() -> Arm {
+	let mut s = String()
+	s.push_str("x")
+	return Arm { name: s, body: Tree::Leaf(3) }
+}
+
+fn fill(mut out: Vec[ref Tree]) {
+	let local = make()
+	out.push(local.body)
+}
+
+fn fill_text(mut out: Vec[ref String]) {
+	let local = make()
+	out.push(local.name)
+}
+
+fn fill_element(mut out: Vec[ref String]) {
+	let arms = [make()]
+	out.push(arms[0].name)
+}
+
+fn main() throws {
+	let mut out: Vec[ref Tree] = []
+	fill(out)
+	let mut names: Vec[ref String] = []
+	fill_text(names)
+	fill_element(names)
+	let local = make()
+	names.push(local.name)
+	println(out.len() + names.len())
+}

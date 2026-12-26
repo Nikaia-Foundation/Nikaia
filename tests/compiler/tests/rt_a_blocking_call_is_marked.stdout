@@ -1,0 +1,5 @@
+abs 7
+usleep 0
+exists true
+exists false
+task 7

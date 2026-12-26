@@ -1,0 +1,11 @@
+error[NK2307]: The raw pointer `p` into `buf` is handed to the C function `free`, where it may outlive `buf`.
+   --> tests/a_raw_pointer_into_a_place_handed_to_c_is_refused.nika:13:3
+    |
+ 12 | 		let p = raw::address_mut(buf[0])
+    |       - `p` is taken here, a pointer into `buf`
+ 13 | 		free(p)
+    |   ^^^^ the raw pointer `p` into `buf` is handed to the C function `free` here
+    |
+    = note: A pointer into a place does not leave the place's scope: it is not returned, kept, given to a task, handed to C or turned into an integer.
+    = help: Memory that must outlive `buf` is made with `raw::alloc` and given back with `raw::free`.
+1 other error

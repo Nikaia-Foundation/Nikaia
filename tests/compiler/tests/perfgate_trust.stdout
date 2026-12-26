@@ -1,0 +1,55 @@
+Perf: basis callgrind-x86_64
+Perf: green
+exit 0
+== brc
+[package]
+name = "perf"
+version = "0.1.0"
+
+[build.x86_64-linux]
+opt-level = 3
+codegen-units = 1
+incremental = false
+
+[build.aarch64-linux]
+opt-level = 3
+codegen-units = 1
+incremental = false
+
+[trust]
+args = true
+files = true
+== plain
+[package]
+name = "perf"
+version = "0.1.0"
+
+[build.x86_64-linux]
+opt-level = 3
+codegen-units = 1
+incremental = false
+
+[build.aarch64-linux]
+opt-level = 3
+codegen-units = 1
+incremental = false
+== both
+[package]
+name = "perf"
+version = "0.1.0"
+
+[build.x86_64-linux]
+opt-level = 3
+codegen-units = 1
+incremental = false
+
+[build.aarch64-linux]
+opt-level = 3
+codegen-units = 1
+incremental = false
+
+[dependencies]
+logic = { path = "REPO/packages/logic" }
+
+[trust]
+stdin = true

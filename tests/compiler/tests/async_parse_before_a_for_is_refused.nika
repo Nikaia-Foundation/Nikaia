@@ -1,0 +1,8 @@
+// `async` before a `for` is refused (ADR-async-v7 D5, D30, `NK2115`): there is
+// no `async` loop, and the help names the `par_iter` chain.
+
+fn main() throws {
+	async for i in [1, 2] {
+		println(f"{i}")
+	}
+}

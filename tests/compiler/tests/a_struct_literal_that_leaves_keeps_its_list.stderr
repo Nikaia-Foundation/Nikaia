@@ -1,0 +1,28 @@
+error[NK2302]: `give` keeps `v`, but `v` is not marked `keep`.
+   --> tests/a_struct_literal_that_leaves_keeps_its_list.nika:16:2
+    |
+ 16 | 	return r
+    |  ^^^^^^^^
+    |
+    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
+    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
+    = help: Write `keep v` in the signature of `give`.
+error[NK2302]: `give_last` keeps `v`, but `v` is not marked `keep`.
+   --> tests/a_struct_literal_that_leaves_keeps_its_list.nika:20:2
+    |
+ 20 | 	R { t: v, pos: 0 }
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
+    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
+    = help: Write `keep v` in the signature of `give_last`.
+error[NK2302]: `stored` keeps `v`, but `v` is not marked `keep`.
+   --> tests/a_struct_literal_that_leaves_keeps_its_list.nika:25:2
+    |
+ 25 | 	all.push(r)
+    |  ^^^^^^^^^^^
+    |
+    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
+    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
+    = help: Write `keep v` in the signature of `stored`.
+3 views kept past the call that was given it

@@ -1,0 +1,40 @@
+// ADR-views-v5 D2, D5: a struct literal lends a parameter moved whole into
+// it only while the struct stays in the function (#3934). Handed back, or
+// pushed into a `mut` parameter, the struct leaves with the list: `give` and
+// `stored` keep `v`.
+struct R {
+	t: Vec[i64],
+	pos: i64,
+}
+
+fn hold(keep s: String) -> String {
+	return s
+}
+
+fn give(v: Vec[i64]) -> R {
+	let r = R { t: v, pos: 0 }
+	return r
+}
+
+fn give_last(v: Vec[i64]) -> R {
+	R { t: v, pos: 0 }
+}
+
+fn stored(v: Vec[i64], mut all: Vec[R]) {
+	let r = R { t: v, pos: 0 }
+	all.push(r)
+}
+
+fn main() throws {
+	let mut all: Vec[R] = []
+	let mut v: Vec[i64] = []
+	v.push(4)
+	println(give(v).t[0])
+	let mut w: Vec[i64] = []
+	w.push(5)
+	println(give_last(w).t[0])
+	let mut x: Vec[i64] = []
+	stored(x, all)
+	println(all.len())
+	println(hold(String()))
+}

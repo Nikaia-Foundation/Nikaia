@@ -1,0 +1,35 @@
+// #2936: a method of `std`'s `Wide[T]` after `?.` (Part I 2.2, Part I 3.5
+// onto a method) is the `Wide`'s operation on the value reached, `null`
+// where nothing is: `add` gives `Wide[T]?`, `narrow` gives `T?`.
+fn shown(n: i64?) -> String {
+	return if n == null { "none" } else { f"{n ?? 0}" }
+}
+
+fn main() throws {
+	let a: i64 = 3
+	let most: i64 = i64::MAX
+	let two: i64 = 2
+	let small: i32 = 7
+	println(Wide::of(a).add(Wide::of(a))?.narrow() ?? 0)
+	// Reached from a name, which the reach lends.
+	let sum: Wide[i64]? = Wide::of(a).add(Wide::of(two))
+	println(shown(sum?.narrow()))
+	println(shown(sum?.sign()))
+	// A method with an argument, and a `Wide` that leaves `T` on `narrow`.
+	let big: Wide[i64]? = Wide::of(most).add(Wide::of(most))
+	println(shown(big?.narrow()))
+	println(shown(big?.sub(Wide::of(most))?.narrow()))
+	println(shown(sum?.mul(two)?.narrow()))
+	println(shown(sum?.neg()?.narrow()))
+	// Nothing to reach.
+	let gone: Wide[i64]? = null
+	println(shown(gone?.narrow()))
+	// A list read.
+	let all: Vec[Wide[i64]?] = [sum, gone]
+	println(shown(all[0]?.narrow()))
+	println(shown(all[1]?.narrow()))
+	// Another `T`.
+	let w32: Wide[i32]? = Wide::of(small).add(Wide::of(small))
+	let n32: i32 = w32?.narrow() ?? 0
+	println(n32)
+}

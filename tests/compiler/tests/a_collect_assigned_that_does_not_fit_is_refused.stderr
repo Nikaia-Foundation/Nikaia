@@ -1,0 +1,8 @@
+error[NK1105]: You're assigning `Vec[i64]` to something that holds `collections::HashSet[String]`.
+   --> tests/a_collect_assigned_that_does_not_fit_is_refused.nika:10:11
+    |
+ 10 | 	b.seen = [1, 2].iter().map(fn(x) { x + 1 }).collect()
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Make it a `collections::HashSet[String]`, or change the declaration to `Vec[i64]`.
+1 type error

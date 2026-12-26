@@ -1,0 +1,4 @@
+a is 2
+b is 3
+run failed: `a` has no value: it failed, and an earlier mention of it received the failure: bad
+end

@@ -1,0 +1,43 @@
+// A program's own method named like a `std` one (`drain`, `iter`, `keys`)
+// is called as declared, in a `for` and as a value (#3621); a list's own
+// `drain` beside it stays `std`'s.
+struct Bag {
+	items: Vec[i64],
+}
+
+impl Bag {
+	fn drain(mut self) -> Vec[i64] {
+		let out = self.items.clone()
+		self.items = []
+		return out
+	}
+
+	fn iter(ref self) -> Vec[i64] {
+		return self.items.clone()
+	}
+
+	fn keys(ref self) -> Vec[i64] {
+		return [10, 20]
+	}
+}
+
+fn main() throws {
+	let mut b = Bag { items: [1, 2] }
+	for x in b.drain() {
+		println(x)
+	}
+	println(b.items.len())
+	let mut c = Bag { items: [3] }
+	let v = c.drain()
+	println(v.len())
+	for x in c.iter() {
+		println(x)
+	}
+	for k in c.keys() {
+		println(k)
+	}
+	let mut list = [4, 5]
+	for x in list.drain() {
+		println(x)
+	}
+}

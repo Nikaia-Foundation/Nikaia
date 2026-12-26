@@ -1,0 +1,28 @@
+// Part I 7.1, ADR-280 D11: a handler that passes the failure of its parameter
+// of code on hands it over unchanged, in a method and in a function (#3843).
+struct Out {}
+impl Out {
+	fn whole(ref self, body: fn() sync throws) sync throws {
+		body() catch {
+			println("end")
+			throw error
+		}
+	}
+}
+
+struct Boom {}
+impl Error for Boom {
+	fn message(ref self) -> String { "boom" }
+}
+
+fn run(body: fn() sync throws) sync throws {
+	body() catch {
+		println("x")
+		throw error
+	}
+}
+
+fn main() throws {
+	Out {}.whole fn { throw Boom {} } catch { println(f"caught {error}") }
+	run fn { throw Boom {} } catch { println(f"caught {error}") }
+}

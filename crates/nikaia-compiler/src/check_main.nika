@@ -1,0 +1,286 @@
+// crates/nikaia-compiler/src/check_main.nika
+//
+// **`main`'s parameters are the command line** (Part I 5.5, ADR-cli-v1 D1, D2):
+// what a word can be, and the names the words use. A parameter no word can
+// be, or a required subject after a `T?` one, is `NK1273`; an option named
+// `help` is `NK1274`; a result other than `never` is `NK1393`
+// (ADR-never-v1 D11). A parameter nothing reads is the warning `NK1430`, and
+// one whose name starts with `_` is `NK1431` (ADR-291 D6, D7). Whether
+// the target has a command line at all is the emitter's to say, which knows it
+// (`emit_entry.nika`).
+
+use std::collections
+
+/// Whether a word can be a value of the type named `name`: `int`, a
+/// fixed-width integer, `f64`, `bool` or `String` (ADR-cli-v1 D2).
+fn main_word_type(name: String) -> bool {
+	return name == "int"
+		|| is_whole_number(name)
+		|| name == "f64"
+		|| name == "bool"
+		|| name == "String"
+}
+
+/// Why no word can be a value of `ty`, or nothing where one can. `last` is
+/// whether `ty` is the last subject parameter, which may be a `Vec[T]`.
+fn main_refused_type(
+	ty: ref Type,
+	words: ref winnow_grammar::InternerContext,
+	last: bool,
+) -> String? {
+	if ty.is_view || ty.is_mut {
+		return "a `ref` parameter"
+	}
+	let name = words.resolve(ty.name)
+	if ty.is_tuple || ty.code != null || ty.count != null {
+		return f"a `{main_written_type(ty, words)}`"
+	}
+	if name == "Vec" && ty.generics.len() == 1 && !ty.is_nullable {
+		if !last {
+			return "a `Vec` that is not the last subject parameter"
+		}
+		let item = ty.generics[0]
+		if item.is_nullable
+			|| item.generics.len() > 0
+			|| item.is_view
+			|| item.is_tuple
+			|| !main_word_type(words.resolve(item.name)) {
+			return f"a `{main_written_type(ty, words)}`"
+		}
+		return null
+	}
+	if ty.generics.len() > 0 || !main_word_type(name) {
+		return f"a `{main_written_type(ty, words)}`"
+	}
+	return null
+}
+
+/// Whether `ty` is `never` as written (ADR-never-v1 D1, D11).
+fn main_never_written(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
+	return words.resolve(ty.name) == "never"
+		&& ty.generics.len() == 0
+		&& !ty.is_nullable
+		&& !ty.is_view
+		&& !ty.is_tuple
+}
+
+/// An option's name as the command line writes it: `max_depth` is
+/// `max-depth` (ADR-cli-v1 D1).
+fn main_option_word(name: String) -> String {
+	return name.replace("_", "-")
+}
+
+/// **Whether a body may read `name` where the checker noted no use**: a name
+/// it did not resolve, a field's shorthand (`P { name }`), which has no node
+/// of its own, or a `dsl` block, whose text names what it takes in.
+fn main_may_read(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	body: ref Block,
+	name: String,
+) -> bool {
+	for each in visited_in_block(body) {
+		match each {
+			Expr::Variable(symbol, _) => {
+				if world.words.resolve(symbol) == name
+					&& !state.facts.declared.contains_key(node_key(each)) {
+					return true
+				}
+			},
+			Expr::StructLit { fields, .. } => {
+				if main_shorthand(world, fields, name) {
+					return true
+				}
+			},
+			Expr::With { fields, .. } => {
+				if main_shorthand(world, fields, name) {
+					return true
+				}
+			},
+			Expr::Dsl { content, .. } => {
+				if content.contains(name) {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// Whether one of `fields` is the shorthand for `name`.
+fn main_shorthand(world: ref CheckWorld, fields: ref Vec[FieldInit], name: String) -> bool {
+	return fields.iter().any(fn(field) {
+		field.value == null && world.words.resolve(field.name) == name
+	})
+}
+
+impl CheckState {
+	/// **`NK1431`: a parameter of `main` whose name starts with `_`** (Part I
+	/// 5.5): the command line and the help show the name, and an option's
+	/// flag would be `---name`.
+	fn main_underscored(ref mut self, param: String, option: bool, span: ref Span) sync {
+		if !param.starts_with("_") {
+			return
+		}
+		let shown = if option {
+			f"its name on the command line would be `--{main_option_word(param)}`"
+		} else {
+			"the help shows it by that name"
+		}
+		self.findings.push(check_refusal(
+			"NK1431",
+			span,
+			f"`{param}` of `main` starts with `_`, and {shown}.",
+			["The names of `main`'s parameters are what the program's user sees, and a leading `_` has no meaning in Nikaia (Part I 5.5)."],
+			"Name it without the `_`. A parameter that is accepted and not used is ignored with `let _ = name` in `main`'s body.",
+		))
+	}
+
+	/// **`NK1430`: a parameter of `main` that nothing reads** (Part I 5.5), a
+	/// warning. `let _ = name` reads it (ADR-291 D7). Asked at the body's end,
+	/// while the frame of `main`'s parameters is the innermost.
+	pub fn main_parameters_unread(
+		ref mut self,
+		world: ref CheckWorld,
+		args: ref Vec[FnArg],
+		config: ref Vec[ConfigParam],
+		body: ref Block,
+		span: ref Span,
+	) sync {
+		if args.len() + config.len() == 0 {
+			return
+		}
+		let mut read: collections::BTreeSet[i64] = collections::BTreeSet()
+		for (_, used) in self.facts.declared {
+			match used {
+				CheckDeclared::Binding(id) => { read.insert(id) },
+				else => {},
+			}
+		}
+		let mut params: Vec[(String, bool)] = []
+		for arg in args {
+			params.push((world.words.resolve(arg.name).clone(), false))
+		}
+		for option in config {
+			params.push((world.words.resolve(option.name).clone(), true))
+		}
+		for (param, option) in params {
+			let id = self.binding_id(param) ?? continue
+			// `NK1431` refuses the name already.
+			if param.starts_with("_")
+				|| read.contains(id)
+				|| main_may_read(self, world, body, param) {
+				continue
+			}
+			let what = if option { "option" } else { "parameter" }
+			let taken = if option {
+				f"The program accepts `--{main_option_word(param)}` on its command line and does nothing with it (Part I 5.5)."
+			} else {
+				f"The program asks for `{param}` on its command line and does nothing with it (Part I 5.5)."
+			}
+			let mut warned = check_refusal(
+				"NK1430",
+				span,
+				f"The {what} `{param}` of `main` is read nowhere.",
+				[taken],
+				f"Read it, ignore it with `let _ = {param}` in `main`'s body, or remove it.",
+			)
+			warned.severity = CheckSeverity::Warning
+			self.findings.push(warned)
+			self.facts.unread_of_main.insert(param.clone())
+		}
+	}
+
+	/// **What `main`'s parameters may be** (ADR-cli-v1 D2): `NK1273` for a
+	/// parameter no word can be or a required subject after a `T?` one,
+	/// `NK1274` for an option named `help`. Only a free `fn main`.
+	pub fn main_parameters(
+		ref mut self,
+		world: ref CheckWorld,
+		item: ref Item,
+		span: ref Span,
+	) sync {
+		match item {
+			Item::Fn { name, receiver, args, config, ret_type, .. } => {
+				let called = name ?? return
+				if receiver != null || world.words.resolve(called) != "main" {
+					return
+				}
+				// **`main` hands back nothing, or is `-> never`** (ADR-never-v1
+				// D11, Part I 5.5): any other result is `NK1393`.
+				match ret_type {
+					null => {},
+					ty => {
+						if !main_never_written(ty, world.words) {
+							self.findings.push(check_refusal(
+								"NK1393",
+								span,
+								f"`main` is declared to return `{main_written_type(ty, world.words)}`, but `main` hands back nothing.",
+								["`main` ends the program: it returns nothing, or says `-> never` where it never comes back; the exit status is set by a fatal error or `process::exit` (Part I 5.5)."],
+								"Leave the result out, or write `-> never` for a `main` that never ends; end the program with `process::exit(code)` for another exit status.",
+							))
+						}
+					},
+				}
+				let note: String = "A parameter of `main` is a word the program is started with: `int`, a fixed-width integer, `f64`, `bool`, `String`, or one of these behind `?`; the last subject parameter may be a `Vec[T]` of one of them (Part I 5.5)."
+				let mut maybe: String = ""
+				for index in 0..<args.len() {
+					let arg = args[index]
+					let param = world.words.resolve(arg.name).clone()
+					self.main_underscored(param, false, span)
+					let last = index + 1 == args.len()
+					let refused = main_refused_type(arg.ty, world.words, last)
+					if refused == null
+						&& maybe != ""
+						&& !arg.ty.is_nullable
+						&& !(last && world.words.resolve(arg.ty.name) == "Vec") {
+						self.findings.push(check_refusal(
+							"NK1273",
+							span,
+							f"`{param}` of `main` is a required word after `{maybe}`, which may be left out.",
+							["A subject of type `T?` may be left out at the end; it stands after every required subject and before a last `Vec[T]` (Part I 5.5)."],
+							f"Move `{param}` before `{maybe}`, or make it a `T?` too.",
+						))
+					}
+					if arg.ty.is_nullable && maybe == "" {
+						maybe = param.clone()
+					}
+					let why = refused ?? continue
+					self.findings.push(check_refusal(
+						"NK1273",
+						span,
+						f"`{param}` of `main` can't be a word on the command line: it is {why}.",
+						[note.clone()],
+						f"Take the word as a `String` and convert it in the body, or read `cli::args()` for a shape `main`'s parameters don't have.",
+					))
+				}
+				for option in config {
+					let param = world.words.resolve(option.name).clone()
+					self.main_underscored(param, true, span)
+					let why = main_refused_type(option.ty, world.words, false)
+					if why != null {
+						self.findings.push(check_refusal(
+							"NK1273",
+							span,
+							f"`{param}` of `main` can't be a word on the command line: it is {why ?? ""}.",
+							[note.clone()],
+							f"Take the word as a `String` and convert it in the body, or read `cli::args()` for a shape `main`'s parameters don't have.",
+						))
+					}
+					let word = main_option_word(param)
+					if word == "help" {
+						self.findings.push(check_refusal(
+							"NK1274",
+							span,
+							"`main` has an option named `help`, and `--help` prints the program's help.",
+							["`--help` and `-h` are the program's own: they print the `///` lines above `main` and its parameters (Part I 5.5)."],
+							"Name the option differently.",
+						))
+					}
+				}
+			},
+			else => {},
+		}
+	}
+}

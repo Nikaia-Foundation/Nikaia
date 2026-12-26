@@ -1,0 +1,8 @@
+error[NK1104]: You're returning a view of a `Vec[i64]`, but the function is declared to return a `Vec[i64]` of its own.
+  --> tests/let_moved_ref_parameter.nika:5:12
+   |
+ 5 |     return k
+   |            ^
+   |
+   = help: Write `.clone()` to turn this view into a value of its own.
+1 type error

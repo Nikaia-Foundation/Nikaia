@@ -1,0 +1,32 @@
+// `p.write(v)` keeps `v`, not `p` (ADR-pointers-v1 D1, D13, #3754): a
+// parameter written through a pointer is marked `keep`, and the pointer,
+// which copies like a number, is handed on and kept by nobody. Before the
+// fix the keep inference took `p` for kept (NK2302) and `v` for lent
+// (NK1334), and the write then refused `v` as a view (NK1102).
+use std::raw
+
+fn put(p: raw::PointerMut[String], keep v: String) {
+	unsafe {
+		p.write(v)
+	}
+}
+
+fn put_any[T](p: raw::PointerMut[T], keep v: T) {
+	unsafe {
+		p.write(v)
+	}
+}
+
+fn main() throws {
+	let room: raw::PointerMut[String]? = unsafe { raw::alloc(1) }
+	let p = room ?? return
+	put(p, "written")
+	unsafe {
+		println(p.read())
+	}
+	put_any(p, "written again")
+	unsafe {
+		println(p.read())
+		raw::free(p)
+	}
+}

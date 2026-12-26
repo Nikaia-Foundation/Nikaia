@@ -1,0 +1,14 @@
+// ADR-text-representation-v2 D14, #3187: a `String?` both kinds of text
+// flow into is kept in a list as an `Option<EitherText>`; read with a literal
+// after `??` it is a view of text, as a `String?`'s is, where the language
+// below refused the literal beside the `&EitherText` (NK1343).
+fn maybe(who: String?) -> int {
+	let mut all: Vec[String?] = []
+	all.push(who)
+	return (all[0] ?? "-").bytes.len()
+}
+
+fn main() throws {
+	let base = f" a b {1} "
+	println(f"{maybe(base.trim())} {maybe(f"{2}")} {maybe(null)}")
+}

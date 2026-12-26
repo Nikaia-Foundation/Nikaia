@@ -1,0 +1,28 @@
+// Columns of `3..4` are two-valued: shifted to `0..1` (`x = 3 + b`), their
+// order literal is `x <= 3`, and an equality row gives the covers of both
+// its sides (#4018, `sv_encode.nika`). Four columns with a sum of at least `14` and
+// each pair's sum at most `7` have no model, though the relaxation has one
+// (all `3.5`; the log is checked); three with a sum of `11` and
+// `x + y = 7` have one, checked against the file. The pick hands the rows
+// to the SAT core as pseudo-Boolean constraints, an equality as its two
+// sides (#4075, `p`); `pb=off` keeps the covers.
+use logic
+
+fn main() throws {
+	let head = "(set-logic QF_LIA)\n(declare-const x Int)\n(declare-const y Int)\n(declare-const z Int)\n(declare-const w Int)\n(assert (<= 3 x 4))\n(assert (<= 3 y 4))\n(assert (<= 3 z 4))\n(assert (<= 3 w 4))\n"
+	let mut pairs = ""
+	for (a, b) in [("x", "y"), ("x", "z"), ("x", "w"), ("y", "z"), ("y", "w"), ("z", "w")] {
+		pairs = pairs + f"(assert (<= (+ {a} {b}) 7))\n"
+	}
+	let no = "(set-info :status unsat)\n"
+		+ head
+		+ pairs
+		+ "(assert (>= (+ x y z w) 14))\n(check-sat)\n"
+	let yes = "(set-info :status sat)\n"
+		+ head
+		+ "(assert (= (+ x y z) 11))\n(assert (= (+ x y) 7))\n(check-sat)\n"
+	println(f"sum at least 14, each pair at most 7: {logic::sv_line_stats(no, "new", false)}")
+	println(f"sum 11, x + y = 7: {logic::sv_line_stats(yes, "new", false)}")
+	println(f"covers, sum at least 14: {logic::sv_line_stats(no, "new:pb=off", false)}")
+	println(f"covers, sum 11, x + y = 7: {logic::sv_line_stats(yes, "new:pb=off", false)}")
+}

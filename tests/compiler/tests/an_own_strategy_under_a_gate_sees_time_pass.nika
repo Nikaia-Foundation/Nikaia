@@ -1,0 +1,53 @@
+// A task's own strategy under a gate is shown the time that passed
+// (ADR-async-v7 D18, D51, #3709): where its task is first asked
+// (`queues_admitted`) and where a strategy that withheld it is asked
+// again (`own_admits`), `elapsed` runs from the group's open or its last
+// decision, so after a pause it is above zero.
+use std::task
+use std::time
+
+struct Watcher {
+	withhold_first: bool,
+	asked: SharedMut[i64],
+	elapsed: SharedMut[i64],
+}
+
+impl task::Admission for Watcher {
+	fn decide(mut self, load: task::Load) -> task::Decision sync {
+		let first = self.asked.get() == 0
+		self.asked.update fn(mut n) { n += 1 }
+		if first && self.withhold_first {
+			return task::Decision { start: 0, budget: 1048576 }
+		}
+		self.elapsed.set(load.elapsed.in_nanos())
+		return task::Decision { start: 1, budget: 1048576 }
+	}
+}
+
+fn work(n: i64) -> i64 {
+	time::sleep(2.millis())
+	return n
+}
+
+fn main() throws {
+	let first_asks = SharedMut(0)
+	let first_elapsed = SharedMut(0)
+	let again_asks = SharedMut(0)
+	let again_elapsed = SharedMut(0)
+	let at_once = Watcher { withhold_first: false, asked: first_asks, elapsed: first_elapsed }
+	let later = Watcher { withhold_first: true, asked: again_asks, elapsed: again_elapsed }
+	let done = async(limit: 2) {
+		time::sleep(2.millis())
+		let a = async(admission: at_once) work(1)
+		let b = async(admission: later) work(2)
+		[a, b]
+	}
+	let mut total = 0
+	for n in done {
+		total += n
+	}
+	println(f"total {total}")
+	println(f"first ask, time passed seen: {first_elapsed.get() > 0}")
+	println(f"asked again: {again_asks.get() > 1}")
+	println(f"asked again, time passed seen: {again_elapsed.get() > 0}")
+}

@@ -1,0 +1,13 @@
+// What a hull of an open number hands out is that number (ADR-285 D23,
+// #2690): put where no number fits, it is refused as `let s: String = 5`
+// is, never handed on to rustc.
+
+fn main() throws {
+    let n = SharedMut(5)
+    let s: String = n.get()
+    let l = Locked(7)
+    let t: String = l.get()
+    let g = n.get()
+    let u: String = g
+    let f: f64 = n.get()
+}

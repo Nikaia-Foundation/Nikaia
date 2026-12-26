@@ -1,0 +1,27 @@
+warning[NK2127]: This task isn't checked against what runs beside it: what `again` touches isn't known.
+   --> tests/raw_memory_in_the_block_is_counted_by_the_block.nika:72:19
+    |
+ 72 | 	let given_back = async(admission: Small {}) again(40960, 10) catch {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
+    = note: What `again`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
+    = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
+warning[NK2127]: This task isn't checked against what runs beside it: what `turns` touches isn't known.
+   --> tests/raw_memory_in_the_block_is_counted_by_the_block.nika:78:15
+    |
+ 78 | 	let turned = async(admission: Roomy {}) turns(1048576) catch { -1 }
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
+    = note: What `turns`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
+    = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
+warning[NK2127]: This task isn't checked against what runs beside it: what `turns` touches isn't known.
+   --> tests/raw_memory_in_the_block_is_counted_by_the_block.nika:79:21
+    |
+ 79 | 	let turned_small = async(admission: Small {}) turns(1048576) catch {
+    |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
+    = note: What `turns`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
+    = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.

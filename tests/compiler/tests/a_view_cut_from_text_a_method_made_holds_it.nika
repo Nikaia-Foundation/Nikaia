@@ -1,0 +1,15 @@
+// A view cut from text a method makes for the statement (`replace`,
+// `to_uppercase`) and kept in a `let` holds that text to the end of the
+// block, as a call's result is held (ADR-278 D21).
+fn main() throws {
+	let head = "# a\tb "
+	let t = head.replace("# ", "").trim()
+	let f: Vec[String] = head.replace("# ", "").split("\t").collect()
+	let first = head.replace("# ", "").split("\t").next() ?? ""
+	let v: Vec[String] = head.to_uppercase().split("\t").collect()
+	let mut n = 0
+	for w in head.replace("# ", "").split("\t") {
+		n += w.bytes.len()
+	}
+	println(f"{t}|{f.len()}|{first}|{v[0]}|{n}")
+}

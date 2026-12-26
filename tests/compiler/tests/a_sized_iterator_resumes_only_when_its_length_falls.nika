@@ -1,0 +1,42 @@
+// **A `sized` iterator's `resumes(…)` asks `len()` one less at the throw**
+// (ADR-iterator-v2 D9, #3847): `Countdown` changes a field, but by two, so
+// `len()` is not one less than `next` found it: NK1300 at the throw.
+enum Hiccup {
+	Again,
+}
+
+impl Error for Hiccup {
+	fn message(ref self) -> String {
+		return "hiccup"
+	}
+}
+
+struct Countdown {
+	left: i64,
+}
+
+impl Iterator for Countdown resumes(Hiccup::Again) sized {
+	fn next(mut self) -> i64? throws {
+		if self.left <= 0 {
+			return null
+		}
+		if self.left == 3 {
+			self.left -= 2
+			throw Hiccup::Again
+		}
+		self.left -= 1
+		return self.left
+	}
+	fn len(self) -> i64 {
+		return self.left
+	}
+}
+
+fn main() throws {
+	let c = Countdown { left: 4 }
+	for t in c {
+		println(f"{t}")
+	} catch {
+		Hiccup::Again => println("again")
+	}
+}

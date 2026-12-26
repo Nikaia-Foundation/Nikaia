@@ -1,0 +1,44 @@
+// A catch arm `ParseError =>` around a `@stream` walk over an
+// `io::Stream` file takes only the grammar's error (#3484, fixed with
+// #3483): before, the bare name lowered as a Rust binding that took every
+// error, so the missing file's io error reached it too and `else` was
+// unreachable.
+
+use std::fs
+use std::io
+
+struct Entry {
+	ip: String,
+	rest: String,
+}
+
+grammar Entries {
+	@stream entry rule all -> Entry = E*
+	rule E -> Entry = ip:until(" ") " " rest:until("\n") "\n" -> { Entry { ip, rest } }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let mut raw: Vec[u8] = "203.0.113.7 - - \"GET / HTTP/1.1\" 200\n198.51.100.23 - - \"GET /"
+		.bytes()
+		.collect()
+	raw.push(255)
+	for b in " HTTP/1.1\" 400\n".bytes() {
+		raw.push(b)
+	}
+	fs::write("log.txt", tmp, Bytes(raw))
+	entries(f"{tmp.path().to_text()}/log.txt") catch {
+		ParseError => println(f"refused: {error}"),
+		else => println("other"),
+	}
+	entries(f"{tmp.path().to_text()}/no such file") catch {
+		ParseError => println("not reached"),
+		else => println("other"),
+	}
+}
+
+fn entries(path: String) throws {
+	for e in Entries::all(io::Stream::file(path, fs::Root::Anywhere)) {
+		println(f"{e.ip}: {e.rest.bytes.len()} bytes")
+	}
+}

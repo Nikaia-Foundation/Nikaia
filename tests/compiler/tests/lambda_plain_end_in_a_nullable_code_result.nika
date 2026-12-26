@@ -1,0 +1,35 @@
+// A lambda handed for code whose result is nullable hands a plain value as
+// that value present (Part I 2.3, #2665): its last value and each plain
+// `return v` are wrapped, as a named function's are, and as a lambda's under
+// a `let` that declares its type.
+
+fn run(long: fn(ref String) -> String? sync) -> String {
+	return long("a") ?? "none"
+}
+
+fn count(f: fn(i64) -> i64? sync) -> i64 {
+	return f(4) ?? 0
+}
+
+fn either(f: fn(i64) -> i64? sync) -> String {
+	let a = f(1) ?? -1
+	let b = f(9) ?? -1
+	return f"{a} {b}"
+}
+
+fn main() throws {
+	println(run(fn(k) { k.clone() }))
+	println(run(fn(k) { return k.clone() }))
+	println(count(fn(k) { k + 1 }))
+	println(count(fn(k) { return k * 2 }))
+	println(either(fn(k) { if k > 5 { return k }
+		k + 100 }))
+	println(either(fn(k) { if k > 5 { k } else { null } }))
+	println(either(fn(k) { if k > 5 { return null }
+		k }))
+	let f: fn(i64) -> i64? = fn(k) { return k + 1 }
+	println(f(1) ?? 0)
+	let g: fn(i64) -> i64? = fn(k) { if k > 5 { return k }
+		k + 10 }
+	println(g(1) ?? 0)
+}

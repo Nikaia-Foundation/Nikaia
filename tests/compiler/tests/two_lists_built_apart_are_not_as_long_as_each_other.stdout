@@ -1,0 +1,7 @@
+exit 1
+main.nika:16  assert(cols.len() == ks.len())  refused, not proved: nothing before it shows it; no invariant found for the loop that changes `cols.len()`, `ks.len()`, `turn@171` carries it
+main.nika:32  assert(b == 2 * a)  refused, not proved: nothing before it shows it; no invariant found for the loop that changes `a`, `b`, `turn@364` carries it
+main.nika:33  assert(a == b)  refused, not proved: nothing before it shows it; no invariant found for the loop that changes `a`, `b`, `turn@364` carries it
+main.nika:39  assert(c.len() == k.len())  refused, not proved: nothing before it shows it
+main.nika:36  assert(row.cols.len() == row.ks.len())  proved
+main.nika:36  assert(other.cols.len() == other.ks.len())  proved

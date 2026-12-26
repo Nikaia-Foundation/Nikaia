@@ -1,0 +1,46 @@
+// Inside a `mut self` method, the type's rule is tried as every loop's
+// invariant (ADR-369 D7): a loop whose body changes `self` only through the
+// type's own methods, each ending with the rule holding (D2), keeps it.
+// Proved before the loop, it holds at the head of each turn, so the rule
+// claimed before each call in the body is proved, and past the loop, so
+// `self.items = 0` keeps it. The `for` and the `while` form, the `while`
+// one as D7's example writes it.
+struct T {
+	mask: i64,
+	items: i64,
+	assert(mask >= 0 && mask < 1_099_511_627_776; message: "mask"),
+	assert(items >= 0 && items <= mask + 1; message: "items"),
+}
+
+impl T {
+	fn touch(mut self, i: i64) {
+		self.items = self.items + i - i
+	}
+
+	fn step(mut self) -> bool {
+		self.items = self.items / 2
+		return self.items == 0
+	}
+
+	fn looped(mut self) {
+		for at in 0..<3 {
+			self.touch(at)
+		}
+		self.items = 0
+	}
+
+	fn settle(mut self) {
+		let mut done = false
+		while !done {
+			done = self.step()
+		}
+		self.items = 0
+	}
+}
+
+fn main() throws {
+	let mut t = T { mask: 7, items: 5 }
+	t.looped()
+	t.settle()
+	println(f"{t.items} {t.mask}")
+}

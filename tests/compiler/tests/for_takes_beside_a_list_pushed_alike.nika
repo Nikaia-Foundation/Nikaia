@@ -1,0 +1,40 @@
+// A `for` over a list of text at its last use takes the elements also where
+// a statement before it pushed the same names into another list that is read
+// after the loop (ADR-views-v5 D34, #3800): `proved.push(name)` only adds to
+// `proved`, so `starts` beside it is not filled from it.
+use std::collections
+
+fn make(text: String) -> String {
+	let mut g = String()
+	g.push_str(text)
+	return g
+}
+
+fn main() throws {
+	let mut names: Vec[String] = []
+	names.push(make("ab"))
+	names.push(make("c"))
+	names.push(make("de"))
+	let mut proved: Vec[String] = []
+	let mut starts: Vec[(String, i64)] = []
+	for i in 0..<names.len() {
+		let name = names[i].clone()
+		if name.bytes.len() > 1 {
+			proved.push(name)
+		} else {
+			starts.push((name, i))
+		}
+	}
+	let mut set: collections::BTreeSet[String] = collections::BTreeSet()
+	for name in proved {
+		set.insert(name)
+	}
+	let mut at: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for (name, start) in starts {
+		at.insert(name, start)
+	}
+	for name in set {
+		println(name)
+	}
+	println(at["c"] ?? -1)
+}

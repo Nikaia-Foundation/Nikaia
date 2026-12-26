@@ -1,0 +1,22 @@
+// `s.advance(d)` moves the game clock; a sleeper whose time has come runs at
+// the next tick, one whose time has not stays asleep (ADR-steps-v1 D6).
+
+use std::task
+use std::time
+
+fn main() throws {
+	let s = task::Steps()
+	let clock = s.clock()
+	async(on: s) {
+		clock.sleep(10.millis())
+		println(f"woke at {clock.now().in_millis()}")
+	}
+	let started = s.tick()
+	s.advance(4.millis())
+	let early = s.tick()
+	s.advance(6.millis())
+	let due = s.tick()
+	async(on: s) {
+		println(f"waiting {started.waiting} {early.waiting} {due.waiting}")
+	}
+}

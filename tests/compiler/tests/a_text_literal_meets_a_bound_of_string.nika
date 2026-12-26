@@ -1,0 +1,40 @@
+// A text literal handed to a parameter bounded by the program's own trait,
+// which the program implements for `String`, meets the bound: a text literal
+// is a `String` (Part I), lent where the callee lends it, kept where it
+// keeps it, and put into a field of a struct that bounds it (#3619).
+
+trait Key {
+	fn hash64(ref self) -> u64 sync
+}
+
+impl Key for String {
+	fn hash64(ref self) -> u64 {
+		return self.bytes.len() as u64
+	}
+}
+
+fn h[K: Key](k: K) -> u64 {
+	return k.hash64()
+}
+
+fn keep[K: Key](k: K) -> Vec[K] {
+	return [k]
+}
+
+struct One[K: Key] {
+	key: K,
+}
+
+impl One[K: Key] {
+	fn total(ref self) -> u64 {
+		return self.key.hash64()
+	}
+}
+
+fn main() throws {
+	println(h("four"))
+	let kept = keep("seven")
+	println(kept[0].hash64())
+	let one = One { key: "eleven" }
+	println(one.total())
+}

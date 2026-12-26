@@ -1,0 +1,47 @@
+// **A `par_iter` step whose lambda pauses is a state the compiler writes**
+// (ADR-async-v7 D24-D26, ADR-chain-loop-v2 D7, #2927): a `map`, `filter` or
+// `for_each` runs one task per element under `limit:`, the results in input
+// order, and every walk after it is a loop over the state's `next`, the
+// steps after it a state over that. The later elements sleep less, so they
+// end first. Before, these were `std`'s `seq::fan_map`, `fan_filter` and
+// `fan_for_each`; a `fold` of three after a step behind the fan was a
+// rustc error (NK1343).
+use std::time
+
+fn slow(x: i64) -> i64 {
+    time::sleep((14 - 2 * x).millis())
+    return x * 10
+}
+
+fn later(x: i64) -> bool {
+    time::sleep((14 - 2 * x).millis())
+    return x % 2 == 1
+}
+
+fn main() throws {
+    let xs = [1, 2, 3, 4, 5, 6]
+    let ys: Vec[i64] = xs.par_iter(limit: 2).map(fn(x) { slow(x) }).collect()
+    println(f"collect {ys[0]} {ys[5]} {ys.len()}")
+    let odd: Vec[i64] = xs.par_iter().filter(fn(x) { later(x) }).collect()
+    println(f"filter {odd.len()}: {odd[0]} {odd[1]} {odd[2]}")
+    println(f"count {xs.par_iter().map(fn(x) { slow(x) }).count()}")
+    println(xs.par_iter().map(fn(x) { slow(x) }).join(","))
+    println(f"nth {xs.par_iter().filter(fn(x) { later(x) }).nth(1) ?? 0}")
+    let sum = xs.par_iter().map(fn(x) { slow(x) }).fold(fn() { 0 }, fn(acc, x) { acc + x }, fn(a, b) { a + b })
+    println(f"fold {sum}")
+    let behind = xs.par_iter().map(fn(x) { slow(x) }).filter(fn(y) { y > 20 }).fold(fn() { 0 }, fn(acc, x) { acc + x }, fn(a, b) { a + b })
+    println(f"fold behind a step {behind}")
+    let first = xs.par_iter().map(fn(x) { slow(x) }).take(2).collect()
+    println(f"take {first.len()} {first[1]}")
+    let n = xs.par_iter().filter(fn(x) { later(x) }).skip(1).step_by(2).zip(xs.iter()).count()
+    println(f"skip.step_by.zip {n}")
+    let kept = xs.par_iter().map(fn(x) { slow(x) })
+    println(f"kept {kept.count()}")
+    for y in xs.par_iter().filter(fn(x) { later(x) }) {
+        println(f"for {y}")
+    }
+    xs.par_iter(limit: 1).for_each(fn(x) {
+        let y = slow(x)
+        println(f"for_each {y}") catch {}
+    })
+}

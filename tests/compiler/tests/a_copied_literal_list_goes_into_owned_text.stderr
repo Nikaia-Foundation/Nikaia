@@ -1,0 +1,40 @@
+warning[NK1350]: `names` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/a_copied_literal_list_goes_into_owned_text.nika:21:19
+    |
+ 21 | 	println(f"{count(names.clone())} {count(names.clone())}")
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `names` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/a_copied_literal_list_goes_into_owned_text.nika:21:42
+    |
+ 21 | 	println(f"{count(names.clone())} {count(names.clone())}")
+    |                                          ^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `names` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/a_copied_literal_list_goes_into_owned_text.nika:22:24
+    |
+ 22 | 	let label = f"x{count(names.clone())}"
+    |                        ^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `env` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/a_copied_literal_list_goes_into_owned_text.nika:24:16
+    |
+ 24 | 	println(pairs(env.clone()))
+    |                ^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `env` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/a_copied_literal_list_goes_into_owned_text.nika:25:16
+    |
+ 25 | 	println(pairs(env.clone()))
+    |                ^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.

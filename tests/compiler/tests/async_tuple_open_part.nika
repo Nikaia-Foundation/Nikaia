@@ -1,0 +1,18 @@
+// A tuple of tasks read by field, one part a task whose value is an open
+// number (ADR-async-v7 D6, #2999): `pair.0` is typed by its uses, as
+// `let x = async fn { 1 }` is.
+fn two() -> i64 {
+    return 2
+}
+
+fn main() throws {
+    let pair = (async fn {
+        let a = 1
+        a
+    }, async two())
+    println(f"{pair.0 + pair.1}")
+    let bare = (async 1, async two())
+    println(f"{bare.0 + bare.1}")
+    let late = (async two(), async fn { 5 })
+    println(f"{late.1}")
+}

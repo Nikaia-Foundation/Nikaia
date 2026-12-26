@@ -1,0 +1,6 @@
+bounds in tests/two_lists_every_caller_hands_equally_long_bound_each_other.nika: 2 indexes, 1 proved; 2 operations, 2 proved
+    11  ups[k]    proved
+    12  k += 1    proved
+    20  fewer[k]  checked: the length of another list, which bounds the loop and not this index (#388)
+    21  k += 1    proved
+  derived  clear: present.len() <= ups.len(), proved at the calls on lines 33

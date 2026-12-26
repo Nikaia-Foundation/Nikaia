@@ -1,0 +1,61 @@
+/// A struct a nullable call returns keeps the lengths of its list fields
+/// where `?? return` takes the value (ADR-prover-found-facts-v1 D4, D9,
+/// #2782): `split` builds `xs` of 2 at its one value return, `once` pushes
+/// once, so `s.xs[1]` and `o.xs[0]` are proved; a `return null` hands back
+/// no value. `r.xs[4]` is proved by `read`'s literal of 5. `maybe` may
+/// return an empty `xs`, so `m.xs[0]` stays checked. The plain call
+/// `lit(a)` was proved before (#1756).
+pub struct S {
+	pub id: i64,
+	pub xs: Vec[i64],
+}
+
+pub fn lit(a: i64) -> S {
+	return S { id: 0, xs: [a] }
+}
+
+pub fn once(a: i64) -> S? {
+	if a < 0 {
+		return null
+	}
+	let mut xs: Vec[i64] = []
+	xs.push(a)
+	return S { id: 1, xs: xs }
+}
+
+pub fn maybe(a: i64) -> S? {
+	if a < 0 {
+		return null
+	}
+	if a == 0 {
+		return S { id: 2, xs: [] }
+	}
+	return S { id: 2, xs: [a] }
+}
+
+pub struct Book {
+	pub n: i64,
+}
+
+impl Book {
+	pub fn split(ref mut self, a: i64) -> S? {
+		if a < 0 {
+			return null
+		}
+		self.n = a
+		return S { id: 3, xs: [a, a] }
+	}
+}
+
+pub fn read(mut book: Book, a: i64) -> S? {
+	let l = lit(a)
+	let s = book.split(a) ?? return null
+	let o = once(a) ?? return null
+	let m = maybe(a) ?? return null
+	return S { id: 4, xs: [l.xs[0], s.xs[0], s.xs[1], o.xs[0], m.xs[0]] }
+}
+
+fn main() throws {
+	let r = read(Book { n: 0 }, 3) ?? return
+	println(f"{r.xs.len()} {r.xs[4]}")
+}

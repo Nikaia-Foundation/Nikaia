@@ -1,0 +1,19 @@
+// A `for` over `io::lines()` mapped by a lambda that throws (ADR-loop-failure-v2
+// D1, #2974): each value is bound, and the lambda's failure leaves the loop
+// and the function, as over a list.
+use std::io
+
+fn width(l: String) -> i64 throws {
+	if l.bytes.len() > 10 { throw io::IoError::Other("long") }
+	return l.bytes.len()
+}
+
+fn widths() throws {
+	for n in io::lines().map(fn(l) { width(l) }) { println(f"{n}") }
+}
+
+fn main() throws {
+	widths() catch {
+		else => println(f"stopped: {error}")
+	}
+}

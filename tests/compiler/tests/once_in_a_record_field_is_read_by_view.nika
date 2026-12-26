@@ -1,0 +1,38 @@
+// A record field computed on its first read and handed out by view
+// (ADR-once-field-v1, #4198): Block move B0 (#4182)'s `Parsed::bounds_beside`,
+// which `Locked[Beside?]` could not return (NK1104, `Seen[Beside]`). The view
+// `get` hands back is tied to the record (D4), so a method returns it as it
+// would return a field.
+
+use std::lock
+
+pub struct Beside {
+	pub names: Vec[String],
+}
+
+pub struct Parsed {
+	pub items: Vec[String],
+	beside: lock::Once[Beside],
+}
+
+impl Parsed {
+	pub fn beside(ref self) -> ref Beside {
+		return self.beside.get(fn() {
+			println("computed") catch {}
+			Beside { names: self.items.clone() }
+		})
+	}
+}
+
+fn named(text: String) -> String {
+	return text + ""
+}
+
+fn main() throws {
+	let parsed = Parsed { items: [named("a"), named("b")], beside: lock::Once() }
+	println(f"kept before: {parsed.beside.peek() != null}")
+	let beside = parsed.beside()
+	println(f"{beside.names.len()} names")
+	println(parsed.beside().names.join(","))
+	println(f"kept after: {parsed.beside.peek() != null}")
+}

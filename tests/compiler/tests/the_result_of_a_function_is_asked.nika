@@ -1,0 +1,96 @@
+// **`F::result` is the type a function hands back, while building**
+// (ADR-function-reflection-v1 D1, #4654): it is asked as any type is, and
+// handed on where a type is taken. The kind of a function type is `Fn(F)`.
+
+struct Order {
+	id: i64,
+	total: f64,
+}
+
+fn load(id: i64) -> Order {
+	return Order { id: id, total: 1.5 }
+}
+
+fn names() -> Vec[String] {
+	return ["a"]
+}
+
+fn say(_text: String) {
+}
+
+fn label() -> String {
+	return "fixed"
+}
+
+fn words(s: String) -> Vec[String] {
+	return s.split(" ").collect()
+}
+
+fn half(s: String) -> String? {
+	return if s > "c" { s.trim() } else { null }
+}
+
+fn find(id: i64) -> Order? {
+	return if id > 0 { load(id) } else { null }
+}
+
+fn type_name[T](T) -> String {
+	return T::name.clone()
+}
+
+fn describe[F: Fn](_f: F) throws {
+	println(f"{F::result::name} = {type_name(F::result)}")
+	match F::result::kind {
+		Struct(s) => {
+			for field in s::fields {
+				println(f"  {field.name}: {field.ty::name}")
+			}
+		},
+		List(it) => println(f"  a list of {it::name}"),
+		Text => println("  a text"),
+		else => println("  something else"),
+	}
+	if F::result::kind == meta::Type::I64 {
+		println("  compared: an integer")
+	}
+	match F::kind {
+		Fn(g) => println(f"  a function to {g::result::name}"),
+		else => println("  no function"),
+	}
+}
+
+struct Handler {
+	run: fn(i64) -> bool,
+	look: fn(i64) -> i64?,
+	id: i64,
+}
+
+fn members[T: Struct]() throws {
+	for field in T::fields {
+		match field.ty::kind {
+			Fn(g) => println(f"{field.name}: a function to {g::result::name}"),
+			else => println(f"{field.name}: {field.ty::name}"),
+		}
+	}
+}
+
+// The function type written for a copy holds text and `?` as the function does.
+fn show[F: Fn](_f: F) throws {
+	println(f"{F::name}, back {F::result::name}")
+}
+
+fn main() throws {
+	describe(load)
+	describe(names)
+	describe(say)
+	describe(fn(n: i64) { n + 1 })
+	members[Handler]()
+	show(label)
+	show(names)
+	show(words)
+	show(half)
+	show(find)
+	show(fn() { 7 })
+	show(fn() { "k" })
+	show(fn(a: ref String) { a.trim() })
+}

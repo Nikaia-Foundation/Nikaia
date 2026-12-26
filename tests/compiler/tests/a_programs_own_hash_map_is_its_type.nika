@@ -1,0 +1,45 @@
+// A program's own `HashMap` and `HashSet` are its types beside `std`'s,
+// which are written with their module (#1119, ADR-313 D1).
+use std::collections
+
+struct HashMap {
+	n: i64,
+}
+
+impl HashMap {
+	fn make(n: i64) -> HashMap {
+		HashMap { n: n }
+	}
+}
+
+enum HashSet {
+	Full,
+	Bare,
+}
+
+struct Holder {
+	map: HashMap,
+	real: collections::HashMap[String, i64],
+}
+
+fn show(m: HashMap) -> i64 {
+	m.n
+}
+
+fn full(s: HashSet) -> i64 {
+	match s {
+		HashSet::Full => 1,
+		HashSet::Bare => 0,
+	}
+}
+
+fn main() throws {
+	println(show(HashMap::make(3)) + full(HashSet::Full) + full(HashSet::Bare))
+	let mut real: collections::HashMap[String, i64] = collections::HashMap()
+	real.insert("a", 7)
+	let h = Holder { map: HashMap { n: 5 }, real: real }
+	println(h.map.n + (h.real.get("a") ?? 0))
+	let mut seen: collections::HashSet[i64] = collections::HashSet()
+	seen.insert(4)
+	println(seen.contains(4))
+}

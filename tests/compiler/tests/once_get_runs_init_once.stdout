@@ -1,0 +1,5 @@
+before: 0, set false
+first: 7
+second: 7
+after: 7, set true
+init ran 1 time(s)

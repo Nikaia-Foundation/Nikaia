@@ -1,0 +1,8 @@
+== the package alone at error
+error[NK1313]: `xs[i]` is not proved in bounds, and this package refuses a check the compiler does not prove.
+1 type error
+exit 1
+== the program at error
+20
+note: `lib`'s own `[build]` is ignored: a package is built with the settings of the program that uses it.
+exit 0

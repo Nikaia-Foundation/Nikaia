@@ -1,0 +1,14 @@
+// A part an arm takes out of a `for mut` element is given back before the turn
+// ends (ADR-views-v5 D28, #1138).
+enum Item { Num(i64), Many(Vec[i64]) }
+
+fn main() {
+	let mut items = [Item::Num(1), Item::Many([1])]
+	let mut kept: Vec[Vec[i64]] = []
+	for mut it in items {
+		match it {
+			Item::Many(xs) => kept.push(xs),
+			else => {},
+		}
+	}
+}

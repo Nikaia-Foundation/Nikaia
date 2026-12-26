@@ -1,0 +1,48 @@
+error[NK2105]: You're using `n` again, but it was put into a tuple.
+   --> tests/a_shadowing_name_gives_the_outer_variable_nothing_back.nika:29:2
+    |
+ 29 | 	return sum(pair.0) + sum(n)
+    |  ^
+    |
+    = note: `n` is a `Tree`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `n.clone()`.
+error[NK2105]: You're using `n` again, but it was put into a tuple.
+   --> tests/a_shadowing_name_gives_the_outer_variable_nothing_back.nika:40:2
+    |
+ 40 | 	return sum(pair.0) + sum(n) + six
+    |  ^
+    |
+    = note: `n` is a `Tree`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `n.clone()`.
+error[NK2105]: `n` is passed to `push`, which keeps it inside a loop, but it was declared outside it.
+   --> tests/a_shadowing_name_gives_the_outer_variable_nothing_back.nika:48:3
+    |
+ 48 | 		all.push(n)
+    |   ^^^^^^^^^^^
+    |
+    = note: `n` is a `Tree`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: Hand over a copy each time: `n.clone()`.
+error[NK2108]: This `return` leaves `n` without `n.t`.
+   --> tests/a_shadowing_name_gives_the_outer_variable_nothing_back.nika:64:2
+    |
+ 58 | 	let pair = (n.t, 1)
+    |              --- taken out of `n` here
+    ...
+ 64 | 	return other + pair.0.len()
+    |  ^^^^^^ leaves the function with the part still out
+    |
+    = note: `n` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `n.t` was put into a tuple, and nothing has put it back.
+    = help: Assign `n` (or the part) before the function is left, or build the value by value with `fn f(n: T) -> T`.
+error[NK2101]: You're using `n` after a detached task took it.
+   --> tests/a_shadowing_name_gives_the_outer_variable_nothing_back.nika:74:2
+    |
+ 74 | 	println(f"{sum(n)}")
+    |  ^
+    |
+    = note: A task started with `async(detached)` may outlive this function, so it takes the variables it uses with it. `n` is a `Tree`, so it went to the task.
+    = note: Numbers, `bool`s, views and `Shared[T]` handles aren't taken: they're copied.
+    = help: Make a copy before and hand over the copy: `let copy = n.clone()`, then use `copy` inside.
+1 value a task took with it

@@ -1,0 +1,10 @@
+// Known defect: A text put into a field by its name alone is not lent when it is read again, the written-out field is (#4862)
+
+struct Named { text: String }
+
+fn main() throws {
+	let text = f"ab{1}"
+	let n = Named { text }
+	println(n.text)
+	println(text)
+}

@@ -1,0 +1,11 @@
+bounds in tests/a_rebuilt_tree_is_no_higher_than_its_source.nika: 0 indexes, 0 proved; 3 operations, 3 proved
+     8  depth + 1                                 proved
+    42  sum(l) % 100000 + v % 100 + sum(r) % 100000  proved
+    42  sum(l) % 100000 + v % 100                 proved
+  derived  other: t.height <= 100, u.height <= 100, proved at the calls on lines 51
+  derived  read: 0 <= depth, depth < 1152921504606846976, proved at the calls on lines 8, 47
+  derived  topped: t.height <= 100, proved at the calls on lines 50
+  derived  without: 0 <= v, proved at the calls on lines 21, 22, 22, 49, 50
+  derived  read: result.height <= 100 - depth where depth <= 100
+  derived  mirrored: result.height <= t.height
+  derived  without: result.height <= t.height

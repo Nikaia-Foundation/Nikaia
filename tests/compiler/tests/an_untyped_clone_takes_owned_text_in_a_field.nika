@@ -1,0 +1,22 @@
+struct Ctx {
+	name: String,
+	n: i64,
+}
+fn named(given: ref Ctx, to: String) -> Ctx {
+	let mut c = given.clone()
+	c.name = to
+	return c
+}
+fn main() throws {
+	let a = Ctx { name: f"a{1}", n: 1 }
+	let mut c = a.clone()
+	let t: String = f"x{a.n}"
+	c.name = t
+	println(f"{a.name} {c.name}")
+	let to = f"b{1}"
+	let mut d = a.clone()
+	d.name = to.clone()
+	let mut e = a.clone()
+	e.name = f"{to}!"
+	println(f"{d.name} {named(a, "c").name} {e.name}")
+}

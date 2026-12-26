@@ -1,0 +1,71 @@
+// Known defect: A lambda with a tuple pattern over a map's keys keeps the part a view, rustc refuses (#4321)
+use std::collections
+
+fn keys(m: ref collections::BTreeMap[(i64, bool), String]) -> collections::BTreeSet[i64] {
+	return m.keys().map(fn((key, _)) { return key }).collect()
+}
+
+fn hkeys(m: ref collections::HashMap[(i64, bool), String]) -> collections::BTreeSet[i64] {
+	return m.keys().map(fn((key, _)) { return key }).collect()
+}
+
+fn vals(m: ref collections::BTreeMap[i64, (i64, String)]) -> Vec[i64] {
+	return m.values().map(fn((n, _)) { return n }).collect()
+}
+
+fn strs(m: ref collections::BTreeMap[(String, i64), i64]) -> i64 {
+	let mut t = 0
+	for s in m.keys().map(fn((s, _)) { return s.bytes.len() as i64 }) {
+		t += s
+	}
+	return t
+}
+
+fn plain(m: ref collections::BTreeMap[i64, i64]) -> collections::BTreeSet[i64] {
+	return m.keys().map(fn(k) { return k + 1 }).collect()
+}
+
+fn biggest(m: ref collections::BTreeMap[i64, i64]) -> i64 {
+	return m.values().max() ?? 0
+}
+
+fn found(m: ref collections::BTreeMap[i64, i64]) -> i64 {
+	return m.keys().find(fn(k) { k > 1 }) ?? 0
+}
+
+fn pairs(m: ref collections::BTreeMap[i64, i64]) -> Vec[i64] {
+	return m.iter().map(fn((k, v)) { return k + v }).collect()
+}
+
+fn looped(m: ref collections::BTreeMap[(i64, String), i64]) -> i64 {
+	let mut t = 0
+	for (a, _) in m.keys() {
+		t += a
+	}
+	return t
+}
+
+fn main() throws {
+	let mut m: collections::BTreeMap[(i64, bool), String] = collections::BTreeMap()
+	m.insert((3, true), "a")
+	m.insert((1, false), "b")
+	for k in keys(m) {
+		println(f"{k}")
+	}
+	let mut h: collections::HashMap[(i64, bool), String] = collections::HashMap()
+	h.insert((5, true), "a")
+	println(f"{hkeys(h).len()}")
+	let mut v: collections::BTreeMap[i64, (i64, String)] = collections::BTreeMap()
+	v.insert(1, (7, "x"))
+	println(f"{vals(v)[0]}")
+	let mut s: collections::BTreeMap[(String, i64), i64] = collections::BTreeMap()
+	s.insert(("abc", 1), 2)
+	println(f"{strs(s)}")
+	let mut n: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+	n.insert(1, 10)
+	n.insert(2, 20)
+	println(f"{plain(n).len()} {biggest(n)} {found(n)} {pairs(n)[1]}")
+	let mut l: collections::BTreeMap[(i64, String), i64] = collections::BTreeMap()
+	l.insert((4, "q"), 1)
+	println(f"{looped(l)}")
+}

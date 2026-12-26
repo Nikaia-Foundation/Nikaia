@@ -1,0 +1,91 @@
+error[NK2105]: You're using `of_param` again, but it was passed to `param`, which keeps it.
+   --> tests/the_field_shorthand_keeps_its_parameter.nika:81:2
+    |
+ 81 | 	println(nodes(param(of_param)))
+    |  ^
+    |
+    = note: `of_param` is a `Tree`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `of_param.clone()`.
+error[NK2105]: You're using `of_param_written` again, but it was passed to `param_written`, which keeps it.
+   --> tests/the_field_shorthand_keeps_its_parameter.nika:84:2
+    |
+ 84 | 	println(nodes(param_written(of_param_written)))
+    |  ^
+    |
+    = note: `of_param_written` is a `Tree`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `of_param_written.clone()`.
+error[NK2105]: You're using `of_moved` again, but it was passed to `moved`, which keeps it.
+   --> tests/the_field_shorthand_keeps_its_parameter.nika:87:2
+    |
+ 87 | 	println(nodes(moved(of_moved)))
+    |  ^
+    |
+    = note: `of_moved` is a `Tree`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `of_moved.clone()`.
+error[NK2105]: You're using `of_moved_written` again, but it was passed to `moved_written`, which keeps it.
+   --> tests/the_field_shorthand_keeps_its_parameter.nika:90:2
+    |
+ 90 | 	println(nodes(moved_written(of_moved_written)))
+    |  ^
+    |
+    = note: `of_moved_written` is a `Tree`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `of_moved_written.clone()`.
+error[NK2105]: You're using `of_chosen` again, but it was passed to `chosen`, which keeps it.
+   --> tests/the_field_shorthand_keeps_its_parameter.nika:93:2
+    |
+ 93 | 	println(nodes(chosen(of_chosen)))
+    |  ^
+    |
+    = note: `of_chosen` is a `Tree`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `of_chosen.clone()`.
+error[NK2105]: You're using `of_chosen_written` again, but it was passed to `chosen_written`, which keeps it.
+   --> tests/the_field_shorthand_keeps_its_parameter.nika:96:2
+    |
+ 96 | 	println(nodes(chosen_written(of_chosen_written)))
+    |  ^
+    |
+    = note: `of_chosen_written` is a `Tree`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `of_chosen_written.clone()`.
+error[NK2105]: You're using `of_part` again, but it was passed to `part`, which keeps it.
+   --> tests/the_field_shorthand_keeps_its_parameter.nika:99:2
+    |
+ 99 | 	println(nodes(part(of_part)))
+    |  ^
+    |
+    = note: `of_part` is a `Pair`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `of_part.clone()`.
+error[NK2105]: You're using `of_part_written` again, but it was passed to `part_written`, which keeps it.
+    --> tests/the_field_shorthand_keeps_its_parameter.nika:102:2
+     |
+ 102 | 	println(nodes(part_written(of_part_written)))
+     |  ^
+     |
+     = note: `of_part_written` is a `Pair`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `of_part_written.clone()`.
+error[NK2105]: You're using `of_changed` again, but it was passed to `changed`, which keeps it.
+    --> tests/the_field_shorthand_keeps_its_parameter.nika:105:2
+     |
+ 105 | 	println(nodes(changed(pair(), of_changed).right))
+     |  ^
+     |
+     = note: `of_changed` is a `Tree`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `of_changed.clone()`.
+error[NK2105]: You're using `of_changed_written` again, but it was passed to `changed_written`, which keeps it.
+    --> tests/the_field_shorthand_keeps_its_parameter.nika:108:2
+     |
+ 108 | 	println(nodes(changed_written(pair(), of_changed_written).right))
+     |  ^
+     |
+     = note: `of_changed_written` is a `Tree`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `of_changed_written.clone()`.
+

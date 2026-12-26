@@ -1,0 +1,60 @@
+// An element of a `Vec[K?]` field handed back from a `ref self` method
+// into a `K?` result is the option of a view of it, `.as_ref()` (#3655).
+struct Slots[K] {
+	slots: Vec[K?],
+}
+
+impl Slots[K] {
+	fn at(ref self, i: i64) -> K? {
+		return self.slots[i]
+	}
+
+	fn last_at(ref self, i: i64) -> K? {
+		self.slots[i]
+	}
+}
+
+struct Named {
+	name: String,
+}
+
+struct Names {
+	slots: Vec[Named?],
+}
+
+impl Names {
+	fn at(ref self, i: i64) -> Named? {
+		return self.slots[i]
+	}
+}
+
+fn made(word: String) -> String {
+	let mut s = String()
+	s.push_str(word)
+	return s
+}
+
+fn main() throws {
+	let t = Slots { slots: [null, made("one")] }
+	match t.at(1) {
+		null => println("none"),
+		x => println(x),
+	}
+	match t.at(0) {
+		null => println("none"),
+		x => println(x),
+	}
+	match t.last_at(1) {
+		null => println("none"),
+		x => println(x),
+	}
+	let n = Names { slots: [Named { name: made("two") }, null] }
+	match n.at(0) {
+		null => println("none"),
+		x => println(x.name),
+	}
+	match n.at(1) {
+		null => println("none"),
+		x => println(x.name),
+	}
+}

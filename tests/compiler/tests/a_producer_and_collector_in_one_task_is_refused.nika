@@ -1,0 +1,23 @@
+// A producer and a collector in one task: `main` sends every job, then reads
+// the results, and hangs when both channels fill (ADR-wait-order-v1 D9).
+// The worker's `for job in inbox` holds `inbox` through its loop.
+use std::channel
+
+fn main() throws {
+	let (jobs, inbox) = channel::bounded[i64](2)
+	let (results, outbox) = channel::bounded[i64](2)
+	let worker = async(detached) fn {
+		for job in inbox {
+			results.send(job * job)
+		}
+	}
+	for n in 0..<10 {
+		jobs.send(n)
+	}
+	let mut sum = 0
+	for _ in 0..<10 {
+		sum += outbox.recv() ?? 0
+	}
+	println(f"{sum}")
+	worker.join()
+}

@@ -1,0 +1,16 @@
+TMP/main.nika:1: NK1261: deleted `ref `
+TMP/main.nika:1: NK1261: deleted `ref `
+TMP/main.nika:6: NK1261: deleted `ref `
+fn first(s: String, t: String?) -> bool {
+	return s.is_empty() && t == null
+}
+
+struct Held {
+	name: String,
+}
+
+fn main() throws {
+	let x: ref String = "a"
+	println(f"{first(x, null)}")
+}
+warning[NK1261]: `ref` is redundant here: a `let` written `ref String` says what `String` already says.

@@ -1,0 +1,38 @@
+// `simd::store(b, at, v)` writes a vector's bytes into `b[at..<at + BYTES]`,
+// least significant byte first, and `simd::store_be` most significant first
+// (ADR-377 D14): a store then a load gives the vector back, on `Fixed` and
+// `Lanes`, into a `Vec[u8]` and an `Array[u8, M]`.
+use std::simd
+
+// The stores here lie inside their buffers, which the prover sees.
+fn fill(mut b: Vec[u8], v: simd::Fixed[u8, 16]) {
+	let mut i = 0
+	while i + 16 <= b.len() {
+		simd::store(b, i, v)
+		i += 16
+	}
+}
+
+fn main() throws {
+	let mut b: Vec[u8] = [0; 32]
+	let v: simd::Fixed[u8, 16] = simd::splat(7 as u8)
+	simd::store(b, 8, v)
+	println(f"bytes {b[7]} {b[8]} {b[23]} {b[24]}")
+	let words: simd::Fixed[u32, 4] = simd::Fixed::from([0x01020304, 5, 6, 0x0A0B0C0D])
+	simd::store(b, 0, words)
+	println(f"store {b[0]} {b[1]} {b[2]} {b[3]} {b[4]} {b[12]} {b[15]}")
+	let back: simd::Fixed[u32, 4] = simd::load(b, 0)
+	println(f"load  {back.lane(0)} {back.lane(1)} {back.lane(2)} {back.lane(3)}")
+	simd::store_be(b, 0, words)
+	println(f"be    {b[0]} {b[1]} {b[2]} {b[3]} {b[7]} {b[12]} {b[15]}")
+	let swapped: simd::Fixed[u32, 4] = simd::load(b, 0)
+	println(f"swap  {swapped.lane(0) == 0x04030201} {swapped.lane(3) == 0x0D0C0B0A}")
+	let mut a: Array[u8, 72] = [0; 72]
+	let w: simd::Lanes[u8] = simd::splat(9 as u8)
+	simd::store(a, 4, w)
+	let r: simd::Lanes[u8] = simd::load(a, 4)
+	println(f"lanes {a[3]} {a[4]} {a[19]} {r.min_lane()} {r.max_lane()}")
+	let mut c: Vec[u8] = [0; 40]
+	fill(c, simd::splat(3 as u8))
+	println(f"fill  {c[0]} {c[31]} {c[32]}")
+}

@@ -1,0 +1,72 @@
+// A view read out of a mixed text field of a struct parameter written `ref`
+// points into the struct, not into what the struct views (#3179,
+// ADR-text-representation-v2 D15, D21): `again` was written `fn again<'r>(n:
+// &Node<'r>) -> Node<'r>`, and `n.tag.as_deref()` borrows `n` itself, a rustc
+// "explicit lifetime required in the type of `n`". The same for a `ref
+// Vec[Node]` and a struct holding a `Node`; a struct of views only stays
+// written `&Word<'r>`.
+struct Node { tag: String?, n: i64 }
+struct Outer { inner: Node, k: i64 }
+struct Word { text: String, n: i64 }
+
+fn parse(input: String) -> Vec[Node] {
+	let mut out: Vec[Node] = []
+	for w in input.split(" ") {
+		out.push(Node { tag: w, n: 0 })
+		out.push(Node { tag: f"{w}!", n: 1 })
+	}
+	return out
+}
+
+fn resolved(t: String?) -> String? {
+	let s = t ?? return null
+	if s.starts_with("<") {
+		return s.strip_prefix("<") ?? ""
+	}
+	return f"tag:{s}"
+}
+
+fn again(n: ref Node) -> Node {
+	return Node { tag: resolved(n.tag), n: n.n + 1 }
+}
+
+fn second(ns: ref Vec[Node]) -> String? {
+	return resolved(ns[1].tag)
+}
+
+fn inner(o: ref Outer) -> Node {
+	return Node { tag: resolved(o.inner.tag), n: o.k }
+}
+
+fn words(input: String) -> Vec[Word] {
+	let mut ws: Vec[Word] = []
+	for p in input.split(" ") {
+		ws.push(Word { text: p, n: 0 })
+	}
+	return ws
+}
+
+fn word(w: ref Word) -> Word {
+	return Word { text: w.text, n: w.n + 1 }
+}
+
+fn main() throws {
+	let nodes = parse("<x y")
+	for n in nodes {
+		let a = again(n)
+		println(f"{a.tag ?? "-"} {a.n}")
+	}
+	println(second(nodes) ?? "-")
+	let mut outs: Vec[Outer] = []
+	for n in nodes.drain() {
+		outs.push(Outer { inner: n, k: 3 })
+	}
+	for o in outs {
+		let a = inner(o)
+		println(f"{a.tag ?? "-"} {a.n}")
+	}
+	for w in words("a b") {
+		let a = word(w)
+		println(f"{a.text} {a.n}")
+	}
+}

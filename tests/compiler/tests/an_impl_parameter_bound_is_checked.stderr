@@ -1,0 +1,9 @@
+error[NK1164]: `Shelf::put` needs a `Show` here, but `Plain` isn't one.
+   --> tests/an_impl_parameter_bound_is_checked.nika:23:2
+    |
+ 23 | 	s.put(Plain { v: 1 })
+    |  ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Shelf::put` declares `[T: Show]`, so the type passed has to have `Show`'s methods, and `Plain` doesn't implement it.
+    = help: Write `impl Show for Plain { … }`, or pass a type that already has one.
+1 type error

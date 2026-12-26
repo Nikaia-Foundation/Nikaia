@@ -1,0 +1,8 @@
+warning[NK1395]: `fee(30)` gives the same value every time this is reached.
+   --> tests/locks_update_all_is_the_way_out.nika:17:22
+    |
+ 17 |         from -= 30 + fee(30)
+    |                      ^^^^^^^
+    |
+    = note: Its arguments are known while the program is built, and `fee` touches nothing, so the build can run it once (Part II 10.2); here it runs again on every turn.
+    = help: Compute it once while the program is built: write `comptime FEE = fee(30)` at item level and use `FEE` in its place.

@@ -1,0 +1,9 @@
+first: 42 (exit 0)
+[git.lib]
+url = "TMP/lib.git"
+rev = "REV"
+subdir = "nikaia"
+hash = "sha256:nkpkg1:24e28a3fa9b6c714b5c3a081100a233c9f564b22bdc400eee1d40edba5c83d66"
+repository gone: 42 (exit 0)
+hash changed: exit 1
+in TMP/app/nikaia.toml: Dependency `lib` from TMP/lib.git at REV is not what `nikaia.lock` pinned: the lock says sha256:nkpkg1:0000000000000000000000000000000000000000000000000000000000000000, and the fetched files give sha256:nkpkg1:24e28a3fa9b6c714b5c3a081100a233c9f564b22bdc400eee1d40edba5c83d66. Either the repository's files or the cache's copy of them changed: remove CHECKOUT to fetch the commit again, or remove the pin from `nikaia.lock` to take the files as they are now.

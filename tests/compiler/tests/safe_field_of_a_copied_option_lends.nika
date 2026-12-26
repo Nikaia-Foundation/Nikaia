@@ -1,0 +1,23 @@
+// `x?.f` of a member that is itself a `T?` and copies (`bool?`, `i64?`)
+// reads it through a lent `x`, so `x` is still there for the next read
+// (ADR-278 D18, Part I 3.5). It used to move `x` (NK1343, "use of moved value").
+struct Flags {
+	stdin: bool?,
+	args: bool?,
+	count: i64?,
+	name: String?,
+}
+
+struct Manifest {
+	trust: Flags?,
+}
+
+fn main() throws {
+	let m = Manifest { trust: Flags { stdin: null, args: true, count: 3, name: "x" } }
+	let a = m.trust?.args ?? false
+	let b = m.trust?.stdin ?? false
+	println(f"{a} {b}")
+	println(f"{m.trust?.count ?? 0} {m.trust?.count ?? 1} {m.trust?.name ?? "-"} {m.trust?.name ?? "-"}")
+	let none = Manifest { trust: null }
+	println(f"{none.trust?.args ?? false} {none.trust?.count ?? -1} {none.trust?.name ?? "-"}")
+}

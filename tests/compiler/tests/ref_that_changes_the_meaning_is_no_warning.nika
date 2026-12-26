@@ -1,0 +1,79 @@
+// #4360: `NK1261` says a `ref` on text changes nothing, so it is silent where
+// deleting it changes what the program means: a parameter whose name is bound
+// again or given to a `let mut`, a result the plain form refuses to view
+// (`NK1104`, `NK1131`), and a field of a type a `comptime` holds (`NK1167`).
+pub enum Claim {
+	From(String),
+	No,
+}
+
+pub struct Named {
+	name: String,
+	parts: Vec[String],
+	of: String?,
+}
+
+struct Hand {
+	file: ref String,
+	kind: Kind,
+}
+
+struct Kind {
+	word: ref String,
+}
+
+comptime HANDS: ref Array[Hand] = [Hand { file: "ty.rs", kind: Kind { word: "by hand" } }]
+
+fn put(mut said: Vec[Named], shown: ref String, n: i64) {
+	let mut shown = shown.clone()
+	if n > 1 {
+		shown = f"{shown} {n}"
+	}
+	said.push(Named { name: shown, parts: [], of: null })
+}
+
+fn picked(name: ref String) -> i64 {
+	let mut at = name
+	if at == "one" {
+		at = "three"
+	}
+	return at.bytes.len()
+}
+
+pub fn from_of(claim: ref Claim) -> ref String? sync {
+	match claim {
+		Claim::From(name) => return name,
+		else => return null,
+	}
+}
+
+fn bound(of: ref Named) -> ref String {
+	let name = of.name
+	return name
+}
+
+fn first_of(of: ref Named) -> ref String {
+	return of.parts.first() ?? "none"
+}
+
+fn optional(of: ref Named) -> ref String? {
+	return of.of
+}
+
+pub fn trimmed(of: ref Named) -> ref String sync {
+	return of.name.trim()
+}
+
+fn main() throws {
+	let one = Named { name: "one", parts: ["part"], of: "all" }
+	let mut said: Vec[Named] = []
+	for n in 1..<3 {
+		put(said, one.name, n)
+	}
+	println(f"{said[0].name}, {said[1].name}, {picked(one.name)}")
+	println(f"{from_of(Claim::From("sync")) ?? "-"} {from_of(Claim::No) ?? "-"}")
+	println(f"{bound(one)} {first_of(one)} {trimmed(one)} {optional(one) ?? "-"}")
+	for hand in HANDS {
+		println(f"{hand.file} {hand.kind.word}")
+	}
+}

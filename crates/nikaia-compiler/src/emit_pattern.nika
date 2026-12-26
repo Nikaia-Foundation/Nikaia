@@ -1,0 +1,1345 @@
+// crates/nikaia-compiler/src/emit_pattern.nika
+//
+// **A grammar pattern, as the backend's grammar syntax**, moved from
+// `emit/mod.rs` (ADR-294, #125, #583, E11-2): sequences, choices, captures,
+// `list(item, sep)`, the built-ins over bytes (ADR-grammar-input-v1 D2), repeats and
+// groups. A `fold` is `emit_fold`; a type argument is written by the host.
+
+use std::collections
+
+impl EmitState {
+	/// One pattern, its span recorded in the source map.
+	fn emit_pattern[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		pattern: ref Spanned[Pattern],
+	) sync throws {
+		let st = out.mark()
+		// **An unbound `text(p)` where `p` binds names** is written as the
+		// bound one with a label of the lowering's own (#1039), so that what
+		// `p` binds is the alternative's as well.
+		if emit_is_a_binding_text(world, walk, pattern.node) {
+			match pattern.node {
+				Pattern::Ref { args, .. } => {
+					let raw = walk.grammar_raw
+					walk.grammar_raw = raw
+						|| walk.grammar_bytes && emit_is_a_bytes_call(world, walk, pattern.node)
+					self.emit_text_parts(world, walk, out, host, emit_hidden_text(pattern), args)
+					walk.grammar_raw = raw
+					out.record(pattern.span, st)
+					return
+				},
+				else => {},
+			}
+		}
+		// What a sequence, a group or a binding binds is the alternative's;
+		// below anything else it stays there (#1013).
+		let nested = walk.grammar_nested
+		walk.grammar_nested = match pattern.node {
+			Pattern::Seq(_) => nested,
+			Pattern::Group(_) => nested,
+			Pattern::Bind { .. } => nested,
+			else => true,
+		}
+		// What a label binds is read, and so is all below it.
+		let read = walk.grammar_read
+		match pattern.node {
+			Pattern::Bind { .. } => { walk.grammar_read = true },
+			else => {},
+		}
+		self.emit_pattern_body(world, walk, out, host, pattern)
+		walk.grammar_read = read
+		walk.grammar_nested = nested
+		out.record(pattern.span, st)
+	}
+
+	fn emit_patterns[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		patterns: ref Vec[Spanned[Pattern]],
+		separator: String,
+	) sync throws {
+		for i in 0..<patterns.len() {
+			if i > 0 {
+				out.push(separator)
+			}
+			self.emit_pattern(world, walk, out, host, patterns[i])
+			if separator == " " {
+				emit_texts_a_guard_reads(world, walk, out, patterns, i)
+			}
+		}
+	}
+
+	fn emit_pattern_body[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		pattern: ref Spanned[Pattern],
+	) sync throws {
+		// Whether a label binds this pattern: a group around one element
+		// passes it on, anything else reads it here and ends it (#3193).
+		let labelled = walk.grammar_labelled
+		match pattern.node {
+			Pattern::Group(_) => {},
+			Pattern::Bind { .. } => {},
+			else => { walk.grammar_labelled = false },
+		}
+		match pattern.node {
+			Pattern::Seq(parts) => self.emit_patterns(world, walk, out, host, parts, " "),
+			Pattern::Choice(parts) => self.emit_patterns(world, walk, out, host, parts, " | "),
+			Pattern::Bind { name, pat: grouped } => {
+				let pat = emit_ungrouped(grouped)
+				// **`s:span(p)` is `p` with the range it covered** (ADR-grammar-syntax-v1
+				// D16, #557): the backend's `(p) @ s`, which keeps a name `p`
+				// binds when `p` is one element, and is read as a `text::Span`
+				// before the action. Over a sequence that binds names the
+				// backend's group would scope them (#1197), so the sequence is
+				// written as `text(..)`'s is (#1013), its first and last
+				// element each with the range it covered.
+				if emit_is_a_span(world, walk, pat.node) {
+					match pat.node {
+						Pattern::Ref { args, .. } => {
+							if emit_is_a_binding_span(world, walk, pat.node, walk.grammar_nested) {
+								self.emit_text_parts(
+									world,
+									walk,
+									out,
+									host,
+									emit_text(world, name),
+									args,
+								)
+								return
+							}
+							if args.len() == 0 {
+								return
+							}
+							out.push("(")
+							self.emit_pattern(world, walk, out, host, args[0])
+							out.push(f") @ {escaped_name(emit_text(world, name))}")
+						},
+						else => {},
+					}
+					return
+				}
+				// **`s:text(p)` where `p` binds names** (#1013): the backend's
+				// `text(p)` drops what `p` binds, and its `(a b) @ at` scopes
+				// them too, so `p` is written as without the `text(..)`, its
+				// first and last element each with the range it covered
+				// (`(a) @ from b (c) @ to`); the action reads the text from
+				// the one's start to the other's end before it runs
+				// (`emit_text_bindings`). One pass over the input.
+				match pat.node {
+					Pattern::Ref { args, .. } => {
+						if emit_is_a_binding_text(world, walk, pat.node) {
+							// under `bytes(..)` over a `Bytes`, `any` is the raw `byte`
+							let raw = walk.grammar_raw
+							walk.grammar_raw = raw
+								|| walk.grammar_bytes && emit_is_a_bytes_call(world, walk, pat.node)
+							self.emit_text_parts(
+								world,
+								walk,
+								out,
+								host,
+								emit_text(world, name),
+								args,
+							)
+							walk.grammar_raw = raw
+							return
+						}
+					},
+					else => {},
+				}
+				// Escaped as the action's reads of it are (`gen`, ADR-305).
+				out.push(f"{escaped_name(emit_text(world, name))}:")
+				// A literal's capture is text in Nikaia; over bytes the backend
+				// hands back bytes, so it is checked (ADR-grammar-input-v1 D2).
+				let literal = match pat.node {
+					Pattern::Literal(_) => true,
+					else => false,
+				}
+				walk.grammar_labelled = true
+				if walk.grammar_bytes && literal {
+					out.push("text(")
+					self.emit_pattern(world, walk, out, host, pat)
+					out.push(")")
+				} else {
+					self.emit_pattern(world, walk, out, host, pat)
+				}
+				walk.grammar_labelled = false
+			},
+			Pattern::Literal(text) => out.push(f"\"{text}\""),
+			Pattern::Ref { name, generics, args, config } => self.emit_pattern_ref(
+				world,
+				walk,
+				out,
+				host,
+				name,
+				generics,
+				args,
+				config,
+			),
+			Pattern::Repeat { pat, rep } => {
+				if !labelled && self.emit_scanned_run(world, walk, out, host, pat, rep) {
+					return
+				}
+				// A sequence or a choice has to be grouped before a suffix can
+				// apply to all of it rather than to its last element.
+				let group = match pat.node {
+					Pattern::Seq(_) => true,
+					Pattern::Choice(_) => true,
+					else => false,
+				}
+				if group {
+					out.push("(")
+				}
+				self.emit_pattern(world, walk, out, host, pat)
+				if group {
+					out.push(")")
+				}
+				out.push(repeat_suffix(rep))
+			},
+			// A group around one element is that element (Part II 10.8,
+			// `( p )` yields as `p`): the backend reads `n:(P)` as a scope
+			// of its own, so only a sequence or a choice keeps its
+			// parentheses (#1027).
+			Pattern::Group(inner) => {
+				if emit_groups_parts(inner.node) {
+					out.push("(")
+					self.emit_pattern(world, walk, out, host, inner)
+					out.push(")")
+				} else {
+					self.emit_pattern(world, walk, out, host, inner)
+				}
+			},
+			Pattern::Cut => out.push("=>"),
+			Pattern::Fold(spec) => self.emit_fold(world, walk, out, host, spec),
+			Pattern::Call { name, args, config, .. } => self.emit_pattern_call(
+				world,
+				walk,
+				out,
+				host,
+				name,
+				args,
+				config,
+			),
+			Pattern::Counted { pat, low, high, comma } => {
+				let group = match pat.node {
+					Pattern::Seq(_) => true,
+					Pattern::Choice(_) => true,
+					else => false,
+				}
+				if group {
+					out.push("(")
+				}
+				self.emit_pattern(world, walk, out, host, pat)
+				if group {
+					out.push(")")
+				}
+				// **A computed bound starts with an integer** (ADR-grammar-syntax-v1
+				// D13), which is how the engine tells a bound from a brace in
+				// the input whatever the expression begins with.
+				out.push("{0i64 + (")
+				self.emit_grammar_value(world, walk, out, host, low)
+				out.push(")")
+				if comma {
+					out.push(", ")
+					match high {
+						bound => {
+							out.push("0i64 + (")
+							self.emit_grammar_value(world, walk, out, host, bound)
+							out.push(")")
+						},
+						null => {},
+					}
+				}
+				out.push("}")
+			},
+			// Resolved by the copying before any emit (grammar_types.nika).
+			Pattern::Choose { .. } => {},
+			// **`members[S](..)` is the call of rules of its own** (ADR-grammar-typed-read-v2
+			// D3), written after the grammar's (`emit_members_rules`).
+			Pattern::Members { .. } => {
+				out.push(f"__nikaia_members_{walk.grammar_members.len()}")
+				self.emit_members_handed(world, walk, out, host, pattern)
+				walk.grammar_members.push(pattern.clone())
+			},
+			Pattern::Guard { cond, expected } => {
+				out.push("if(")
+				self.emit_grammar_value(world, walk, out, host, cond)
+				match expected {
+					text => out.push(f", {rust_string(text)}"),
+					null => {},
+				}
+				out.push(")")
+			},
+		}
+	}
+
+	/// **A guarded run of characters is one scan** (#3193): in a lexical
+	/// rule, `(x:any if(c))+` (or `*`) is written as `((x:any if(c))
+	/// __nikaia_scan_N(..))+`, the element as written and then the scan, a
+	/// function written after the grammar (`emit_scan_function`) that tests
+	/// each byte below 0x80 as the character it is, decodes only the others
+	/// and stops before the first character `c` refuses. The element as
+	/// written takes the first character and the one that ends the run, so
+	/// a run fails, and a byte that is not UTF-8 is refused, where and as it
+	/// was. A guard that reads a label or a value of the input's lifetime,
+	/// and a run a label binds, keep the backend's own form; so does a run
+	/// under `bytes(..)` over a `Bytes`, where `any` is the raw byte.
+	fn emit_scanned_run[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		pat: ref Spanned[Pattern],
+		rep: Repeat,
+	) -> bool sync throws {
+		let runs = match rep {
+			Repeat::Star => true,
+			Repeat::Plus => true,
+			else => false,
+		}
+		if !runs
+			|| !walk.grammar_lexical
+			|| walk.grammar_raw
+			|| walk.grammar_rules.contains("any") {
+			return false
+		}
+		match pat.node {
+			Pattern::Group(inner) => match inner.node {
+				Pattern::Seq(parts) => {
+					if parts.len() != 2 {
+						return false
+					}
+					let x = emit_any_name(world, parts[0].node) ?? ""
+					if x.is_empty() {
+						return false
+					}
+					match parts[1].node {
+						Pattern::Guard { cond, .. } => {
+							for label in walk.grammar_labels {
+								if label != x && emit_mentions(world, cond, label) {
+									return false
+								}
+							}
+							let mut params: Vec[String] = []
+							let mut handed: Vec[String] = []
+							for i in 0..<walk.grammar_value_names.len() {
+								let name = walk.grammar_value_names[i].clone()
+								if name != x && emit_mentions(world, cond, name) {
+									// a value of the input's lifetime: the
+									// function names none
+									if walk.grammar_value_params[i].contains("'") {
+										return false
+									}
+									params.push(walk.grammar_value_params[i].clone())
+									handed.push(f"{name} = {name}")
+								}
+							}
+							let mut written = EmitOut::empty()
+							self.emit_grammar_value(world, walk, written, host, cond)
+							let at = walk.grammar_scan_conds.len()
+							walk.grammar_scan_params.push(params.join(", "))
+							walk.grammar_scan_names.push(x.clone())
+							walk.grammar_scan_conds.push(written.buf.clone())
+							out.push("((")
+							self.emit_pattern(world, walk, out, host, inner)
+							out.push(f") __nikaia_scan_{at}")
+							if handed.len() > 0 {
+								out.push(f"({handed.join(", ")})")
+							}
+							out.push(f"){repeat_suffix(rep)}")
+							return true
+						},
+						else => {},
+					}
+				},
+				else => {},
+			},
+			else => {},
+		}
+		return false
+	}
+
+	/// The elements of a bound `text(..)` whose pattern binds names
+	/// (#1013): a nested one as itself, the first and the last element of
+	/// the rest with the range each covered.
+	fn emit_text_parts[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		name: String,
+		args: ref Vec[Spanned[Pattern]],
+	) sync throws {
+		// several arguments are a sequence, and so is one sequence
+		if args.len() == 1 {
+			match args[0].node {
+				Pattern::Seq(parts) => {
+					self.emit_text_run(world, walk, out, host, name, parts)
+					return
+				},
+				else => {},
+			}
+		}
+		self.emit_text_run(world, walk, out, host, name, args)
+	}
+
+	fn emit_text_run[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		name: String,
+		parts: ref Vec[Spanned[Pattern]],
+	) sync throws {
+		for k in 0..<parts.len() {
+			if k > 0 {
+				out.push(" ")
+			}
+			let at = if k == 0 { "from" } else if k == parts.len() - 1 { "to" } else { "" }
+			if at == "" || emit_text_nested(world, walk, parts[k].node) {
+				self.emit_pattern(world, walk, out, host, parts[k])
+			} else if emit_a_fail(world, parts[k]) {
+				// **A `fail(..)` there has no value to take the edge from**
+				// (#4032): the engine could not type it. Nothing is read past
+				// it, so an `empty` after it carries the name.
+				self.emit_pattern(world, walk, out, host, parts[k])
+				out.push(f" empty @ __nikaia_{name}_{at}")
+			} else {
+				out.push("(")
+				self.emit_pattern(world, walk, out, host, parts[k])
+				out.push(f") @ __nikaia_{name}_{at}")
+			}
+		}
+	}
+
+	/// **A value in a grammar** (ADR-grammar-syntax-v1 D12-D14): an argument, a bound,
+	/// a guard, written as the expression it is. It may not pause or fail,
+	/// as an action may not (the checker says so), so it is plain.
+	fn emit_grammar_value[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		value: ref Expr,
+	) sync throws {
+		self.emit_expr(world, walk, out, host, value, 0, EmitFlow::plain(), EmitScope::plain())
+	}
+
+	/// **A rule of the grammar handed values** (ADR-grammar-syntax-v1 D12): every
+	/// parameter by name, in the rule's order, an option left out by its
+	/// default. The engine matches by position and reads `name = expr` as a
+	/// value whatever the expression is.
+	fn emit_pattern_call[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		name: winnow_grammar::Symbol,
+		args: ref Vec[Expr],
+		config: ref Vec[ConfigArg],
+	) sync throws {
+		let called = emit_text(world, name)
+		out.push(called.clone())
+		let found: GrammarRule? = walk.grammar_values.get(called.clone())?.clone()
+		let rule = found
+			?? throw EmitRefused {
+				message: f"There's no rule called `{called}` in this grammar.",
+				at: null,
+			}
+		out.push("(")
+		let mut first = true
+		for i in 0..<rule.args.len() {
+			if !first {
+				out.push(", ")
+			}
+			first = false
+			out.push(f"{emit_text(world, rule.args[i].name)} = ")
+			// **A lent value is handed as a reference** (ADR-grammar-actions-v1 D7); a
+			// value made here lives in a temporary for the call. A text
+			// goes in as the `&str` the rule takes, whether it was a label
+			// or an owned `String` a function returned (#3115).
+			if i < args.len() && rule.args[i].ty.is_view {
+				let mut owned = rule.args[i].ty.clone()
+				owned.is_view = false
+				if host.ty_named(walk, owned) == "String" {
+					out.push("&*(")
+				} else {
+					out.push("&(")
+				}
+				self.emit_grammar_value(world, walk, out, host, args[i])
+				out.push(")")
+			} else if i < args.len() {
+				self.emit_grammar_value(world, walk, out, host, args[i])
+			}
+		}
+		for option in rule.config {
+			if !first {
+				out.push(", ")
+			}
+			first = false
+			let named = emit_text(world, option.name)
+			out.push(f"{named} = ")
+			let mut given = false
+			for c in config {
+				if !given && emit_text(world, c.name) == named {
+					self.emit_grammar_value(world, walk, out, host, c.value)
+					given = true
+				}
+			}
+			if !given {
+				self.emit_grammar_value(world, walk, out, host, option.default)
+			}
+		}
+		out.push(")")
+	}
+
+	/// A rule reference, a built-in, or a call to either.
+	fn emit_pattern_ref[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		name: winnow_grammar::Symbol,
+		generics: ref Vec[Type],
+		args: ref Vec[Spanned[Pattern]],
+		config: ref Vec[ConfigArg],
+	) sync throws {
+		let called = emit_text(world, name)
+		if called == "list" && generics.len() == 0 && args.len() == 2 {
+			// The template rule `list(item, sep)` lowers to (Part II 10.8).
+			out.push("__nikaia_list")
+			// The element type is the item rule's where this grammar
+			// declares it; a built-in is left to the backend to infer.
+			match args[0].node {
+				Pattern::Ref { name: item, args: none, .. } => {
+					if none.len() == 0 {
+						let declared = walk.grammar_rule_types.get(emit_text(world, item))?.clone()
+						match declared {
+							ty => out.push(f"<{ty}>"),
+							null => {},
+						}
+					}
+				},
+				else => {},
+			}
+			out.push("(item = ")
+			self.emit_pattern(world, walk, out, host, args[0])
+			out.push(", sep = ")
+			self.emit_pattern(world, walk, out, host, args[1])
+			out.push(")")
+			return
+		}
+		// **`count(p)` is an `i64`** (ADR-grammar-syntax-v1 D15): a template rule the
+		// grammar is given beside its own reads the engine's `usize`.
+		if called == "count"
+			&& generics.len() == 0
+			&& args.len() == 1
+			&& !walk.grammar_rules.contains(called) {
+			out.push(f"{emit_count_rule()}(p = (")
+			self.emit_pattern(world, walk, out, host, args[0])
+			out.push("))")
+			return
+		}
+		// `here`, and a `span(p)` no name binds directly, are the template
+		// rules the grammar is given beside its own (`emit_grammar_body`).
+		if called == "here"
+			&& generics.len() == 0
+			&& args.len() == 0
+			&& !walk.grammar_rules.contains(called) {
+			out.push(emit_here_rule())
+			return
+		}
+		// `same_line` asks the record the grammar's `WS` keeps (ADR-grammar-syntax-v1 D17),
+		// through the `extern rule` the grammar is given.
+		if called == "same_line"
+			&& generics.len() == 0
+			&& args.len() == 0
+			&& !walk.grammar_rules.contains(called) {
+			out.push(emit_same_line_rule())
+			return
+		}
+		if called == "span"
+			&& generics.len() == 0
+			&& args.len() == 1
+			&& !walk.grammar_rules.contains(called) {
+			let rule = if emit_cuts_args(world, walk, args) { emit_span_cut_rule() } else {
+				emit_span_rule()
+			}
+			if rule == emit_span_cut_rule() {
+				walk.grammar_cuts.insert(rule.clone())
+			}
+			out.push(f"{rule}(p = (")
+			self.emit_pattern(world, walk, out, host, args[0])
+			out.push("))")
+			return
+		}
+		// **A `text(p)` or `bytes(p)` whose last part can match nothing** ends
+		// where the last that matched did (ADR-grammar-syntax-v1 D16): what
+		// the backend's covers is cut by a template rule around it.
+		let cut = generics.len() == 0
+			&& args.len() > 0
+			&& (called == "text" || called == "bytes")
+			&& !walk.grammar_rules.contains(called)
+			&& emit_cuts_args(world, walk, args)
+		if cut {
+			let rule = if called == "bytes" && walk.grammar_bytes { emit_bytes_cut_rule() } else {
+				emit_text_cut_rule()
+			}
+			walk.grammar_cuts.insert(rule.clone())
+			out.push(f"{rule}(p = ")
+		}
+		let over_bytes = walk.grammar_bytes && (called == "until" || called == "text")
+		if generics.len() == 0 && args.len() > 0 && (called == "bytes" || over_bytes) {
+			// Over bytes `until(t)` is bytes to the backend and text to
+			// Nikaia: it is checked where it becomes text (ADR-grammar-input-v1 D2).
+			// Inside `bytes(...)` or `text(...)` what is captured is the
+			// outer one's, so nothing below is wrapped again. One no label
+			// reads never becomes text, so it is not checked: the check
+			// was 38% of a VCF line splitter's instructions (#4412).
+			let wrap = called == "until" && walk.grammar_read
+			let written = if called == "bytes" && !walk.grammar_bytes { "text" } else {
+				called.clone()
+			}
+			if wrap {
+				out.push("text(until(")
+			} else {
+				out.push(written)
+				out.push("(")
+			}
+			let bytes = walk.grammar_bytes
+			let raw = walk.grammar_raw
+			walk.grammar_bytes = false
+			walk.grammar_raw = raw || bytes && written == "bytes"
+			self.emit_built_in_args(world, walk, out, host, called, args)
+			walk.grammar_raw = raw
+			walk.grammar_bytes = bytes
+			self.emit_until_bound(world, walk, out, host, config)
+			out.push(if wrap { "))" } else { ")" })
+			if cut {
+				out.push(")")
+			}
+			return
+		}
+		// Over bytes the backend's `any` is a checked `char`, as in
+		// Nikaia; under `bytes(...)` it is the raw `byte`.
+		let raw_any = walk.grammar_raw && called == "any" && args.len() == 0
+		out.push(if raw_any { "byte" } else { called.clone() })
+		// The backend's builtin takes its type between angles, not after a
+		// turbofish, and a grammar body is the backend's syntax once it is
+		// emitted.
+		if generics.len() > 0 {
+			let mut params: Vec[String] = []
+			for g in generics {
+				params.push(host.ty_named(walk, g))
+			}
+			out.push(f"<{params.join(", ")}>")
+		}
+		// **A built-in's one pattern may be a sequence or a choice** (Part
+		// II 10, #1049): the backend reads one element as `peek(..)`'s,
+		// `not(..)`'s or `intern(..)`'s argument, so a sequence or a choice
+		// is written as the group it means.
+		if args.len() == 1 && called == "intern" && emit_groups_parts(args[0].node) {
+			// what `intern(p)` keeps is `p`'s text, and a group yields its parts
+			let cut = emit_cuts_args(world, walk, args) && !walk.grammar_rules.contains(called)
+			if cut {
+				walk.grammar_cuts.insert(emit_text_cut_rule())
+				out.push(f"({emit_text_cut_rule()}(p = text(")
+			} else {
+				out.push("(text(")
+			}
+			self.emit_built_in_args(world, walk, out, host, called, args)
+			out.push(if cut { ")))" } else { "))" })
+		} else if args.len() > 0 {
+			out.push("(")
+			self.emit_built_in_args(world, walk, out, host, called, args)
+			self.emit_until_bound(world, walk, out, host, config)
+			out.push(")")
+		}
+		if cut {
+			out.push(")")
+		}
+	}
+
+	/// **`until(t; max: n)` and `until(t; keep: n)` are the backend's
+	/// own** (ADR-grammar-until-bound-v1, winnow-grammar ADR 31): the bound
+	/// is a constant `i64` the checker knows to be in range, and the backend
+	/// counts bytes in a `usize`.
+	fn emit_until_bound[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		config: ref Vec[ConfigArg],
+	) sync throws {
+		for option in config {
+			out.push(f"; {emit_text(world, option.name)}: (")
+			self.emit_grammar_value(world, walk, out, host, option.value)
+			out.push(") as usize")
+		}
+	}
+
+	// `until(..)` reads a sequence or a choice of its own: its alternatives are
+	// the terminators the engine scans for, so they are written as they are.
+	fn emit_built_in_args[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		called: String,
+		args: ref Vec[Spanned[Pattern]],
+	) sync throws {
+		if args.len() == 1 && called != "until" && emit_groups_parts(args[0].node) {
+			out.push("(")
+			self.emit_pattern(world, walk, out, host, args[0])
+			out.push(")")
+		} else {
+			self.emit_patterns(world, walk, out, host, args, ", ")
+		}
+	}
+}
+
+/// The name `x` of `x:any`, the built-in character bound to a label, or
+/// null where `pattern` is anything else (#3193).
+fn emit_any_name(world: ref EmitWorld, pattern: ref Pattern) -> String? {
+	return match pattern {
+		Pattern::Bind { name, pat } => match pat.node {
+			Pattern::Ref { name: called, generics, args, .. } => if emit_text(world, called)
+				== "any"
+				&& generics.len() == 0
+				&& args.len() == 0 { emit_text(world, name) } else { null },
+			else => null,
+		},
+		else => null,
+	}
+}
+
+/// Every name a label binds in a pattern (#3193).
+fn emit_label_names(world: ref EmitWorld, pattern: ref Pattern, mut names: Vec[String]) {
+	match pattern {
+		Pattern::Bind { name, pat } => {
+			names.push(emit_text(world, name))
+			emit_label_names(world, pat.node, names)
+		},
+		Pattern::Seq(parts) => {
+			for part in parts {
+				emit_label_names(world, part.node, names)
+			}
+		},
+		Pattern::Choice(parts) => {
+			for part in parts {
+				emit_label_names(world, part.node, names)
+			}
+		},
+		Pattern::Ref { args, .. } => {
+			for arg in args {
+				emit_label_names(world, arg.node, names)
+			}
+		},
+		Pattern::Repeat { pat, .. } => emit_label_names(world, pat.node, names),
+		Pattern::Counted { pat, .. } => emit_label_names(world, pat.node, names),
+		Pattern::Group(pat) => emit_label_names(world, pat.node, names),
+		else => {},
+	}
+}
+
+/// **The function behind a guarded run's scan** (#3193, `emit_scanned_run`):
+/// `__nikaia_scan_<grammar>_<N>`, generic over the slice the grammar reads
+/// and its context, so one function serves the text copy and the one over
+/// bytes, a parse in memory and a `@stream` walk. It covers the characters
+/// from the position on that `cond`, the guard written as Rust over `x`,
+/// accepts, and never fails: a byte below 0x80 is the character it is, any
+/// other starts a sequence decoded and checked here; one that is not UTF-8,
+/// or that the input's end cuts, ends the scan before it, where the element
+/// as written reads it again. A scan that stops at the end is within the
+/// bytes a stream notes as touched, so the walk reads on as it did.
+fn emit_scan_function(
+	grammar_name: String,
+	at: i64,
+	params: String,
+	x: String,
+	cond: String,
+) -> String {
+	let mut out: Vec[String] = []
+	let taken = if !params.is_empty() { f", {params}" } else { "" }
+	out.push("#[allow(non_snake_case, dead_code, unused_variables)]\n#[inline]\n")
+	out.push(f"fn __nikaia_scan_{grammar_name}_{at}<B, C>(i: &mut ::winnow_grammar::rt::InputOf<B, C>{taken}) -> ::core::result::Result<(), ::winnow_grammar::ParseError>\n")
+	out.push("where\n")
+	out.push("    B: ::winnow_grammar::rt::Slice,\n")
+	out.push("    C: ::winnow_grammar::Ctx,\n")
+	out.push("{\n")
+	out.push("    let n = {\n")
+	out.push("        let hay: &[u8] = ::winnow::stream::AsBStr::as_bstr(&*i);\n")
+	out.push("        let mut n = 0usize;\n")
+	out.push("        while n < hay.len() {\n")
+	out.push("            let lead = hay[n];\n")
+	out.push("            let width = if lead < 0x80 { 1 } else if lead < 0xE0 { 2 } else if lead < 0xF0 { 3 } else { 4 };\n")
+	out.push(f"            let {x}: char = if width == 1 {{\n")
+	out.push("                lead as char\n")
+	out.push("            } else {\n")
+	out.push("                match hay.get(n..n + width).map(::core::str::from_utf8) {\n")
+	out.push("                    Some(Ok(s)) => match s.chars().next() { Some(c) => c, None => break },\n")
+	out.push("                    _ => break,\n")
+	out.push("                }\n")
+	out.push("            };\n")
+	out.push(f"            if !({cond}) {{\n")
+	out.push("                break;\n")
+	out.push("            }\n")
+	out.push("            n += width;\n")
+	out.push("        }\n")
+	out.push("        n\n")
+	out.push("    };\n")
+	out.push("    let _ = ::winnow::stream::Stream::next_slice(i, n);\n")
+	out.push("    Ok(())\n")
+	out.push("}\n")
+	return out.join("")
+}
+
+/// Whether a pattern is the built-in `span(p)`: the grammar declares no rule
+/// of that name.
+fn emit_is_a_span(world: ref EmitWorld, walk: ref EmitWalk, pattern: ref Pattern) -> bool {
+	return match pattern {
+		Pattern::Ref { name, generics, args, .. } => emit_text(world, name) == "span"
+			&& generics.len() == 0
+			&& args.len() == 1
+			&& !walk.grammar_rules.contains("span"),
+		else => false,
+	}
+}
+
+/// **Whether a `span(p)` is a sequence that binds names** (#1197): the
+/// backend's `(a n:b c) @ s` scopes `n`, so such a span is written as a bound
+/// `text(..)` is (`emit_text_parts`). Below a repeat or a choice the
+/// backend's own form stays (`grammar_nested`, as for `text(..)`).
+fn emit_is_a_binding_span(
+	world: ref EmitWorld,
+	walk: ref EmitWalk,
+	pattern: ref Pattern,
+	nested: bool,
+) -> bool {
+	return match pattern {
+		Pattern::Ref { args, .. } => emit_is_a_span(world, walk, pattern)
+			&& !nested
+			&& args.len() == 1
+			&& (emit_is_a_bound_run(args[0].node) || emit_ends_in_fail(world, args[0].node)),
+		else => false,
+	}
+}
+
+/// Whether a pattern is a sequence that ends in a `fail("…")` (#4032): the
+/// backend's `(p) @ s` cannot type the group, since a `fail` has no value.
+fn emit_ends_in_fail(world: ref EmitWorld, pattern: ref Pattern) -> bool {
+	return match pattern {
+		Pattern::Seq(parts) => parts.len() >= 2 && emit_a_fail(world, parts[parts.len() - 1]),
+		else => false,
+	}
+}
+
+/// Whether a pattern is a sequence of two or more elements, one of which
+/// binds a name.
+fn emit_is_a_bound_run(pattern: ref Pattern) -> bool {
+	return match pattern {
+		Pattern::Seq(parts) => parts.len() >= 2
+			&& parts.iter().any(fn(part) { emit_binds_a_name(part.node) }),
+		else => false,
+	}
+}
+
+/// Whether a group around this pattern keeps its parentheses: it holds a
+/// sequence or a choice (#1027).
+fn emit_groups_parts(pattern: ref Pattern) -> bool {
+	return match pattern {
+		Pattern::Seq(_) => true,
+		Pattern::Choice(_) => true,
+		else => false,
+	}
+}
+
+/// **A pattern through every group around one element** (#1027): what a
+/// label on it binds, as Part II 10.8 reads `( p )`.
+fn emit_ungrouped(pattern: ref Spanned[Pattern]) -> ref Spanned[Pattern] {
+	return match pattern.node {
+		Pattern::Group(inner) => if emit_groups_parts(inner.node) { pattern } else {
+			emit_ungrouped(inner)
+		},
+		else => pattern,
+	}
+}
+
+/// Whether a pattern is the built-in `text(p)` or `bytes(p)` and `p` binds a
+/// name (#1013, #2409): the grammar declares no rule of that name.
+fn emit_is_a_binding_text(world: ref EmitWorld, walk: ref EmitWalk, pattern: ref Pattern) -> bool {
+	return match pattern {
+		Pattern::Ref { name, generics, args, .. } => (emit_text(world, name) == "text" || emit_text(
+			world,
+			name,
+		) == "bytes")
+			&& generics.len() == 0
+			&& args.len() >= 1
+			&& !walk.grammar_nested
+			&& !walk.grammar_rules.contains(emit_text(world, name))
+			&& args.iter().any(fn(arg) { emit_binds_a_name(arg.node) }),
+		else => false,
+	}
+}
+
+/// Whether a pattern is the built-in `bytes(..)`, not a rule of that name:
+/// over a `Bytes` what it covers is read raw (`any` is a `byte`).
+fn emit_is_a_bytes_call(world: ref EmitWorld, walk: ref EmitWalk, pattern: ref Pattern) -> bool {
+	return match pattern {
+		Pattern::Ref { name, .. } => emit_text(world, name) == "bytes"
+			&& !walk.grammar_rules.contains("bytes"),
+		else => false,
+	}
+}
+
+/// **A bound `text(..)` a later guard reads is bound before it** (#1033):
+/// the backend writes a guard as a closure of its own, before the action and
+/// its prelude (`emit_text_bindings`), where `input` is out of reach, so each
+/// such name is bound right after the element of `patterns` at `at` by the
+/// grammar's `__nikaia_covered` rule (`emit_grammar_body`), whose action
+/// reads the text its range covered from its own input.
+fn emit_texts_a_guard_reads(
+	world: ref EmitWorld,
+	mut walk: EmitWalk,
+	mut out: EmitOut,
+	patterns: ref Vec[Spanned[Pattern]],
+	at: i64,
+) {
+	let mut names: Vec[String] = []
+	let mut ranges: Vec[String] = []
+	let mut cuts: Vec[bool] = []
+	emit_text_bindings(world, walk, patterns[at], names, ranges, cuts)
+	let mut as_bytes: Vec[String] = []
+	emit_bytes_bindings(world, patterns[at].node, as_bytes)
+	for ((name, range), cut) in names.iter().zip(ranges.iter()).zip(cuts.iter()) {
+		if patterns.iter().skip(at + 1).any(fn(later) {
+			emit_guard_reads(world, later.node, name)
+		}) {
+			let mut rule = if as_bytes.contains(name) { emit_covered_bytes_rule() } else {
+				emit_covered_rule()
+			}
+			if cut {
+				rule = f"{rule}_cut"
+				walk.grammar_cuts.insert(rule.clone())
+			}
+			out.push(f" {name}:{rule}(at = {range})")
+		}
+	}
+}
+
+/// Whether a guard anywhere in a pattern names `name`.
+fn emit_guard_reads(world: ref EmitWorld, pattern: ref Pattern, name: String) -> bool {
+	return match pattern {
+		Pattern::Choose { .. } => false,
+		Pattern::Members { .. } => false,
+		Pattern::Guard { cond, .. } => emit_mentions(world, cond, name),
+		// **A rule's values and a bound read it as a guard does** (#3197):
+		// the backend writes them where the action's prelude is out of
+		// reach too, so the name is bound before them the same way.
+		Pattern::Call { args, config, .. } => args.iter().any(fn(arg) {
+			emit_mentions(world, arg, name)
+		}) || config.iter().any(fn(given) { emit_mentions(world, given.value, name) }),
+		Pattern::Counted { pat, low, high, .. } => emit_guard_reads(world, pat.node, name)
+			|| emit_mentions(world, low, name)
+			|| (high != null && emit_mentions(world, high ?? low, name)),
+		Pattern::Seq(parts) => parts.iter().any(fn(part) {
+			emit_guard_reads(world, part.node, name)
+		}),
+		Pattern::Choice(parts) => parts.iter().any(fn(part) {
+			emit_guard_reads(world, part.node, name)
+		}),
+		Pattern::Bind { pat, .. } => emit_guard_reads(world, pat.node, name),
+		Pattern::Ref { args, .. } => args.iter().any(fn(arg) {
+			emit_guard_reads(world, arg.node, name)
+		}),
+		Pattern::Repeat { pat, .. } => emit_guard_reads(world, pat.node, name),
+		Pattern::Group(pat) => emit_guard_reads(world, pat.node, name),
+		else => false,
+	}
+}
+
+/// Whether a guard of an alternative reads a bound `text(..)` of it, so
+/// that the grammar needs the `__nikaia_covered` rule (#1033).
+fn emit_reads_a_text_in_a_guard(
+	world: ref EmitWorld,
+	walk: ref EmitWalk,
+	pattern: ref Spanned[Pattern],
+) -> bool {
+	let mut names: Vec[String] = []
+	let mut ranges: Vec[String] = []
+	let mut cuts: Vec[bool] = []
+	emit_text_bindings(world, walk, pattern, names, ranges, cuts)
+	let mut as_bytes: Vec[String] = []
+	emit_bytes_bindings(world, pattern.node, as_bytes)
+	return names.iter().any(fn(name) {
+		!as_bytes.contains(name) && emit_guard_reads(world, pattern.node, name)
+	})
+}
+
+/// Whether a guard of an alternative reads a bound `bytes(..)` whose
+/// pattern binds names, so that the grammar needs the
+/// `__nikaia_covered_bytes` rule (#2409).
+fn emit_reads_bytes_in_a_guard(
+	world: ref EmitWorld,
+	walk: ref EmitWalk,
+	pattern: ref Spanned[Pattern],
+) -> bool {
+	let mut names: Vec[String] = []
+	let mut ranges: Vec[String] = []
+	let mut cuts: Vec[bool] = []
+	emit_text_bindings(world, walk, pattern, names, ranges, cuts)
+	let mut as_bytes: Vec[String] = []
+	emit_bytes_bindings(world, pattern.node, as_bytes)
+	return names.iter().any(fn(name) {
+		as_bytes.contains(name) && emit_guard_reads(world, pattern.node, name)
+	})
+}
+
+/// The rule a guard's bound `bytes(..)` is read by, unchecked (#2409).
+fn emit_covered_bytes_rule() -> String {
+	return "__nikaia_covered_bytes"
+}
+
+/// The rule a guard's bound `text(..)` is read by (#1033).
+fn emit_covered_rule() -> String {
+	return "__nikaia_covered"
+}
+
+/// **Whether a pattern binds a name the action reads.** A name bound inside a
+/// repetition or an alternative of a choice is not one: the action cannot
+/// read it (NK1117), only a guard beside it, which the backend's `text(..)`
+/// and group keep. Counting it wrote `text(..)` as `(p) @ span`, which keeps
+/// the values of `p`, and a choice whose alternatives yield unlike values
+/// then did not compile (`t:text(("\\" x:any if(..)) | any)+)`).
+fn emit_binds_a_name(pattern: ref Pattern) -> bool {
+	return match pattern {
+		Pattern::Bind { .. } => true,
+		Pattern::Seq(parts) => parts.iter().any(fn(part) { emit_binds_a_name(part.node) }),
+		Pattern::Ref { args, .. } => args.iter().any(fn(arg) { emit_binds_a_name(arg.node) }),
+		Pattern::Group(pat) => emit_binds_a_name(pat.node),
+		else => false,
+	}
+}
+
+/// Whether an element of a bound `text(..)` is itself a `text(..)`, bound
+/// or not, whose pattern binds names: it writes its own ranges.
+fn emit_text_nested(world: ref EmitWorld, walk: ref EmitWalk, pattern: ref Pattern) -> bool {
+	return match pattern {
+		Pattern::Bind { pat, .. } => emit_is_a_binding_text(world, walk, emit_ungrouped(pat).node),
+		else => emit_is_a_binding_text(world, walk, pattern),
+	}
+}
+
+/// A `fail("…")`, in parentheses or not.
+fn emit_a_fail(world: ref EmitWorld, pattern: ref Spanned[Pattern]) -> bool {
+	return match emit_ungrouped(pattern).node {
+		Pattern::Ref { name, .. } => emit_text(world, name) == "fail",
+		else => false,
+	}
+}
+
+/// **The label of an unbound `text(p)` whose `p` binds names** (#1039): the
+/// lowering's own (`__nikaia_`), one per place in the source.
+fn emit_hidden_text(pattern: ref Spanned[Pattern]) -> String {
+	return f"__nikaia_text_{pattern.span.start}"
+}
+
+/// **Where the text bound to `name` starts or ends** (`at` is `from` or
+/// `to`, #1013): the range of its first or last element, or of the nested
+/// bound `text(..)` that element is.
+fn emit_text_edge(
+	world: ref EmitWorld,
+	walk: ref EmitWalk,
+	name: String,
+	args: ref Vec[Spanned[Pattern]],
+	at: String,
+) -> String {
+	if args.len() == 1 {
+		match args[0].node {
+			Pattern::Seq(parts) => return emit_text_edge_of(world, walk, name, parts, at),
+			else => {},
+		}
+	}
+	return emit_text_edge_of(world, walk, name, args, at)
+}
+
+fn emit_text_edge_of(
+	world: ref EmitWorld,
+	walk: ref EmitWalk,
+	name: String,
+	parts: ref Vec[Spanned[Pattern]],
+	at: String,
+) -> String {
+	let k = if at == "from" { 0 } else { parts.len() - 1 }
+	match parts[k].node {
+		Pattern::Bind { name: inner, pat: grouped } => {
+			let pat = emit_ungrouped(grouped)
+			if emit_is_a_binding_text(world, walk, pat.node) {
+				match pat.node {
+					Pattern::Ref { args: within, .. } => return emit_text_edge(
+						world,
+						walk,
+						emit_text(world, inner),
+						within,
+						at,
+					),
+					else => {},
+				}
+			}
+		},
+		Pattern::Ref { args: within, .. } => {
+			if emit_is_a_binding_text(world, walk, parts[k].node) {
+				return emit_text_edge(world, walk, emit_hidden_text(parts[k]), within, at)
+			}
+		},
+		else => {},
+	}
+	if parts.len() == 1 {
+		return f"__nikaia_{name}_from"
+	}
+	return f"__nikaia_{name}_{at}"
+}
+
+/// Whether a rule of this name skips no whitespace inside itself: the
+/// backend's test, an upper-case first letter; one past ASCII is left to the
+/// backend's form.
+fn emit_is_lexical(world: ref EmitWorld, name: winnow_grammar::Symbol) -> bool sync {
+	let written = emit_text(world, name)
+	let first = written.bytes
+	return first.len() > 0 && first[0] >= 65 && first[0] <= 90
+}
+
+/// **Which rules can match nothing, and which can end after whitespace they
+/// skipped** before a part that then matched nothing (ADR-grammar-syntax-v1
+/// D16): each the smallest set its rules give, so a rule that calls itself is
+/// in it only where another alternative puts it there.
+fn emit_trails(world: ref EmitWorld, mut walk: EmitWalk, def: ref GrammarDef) sync {
+	walk.grammar_blank = collections::BTreeSet()
+	walk.grammar_trailing = collections::BTreeSet()
+	walk.grammar_cuts = collections::BTreeSet()
+	walk.grammar_skips_nothing = def.rules.iter().any(fn(rule) {
+		emit_text(world, rule.name) == "WS" && rule.alts.iter().all(fn(alt) {
+			emit_skips_nothing(world, alt.pattern.node)
+		})
+	})
+	let mut more = true
+	while more {
+		more = false
+		for rule in def.rules {
+			let name = emit_text(world, rule.name)
+			if !walk.grammar_blank.contains(name) && rule.alts.iter().any(fn(alt) {
+				emit_blank(world, walk, alt.pattern.node)
+			}) {
+				walk.grammar_blank.insert(name)
+				more = true
+			}
+		}
+	}
+	more = true
+	while more {
+		more = false
+		for rule in def.rules {
+			let name = emit_text(world, rule.name)
+			let lexical = emit_is_lexical(world, rule.name)
+			if !walk.grammar_trailing.contains(name) && rule.alts.iter().any(fn(alt) {
+				emit_trailing(world, walk, alt.pattern.node, lexical)
+			}) {
+				walk.grammar_trailing.insert(name)
+				more = true
+			}
+		}
+	}
+}
+
+/// Whether a `WS` written so is one that never skips anything.
+fn emit_skips_nothing(world: ref EmitWorld, pattern: ref Pattern) -> bool sync {
+	return match pattern {
+		Pattern::Literal(text) => text.is_empty(),
+		Pattern::Ref { name, .. } => emit_text(world, name) == "empty",
+		Pattern::Group(pat) => emit_skips_nothing(world, pat.node),
+		else => false,
+	}
+}
+
+/// Whether a repetition may run no time at all.
+fn emit_may_be_absent(rep: Repeat) -> bool sync {
+	return match rep {
+		Repeat::Star => true,
+		Repeat::Optional => true,
+		Repeat::Plus => false,
+		Repeat::Exactly(n) => n == 0,
+		Repeat::AtLeast(n) => n == 0,
+		Repeat::Between(n, _) => n == 0,
+	}
+}
+
+/// **Whether a pattern can match and read nothing.** Where this cannot tell it
+/// says yes, which costs a `cut` that finds nothing to take off.
+fn emit_blank(world: ref EmitWorld, walk: ref EmitWalk, pattern: ref Pattern) -> bool sync {
+	return match pattern {
+		Pattern::Literal(text) => text.is_empty(),
+		Pattern::Seq(parts) => parts.iter().all(fn(part) { emit_blank(world, walk, part.node) }),
+		Pattern::Choice(parts) => parts.iter().any(fn(part) { emit_blank(world, walk, part.node) }),
+		Pattern::Bind { pat, .. } => emit_blank(world, walk, pat.node),
+		Pattern::Group(pat) => emit_blank(world, walk, pat.node),
+		Pattern::Repeat { pat, rep } => emit_may_be_absent(rep)
+			|| emit_blank(world, walk, pat.node),
+		Pattern::Call { name, .. } => walk.grammar_blank.contains(emit_text(world, name)),
+		Pattern::Ref { name, args, .. } => {
+			let called = emit_text(world, name)
+			if walk.grammar_rules.contains(called) {
+				walk.grammar_blank.contains(called)
+			} else {
+				match called {
+					"until" => true,
+					"here" => true,
+					"same_line" => true,
+					"multispace0" => true,
+					"empty" => true,
+					"eof" => true,
+					"not" => true,
+					"peek" => true,
+					"list" => true,
+					"count" => true,
+					"WS" => true,
+					"paren" => false,
+					else => args.len() > 0 && args.iter().all(fn(arg) {
+						emit_blank(world, walk, arg.node)
+					}),
+				}
+			}
+		},
+		else => true,
+	}
+}
+
+/// **Whether a pattern can end after whitespace skipped before a part that
+/// then matched nothing.** Whitespace is skipped before every part of a
+/// sequence but its first, in a rule that is not `lexical`.
+fn emit_trailing(
+	world: ref EmitWorld,
+	walk: ref EmitWalk,
+	pattern: ref Pattern,
+	lexical: bool,
+) -> bool sync {
+	return match pattern {
+		Pattern::Seq(parts) => emit_run_trails(world, walk, parts, lexical),
+		Pattern::Choice(parts) => parts.iter().any(fn(part) {
+			emit_trailing(world, walk, part.node, lexical)
+		}),
+		Pattern::Bind { pat, .. } => emit_trailing(world, walk, pat.node, lexical),
+		Pattern::Group(pat) => emit_trailing(world, walk, pat.node, lexical),
+		// each run of it but the first skips whitespace before itself
+		Pattern::Repeat { pat, .. } => emit_trailing(world, walk, pat.node, lexical)
+			|| (!lexical && emit_blank(world, walk, pat.node)),
+		Pattern::Counted { pat, .. } => emit_trailing(world, walk, pat.node, lexical)
+			|| (!lexical && emit_blank(world, walk, pat.node)),
+		Pattern::Call { name, .. } => walk.grammar_trailing.contains(emit_text(world, name)),
+		Pattern::Fold(spec) => walk.grammar_trailing.contains(emit_text(world, spec.rule)),
+		Pattern::Members { .. } => true,
+		Pattern::Ref { name, args, .. } => {
+			let called = emit_text(world, name)
+			if walk.grammar_rules.contains(called) {
+				walk.grammar_trailing.contains(called)
+			} else {
+				match called {
+					"until" => false,
+					"not" => false,
+					"peek" => false,
+					"paren" => false,
+					"list" => !lexical || emit_run_trails(world, walk, args, lexical),
+					else => emit_run_trails(world, walk, args, lexical),
+				}
+			}
+		},
+		else => false,
+	}
+}
+
+/// `emit_trailing` of a sequence: from its last part back to the last that
+/// always reads something.
+fn emit_run_trails(
+	world: ref EmitWorld,
+	walk: ref EmitWalk,
+	parts: ref Vec[Spanned[Pattern]],
+	lexical: bool,
+) -> bool sync {
+	let mut i = parts.len() as i64 - 1
+	while i >= 0 {
+		let blank = emit_blank(world, walk, parts[i].node)
+		if (blank && i > 0 && !lexical) || emit_trailing(world, walk, parts[i].node, lexical) {
+			return true
+		}
+		if !blank {
+			return false
+		}
+		i -= 1
+	}
+	return false
+}
+
+/// Whether the end of a `span(..)`, a `text(..)` or a `bytes(..)` over these
+/// arguments is cut: every other is written as it was.
+fn emit_cuts_args(
+	world: ref EmitWorld,
+	walk: ref EmitWalk,
+	args: ref Vec[Spanned[Pattern]],
+) -> bool sync {
+	return !walk.grammar_skips_nothing && emit_run_trails(world, walk, args, walk.grammar_lexical)
+}
+
+/// `emit_cuts_args` of the built-in `pattern` calls.
+fn emit_cuts(world: ref EmitWorld, walk: ref EmitWalk, pattern: ref Pattern) -> bool sync {
+	return match pattern {
+		Pattern::Ref { args, .. } => emit_cuts_args(world, walk, args),
+		else => false,
+	}
+}
+
+/// **Whether a pattern writes a `span(..)`, `text(..)`, `bytes(..)` or
+/// `intern(..)` whose end is cut** anywhere in it, so that the grammar's `WS`
+/// keeps the runs it skips.
+fn emit_writes_a_cut(world: ref EmitWorld, walk: ref EmitWalk, pattern: ref Pattern) -> bool sync {
+	return match pattern {
+		Pattern::Seq(parts) => parts.iter().any(fn(part) {
+			emit_writes_a_cut(world, walk, part.node)
+		}),
+		Pattern::Choice(parts) => parts.iter().any(fn(part) {
+			emit_writes_a_cut(world, walk, part.node)
+		}),
+		Pattern::Bind { pat, .. } => emit_writes_a_cut(world, walk, pat.node),
+		Pattern::Group(pat) => emit_writes_a_cut(world, walk, pat.node),
+		Pattern::Repeat { pat, .. } => emit_writes_a_cut(world, walk, pat.node),
+		Pattern::Counted { pat, .. } => emit_writes_a_cut(world, walk, pat.node),
+		Pattern::Members { key, sep, .. } => emit_writes_a_cut(world, walk, key.node)
+			|| emit_writes_a_cut(world, walk, sep.node),
+		Pattern::Ref { name, args, .. } => {
+			let called = emit_text(world, name)
+			let covers = called == "span"
+				|| called == "text"
+				|| called == "bytes"
+				|| called == "intern"
+			(covers && !walk.grammar_rules.contains(called) && emit_cuts_args(world, walk, args))
+				|| args.iter().any(fn(arg) { emit_writes_a_cut(world, walk, arg.node) })
+		},
+		else => false,
+	}
+}

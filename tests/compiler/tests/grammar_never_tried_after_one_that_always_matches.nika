@@ -1,0 +1,24 @@
+// An alternative after one that matches every input is never tried (Part II
+// 10.8, NK1386): `"a"?`, the empty text and `empty` all match without
+// consuming, so the choice never goes on past them.
+
+grammar Optional {
+	entry rule x -> String =
+		"a"? -> { "opt" }
+		| "b" -> { "b" }
+}
+
+grammar EmptyText {
+	entry rule x -> String =
+		"" -> { "none" }
+		| "b" -> { "b" }
+}
+
+grammar Empty {
+	entry rule x -> String =
+		empty -> { "none" }
+		| "b" -> { "b" }
+}
+
+fn main() {
+}

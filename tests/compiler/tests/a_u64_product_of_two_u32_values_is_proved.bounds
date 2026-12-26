@@ -1,0 +1,6 @@
+bounds in tests/a_u64_product_of_two_u32_values_is_proved.nika: 0 indexes, 0 proved; 5 operations, 4 proved
+     7  (…) * (…)                      proved
+    11  (…) * (…) + (…) + (…)          proved
+    11  (…) * (…) + (…)                proved
+    11  (…) * (…)                      proved
+    15  x * y                          checked: a product of two unknowns (#386)

@@ -1,0 +1,78 @@
+// #3634 (ADR-prover-found-facts-v1 D11): a private function's signed
+// parameter that every caller keeps at or above zero is never negative in
+// its body, so a division of it by a positive literal is written as the
+// unsigned twin's (#1840). `den` and `tail` are called only with counters
+// and their sums; `maybe` has a caller that may pass a negative number, and
+// `shadowed` binds its parameter's name again, so both divide as signed.
+// The program prints the same either way.
+use std::env
+use std::fs
+use std::process
+
+// The checkout (under `nikaia test`, the one `nikaia` was started in).
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn source() -> String {
+	return "fn den(i: i64, j: i64) -> i64 sync {
+	return (i + j) * (i + j + 1) / 2 + i + 1
+}
+
+fn tail(k: i64) -> i64 sync {
+	return k % 8
+}
+
+fn maybe(k: i64) -> i64 sync {
+	return k / 4
+}
+
+fn shadowed(k: i64) -> i64 sync {
+	let k = k - 10
+	return k / 2
+}
+
+fn main() throws {
+	let v = [1, 2, 3, 4, 5]
+	let mut s = 0
+	for a in 0..<v.len() {
+		for b in 0..<v.len() {
+			s = s + den(2 * a, 2 * b + 1)
+		}
+		s = s + tail(a + 3) + maybe(a - 3) + shadowed(a)
+	}
+	println(s)
+	println(maybe(-9))
+}
+"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain(repo)
+	fs::write("floored.nika", tmp, source())
+	let ran = process::command(nikaia, ["run", "floored.nika"]).dir(tmp.path().to_text()).run()
+	print(ran.stdout)
+	println(f"exit {ran.code}")
+	let lowered = process::command(
+		nikaia,
+		["lower", "floored.nika", "-o", "floored.rs"],
+	).dir(tmp.path().to_text()).run()
+	println(f"lower exit {lowered.code}")
+	let text = fs::read_to_string("floored.rs", tmp)
+	for part in text.split("\nfn ") {
+		for name in ["den", "tail", "maybe", "shadowed"] {
+			if part.starts_with(f"{name}(") {
+				let how = if part.contains("as u64") { "unsigned" } else { "signed" }
+				println(f"{name}: {how}")
+			}
+		}
+	}
+}

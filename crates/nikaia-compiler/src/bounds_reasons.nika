@@ -1,0 +1,1674 @@
+// crates/nikaia-compiler/src/bounds_reasons.nika
+//
+// **Why a check stayed** (#389), moved from the compiler's `bounds_report`
+// (ADR-294, #435): the shape that stopped the walk, read off the site - a
+// field, a list of lists, a product of two unknowns, a call's result, or none
+// of those. Each names the issue that would supply the fact; it says where the
+// next fact pays off, not that it would be enough.
+//
+// **Where the syntax names nothing, the binding does** (#1053 step 3): the
+// first name the site reads is looked up in the enclosing function - a counter
+// a loop changes, an `if` or `match` value, a parameter, a value read out of a
+// list, or an index of one list in a loop bounded by another's length.
+
+use std::collections
+
+/// The shape that kept an index's check, read off the site.
+///
+/// `gate` is `""` where the function is private and called only where the
+/// walk sees it (ADR-prover-found-facts-v1 D11): its parameters are bounded by its callers or
+/// not; else what keeps it from them (`derived_gates`, #1863).
+fn blocked_index(
+	base: ref Expr,
+	index: ref Expr,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	sites: ref SiteIndex,
+	words: ref winnow_grammar::InternerContext,
+	source: String,
+	gate: String,
+) -> String {
+	// An inner list the walk names (`xs[f]`, ADR-prover-walk-v1 D5) has a
+	// length of the walk, so its check is kept for the reasons any list's is
+	// (#4465).
+	let shape = match base {
+		Expr::Index { .. } => if element_name(base, words) == null {
+			list_of_lists()
+		} else {
+			site_shape(base, index)
+		},
+		else => site_shape(base, index),
+	}
+	if shape != unbounded() {
+		return shape
+	}
+	let exit = loop_exit_checks(args, body, words).get(node_key(base))
+	if exit != null {
+		return kept_exit(source, exit ?? 0)
+	}
+	match index {
+		Expr::Variable(name, _) => {
+			if within_other_length(
+				body,
+				id_of(base),
+				words.resolve(name),
+				written_expression(words, base),
+				words,
+			) {
+				return "the length of another list, which bounds the loop and not this index (#388)"
+			}
+		},
+		else => {},
+	}
+	// An index read out of another list (`a[b[i]]`) is kept for want of a
+	// fact on that list's elements, not for the names inside it (#1330).
+	if is_element(index, words) {
+		return reason_element_from(index, body, words)
+	}
+	if is_int_literal(index) {
+		return reason_fixed()
+	}
+	let found = from_binding(
+		names_read(index, words),
+		args,
+		body,
+		sites,
+		id_of(index),
+		words,
+		source,
+		gate,
+	)
+	if found == unbounded() && from_the_end(index, words) {
+		return reason_from_the_end()
+	}
+	if found == unbounded() && reads_a_field(index, words) {
+		// Under a loop guard `index < list.len()` the walk holds the upper
+		// half: what it lacks is the field's floor (#3313).
+		if guarded_above(
+			body,
+			id_of(base),
+			written_expression(words, index),
+			written_expression(words, base),
+			words,
+		) {
+			return reason_field_floor()
+		}
+		return reason_field_index()
+	}
+	return found
+}
+
+/// **A loop guarded by the site's own bound**: a `while` around the site (in
+/// its body or later in its condition) whose condition holds `index <
+/// list.len()`, both written as at the site (#3313).
+fn guarded_above(
+	block: ref Block,
+	site: u32,
+	index: String,
+	list: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for stmt in block.stmts {
+		let guarded = match stmt.node {
+			Stmt::While { cond, body } => (holds_site(body, site) || in_expr(cond, site))
+				&& capped_by_length(cond, index, list, words),
+			else => false,
+		}
+		if guarded {
+			return true
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			if guarded_above(inner, site, index, list, words) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+fn in_expr(expr: ref Expr, site: u32) -> bool {
+	for e in check_visit_preorder(expr) {
+		if id_of(e) == site {
+			return true
+		}
+	}
+	return false
+}
+
+/// `index < list.len()` or `list.len() > index` among the parts of `cond`.
+fn capped_by_length(
+	cond: ref Expr,
+	index: String,
+	list: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for e in check_visit_preorder(cond) {
+		let found = match e {
+			Expr::Binary { op, lhs, rhs, .. } => (op == BinaryOp::Lt
+					&& written_expression(words, lhs) == index
+					&& length_of_list(rhs, list, words))
+				|| (op == BinaryOp::Gt
+						&& written_expression(words, rhs) == index
+						&& length_of_list(lhs, list, words)),
+			else => false,
+		}
+		if found {
+			return true
+		}
+	}
+	return false
+}
+
+/// `list.len()`, `list` written as at the site.
+fn length_of_list(
+	expr: ref Expr,
+	list: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	return match expr {
+		Expr::MethodCall { receiver, method, args, .. } => args.is_empty()
+			&& words.resolve(method) == "len"
+			&& written_expression(words, receiver) == list,
+		else => false,
+	}
+}
+
+/// Whether `index` reads a field of a name or of a path of fields from one,
+/// other than the list whose `.len()` it asks.
+fn reads_a_field(index: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+	return match index {
+		Expr::MethodCall { method, args, .. } => {
+			if args.is_empty() && words.resolve(method) == "len" {
+				return false
+			}
+			let mut found = false
+			for child in check_visit_children(index) {
+				found = found || reads_a_field(child, words)
+			}
+			found
+		},
+		Expr::Field { .. } => a_field_path(index),
+		else => {
+			let mut found = false
+			for child in check_visit_children(index) {
+				found = found || reads_a_field(child, words)
+			}
+			found
+		},
+	}
+}
+
+/// `xs.len() - k`: an index counted back from a list's end.
+fn from_the_end(index: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+	return match index {
+		Expr::Binary { op, lhs, rhs, .. } => op == BinaryOp::Sub
+			&& is_int_literal(rhs)
+			&& match lhs {
+				Expr::MethodCall { method, args, .. } => args.is_empty()
+					&& words.resolve(method) == "len",
+				else => false,
+			},
+		else => false,
+	}
+}
+
+/// **The shape that kept an operation's check**, read off the site. A side
+/// the walk has no fact for at all - a field, a list of lists, a call - is
+/// named before the product: it would block the sum of the two as well.
+fn blocked_operation(
+	op: BinaryOp,
+	lhs: ref Expr,
+	rhs: ref Expr,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	index: ref SiteIndex,
+	words: ref winnow_grammar::InternerContext,
+	source: String,
+	gate: String,
+) -> String {
+	let shape = site_shape(lhs, rhs)
+	if shape != unbounded() {
+		return shape
+	}
+	if op == BinaryOp::Mul && !is_int_literal(lhs) && !is_int_literal(rhs) {
+		return "a product of two unknowns (#386)"
+	}
+	let mut names = names_read(lhs, words)
+	for name in names_read(rhs, words) {
+		if !names.contains(name) {
+			names.push(name)
+		}
+	}
+	let site = id_of(lhs)
+	let named = binding_named(names, args, body, index, site, words, source, gate)
+	if named != "" {
+		return named
+	}
+	// **A field raised by a number or by another field** (#1681): what
+	// bounds it would be a rule of its type, and none was found.
+	if a_field_path(lhs) && (is_int_literal(rhs) || a_field_path(rhs)) {
+		return counter_field()
+	}
+	let lacks = binding_lacks(names, args, body, index, site, words, source, gate, 0)
+	if lacks != "" {
+		return lacks
+	}
+	return unbounded()
+}
+
+/// Whether `expr` is a field of a name or of a path of fields from one.
+fn a_field_path(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::Field { base, .. } => a_path(base),
+		else => false,
+	}
+}
+
+fn counter_field() -> String {
+	return "a field no rule of its type bounds: the walk finds `a <= b` only of two private fields a method compares (ADR-369 D4, #1681), and a count of work done has none (#1531)"
+}
+
+/// The names an expression reads, each once, in the order written.
+fn names_read(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> Vec[String] {
+	let mut names: Vec[String] = []
+	for e in check_visit_preorder(expr) {
+		match e {
+			Expr::Variable(name, _) => {
+				let text = words.resolve(name)
+				if !names.contains(text) {
+					names.push(text.clone())
+				}
+			},
+			else => {},
+		}
+	}
+	return names
+}
+
+/// **The reason from how a name was bound**: the first of `names` whose
+/// binding in the function names one, else, for the first whose binding
+/// says what it lacks (#3284), that; else the old catch-all.
+fn from_binding(
+	names: ref Vec[String],
+	args: ref Vec[FnArg],
+	body: ref Block,
+	index: ref SiteIndex,
+	site: u32,
+	words: ref winnow_grammar::InternerContext,
+	source: String,
+	gate: String,
+) -> String {
+	let found = reason_of(names, args, body, index, site, words, source, gate, 0)
+	if found == "" {
+		return unbounded()
+	}
+	return found
+}
+
+/// The reason of [`binding_named`], else of [`binding_lacks`]; empty where
+/// neither names one. `depth` counts the `let`s followed to get here.
+fn reason_of(
+	names: ref Vec[String],
+	args: ref Vec[FnArg],
+	body: ref Block,
+	index: ref SiteIndex,
+	site: u32,
+	words: ref winnow_grammar::InternerContext,
+	source: String,
+	gate: String,
+	depth: i64,
+) -> String {
+	let named = binding_named(names, args, body, index, site, words, source, gate)
+	if named != "" {
+		return named
+	}
+	return binding_lacks(names, args, body, index, site, words, source, gate, depth)
+}
+
+/// Of a function its callers bound (`gate` is `""`), a parameter, or a
+/// counter a loop runs up to one, is bounded by what the callers hand it;
+/// of another, the reason names the gate that kept it from them.
+fn binding_named(
+	names: ref Vec[String],
+	args: ref Vec[FnArg],
+	body: ref Block,
+	index: ref SiteIndex,
+	site: u32,
+	words: ref winnow_grammar::InternerContext,
+	source: String,
+	gate: String,
+) -> String {
+	let callers = gate == ""
+	for name in names {
+		let found = binding_reason(
+			body,
+			body,
+			name,
+			-1,
+			site,
+			holding(index, site),
+			index,
+			words,
+			source,
+		)
+		if found != "" {
+			if callers
+				&& found.starts_with(counter_words())
+				&& counter_to_parameter(body, body, name, args, words) {
+					return not_proved_by_callers()
+				}
+			return found
+		}
+		if !index.bound.contains(name) {
+			for arg in args {
+				if words.resolve(arg.name) == name {
+					if callers {
+						return not_proved_by_callers()
+					}
+					return f"a parameter no precondition bounds, of {gate}: an `assert` at the top of the function makes it one (ADR-269 D5)"
+				}
+			}
+		}
+	}
+	return ""
+}
+
+/// **What the binding lacks** (#3284), asked only where no name's binding
+/// gave one of the reasons above: a call's result, a value out of `??`, a
+/// name a pattern binds, a name a loop sets to other than a step, or the
+/// names a `let`'s arithmetic or conversion reads, followed at most three
+/// `let`s deep.
+fn binding_lacks(
+	names: ref Vec[String],
+	args: ref Vec[FnArg],
+	body: ref Block,
+	index: ref SiteIndex,
+	site: u32,
+	words: ref winnow_grammar::InternerContext,
+	source: String,
+	gate: String,
+	depth: i64,
+) -> String {
+	if depth > 2 {
+		return ""
+	}
+	let deeper = depth + 1
+	for name in names {
+		let found = lacks_in(
+			body,
+			body,
+			name,
+			-1,
+			site,
+			holding(index, site),
+			index,
+			args,
+			words,
+			source,
+			gate,
+			deeper,
+		)
+		if found != "" {
+			return found
+		}
+		if pattern_binds(body, name, words) {
+			return reason_pattern()
+		}
+	}
+	return ""
+}
+
+/// What the binding of `name` in `block`, or a change to it, lacks; empty
+/// where none says. `loop_at` as in [`binding_reason`]; `deeper` is the
+/// depth of the names a `let` is followed to.
+/// `at` as in [`scope_of`], `index` of `top` ([`site_index`]).
+fn lacks_in(
+	top: ref Block,
+	block: ref Block,
+	name: String,
+	loop_at: i64,
+	site: u32,
+	at: i64,
+	index: ref SiteIndex,
+	args: ref Vec[FnArg],
+	words: ref winnow_grammar::InternerContext,
+	source: String,
+	gate: String,
+	deeper: i64,
+) -> String {
+	let scope = scope_of(block, name, site, at, words)
+	if scope.deeper {
+		for (k, stmt) in block.stmts.iter().enumerate() {
+			if k as i64 == scope.at {
+				let looped = loop_around(stmt, loop_at)
+				for inner in check_visit_stmt_blocks(stmt.node) {
+					if holds_site(inner, site) {
+						return lacks_in(
+							top,
+							inner,
+							name,
+							looped,
+							site,
+							-2,
+							index,
+							args,
+							words,
+							source,
+							gate,
+							deeper,
+						)
+					}
+				}
+			}
+		}
+		return ""
+	}
+	let loop_at = if scope.bound { -1 } else { loop_at }
+	for (k, stmt) in block.stmts.iter().enumerate() {
+		if !scope.sees(k as i64, stmt.node, name, words) {
+			continue
+		}
+		let here = match stmt.node {
+			Stmt::Let { names, value, .. } => {
+				if names.len() == 1 && words.resolve(names[0]) == name {
+					value_lacks(
+						value,
+						top,
+						index,
+						id_of(value),
+						args,
+						words,
+						source,
+						gate,
+						deeper,
+					)
+				} else {
+					""
+				}
+			},
+			Stmt::For { bindings, iter, .. } => {
+				if any_named(bindings, name, words) && is_range(iter) {
+					reason_of(
+						names_read(iter, words),
+						args,
+						top,
+						index,
+						id_of(iter),
+						words,
+						source,
+						gate,
+						deeper,
+					)
+				} else {
+					""
+				}
+			},
+			Stmt::Assign { target, op, value } => {
+				if loop_at >= 0 && is_name(target, name, words) && !steps(op, value, name, words) {
+					reason_set(source, loop_at)
+				} else {
+					""
+				}
+			},
+			else => "",
+		}
+		if here != "" {
+			return here
+		}
+		// Only `top` is walked with its statement known (`at`), -2 below it.
+		if at != -2 && !(index.with_blocks.get(k) ?? true) {
+			continue
+		}
+		let looped = loop_around(stmt, loop_at)
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			let found = lacks_in(
+				top,
+				inner,
+				name,
+				looped,
+				site,
+				-2,
+				index,
+				args,
+				words,
+				source,
+				gate,
+				deeper,
+			)
+			if found != "" {
+				return found
+			}
+		}
+	}
+	return ""
+}
+
+/// What the value a `let` binds lacks: a call's result, a value out of
+/// `??`, or, of arithmetic or a conversion, what the names it reads lack.
+fn value_lacks(
+	value: ref Expr,
+	top: ref Block,
+	index: ref SiteIndex,
+	site: u32,
+	args: ref Vec[FnArg],
+	words: ref winnow_grammar::InternerContext,
+	source: String,
+	gate: String,
+	deeper: i64,
+) -> String {
+	if is_choice(value) {
+		return choice()
+	}
+	if is_element(value, words) {
+		return reason_element_from(value, top, words)
+	}
+	return match value {
+		Expr::Call { .. } => reason_call(),
+		Expr::SafeMethod { .. } => reason_call(),
+		Expr::MethodCall { receiver, method, .. } => {
+			let called = words.resolve(method)
+			if called == "clone" {
+				reason_of(
+					names_read(receiver, words),
+					args,
+					top,
+					index,
+					site,
+					words,
+					source,
+					gate,
+					deeper,
+				)
+			} else if called == "len" {
+				""
+			} else {
+				reason_call()
+			}
+		},
+		Expr::Coalesce { value: inner, .. } => match inner {
+			Expr::Call { .. } => reason_call(),
+			Expr::MethodCall { .. } => reason_call(),
+			Expr::SafeMethod { .. } => reason_call(),
+			else => reason_optional(),
+		},
+		Expr::Binary { .. } => reason_of(
+			names_read(value, words),
+			args,
+			top,
+			index,
+			site,
+			words,
+			source,
+			gate,
+			deeper,
+		),
+		Expr::Unary { .. } => reason_of(
+			names_read(value, words),
+			args,
+			top,
+			index,
+			site,
+			words,
+			source,
+			gate,
+			deeper,
+		),
+		Expr::Cast { .. } => reason_of(
+			names_read(value, words),
+			args,
+			top,
+			index,
+			site,
+			words,
+			source,
+			gate,
+			deeper,
+		),
+		else => "",
+	}
+}
+
+/// Whether a `match` arm's pattern in `block`, or a `let` taking a tuple
+/// apart, binds `name`.
+fn pattern_binds(
+	block: ref Block,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for stmt in block.stmts {
+		let taken_apart = match stmt.node {
+			Stmt::Let { names, .. } => names.len() > 1 && any_named(names, name, words),
+			else => false,
+		}
+		if taken_apart {
+			return true
+		}
+		for e in check_visit_stmt(stmt.node) {
+			match e {
+				Expr::Match { arms, .. } => {
+					for arm in arms {
+						let mut named: Vec[String] = []
+						frame_pattern_names(arm.pattern, words, named)
+						if named.contains(name) {
+							return true
+						}
+					}
+				},
+				else => {},
+			}
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			if pattern_binds(inner, name, words) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+fn reason_fixed() -> String {
+	return "a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would"
+}
+
+fn reason_from_the_end() -> String {
+	return "an index counted back from the list's end, with no fact that the list holds that many: a guard on its length would"
+}
+
+fn reason_field_index() -> String {
+	return "an index held in a field, which no rule of its type bounds against the list's length: a found rule between two fields (ADR-369 D4) would"
+}
+
+fn reason_field_floor() -> String {
+	return "an index held in a field, which its loop's guard bounds below the list's length and no rule of its type keeps at or above 0: a found floor of the field (ADR-369 D4) would"
+}
+
+fn reason_call() -> String {
+	return "a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)"
+}
+
+fn reason_optional() -> String {
+	return "a value taken out of an optional with `??`, where no fact bounds what the optional holds, or the default where it is taken: the facts of what it holds hold of the value taken out (ADR-prover-found-facts-v1 D4, D5)"
+}
+
+fn reason_pattern() -> String {
+	return "a name a pattern binds - a `match` arm's or a tuple's part - of which the walk keeps no fact: no decision yet (#3284)"
+}
+
+/// A name the loop at byte `at` sets to a value that is not a step of it.
+fn reason_set(source: String, at: i64) -> String {
+	return f"a name the loop on line {bounds_report_line(source, at)} sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)"
+}
+
+/// **A counter left open names its loop** (ADR-prover-loops-v1 D7, #1634): the loop
+/// at byte `at` of `source` changes it, and neither its turns nor another
+/// counter it raises with bound it.
+fn counter(source: String, at: i64) -> String {
+	return f"{counter_words()} on line {bounds_report_line(source, at)} changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)"
+}
+
+/// **The only exit with a constant count of the loop at byte `at`** (#4355).
+fn kept_exit(source: String, at: i64) -> String {
+	return f"the only exit with a constant count of the loop on line {bounds_report_line(source, at)}, kept so the code generator can unroll it (ADR-prover-checks-v2 D11, #4355)"
+}
+
+fn counter_words() -> String {
+	return "a counter the loop"
+}
+
+fn not_proved_by_callers() -> String {
+	return "a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)"
+}
+
+/// Whether a `while` in `block` compares `name` with a parameter `top` does
+/// not bind again.
+fn counter_to_parameter(
+	block: ref Block,
+	top: ref Block,
+	name: String,
+	args: ref Vec[FnArg],
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::While { cond, .. } => {
+				let read = names_read(cond, words)
+				if read.contains(name) {
+					for arg in args {
+						let param = words.resolve(arg.name)
+						if read.contains(param) && !bound_in(top, param, words) {
+							return true
+						}
+					}
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			if counter_to_parameter(inner, top, name, args, words) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+/// What the binding of `name` in `block`, or a change to it, says; empty
+/// where none does. `loop_at` is the first byte of the innermost loop
+/// around `block`, -1 outside every loop.
+/// `at` as in [`scope_of`], `index` of `top` ([`site_index`]).
+fn binding_reason(
+	top: ref Block,
+	block: ref Block,
+	name: String,
+	loop_at: i64,
+	site: u32,
+	at: i64,
+	index: ref SiteIndex,
+	words: ref winnow_grammar::InternerContext,
+	source: String,
+) -> String {
+	let scope = scope_of(block, name, site, at, words)
+	if scope.deeper {
+		for (k, stmt) in block.stmts.iter().enumerate() {
+			if k as i64 == scope.at {
+				let looped = loop_around(stmt, loop_at)
+				for inner in check_visit_stmt_blocks(stmt.node) {
+					if holds_site(inner, site) {
+						return binding_reason(
+							top,
+							inner,
+							name,
+							looped,
+							site,
+							-2,
+							index,
+							words,
+							source,
+						)
+					}
+				}
+			}
+		}
+		return ""
+	}
+	let loop_at = if scope.bound { -1 } else { loop_at }
+	for (k, stmt) in block.stmts.iter().enumerate() {
+		if !scope.sees(k as i64, stmt.node, name, words) {
+			continue
+		}
+		let here = statement_reason(top, stmt.node, name, loop_at, words, source)
+		if here != "" {
+			return here
+		}
+		// Only `top` is walked with its statement known (`at`), -2 below it.
+		if at != -2 && !(index.with_blocks.get(k) ?? true) {
+			continue
+		}
+		let looped = loop_around(stmt, loop_at)
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			let found = binding_reason(top, inner, name, looped, site, -2, index, words, source)
+			if found != "" {
+				return found
+			}
+		}
+	}
+	return ""
+}
+
+/// **The binding a site reads, seen from a block** (#3365): the statements
+/// `from` to `to` (not included) of the block see it. `at` is the statement
+/// that holds the site, -1 where the block holds none; `deeper` where the
+/// name is bound again inside that statement, around the site; `bound`
+/// where a statement of the block binds it (ADR-prover-loops-v1 D7: the reason names
+/// the loop that raises the binding the site reads, not a namesake's).
+struct Scope {
+	from: i64,
+	to: i64,
+	at: i64,
+	deeper: bool,
+	bound: bool,
+}
+
+impl Scope {
+	/// Whether statement `k` of the block sees the binding: within the
+	/// scope, and not a loop of its own over the name, but where that loop
+	/// holds the site.
+	fn sees(
+		ref self,
+		k: i64,
+		stmt: ref Stmt,
+		name: String,
+		words: ref winnow_grammar::InternerContext,
+	) -> bool {
+		if k < self.from || k >= self.to {
+			return false
+		}
+		return k == self.at || !walks_as(stmt, name, words)
+	}
+}
+
+/// Where in `block` the binding of `name` that the site reads is seen: in
+/// a block holding the site, from its last `let` of the name before the
+/// site (the whole block where none) up to the next one after it; in
+/// another block, up to its first `let` of the name, which shadows it.
+/// `at` is the statement of `block` that holds the site where the caller
+/// knows it (-1 for none, [`site_index`]), -2 where it does not.
+fn scope_of(
+	block: ref Block,
+	name: String,
+	site: u32,
+	at: i64,
+	words: ref winnow_grammar::InternerContext,
+) -> Scope {
+	let holds = if at == -2 { holds_site(block, site) } else { at >= 0 }
+	let mut scope = Scope {
+		from: 0,
+		to: block.stmts.len() as i64,
+		at: -1,
+		deeper: false,
+		bound: false,
+	}
+	for (k, each) in block.stmts.iter().enumerate() {
+		let i = k as i64
+		if holds && scope.at < 0 && held_at(each.node, i, at, site) {
+			scope.at = i
+			if walks_as(each.node, name, words) && !in_statement_expr(each.node, site) {
+				scope.from = i
+				scope.to = i + 1
+				scope.bound = true
+				return scope
+			}
+			for inner in check_visit_stmt_blocks(each.node) {
+				if holds_site(inner, site) {
+					let below = scope_of(inner, name, site, -2, words)
+					if below.bound || below.deeper {
+						scope.deeper = true
+						return scope
+					}
+				}
+			}
+		} else if lets(each.node, name, words) {
+			if holds && scope.at < 0 {
+				scope.from = i
+				scope.bound = true
+			} else {
+				scope.to = i
+				return scope
+			}
+		}
+	}
+	return scope
+}
+
+/// Whether `stmt` is a `let` that binds `name`.
+fn lets(stmt: ref Stmt, name: String, words: ref winnow_grammar::InternerContext) -> bool {
+	return match stmt {
+		Stmt::Let { names, .. } => any_named(names, name, words),
+		else => false,
+	}
+}
+
+/// Whether `stmt` is a `for` whose bindings name `name`.
+fn walks_as(stmt: ref Stmt, name: String, words: ref winnow_grammar::InternerContext) -> bool {
+	return match stmt {
+		Stmt::For { bindings, .. } => any_named(bindings, name, words),
+		else => false,
+	}
+}
+
+/// Whether statement `i` holds the site: `at` where known (not -2), else
+/// read off the statement.
+fn held_at(stmt: ref Stmt, i: i64, at: i64, site: u32) -> bool {
+	if at == -2 {
+		return statement_holds(stmt, site)
+	}
+	return i == at
+}
+
+/// Whether the expression with node id `site` stands in `stmt`.
+fn statement_holds(stmt: ref Stmt, site: u32) -> bool {
+	if in_statement_expr(stmt, site) {
+		return true
+	}
+	for inner in check_visit_stmt_blocks(stmt) {
+		if holds_site(inner, site) {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether `site` stands in an expression of `stmt` itself, not in a block
+/// of it.
+fn in_statement_expr(stmt: ref Stmt, site: u32) -> bool {
+	for e in check_visit_stmt(stmt) {
+		if id_of(e) == site {
+			return true
+		}
+	}
+	return false
+}
+
+/// The first byte of the innermost loop around the blocks of `stmt`.
+fn loop_around(stmt: ref Spanned[Stmt], loop_at: i64) -> i64 {
+	return match stmt.node {
+		Stmt::For { .. } => stmt.span.start as i64,
+		Stmt::While { .. } => stmt.span.start as i64,
+		else => loop_at,
+	}
+}
+
+fn statement_reason(
+	top: ref Block,
+	stmt: ref Stmt,
+	name: String,
+	loop_at: i64,
+	words: ref winnow_grammar::InternerContext,
+	source: String,
+) -> String {
+	match stmt {
+		Stmt::Let { names, value, .. } => {
+			if names.len() == 1 && words.resolve(names[0]) == name {
+				if is_choice(value) {
+					return choice()
+				}
+				if is_element(value, words) {
+					return reason_element_from(value, top, words)
+				}
+			}
+		},
+		Stmt::For { bindings, iter, .. } => {
+			if any_named(bindings, name, words) && !is_range(iter) {
+				return reason_element_of(iter, top, words)
+			}
+		},
+		Stmt::Assign { target, op, value } => {
+			if loop_at >= 0 && is_name(target, name, words) && steps(op, value, name, words) {
+				return counter(source, loop_at)
+			}
+		},
+		else => {},
+	}
+	return ""
+}
+
+/// `+= k`, `-= k`, or `= name + k` / `= name - k`.
+fn steps(
+	op: ref BinaryOp?,
+	value: ref Expr,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	if op != null {
+		let o = op ?? return false
+		return o == BinaryOp::Add || o == BinaryOp::Sub
+	}
+	return match value {
+		Expr::Binary { op, lhs, .. } => (op == BinaryOp::Add || op == BinaryOp::Sub)
+			&& is_name(lhs, name, words),
+		else => false,
+	}
+}
+
+fn is_choice(value: ref Expr) -> bool {
+	return match value {
+		Expr::If { .. } => true,
+		Expr::Match { .. } => true,
+		else => false,
+	}
+}
+
+/// An element of a list or a map: `xs[k]`, `m.get(k)`, `xs.first()`, ...,
+/// with or without a `??` after it.
+fn is_element(value: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+	return match value {
+		Expr::Index { .. } => true,
+		Expr::Coalesce { value, .. } => is_element(value, words),
+		Expr::MethodCall { method, .. } => element_method(words.resolve(method)),
+		Expr::SafeMethod { method, .. } => element_method(words.resolve(method)),
+		else => false,
+	}
+}
+
+fn element_method(method: String) -> bool {
+	return method == "get" || method == "first" || method == "last" || method == "pop"
+}
+
+fn is_range(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::Range { .. } => true,
+		else => false,
+	}
+}
+
+fn is_name(expr: ref Expr, name: String, words: ref winnow_grammar::InternerContext) -> bool {
+	return match expr {
+		Expr::Variable(bound, _) => words.resolve(bound) == name,
+		else => false,
+	}
+}
+
+fn any_named(
+	symbols: ref Vec[winnow_grammar::Symbol],
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for s in symbols {
+		if words.resolve(s) == name {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether a `let` or a `for` in `block` binds `name`: then it is not the
+/// parameter of that name.
+fn bound_in(
+	block: ref Block,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for stmt in block.stmts {
+		let here = match stmt.node {
+			Stmt::Let { names, .. } => any_named(names, name, words),
+			Stmt::For { bindings, .. } => any_named(bindings, name, words),
+			else => false,
+		}
+		if here {
+			return true
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			if bound_in(inner, name, words) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+/// **An index of one list in a loop bounded by another's length**: a loop
+/// around the site whose condition (or range) holds `index < other.len()`,
+/// `other` not the list the site reads.
+fn within_other_length(
+	block: ref Block,
+	site: u32,
+	index: String,
+	list: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for stmt in block.stmts {
+		let bounds = match stmt.node {
+			Stmt::While { cond, body } => holds_site(body, site)
+				&& bounded_by_other(cond, index, list, words),
+			Stmt::For { bindings, iter, body, .. } => holds_site(body, site)
+				&& any_named(bindings, index, words)
+				&& range_by_other(iter, list, words),
+			else => false,
+		}
+		if bounds {
+			return true
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			if within_other_length(inner, site, index, list, words) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+fn bounded_by_other(
+	cond: ref Expr,
+	index: String,
+	list: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for e in check_visit_preorder(cond) {
+		let found = match e {
+			Expr::Binary { op, lhs, rhs, .. } => (op == BinaryOp::Lt || op == BinaryOp::Le)
+				&& is_name(lhs, index, words)
+				&& length_of_other(rhs, list, words),
+			else => false,
+		}
+		if found {
+			return true
+		}
+	}
+	return false
+}
+
+fn range_by_other(
+	iter: ref Expr,
+	list: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	return match iter {
+		Expr::Range { end, .. } => length_of_other(end, list, words),
+		else => false,
+	}
+}
+
+/// `other.len()`, `other` written otherwise than `list`.
+fn length_of_other(
+	expr: ref Expr,
+	list: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	return match expr {
+		Expr::MethodCall { receiver, method, args, .. } => args.is_empty()
+			&& words.resolve(method) == "len"
+			&& written_expression(words, receiver) != list,
+		else => false,
+	}
+}
+
+/// **What a site's reason asks of the whole function** (#3768, #4580),
+/// built once per function ([`site_index`]): a site then does not walk the
+/// body again for it, which made a function's reasons quadratic in its
+/// statements.
+pub struct SiteIndex {
+	/// The statement of the body that holds each node, by node id.
+	holders: collections::BTreeMap[i64, i64],
+	/// Whether each statement of the body holds a block.
+	with_blocks: Vec[bool],
+	/// The names a `let` or a `for` binds anywhere in the body, as
+	/// [`bound_in`] finds them.
+	bound: collections::BTreeSet[String],
+}
+
+/// The index of no function.
+pub fn site_index_empty() -> SiteIndex {
+	return SiteIndex {
+		holders: collections::BTreeMap(),
+		with_blocks: [],
+		bound: collections::BTreeSet(),
+	}
+}
+
+/// The index of the function whose body is `body`.
+pub fn site_index(body: ref Block, words: ref winnow_grammar::InternerContext) -> SiteIndex {
+	let mut index = site_index_empty()
+	for (k, stmt) in body.stmts.iter().enumerate() {
+		index.with_blocks.push(!check_visit_stmt_blocks(stmt.node).is_empty())
+		index_statement(stmt.node, k as i64, words, index)
+	}
+	return index
+}
+
+/// Every node of `stmt`, its blocks' included, as held by statement `k`, and
+/// every name it binds.
+fn index_statement(
+	stmt: ref Stmt,
+	k: i64,
+	words: ref winnow_grammar::InternerContext,
+	mut index: SiteIndex,
+) {
+	match stmt {
+		Stmt::Let { names, .. } => index_names(names, words, index),
+		Stmt::For { bindings, .. } => index_names(bindings, words, index),
+		else => {},
+	}
+	for e in check_visit_stmt(stmt) {
+		let key = id_of(e) as i64
+		if !index.holders.contains_key(key) {
+			index.holders.insert(key, k)
+		}
+	}
+	for inner in check_visit_stmt_blocks(stmt) {
+		for each in inner.stmts {
+			index_statement(each.node, k, words, index)
+		}
+	}
+}
+
+fn index_names(
+	symbols: ref Vec[winnow_grammar::Symbol],
+	words: ref winnow_grammar::InternerContext,
+	mut index: SiteIndex,
+) {
+	for s in symbols {
+		index.bound.insert(words.resolve(s).clone())
+	}
+}
+
+/// The statement of the function's body that holds `site`, -1 for none.
+fn holding(index: ref SiteIndex, site: u32) -> i64 {
+	return index.holders.get(site as i64) ?? -1
+}
+
+/// Whether the expression with node id `site` stands in `block`.
+fn holds_site(block: ref Block, site: u32) -> bool {
+	for stmt in block.stmts {
+		for e in check_visit_stmt(stmt.node) {
+			if id_of(e) == site {
+				return true
+			}
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			if holds_site(inner, site) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+fn choice() -> String {
+	return "an `if` or `match` value, which the walk does not read (#1053)"
+}
+
+fn element() -> String {
+	return "a value read out of a list, of which the walk knows no fact (#797, #798)"
+}
+
+/// **Where the value read out of a list comes from** (#1453 step 1), named
+/// after [`element`] so that a measurement shows it: (a) a map's value or
+/// key (ADR-prover-found-facts-v1 D5), (b) an element of a call's result, or of a `let` the
+/// body binds to one (D24), (c) an element of a list a name or a path of
+/// fields holds (D7, D21), (d) any other. `top` is the function's body.
+fn reason_element_from(
+	value: ref Expr,
+	top: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) -> String {
+	return match value {
+		// A `??` after an index reads a map: a list's index has no `null`.
+		Expr::Coalesce { value: inner, .. } => match inner {
+			Expr::Index { .. } => reason_map(),
+			else => reason_element_from(inner, top, words),
+		},
+		Expr::Index { base, .. } => reason_element_of(base, top, words),
+		Expr::MethodCall { receiver, method, .. } => reason_element_by(
+			receiver,
+			words.resolve(method),
+			top,
+			words,
+		),
+		Expr::SafeMethod { receiver, method, .. } => reason_element_by(
+			receiver,
+			words.resolve(method),
+			top,
+			words,
+		),
+		else => f"{element()}: another read",
+	}
+}
+
+fn reason_map() -> String {
+	return f"{element()}: a map's value (ADR-prover-found-facts-v1 D5)"
+}
+
+fn reason_called() -> String {
+	return f"{element()}: an element of a call's result (ADR-prover-found-facts-v1 D5)"
+}
+
+/// `receiver.method(...)` read one element: `get` is a map's (a).
+fn reason_element_by(
+	receiver: ref Expr,
+	method: String,
+	top: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) -> String {
+	if method == "get" {
+		return reason_map()
+	}
+	return reason_element_of(receiver, top, words)
+}
+
+/// The kind of the elements of `list`, which a `for` or a read takes one
+/// of; a walk over it (`.iter()`, `.rev()`, ...) is the list itself, and
+/// `.keys()` or `.values()` a map's.
+fn reason_element_of(
+	list: ref Expr,
+	top: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) -> String {
+	return match list {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let name = words.resolve(method)
+			if !args.is_empty() {
+				reason_called()
+			} else if name == "keys" || name == "values" {
+				reason_map()
+			} else if reason_a_walk(name) {
+				reason_element_of(receiver, top, words)
+			} else {
+				reason_called()
+			}
+		},
+		Expr::SafeMethod { .. } => reason_called(),
+		Expr::Call { .. } => reason_called(),
+		Expr::Variable(name, _) => {
+			if reason_bound_to_call(top, words.resolve(name), words) {
+				reason_called()
+			} else {
+				f"{element()}: an element of a named list (ADR-prover-found-facts-v1 D1, D2)"
+			}
+		},
+		else => {
+			if a_path(list) {
+				f"{element()}: an element of a named list (ADR-prover-found-facts-v1 D1, D2)"
+			} else {
+				f"{element()}: another read"
+			}
+		},
+	}
+}
+
+/// Whether a `let name = f(...)` in `block` binds `name` to a call's result
+/// (a `clone()` is the list it copies).
+fn reason_bound_to_call(
+	block: ref Block,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for stmt in block.stmts {
+		let here = match stmt.node {
+			Stmt::Let { names, value, .. } => names.len() == 1
+				&& words.resolve(names[0]) == name
+				&& match value {
+					Expr::Call { .. } => true,
+					Expr::MethodCall { method, .. } => words.resolve(method) != "clone",
+					else => false,
+				},
+			else => false,
+		}
+		if here {
+			return true
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			if reason_bound_to_call(inner, name, words) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+/// A method that walks the list it is called on, element by element.
+fn reason_a_walk(method: String) -> bool {
+	return method == "iter"
+		|| method == "iter_mut"
+		|| method == "into_iter"
+		|| method == "rev"
+		|| method == "enumerate"
+		|| method == "copied"
+		|| method == "cloned"
+		|| method == "bytes"
+}
+
+/// What the expressions of the site read.
+struct SiteReads {
+	field: bool,
+	call: bool,
+	nested: bool,
+}
+
+fn site_shape(a: ref Expr, b: ref Expr) -> String {
+	let mut read = SiteReads { field: false, call: false, nested: false }
+	site_reads(a, read)
+	site_reads(b, read)
+	if read.field {
+		return "it reads a field of a value that is not a name or a path of fields from one, of which the walk keeps no facts (#384)"
+	}
+	if read.nested {
+		return list_of_lists()
+	}
+	if read.call {
+		return "a call's result, which the walk knows nothing of (#382)"
+	}
+	return unbounded()
+}
+
+/// Every expression inside `expr`, itself included, noted in `read`.
+fn site_reads(expr: ref Expr, mut read: SiteReads) {
+	match expr {
+		// **A path of fields from a name is a number of the walk** (ADR-prover-walk-v1
+		// D3); a field of anything else - an element, a call's result - is
+		// not.
+		Expr::Field { base, .. } => {
+			if !a_path(base) {
+				read.field = true
+			}
+			site_reads(base, read)
+		},
+		Expr::Call { args, .. } => {
+			read.call = true
+			for arg in args {
+				site_reads(arg, read)
+			}
+		},
+		// `xs.len()` is a number of a proof, not a call's result; a call
+		// with arguments, or a `?.`, is one.
+		Expr::MethodCall { receiver, args, .. } => {
+			if !args.is_empty() {
+				read.call = true
+			}
+			site_reads(receiver, read)
+			for arg in args {
+				site_reads(arg, read)
+			}
+		},
+		Expr::SafeMethod { receiver, args, .. } => {
+			read.call = true
+			site_reads(receiver, read)
+			for arg in args {
+				site_reads(arg, read)
+			}
+		},
+		Expr::Index { base, index, .. } => {
+			match base {
+				Expr::Index { .. } => {
+					read.nested = true
+				},
+				else => {},
+			}
+			site_reads(base, read)
+			site_reads(index, read)
+		},
+		Expr::Binary { lhs, rhs, .. } => {
+			site_reads(lhs, read)
+			site_reads(rhs, read)
+		},
+		Expr::Unary { expr, .. } => site_reads(expr, read),
+		else => {},
+	}
+}
+
+/// Whether `expr` is a name or a path of fields from one.
+fn a_path(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::Variable(_, _) => true,
+		Expr::Field { base, .. } => a_path(base),
+		else => false,
+	}
+}
+
+fn is_int_literal(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::LitInt { .. } => true,
+		else => false,
+	}
+}
+
+fn list_of_lists() -> String {
+	return "a list of lists, whose inner lengths the walk does not know (#385)"
+}
+
+fn unbounded() -> String {
+	return "no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)"
+}
+
+/// **A check that is its loop's only exit with a constant count stays**
+/// (ADR-prover-checks-v2 D11, #4355): in `while a < b` (or `<=`) whose body
+/// steps `a` up and `b` down by constants, the condition gives the loop no
+/// constant count, and the first read `xs[a]` of an `Array` of a written
+/// length, in the statements every turn runs, is the one exit that has one:
+/// the code generator unrolls the loop on it, and proved away it does not
+/// (fannkuch_bytes, 170.2 against 218.7 instructions a permutation). Each
+/// such read's list node, with the first byte of its loop.
+pub fn loop_exit_checks(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[i64, i64] {
+	let mut fixed: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut loose: collections::BTreeSet[String] = collections::BTreeSet()
+	for arg in args {
+		if fixed_array_type(arg.ty, words) {
+			fixed.insert(words.resolve(arg.name).clone())
+		} else {
+			loose.insert(words.resolve(arg.name).clone())
+		}
+	}
+	let mut out: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+	loop_exits_in(body, words, fixed, loose, out)
+	return out
+}
+
+/// `Array[T, N]` with `N` written.
+fn fixed_array_type(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
+	return words.resolve(ty.name) == "Array"
+		&& ty.generics.len() == 2
+		&& ty.generics[1].count != null
+}
+
+/// The lets of `block` in order (a name bound twice, once otherwise, is
+/// `loose`), and the loops of [`loop_exit_checks`] in it and its blocks.
+fn loop_exits_in(
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	mut fixed: collections::BTreeSet[String],
+	mut loose: collections::BTreeSet[String],
+	mut out: collections::BTreeMap[i64, i64],
+) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, ty, value, .. } => {
+				for name in names {
+					let n = words.resolve(name).clone()
+					let copies = match value {
+						Expr::Variable(other, _) => names.len() == 1
+							&& fixed.contains(words.resolve(other))
+							&& !loose.contains(words.resolve(other)),
+						else => false,
+					}
+					let typed = match ty {
+						null => false,
+						t => names.len() == 1 && fixed_array_type(t, words),
+					}
+					if typed || copies {
+						fixed.insert(n)
+					} else {
+						loose.insert(n)
+					}
+				}
+			},
+			Stmt::While { cond, body: inner } => {
+				let read = loop_exit_read(cond, inner, words, fixed, loose)
+				if read != null {
+					out.insert(read ?? 0, stmt.span.start as i64)
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			loop_exits_in(inner, words, fixed, loose, out)
+		}
+	}
+}
+
+/// The list node of the first read `xs[a]` in the statements of `body`, of
+/// a `while a < b` whose body steps `a` up and `b` down; null for another
+/// loop.
+fn loop_exit_read(
+	cond: ref Expr,
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	fixed: ref collections::BTreeSet[String],
+	loose: ref collections::BTreeSet[String],
+) -> i64? {
+	let (up, down) = match cond {
+		Expr::Binary { op, lhs: Expr::Variable(a, _), rhs: Expr::Variable(b, _), .. } => {
+			if op != BinaryOp::Lt && op != BinaryOp::Le {
+				return null
+			}
+			(words.resolve(a).clone(), words.resolve(b).clone())
+		},
+		else => return null,
+	}
+	let mut rises = false
+	let mut falls = false
+	for stmt in body.stmts {
+		match stmt.node {
+			Stmt::Assign { target, op, value } => {
+				let step = counter_step(target, op, value, words)
+				if is_name(target, up, words) {
+					rises = step > 0
+				} else if is_name(target, down, words) {
+					falls = step < 0
+				}
+			},
+			else => {},
+		}
+	}
+	if !rises || !falls {
+		return null
+	}
+	for stmt in body.stmts {
+		for e in check_visit_stmt(stmt.node) {
+			match e {
+				Expr::Index { base, index, .. } => {
+					let name = match base {
+						Expr::Variable(list, _) => words.resolve(list).clone(),
+						else => continue,
+					}
+					if is_name(index, up, words) && fixed.contains(name) && !loose.contains(name) {
+						return node_key(base)
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return null
+}
+
+/// The constant step of `target op= value` or `target = target ± value`:
+/// positive up, negative down, 0 for another change.
+fn counter_step(
+	target: ref Expr,
+	op: ref BinaryOp?,
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> i64 {
+	let (how, by) = match op {
+		null => match value {
+			Expr::Binary { op: o, lhs, rhs, .. } => {
+				if !a_same_name(lhs, target, words) {
+					return 0
+				}
+				(o, rhs)
+			},
+			else => return 0,
+		},
+		o => (o, value),
+	}
+	if !is_int_literal(by) {
+		return 0
+	}
+	if how == BinaryOp::Add {
+		return 1
+	}
+	if how == BinaryOp::Sub {
+		return -1
+	}
+	return 0
+}
+
+fn a_same_name(a: ref Expr, b: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+	return match b {
+		Expr::Variable(name, _) => is_name(a, words.resolve(name), words),
+		else => false,
+	}
+}

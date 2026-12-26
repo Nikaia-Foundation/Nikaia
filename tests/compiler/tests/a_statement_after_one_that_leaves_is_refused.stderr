@@ -1,0 +1,33 @@
+error[NK1133]: Nothing after `return` in the same block can run.
+   --> tests/a_statement_after_one_that_leaves_is_refused.nika:22:5
+    |
+ 22 |     return n + 1
+    |     ^^^^^^^^^^^^
+    |
+    = note: The statement before this one leaves the block on every path, so this one is never reached.
+    = help: Delete it, or move it before the statement that leaves.
+error[NK1133]: Nothing after `throw` in the same block can run.
+   --> tests/a_statement_after_one_that_leaves_is_refused.nika:27:5
+    |
+ 27 |     return n
+    |     ^^^^^^^^
+    |
+    = note: The statement before this one leaves the block on every path, so this one is never reached.
+    = help: Delete it, or move it before the statement that leaves.
+error[NK1133]: Nothing after a call that never comes back in the same block can run.
+   --> tests/a_statement_after_one_that_leaves_is_refused.nika:32:5
+    |
+ 32 |     return n
+    |     ^^^^^^^^
+    |
+    = note: The statement before this one leaves the block on every path, so this one is never reached.
+    = help: Delete it, or move it before the statement that leaves.
+error[NK1133]: Nothing after a statement every branch of which leaves in the same block can run.
+   --> tests/a_statement_after_one_that_leaves_is_refused.nika:40:5
+    |
+ 40 |     return n
+    |     ^^^^^^^^
+    |
+    = note: The statement before this one leaves the block on every path, so this one is never reached.
+    = help: Delete it, or move it before the statement that leaves.
+4 type errors

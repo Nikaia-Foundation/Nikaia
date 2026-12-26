@@ -1,0 +1,12 @@
+// #2575, ADR-pointers-v1 D6: a pointer into a place is not turned into an
+// integer (NK2307); one from raw::alloc may be.
+use std::raw
+
+fn main() throws {
+	let mut v: Vec[i64] = [1, 2]
+	unsafe {
+		let p = raw::address(v[0])
+		let a = p.to_address()
+		println(f"{a > 0}")
+	}
+}

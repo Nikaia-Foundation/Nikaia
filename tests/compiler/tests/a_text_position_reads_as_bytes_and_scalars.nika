@@ -1,0 +1,22 @@
+// `p.bytes()` and `p.scalars()` (ADR-text-positions-v3 D11): the bytes and the
+// scalars from the start of a position's text up to it, in a function and in
+// a grammar's action, over text with characters of more than one byte.
+use std::text
+
+grammar Marks {
+	entry rule all -> String = first:Mark rest:Later* -> { f"{first}{rest.join("")}" }
+	rule Later -> String = "," m:Mark -> { m }
+	rule Mark -> String = a:here w:text(Ch+) -> { f"[{w} at byte {a.bytes()}, scalar {a.scalars()}]" }
+	rule Ch = not(",") any -> { }
+}
+
+fn main() throws {
+	let t = f"grüße, {1}€ und ö"
+	let m = t.find("€") ?? return
+	println(f"{m.start.bytes()} {m.start.scalars()}")
+	println(f"{m.end.bytes()} {m.end.scalars()}")
+	println(f"{t.end().bytes()} {t.end().scalars()}")
+	let next = m.end.forward(scalars: 2) ?? return
+	println(f"{next.bytes()} {next.scalars()}")
+	println(Marks::all("aé,ü€x,z"))
+}

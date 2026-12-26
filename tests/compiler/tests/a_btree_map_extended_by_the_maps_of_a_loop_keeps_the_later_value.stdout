@@ -1,0 +1,7 @@
+shared: at first
+own 0: once in 0
+own 1: once in 1
+own 2: once in 2
+shared: from 2
+a0 b: 2 from 1
+a1 b: 2 from 2

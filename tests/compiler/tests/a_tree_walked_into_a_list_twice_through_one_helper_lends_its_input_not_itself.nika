@@ -1,0 +1,122 @@
+// A tree walked into a list of events whose text is either kind lends what
+// the tree views, not the tree (#2417): the check whether a function lends
+// text its parameter itself holds took a helper called a second time
+// (`resolved`, from `opening` and from `walk`) for one on the way to itself,
+// and so for one that lends it. `handed_over` then borrowed its document, and
+// the events read from a document made in the loop did not outlive it, a
+// rustc "does not live long enough". A helper handing back text of its own
+// lends nothing; a call on the way to itself adds nothing.
+
+struct Sc {
+	raw: String,
+	value: String,
+	k: i64,
+}
+
+enum Value {
+	Str(Sc),
+	Seq(Vec[Node]),
+}
+
+struct Node {
+	tag: String?,
+	raw: String,
+	value: Value,
+}
+
+struct Dir {
+	name: String,
+}
+
+struct Doc {
+	root: Node,
+	ds: Vec[Dir],
+}
+
+struct Ev {
+	tag: String?,
+	value: String,
+	text: String?,
+}
+
+fn fold(raw: String) -> String sync {
+	if !raw.contains('\n') {
+		return raw
+	}
+	return raw.replace("\n", " ")
+}
+
+fn text(s: ref Sc) -> String sync {
+	return match s.k {
+		0 => fold(s.raw)
+		else => s.value.clone()
+	}
+}
+
+fn resolved(ds: ref Vec[Dir], t: String?) -> String? sync {
+	let s = match t {
+		null => return null
+		x => x
+	}
+	for d in ds {
+		if d.name == s {
+			return f"local:{s}"
+		}
+	}
+	return f"tag:{s}"
+}
+
+fn opening(n: ref Node, ds: ref Vec[Dir]) -> Ev sync {
+	return Ev { tag: resolved(ds, n.tag), value: "", text: null }
+}
+
+fn walk(n: ref Node, ds: ref Vec[Dir], mut out: Vec[Ev]) sync {
+	match n.value {
+		Value::Seq(items) => {
+			out.push(opening(n, ds))
+			for x in items {
+				walk(x, ds, out)
+			}
+		}
+		Value::Str(s) => out.push(Ev { tag: resolved(ds, n.tag), value: n.raw, text: text(s) })
+	}
+}
+
+fn handed_over(d: ref Doc) -> Vec[Ev] sync {
+	let mut out: Vec[Ev] = []
+	walk(d.root, d.ds, out)
+	return out
+}
+
+// A document over the input: a tag of its own on the first scalar, a view of
+// the input on the second, and a decoded value of its own on the third.
+fn read(input: String, i: i64) -> Doc sync {
+	let p = input.start()
+	let q = input.start().forward(bytes: 3) ?? input.start()
+	let mut own = String()
+	own.push_str("own")
+	let raw = input.between(p, q)
+	let leaf = match i {
+		0 => Node { tag: own, raw: raw, value: Value::Str(Sc { raw: raw, value: raw, k: 0 }) }
+		1 => Node { tag: raw, raw: raw, value: Value::Str(Sc { raw: raw, value: raw, k: 0 }) }
+		else => Node { tag: null, raw: raw, value: Value::Str(Sc { raw: raw, value: own, k: 1 }) }
+	}
+	return Doc {
+		root: Node { tag: null, raw: "", value: Value::Seq([leaf]) },
+		ds: [Dir { name: "abc" }],
+	}
+}
+
+fn main() throws {
+	let input = f"abc def"
+	let mut all: Vec[Ev] = []
+	for i in 0..<3 {
+		let d = read(input, i)
+		for e in handed_over(d) {
+			all.push(e)
+		}
+	}
+	for e in all {
+		println(f"{e.tag ?? "-"} [{e.value}] {e.text ?? "-"}")
+	}
+}

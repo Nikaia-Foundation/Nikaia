@@ -1,0 +1,19 @@
+// The diamond of ADR-wait-order-v1 section 1: `d` waits on `rx_b` while it
+// holds `rx_c`, and `main` fills `rx_c` before it sends on `tx_b`. With a
+// capacity of one it hangs; NK2720 names both waits and the ways out (D8).
+use std::channel
+
+fn main() throws {
+	let (tx_b, rx_b) = channel::bounded[i64](1)
+	let (tx_c, rx_c) = channel::bounded[i64](1)
+	let d = async(detached) fn {
+		let x = rx_b.recv() ?? return 0
+		let y = rx_c.recv() ?? return 0
+		let z = rx_c.recv() ?? return 0
+		return x + y + z
+	}
+	tx_c.send(1)
+	tx_c.send(2)
+	tx_b.send(3)
+	println(f"{d.join()}")
+}

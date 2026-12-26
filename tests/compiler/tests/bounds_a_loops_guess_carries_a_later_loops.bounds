@@ -1,0 +1,14 @@
+bounds in tests/bounds_a_loops_guess_carries_a_later_loops.nika: 5 indexes, 5 proved; 7 operations, 6 proved
+     7  xs[k]                            proved
+    20  at + 1                           proved
+    25  later += 1                       proved
+    29  (…) - 1                          proved
+    31  named[i]                         proved
+    32  xs[one]                          proved
+    36  xs[one]                          proved
+    40  i -= 1                           proved
+    42  count - 1                        proved
+    45  sum += xs[last].bytes.len() % 7  checked: it reads a field of a value that is not a name or a path of fields from one, of which the walk keeps no facts (#384)
+    45  xs[last]                         proved
+    50  at += 1                          proved
+  derived  lent: 0 <= k, k <= xs.len(), k < xs.len(), proved at the calls on lines 22

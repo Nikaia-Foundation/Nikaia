@@ -1,0 +1,45 @@
+// `list[i].field ?? return` binds what the element holds (#4597): a fallback
+// that leaves, or a call that can fail, is not the refused move of
+// `list[i].field ?? other`; nor is a whole element as the fallback.
+struct Row {
+	cells: Vec[i64]?,
+	name: String?,
+}
+
+enum LoadError {
+	Nothing,
+}
+
+impl Error for LoadError {
+	fn message(ref self) -> String {
+		return "nothing there"
+	}
+}
+
+fn load(count: i64) -> Vec[i64] throws {
+	if count == 0 {
+		throw LoadError::Nothing
+	}
+	return [9, 9]
+}
+
+fn count(rows: ref Vec[Row], at: i64) -> i64 {
+	let cells = rows[at].cells ?? return -1
+	return cells.len()
+}
+
+fn main() throws {
+	let rows = [Row { cells: [1, 2, 3], name: "a" }, Row { cells: null, name: null }]
+	println(f"{count(rows, 0)} {count(rows, 1)}")
+	let loaded = rows[1].cells ?? load(rows.len())
+	println(loaded.len())
+	let lists: Vec[Vec[i64]] = [[4, 5, 6, 7]]
+	let given: Vec[i64]? = null
+	let whole = given ?? lists[0]
+	println(whole.len() + lists.len())
+	for k in 0..<rows.len() {
+		let cells = rows[k].cells ?? continue
+		let name = rows[k].name ?? break
+		println(f"{name} {cells.len()}")
+	}
+}

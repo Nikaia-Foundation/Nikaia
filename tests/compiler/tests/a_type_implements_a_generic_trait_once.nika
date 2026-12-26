@@ -1,0 +1,37 @@
+// Generic traits, step 3 (ADR-generic-traits-v1 D4; #3962): a type
+// implements a trait once, whatever the arguments, so the second `impl` of
+// `Store` for `Tally` is `NK1398`, naming the first.
+
+trait Store[T] {
+	fn put(mut self, item: T) sync
+	fn count(self) -> i64 sync
+}
+
+struct Tally {
+	n: i64,
+}
+
+impl Store[String] for Tally {
+	fn put(mut self, item: String) sync {
+		self.n += 1
+	}
+
+	fn count(self) -> i64 sync {
+		return self.n
+	}
+}
+
+impl Store[i64] for Tally {
+	fn put(mut self, item: i64) sync {
+		self.n += item
+	}
+
+	fn count(self) -> i64 sync {
+		return self.n
+	}
+}
+
+fn main() throws {
+	let t = Tally { n: 0 }
+	println(f"{t.count()}")
+}

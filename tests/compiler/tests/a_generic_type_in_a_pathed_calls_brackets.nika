@@ -1,0 +1,7 @@
+// A generic type in a pathed call's type brackets is a type (#3539, #3610)
+use std::channel
+
+fn main() throws {
+	let (tx, rx) = channel::bounded[Vec[i64]](1)
+	println("ok")
+}

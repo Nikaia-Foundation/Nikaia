@@ -1,0 +1,34 @@
+// A number whose uses type it (ADR-285 D3) is converted into `i8`, `u16` or
+// `i16` lanes whatever type it got (ADR-377 D7, #4601): the `i32` an `as u8`
+// beside it gives a loop's `k`, the `i32` of one no other use asks, and one
+// number into lanes of two types. It is never computed as an `i8`: `sum`
+// passes 127 on its way to 100.
+use std::simd
+
+fn main() throws {
+	let zero: simd::Fixed[i8, 16] = simd::splat(0)
+	for k in 0..<3 {
+		let byte = (k * 100 + 50) as u8
+		let u: simd::Fixed[u8, 16] = simd::splat(byte)
+		let value = k * 60 - 70
+		let t: simd::Fixed[i8, 16] = simd::splat(value)
+		println(f"{u.lane(0)} {t.lane(15)} {t.lt(zero).first() ?? -1}")
+	}
+	for k in 0..<3 {
+		let value = k * 60 - 70
+		let t: simd::Fixed[i8, 16] = simd::splat(value)
+		println(f"{t.lane(0)}")
+	}
+	for k in 0..<3 {
+		let a: simd::Fixed[i16, 8] = simd::splat(k * 7 - 9)
+		let b: simd::Fixed[u16, 8] = simd::splat(k * 7)
+		println(f"{a.lane(7)} {b.lane(7)}")
+	}
+	let mut sum = 0
+	for k in 0..<20 {
+		sum = sum + k
+	}
+	sum = sum - 90
+	let s: simd::Fixed[i8, 16] = simd::splat(sum)
+	println(f"{s.lane(3)}")
+}

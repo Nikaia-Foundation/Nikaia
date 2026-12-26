@@ -1,0 +1,19 @@
+// A problem whose rows have full rank has no lineality direction: the
+// pre-pass is not taken, and the search answers as it did (#4016).
+use logic
+
+fn main() throws {
+	let source = "(set-logic QF_LIA)
+(set-info :status sat)
+(declare-fun x () Int)
+(declare-fun y () Int)
+(assert (>= x 0))
+(assert (<= x 3))
+(assert (>= y 0))
+(assert (= (+ x y) 5))
+(check-sat)
+"
+	let line = logic::sv_line_stats(source, "new", false)
+	let answer = line.split(" ").next() ?? ""
+	println(f"{answer} {line.contains("lineality")}")
+}

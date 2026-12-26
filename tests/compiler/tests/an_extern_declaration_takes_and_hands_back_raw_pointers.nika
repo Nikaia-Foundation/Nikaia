@@ -1,0 +1,17 @@
+use std::raw
+
+extern {
+	fn malloc(size: usize) -> raw::PointerMut[u8]?
+	fn free(p: raw::PointerMut[u8])
+}
+
+fn main() throws {
+	unsafe {
+		let p = malloc(16) ?? return
+		let words: raw::PointerMut[i64] = p.cast[i64]()
+		words.write(41)
+		words.offset(1).write(1)
+		println(words.read() + words.offset(1).read())
+		free(p)
+	}
+}

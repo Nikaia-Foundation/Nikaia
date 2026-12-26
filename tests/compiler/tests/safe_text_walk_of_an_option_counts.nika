@@ -1,0 +1,32 @@
+// **`?.scalars` and `?.graphemes` of a text option are a `Seq?` that only
+// reads it** (ADR-320 D3, D9, ADR-279 D13, #3074): `label?.scalars?.count()`
+// has a type and counts as `label.scalars.count()` does, an `i64`, and the
+// caller uses its `String` again after handing it, positional or as an option.
+
+fn made() -> String {
+    return f"héllo{1}"
+}
+
+fn scalars(label: String?) -> i64 {
+    return label?.scalars?.count() ?? 0
+}
+
+fn graphemes(label: String?) -> i64 {
+    return label?.graphemes?.count() ?? 0
+}
+
+fn optioned(x: i64; label: String? = null) -> i64 {
+    let n = label?.scalars?.count() ?? 0
+    return n + x
+}
+
+fn main() throws {
+    let o = made()
+    println(scalars(o))
+    println(scalars(null))
+    println(graphemes(o))
+    println(graphemes(null))
+    println(optioned(1; label: o))
+    println(optioned(1))
+    println(o)
+}

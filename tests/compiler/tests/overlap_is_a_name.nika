@@ -1,0 +1,12 @@
+// `overlap` is no word of the language any more (ADR-async-v7, #991): the
+// block `overlap { … }` is gone, so a function, a parameter and a local may
+// be named so, and `overlap {` reads as the name followed by a block.
+
+fn overlap(overlap: i64) -> i64 {
+    return overlap + 1
+}
+
+fn main() throws {
+    let overlap = overlap(2)
+    println(f"{overlap}")
+}

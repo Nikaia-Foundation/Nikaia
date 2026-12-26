@@ -1,0 +1,1551 @@
+// crates/nikaia-compiler/src/landed.nika
+//
+// **A value pushed onto a list and read again is read where it landed**
+// (ADR-views-v5 D37, owner 2026-12-23, #4773). `team.push(p)` moves `p` into
+// `team`; a read of `p` after it is the element at the position the push gave
+// it, as long as nothing but pushes at the end changed the list between.
+//
+// Three parts: what a function's body says of its own push (`lands`, worked
+// out beside the inferred keeps, so a caller and the bounds walk read it
+// without the body), where a block's reads of a pushed name are reads of the
+// element and what ends that, and what the emitter writes for both.
+//
+// **In doubt, the push is a hand-over as any other**: the read is refused
+// (`NK2105`), which costs a `.clone()`; a landed read that is not one reads
+// another value.
+
+use std::collections
+
+// --- What the body says ---
+
+/// **The one push at a list's end each function's body makes** (D37):
+/// `lands` of every function and method of the unit, `team:p` where the only
+/// change of its `mut` parameter `team` is one push of its kept parameter `p`,
+/// on every path that returns. A body that hands both to such a function is
+/// one too, so this runs until a round adds nothing.
+pub fn keeps_lands(mut ledger: Ledger, units: ref Vec[ParsedView]) {
+	while true {
+		let mut found: collections::BTreeMap[String, String] = collections::BTreeMap()
+		for view in units {
+			for item in view.items {
+				match item.node {
+					Item::Fn { .. } => lands_of(view, item.node, "", ledger, found),
+					Item::Impl { target, methods, .. } => {
+						let owner = f"{view.words.resolve(target.name)}::"
+						for method in methods {
+							lands_of(view, method.node, owner, ledger, found)
+						}
+					},
+					else => {},
+				}
+			}
+		}
+		if found.is_empty() {
+			return
+		}
+		for (key, pair) in found {
+			let mut contract = ledger.functions[key] ?? continue
+			contract.lands.push(pair.clone())
+		}
+	}
+}
+
+fn lands_of(
+	view: ref ParsedView,
+	item: ref Item,
+	owner: String,
+	ledger: ref Ledger,
+	mut found: collections::BTreeMap[String, String],
+) {
+	match item {
+		Item::Fn { name, args, spread, body, .. } => {
+			let key = f"{owner}{view.text(name ?? return)}"
+			let contract = ledger.functions.get(key) ?? return
+			if spread != null || !contract.lands.is_empty() {
+				return
+			}
+			let signature = contract.signature ?? return
+			for list in args {
+				let onto = view.text(list.name)
+				let element = lands_element(signature, onto) ?? continue
+				for value in args {
+					let p = view.text(value.name)
+					if value.mutable
+						|| p == onto
+						|| !contract.keeps.contains(p)
+						|| (lands_param_type(signature, p) ?? continue) != element {
+						continue
+					}
+					if lands_once(view.words, body, ledger, onto, p) {
+						found.insert(key, f"{onto}:{p}")
+						return
+					}
+				}
+			}
+		},
+		else => {},
+	}
+}
+
+fn lands_param_type(signature: ref Signature, name: String) -> Ty? sync {
+	let at = copy_run_param_at(signature, name)
+	if at < 0 {
+		return null
+	}
+	return (signature.params.get(at) ?? return null).1.clone()
+}
+
+/// The element's type of the `mut` parameter `name`, where it is a `Vec`.
+fn lands_element(signature: ref Signature, name: String) -> Ty? sync {
+	if !signature.mutable.contains(name) {
+		return null
+	}
+	return lands_list_element(lands_param_type(signature, name) ?? return null)
+}
+
+/// Whether a value of type `value` lands as the element `element`: the same
+/// type, where an integer literal whose type is still open is the element's
+/// integer (Part I 2.2). A value that widens on the way, `T` into `T?`, is
+/// another type where it landed.
+fn lands_as(value: ref Ty, element: ref Ty) -> bool sync {
+	return match value {
+		Ty::OpenInteger => match element {
+			Ty::Named { name, args, view } => !view && args.len() == 0 && an_integer_name(name),
+			else => false,
+		},
+		Ty::Named { name: of, args: parts, view: seen } => match element {
+			Ty::Named { name, args, view } => of == name && seen == view && lands_all(parts, args),
+			else => false,
+		},
+		Ty::Tuple(parts) => match element {
+			Ty::Tuple(wanted) => lands_all(parts, wanted),
+			else => false,
+		},
+		Ty::Nullable(inner) => match element {
+			Ty::Nullable(wanted) => lands_as(inner, wanted),
+			else => false,
+		},
+		else => value == element,
+	}
+}
+
+/// `lands_as` of each part, as many on one side as on the other.
+fn lands_all(values: ref Array[Ty], elements: ref Array[Ty]) -> bool sync {
+	if values.len() != elements.len() {
+		return false
+	}
+	for k in 0..<values.len() {
+		if !lands_as(values[k], elements[k]) {
+			return false
+		}
+	}
+	return true
+}
+
+/// `T` of an owned `Vec[T]`.
+fn lands_list_element(ty: ref Ty) -> Ty? sync {
+	return match ty {
+		Ty::Named { name, args, view } => if name == "Vec" && !view && args.len() == 1 {
+			args[0].clone()
+		} else {
+			null
+		},
+		else => null,
+	}
+}
+
+/// **Whether every path of `body` that returns pushes `p` onto `list` once,
+/// and nothing else in it changes `list`**: one statement of the body itself
+/// is that push, no `return` stands before it, and every other place that
+/// names the list only reads it.
+fn lands_once(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	ledger: ref Ledger,
+	list: String,
+	p: String,
+) -> bool sync {
+	let mut at = -1
+	for i in 0..<body.stmts.len() as i64 {
+		if lands_statement(words, body.stmts[i].node, ledger, list, p) {
+			at = i
+			break
+		}
+	}
+	if at < 0 || rebinds(body, list, words) || rebinds(body, p, words) {
+		return false
+	}
+	for before in 0..<at {
+		if lands_may_return(body.stmts[before].node) {
+			return false
+		}
+	}
+	let all = visited_in_block(body)
+	// The push itself, then every place that only reads the list.
+	let mut reads = 1
+	for expr in all {
+		if lands_changes(words, expr, ledger, list) {
+			return false
+		}
+		reads = reads.wrapping_add(lands_reads(words, expr, ledger, list))
+	}
+	for block in check_visit_blocks_within(body) {
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Assign { target, .. } => {
+					if lands_root(words, target) == list {
+						return false
+					}
+				},
+				Stmt::Let { mutable, mut_names, value, .. } => {
+					if (mutable || mut_names.iter().any(fn(marked) { marked }))
+						&& lands_root(words, value) == list {
+						return false
+					}
+				},
+				Stmt::For { mutable, mut_names, iter, .. } => {
+					let changes = mutable || mut_names.iter().any(fn(marked) { marked })
+					if lands_root(words, iter) == list {
+						if changes {
+							return false
+						}
+						if copy_run_variable(words, iter) == list {
+							reads = reads.wrapping_add(1)
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return rebuilds_mentions_in(words, all, list) == reads
+}
+
+/// Whether a statement of the body is the push: `list.push(p)`, or a call of
+/// a function that makes it, also as `let x = f(list, p)` or `return f(list, p)`.
+fn lands_statement(
+	words: ref winnow_grammar::InternerContext,
+	stmt: ref Stmt,
+	ledger: ref Ledger,
+	list: String,
+	p: String,
+) -> bool sync {
+	let call = match stmt {
+		Stmt::Expr(value) => value.clone(),
+		Stmt::Let { value, .. } => value.clone(),
+		Stmt::Return(value) => (value ?? return false).clone(),
+		else => return false,
+	}
+	match call {
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			return words.resolve(method) == "push"
+				&& args.len() == 1
+				&& config.is_empty()
+				&& copy_run_variable(words, receiver) == list
+				&& copy_run_variable(words, args[0]) == p
+		},
+		Expr::Call { func, args, .. } => {
+			let contract = ledger.functions.get(copy_run_function_key(words, func)) ?? return false
+			for (onto, value) in lands_places(contract, args.len() as i64) {
+				let place = args.get(onto) ?? continue
+				let given = args.get(value) ?? continue
+				if copy_run_variable(words, place) == list && copy_run_variable(words, given) == p {
+					return true
+				}
+			}
+			return false
+		},
+		else => return false,
+	}
+}
+
+/// **Which arguments of a call of `contract` with `given` of them its body
+/// pushes, and onto which**: the list's place and the value's, counted without
+/// the receiver.
+pub fn lands_places(contract: ref FnContract, given: i64) -> Vec[(i64, i64)] sync {
+	let mut out: Vec[(i64, i64)] = []
+	if contract.lands.is_empty() {
+		return out
+	}
+	let signature = contract.signature ?? return out
+	let before = if signature.takes_a_receiver() { 1 } else { 0 }
+	if given != signature.params.len() as i64 - before {
+		return out
+	}
+	for pair in contract.lands {
+		let cut = pair.find(":") ?? continue
+		let onto = copy_run_param_at(signature, pair.before(cut.start)) - before
+		let value = copy_run_param_at(signature, pair.after(cut.end)) - before
+		if onto >= 0 && value >= 0 {
+			out.push((onto, value))
+		}
+	}
+	return out
+}
+
+/// Whether a `return` stands anywhere in the statement.
+fn lands_may_return(stmt: ref Stmt) -> bool sync {
+	match stmt {
+		Stmt::Return(_) => return true,
+		else => {},
+	}
+	for inner in check_visit_stmt_blocks(stmt) {
+		for block in check_visit_blocks_within(inner) {
+			for one in block.stmts {
+				match one.node {
+					Stmt::Return(_) => return true,
+					else => {},
+				}
+			}
+		}
+	}
+	return visited_in_stmt(stmt).iter().any(fn(expr) {
+		match expr {
+			Expr::Return(_, _) => true,
+			else => false,
+		}
+	})
+}
+
+/// Whether an expression may change an element of `list` through a place of
+/// it: a method called on one, a `match` over one, or one handed to what may
+/// take it `mut`.
+fn lands_changes(
+	words: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+	ledger: ref Ledger,
+	list: String,
+) -> bool sync {
+	match expr {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			return (copy_run_variable(words, receiver) == ""
+					&& lands_root(words, receiver) == list
+					&& !lands_only_reads(words.resolve(method)))
+				|| lands_hands_a_part(words, args, list)
+		},
+		Expr::SafeMethod { receiver, args, .. } => {
+			return lands_root(words, receiver) == list || lands_hands_a_part(words, args, list)
+		},
+		Expr::Match { value, .. } => return lands_root(words, value) == list,
+		Expr::Call { func, args, .. } => {
+			let key = copy_run_function_key(words, func)
+			if key == "println" || key == "print" || key == "eprintln" || key == "assert" {
+				return false
+			}
+			let signature = ledger.functions.get(key)?.signature
+				?? return lands_hands_a_part(words, args, list)
+			for i in 0..<args.len() as i64 {
+				if copy_run_variable(words, args[i]) == ""
+					&& lands_root(words, args[i]) == list
+					&& (i >= signature.params.len() as i64
+							|| signature.mutable.contains(signature.params[i].0)) {
+								return true
+							}
+			}
+			return false
+		},
+		else => return false,
+	}
+}
+
+fn lands_hands_a_part(
+	words: ref winnow_grammar::InternerContext,
+	args: ref Vec[Expr],
+	list: String,
+) -> bool sync {
+	return args.iter().any(fn(arg) {
+		copy_run_variable(words, arg) == "" && lands_root(words, arg) == list
+	})
+}
+
+/// The name a place starts at, "" where it is none.
+fn lands_root(words: ref winnow_grammar::InternerContext, place: ref Expr) -> String sync {
+	return root_of(words, place) ?? ""
+}
+
+/// The methods of a list, and of an element, that change nothing.
+fn lands_only_reads(method: String) -> bool sync {
+	return method == "len" || method == "is_empty" || method == "contains" || method == "iter"
+}
+
+/// How often an expression names `list` in a way that only reads it: a
+/// reading method, an element by its position, or an argument that is lent.
+fn lands_reads(
+	words: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+	ledger: ref Ledger,
+	list: String,
+) -> i64 sync {
+	match expr {
+		Expr::MethodCall { receiver, method, .. } => {
+			if copy_run_variable(words, receiver) == list
+				&& lands_only_reads(words.resolve(method)) {
+				return 1
+			}
+			return 0
+		},
+		Expr::Index { base, .. } => {
+			return if copy_run_variable(words, base) == list { 1 } else { 0 }
+		},
+		Expr::Call { func, args, .. } => {
+			let contract = ledger.functions.get(copy_run_function_key(words, func)) ?? return 0
+			let signature = contract.signature ?? return 0
+			if signature.params.len() != args.len() {
+				return 0
+			}
+			let mut count = 0
+			for i in 0..<args.len() as i64 {
+				let named = signature.params[i].0.clone()
+				if copy_run_variable(words, args[i]) == list
+					&& !signature.mutable.contains(named)
+					&& !contract.keeps.contains(named) {
+					count += 1
+				}
+			}
+			return count
+		},
+		else => return 0,
+	}
+}
+
+// --- Which reads are the element's, and what ends that ---
+
+/// **A push whose value may be read where it landed**: the statement, the name
+/// pushed and the list, each with its binding.
+pub struct Landing {
+	pub from: i64,
+	pub end: i64,
+	pub name: String,
+	pub binding: i64?,
+	pub ty: Ty,
+	pub list: String,
+	/// The list as the push names it.
+	pub place: Expr,
+	pub onto: i64?,
+	/// Whether the list is a `mut` parameter: a `match` over a part of it may
+	/// take that part out (ADR-views-v5 D33).
+	pub lent: bool,
+	/// Whether the list is declared in the push's own block, and ends with it.
+	pub within: bool,
+	/// The end of the last statement of the block that names the value, and
+	/// of the block; the push's own end where nothing names it.
+	pub until: i64,
+	pub block_end: i64,
+}
+
+/// What ended the reading before a refused read: the statement, and what it
+/// did to the list, in words.
+pub struct LandedEnd {
+	pub from: i64,
+	pub end: i64,
+	pub what: String,
+}
+
+/// What the statements between the push and a read did.
+struct LandedState {
+	ended: LandedEnd?,
+	/// The list's name is another binding's from here.
+	hidden: bool,
+	/// The value was handed over or changed: `NK2105` as for any value.
+	gone: bool,
+	/// The name was given a new value.
+	over: bool,
+}
+
+/// What a statement, or a block of them, does to the list and to the value.
+struct LandedEffect {
+	ended: LandedEnd?,
+	grows: bool,
+	gone: bool,
+}
+
+fn landed_nothing_yet() -> LandedEffect sync {
+	return LandedEffect { ended: null, grows: false, gone: false }
+}
+
+/// **A statement that pushes a whole name onto a list, once** (D37): noted
+/// where the checker has just walked it, and decided where the body ends. Not
+/// in a lambda or a task, not a name declared outside a loop around the push.
+fn check_landed_push(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+	at: i64,
+) sync {
+	if state.reading_only || state.task_bindings.len() > 0 || state.handed.is_empty() {
+		return
+	}
+	let stmt = block.stmts.get(at) ?? return
+	let from = stmt.span.start as i64
+	let (place, value) = landed_pair(state, world, stmt.node) ?? return
+	let list = copy_run_variable(world.words, place)
+	let name = copy_run_variable(world.words, value)
+	if list == "" || name == "" || list == name {
+		return
+	}
+	let all = visited_in_stmt(stmt.node)
+	if rebuilds_mentions_in(world.words, all, list) != 1
+		|| rebuilds_mentions_in(world.words, all, name) != 1 {
+		return
+	}
+	let bound = state.binding(name)?.clone() ?? return
+	let onto = state.binding(list)?.clone() ?? return
+	if bound.lent
+		|| bound.view_of != ""
+		|| bound.changing
+		|| bound.constant != null
+		|| bound.ty.is_a_view()
+		|| state.lent_here(name)
+		|| onto.lent
+		|| onto.view_of != ""
+		|| state.lent_here(list) {
+		return
+	}
+	let element = lands_list_element(onto.ty) ?? return
+	if !lands_as(bound.ty, element) {
+		return
+	}
+	if !state.handed.iter().any(fn(taken) {
+		taken.from == from
+			&& taken.path == name
+			&& taken.copy_at < 0
+			&& (taken.binding ?? -1) == bound.id
+	}) {
+		return
+	}
+	let frame = state.frame_of(name)
+	for repeat in state.repeats {
+		if repeat.what != "loop" || repeat.frame > frame {
+			return
+		}
+	}
+	let count = block.stmts.len() as i64
+	let mut last = count - 1
+	while last > at {
+		let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+		names_in_statement((block.stmts.get(last) ?? break).node, world.words, named)
+		if named.contains(name) {
+			break
+		}
+		last -= 1
+	}
+	if last > at {
+		let added = state.facts.landed_onto.insert((list.clone(), name.clone()))
+	}
+	let until = block.stmts.get(last) ?? return
+	let closing = block.stmts.last() ?? return
+	state.flow.landings.push(Landing {
+		from: from,
+		end: stmt.span.end as i64,
+		name: name,
+		binding: bound.id,
+		ty: element,
+		list: list.clone(),
+		place: place.clone(),
+		onto: onto.id,
+		lent: onto.changing,
+		within: state.frame_of(list) == state.scope.len() as i64 - 1,
+		until: until.span.end as i64,
+		block_end: closing.span.end as i64,
+	})
+}
+
+/// The list and the value of a statement that is such a push, or a call of
+/// what makes it; a call bound by a `let` only where its result views nothing.
+fn landed_pair(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	stmt: ref Stmt,
+) -> (Expr, Expr)? sync {
+	let mut bound = false
+	let call = match stmt {
+		Stmt::Expr(value) => value.clone(),
+		Stmt::Let { value, .. } => {
+			bound = true
+			value.clone()
+		},
+		else => return null,
+	}
+	match call {
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			if world.words.resolve(method) == "push"
+				&& args.len() == 1
+				&& config.is_empty()
+				&& copy_run_variable(world.words, receiver) != "" {
+				return if bound { null } else { (receiver.clone(), args[0].clone()) }
+			}
+			let key = state.facts.method_callees.get(id_of(receiver) as i64) ?? return null
+			return landed_arguments(landed_contract(world, key) ?? return null, args, bound)
+		},
+		Expr::Call { func, args, .. } => {
+			let key = copy_run_function_key(world.words, func)
+			// A local of the name holds a function value (D37).
+			if key == "" || state.binding(key) != null {
+				return null
+			}
+			return landed_arguments(landed_contract(world, key) ?? return null, args, bound)
+		},
+		else => return null,
+	}
+}
+
+fn landed_contract(world: ref CheckWorld, key: String) -> FnContract? sync {
+	return world.own.functions.get(key)?.clone() ?? world.library.functions.get(key)?.clone()
+}
+
+fn landed_arguments(
+	contract: ref FnContract,
+	args: ref Vec[Expr],
+	bound: bool,
+) -> (Expr, Expr)? sync {
+	if bound && !contract.borrows.is_empty() {
+		return null
+	}
+	for (list, value) in lands_places(contract, args.len() as i64) {
+		return ((args.get(list) ?? continue).clone(), (args.get(value) ?? continue).clone())
+	}
+	return null
+}
+
+/// **Which later reads of each pushed name are the element's** (D37), asked
+/// where the body ends and before anything that decides by a name's last
+/// read: each is a read of the list from here on.
+fn landed_reads_decided(mut state: CheckState, world: ref CheckWorld, body: ref Block) sync {
+	if state.flow.landings.is_empty() {
+		return
+	}
+	let landings = state.flow.landings.clone()
+	// A view of the value is one of the list.
+	let loans = state.flow.clone_loans.clone()
+	for one in landings {
+		for (viewer, of) in loans {
+			if of == one.binding {
+				state.flow.clone_loans.push((viewer.clone(), one.onto))
+			}
+		}
+	}
+	let blocks = check_visit_blocks_within(body)
+	// A read in a condition is recorded under the condition's own span, so
+	// each is looked up by its node.
+	let mut reads: collections::BTreeMap[i64, Vec[i64]] = collections::BTreeMap()
+	for (key, index) in state.flow.read_index {
+		reads.entry(key.0).or_default().push(index)
+	}
+	for one in landings {
+		if one.until <= one.end {
+			continue
+		}
+		for block in blocks {
+			for i in 0..<block.stmts.len() as i64 {
+				if block.stmts[i].span.start as i64 == one.from
+					&& landed_pair(state, world, block.stmts[i].node) != null {
+					let start = LandedState { ended: null, hidden: false, gone: false, over: false }
+					landed_walk(state, world, one, reads, block, i + 1, start, 0, false)
+				}
+			}
+		}
+	}
+}
+
+/// The statements of `block` from `from`, each read of the value judged by
+/// what stands before it. `loops` counts the loops between the push's block
+/// and this one, `caught` says a `catch` stands between them.
+fn landed_walk(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	one: ref Landing,
+	reads: ref collections::BTreeMap[i64, Vec[i64]],
+	block: ref Block,
+	from: i64,
+	before: ref LandedState,
+	loops: i64,
+	caught: bool,
+) sync {
+	let mut now = before.clone()
+	for i in from..<block.stmts.len() as i64 {
+		if now.over {
+			return
+		}
+		let stmt = block.stmts.get(i) ?? return
+		let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+		names_in_statement(stmt.node, world.words, named)
+		if named.contains(one.list) || named.contains(one.name) {
+			let tail = i == block.stmts.len() as i64 - 1
+			landed_statement(
+				state,
+				world,
+				one,
+				reads,
+				stmt.node,
+				stmt.span,
+				tail,
+				now,
+				loops,
+				caught,
+			)
+		}
+		match stmt.node {
+			Stmt::Let { names, .. } => {
+				for word in names {
+					if world.words.resolve(word) == one.list {
+						now.hidden = true
+						now.ended = now.ended ?? LandedEnd {
+							from: stmt.span.start as i64,
+							end: stmt.span.end as i64,
+							what: "declared anew",
+						}
+					}
+				}
+			},
+			Stmt::Comptime { name, .. } => if world.words.resolve(name) == one.list {
+				now.hidden = true
+			},
+			else => {},
+		}
+	}
+}
+
+fn landed_statement(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	one: ref Landing,
+	reads: ref collections::BTreeMap[i64, Vec[i64]],
+	stmt: ref Stmt,
+	span: ref Span,
+	tail: bool,
+	mut now: LandedState,
+	loops: i64,
+	caught: bool,
+) sync {
+	let hidden = landed_nodes_out_of_reach(stmt)
+	let blocks = landed_blocks(stmt, hidden)
+	let own = landed_own(stmt, blocks)
+	let effect = landed_effect(state, world, one, stmt, span, own)
+	let looping = landed_is_a_loop(stmt)
+	let catches = caught || landed_catches(stmt, own)
+	let inside = if looping { loops.wrapping_add(1) } else { loops }
+	let mut within = landed_nothing_yet()
+	for inner in blocks {
+		landed_block_effect(state, world, one, inner, inside, catches, within)
+	}
+	let a_while = match stmt {
+		Stmt::While { .. } => true,
+		else => false,
+	}
+	// **The next round reads after what this one did.**
+	if a_while {
+		landed_after(now, within)
+	}
+	let first = match stmt {
+		Stmt::Expr(value) => match value {
+			Expr::If { .. } => true,
+			else => false,
+		},
+		else => false,
+	}
+	// A `for` reads what it walks once, before its body: a view of the list
+	// the walk holds is judged with the others.
+	let apart = first || looping || (within.ended == null && !within.grows)
+	let good = now.ended == null
+		&& !now.hidden
+		&& !now.gone
+		&& effect.ended == null
+		&& !effect.grows
+		&& !effect.gone
+		&& apart
+	landed_reads_judged(state, world, one, reads, stmt, span, tail, own, hidden, good, now.ended)
+	landed_after(now, effect)
+	if landed_branches(stmt) {
+		if looping {
+			landed_after(now, within)
+		}
+	} else {
+		landed_after(now, within)
+	}
+	for inner in blocks {
+		let mut there = now.clone()
+		if landed_binds(world, stmt, own, one.list) {
+			there.hidden = true
+		}
+		landed_walk(state, world, one, reads, inner, 0, there, inside, catches)
+	}
+	landed_after(now, within)
+	if landed_gives_whole(world, stmt, one.name) {
+		now.over = true
+	}
+}
+
+fn landed_after(mut now: LandedState, effect: ref LandedEffect) sync {
+	if now.ended == null {
+		now.ended = effect.ended?.clone()
+	}
+	if effect.gone {
+		now.gone = true
+	}
+}
+
+/// Each read of the value the statement makes itself: the element's where
+/// `good`, and not where the value would be moved out of its place.
+fn landed_reads_judged(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	one: ref Landing,
+	reads: ref collections::BTreeMap[i64, Vec[i64]],
+	stmt: ref Stmt,
+	span: ref Span,
+	tail: bool,
+	own: ref Vec[ref Expr],
+	hidden: ref collections::BTreeSet[i64],
+	good: bool,
+	ended: ref LandedEnd?,
+) sync {
+	let start = span.start as i64
+	let moving = landed_moving(state, stmt, start, tail, own)
+	let written = match stmt {
+		Stmt::Assign { target, op, .. } => if op == null { id_of(target) as i64 } else { -1 },
+		else => -1,
+	}
+	let mut around: collections::BTreeMap[i64, ref Expr] = collections::BTreeMap()
+	for expr in own {
+		match expr {
+			Expr::Field { base, .. } => {
+				let added = around.insert(id_of(base) as i64, expr)
+			},
+			Expr::Index { base, .. } => {
+				let added = around.insert(id_of(base) as i64, expr)
+			},
+			else => {},
+		}
+	}
+	for expr in own {
+		if copy_run_variable(world.words, expr) != one.name {
+			continue
+		}
+		let node = id_of(expr) as i64
+		// `p = …` writes the name, and reads nothing.
+		if node == written {
+			continue
+		}
+		let element = good
+			&& !hidden.contains(node)
+			&& !landed_moved(state, world, one, node, moving, around)
+		let found = reads.get(node) ?? continue
+		for index in found {
+			let read = state.reads_on_paths.get(index)?.clone() ?? continue
+			// `p = p.add(x)` works in the value's own buffer, which the list has.
+			if read.binding != one.binding || state.facts.consumed_last_uses.contains(node) {
+				continue
+			}
+			if element {
+				let added = state.flow.landed_reads.insert(index)
+				state.facts.landed_reads.insert(node, one.from)
+				state.facts.landed_pushes.insert(one.from, one.place.clone())
+				state.facts.pos_views.insert((-1 as i64).wrapping_sub(one.from), [(one.name.clone(), one.place.clone())])
+				state.reads_on_paths.push(CheckRead {
+					path: one.list.clone(),
+					at: read.at,
+					choices: read.choices.clone(),
+					seq: read.seq,
+					binding: one.onto,
+				})
+			} else if ended != null {
+				state.flow.landed_ends.insert(index, (ended ?? continue).clone())
+			}
+		}
+	}
+}
+
+/// Whether the place read at `node`, the name or a part of it, stands where
+/// its value is wanted, and its type does not copy.
+fn landed_moved(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	one: ref Landing,
+	node: i64,
+	moving: ref collections::BTreeSet[i64],
+	around: ref collections::BTreeMap[i64, ref Expr],
+) -> bool sync {
+	let mut at = node
+	let mut ty: Ty? = one.ty.clone()
+	while around.contains_key(at) {
+		let place = around.get(at) ?? break
+		match place {
+			Expr::Field { name, .. } => {
+				let owner = match ty ?? Ty::Unknown {
+					Ty::Named { name: of, .. } => of.clone(),
+					else => "",
+				}
+				let fields = state.structs.get(owner)
+				ty = match fields {
+					null => null,
+					known => check_core_flow_field_type(known, world.words.resolve(name)),
+				}
+			},
+			else => {
+				ty = lands_list_element(ty ?? Ty::Unknown)
+			},
+		}
+		at = id_of(place) as i64
+	}
+	let held = ty ?? Ty::Unknown
+	if moving.contains((-2 as i64).wrapping_sub(at)) {
+		return !landed_text_or_none(held) && !a_copy_by_value(held)
+	}
+	return moving.contains(at) && !a_copy_by_value(held)
+}
+
+/// Text that may be missing: `p.nick ?? "none"` reads it as a view.
+fn landed_text_or_none(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Nullable(inner) => names_text(inner),
+		else => false,
+	}
+}
+
+/// The expressions of the statement whose value is wanted where they stand:
+/// a place there is moved out of, which an element is not. The left side of a
+/// `??` that is itself only read stands under `-2 - id`: text there is a view.
+fn landed_moving(
+	state: ref CheckState,
+	stmt: ref Stmt,
+	start: i64,
+	tail: bool,
+	own: ref Vec[ref Expr],
+) -> collections::BTreeSet[i64] sync {
+	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
+	match stmt {
+		Stmt::Let { value, .. } => if !state.facts.lent_lets.contains(start) {
+			let added = out.insert(id_of(value) as i64)
+		},
+		Stmt::Assign { value, .. } => {
+			let added = out.insert(id_of(value) as i64)
+		},
+		Stmt::Return(value) => {
+			if value != null {
+				let added = out.insert(id_of(value ?? return out) as i64)
+			}
+		},
+		Stmt::Emit(value) => {
+			let added = out.insert(id_of(value) as i64)
+		},
+		Stmt::Expr(value) => if tail {
+			let added = out.insert(id_of(value) as i64)
+		},
+		else => {},
+	}
+	for expr in own {
+		match expr {
+			Expr::Return(value, _) => {
+				if value != null {
+					let added = out.insert(id_of(value ?? continue) as i64)
+				}
+			},
+			Expr::Throw(value, _) => {
+				let added = out.insert(id_of(value) as i64)
+			},
+			Expr::ListLit { items, .. } => landed_all_moving(items, out),
+			Expr::Tuple(parts, _) => landed_all_moving(parts, out),
+			Expr::ListRepeat { value, .. } => {
+				let added = out.insert(id_of(value) as i64)
+			},
+			Expr::StructLit { fields, .. } => {
+				for field in fields {
+					let added = out.insert(id_of(field.value ?? continue) as i64)
+				}
+			},
+			Expr::With { base, fields, .. } => {
+				let added = out.insert(id_of(base) as i64)
+				for field in fields {
+					let more = out.insert(id_of(field.value ?? continue) as i64)
+				}
+			},
+			Expr::Coalesce { value, fallback, .. } => {
+				let left = id_of(value) as i64
+				let wanted = out.contains(id_of(expr) as i64)
+				let added = out.insert(if wanted { left } else { (-2 as i64).wrapping_sub(left) })
+				let more = out.insert(id_of(fallback) as i64)
+			},
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					let added = out.insert(id_of(arm.body) as i64)
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+fn landed_all_moving(all: ref Vec[Expr], mut out: collections::BTreeSet[i64]) sync {
+	for expr in all {
+		let added = out.insert(id_of(expr) as i64)
+	}
+}
+
+/// **What the statement itself does**, its nested blocks left out: every
+/// place that names the list and is not known to read it, or to push at its
+/// end, ends the reading.
+fn landed_effect(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	one: ref Landing,
+	stmt: ref Stmt,
+	span: ref Span,
+	own: ref Vec[ref Expr],
+) -> LandedEffect sync {
+	let start = span.start as i64
+	let mut out = landed_nothing_yet()
+	let whole = landed_gives_whole(world, stmt, one.name)
+	let mut handed = false
+	for taken in state.handed {
+		if taken.from != start || taken.copy_at >= 0 {
+			continue
+		}
+		// A `let` that lends hands nothing on.
+		if state.facts.lent_lets.contains(start) {
+			continue
+		}
+		if taken.binding == one.onto {
+			handed = true
+		} else if taken.binding == one.binding {
+			out.gone = true
+		}
+	}
+	let (_, from, to) = state.flow.statement_changes.get(start)?.clone() ?? (0, 0, 0)
+	let mut changed = false
+	for i in from..<to {
+		let (_, binding) = state.flow.changes_bound.get(i)?.clone() ?? break
+		if (one.binding ?? -1) == binding && !whole {
+			out.gone = true
+		}
+		if (one.onto ?? -1) == binding {
+			changed = true
+		}
+	}
+	let mut ends = handed
+	let mut what = if handed { "handed over" } else { "changed" }
+	let mut reads = 0
+	let mut grown = 0
+	for expr in own {
+		if state.facts.relent_args.contains(id_of(expr) as i64)
+			&& lands_root(world.words, expr) == one.name {
+			out.gone = true
+		}
+		if landed_changes(state, world, one, expr) {
+			ends = true
+		}
+		let (read, grows) = landed_reads_of(state, world, one, expr)
+		reads = reads.wrapping_add(read)
+		grown = grown.wrapping_add(grows)
+	}
+	match stmt {
+		Stmt::Assign { target, .. } => {
+			let root = lands_root(world.words, target)
+			if root == one.list {
+				ends = true
+				if copy_run_variable(world.words, target) == one.list {
+					what = "given a new value"
+				}
+			} else if root == one.name && !whole {
+				out.gone = true
+			}
+		},
+		Stmt::Let { mutable, mut_names, value, .. } => {
+			if (mutable || mut_names.iter().any(fn(marked) { marked }))
+				&& lands_root(world.words, value) == one.list {
+				ends = true
+			}
+		},
+		Stmt::For { mutable, mut_names, iter, .. } => {
+			if lands_root(world.words, iter) == one.list {
+				if mutable || mut_names.iter().any(fn(marked) { marked }) {
+					ends = true
+				} else if state.facts.owned_loops.contains(start) {
+					ends = true
+					what = "handed over"
+				} else if copy_run_variable(world.words, iter) == one.list {
+					reads = reads.wrapping_add(1)
+				}
+			}
+			if lands_root(world.words, iter) == one.name
+				&& (mutable || mut_names.iter().any(fn(marked) { marked })) {
+				out.gone = true
+			}
+		},
+		else => {},
+	}
+	let mentions = rebuilds_mentions_in(world.words, own, one.list)
+	if mentions > 0 && mentions != reads.wrapping_add(grown) {
+		let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+		names_in_statement(stmt, world.words, named)
+		if named.contains(one.list) {
+			ends = true
+		}
+	}
+	if changed && grown == 0 && landed_blocks(stmt, landed_nodes_out_of_reach(stmt)).is_empty() {
+		ends = true
+	}
+	if ends {
+		out.ended = LandedEnd { from: start, end: span.end as i64, what: what }
+	}
+	out.grows = grown > 0
+	return out
+}
+
+/// What the statements of `block` do in any order, but for a block that
+/// leaves past every later read.
+fn landed_block_effect(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	one: ref Landing,
+	block: ref Block,
+	loops: i64,
+	caught: bool,
+	mut out: LandedEffect,
+) sync {
+	if landed_leaves(block, loops, caught) {
+		return
+	}
+	for stmt in block.stmts {
+		let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+		names_in_statement(stmt.node, world.words, named)
+		if !named.contains(one.list) && !named.contains(one.name) {
+			continue
+		}
+		let blocks = landed_blocks(stmt.node, landed_nodes_out_of_reach(stmt.node))
+		let own = landed_own(stmt.node, blocks)
+		let effect = landed_effect(state, world, one, stmt.node, stmt.span, own)
+		if out.ended == null {
+			out.ended = effect.ended?.clone()
+		}
+		if effect.grows {
+			out.grows = true
+		}
+		if effect.gone || landed_gives_whole(world, stmt.node, one.name) {
+			out.gone = true
+		}
+		let inside = if landed_is_a_loop(stmt.node) { loops.wrapping_add(1) } else { loops }
+		for inner in blocks {
+			landed_block_effect(
+				state,
+				world,
+				one,
+				inner,
+				inside,
+				caught || landed_catches(stmt.node, own),
+				out,
+			)
+		}
+	}
+}
+
+/// Whether nothing of the push's block runs after `block`: its last statement
+/// returns, or goes round or out of the loop the push stands in too.
+fn landed_leaves(block: ref Block, loops: i64, caught: bool) -> bool sync {
+	if caught || block.stmts.is_empty() {
+		return false
+	}
+	let returns = match block.stmts[block.stmts.len() - 1].node {
+		Stmt::Return(_) => true,
+		Stmt::Break => false,
+		Stmt::Continue => false,
+		else => return false,
+	}
+	if loops == 0 {
+		return true
+	}
+	if !returns {
+		return false
+	}
+	for inner in check_visit_blocks_within(block) {
+		for stmt in inner.stmts {
+			match stmt.node {
+				Stmt::Break => return false,
+				Stmt::Continue => return false,
+				else => {},
+			}
+		}
+	}
+	return !visited_in_block(block).iter().any(fn(expr) {
+		match expr {
+			Expr::Break(_) => true,
+			Expr::Continue(_) => true,
+			else => false,
+		}
+	})
+}
+
+/// Whether an expression may change an element of the list through a place
+/// of it, or a guard of a `match` names the list.
+fn landed_changes(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	one: ref Landing,
+	expr: ref Expr,
+) -> bool sync {
+	match expr {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if copy_run_variable(world.words, receiver) == ""
+				&& lands_root(world.words, receiver) == one.list
+				&& !lands_only_reads(world.words.resolve(method))
+				&& !landed_receiver_lent(state, world, receiver) {
+				return true
+			}
+			let key = state.facts.method_callees.get(id_of(receiver) as i64)?.clone() ?? ""
+			return landed_part_changed(world, one, key, args, 1)
+		},
+		Expr::SafeMethod { receiver, args, .. } => {
+			return lands_root(world.words, receiver) == one.list
+				|| lands_hands_a_part(world.words, args, one.list)
+		},
+		Expr::Match { value, arms, .. } => {
+			if one.lent && lands_root(world.words, value) == one.list {
+				return true
+			}
+			for arm in arms {
+				let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+				names_in(arm.guard ?? continue, world.words, named)
+				if named.contains(one.list) {
+					return true
+				}
+			}
+			return false
+		},
+		Expr::Call { func, args, .. } => {
+			let key = copy_run_function_key(world.words, func)
+			if key == "println" || key == "print" || key == "eprintln" || key == "assert" {
+				return false
+			}
+			return landed_part_changed(world, one, key, args, 0)
+		},
+		else => return false,
+	}
+}
+
+/// Whether a method only reads its receiver, by the contract it resolved to.
+fn landed_receiver_lent(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	receiver: ref Expr,
+) -> bool sync {
+	let key = state.facts.method_callees.get(id_of(receiver) as i64) ?? return false
+	let contract = landed_contract(world, key) ?? return false
+	let signature = contract.signature?.clone() ?? return false
+	return signature.takes_a_receiver()
+		&& !signature.mutable.contains("self")
+		&& !contract.keeps.contains("self")
+}
+
+/// Whether one of the arguments is a part of the list handed where the callee
+/// may change it; `before` is 1 where the first parameter is the receiver.
+fn landed_part_changed(
+	world: ref CheckWorld,
+	one: ref Landing,
+	key: String,
+	args: ref Vec[Expr],
+	before: i64,
+) -> bool sync {
+	if !lands_hands_a_part(world.words, args, one.list) {
+		return false
+	}
+	let signature = landed_contract(world, key)?.signature ?? return true
+	let skipped = if before == 1 && signature.takes_a_receiver() { 1 } else { 0 }
+	for i in 0..<args.len() as i64 {
+		if copy_run_variable(world.words, args[i]) == ""
+			&& lands_root(world.words, args[i]) == one.list
+			&& (i + skipped >= signature.params.len() as i64
+					|| signature.mutable.contains(signature.params[i + skipped].0)) {
+						return true
+					}
+	}
+	return false
+}
+
+/// How often an expression names the list in a way that only reads it, and
+/// how often in a way that only pushes at its end.
+fn landed_reads_of(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	one: ref Landing,
+	expr: ref Expr,
+) -> (i64, i64) sync {
+	match expr {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let named = world.words.resolve(method)
+			let key = state.facts.method_callees.get(id_of(receiver) as i64)?.clone() ?? ""
+			let mut reads = 0
+			let mut grows = 0
+			if copy_run_variable(world.words, receiver) == one.list {
+				if named == "push" {
+					grows += 1
+				} else if lands_only_reads(named) || landed_receiver_lent(state, world, receiver) {
+					reads += 1
+				}
+			}
+			let (read, grown) = landed_lent_to(world, one, key, args)
+			return (reads.wrapping_add(read), grows.wrapping_add(grown))
+		},
+		Expr::Index { base, .. } => {
+			return if copy_run_variable(world.words, base) == one.list { (1, 0) } else { (0, 0) }
+		},
+		Expr::Call { func, args, .. } => {
+			let key = copy_run_function_key(world.words, func)
+			return landed_lent_to(world, one, key, args)
+		},
+		else => return (0, 0),
+	}
+}
+
+/// The arguments that are the whole list: how many are only read, and how
+/// many the callee only pushes one value onto.
+fn landed_lent_to(
+	world: ref CheckWorld,
+	one: ref Landing,
+	key: String,
+	args: ref Vec[Expr],
+) -> (i64, i64) sync {
+	if !args.iter().any(fn(arg) { copy_run_variable(world.words, arg) == one.list }) {
+		return (0, 0)
+	}
+	let contract = landed_contract(world, key) ?? return (0, 0)
+	let signature = contract.signature?.clone() ?? return (0, 0)
+	let before = if signature.takes_a_receiver() { 1 } else { 0 }
+	if signature.params.len() as i64 - before != args.len() as i64 {
+		return (0, 0)
+	}
+	let mut reads = 0
+	let mut grows = 0
+	for i in 0..<args.len() as i64 {
+		if copy_run_variable(world.words, args[i]) != one.list {
+			continue
+		}
+		let named = signature.params[i + before].0
+		if !signature.mutable.contains(named) && !contract.keeps.contains(named) {
+			reads += 1
+		} else if lands_places(contract, args.len() as i64).iter().any(fn(pair) { pair.0 == i }) {
+			grows += 1
+		}
+	}
+	return (reads, grows)
+}
+
+/// The nodes that run in a lambda, a task or a `select`: a landed value is
+/// not read there (D37).
+fn landed_nodes_out_of_reach(stmt: ref Stmt) -> collections::BTreeSet[i64] sync {
+	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
+	for expr in visited_in_stmt(stmt) {
+		let apart = match expr {
+			Expr::Closure { .. } => true,
+			Expr::Spawn { .. } => true,
+			Expr::Async(_, _, _, _, _) => true,
+			Expr::AsyncGroup(_, _, _, _, _) => true,
+			Expr::Select(_, _, _, _, _, _) => true,
+			else => false,
+		}
+		if apart {
+			for inner in visited_in_expr(expr) {
+				if id_of(inner) != id_of(expr) {
+					let added = out.insert(id_of(inner) as i64)
+				}
+			}
+		}
+	}
+	return out
+}
+
+/// The blocks directly in the statement that run where it does.
+fn landed_blocks(stmt: ref Stmt, hidden: ref collections::BTreeSet[i64]) -> Vec[ref Block] sync {
+	let mut out: Vec[ref Block] = []
+	for block in check_visit_stmt_blocks(stmt) {
+		let nodes = visited_in_block(block)
+		if hidden.is_empty()
+			|| nodes.iter().any(fn(expr) { !hidden.contains(id_of(expr) as i64) }) {
+			out.push(block)
+		}
+	}
+	return out
+}
+
+/// The expressions of the statement that stand in none of `blocks`.
+fn landed_own(stmt: ref Stmt, blocks: ref Vec[ref Block]) -> Vec[ref Expr] sync {
+	let mut inner: collections::BTreeSet[i64] = collections::BTreeSet()
+	for block in blocks {
+		for expr in visited_in_block(block) {
+			let added = inner.insert(id_of(expr) as i64)
+		}
+	}
+	let mut out: Vec[ref Expr] = []
+	for expr in visited_in_stmt(stmt) {
+		if !inner.contains(id_of(expr) as i64) {
+			out.push(expr)
+		}
+	}
+	return out
+}
+
+fn landed_is_a_loop(stmt: ref Stmt) -> bool sync {
+	return match stmt {
+		Stmt::For { .. } => true,
+		Stmt::While { .. } => true,
+		else => false,
+	}
+}
+
+/// Whether a failure in one of the statement's blocks may be caught by it.
+fn landed_catches(stmt: ref Stmt, own: ref Vec[ref Expr]) -> bool sync {
+	let handled = match stmt {
+		Stmt::For { handler, .. } => handler != null,
+		else => false,
+	}
+	return handled || own.iter().any(fn(expr) {
+		match expr {
+			Expr::TryCatch { .. } => true,
+			else => false,
+		}
+	})
+}
+
+/// Whether the statement's blocks are ways apart, or a loop's turn: what one
+/// does is not before what another reads.
+fn landed_branches(stmt: ref Stmt) -> bool sync {
+	return match stmt {
+		Stmt::For { handler, .. } => handler == null,
+		Stmt::While { .. } => true,
+		Stmt::Expr(value) => match value {
+			Expr::If { cond, .. } => cond_holds_no_block(cond),
+			Expr::Block(_, _) => true,
+			else => false,
+		},
+		else => false,
+	}
+}
+
+fn cond_holds_no_block(cond: ref Expr) -> bool sync {
+	return !visited_in_expr(cond).iter().any(fn(expr) {
+		match expr {
+			Expr::Block(_, _) => true,
+			Expr::If { .. } => true,
+			Expr::Closure { .. } => true,
+			Expr::TryCatch { .. } => true,
+			else => false,
+		}
+	})
+}
+
+/// Whether the statement binds `list` for its blocks: a `for`'s name, or a
+/// name in a `match`.
+fn landed_binds(
+	world: ref CheckWorld,
+	stmt: ref Stmt,
+	own: ref Vec[ref Expr],
+	list: String,
+) -> bool sync {
+	match stmt {
+		Stmt::For { bindings, .. } => {
+			for word in bindings {
+				if world.words.resolve(word) == list {
+					return true
+				}
+			}
+		},
+		else => {},
+	}
+	for expr in own {
+		match expr {
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					if pattern_names(world, arm.pattern).contains(list) {
+						return true
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// `p = …`: the name holds another value from here on.
+fn landed_gives_whole(world: ref CheckWorld, stmt: ref Stmt, name: String) -> bool sync {
+	return match stmt {
+		Stmt::Assign { target, op, .. } => op == null
+			&& copy_run_variable(world.words, target) == name,
+		else => false,
+	}
+}
+
+/// **What the refusal of a read after `taken` says of its push**, and the
+/// place it marks: the line that ended the reading, or the push itself where
+/// the read stands past its block. Nothing where the push lands nothing.
+fn landed_said(
+	state: ref CheckState,
+	taken: ref CheckTaken,
+	used: i64,
+) -> (String, CheckLabel)? sync {
+	for one in state.flow.landings {
+		if one.from != taken.from || taken.binding != one.binding {
+			continue
+		}
+		let end: LandedEnd? = state.flow.landed_ends.get(used)?.clone()
+		if end != null {
+			let what = end?.what ?? ""
+			return (
+				f"After the push onto `{one.list}`, `{one.name}` is read there, until `{one.list}` is {what} (marked).",
+				CheckLabel {
+					span: Span { start: (end?.from ?? 0) as u32, end: (end?.end ?? 0) as u32 },
+					word: one.list.clone(),
+					text: f"`{one.list}` is {what} here",
+					main: false,
+				},
+			)
+		}
+		if (state.reads_on_paths.get(used) ?? return null).at < one.block_end {
+			return null
+		}
+		let why = if one.within {
+			f"`{one.list}` ends with the block the push (marked) stands in, and `{one.name}` with it."
+		} else {
+			f"The push onto `{one.list}` (marked) stands in a block that not every way here goes through, so no place after it is known to hold `{one.name}`."
+		}
+		return (why, CheckLabel {
+			span: Span { start: one.from as u32, end: one.end as u32 },
+			word: one.name.clone(),
+			text: f"`{one.name}` is pushed onto `{one.list}` here",
+			main: false,
+		})
+	}
+	return null
+}
+
+/// Whether a landed read is still to come of the list `name`, or the name is
+/// itself a value that landed: a `for` over it lends then, whatever its name's
+/// last mention is.
+fn landed_later(state: ref CheckState, name: String, at: i64) -> bool sync {
+	let bound = state.binding(name)?.id ?? return false
+	for one in state.flow.landings {
+		if (one.binding ?? -1) == bound
+			|| ((one.onto ?? -1) == bound
+					&& one.until > at
+					&& (state.binding(one.name)?.id ?? -2) == (one.binding ?? -1)) {
+						return true
+					}
+	}
+	return false
+}
+
+/// Adds to `named` each list a named value was pushed onto: a statement that
+/// reads the value reads the list.
+fn landed_lists_named(state: ref CheckState, mut named: collections::BTreeSet[String]) sync {
+	for (list, name) in state.facts.landed_onto {
+		if named.contains(name) {
+			let added = named.insert(list.clone())
+		}
+	}
+}
+
+// --- What the emitter writes ---
+
+/// The local that holds the position the push at `from` gave its value.
+fn landed_position(from: i64) -> String sync {
+	return f"__nikaia_landed_{from}"
+}

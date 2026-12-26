@@ -1,0 +1,32 @@
+// A sequence handed to a function of the program's own through a type
+// parameter, bare or inside a generic struct, is refused by the checker, as
+// a `Par` written in a signature is (ADR-105 D4, #2922): a program cannot
+// write `Seq[T]` or `Par[T]`.
+use std::io
+use std::time
+
+struct Holder[T] {
+	v: T,
+}
+
+fn hand[T](x: T) -> T {
+	return x
+}
+
+fn pass[T](h: Holder[T]) -> Holder[T] {
+	return h
+}
+
+fn main() throws {
+	let xs = [1, 2, 3]
+	let s = hand(xs.iter().map(fn(x) { x + 1 }))
+	println(f"{s.count()}")
+	let h = pass(Holder { v: xs.iter().map(fn(x) { x + 1 }) })
+	println(f"{h.v.count()}")
+	let p = hand(xs.par_iter(within: 1.millis()))
+	println(f"{p.count()}")
+	let lines = hand(io::lines().filter(fn(l) { l.bytes.len() > 1 }))
+	println(f"{lines.count()}")
+	let ys: Vec[i64] = xs.iter().map(fn(x) { x + 1 }).collect()
+	println(f"{hand(ys).len()}")
+}

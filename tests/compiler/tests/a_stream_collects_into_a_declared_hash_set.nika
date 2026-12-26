@@ -1,0 +1,8 @@
+// The lines of a stream, copied, collected into a declared HashSet build the set (#2993, ADR-collections-v4 D35).
+use std::collections
+use std::io
+
+fn main() throws {
+	let ys: collections::HashSet[String] = io::lines().cloned().collect()
+	println(f"{ys.len()}")
+}

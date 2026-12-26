@@ -1,0 +1,21 @@
+// A `ref Array` of pairs walks its pairs into a closure as a `ref Vec`
+// does: `Array::iter`'s item is the run's element (ADR-231 D1, #4183).
+
+fn root_at(xs: ref Array[(String, i64)]) -> i64 {
+	return xs.iter().position(fn(param) {
+		return param.0 == "root"
+	}) ?? -1
+}
+
+fn any_big(xs: ref Array[(i64, i64)]) -> bool {
+	return xs.iter().any(fn(pair) {
+		return pair.1 > 5
+	})
+}
+
+fn main() throws {
+	let named: Vec[(String, i64)] = [("leaf", 1), ("root", 2)]
+	println(f"{root_at(named)}")
+	let pairs: Vec[(i64, i64)] = [(1, 2), (3, 9)]
+	println(f"{any_big(pairs[0..])}")
+}

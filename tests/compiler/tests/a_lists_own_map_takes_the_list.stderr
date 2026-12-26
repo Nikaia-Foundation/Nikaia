@@ -1,0 +1,10 @@
+error[NK2105]: You're using `ws` again, but it was passed to `ws_of`, which keeps it.
+   --> tests/a_lists_own_map_takes_the_list.nika:21:2
+    |
+ 21 | 	println(ws.len())
+    |  ^
+    |
+    = note: `ws` is a `Vec[String]`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `ws.clone()`.
+

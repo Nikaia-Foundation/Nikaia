@@ -1,0 +1,23 @@
+// A name each turn sets to a remainder lies between `-(m - 1)` and `m - 1`
+// also where what is divided may be below zero, so adding to it needs no check
+// (#1690, #4790).
+comptime P: i64 = 2147483647
+
+fn mix(c: i64) -> i64 {
+	return ((c + 1) % P) * 48271 % P
+}
+
+fn sum(xs: ref Vec[i64]) -> i64 {
+	let mut h: i64 = 0
+	for i in 0..<xs.len() {
+		h = (h + mix(i)) % P
+	}
+	for i in 0..<xs.len() {
+		h = (h - 2 * mix(i)) % P
+	}
+	return h
+}
+
+fn main() throws {
+	println(sum([1, 2, 3]))
+}

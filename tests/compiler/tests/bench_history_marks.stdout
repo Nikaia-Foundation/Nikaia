@@ -1,0 +1,56 @@
+chart.html, the lines, points and scale labels:
+<text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">n-body</text>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<text x="38" y="126" text-anchor="end" font-size="11" class="bh-mute">1</text>
+<text x="38" y="99" text-anchor="end" font-size="11" class="bh-mute">2</text>
+<text x="38" y="71" text-anchor="end" font-size="11" class="bh-mute">3</text>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">4</text>
+<path d="M44,40 L234,40" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="40" r="2.5" class="bh-af"/>
+<circle cx="234" cy="40" r="2.5" class="bh-af"/>
+<path d="M44,149 L234,149" fill="none" class="bh-c" stroke-width="2"/>
+<circle cx="44" cy="149" r="2.5" class="bh-cf"/>
+<circle cx="234" cy="149" r="2.5" class="bh-cf"/>
+<path d="M44,147 L234,147" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="147" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="147" r="2.5" class="bh-bf"/>
+<path d="M44,147 L234,147" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="147" r="2.5" class="bh-df"/>
+<circle cx="234" cy="147" r="2.5" class="bh-df"/>
+<path d="M44,148 L234,148" fill="none" class="bh-e" stroke-width="2"/>
+<circle cx="44" cy="148" r="2.5" class="bh-ef"/>
+<circle cx="234" cy="148" r="2.5" class="bh-ef"/>
+<circle cx="234" cy="149" r="4.5" class="bh-ff"/>
+<circle cx="234" cy="149" r="2.5" class="bh-ff"/>
+<text x="241" y="44" font-size="11" class="bh-af">4.00</text>
+<text x="241" y="143" font-size="11" class="bh-cf">0.03</text>
+<text x="241" y="110" font-size="11" class="bh-bf">0.10</text>
+<text x="241" y="121" font-size="11" class="bh-df">0.10</text>
+<text x="241" y="132" font-size="11" class="bh-ef">0.06</text>
+<text x="241" y="154" font-size="11" class="bh-ff">0.05</text>
+<text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">fasta</text>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<text x="38" y="126" text-anchor="end" font-size="11" class="bh-mute">0.5</text>
+<text x="38" y="99" text-anchor="end" font-size="11" class="bh-mute">1</text>
+<text x="38" y="71" text-anchor="end" font-size="11" class="bh-mute">1.5</text>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">2</text>
+<circle cx="234" cy="94" r="4.5" class="bh-af"/>
+<circle cx="234" cy="94" r="2.5" class="bh-af"/>
+<circle cx="234" cy="95" r="4.5" class="bh-bf"/>
+<circle cx="234" cy="95" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="95" r="4.5" class="bh-df"/>
+<circle cx="234" cy="95" r="2.5" class="bh-df"/>
+<circle cx="234" cy="95" r="4.5" class="bh-ef"/>
+<circle cx="234" cy="95" r="2.5" class="bh-ef"/>
+<circle cx="234" cy="40" r="4.5" class="bh-ff"/>
+<circle cx="234" cy="40" r="2.5" class="bh-ff"/>
+<text x="241" y="98" font-size="11" class="bh-af">1.01</text>
+<text x="241" y="109" font-size="11" class="bh-bf">1.00</text>
+<text x="241" y="120" font-size="11" class="bh-df">1.00</text>
+<text x="241" y="131" font-size="11" class="bh-ef">1.00</text>
+<text x="241" y="44" font-size="11" class="bh-ff">2.00</text>
+table.md, the rows:
+<tr><td>n-body</td><td>safe</td><td>speed.nika</td><td class="num"></td><td class="num"></td><td>fastest safe entry</td><td class="num"></td><td class="num"></td><td class="num bench-loss">40.00</td><td class="num bench-loss">66.67</td><td class="num bench-loss">80.00</td></tr>
+<tr><td>n-body</td><td>unsafe</td><td>speed-unsafe.nika</td><td class="num"></td><td class="num"></td><td>fastest entry</td><td class="num"></td><td class="num"></td><td class="num bench-win">0.30</td><td class="num bench-win">0.50</td><td class="num bench-win">0.60</td></tr>
+<tr><td>fasta</td><td>safe</td><td>speed.nika</td><td class="num"></td><td class="num"></td><td>fastest safe entry</td><td class="num"></td><td class="num"></td><td class="num bench-even">1.01</td><td class="num bench-even">1.01</td><td class="num bench-win">0.51</td></tr>
+<tr><td>fasta</td><td>unsafe</td><td>speed.nika, no unsafe needed</td><td class="num"></td><td class="num"></td><td>fastest entry</td><td class="num"></td><td class="num"></td><td class="num bench-even">1.01</td><td class="num bench-even">1.01</td><td class="num bench-win">0.51</td></tr>

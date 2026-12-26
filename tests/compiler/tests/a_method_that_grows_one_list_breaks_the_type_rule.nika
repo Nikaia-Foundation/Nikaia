@@ -1,0 +1,76 @@
+// A method that leaves two lists a type rule holds equally long at different
+// lengths is refused (ADR-369 D2): one push missing on a branch, one list
+// handed to a function that grows it, a push in a loop, one list cleared.
+
+struct Row {
+	cols: Vec[i64],
+	ks: Vec[i64],
+	assert(cols.len() == ks.len()),
+}
+
+fn grow(mut v: Vec[i64]) sync {
+	v.push(1)
+}
+
+impl Row {
+	fn one_side(ref mut self, k: i64) sync {
+		self.cols.push(k)
+		if k > 0 {
+			self.ks.push(k)
+		}
+	}
+
+	fn handed_on(ref mut self, k: i64) sync {
+		self.cols.push(k)
+		grow(self.ks)
+	}
+
+	fn in_a_loop(ref mut self, k: i64) sync {
+		for i in 0..<k {
+			self.cols.push(i)
+		}
+	}
+
+	fn one_more_in_a_loop(ref mut self, n: i64) sync {
+		for i in 0..<n {
+			self.cols.push(i)
+			self.ks.push(1)
+			if i == 3 {
+				self.ks.push(2)
+			}
+		}
+	}
+
+	fn written_in_a_loop(ref mut self, n: i64) sync {
+		for i in 0..<n {
+			self.cols = [i]
+			self.ks.push(1)
+		}
+	}
+
+	fn left_early(ref mut self, n: i64) sync {
+		for i in 0..<n {
+			self.cols.push(i)
+			if i == 5 {
+				break
+			}
+			self.ks.push(1)
+		}
+	}
+
+	fn one_cleared(ref mut self) sync {
+		self.cols.clear()
+	}
+}
+
+fn main() throws {
+	let mut r = Row { cols: [], ks: [] }
+	r.one_side(1)
+	r.handed_on(1)
+	r.in_a_loop(1)
+	r.one_more_in_a_loop(1)
+	r.written_in_a_loop(1)
+	r.left_early(1)
+	r.one_cleared()
+	println(f"{r.cols.len()}")
+}

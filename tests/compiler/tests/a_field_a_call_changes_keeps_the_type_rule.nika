@@ -1,0 +1,48 @@
+// A whole-number field handed whole to a free function that takes it
+// without `mut` (`capacity(self.mask)`) is lent, as a name is (#3159,
+// ADR-views-v5 D3), so what is known of it stays; and a path a `mut self` call
+// in an `if` or a `match` arm changes is joined with the type's rule given
+// after the call, not forgotten past it (ADR-prover-walk-v1 D15, ADR-369
+// D2). The rule claimed before each `self.halve()` and at the end of
+// `reserve` and `settle` is proved.
+fn capacity(mask: i64) -> i64 {
+	return mask - mask / 8
+}
+
+struct Table {
+	mask: i64,
+	items: i64,
+	assert(mask >= 0 && mask < 1_099_511_627_776; message: "the mask is a power of two minus one"),
+	assert(items >= 0 && items <= mask + 1; message: "no more items than buckets"),
+}
+
+impl Table {
+	fn halve(mut self) {
+		self.items = self.items / 2
+	}
+
+	fn reserve(mut self) {
+		let full = capacity(self.mask)
+		if self.items > full / 2 {
+			self.halve()
+		}
+	}
+
+	fn settle(mut self) {
+		match self.items {
+			0 => {},
+			else => {
+				self.halve()
+			},
+		}
+		self.halve()
+		self.items = self.items / 2
+	}
+}
+
+fn main() throws {
+	let mut t = Table { mask: 15, items: 12 }
+	t.reserve()
+	t.settle()
+	println(f"{t.items}")
+}

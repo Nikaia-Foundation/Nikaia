@@ -1,0 +1,37 @@
+// `rebuilt` takes `n` by value, takes a view of its field through a local
+// and puts that local into the struct it hands back: the result reaches `n`,
+// which dies with the call (#3227).
+struct Node {
+    tag: String?,
+    n: i64,
+}
+
+fn decoded(s: String) -> String {
+    if !s.contains("%") {
+        return s
+    }
+    return s.replace("%", "")
+}
+
+fn resolved(t: String?) -> String? {
+    let s = match t {
+        null => return null
+        x => x
+    }
+    let inner = s.strip_prefix("<") ?? ""
+    let verbatim = inner.strip_suffix(">")
+    if verbatim != null {
+        return decoded(verbatim ?? "")
+    }
+    return f"!{s}"
+}
+
+fn rebuilt(n: Node) -> Node {
+    let full = resolved(n.tag)
+    return Node { tag: full, n: n.n }
+}
+
+fn main() throws {
+    let a = rebuilt(Node { tag: "<a%b>", n: 1 })
+    println("ok")
+}

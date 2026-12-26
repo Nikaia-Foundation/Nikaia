@@ -1,0 +1,30 @@
+//! `retain` on a set keeps the values the function says yes to, in place, as
+//! it does on a `Vec` and a map (#4739); a `BTreeSet` hands them in order.
+
+use std::collections
+
+fn main() throws {
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	names.insert("self.at")
+	names.insert("self")
+	names.insert("a.b")
+	names.retain(fn(p) { !p.contains(".") })
+	println(f"{names.len()}")
+	let mut seen: Vec[i64] = []
+	let mut ordered: collections::BTreeSet[i64] = collections::BTreeSet()
+	for n in [5, 1, 4, 2, 3] {
+		ordered.insert(n)
+	}
+	ordered.retain(fn(n) { n % 2 == 1 })
+	for n in ordered {
+		seen.push(n)
+	}
+	println(f"{seen.len()} {seen[0]} {seen[2]}")
+	let least = 2
+	let mut any: collections::HashSet[i64] = collections::HashSet()
+	for n in 0..<6 {
+		any.insert(n)
+	}
+	any.retain(fn(n) { n >= least })
+	println(f"{any.len()} {any.contains(1)} {any.contains(2)}")
+}

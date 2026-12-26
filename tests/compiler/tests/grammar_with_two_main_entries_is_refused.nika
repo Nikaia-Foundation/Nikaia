@@ -1,0 +1,12 @@
+// `NK1243` (#518, ADR-database-v2 D21): a grammar has at most one
+// `main entry rule`. The block over it draws no error of its own.
+grammar Two {
+	main entry rule plus -> i64 = a:Digits "+" b:Digits -> { a + b }
+	main entry rule one -> i64 = a:Digits -> { a }
+	rule Digits -> i64 = d:dec[i64](digit+) -> { d }
+}
+
+fn main() throws {
+	let x: i64 = dsl Two { 1 } eod
+	println(f"{x}")
+}

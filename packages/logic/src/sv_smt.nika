@@ -1,0 +1,1728 @@
+// packages/logic/src/sv_smt.nika
+//
+// **The CDCL(T) engine** (ADR-270 D12, #1283 item A): the clauses of
+// `sv_cnf.nika` searched by the SAT core of `sv_sat.nika`, a theory behind
+// the interface `SvTh` of `sv_theory.nika` deciding the atoms. Every atom
+// literal the SAT trail assigns is asserted to the theory, one theory level
+// per decision level; after each unit propagation the theory checks what is
+// asserted (not final), may propagate literals (each explained by a Farkas
+// clause), and checks finally once every variable is assigned. A theory
+// conflict is a clause of the log, added to the SAT core as a learned clause:
+// it backjumps, analyses and learns as on a clause of its own. The SAT core
+// and the theory write one book (`sv_proof.nika`), so a refutation is one
+// log `sv_check.nika` replays.
+//
+// The theories: the simplex of `sv_simplex.nika`, Fourier-Motzkin
+// (`SvTheory`), and the two together (`SvBoth`), the simplex first and
+// Fourier-Motzkin with the equality elimination of `sv_elim.nika` where the
+// simplex cannot tell and once at level zero, where it finds a parity or a
+// gcd the simplex's branch-and-bound does not end on (#1282 item 6).
+//
+// Before the search, a disjunction at the top whose alternatives each fix
+// one column, `x = v_j`, gives the congruence `x ≡ v_0 (mod d)` for `d` the
+// gcd of the `v_j - v_0` (as the enumeration driver of #1282 derived it): an
+// extension, a split, a Farkas lemma per alternative, and a unit clause the
+// SAT core starts from.
+//
+// Real columns (ADR-270 D27): `sv_smt_engine_sorted` takes the names the
+// script declares `Real`. A query with a real column runs the simplex alone
+// (its integer steps skip real rows), no fast path, no preprocessing and no
+// congruence on a real column; Fourier-Motzkin answers it *unknown*
+// (theory). Its model is rationals, checked by `sv_real_model_holds`, as
+// `lg_verify_model` reads only integers.
+//
+// Bits (ADR-solver-bv-v1 D2): an atom over a column `|sv!|p:...` is a
+// definition of `sv_cnf.nika`, which no theory sees; on `sat` each such
+// column's value, 0 or 1, is the one its atom's SAT value gives
+// (`sv_smt_bits`), written into the model the facts are checked on.
+
+use std::collections
+
+/// How the new engine answered a query.
+pub enum SvDriven {
+	/// The query and the log that refutes it.
+	Proved(SvQuery, SvSteps),
+	/// A model or an unknown, as `lg_check` gives them.
+	Answer(LgAnswer),
+	/// A model of a query with a real column, by name, rationals,
+	/// `sv_real_model_holds` checked (ADR-270 D27).
+	RealModel(collections::BTreeMap[String, SvRat]),
+}
+
+/// The new engine's answer, its work (its theory checks, each one case and
+/// two more a pivot, #2048, or a fast path's rounds) and the fast path that
+/// answered (`""`: the loop); after a search that ended *unknown*, the
+/// clauses it learned over the query's atoms and its level-zero literals,
+/// which cross to the walk (ADR-270 D14).
+pub struct SvEngineRun {
+	driven: SvDriven,
+	work: i64,
+	path: String,
+	carried: Vec[Vec[u32]],
+	/// What the search did, for `--stats`.
+	stats: SvSmtStats,
+	/// The log of the hints the search was given (`sv_hints_text`, D5 of
+	/// ADR-solver-reformulation-v1): a run with the setting `hints=` and it
+	/// replays the search without sampling.
+	hints: String,
+}
+
+/// The search's counters (#1312 item 2): the SAT core's conflicts, the
+/// theory's conflicts, theory lemmas (conflicts and explained
+/// propagations) and those whose literals an earlier lemma already had,
+/// decisions and restarts.
+pub struct SvSmtStats {
+	conflicts: i64,
+	theory_conflicts: i64,
+	lemmas: i64,
+	repeated: i64,
+	decisions: i64,
+	restarts: i64,
+	/// The simplex steps that left `i64`, and how often the query went on
+	/// past it in `BigInt` (#2707).
+	overflows: i64,
+	resumed: i64,
+	/// The XORs gathered from the clauses, and the propagations and
+	/// conflicts Gauss-Jordan elimination found over them
+	/// (ADR-solver-xor-v1 D7).
+	xors: i64,
+	xor_propagations: i64,
+	xor_conflicts: i64,
+	/// The pseudo-Boolean constraints, their conflicts, the cuts learned
+	/// from them and the conflicts left to clause learning (#4075).
+	pb: i64,
+	pb_conflicts: i64,
+	cuts: i64,
+	cuts_deleted: i64,
+	pb_visits: i64,
+	fallbacks: i64,
+	clause_reasons: i64,
+	too_large: i64,
+	/// The reason clauses the constraints wrote for conflict analysis
+	/// (#4408).
+	pb_reasons: i64,
+	/// The sampler's hints the search took (D5 of
+	/// ADR-solver-reformulation-v1).
+	hints: i64,
+	/// The runs of the equality elimination (`sv_eliminate`): those of
+	/// the search's theory checks, and across a strategy's searches those
+	/// of every search with the preprocessing's (#4286).
+	eliminations: i64,
+	/// The simplex pivots of the search's theory checks (#4373).
+	pivots: i64,
+}
+
+fn sv_smt_stats_none() -> SvSmtStats {
+	return SvSmtStats {
+		conflicts: 0,
+		theory_conflicts: 0,
+		lemmas: 0,
+		repeated: 0,
+		decisions: 0,
+		restarts: 0,
+		overflows: 0,
+		resumed: 0,
+		xors: 0,
+		xor_propagations: 0,
+		xor_conflicts: 0,
+		pb: 0,
+		pb_conflicts: 0,
+		cuts: 0,
+		cuts_deleted: 0,
+		pb_visits: 0,
+		fallbacks: 0,
+		clause_reasons: 0,
+		too_large: 0,
+		pb_reasons: 0,
+		hints: 0,
+		eliminations: 0,
+		pivots: 0,
+	}
+}
+
+/// The counters as `--stats` prints them.
+fn sv_smt_stats_text(st: ref SvSmtStats) -> String {
+	let mut text = f"conflicts {st.conflicts}, theory conflicts {st.theory_conflicts}, lemmas {st.lemmas} (repeated {st.repeated}), decisions {st.decisions}, restarts {st.restarts}"
+	if st.overflows > 0 {
+		text = f"{text}, {st.overflows} overflows"
+		if st.resumed > 0 {
+			text = f"{text}, resumed in BigInt"
+		}
+	}
+	if st.xors > 0 {
+		text = f"{text}, xors {st.xors} (propagations {st.xor_propagations}, conflicts {st.xor_conflicts})"
+	}
+	if st.pb > 0 {
+		text = f"{text}, pseudo-Boolean {st.pb} (conflicts {st.pb_conflicts}, visits {st.pb_visits}, cuts {st.cuts} ({st.cuts_deleted} deleted), fallbacks {st.fallbacks}: {st.clause_reasons} at a clause's literal, {st.too_large} too large, reason clauses {st.pb_reasons})"
+	}
+	if st.eliminations > 0 {
+		text = f"{text}, eliminations {st.eliminations}"
+	}
+	if st.pivots > 0 {
+		text = f"{text}, pivots {st.pivots}"
+	}
+	return text
+}
+
+fn sv_engine_unknown(why: LgUnknown, work: i64) -> SvEngineRun {
+	return SvEngineRun {
+		driven: SvDriven::Answer(LgAnswer::Unknown { why: why }),
+		work: work,
+		path: "",
+		carried: [],
+		stats: sv_smt_stats_none(),
+		hints: "",
+	}
+}
+
+/// `¬l`. Written as a branch: #1286.
+fn sv_not(l: u32) -> u32 {
+	return if l % 2 == 0 { l + 1 } else { l - 1 }
+}
+
+/// The literals `ls`, ascending.
+fn sv_sorted(ls: Vec[u32]) -> Vec[u32] {
+	let mut out = ls
+	out.sort()
+	return out
+}
+
+/// **Both theories**: every literal asserted to each; the simplex checks,
+/// Fourier-Motzkin with the equality elimination checks where the simplex
+/// answers unknown, and once more at level zero after each change there.
+pub struct SvBoth {
+	simplex: SvSimplex,
+	exact: SvTheory,
+	/// Whether Fourier-Motzkin answered the last final check.
+	by_exact: bool,
+	/// Fourier-Motzkin's trail at level zero when it last checked there,
+	/// `-1` before.
+	ran_at: i64,
+	/// The checks Fourier-Motzkin ran.
+	exact_checks: i64,
+}
+
+fn sv_both(names: Vec[String]) -> SvBoth {
+	return SvBoth {
+		simplex: sv_simplex(names.clone()),
+		exact: sv_theory(names),
+		by_exact: false,
+		ran_at: -1,
+		exact_checks: 0,
+	}
+}
+
+impl SvTh for SvBoth {
+	fn push_level(ref mut self) {
+		self.simplex.push_level()
+		self.exact.push_level()
+	}
+
+	fn level(ref self) -> i64 {
+		return self.simplex.level()
+	}
+
+	fn assert(ref mut self, lit: u32, mut book: SvBook) -> SvChecked {
+		let first = self.exact.assert(lit, book)
+		let got = self.simplex.assert(lit, book)
+		return match got {
+			SvChecked::Consistent => first,
+			else => got,
+		}
+	}
+
+	fn fact(ref mut self, id: u32, mut book: SvBook) -> SvChecked {
+		self.exact.fact(id, book)
+		return self.simplex.fact(id, book)
+	}
+
+	fn propagate(ref mut self, book: ref SvBook) -> Vec[u32] {
+		return self.simplex.propagate(book)
+	}
+
+	fn explain(ref mut self, lit: u32, mut book: SvBook) -> SvClause? {
+		return self.simplex.explain(lit, book)
+	}
+
+	fn backtrack(ref mut self, level: i64) {
+		self.simplex.backtrack(level)
+		self.exact.backtrack(level)
+	}
+
+	fn check(ref mut self, final: bool, limit: ref LgBudget, mut book: SvBook) -> SvChecked {
+		let got = self.simplex.check(final, limit, book)
+		match got {
+			SvChecked::Consistent => {
+				if final {
+					self.by_exact = false
+					return got
+				}
+				let here = self.exact.trail.len()
+				if self.level() > 0 || here == self.ran_at {
+					return got
+				}
+				self.ran_at = here
+				self.exact_checks += 1
+				return match self.exact.check(false, limit, book) {
+					SvChecked::Conflict(c) => SvChecked::Conflict(c),
+					else => got,
+				}
+			},
+			SvChecked::Unknown(_) => {
+				// Stopped at its share: the check has spent what it had.
+				if self.simplex.pivots >= self.simplex.pivot_stop {
+					return got
+				}
+			},
+			else => {
+				return got
+			},
+		}
+		if !final {
+			return SvChecked::Consistent
+		}
+		self.exact_checks += 1
+		let second = self.exact.check(true, limit, book)
+		return match second {
+			SvChecked::Consistent => {
+				self.by_exact = true
+				second
+			},
+			SvChecked::Conflict(_) => second,
+			else => got,
+		}
+	}
+
+	fn model(ref self) -> collections::BTreeMap[String, i64] {
+		if self.by_exact {
+			return self.exact.model()
+		}
+		return self.simplex.model()
+	}
+
+	fn real_values(ref self) -> collections::BTreeMap[String, SvRat] {
+		if self.by_exact {
+			return self.exact.real_values()
+		}
+		return self.simplex.real_values()
+	}
+
+	fn shared(ref self) -> Vec[u32] {
+		return []
+	}
+
+	fn pivots(ref self) -> i64 {
+		return self.simplex.pivots
+	}
+
+	fn stop_after(ref mut self, n: i64) {
+		self.simplex.pivot_stop = n
+	}
+
+	fn overflows(ref self) -> i64 {
+		return self.simplex.overflows
+	}
+
+	fn resumed(ref self) -> i64 {
+		return self.simplex.resumed
+	}
+}
+
+/// The search: the SAT core (which holds the book), the theory, which
+/// variables are theory atoms, and how far the theory has seen the trail.
+pub struct SvSmt[T: SvTh] {
+	sat: SvSat,
+	th: T,
+	theory_atom: Vec[bool],
+	/// The SAT trail's entries handed to the theory.
+	head: i64,
+	budget: LgBudget,
+	/// Theory checks, partial and final.
+	checks: i64,
+	/// The work of those checks, within `budget.cases`: each costs
+	/// `1 + sv_cases_per_pivot() * pivots`, its pivots the growth of the
+	/// theory's count during it (#2048).
+	spent: i64,
+	/// Theory conflicts and the literals the theory propagated.
+	conflicts: i64,
+	propagated: i64,
+	/// Whether the theory's `propagate` is asked after each check.
+	propagating: bool,
+	/// Theory lemmas added, those repeating an earlier one, and the
+	/// literals of each, sorted.
+	lemmas: i64,
+	repeated: i64,
+	seen: collections::BTreeSet[Vec[u32]],
+	/// Whether a literal went to the theory since its last check.
+	fresh: bool,
+	/// Where the pseudo-Boolean constraints are the whole query (#4075):
+	/// the conflicts since the last restart, and the restarts, on the SAT
+	/// core's Luby schedule.
+	since: i64,
+	restarts: i64,
+	/// The sampler's hints (`SvHint`), the next one to take, and how many
+	/// took.
+	hints: Vec[SvHint],
+	hint_at: i64,
+	hinted: i64,
+}
+
+/// How the search ended.
+pub enum SvSmtEnd {
+	Unsat,
+	Sat,
+	Unknown(LgUnknown),
+}
+
+/// The theory brought back to the SAT core's level, and the trail from
+/// where a backjump cut it handed to it again.
+fn sv_smt_sync[T: SvTh](mut s: SvSmt[T]) {
+	let level = s.sat.decision_level()
+	if s.th.level() > level {
+		s.th.backtrack(level)
+	}
+	if s.sat.undone < s.head {
+		s.head = s.sat.undone
+	}
+	s.sat.undone = s.sat.trail_len()
+}
+
+/// The trail's new entries asserted to the theory, a theory level per
+/// decision level; the first answer that is no `Consistent`.
+fn sv_smt_assert[T: SvTh](mut s: SvSmt[T]) -> SvChecked {
+	while s.head < s.sat.trail_len() {
+		let l = s.sat.trail_at(s.head)
+		s.head += 1
+		while s.th.level() < s.sat.level_of(l) {
+			s.th.push_level()
+		}
+		if !s.theory_atom[(l / 2) as i64] {
+			continue
+		}
+		s.fresh = true
+		let got = s.th.assert(l, s.sat.book)
+		match got {
+			SvChecked::Consistent => {},
+			else => {
+				return got
+			},
+		}
+	}
+	return SvChecked::Consistent
+}
+
+/// A clause of the theory added to the SAT core: on a conflict the core
+/// backjumps and learns. `false` where a literal is none of the core's.
+fn sv_smt_lemma[T: SvTh](mut s: SvSmt[T], clause: ref SvClause) -> bool {
+	for l in clause.lits {
+		if !s.sat.knows(l) {
+			return false
+		}
+	}
+	s.lemmas += 1
+	let key = sv_sorted(clause.lits.clone())
+	if s.seen.contains(key) {
+		s.repeated += 1
+	} else {
+		s.seen.insert(key)
+	}
+	let conflict = s.sat.add_lemma(clause.lits, clause.id)
+	if conflict >= 0 {
+		s.sat.stats.conflicts += 1
+		s.sat.learn_conflict(conflict)
+	}
+	sv_smt_sync(s)
+	return true
+}
+
+/// What a theory's answer leaves the search with: `null` to go on (a
+/// conflict learned), else how it ends.
+fn sv_smt_answer[T: SvTh](mut s: SvSmt[T], got: ref SvChecked) -> SvSmtEnd? {
+	return match got {
+		SvChecked::Conflict(c) => {
+			s.conflicts += 1
+			if !sv_smt_lemma(s, c) {
+				return SvSmtEnd::Unknown(LgUnknown::OutsideTheTheory)
+			}
+			null
+		},
+		SvChecked::Lemmas(_) => SvSmtEnd::Unknown(LgUnknown::OutsideTheTheory),
+		SvChecked::Unknown(why) => SvSmtEnd::Unknown(why.clone()),
+		SvChecked::Consistent => null,
+	}
+}
+
+/// The literals the theory implies, each explained by a clause the SAT core
+/// propagates; whether one was new.
+fn sv_smt_propagate[T: SvTh](mut s: SvSmt[T]) -> bool {
+	let implied = s.th.propagate(s.sat.book)
+	let mut any = false
+	for l in implied {
+		if !s.sat.knows(l) || !s.theory_atom[(l / 2) as i64] || s.sat.lit_value(l) != 0 {
+			continue
+		}
+		let why = s.th.explain(l, s.sat.book) ?? continue
+		s.propagated += 1
+		if !sv_smt_lemma(s, why) {
+			continue
+		}
+		any = true
+	}
+	return any
+}
+
+/// What one simplex pivot costs the search's budget, in cases, on top of
+/// the case its check costs (#2048: `K = 1/2` pivots a case). Measured on
+/// the c_inference family, where a check pivots rarely (90 % none) but a
+/// pivot is the costly step: at 1 case a pivot `80_80_71_17_unsat` ends
+/// at about 31 s, at 2 within 27 s, and no file of the sample, the cvc5
+/// set or the regression set changes its answer.
+fn sv_cases_per_pivot() -> i64 {
+	return 2
+}
+
+/// What a case of the budget buys in conflicts where the search leaves out
+/// its partial checks (`SvPb.whole`, #4075): 1024 cases are 65 536
+/// conflicts.
+fn sv_conflicts_per_case() -> i64 {
+	return 64
+}
+
+/// One theory check, partial or final, and its work added to `spent`,
+/// which ends no further than `budget.cases` (#4089).
+fn sv_smt_check[T: SvTh](mut s: SvSmt[T], final: bool) -> SvChecked {
+	let before = s.th.pivots()
+	// The check stops at the share the search has left (#4089): its case
+	// and pivots at `sv_cases_per_pivot()` cases each spend no more.
+	let left = (s.budget.cases - s.spent - 1).max(0)
+	s.th.stop_after(before + left / sv_cases_per_pivot())
+	let got = s.th.check(final, s.budget, s.sat.book)
+	let pivots = s.th.pivots() - before
+	s.checks += 1
+	s.spent += 1 + sv_cases_per_pivot() * pivots
+	return got
+}
+
+/// **The CDCL(T) loop.**
+fn sv_smt_search[T: SvTh](mut s: SvSmt[T]) -> SvSmtEnd {
+	while true {
+		if s.sat.refuted {
+			return SvSmtEnd::Unsat
+		}
+		if s.spent >= s.budget.cases {
+			return SvSmtEnd::Unknown(LgUnknown::TooManyCases)
+		}
+		let conflict = s.sat.propagate()
+		if conflict >= 0 {
+			s.sat.stats.conflicts += 1
+			// Without partial checks the conflicts are the search's work.
+			if s.sat.pb.whole && s.sat.stats.conflicts % sv_conflicts_per_case() == 0 {
+				s.spent += 1
+			}
+			if s.sat.decision_level() == 0 {
+				s.sat.refute(conflict)
+				return SvSmtEnd::Unsat
+			}
+			s.sat.learn_conflict(conflict)
+			if s.sat.pb.whole {
+				s.since += 1
+				if s.since >= sv_luby(s.restarts) * s.sat.restart_unit {
+					s.since = 0
+					s.restarts += 1
+					s.sat.pb_restart()
+					let vars = s.theory_atom.len()
+					let (at, took) = sv_hints_apply(s.sat, s.hints, s.hint_at, s.restarts, vars)
+					s.hint_at = at
+					s.hinted += took
+				}
+			}
+			sv_smt_sync(s)
+			continue
+		}
+		// The pseudo-Boolean constraints the whole query (#4075): the
+		// theory gets the trail only once every atom has a value, for the
+		// final check, not at each decision.
+		if s.sat.pb.whole {
+			let next = s.sat.pick()
+			if next != null {
+				s.sat.decide(next ?? 0)
+				continue
+			}
+		}
+		let asserted = sv_smt_assert(s)
+		match asserted {
+			SvChecked::Consistent => {},
+			else => {
+				let end = sv_smt_answer(s, asserted)
+				if end != null {
+					return end ?? SvSmtEnd::Sat
+				}
+				continue
+			},
+		}
+		// A check only where the theory was handed a literal since the
+		// last one: a decision on a definition gives it nothing new.
+		if !s.fresh {
+			let next = s.sat.pick()
+			if next != null {
+				s.sat.decide(next ?? 0)
+				continue
+			}
+		}
+		s.fresh = false
+		// Where the SAT core's pseudo-Boolean constraints are the whole
+		// query (#4075), it propagates every row itself: a partial check
+		// finds nothing it does not, and only the final one is asked.
+		if !s.sat.pb.whole {
+			let partial = sv_smt_check(s, false)
+			match partial {
+				SvChecked::Conflict(_) => {
+					let end = sv_smt_answer(s, partial)
+					if end != null {
+						return end ?? SvSmtEnd::Sat
+					}
+					continue
+				},
+				// Unknown before the last check: the final one decides.
+				else => {},
+			}
+			if s.propagating && sv_smt_propagate(s) {
+				continue
+			}
+		}
+		let next = s.sat.pick()
+		if next == null {
+			let last = sv_smt_check(s, true)
+			match last {
+				SvChecked::Consistent => {
+					return SvSmtEnd::Sat
+				},
+				else => {},
+			}
+			let end = sv_smt_answer(s, last)
+			if end != null {
+				return end ?? SvSmtEnd::Sat
+			}
+			continue
+		}
+		s.sat.decide(next ?? 0)
+	}
+}
+
+/// The congruences of the top clauses (see the header): per clause whose
+/// alternatives are definitions each implying `x - v_j <= 0` and
+/// `v_j - x <= 0` on one column, the unit clause `x - v_0 - d·q <= 0` (its
+/// literal into `units`, its entry into `unit_ids`) and the extension's
+/// `d·q - (x - v_0) <= 0` (into `facts`). `false` where a step does not
+/// close.
+fn sv_smt_congruences(
+	cnf: ref SvCnf,
+	ids: ref Vec[u32],
+	mut book: SvBook,
+	mut units: Vec[u32],
+	mut unit_ids: Vec[u32],
+	mut facts: Vec[u32],
+) -> bool {
+	// What `¬d` implies, per definition atom: the other literal of each
+	// two-literal clause through `d`, and the clause.
+	let mut short_lit: Vec[Vec[u32]] = []
+	let mut short_id: Vec[Vec[u32]] = []
+	for _ in cnf.definition {
+		short_lit.push([])
+		short_id.push([])
+	}
+	let mut c = 0
+	while c < cnf.query.clauses.len() {
+		let clause = cnf.query.clauses[c]
+		if clause.len() == 2 {
+			for k in [0, 1] {
+				let d = clause[k]
+				let a = (d / 2) as i64
+				if d % 2 == 0 && cnf.definition[a] {
+					short_lit[a].push(clause[1 - k])
+					short_id[a].push(ids[c])
+				}
+			}
+		}
+		c += 1
+	}
+	c = 0
+	while c < cnf.query.clauses.len() {
+		let clause = cnf.query.clauses[c]
+		let mut defined = clause.len() >= 2
+		for l in clause {
+			if l % 2 == 0 || !cnf.definition[(l / 2) as i64] {
+				defined = false
+			}
+		}
+		if defined
+			&& !sv_smt_congruence(
+				clause,
+				ids[c],
+				short_lit,
+				short_id,
+				book,
+				units,
+				unit_ids,
+				facts,
+			) {
+				return false
+			}
+		c += 1
+	}
+	return true
+}
+
+/// The congruence of top clause `clause` (entry `id`), where it has one;
+/// `true` where it has none.
+fn sv_smt_congruence(
+	clause: ref Vec[u32],
+	id: u32,
+	short_lit: ref Vec[Vec[u32]],
+	short_id: ref Vec[Vec[u32]],
+	mut book: SvBook,
+	mut units: Vec[u32],
+	mut unit_ids: Vec[u32],
+	mut facts: Vec[u32],
+) -> bool {
+	let mut column: i64 = -1
+	let mut values: Vec[i64] = []
+	let mut ps: Vec[u32] = []
+	let mut ns: Vec[u32] = []
+	let mut p_ids: Vec[u32] = []
+	let mut n_ids: Vec[u32] = []
+	for h in clause {
+		let a = (sv_not(h) / 2) as i64
+		// The first pair `x - v <= 0`, `v - x <= 0` (in the order of the
+		// list, the first one's place first), found through the second
+		// ones by column and constant: one pass, not one per pair (#1312).
+		let n = short_lit[a].len()
+		let mut rows: Vec[SvBound] = []
+		let mut second: collections::BTreeMap[String, i64] = collections::BTreeMap()
+		for k in 0..<n {
+			let r = book.lit_bound(short_lit[a][k]) ?? return true
+			if r.row.ks == [-1] {
+				let key = f"{r.row.cols[0]} {r.row.constant}"
+				if !second.contains_key(key) {
+					second.insert(key, k)
+				}
+			}
+			rows.push(r)
+		}
+		let mut found = false
+		let mut i = 0
+		while i < n && !found {
+			let pr = rows[i]
+			i += 1
+			if pr.row.ks != [1] {
+				continue
+			}
+			let x = pr.row.cols[0] as i64
+			let v = pr.row.constant.checked_neg() ?? continue
+			let j: i64 = second.get(f"{x} {v}") ?? -1
+			if j >= 0 && (column < 0 || x == column) {
+				column = x
+				values.push(v)
+				ps.push(short_lit[a][i - 1])
+				ns.push(short_lit[a][j])
+				p_ids.push(short_id[a][i - 1])
+				n_ids.push(short_id[a][j])
+				found = true
+			}
+		}
+		if !found {
+			return true
+		}
+	}
+	let v0 = values[0]
+	let mut d = 0
+	for v in values {
+		d = sv_gcd(d, v.checked_sub(v0) ?? return true) ?? return true
+	}
+	if d < 2 {
+		return true
+	}
+	let x = column as u32
+	if book.reals.contains(x) {
+		return true
+	}
+	let l = SvRow { cols: [x], ks: [1], constant: v0.checked_neg() ?? return true }
+	let q = book.log.columns
+	let t = sv_row_sum(1, l, -d, SvRow { cols: [q], ks: [1], constant: 0 }) ?? return true
+	let not_t = sv_row_sum(-1, t, 1, sv_row_constant(1)) ?? return true
+	let ext = book.extend(l, d) ?? return false
+	let split = book.split(t, not_t) ?? return false
+	let first = split.lits[0] / 2
+	let below = sv_lit(first + 1, false)
+	let mut cases: Vec[u32] = []
+	let mut j = 0
+	while j < ps.len() {
+		let r1 = book.combine([SvSrc::Lit(below), SvSrc::Lit(ps[j])], [1, 1]) ?? return false
+		let r2 = book.combine([SvSrc::Fact(ext.first + 1), SvSrc::Lit(ns[j])], [1, 1])
+			?? return false
+		let f1 = book.round(r1) ?? return false
+		let f2 = book.round(r2) ?? return false
+		let lemma = book.farkas([SvSrc::Fact(f1), SvSrc::Fact(f2)], [1, 1]) ?? return false
+		cases.push(book.learn(
+			sv_sorted([sv_not(below), sv_not(clause[j])]),
+			[p_ids[j], n_ids[j], lemma.id],
+		))
+		j += 1
+	}
+	cases.push(id)
+	let no_gap = book.learn([sv_not(below)], cases)
+	units.push(sv_lit(first, false))
+	unit_ids.push(book.learn([sv_lit(first, false)], [no_gap, split.id]))
+	facts.push(ext.first)
+	return true
+}
+
+/// **The new engine** on whether `facts` imply `goal`, over `theory`:
+/// `simplex`, `fm` (Fourier-Motzkin with the equality elimination) or
+/// `both`.
+fn sv_smt_engine(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+	theory: String,
+) -> SvEngineRun {
+	let none: collections::BTreeSet[String] = collections::BTreeSet()
+	return sv_smt_engine_sorted(arena, facts, goal, budget, theory, none)
+}
+
+/// `sv_smt_engine` where the names in `reals` are real (ADR-270 D27). The
+/// compiler's own questions take the pick's rules, not the strategy table
+/// (`table=false`): the table is learned on SMT-LIB QF_LIA files, and its
+/// `d-lin-small-sparse` row ran `lsp_uri_path`'s questions (a few facts
+/// with four-way disjunctions over one list's elements) past 300 s where the
+/// rules answer in 2 s.
+fn sv_smt_engine_sorted(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+	theory: String,
+	reals: ref collections::BTreeSet[String],
+) -> SvEngineRun {
+	return sv_smt_engine_set(arena, facts, goal, budget, theory, reals, "table=false")
+		?? sv_engine_unknown(LgUnknown::NoContradiction, 0)
+}
+
+/// `sv_smt_engine_sorted` with the parameters `settings` (`name=value`,
+/// comma-separated, `sv_params_set_all`) changed before and after the
+/// strategy's pick: a threshold moves the pick, a `pipeline` or `theory`
+/// overrides it. `null` where a setting does not take.
+fn sv_smt_engine_set(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+	theory: String,
+	reals: ref collections::BTreeSet[String],
+	settings: String,
+) -> SvEngineRun? {
+	let none: Vec[SvUfTerm] = []
+	let unames: collections::BTreeSet[String] = collections::BTreeSet()
+	return sv_smt_engine_euf(arena, facts, goal, budget, theory, reals, settings, none, unames)
+}
+
+/// `sv_smt_engine_set` with the applications `apps` of uninterpreted
+/// functions and the columns `unames` of declared sorts the reader wrote
+/// (`SvSorts`): with any, the search alone runs, the e-graph theory around
+/// the arithmetic (ADR-solver-euf-v1 D3).
+fn sv_smt_engine_euf(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+	theory: String,
+	reals: ref collections::BTreeSet[String],
+	settings: String,
+	apps: ref Vec[SvUfTerm],
+	unames: ref collections::BTreeSet[String],
+) -> SvEngineRun? {
+	let mut base = sv_params()
+	if !sv_params_set_all(base, settings.clone()) {
+		return null
+	}
+	let mut why = lg_why()
+	let read = sv_cnf_euf(arena, facts, goal, reals, apps, unames, why)
+	if read == null {
+		return sv_engine_unknown(why.unknown, 0)
+	}
+	let cnf = read ?? return null
+	let mut p = sv_strategy_pick(sv_features(cnf), base)
+	sv_params_set_all(p, settings)
+	if theory != "both" {
+		p.theory = theory
+	}
+	if cnf.query.apps.len() > 0 {
+		p.stages = "search"
+		p.walk_after = false
+	}
+	return sv_strategy_run(arena, facts, goal, budget, cnf, p)
+}
+
+/// The search of the strategy's pipeline (`sv_strategy.nika`) on `cnf`
+/// under `p`: the fast paths, the preprocessing, the CDCL(T) search over
+/// `p.theory`, its SAT core taking `hints` (`SvHint`, D5 of
+/// ADR-solver-reformulation-v1): those of restart 0 before the first
+/// decision, the others at the restarts they name. `memo` keeps the
+/// preprocessing of `cnf` for its next search and counts the eliminations
+/// (#4286).
+fn sv_smt_search_cnf(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+	cnf: ref SvCnf,
+	p: ref SvParams,
+	hints: ref Vec[SvHint],
+	mut memo: SvPreMemo,
+) -> SvEngineRun {
+	let mut none = sv_live(false)
+	return sv_smt_search_live(arena, facts, goal, budget, cnf, p, hints, memo, none)
+}
+
+/// A search the cut families' turns keep from one turn to the next
+/// (#4287): the engine of theory `"both"` over integers that ran out of
+/// cases, its simplex paused in its splits, and the path it showed. `smt`
+/// holds at most the one engine, handed out whole by `pop` (a `??` over a
+/// lent field binds a view of it, ADR-279 D10).
+struct SvLive {
+	on: bool,
+	smt: Vec[SvSmt[SvBoth]],
+	path: String,
+}
+
+fn sv_live(on: bool) -> SvLive {
+	return SvLive { on: on, smt: [], path: "" }
+}
+
+/// `sv_smt_search_cnf`, where `live` is on: a search kept there goes on
+/// under `budget` from where it stopped, and one that runs out of cases is
+/// kept there, so the next turn repeats none of its pivots and splits.
+fn sv_smt_search_live(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+	cnf: ref SvCnf,
+	p: ref SvParams,
+	hints: ref Vec[SvHint],
+	mut memo: SvPreMemo,
+	mut live: SvLive,
+) -> SvEngineRun {
+	if live.on && live.smt.len() > 0 {
+		let mut s = live.smt.pop() ?? return sv_engine_unknown(LgUnknown::TooManyCases, 0)
+		let before = s.spent
+		s.budget = budget.clone()
+		s.budget.cases = before.saturating_add(budget.cases)
+		let end = sv_smt_search(s)
+		let mut run = sv_smt_ended(s, end, cnf, arena, facts, goal)
+		run.work = s.spent - before
+		run.path = live.path.clone()
+		if sv_live_goes_on(end) {
+			live.smt.push(s)
+		}
+		return run
+	}
+	let theory = p.theory
+	let real = cnf.query.reals.len() > 0
+	if real && theory == "fm" {
+		return sv_engine_unknown(LgUnknown::OutsideTheTheory, 0)
+	}
+	// Uninterpreted functions go to the e-graph theory `SvUf` around the
+	// arithmetic (ADR-solver-euf-v1 D3); the fast paths and the
+	// preprocessing, which know no function, stay off.
+	let apps = cnf.query.apps.len() > 0
+	if apps && real {
+		return sv_engine_unknown(LgUnknown::OutsideTheTheory, 0)
+	}
+	let mut book = sv_book(cnf.query) ?? return sv_engine_unknown(LgUnknown::Overflow, 0)
+	book.log.limit = p.steps
+	let mut ids: Vec[u32] = []
+	let mut c: u32 = 0
+	for _ in cnf.query.clauses {
+		ids.push(book.input(c))
+		c += 1
+	}
+	// A search of the same query before ran the fast paths, which left it
+	// to the search, and the preprocessing: its book after them is this
+	// one's (#4286).
+	let mut pre = sv_pre_none()
+	let mut kept = false
+	if p.pre && !apps {
+		match memo.kept {
+			null => {},
+			had => {
+				if had.fast == p.fast && had.steps == p.steps {
+					book = had.book.clone()
+					pre = had.pre.clone()
+					kept = true
+				}
+			},
+		}
+	}
+	let fast = if p.fast && !kept && !apps { sv_fast(book, cnf, ids) } else { sv_fast_skip() }
+	match fast.end {
+		SvFastEnd::Unsat => return SvEngineRun {
+			driven: SvDriven::Proved(cnf.query.clone(), book.log.steps.clone()),
+			work: fast.work,
+			path: fast.path.clone(),
+			carried: [],
+			stats: sv_smt_stats_none(),
+			hints: "",
+		},
+		SvFastEnd::Sat(values) => return SvEngineRun {
+			driven: SvDriven::Answer(lg_consistent_answer(arena, facts, goal, true, values)),
+			work: fast.work,
+			path: fast.path.clone(),
+			carried: [],
+			stats: sv_smt_stats_none(),
+			hints: "",
+		},
+		SvFastEnd::Skip => {},
+	}
+	if p.pre && !kept && !apps {
+		pre = sv_pre(book, cnf, ids)
+		memo.eliminations += book.eliminations
+		book.eliminations = 0
+		memo.kept = SvPreKept { fast: p.fast, steps: p.steps, book: book.clone(), pre: pre.clone() }
+	}
+	// An elimination stopped by the step budget leaves the rest unproved:
+	// the search would only stop at its first check (#2107).
+	if book.log.over() {
+		return sv_engine_unknown(LgUnknown::TooManySteps, 0)
+	}
+	if pre.unsat {
+		return SvEngineRun {
+			driven: SvDriven::Proved(cnf.query.clone(), book.log.steps.clone()),
+			work: 0,
+			path: "pre",
+			carried: [],
+			stats: sv_smt_stats_none(),
+			hints: "",
+		}
+	}
+	let shown = sv_smt_pre_shown(pre)
+	let mut units: Vec[u32] = []
+	let mut unit_ids: Vec[u32] = []
+	let mut known: Vec[u32] = []
+	if !sv_smt_congruences(cnf, ids, book, units, unit_ids, known) {
+		return sv_engine_unknown(LgUnknown::Overflow, 0)
+	}
+	// The equalities' reduced directions (#4019): their extensions hold
+	// throughout, the simplex splits on their columns first.
+	let lattice = if p.lattice && !real && !apps { sv_lattice(book, cnf.query) } else {
+		sv_lattice_none()
+	}
+	for f in lattice.facts {
+		known.push(f)
+	}
+	// The order encoding (`sv_encode.nika`, #4018): its atoms are made
+	// before the SAT core counts its variables, its clauses go in below.
+	// Not where the lattice found directions: deciding the columns' values
+	// in the SAT core leaves the directions no split (the market-split
+	// files at 10 s: 8 proved with the encoding, 12 without it, #4019).
+	let encoded = if p.encode && !apps && lattice.columns.len() == 0 {
+		sv_encode(
+			book,
+			cnf,
+			p.encode_width,
+			p.encode_per_row,
+			p.encode_total,
+			p.pb != "off",
+			p.pb == "clauses",
+		)
+			?? return sv_engine_unknown(LgUnknown::Overflow, 0)
+	} else {
+		sv_encoded_none()
+	}
+	let vars = book.atoms.len().checked_u32() ?? return sv_engine_unknown(LgUnknown::Overflow, 0)
+	let mut theory_atom: Vec[bool] = []
+	let mut a = 0
+	while a < book.atoms.len() {
+		theory_atom.push(a >= cnf.definition.len() || !cnf.definition[a])
+		a += 1
+	}
+	let mut sat = sv_sat_book(vars, book)
+	let mut i = 0
+	while i < cnf.query.clauses.len() {
+		sat.add_input(cnf.query.clauses[i], ids[i])
+		i += 1
+	}
+	i = 0
+	while i < units.len() {
+		sat.assign_unit(units[i], unit_ids[i])
+		i += 1
+	}
+	for lemma in pre.lemmas {
+		sat.add_input(lemma.lits, lemma.id)
+	}
+	for clause in encoded.clauses {
+		sat.add_input(clause.lits, clause.id)
+	}
+	sat.pb.watch_from = p.pb_watch
+	sat.pb_setup(encoded, p.pb == "cuts" || p.pb == "through")
+	// Learned clauses minimized only where the core searches the whole
+	// query (#4075 r4): with partial theory checks the search lost files.
+	sat.minimize = sat.pb.whole
+	if p.reduce_first > 0 {
+		sat.reduce_first = p.reduce_first
+		sat.next_reduce = p.reduce_first
+	}
+	sat.pb.through = p.pb == "through"
+	// The XORs the clauses spell out - `=` and `xor` over formulas, as the
+	// encoding writes them - join the search as rows of Gauss-Jordan
+	// elimination (ADR-solver-xor-v1 D7). With no restart to wait for, the
+	// matrix of a large component is built at once.
+	let mut xors: Vec[SvXor] = []
+	let mut entries: Vec[u32] = []
+	for g in sv_xor_gather(cnf.query.clauses, 5) {
+		let mut gathered: Vec[u32] = []
+		for at in g.clauses {
+			gathered.push(ids[at as i64])
+		}
+		entries.push(sat.book.log.xor_gather(g.vars.clone(), g.odd, gathered))
+		xors.push(SvXor { vars: g.vars, odd: g.odd })
+		sat.gauss.spelled.push(true)
+		sat.gauss.stats.gathered += 1
+	}
+	if xors.len() > 0 {
+		sat.gauss.max_rows = sv_smt_xor_rows()
+		sat.xor_setup(xors, entries)
+		if sat.gauss.later.len() > 0 {
+			sat.gauss.later_xors = xors
+			sat.xor_build_later()
+		}
+	}
+	// What crosses from a sampler (ADR-270 D14, ADR-solver-reformulation-v1
+	// D5): the hints of restart 0, a walk's phases where it came closest.
+	let (hint_at, hinted) = sv_hints_apply(sat, hints, 0, 0, vars as i64)
+	let mut run = if real {
+		let mut sx = sv_strategy_simplex(cnf.names.clone(), p)
+		sx.reals = cnf.query.reals.clone()
+		sv_smt_run(sx, sat,
+			theory_atom,
+			hints,
+			hint_at,
+			hinted,
+			known,
+			cnf,
+			arena,
+			facts,
+			goal,
+			budget,
+		)
+	} else if theory == "fm" && apps {
+		sv_smt_run(sv_uf(sv_theory(cnf.names.clone()), cnf.query, cnf.names), sat,
+			theory_atom,
+			hints,
+			hint_at,
+			hinted,
+			known,
+			cnf,
+			arena,
+			facts,
+			goal,
+			budget,
+		)
+	} else if theory == "fm" {
+		sv_smt_run(sv_theory(cnf.names.clone()), sat,
+			theory_atom,
+			hints,
+			hint_at,
+			hinted,
+			known,
+			cnf,
+			arena,
+			facts,
+			goal,
+			budget,
+		)
+	} else if theory == "simplex" {
+		let mut sx = sv_strategy_simplex(cnf.names.clone(), p)
+		sx.lattice = lattice.columns.clone()
+		if apps {
+			sv_smt_run(sv_uf(sx, cnf.query, cnf.names), sat,
+			theory_atom,
+			hints,
+			hint_at,
+			hinted,
+			known,
+			cnf,
+			arena,
+			facts,
+			goal,
+			budget,
+		)
+	} else if live.on {
+		let mut both = sv_both(cnf.names.clone())
+		both.simplex = sv_strategy_simplex(cnf.names.clone(), p)
+		both.simplex.lattice = lattice.columns.clone()
+		both.simplex.pausing = true
+		let mut s = sv_smt_start(both, sat, theory_atom, hints, hint_at, hinted, known, budget)
+			?? return sv_engine_unknown(LgUnknown::OutsideTheTheory, 0)
+		let end = sv_smt_search(s)
+		let ended = sv_smt_ended(s, end, cnf, arena, facts, goal)
+		if sv_live_goes_on(end) {
+			live.smt.push(s)
+		}
+		ended
+	} else {
+			sv_smt_run(sx, sat,
+				theory_atom,
+				hints,
+				hint_at,
+				hinted,
+				known,
+				cnf,
+				arena,
+				facts,
+				goal,
+				budget,
+			)
+		}
+	} else {
+		let mut both = sv_both(cnf.names.clone())
+		both.simplex = sv_strategy_simplex(cnf.names.clone(), p)
+		both.simplex.lattice = lattice.columns.clone()
+		if apps {
+			sv_smt_run(sv_uf(both, cnf.query, cnf.names), sat,
+				theory_atom,
+				hints,
+				hint_at,
+				hinted,
+				known,
+				cnf,
+				arena,
+				facts,
+				goal,
+				budget,
+			)
+		} else {
+		sv_smt_run(both, sat,
+			theory_atom,
+			hints,
+			hint_at,
+			hinted,
+			known,
+			cnf,
+			arena,
+			facts,
+			goal,
+			budget,
+		)
+	}
+	}
+	memo.eliminations += run.stats.eliminations
+	run.path = sv_strategy_path(shown, sv_encoded_shown(encoded))
+	if lattice.columns.len() > 0 {
+		run.path = sv_strategy_path(run.path, f"lattice:{lattice.columns.len()}")
+	}
+	live.path = run.path.clone()
+	return run
+}
+
+/// Whether a search that ended `end` goes on at the next turn.
+fn sv_live_goes_on(end: ref SvSmtEnd) -> bool {
+	return match end {
+		SvSmtEnd::Unknown(LgUnknown::TooManyCases) => true,
+		else => false,
+	}
+}
+
+/// The most XORs of one component that the CDCL(T) search eliminates as
+/// one matrix (ADR-solver-xor-v1 D7). Its loop does not restart, so a
+/// component cut into blocks never gets the whole matrix the CDCL engine
+/// builds at its first restart, and blocks that share many variables
+/// leave the search to decide them all: two XORs over the same 200 atoms
+/// in different orders end at the case budget in blocks of 300 and are
+/// refuted in one matrix. 4096 rows over as many columns take 4 MiB.
+fn sv_smt_xor_rows() -> i64 {
+	return 4096
+}
+
+/// What the preprocessing rewrote, for the runner's work column: `pre:`
+/// and its lemmas (`l`) and literals without a fixed column (`f`); `""`
+/// where it rewrote nothing.
+fn sv_smt_pre_shown(pre: ref SvPre) -> String {
+	if pre.lemmas.len() == 0 && pre.fixed == 0 {
+		return ""
+	}
+	return f"pre:l{pre.lemmas.len()}f{pre.fixed}"
+}
+
+/// **The bits of a model** (ADR-solver-bv-v1 D2): the value, 0 or 1, of
+/// each column `|sv!|p:...` whose atom `k·p + c <= 0` the SAT core decided
+/// under `sat`, the one that gives the atom its truth.
+fn sv_smt_bits(cnf: ref SvCnf, sat: ref SvSat) -> collections::BTreeMap[String, i64] {
+	let mut bits: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut a = 0
+	while a < cnf.query.atoms.len() && a < cnf.definition.len() {
+		let row = cnf.query.atoms[a].row
+		if cnf.definition[a] && row.cols.len() == 1 {
+			let name = cnf.names[row.cols[0] as i64]
+			if name.starts_with("|sv!|p:") {
+				let holds = sat.holds(sv_lit(a as u32, false))
+				// Zero where `c <= 0` is the atom's truth, else one.
+				let v = if (row.constant <= 0) == holds { 0 } else { 1 }
+				bits.insert(name.clone(), v)
+			}
+		}
+		a += 1
+	}
+	return bits
+}
+
+/// The search over theory `th`, its answer as the runner reads it: a log
+/// for a refutation, a model checked against the query for a model.
+fn sv_smt_run[T: SvTh](
+	th: T,
+	sat: SvSat,
+	theory_atom: Vec[bool],
+	hints: ref Vec[SvHint],
+	hint_at: i64,
+	hinted: i64,
+	known: Vec[u32],
+	cnf: ref SvCnf,
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+) -> SvEngineRun {
+	let mut s = sv_smt_start(th, sat, theory_atom, hints, hint_at, hinted, known, budget)
+		?? return sv_engine_unknown(LgUnknown::OutsideTheTheory, 0)
+	let end = sv_smt_search(s)
+	return sv_smt_ended(s, end, cnf, arena, facts, goal)
+}
+
+/// The search over theory `th` set up, its facts asserted; `null` where
+/// the theory cannot take one.
+fn sv_smt_start[T: SvTh](
+	th: T,
+	sat: SvSat,
+	theory_atom: Vec[bool],
+	hints: ref Vec[SvHint],
+	hint_at: i64,
+	hinted: i64,
+	known: Vec[u32],
+	budget: ref LgBudget,
+) -> SvSmt[T]? {
+	let mut s = SvSmt {
+		sat: sat,
+		th: th,
+		theory_atom: theory_atom,
+		head: 0,
+		budget: budget.clone(),
+		checks: 0,
+		spent: 0,
+		conflicts: 0,
+		propagated: 0,
+		propagating: true,
+		lemmas: 0,
+		repeated: 0,
+		seen: collections::BTreeSet(),
+		fresh: true,
+		since: 0,
+		restarts: 0,
+		hints: hints.clone(),
+		hint_at: hint_at,
+		hinted: hinted,
+	}
+	for f in known {
+		match s.th.fact(f, s.sat.book) {
+			SvChecked::Consistent => {},
+			else => {
+				return null
+			},
+		}
+	}
+	return s
+}
+
+/// How search `s` ended, as the runner reads it.
+fn sv_smt_ended[T: SvTh](
+	mut s: SvSmt[T],
+	end: SvSmtEnd,
+	cnf: ref SvCnf,
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+) -> SvEngineRun {
+	// The hints the search was given, as the log a run replays (D5).
+	let log = sv_hints_text(s.hints)
+	let stats = SvSmtStats {
+		conflicts: s.sat.stats.conflicts,
+		theory_conflicts: s.conflicts,
+		lemmas: s.lemmas,
+		repeated: s.repeated,
+		decisions: s.sat.stats.decisions,
+		restarts: s.sat.stats.restarts,
+		overflows: s.th.overflows(),
+		resumed: s.th.resumed(),
+		xors: s.sat.gauss.stats.gathered,
+		xor_propagations: s.sat.gauss.stats.propagations,
+		xor_conflicts: s.sat.gauss.stats.conflicts,
+		pb: s.sat.pb.stats.constraints,
+		pb_conflicts: s.sat.pb.stats.conflicts,
+		cuts: s.sat.pb.stats.cuts,
+		cuts_deleted: s.sat.pb.stats.deleted,
+		pb_visits: s.sat.pb.stats.visits,
+		fallbacks: s.sat.pb.stats.fallbacks,
+		clause_reasons: s.sat.pb.stats.clause_reasons,
+		too_large: s.sat.pb.stats.too_large,
+		pb_reasons: s.sat.pb.stats.reasons,
+		hints: s.hinted,
+		eliminations: s.sat.book.eliminations,
+		pivots: s.th.pivots(),
+	}
+	return match end {
+		SvSmtEnd::Unsat => SvEngineRun {
+			driven: SvDriven::Proved(cnf.query.clone(), s.sat.book.log.steps.clone()),
+			work: s.spent,
+			path: "",
+			carried: [],
+			stats: stats,
+			hints: log,
+		},
+		SvSmtEnd::Sat => {
+			// The bits the SAT core decided alone (ADR-solver-bv-v1 D2).
+			let bits = sv_smt_bits(cnf, s.sat)
+			if cnf.query.reals.len() == 0 {
+				let mut model = s.th.model()
+				for (name, v) in bits {
+					model.insert(name.clone(), v)
+				}
+				return SvEngineRun {
+					driven: SvDriven::Answer(lg_consistent_answer(
+						arena,
+						facts,
+						goal,
+						true,
+						model,
+					)),
+					work: s.spent,
+					path: "",
+					carried: [],
+					stats: stats,
+					hints: log.clone(),
+				}
+			}
+			let mut values = s.th.real_values()
+			for (name, v) in bits {
+				values.insert(name.clone(), sv_int(v))
+			}
+			if !sv_real_model_holds(arena, facts, goal, values) {
+				let mut none = sv_engine_unknown(LgUnknown::NoContradiction, s.spent)
+				none.stats = stats
+				none.hints = log.clone()
+				return none
+			}
+			SvEngineRun {
+				driven: SvDriven::RealModel(values),
+				work: s.spent,
+				path: "",
+				carried: [],
+				stats: stats,
+				hints: log,
+			}
+		},
+		SvSmtEnd::Unknown(why) => {
+			// What crosses a switch (ADR-270 D14): the learned clauses and the
+			// level-zero units over the query's own atoms.
+			let mut run = sv_engine_unknown(why, s.spent)
+			run.stats = stats
+			run.hints = log
+			let atoms = cnf.query.atoms.len()
+			for c in s.sat.carried() {
+				let mut inside = true
+				for l in c {
+					if (l / 2) as i64 >= atoms {
+						inside = false
+					}
+				}
+				if inside {
+					run.carried.push(c.clone())
+				}
+			}
+			run
+		},
+	}
+}
+
+/// A term's value under rational `values`, a name missing from them zero;
+/// `null` where it has none (a Boolean, a quotient of a non-integer) or a
+/// step leaves `i64`.
+fn sv_real_value(
+	arena: ref TermArena,
+	id: i64,
+	values: ref collections::BTreeMap[String, SvRat],
+) -> SvRat? {
+	let node = arena.at(id)
+	return match node {
+		SolverTerm::Int(n) => sv_int(n),
+		SolverTerm::Var(name) => values[name] ?? sv_int(0),
+		SolverTerm::Add(a, b) => {
+			let x = sv_real_value(arena, a, values) ?? return null
+			let y = sv_real_value(arena, b, values) ?? return null
+			sv_rat_add(x, y) ?? return null
+		},
+		SolverTerm::Sub(a, b) => {
+			let x = sv_real_value(arena, a, values) ?? return null
+			let y = sv_real_value(arena, b, values) ?? return null
+			sv_rat_sub(x, y) ?? return null
+		},
+		SolverTerm::Neg(a) => {
+			let x = sv_real_value(arena, a, values) ?? return null
+			sv_rat_neg(x) ?? return null
+		},
+		SolverTerm::Mul(a, b) => {
+			let x = sv_real_value(arena, a, values) ?? return null
+			let y = sv_real_value(arena, b, values) ?? return null
+			sv_rat_mul(x, y) ?? return null
+		},
+		SolverTerm::Quot(a, d) => {
+			// Truncated toward zero, as Part I 2.2 divides (ADR-359 D5).
+			let x = sv_real_value(arena, a, values) ?? return null
+			if !sv_rat_is_int(x) {
+				return null
+			}
+			sv_int(x.num.checked_div(d) ?? return null)
+		},
+		SolverTerm::Read(_, _) => {
+			let held = values[lg_read_name(id)] ?? return null
+			held.clone()
+		},
+		else => null,
+	}
+}
+
+/// The value `values` give `name`, zero where they give none.
+fn sv_real_named(values: ref collections::BTreeMap[String, SvRat], name: String) -> SvRat {
+	return values[name] ?? sv_int(0)
+}
+
+/// A Boolean term's value under rational `values`; `null` where it has none.
+fn sv_real_truth(
+	arena: ref TermArena,
+	id: i64,
+	values: ref collections::BTreeMap[String, SvRat],
+) -> bool? {
+	let mut known: collections::BTreeMap[i64, bool] = collections::BTreeMap()
+	return sv_real_known(arena, id, values, known)
+}
+
+/// The truth of `id` with the truths of the terms already met in `known`,
+/// so a shared term is evaluated once (ADR-solver-xor-v1 D7).
+fn sv_real_known(
+	arena: ref TermArena,
+	id: i64,
+	values: ref collections::BTreeMap[String, SvRat],
+	mut known: collections::BTreeMap[i64, bool],
+) -> bool? {
+	let met = known.get(id)
+	if met != null {
+		return met
+	}
+	let node = arena.at(id)
+	let value = match node {
+		SolverTerm::Bool(x) => x,
+		SolverTerm::Not(a) => {
+			let x = sv_real_known(arena, a, values, known) ?? return null
+			!x
+		},
+		SolverTerm::And(parts) => {
+			let mut all = true
+			for part in parts {
+				let x = sv_real_known(arena, part, values, known) ?? return null
+				all = all && x
+			}
+			all
+		},
+		SolverTerm::Or(parts) => {
+			let mut any = false
+			for part in parts {
+				let x = sv_real_known(arena, part, values, known) ?? return null
+				any = any || x
+			}
+			any
+		},
+		SolverTerm::Le(a, b) => (sv_real_order(arena, a, b, values) ?? return null) <= 0,
+		SolverTerm::Lt(a, b) => (sv_real_order(arena, a, b, values) ?? return null) < 0,
+		SolverTerm::Ge(a, b) => (sv_real_order(arena, a, b, values) ?? return null) >= 0,
+		SolverTerm::Gt(a, b) => (sv_real_order(arena, a, b, values) ?? return null) > 0,
+		SolverTerm::Eq(a, b) => (sv_real_order(arena, a, b, values) ?? return null) == 0,
+		SolverTerm::Ne(a, b) => (sv_real_order(arena, a, b, values) ?? return null) != 0,
+		else => null,
+	}
+	if value != null {
+		known.insert(id, value ?? false)
+	}
+	return value
+}
+
+/// The order of terms `a` and `b` under `values`, as `sv_rat_cmp` gives it.
+fn sv_real_order(
+	arena: ref TermArena,
+	a: i64,
+	b: i64,
+	values: ref collections::BTreeMap[String, SvRat],
+) -> i64? {
+	let x = sv_real_value(arena, a, values) ?? return null
+	let y = sv_real_value(arena, b, values) ?? return null
+	return sv_rat_cmp(x, y)
+}
+
+/// Whether rational `values` make every fact true and the goal false: the
+/// check of a real query's model (ADR-270 D27), as `lg_verify_model` is of
+/// an integer one.
+fn sv_real_model_holds(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	values: ref collections::BTreeMap[String, SvRat],
+) -> bool {
+	let mut known: collections::BTreeMap[i64, bool] = collections::BTreeMap()
+	for fact in facts {
+		let held = sv_real_known(arena, fact, values, known) ?? return false
+		if !held {
+			return false
+		}
+	}
+	let at_goal = sv_real_known(arena, goal, values, known) ?? return false
+	return !at_goal
+}
+
+// --- Tests: the CDCL(T) engine over each theory as the measuring rod answers
+// it (moved from `tests/compiler/tests/solver_smt.nika`, which compiled the
+// solver anew in a program of its own on every run): one search over the
+// simplex, over Fourier-Motzkin and over both, then the search's counters
+// over both as `scripts/solver.nika run --stats` prints them (#1312 item 2).
+// `bits-20` holds twenty two-way disjunctions, 2^20 cases for an
+// enumeration, proved with learned clauses; `threes-10` is proved by the
+// congruence its disjunctions give before the search, over the simplex by the
+// GCD test of a tableau row (#1284); `branch-depth` is an equality without a
+// unit coefficient the elimination once extended for ever ---
+
+// `n` values `xᵢ ∈ {0, k}` whose sum is `total`, of status `status`, and
+// `extra` assertions.
+fn sv_smt_test_family(n: i64, k: i64, total: i64, status: String, extra: String) -> String {
+	let mut text = f"(set-logic QF_LIA)\n(set-info :status {status})\n"
+	let mut terms: String = ""
+	for i in 1..<n + 1 {
+		text = text + f"(declare-const x{i} Int)\n"
+		terms = terms + f" x{i}"
+	}
+	for i in 1..<n + 1 {
+		text = text + f"(assert (or (= x{i} 0) (= x{i} {k})))\n"
+	}
+	return text + extra + f"(assert (= (+{terms}) {total}))\n(check-sat)\n"
+}
+
+// Each file answered over each theory, then the search's counters.
+fn sv_smt_test_lines(files: Vec[(String, String)]) -> String {
+	let mut out: String = ""
+	for (name, source) in files {
+		let simplex = sv_line(source, "new-simplex:table=false")
+		let fm = sv_line(source, "new-fm:table=false")
+		let both = sv_line(source, "new:table=false")
+		out = out + f"{name}.smt2: simplex {simplex}; fm {fm}; both {both}\n"
+		for line in sv_line_stats(source, "new:table=false", true).lines() {
+			if line.starts_with("stats:") {
+				out = out + f"  {line}\n"
+			}
+		}
+	}
+	return out
+}
+
+test "two-way disjunctions are searched with learned clauses over each theory" {
+	let files = [
+		("bits-20", sv_smt_test_family(20, 1, 21, "unsat", "")),
+		(
+			"bits-sat",
+			sv_smt_test_family(
+				12,
+				1,
+				5,
+				"sat",
+				"(assert (<= (+ x1 x2 x3) 1))\n(assert (>= (+ x4 x5) 2))\n",
+			),
+		),
+	]
+	let out = sv_smt_test_lines(files)
+	let expected = [
+		"bits-20.smt2: simplex proved 384; fm proved 402; both proved 384",
+		"  stats: conflicts 19, theory conflicts 19, lemmas 41 (repeated 0), decisions 325, restarts 0, eliminations 18, pivots 20",
+		"bits-sat.smt2: simplex refuted 69; fm refuted 72; both refuted 69",
+		"  stats: conflicts 10, theory conflicts 2, lemmas 34 (repeated 0), decisions 26, restarts 0, eliminations 3, pivots 11",
+	]
+	assert(out == expected.join("\n") + "\n")
+}
+
+test "a congruence, a deep equality and contradicting bounds are answered before or without search" {
+	let files = [
+		("threes-10", sv_smt_test_family(10, 3, 16, "unsat", "")),
+		(
+			"branch-depth",
+			"(set-logic QF_LIA)\n(set-info :status sat)\n(declare-fun x () Int)\n(declare-fun x6 () Int)\n(declare-fun x4 () Int)\n(assert (and (= 0 (+ x6 1 (* 2 x4))) (= 0 (+ (* x 51725) (* x6 241)))))\n(check-sat)\n",
+		),
+		(
+			"bounds",
+			"(set-logic QF_LIA)\n(set-info :status unsat)\n(declare-const x Int)\n(declare-const y Int)\n(assert (or (< x 0) (> x 10)))\n(assert (<= 0 x 10))\n(assert (= y (+ x 1)))\n(check-sat)\n",
+		),
+	]
+	let out = sv_smt_test_lines(files)
+	let expected = [
+		"threes-10.smt2: simplex proved 23; fm proved 1; both proved 23",
+		"  stats: conflicts 0, theory conflicts 1, lemmas 1 (repeated 0), decisions 0, restarts 0, eliminations 1, pivots 11",
+		"branch-depth.smt2: simplex refuted 2/lineality+pre:l2f4; fm refuted 2/lineality+pre:l2f4; both refuted 2/lineality+pre:l2f4",
+		"  stats: conflicts 0, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0, eliminations 1",
+		"bounds.smt2: simplex proved 0/pre:l2f0; fm proved 0/pre:l2f0; both proved 0/pre:l2f0",
+		"  stats: conflicts 1, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0, eliminations 1",
+	]
+	assert(out == expected.join("\n") + "\n")
+}
+
+// --- Tests: `xor` and `=` over formulas reach the search as XORs
+// (ADR-solver-xor-v1 D7). Two chains over the same `n` Booleans in two
+// orders: of opposite parities they contradict each other, which unit
+// propagation over the clauses finds only after many decisions, and the sum
+// of the two rows that Gauss-Jordan elimination makes at once; of the same
+// parity they have a model. Two arithmetic atoms the Booleans imply keep the
+// theory in the search ---
+
+// The chains over `n` Booleans, of the same parity or of opposite ones. At
+// 200 a chain pair is 397 XORs, more than the CDCL engine's blocks hold.
+fn sv_smt_test_chains(n: i64, same: bool) -> String {
+	let status = if same { "sat" } else { "unsat" }
+	let mut text = f"(set-logic QF_LIA)\n(set-info :status {status})\n(declare-const x Int)\n"
+	let mut first: String = ""
+	let mut second: String = ""
+	for i in 0..<n {
+		text = text + f"(declare-const a{i} Bool)\n"
+		first = first + f" a{i}"
+		second = second + f" a{(i * 17) % n}"
+	}
+	let other = if same { f"(xor{second})" } else { f"(not (xor{second}))" }
+	text = text + f"(assert (xor{first}))\n(assert {other})\n"
+	return text + "(assert (=> a0 (> x 3)))\n(assert (=> a1 (< x 2)))\n(check-sat)\n"
+}
+
+test "xor chains over formulas are summed by Gauss-Jordan elimination in the search" {
+	let files = [
+		("chains-200", sv_smt_test_chains(200, false)),
+		("chains-200-sat", sv_smt_test_chains(200, true)),
+	]
+	let out = sv_smt_test_lines(files)
+	let expected = [
+		"chains-200.smt2: simplex proved 185/pre:l400f0; fm proved 185/pre:l400f0; both proved 185/pre:l400f0",
+		"  stats: conflicts 3, theory conflicts 0, lemmas 1 (repeated 0), decisions 185, restarts 0, xors 397 (propagations 0, conflicts 4), eliminations 2",
+		"chains-200-sat.smt2: simplex refuted 201/pre:l400f0; fm refuted 201/pre:l400f0; both refuted 201/pre:l400f0",
+		"  stats: conflicts 0, theory conflicts 0, lemmas 1 (repeated 0), decisions 198, restarts 0, xors 398 (propagations 0, conflicts 0), eliminations 1",
+	]
+	assert(out == expected.join("\n") + "\n")
+}

@@ -1,0 +1,7 @@
+// Known defect: A literal passed through a generic call doesn't take the expected result type (#3355)
+fn id[T](x: T) -> T { return x }
+
+fn main() throws {
+	let y: u64 = id(0x8080808080808080)
+	println(f"{y}")
+}

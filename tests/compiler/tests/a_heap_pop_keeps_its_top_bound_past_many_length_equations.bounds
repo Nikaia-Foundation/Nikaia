@@ -1,0 +1,17 @@
+bounds in tests/a_heap_pop_keeps_its_top_bound_past_many_length_equations.nika: 15 indexes, 14 proved; 1 operations, 1 proved
+    31  self.l1[v]           proved
+    32  self.l2[v]           proved
+    33  self.l3[v]           proved
+    34  self.l4[v]           proved
+    35  self.l5[v]           proved
+    36  self.l6[v]           proved
+    37  self.l7[v]           proved
+    38  self.l8[v]           proved
+    44  self.place[v]        proved
+    53  self.heap[0]         proved
+    54  self.heap.len() - 1  proved
+    55  self.heap[last]      proved
+    56  self.heap[0]         proved
+    57  self.place[…]        proved
+    59  self.place[…]        proved
+    80  h.place[0]           checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would

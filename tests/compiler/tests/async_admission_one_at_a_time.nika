@@ -1,0 +1,62 @@
+// `admission:` on `async { … }` (ADR-async-v7 D18, #986): a strategy of the
+// program's own that lets a task start only where none runs, so of three tasks
+// that pause never more than one runs at once.
+// Each task returns when it ran, and the main line counts the overlap after
+// the join, so no task writes what another reads (#3146).
+use std::time
+
+struct OneAtATime {}
+
+impl task::Admission for OneAtATime {
+	fn decide(mut self, load: task::Load) -> task::Decision sync {
+		if load.running == 0 {
+			return task::Decision { start: 1, budget: 1048576 }
+		}
+		return task::Decision { start: 0, budget: 1048576 }
+	}
+}
+
+struct Ran {
+	n: i64,
+	from: i64,
+	to: i64,
+}
+
+fn at(t0: time::Instant) -> i64 {
+	return time::now().since(t0).in_nanos()
+}
+
+// The most runs that hold one moment: at each run's start, the runs open there.
+fn most_at_once(runs: Vec[Ran]) -> i64 {
+	let mut most = 0
+	for r in runs {
+		let mut open = 0
+		for o in runs {
+			if o.from <= r.from && r.from < o.to {
+				open += 1
+			}
+		}
+		if open > most {
+			most = open
+		}
+	}
+	return most
+}
+
+fn work(n: i64, t0: time::Instant) -> Ran {
+	let from = at(t0)
+	time::sleep(1.millis())
+	return Ran { n: n, from: from, to: at(t0) }
+}
+
+fn main() throws {
+	let t0 = time::now()
+	let runs = async(admission: OneAtATime {}) {
+		let a = async work(1, t0)
+		let b = async work(2, t0)
+		let c = async work(3, t0)
+		[a, b, c]
+	}
+	let total = runs[0].n + runs[1].n + runs[2].n
+	println(f"total {total}, at most {most_at_once(runs)} at once")
+}

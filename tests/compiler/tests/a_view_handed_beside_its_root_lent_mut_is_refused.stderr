@@ -1,0 +1,9 @@
+error[NK2305]: `w` is read here, but `bump` changes it in the same call.
+   --> tests/a_view_handed_beside_its_root_lent_mut_is_refused.nika:24:7
+    |
+ 24 | 	bump(w, e)
+    |       ^ `bump` changes `w` and is handed a view into it
+    |
+    = note: A `mut` parameter lends `w` for the whole call, so no argument it borrows is a view into `w`.
+    = help: Hand `bump` a copy of the view, with `.clone()`.
+1 change to data a view still to be used may point into

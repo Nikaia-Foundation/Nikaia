@@ -1,0 +1,34 @@
+// **A lent `Array[T, N]` past two machine words is lowered as a reference**
+// (ADR-views-v5 D4, #3732): `pick(table: Array[u8, 256])` only reads its
+// table, so it is `&[u8; 256]` and the call hands `&table`, not a copy of
+// 256 bytes at every call. A `mut` one still changes the caller's array, and
+// one of 16 bytes or less stays a value, handed over in registers.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let source = "fn pick(table: Array[u8, 256], at: i64) -> u8 {\n\tif at < 0 || at >= 256 {\n\t\treturn 0\n\t}\n\treturn table[at]\n}\n\nfn bump(mut table: Array[u8, 256]) {\n\ttable[0] = 7\n}\n\nfn small(t: Array[u8, 16]) -> u8 {\n\treturn t[3]\n}\n\nfn main() throws {\n\tlet mut table: Array[u8, 256] = [0; 256]\n\tfor i in 0..<256 {\n\t\ttable[i] = (255 - i) as u8\n\t}\n\tlet mut sum = 0\n\tfor i in 0..<1000000 {\n\t\tsum = sum + pick(table, i % 256) as i64\n\t}\n\tprintln(sum)\n\tbump(table)\n\tprintln(table[0])\n\tlet s: Array[u8, 16] = [2; 16]\n\tprintln(small(s))\n}\n"
+	fs::write("p.nika", tmp, source)
+	let lowered = process::command(toolchain(), ["lower", "p.nika", "-o", "p.rs"]).dir(tmp.path().to_text()).run()
+	if lowered.stdout.contains("Lowered p.nika") == false {
+		println(lowered.stderr)
+	}
+	let rust = fs::read_to_string("p.rs", tmp)
+	println(f"pick lent: {rust.contains("fn pick(table: &[u8; 256], at: i64)")}")
+	println(f"pick called with a reference: {rust.contains("pick(&table, ")}")
+	println(f"bump changes: {rust.contains("fn bump(table: &mut [u8; 256])")}")
+	println(f"small a value: {rust.contains("fn small(t: [u8; 16])")}")
+	let ran = process::command(toolchain(), ["run", "p.nika"]).dir(tmp.path().to_text()).run()
+	println(ran.stdout.trim())
+	println(ran.stderr.trim())
+}

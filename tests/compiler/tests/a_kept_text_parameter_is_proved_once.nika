@@ -1,0 +1,49 @@
+// A unit whose `String` parameter `keeps` moves in (a caller stores the
+// result in a field) is proved once, by the ledger, and its lowering takes
+// that proof (ADR-prover-loops-v1 D16, #3116): the ledger's check types the
+// parameter before `keeps` is inferred, a view there and owned in the
+// lowering's, so its `sha.bytes.len()` asks `str` in one and `String` in the
+// other; the proof's question reads the two alike where std does
+// (65d0d3faf, #3114), else the lowering walks the unit a second time.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"kept\"\n")
+	let src = tmp.join("src")
+	process::command("mkdir", ["-p", src.path().to_text()]).run()
+	fs::write(
+		"main.nika",
+		src,
+		"struct Held {\n\tsha: String,\n}\n\nfn short(sha: String) -> String throws {\n\tlet mut n = 0\n\tlet mut i = 0\n\twhile i < sha.bytes.len() {\n\t\tn = n + 1\n\t\ti = i + 1\n\t}\n\tif sha.bytes.len() <= 8 + n { return sha }\n\treturn sha.bytes[0..<8].text().clone()\n}\n\nfn main() throws {\n\tlet mut s = String()\n\ts.push_str(\"abcdef0123456789\")\n\tlet h = Held { sha: short(s) }\n\tprintln(h.sha)\n}\n",
+	)
+	let out = process::command(
+		nikaia,
+		[
+			"lower",
+			"--no-cache",
+			"-o",
+			f"{tmp.path().to_text()}/main.rs",
+			"src/main.nika",
+		],
+	).dir(tmp.path().to_text()).env("NIKAIA_PROVER_COUNTS", "1").env("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache").run()
+	println(f"exit {out.code}")
+	for line in out.stderr.lines() {
+		if line.contains("NK") {
+			println(line)
+		}
+		if line.starts_with("prover: ") {
+			let walked = line.split(", ").last() ?? ""
+			println(walked)
+		}
+	}
+}

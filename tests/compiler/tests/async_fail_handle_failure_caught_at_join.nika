@@ -1,0 +1,25 @@
+// A child task's failure is held until its join: a join under a catch
+// takes it, so the task's fallback does not run; a plain join runs the
+// fallback there (Part I 8.1.2, ADR-async-v7 D22 steps 2 and 3, #2808).
+struct Bad {}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+fn fails(n: i64) -> i64 throws {
+	if n > 1 {
+		throw Bad {}
+	}
+	return n
+}
+
+fn main() throws {
+	let h = async(handle) fn { fails(2) } catch { println("fallback"); 7 }
+	let n = h.join() catch { println(f"join caught {error}"); 9 }
+	println(f"{n}")
+	let p = async(handle) fn { fails(3) } catch { println("plain join's fallback"); 5 }
+	println(f"{p.join()}")
+}

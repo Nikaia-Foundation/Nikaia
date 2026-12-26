@@ -1,0 +1,15 @@
+// `big_budget` bounds each stage past `i64`, not the whole query (#3443,
+// built under #3445): LassoRanker's Fig1 4-piece template (SMT-LIB, z3
+// says unsat) goes past `i64` again and again with coefficients near 2^64.
+// With one budget for the whole query, the 18th stage used it up at 100,550
+// cases, and every later check gave up: `unknown (overflow)`. Each stage now
+// starts from a budget of its own, so 131,072 cases end at the case budget,
+// not at an overflow (the whole file is proved at 777,593 cases).
+use logic
+use std::fs
+
+fn main() throws {
+	let root = fs::Root::Dir("tests")
+	let source = fs::read_to_string("smtlib/lasso_fig1_4piece.smt2", root)
+	println(logic::sv_line_stats(source, "new:cases=131072", true))
+}

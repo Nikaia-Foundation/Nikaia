@@ -1,0 +1,23 @@
+unstaged tools move, a docs file staged:
+  index green
+  fmt green
+  adr-refs green
+  badges green
+  version green
+  exit 0
+the tools move staged:
+  index green
+  fmt green
+  adr-refs green
+  badges red
+  version red
+  lowered-digest green
+  exit 1
+the tools move staged, a builder's run:
+  index green
+  fmt green
+  adr-refs green
+  badges stale (the driver's)
+  version green
+  lowered-digest green
+  exit 0

@@ -1,0 +1,22 @@
+// Known defect: A text taken with ?? from a match binding is returned without a copy (NK1343) (#3569)
+fn make() -> String {
+	let mut g = String()
+	g.push_str("e1")
+	return g
+}
+
+fn pick(s: String) -> String {
+	let mut coded: String? = null
+	for line in s.lines() {
+		if coded == null { coded = line.clone() }
+	}
+	match coded {
+		null => {},
+		line => return line ?? "",
+	}
+	return "none"
+}
+
+fn main() throws {
+	println(pick(make()))
+}

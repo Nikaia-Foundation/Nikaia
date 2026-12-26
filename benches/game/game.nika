@@ -1,0 +1,2145 @@
+// The Benchmarks Game programs against the published Rust entries (#1611,
+// #3476): per problem a safe and an unsafe Nikaia program, written for
+// performance, against the fastest Rust entry with no `unsafe` in its own
+// source and the fastest entry. It builds every program, checks that all of
+// one problem print the same output byte for byte, counts each with callgrind
+// and prints the table: a safe row and an unsafe row per problem, each
+// program with its tokens and `unsafe` blocks. The fastest C (gcc) and C++
+// (g++) entries that need no library are built with the game's own flags and
+// checked for the same output too (#3744); the history counts them.
+//
+//     nikaia run benches/game/game.nika              every problem
+//     nikaia run benches/game/game.nika -- n-body    one
+//     nikaia run benches/game/game.nika -- json      json-small, -large, -deep
+//     nikaia run benches/game/game.nika -- --tsv [--rust-from FILE] [--dry-run]
+//
+// Safe is a program with no `unsafe` in its own source: Nikaia's default build
+// keeps every check it does not prove and drops those it proves
+// (ADR-prover-checks-v2 D11). Unsafe is one that may use `unsafe`: a Nikaia
+// `speed-unsafe.nika` where an `assume` (ADR-376) pays, each block with a
+// comment on what it claims, else the safe program serves both rows.
+//
+// `--tsv` prints, instead of the table, the rows of the daily history
+// (`tools/bench-history.nika`, #3290): one per program counted, `game case
+// variant instructions mispredicted`, tab-separated, `variant` being
+// `speed`, `speed-unsafe`, `rust`, `rust-safe`, `c` or `cpp`, then a
+// `size:VARIANT` row per program, its tokens and `unsafe` blocks in place of
+// the counts. `--rust-from FILE` takes the rows of the published entries
+// (`rust`, `rust-safe`, `c`, `cpp`) from FILE (rows of that form) instead of
+// counting them; a program FILE does not hold is counted. `--dry-run` builds and counts nothing and gives every program a
+// fixed count, for the test of the rows.
+//
+// `--time` prints rows of wall time instead (#3746), relative to the fastest
+// program timed with them: `game case time:VARIANT ratio runs`, the ratio in
+// thousandths of the fastest's median (1000 is the fastest). Each program
+// runs `--runs N` times (5), a round being every program once in an order
+// shuffled from `--seed N`, so a slow minute of the machine falls on all of
+// them alike; a program whose first run takes over a minute runs once. With
+// `--full` every program of every language is timed, and a `time-full`
+// row per problem gives the number of programs and runs; else (the nightly)
+// the two Nikaia programs and, from the full run's rows in `--scope FILE`,
+// the fastest two other languages of the problem, each by its fastest
+// program (a tie goes by name), every program where FILE has no row of it.
+// `--full-due --date D --last FILE [--now VERSIONS] [--asked]` prints
+// whether tonight's run is the full one: asked, none recorded, the first of
+// another month than FILE's, or the compilers' versions changed since.
+// `--versions` prints those versions. `--timings FILE` takes the times
+// (`case variant micros ...`) from FILE, for the test of the rows.
+//
+// Which timing a burst of foreign load bends least (#4549), options of
+// `--time` that change none of its rows: `--samples FILE` writes every run
+// to FILE (`case variant mode round slot start wall user system cpus
+// partner`, micros, the user and system time from the child's `rusage`) and
+// prints an `estimate` row per program beside the ratio rows: (a) the ratio
+// of medians, (b) the median of each round's ratio to the reference (the
+// program of the least median, or the one `--reference` names) of that round, (c) the ratio of the fastest
+// runs, (b) and (c) again from user+system time, and the cores the program
+// kept busy, each with its spread (`estimates`). `--together` runs, after
+// each round, the reference (`--reference VARIANT`, else `rust`) and each
+// other program at the same moment, each pinned to its own half of the
+// cores, the halves swapped every round, and prints a `together` row per
+// program: the median of the pairs' ratios and its spread. `--pinned` pins
+// every single run to a half too (swapped every round), so a program that
+// sizes its threads by the cores it may use gets as many alone as in a pair.
+// `--n N` runs a problem at size N where its size is its one argument or
+// its input's (`fasta 250000`), so many short rounds fit. `--estimate FILE`
+// prints the rows of a samples file again.
+//
+// `$NIKAIA` names the compiler; else the `nikaia` on the path, else a release
+// build of the repository's own.
+//
+// Counts, not a clock (docs/measuring.md): instructions and mispredicted
+// branches (`--branch-sim=yes`, conditional and indirect) over the whole
+// process, divided by the problem's unit (a step, a row). The Rust entry is
+// built as the game builds it (`opt-level = 3`, one codegen unit, its
+// `target-cpu`; Cargo's release default has no overflow checks) and linked
+// statically with glibc, as a Nikaia program is (ADR-static-link-v1); the
+// Nikaia program as a user builds it, overflow checks on but those it proves,
+// with the same `opt-level` and unit count, for `x86-64-v3`, the least level
+// that holds the game's `ivybridge`. The table counts it once more with the
+// overflow checks off, in rows labelled `checks off`; `--tsv` and `--time`
+// take the default build alone.
+use std::cli
+use std::fs
+use std::process
+use std::text
+use std::time
+
+// A published program of a problem: a Rust, C or C++ entry, or one of
+// another language (`others`).
+struct Entry {
+	// Its source, from the repository's root (empty: none is counted), its
+	// name in the table and, of a Rust entry, its binary in
+	// `benches/game/Cargo.toml`.
+	source: String = "",
+	label: String = "",
+	bin: String = "",
+	// Of a C or C++ entry, the game's flags beyond those of every entry of
+	// its language (`gcc_build`, `gpp_build`), and of a C++ entry those it
+	// is linked with.
+	flags: String = "",
+	libs: String = "",
+	// The environment its row runs in (`VAR=value`, a command before it),
+	// else empty: where its threads wait for each other by spinning,
+	// callgrind's serialised threads count the spinning, not the work, so it
+	// is held to one there.
+	env: String = "",
+	// Of another language's entry, its row's variant (`others`).
+	variant: String = "",
+}
+
+// One problem of the game.
+struct Game {
+	// The game's name for it, also the directory under `benches/game/`.
+	name: String,
+	// The arguments every program of it runs with.
+	args: String,
+	// What the counts are divided by, and its name in the table; 0 is the
+	// size of the standard input in bytes.
+	units: i64,
+	unit: String,
+	// The safe Nikaia program, from the repository's root, written for
+	// performance with no `unsafe`, and the unsafe one beside it where an
+	// `unsafe` block pays (empty: none, the safe program serves both rows).
+	speed: String,
+	speed_unsafe: String = "",
+	// The fastest Rust entry the game publishes, and the fastest with no
+	// `unsafe` in its own source (an empty source: the fastest entry is safe
+	// and serves both rows).
+	rust: Entry,
+	rust_safe: Entry,
+	// Why no safe Rust row is counted, where none is (empty: one is).
+	no_safe: String = "",
+	// The fastest C (gcc) and C++ (g++) entry the game publishes that needs
+	// no library beyond the compiler's own (#3744; an empty source: none).
+	c: Entry,
+	cpp: Entry,
+	// The `target-cpu` the game builds the entries for.
+	cpu: String,
+	// A shell filter the output is passed through for the table's head,
+	// where it is too long to show (empty: shown whole).
+	shown: String = "",
+	// Where the programs read standard input: another problem and its
+	// arguments (`fasta 250000`), whose fastest Rust entry's output is the
+	// input, or a Nikaia program and its arguments
+	// (`benches/game/json/input.nika large`), whose output is (empty: none).
+	input: String = "",
+	// An official package the Nikaia programs take in, `packages/{package}`
+	// (empty: none).
+	package: String = "",
+}
+
+// The entries that run on threads (rayon's pool) are counted on all of them,
+// callgrind serialising the threads and counting every one: the work the
+// entry does, not its time.
+fn games() -> Vec[Game] {
+	return [
+		Game {
+			name: "n-body",
+			args: "1000000",
+			units: 1000000,
+			unit: "step",
+			speed: "benches/game/n-body/speed.nika",
+			rust: Entry {
+				source: "benches/game/n-body/rust-9.rs",
+				label: "Rust #9",
+				bin: "n-body",
+			},
+			rust_safe: Entry {
+				source: "benches/game/n-body/rust-safe-3.rs",
+				label: "Rust #3",
+				bin: "n-body-safe",
+			},
+			c: Entry {
+				source: "benches/game/n-body/c-9.c",
+				label: "C gcc #9",
+			},
+			cpp: Entry {
+				source: "benches/game/n-body/cpp-0.cpp",
+				label: "C++ g++ #0",
+				flags: "-std=c++17",
+			},
+			cpu: "ivybridge",
+		},
+		Game {
+			name: "spectral-norm",
+			args: "1000",
+			units: 40000000,
+			unit: "matrix entry",
+			speed: "benches/game/spectral-norm/speed.nika",
+			rust: Entry {
+				source: "benches/game/spectral-norm/rust-6.rs",
+				label: "Rust #6",
+				bin: "spectral-norm",
+			},
+			rust_safe: Entry {
+				source: "benches/game/spectral-norm/rust-safe-5.rs",
+				label: "Rust #5",
+				bin: "spectral-norm-safe",
+			},
+			c: Entry {
+				source: "benches/game/spectral-norm/c-6.c",
+				label: "C gcc #6",
+				flags: "-fopenmp",
+			},
+			cpp: Entry {
+				source: "benches/game/spectral-norm/cpp-6.cpp",
+				label: "C++ g++ #6",
+				flags: "-fopenmp",
+				libs: "-fopenmp",
+			},
+			cpu: "ivybridge",
+		},
+		// `speed.nika` serves both rows: its tables are computed at the
+		// build, so the first item of the permutation is proved to index the
+		// table of flips with no `unsafe` (#4301).
+		Game {
+			name: "fannkuch-redux",
+			args: "10",
+			units: 3628800,
+			unit: "permutation",
+			speed: "benches/game/fannkuch-redux/speed.nika",
+			rust: Entry {
+				source: "benches/game/fannkuch-redux/rust-6.rs",
+				label: "Rust #6",
+				bin: "fannkuch-redux",
+			},
+			rust_safe: Entry {
+				source: "benches/game/fannkuch-redux/rust-safe-4.rs",
+				label: "Rust #4",
+				bin: "fannkuch-redux-safe",
+			},
+			c: Entry {
+				source: "benches/game/fannkuch-redux/c-6.c",
+				label: "C gcc #6",
+				flags: "-pthread",
+			},
+			cpp: Entry {
+				source: "benches/game/fannkuch-redux/cpp-6.cpp",
+				label: "C++ g++ #6",
+				flags: "-std=c++17 -fopenmp",
+				libs: "-fopenmp",
+			},
+			cpu: "ivybridge",
+		},
+		// The fastest entry, #5, is safe and serves both rows.
+		Game {
+			name: "binary-trees",
+			args: "16",
+			units: 14985902,
+			unit: "tree node",
+			speed: "benches/game/binary-trees/main.nika",
+			rust: Entry {
+				source: "benches/game/binary-trees/rust-5.rs",
+				label: "Rust #5",
+				bin: "binary-trees",
+			},
+			rust_safe: Entry {},
+			c: Entry {
+				source: "benches/game/binary-trees/c-5.c",
+				label: "C gcc #5",
+				flags: "-pthread",
+			},
+			cpp: Entry {
+				source: "benches/game/binary-trees/cpp-5.cpp",
+				label: "C++ g++ #5",
+				flags: "-std=gnu++17",
+				libs: "-lpthread",
+			},
+			cpu: "ivybridge",
+		},
+		// 10n letters, the output also the input of k-nucleotide and
+		// reverse-complement. Both Rust entries take threads that wait for
+		// their turn by spinning (#7 min(CPUs, 2), #9 one a CPU), and C++ #6
+		// by taking a mutex again and again, which under callgrind never ends
+		// in reasonable time (ten minutes, unfinished): each is counted on
+		// one CPU, which holds it to one thread.
+		// `speed-unsafe.nika` claims the generator's state indexes the table
+		// of letters.
+		Game {
+			name: "fasta",
+			args: "2500000",
+			units: 25000000,
+			unit: "letter",
+			speed: "benches/game/fasta/speed.nika",
+			speed_unsafe: "benches/game/fasta/speed-unsafe.nika",
+			rust: Entry {
+				source: "benches/game/fasta/rust-7.rs",
+				label: "Rust #7",
+				bin: "fasta",
+				env: "taskset -c 0",
+			},
+			rust_safe: Entry {
+				source: "benches/game/fasta/rust-safe-9.rs",
+				label: "Rust #9",
+				bin: "fasta-safe",
+				env: "taskset -c 0",
+			},
+			c: Entry {
+				source: "benches/game/fasta/c-9.c",
+				label: "C gcc #9",
+			},
+			cpp: Entry {
+				source: "benches/game/fasta/cpp-6.cpp",
+				label: "C++ g++ #6",
+				flags: "-std=c++11 -O2",
+				libs: "-lpthread",
+				env: "taskset -c 0",
+			},
+			cpu: "ivybridge",
+			shown: "md5sum | cut -c1-32",
+		},
+		// The input is fasta's output at 250000 (2500000 letters); section
+		// THREE, which is counted, holds 1250000 of them, the unit. The
+		// game's own input is fasta's at 25000000; a tenth of it keeps a
+		// callgrind run under a minute. Entry 3, the fastest without an
+		// unmaintained crate (#2806), is safe and serves both rows. The one
+		// C entry, gcc #1, needs khash: no C row.
+		Game {
+			name: "k-nucleotide",
+			args: "",
+			units: 1250000,
+			unit: "letter of section THREE",
+			speed: "benches/game/k-nucleotide/speed.nika",
+			rust: Entry {
+				source: "benches/game/k-nucleotide/rust-3.rs",
+				label: "Rust #3",
+				bin: "k-nucleotide",
+			},
+			rust_safe: Entry {},
+			c: Entry {},
+			cpp: Entry {
+				source: "benches/game/k-nucleotide/cpp-2.cpp",
+				label: "C++ g++ #2",
+				flags: "-std=c++17",
+				libs: "-lpthread",
+			},
+			cpu: "ivybridge",
+			input: "fasta 250000",
+		},
+		// The input is fasta's output at 2500000 (25000000 letters, the
+		// unit, in 25.4 MB); the game's is fasta's at 25000000, ten times
+		// that, which a callgrind run does not finish in a minute.
+		Game {
+			name: "reverse-complement",
+			args: "",
+			units: 25000000,
+			unit: "letter",
+			speed: "benches/game/reverse-complement/speed.nika",
+			rust: Entry {
+				source: "benches/game/reverse-complement/rust-1.rs",
+				label: "Rust #1",
+				bin: "reverse-complement",
+			},
+			rust_safe: Entry {
+				source: "benches/game/reverse-complement/rust-safe-2.rs",
+				label: "Rust #2",
+				bin: "reverse-complement-safe",
+			},
+			c: Entry {
+				source: "benches/game/reverse-complement/c-7.c",
+				label: "C gcc #7",
+			},
+			cpp: Entry {
+				source: "benches/game/reverse-complement/cpp-2.cpp",
+				label: "C++ g++ #2",
+				flags: "-DSIMD -std=c++11",
+			},
+			cpu: "ivybridge",
+			shown: "md5sum | cut -c1-32",
+			input: "fasta 2500000",
+		},
+		// A 2000 by 2000 image (4000000 pixels, the unit); the game's is
+		// 16000 by 16000, 64 times that, which a callgrind run does not
+		// finish in a minute. Entry 4, the fastest, is safe and serves both
+		// rows.
+		Game {
+			name: "mandelbrot",
+			args: "2000",
+			units: 4000000,
+			unit: "pixel",
+			speed: "benches/game/mandelbrot/speed.nika",
+			rust: Entry {
+				source: "benches/game/mandelbrot/rust-4.rs",
+				label: "Rust #4",
+				bin: "mandelbrot",
+			},
+			rust_safe: Entry {},
+			c: Entry {
+				source: "benches/game/mandelbrot/c-6.c",
+				label: "C gcc #6",
+				flags: "-mno-fma -fno-finite-math-only -fopenmp",
+			},
+			cpp: Entry {
+				source: "benches/game/mandelbrot/cpp-4.cpp",
+				label: "C++ g++ #4",
+				flags: "-std=c++17 -mno-fma",
+				libs: "-pthread",
+			},
+			cpu: "ivybridge",
+			shown: "md5sum | cut -c1-32",
+		},
+		// Not a game problem: the json package against serde_json, the
+		// library a Rust program uses (#1620). Standard input read into the
+		// tree, `json::Value` and `serde_json::Value`, and written back
+		// without blanks; the inputs are generated (`json/input.nika`), each
+		// counted per byte of it.
+		json_game("small"),
+		json_game("large"),
+		json_game("deep"),
+	]
+}
+
+// serde_json's own source uses `unsafe` (16 times in 1.0.154, counted on
+// 2026-12-08), so no safe Rust row is counted.
+fn json_game(input: String) -> Game {
+	return Game {
+		name: f"json-{input}",
+		args: "",
+		units: 0,
+		unit: "byte of input",
+		speed: "benches/game/json/tree/src/main.nika",
+		rust: Entry {
+			source: "benches/game/json/rust-tree.rs",
+			label: "serde_json 1 (`preserve_order`, `arbitrary_precision`)",
+			bin: "json",
+		},
+		rust_safe: Entry {},
+		no_safe: "serde_json's own source uses `unsafe`",
+		c: Entry {},
+		cpp: Entry {},
+		cpu: "x86-64",
+		shown: "md5sum | cut -c1-32",
+		input: f"benches/game/json/input.nika {input}",
+		package: "json",
+	}
+}
+
+fn root() -> String throws {
+	return process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
+}
+
+fn toolchain(repo: String) -> String throws {
+	let exe = sh("echo ${NIKAIA:-$(command -v nikaia)}").stdout.trim().clone()
+	if !exe.is_empty() { return exe }
+	must(
+		f"cargo build -q --release -p nikaia --manifest-path {repo}/Cargo.toml",
+		"the compiler's release build",
+	)
+	return f"{repo}/target/release/nikaia"
+}
+
+// The script starts with a word of its own: most begin with a path, which
+// begins with `/`, and an argument that begins with `-` or `/` may be read
+// as an option, so the run-time check of `raw-sinks = "warn"` refused it
+// (ADR-raw-sinks-1).
+fn sh(script: String) -> process::Output throws {
+	return process::command("sh", ["-c", f"set -e\n{script}"]).run()
+}
+
+fn must(script: String, what: String) throws {
+	let r = sh(script)
+	if r.code != 0 {
+		println(f"{what} failed (exit {r.code}):\n{r.stdout}{r.stderr}")
+		process::exit(1)
+	}
+}
+
+// --- the builds ------------------------------------------------------------
+
+// One program, built.
+struct Program {
+	bin: String,
+	// The environment each run of it gets (`VAR=value `), else empty.
+	env: String,
+	// Its source, from the repository's root, counted for tokens and
+	// `unsafe` blocks.
+	source: String,
+}
+
+// A Rust entry of `game`, in a target directory of the game's CPU, linked
+// statically with glibc, as every Nikaia program is (ADR-static-link-v1 D1),
+// so neither side pays the dynamic loader.
+fn build_rust(repo: String, work: String, game: Game, entry: Entry) -> Program throws {
+	must(
+		f"RUSTFLAGS='-C target-cpu={game.cpu} -C target-feature=+crt-static' CARGO_TARGET_DIR={work}/rust-{game.cpu} cargo build -q --release --bin {entry.bin} --manifest-path {repo}/benches/game/Cargo.toml",
+		f"cargo build of {entry.bin}",
+	)
+	let mut env = String()
+	if !entry.env.is_empty() {
+		env.push_str(f"{entry.env} ")
+	}
+	return Program {
+		bin: f"{work}/rust-{game.cpu}/release/{entry.bin}",
+		env: env,
+		source: entry.source.clone(),
+	}
+}
+
+// A C or C++ entry of `game`, built as the game builds it (#3744): gcc with
+// `-pipe -Wall -O3 -fomit-frame-pointer -march={cpu}`, g++ compiling with
+// `-pipe -O3 -fomit-frame-pointer -march={cpu}` and linking apart, each with
+// the entry's own flags; the binary is `{work}/native/{source's name}`.
+fn build_native(repo: String, work: String, game: Game, entry: Entry) -> Program throws {
+	let bin = f"{work}/native/{file_name(entry.source).replace(".", "-")}"
+	let source = f"{repo}/{entry.source}"
+	let mut script = f"gcc -pipe -Wall -O3 -fomit-frame-pointer -march={game.cpu} {entry.flags} {source} -o {bin}"
+	if entry.source.ends_with(".cpp") {
+		script = f"g++ -c -pipe -O3 -fomit-frame-pointer -march={game.cpu} {entry.flags} {source} -o {bin}.o && g++ {bin}.o -o {bin} {entry.libs}"
+	}
+	must(
+		f"mkdir -p {work}/native && ({script}) 2>{bin}.log",
+		f"the build of {entry.source} (log in {bin}.log)",
+	)
+	let mut env = String()
+	if !entry.env.is_empty() {
+		env.push_str(f"{entry.env} ")
+	}
+	return Program { bin: bin, env: env, source: entry.source.clone() }
+}
+
+// The arguments every program of `game` runs with, its standard input put
+// in place: the fastest Rust entry of the problem `game.input` names, or the
+// Nikaia program it names, is built and run, and its output written to
+// `{work}/out/{name}.input`.
+fn run_args(nikaia: String, repo: String, work: String, game: Game) -> String throws {
+	if game.input.is_empty() { return game.args.clone() }
+	let words: Vec[String] = game.input.split_whitespace().collect()
+	let file = f"{work}/out/{game.name}.input"
+	if words[0].ends_with(".nika") {
+		let maker = build_nikaia(nikaia, repo, work, game, words[0], "-input", "x86-64", false)
+		must(f"{maker.bin} {words[1]} > {file}", f"the input of {game.name} ({game.input})")
+	}
+	for source in games() {
+		if source.name == words[0] {
+			let maker = build_rust(repo, work, source, source.rust)
+			must(
+				f"{maker.env}{maker.bin} {words[1]} > {file}",
+				f"the input of {game.name} ({game.input})",
+			)
+		}
+	}
+	return f"{game.args} < {file}"
+}
+
+// The Nikaia program `source_file` (`kind` names it in the paths) as a
+// project of its own at the CPU level `cpu`: Nikaia's default build, or with
+// `checks_off` the same without rustc's overflow checks; the binary is copied
+// out to `{work}/bin/{name}{kind}.{cpu}`.
+fn build_nikaia(
+	nikaia: String,
+	repo: String,
+	work: String,
+	game: Game,
+	source_file: String,
+	kind: String,
+	cpu: String,
+	checks_off: bool,
+) -> Program throws {
+	let dir = f"{work}/{game.name}{kind}"
+	let bin = f"{work}/bin/{game.name}{kind}.{cpu}"
+	must(f"mkdir -p {dir}/src {work}/bin && cp {repo}/{source_file} {dir}/src/main.nika", "copy")
+	// The harness writes every input a program reads, so standard input is
+	// the operator's (ADR-trust-v1 D1).
+	fs::write(
+		f"{dir}/nikaia.toml",
+		fs::Root::Anywhere,
+		f"[package]
+name = \"game\"
+version = \"0.1.0\"
+
+[build.x86_64-linux]
+opt-level = 3
+codegen-units = 1
+incremental = false
+
+[trust]
+stdin = true
+{uses(repo, game)}",
+	)
+	// valgrind 3.22 runs the executor's io_uring_enter wait as a call that
+	// does not block, under its one-thread lock, so a program that reads
+	// standard input waits for ever under callgrind (#1874): every Nikaia
+	// row runs on the blocking path (`io-method`, ADR-303 D5), as the Rust
+	// entries read.
+	fs::write(f"{dir}/runtime.toml", fs::Root::Anywhere, "io-method = \"blocking\"\n")
+	let flags = if checks_off { "RUSTFLAGS='-C overflow-checks=off' " } else { "" }
+	must(
+		f"cd {dir} && {flags}{nikaia} build --cpu={cpu} >build.log 2>&1 && cp target/nikaia/bin/game {bin}",
+		f"nikaia build of {game.name}{kind} ({cpu}, log in {dir}/build.log)",
+	)
+	return Program {
+		bin: bin,
+		env: f"NIKAIA_RUNTIME_CONFIG={dir}/runtime.toml ",
+		source: source_file.clone(),
+	}
+}
+
+// The manifest's table of the package `game` takes in, else nothing.
+fn uses(repo: String, game: Game) -> String {
+	if game.package.is_empty() { return String() }
+	return f"\n[dependencies]\n{game.package} = {{ path = \"{repo}/packages/{game.package}\" }}\n"
+}
+
+// --- the same output, then the counts --------------------------------------
+
+// Every program prints the first one's output.
+fn same_output(work: String, programs: Vec[Program], args: String) throws {
+	let want = f"{work}/out/want"
+	must(f"{programs[0].env}{programs[0].bin} {args} > {want}", f"{programs[0].bin} {args}")
+	for p in programs {
+		let r = sh(f"{p.env}{p.bin} {args} | cmp -s - {want}")
+		if r.code != 0 {
+			println(f"FAIL: {p.bin} {args} prints another output than {programs[0].bin}")
+			process::exit(1)
+		}
+	}
+}
+
+struct Count {
+	instructions: i64,
+	mispredicted: i64,
+}
+
+// Instructions and mispredicted branches of one run, from callgrind's totals
+// (`events: Ir Bc Bcm Bi Bim`). The totals and valgrind's log are named after
+// the binary's path under `work`, so a failure shows its own log, not the last run's (#2359);
+// valgrind's `brk segment overflow` there is a warning, not the failure.
+fn count(work: String, p: Program, args: String) -> Count throws {
+	let name = p.bin.replace(f"{work}/", "").replace("/", "-")
+	let file = f"{work}/out/{name}.callgrind.out"
+	let log = f"{work}/out/{name}.valgrind.log"
+	let r = sh(
+		f"{p.env}valgrind --tool=callgrind --branch-sim=yes --callgrind-out-file={file} {p.bin} {args} > /dev/null 2>{log}",
+	)
+	if r.code != 0 {
+		let tail = sh(f"tail -20 {log}").stdout
+		println(f"callgrind of {p.bin} failed (exit {r.code}); the end of {log}:\n{r.stderr}{tail}")
+		process::exit(1)
+	}
+	let totals = sh(f"grep -E '^(totals|summary):' {file} | head -1").stdout.trim().clone()
+	let fields: Vec[String] = totals.split_whitespace().collect()
+	return Count {
+		instructions: text::parse_i64(fields[1]) ?? 0,
+		mispredicted: (text::parse_i64(fields[3]) ?? 0) + (text::parse_i64(fields[5]) ?? 0),
+	}
+}
+
+// `n / units` to `places` decimals, rounded.
+fn per(n: i64, units: i64, places: i64) -> String {
+	let mut scale = 1
+	for _ in 0..<places {
+		scale = scale * 10
+	}
+	let scaled = (n * scale + units / 2) / units
+	let fraction = f"{scaled % scale}"
+	if places == 0 { return f"{scaled}" }
+	return f"{scaled / scale}.{"0".repeat(places - fraction.bytes.len())}{fraction}"
+}
+
+// The length of `source` in tokens (`scripts/tokens.nika`).
+fn tokens(repo: String, nikaia: String, source: String) -> String throws {
+	if source.is_empty() { return "" }
+	let r = process::command(
+		nikaia,
+		["run", "scripts/tokens.nika", "--", source],
+	).dir(repo).run()
+	let fields: Vec[String] = r.stdout.trim().split_whitespace().collect()
+	return fields[0].clone()
+}
+
+// The `unsafe` blocks of `source`: the word outside `//` comments, an
+// `unsafe fn` or `unsafe impl` of a Rust entry counted as one too.
+fn unsafe_blocks(repo: String, source: String) -> String throws {
+	return sh(f"sed 's://.*::' {repo}/{source} | grep -ow unsafe | wc -l").stdout.trim().clone()
+}
+
+// The file name of `path`.
+fn file_name(path: String) -> String {
+	return path.split("/").last() ?? path
+}
+
+// One row of the table: the Nikaia program `nikaia_name` against the Rust
+// program `rust_name`, each with its tokens, `unsafe` blocks and counts per
+// unit; a Rust program of no source is none.
+fn table_row(
+	repo: String,
+	nikaia: String,
+	game: Game,
+	units: i64,
+	row: String,
+	nikaia_name: String,
+	nikaia_source: String,
+	n: Count,
+	rust_name: String,
+	rust_source: String,
+	r: Count,
+) -> String throws {
+	let mut out = f"| {game.name} | {row} | {nikaia_name} | {tokens(repo, nikaia, nikaia_source.clone())} | {unsafe_blocks(repo, nikaia_source)} | {per(n.instructions, units, 1)} | {per(n.mispredicted, units, 3)} "
+	if rust_source.is_empty() {
+		out.push_str(f"| {rust_name} | | | | | none |\n")
+		return out
+	}
+	out.push_str(
+		f"| {rust_name} | {tokens(repo, nikaia, rust_source.clone())} | {unsafe_blocks(repo, rust_source)} | {per(r.instructions, units, 1)} | {per(r.mispredicted, units, 3)} | {per(n.instructions, r.instructions, 2)} |\n",
+	)
+	return out
+}
+
+// One problem's two rows (#3476): the safe Nikaia program against the
+// fastest Rust entry with no `unsafe`, and the unsafe one (where none, the
+// safe one again) against the fastest entry, each in Nikaia's default build,
+// the history's setting, and below it in the build with overflow checks off.
+fn measure(
+	nikaia: String,
+	repo: String,
+	work: String,
+	game: Game,
+	args: String,
+	units: i64,
+) -> String throws {
+	let v3 = "x86-64-v3"
+	let safe = build_nikaia(nikaia, repo, work, game, game.speed, "-safe", v3, false)
+	let safe_off = build_nikaia(nikaia, repo, work, game, game.speed, "-safe-checks-off", v3, true)
+	let mut programs: Vec[Program] = [safe.clone(), safe_off.clone()]
+	let mut fast = safe.clone()
+	let mut fast_off = safe_off.clone()
+	let mut fast_name = f"`{file_name(game.speed)}`, no unsafe needed"
+	let mut fast_source = game.speed.clone()
+	if !game.speed_unsafe.is_empty() {
+		fast_source = game.speed_unsafe.clone()
+		fast = build_nikaia(nikaia, repo, work, game, game.speed_unsafe, "-unsafe", v3, false)
+		fast_off = build_nikaia(
+			nikaia,
+			repo,
+			work,
+			game,
+			game.speed_unsafe,
+			"-unsafe-checks-off",
+			v3,
+			true,
+		)
+		fast_name = f"`{file_name(game.speed_unsafe)}`"
+		programs.push(fast.clone())
+		programs.push(fast_off.clone())
+	}
+	let rust = build_rust(repo, work, game, game.rust)
+	programs.push(rust.clone())
+	let mut rust_safe = rust.clone()
+	let mut safe_label = game.rust.label.clone()
+	let mut safe_source = game.rust.source.clone()
+	if !game.no_safe.is_empty() {
+		safe_source = String()
+		rust_safe = Program { bin: String(), env: String(), source: String() }
+		safe_label = f"none: {game.no_safe}"
+	} else if !game.rust_safe.source.is_empty() {
+		rust_safe = build_rust(repo, work, game, game.rust_safe)
+		safe_label = game.rust_safe.label.clone()
+		safe_source = game.rust_safe.source.clone()
+		programs.push(rust_safe.clone())
+	}
+	for entry in [game.c.clone(), game.cpp.clone()] {
+		if !entry.source.is_empty() {
+			programs.push(build_native(repo, work, game, entry))
+		}
+	}
+	same_output(work, programs, args)
+	let mut n_safe: Vec[Count] = []
+	for p in [safe, safe_off] {
+		n_safe.push(count(work, p, args))
+	}
+	let mut n_fast = n_safe.clone()
+	if !game.speed_unsafe.is_empty() {
+		n_fast = []
+		for p in [fast, fast_off] {
+			n_fast.push(count(work, p, args))
+		}
+	}
+	let n_rust = count(work, rust, args)
+	let n_rust_safe = if !game.rust_safe.source.is_empty() && game.no_safe.is_empty() {
+		count(work, rust_safe, args)
+	} else {
+		n_rust
+	}
+	let mut out = String()
+	for (i, build) in ["", ", checks off"].iter().enumerate() {
+		out.push_str(table_row(
+			repo,
+			nikaia,
+			game,
+			units,
+			f"safe{build}",
+			f"`{file_name(game.speed)}`",
+			game.speed.clone(),
+			n_safe[i],
+			safe_label,
+			safe_source,
+			n_rust_safe,
+		))
+	}
+	for (i, build) in ["", ", checks off"].iter().enumerate() {
+		out.push_str(table_row(
+			repo,
+			nikaia,
+			game,
+			units,
+			f"unsafe{build}",
+			fast_name,
+			fast_source,
+			n_fast[i],
+			game.rust.label,
+			game.rust.source.clone(),
+			n_rust,
+		))
+	}
+	return out
+}
+
+// --- the rows of the history (#3290) ---------------------------------------
+
+// One row of `--tsv`: `suite case variant instructions mispredicted`,
+// tab-separated, the counts over the whole process, a Nikaia program's in its
+// default build.
+fn tsv_row(case: String, variant: String, counted: Count) -> String {
+	return f"game\t{case}\t{variant}\t{counted.instructions}\t{counted.mispredicted}\n"
+}
+
+// The `variant` row of `case` in `rows` (the text of `--rust-from`), else
+// empty: that program is counted.
+fn rust_row(rows: String, case: String, variant: String) -> String {
+	let head = f"game\t{case}\t{variant}\t"
+	for line in rows.split("\n") {
+		if line.starts_with(head) { return f"{line.trim_end()}\n" }
+	}
+	return String()
+}
+
+// One problem's rows for the history (#3476): the fastest Rust entry
+// (`rust`) and the fastest safe one (`rust-safe`), each from `rows` where it
+// holds it, the safe Nikaia program (`speed`) and the unsafe one
+// (`speed-unsafe`, where there is one), each at `x86-64-v3` (the least level
+// that holds the entries' `ivybridge`) in Nikaia's default build. Where
+// one entry is the fastest and safe, its row is given under both names; where
+// no safe entry is counted, `rust-safe` is left out. Then a `size:VARIANT`
+// row for each program: its tokens and its `unsafe` blocks. `dry` builds and
+// counts nothing: every Nikaia program counts as one fixed `Count`, every
+// entry counted as another and every size as a third, which shows which rows
+// a run counts.
+fn measure_tsv(
+	nikaia: String,
+	repo: String,
+	work: String,
+	game: Game,
+	rows: String,
+	dry: bool,
+) -> String throws {
+	let mut out = String()
+	let mut variants: Vec[String] = []
+	let mut programs: Vec[Program] = []
+	let mut sources: Vec[(String, String)] = [("rust", game.rust.source.clone())]
+	let taken = rust_row(rows, game.name, "rust")
+	if !taken.is_empty() {
+		out.push_str(taken)
+	} else {
+		variants.push("rust")
+		if !dry {
+			programs.push(build_rust(repo, work, game, game.rust))
+		}
+	}
+	let separate = game.no_safe.is_empty() && !game.rust_safe.source.is_empty()
+	if separate {
+		sources.push(("rust-safe", game.rust_safe.source.clone()))
+		let taken_safe = rust_row(rows, game.name, "rust-safe")
+		if !taken_safe.is_empty() {
+			out.push_str(taken_safe)
+		} else {
+			variants.push("rust-safe")
+			if !dry {
+				programs.push(build_rust(repo, work, game, game.rust_safe))
+			}
+		}
+	} else if game.no_safe.is_empty() {
+		sources.push(("rust-safe", game.rust.source.clone()))
+	}
+	for (variant, entry) in [("c", game.c.clone()), ("cpp", game.cpp.clone())] {
+		if entry.source.is_empty() { continue }
+		sources.push((variant.clone(), entry.source.clone()))
+		let taken_native = rust_row(rows, game.name, variant)
+		if !taken_native.is_empty() {
+			out.push_str(taken_native)
+		} else {
+			variants.push(variant.clone())
+			if !dry {
+				programs.push(build_native(repo, work, game, entry))
+			}
+		}
+	}
+	variants.push("speed")
+	sources.push(("speed", game.speed.clone()))
+	if !dry {
+		programs.push(build_nikaia(
+			nikaia,
+			repo,
+			work,
+			game,
+			game.speed,
+			"-safe",
+			"x86-64-v3",
+			false,
+		))
+	}
+	if !game.speed_unsafe.is_empty() {
+		variants.push("speed-unsafe")
+		sources.push(("speed-unsafe", game.speed_unsafe.clone()))
+		if !dry {
+			programs.push(build_nikaia(
+				nikaia,
+				repo,
+				work,
+				game,
+				game.speed_unsafe,
+				"-unsafe",
+				"x86-64-v3",
+				false,
+			))
+		}
+	}
+	if dry {
+		for variant in variants {
+			let mut counted = Count { instructions: 2000000, mispredicted: 2000 }
+			if !variant.starts_with("speed") {
+				counted = Count { instructions: 1000000, mispredicted: 1000 }
+			}
+			out.push_str(tsv_row(game.name, variant, counted))
+		}
+	} else if programs.len() > 0 {
+		let args = run_args(nikaia, repo, work, game)
+		same_output(work, programs, args)
+		for i in 0..<programs.len() {
+			out.push_str(tsv_row(game.name, variants[i], count(work, programs[i], args)))
+		}
+	}
+	if game.no_safe.is_empty() && !separate {
+		let fastest = rust_row(out, game.name, "rust")
+		out.push_str(fastest.replace(f"\t{game.name}\trust\t", f"\t{game.name}\trust-safe\t"))
+	}
+	for (variant, source) in sources {
+		let mut size = Count { instructions: 100, mispredicted: 0 }
+		if !dry {
+			size = Count {
+				instructions: text::parse_i64(tokens(repo, nikaia, source.clone())) ?? 0,
+				mispredicted: text::parse_i64(unsafe_blocks(repo, source)) ?? 0,
+			}
+		}
+		out.push_str(tsv_row(game.name, f"size:{variant}", size))
+	}
+	return out
+}
+
+// --- wall time, relative to the fastest (#3746) ----------------------------
+
+// The entries of the languages beyond Rust, C and C++, by problem: see
+// `others`.
+fn other_entries() -> Vec[(String, Entry)] {
+	return [
+		("n-body", Entry { source: "benches/game/n-body/go-3.go", label: "Go #3", variant: "go" }),
+		(
+			"n-body",
+			Entry {
+				source: "benches/game/n-body/java-4.java",
+				label: "Java #4",
+				variant: "java",
+				bin: "nbody",
+			},
+		),
+		(
+			"n-body",
+			Entry { source: "benches/game/n-body/csharp-9.cs", label: "C# #9", variant: "csharp" },
+		),
+		(
+			"n-body",
+			Entry {
+				source: "benches/game/n-body/ada-2.ada",
+				label: "Ada #2",
+				variant: "ada",
+				bin: "nbody",
+			},
+		),
+		(
+			"n-body",
+			Entry {
+				source: "benches/game/n-body/python-1.py",
+				label: "Python #1",
+				variant: "python",
+			},
+		),
+		(
+			"spectral-norm",
+			Entry { source: "benches/game/spectral-norm/go-4.go", label: "Go #4", variant: "go" },
+		),
+		(
+			"spectral-norm",
+			Entry {
+				source: "benches/game/spectral-norm/java-3.java",
+				label: "Java #3",
+				variant: "java",
+				bin: "spectralnorm",
+			},
+		),
+		(
+			"spectral-norm",
+			Entry {
+				source: "benches/game/spectral-norm/csharp-5.cs",
+				label: "C# #5",
+				variant: "csharp",
+			},
+		),
+		(
+			"spectral-norm",
+			Entry {
+				source: "benches/game/spectral-norm/ada-4.ada",
+				label: "Ada #4",
+				variant: "ada",
+				bin: "spectralnorm",
+			},
+		),
+		(
+			"spectral-norm",
+			Entry {
+				source: "benches/game/spectral-norm/python-8.py",
+				label: "Python #8",
+				variant: "python",
+			},
+		),
+		(
+			"fannkuch-redux",
+			Entry { source: "benches/game/fannkuch-redux/go-3.go", label: "Go #3", variant: "go" },
+		),
+		(
+			"fannkuch-redux",
+			Entry {
+				source: "benches/game/fannkuch-redux/java-1.java",
+				label: "Java #1",
+				variant: "java",
+				bin: "fannkuchredux",
+			},
+		),
+		(
+			"fannkuch-redux",
+			Entry {
+				source: "benches/game/fannkuch-redux/csharp-8.cs",
+				label: "C# #8",
+				variant: "csharp",
+			},
+		),
+		(
+			"fannkuch-redux",
+			Entry {
+				source: "benches/game/fannkuch-redux/ada-3.ada",
+				label: "Ada #3",
+				variant: "ada",
+				bin: "fannkuchredux",
+			},
+		),
+		(
+			"fannkuch-redux",
+			Entry {
+				source: "benches/game/fannkuch-redux/python-4.py",
+				label: "Python #4",
+				variant: "python",
+			},
+		),
+		(
+			"binary-trees",
+			Entry { source: "benches/game/binary-trees/go-2.go", label: "Go #2", variant: "go" },
+		),
+		(
+			"binary-trees",
+			Entry {
+				source: "benches/game/binary-trees/java-7.java",
+				label: "Java #7",
+				variant: "java",
+				bin: "binarytrees",
+			},
+		),
+		(
+			"binary-trees",
+			Entry {
+				source: "benches/game/binary-trees/csharp-7.cs",
+				label: "C# #7",
+				variant: "csharp",
+			},
+		),
+		(
+			"binary-trees",
+			Entry {
+				source: "benches/game/binary-trees/ada-3.ada",
+				label: "Ada #3",
+				variant: "ada",
+				bin: "binarytrees",
+			},
+		),
+		(
+			"binary-trees",
+			Entry {
+				source: "benches/game/binary-trees/python-5.py",
+				label: "Python #5",
+				variant: "python",
+			},
+		),
+		("fasta", Entry { source: "benches/game/fasta/go-2.go", label: "Go #2", variant: "go" }),
+		(
+			"fasta",
+			Entry {
+				source: "benches/game/fasta/java-6.java",
+				label: "Java #6",
+				variant: "java",
+				bin: "fasta",
+			},
+		),
+		(
+			"fasta",
+			Entry { source: "benches/game/fasta/csharp-5.cs", label: "C# #5", variant: "csharp" },
+		),
+		(
+			"fasta",
+			Entry {
+				source: "benches/game/fasta/ada-5.ada",
+				label: "Ada #5",
+				variant: "ada",
+				bin: "fasta",
+			},
+		),
+		(
+			"fasta",
+			Entry {
+				source: "benches/game/fasta/python-5.py",
+				label: "Python #5",
+				variant: "python",
+			},
+		),
+		(
+			"k-nucleotide",
+			Entry { source: "benches/game/k-nucleotide/go-7.go", label: "Go #7", variant: "go" },
+		),
+		(
+			"k-nucleotide",
+			Entry {
+				source: "benches/game/k-nucleotide/java-6.java",
+				label: "Java #6",
+				variant: "java",
+				bin: "knucleotide",
+			},
+		),
+		(
+			"k-nucleotide",
+			Entry {
+				source: "benches/game/k-nucleotide/csharp-6.cs",
+				label: "C# #6",
+				variant: "csharp",
+			},
+		),
+		(
+			"k-nucleotide",
+			Entry {
+				source: "benches/game/k-nucleotide/ada-2.ada",
+				label: "Ada #2",
+				variant: "ada",
+				bin: "knucleotide",
+			},
+		),
+		(
+			"k-nucleotide",
+			Entry {
+				source: "benches/game/k-nucleotide/python-3.py",
+				label: "Python #3",
+				variant: "python",
+			},
+		),
+		(
+			"reverse-complement",
+			Entry {
+				source: "benches/game/reverse-complement/go-5.go",
+				label: "Go #5",
+				variant: "go",
+			},
+		),
+		(
+			"reverse-complement",
+			Entry {
+				source: "benches/game/reverse-complement/java-8.java",
+				label: "Java #8",
+				variant: "java",
+				bin: "revcomp",
+			},
+		),
+		(
+			"reverse-complement",
+			Entry {
+				source: "benches/game/reverse-complement/csharp-8.cs",
+				label: "C# #8",
+				variant: "csharp",
+			},
+		),
+		(
+			"reverse-complement",
+			Entry {
+				source: "benches/game/reverse-complement/ada-2.ada",
+				label: "Ada #2",
+				variant: "ada",
+				bin: "revcomp",
+			},
+		),
+		(
+			"reverse-complement",
+			Entry {
+				source: "benches/game/reverse-complement/python-6.py",
+				label: "Python #6",
+				variant: "python",
+			},
+		),
+	]
+}
+
+// The other languages' entries of a problem, timed but not counted: the
+// fastest entry of each language the game publishes for it, unchanged
+// (benches/game/README.md). `variant` names the row (`go`, `java`,
+// `csharp`, `ada`, `python`); `bin` is a Java entry's class, an Ada entry's
+// main unit.
+fn others(name: String) -> Vec[Entry] {
+	let mut out: Vec[Entry] = []
+	for (game, entry) in other_entries() {
+		if game == name {
+			out.push(entry)
+		}
+	}
+	return out
+}
+
+// A program of a problem the time mode runs, under its row's variant.
+struct Timed {
+	variant: String,
+	program: Program,
+}
+
+// An entry of another language, built as the game builds it, in
+// `{work}/other/{source's name}`.
+fn build_other(repo: String, work: String, game: Game, entry: Entry) -> Program throws {
+	let source = f"{repo}/{entry.source}"
+	let dir = f"{work}/other/{file_name(entry.source).replace(".", "-")}"
+	must(f"rm -rf {dir} && mkdir -p {dir}", "mkdir")
+	let mut bin = f"{dir}/prog"
+	if entry.variant == "go" {
+		must(
+			f"cd {dir} && cp {source} main.go && go mod init game >/dev/null 2>&1 && go build -o prog main.go 2>build.log",
+			f"the build of {entry.source} (log in {dir}/build.log)",
+		)
+	} else if entry.variant == "java" {
+		must(
+			f"cd {dir} && cp {source} {entry.bin}.java && javac -d . {entry.bin}.java 2>build.log",
+			f"the build of {entry.source} (log in {dir}/build.log)",
+		)
+		bin = f"java -cp {dir} {entry.bin}"
+	} else if entry.variant == "csharp" {
+		fs::write(
+			f"{dir}/program.csproj",
+			fs::Root::Anywhere,
+			"<Project Sdk=\"Microsoft.NET.Sdk\">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+</Project>
+",
+		)
+		must(
+			f"cd {dir} && cp {source} program.cs && DOTNET_CLI_TELEMETRY_OPTOUT=1 dotnet build -c Release -o out >build.log 2>&1",
+			f"the build of {entry.source} (log in {dir}/build.log)",
+		)
+		bin = f"{dir}/out/program"
+	} else if entry.variant == "python" {
+		bin = f"python3 -OO {source}"
+	} else if entry.variant == "ada" {
+		must(
+			f"cd {dir} && gnatchop -q {source} . && gnatmake -q -O3 -fomit-frame-pointer -march={game.cpu} -gnatNp {entry.bin}.adb -o prog >build.log 2>&1",
+			f"the build of {entry.source} (log in {dir}/build.log)",
+		)
+	}
+	return Program { bin: bin, env: String(), source: entry.source.clone() }
+}
+
+// The command whose presence says a language's toolchain is installed.
+fn tool_of(variant: String) -> String {
+	if variant == "go" { return "go" }
+	if variant == "java" { return "javac" }
+	if variant == "python" { return "python3" }
+	if variant == "csharp" { return "dotnet" }
+	if variant == "ada" { return "gnatmake" }
+	return String()
+}
+
+// The language a row's variant is of: both Rust rows are Rust.
+fn language_of(variant: String) -> String {
+	if variant.starts_with("rust") { return "rust" }
+	return variant.clone()
+}
+
+// The variants of the last full run's rows (`game case time:VARIANT ratio
+// runs`) the nightly run times of `case` beside Nikaia's: the fastest
+// variant of each of the two fastest other languages, by ratio, a tie by
+// the variant's name. Empty where the full run has no row of `case`: then
+// every program is timed.
+fn chosen(full: String, case: String) -> Vec[String] {
+	let mut best: Vec[(String, i64)] = []
+	for line in full.lines() {
+		let f: Vec[String] = line.split("\t").collect()
+		if f.len() < 5 || f[0] != "game" || f[1] != case || !f[2].starts_with("time:") {
+			continue
+		}
+		let variant = f[2].replace("time:", "")
+		if variant.starts_with("speed") { continue }
+		let ratio = text::parse_i64(f[3]) ?? 0
+		let mut seen = false
+		for i in 0..<best.len() {
+			if language_of(best[i].0) == language_of(variant) {
+				seen = true
+				if ratio < best[i].1 || (ratio == best[i].1 && variant < best[i].0) {
+					best[i] = (variant.clone(), ratio)
+				}
+			}
+		}
+		if !seen {
+			best.push((variant, ratio))
+		}
+	}
+	let mut out: Vec[String] = []
+	while out.len() < 2 && best.len() > 0 {
+		let mut at = 0
+		for i in 1..<best.len() {
+			if best[i].1 < best[at].1 || (best[i].1 == best[at].1 && best[i].0 < best[at].0) {
+				at = i
+			}
+		}
+		out.push(best[at].0.clone())
+		best.remove(at)
+	}
+	return out
+}
+
+// The next number of a Park-Miller sequence (1 to 2^31 - 2).
+fn next_random(state: i64) -> i64 {
+	return state * 48271 % 2147483647
+}
+
+// The median of `samples`, the mean of the middle two of an even count.
+fn median(samples: Vec[i64]) -> i64 {
+	let mut sorted = samples.clone()
+	sorted.sort()
+	let n = sorted.len()
+	if n == 0 { return 0 }
+	if n % 2 == 1 { return sorted[n / 2] }
+	return (sorted[n / 2 - 1] + sorted[n / 2]) / 2
+}
+
+// The value at quarter `k` (0 the least, 2 the median, 4 the greatest) of
+// `values`, the nearest one below.
+fn quartile(values: Vec[i64], k: i64) -> i64 {
+	let mut sorted = values.clone()
+	sorted.sort()
+	if sorted.is_empty() { return 0 }
+	return sorted[(sorted.len() - 1) * k / 4]
+}
+
+// The spread of `values`: the third quartile less the first.
+fn iqr(values: Vec[i64]) -> i64 {
+	return quartile(values, 3) - quartile(values, 1)
+}
+
+// `a / b` in thousandths, rounded; 0 where `b` is not above 0.
+fn per_mille(a: i64, b: i64) -> i64 {
+	if b <= 0 { return 0 }
+	return (a * 1000 + b / 2) / b
+}
+
+// How the time mode runs, and what it adds to its rows (#4549).
+struct Clock {
+	runs: i64,
+	// The dry run's samples (`--timings`), and whether it is one.
+	timings: String,
+	dry: bool,
+	// `--samples`: print the estimates of every kept run.
+	samples: bool,
+	// `--together` and the reference each other program is paired with.
+	together: bool,
+	reference: String,
+	// `--pinned`: every single run on a half of the cores.
+	pinned: bool,
+	// The halves of the cores, as `taskset -c` lists.
+	low: String,
+	high: String,
+}
+
+// The ratio rows of a problem, and the line of each of its runs.
+struct TimeRun {
+	rows: String,
+	samples: String,
+}
+
+// One kept run, a line of the samples file.
+struct Sample {
+	variant: String,
+	mode: String,
+	round: i64,
+	slot: i64,
+	wall: i64,
+	// User and system time, micros.
+	cpu: i64,
+	partner: String,
+}
+
+fn samples_of(text: String, case: String) -> Vec[Sample] {
+	let mut out: Vec[Sample] = []
+	for line in text.lines() {
+		let f: Vec[String] = line.split("\t").collect()
+		if f.len() < 11 || f[0] != case { continue }
+		out.push(Sample {
+			variant: f[1].clone(),
+			mode: f[2].clone(),
+			round: text::parse_i64(f[3]) ?? 0,
+			slot: text::parse_i64(f[4]) ?? 0,
+			wall: text::parse_i64(f[6]) ?? 0,
+			cpu: (text::parse_i64(f[7]) ?? 0) + (text::parse_i64(f[8]) ?? 0),
+			partner: f[10].clone(),
+		})
+	}
+	return out
+}
+
+// The wall (or, `cpu`, user+system) times of `variant`'s single runs.
+fn times_of(all: Vec[Sample], variant: String, cpu: bool) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	for s in all {
+		if s.mode == "solo" && s.variant == variant {
+			if cpu { out.push(s.cpu) } else { out.push(s.wall) }
+		}
+	}
+	return out
+}
+
+// Estimate (b): each round's ratio of `variant` to `reference`, in
+// thousandths, of the rounds both ran in; (c): the ratio of the fastest
+// runs. `pair` reads the pairs of `--together` instead of the single runs,
+// each against the reference's run of the same round and slot.
+fn round_ratios(
+	all: Vec[Sample],
+	variant: String,
+	reference: String,
+	cpu: bool,
+	pair: bool,
+) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	for s in all {
+		if s.variant != variant { continue }
+		if pair && (s.mode != "pair" || s.partner != reference) { continue }
+		if !pair && s.mode != "solo" { continue }
+		for r in all {
+			if r.variant != reference || r.round != s.round || r.mode != s.mode { continue }
+			if pair && (r.slot != s.slot || r.partner != variant) { continue }
+			if cpu {
+				out.push(per_mille(s.cpu, r.cpu))
+			} else {
+				out.push(per_mille(s.wall, r.wall))
+			}
+		}
+	}
+	return out
+}
+
+// Estimate (c) and its spread: the ratio of the fastest runs, and how far
+// it moves when the first quartiles are read in place of the fastest.
+fn fastest(mine: Vec[i64], theirs: Vec[i64]) -> (i64, i64) {
+	let c = per_mille(quartile(mine, 0), quartile(theirs, 0))
+	let q = per_mille(quartile(mine, 1), quartile(theirs, 1))
+	if q > c { return (c, q - c) }
+	return (c, c - q)
+}
+
+// The cores a program kept busy, in thousandths: the median of its runs'
+// user+system time over their wall time (1000 is one core all along).
+fn cores(all: Vec[Sample], variant: String, mode: String) -> i64 {
+	let mut out: Vec[i64] = []
+	for s in all {
+		if s.variant == variant && s.mode == mode { out.push(per_mille(s.cpu, s.wall)) }
+	}
+	return median(out)
+}
+
+// The estimates of `case` from its samples (#4549), in thousandths, each
+// followed by its spread (interquartile range): a row `estimate case
+// variant reference a a-spread b b-spread c c-spread b-cpu b-cpu-spread
+// c-cpu c-cpu-spread cores runs` per program, and, where the samples hold
+// pairs, a row `together case variant reference ratio spread cpu-ratio
+// cpu-spread cores pairs` per program but the pairs' reference. The
+// reference of the single runs is `named` where it ran, so runs whose least
+// median falls on another program compare alike; else that program.
+fn estimates(text: String, case: String, named: String) -> String {
+	let all = samples_of(text, case)
+	let mut variants: Vec[String] = []
+	let mut pairs: Vec[String] = []
+	let mut paired = String()
+	for s in all {
+		if s.mode == "solo" && !variants.contains(s.variant) { variants.push(s.variant.clone()) }
+		if s.mode == "pair" && !pairs.contains(s.variant) && !s.partner.is_empty() {
+			pairs.push(s.variant.clone())
+			paired = s.partner.clone()
+		}
+	}
+	let mut reference = String()
+	let mut least = 0
+	for v in variants {
+		let m = median(times_of(all, v, false))
+		if reference.is_empty() || m < least {
+			reference = v.clone()
+			least = m
+		}
+	}
+	if variants.contains(named) { reference = named.clone() }
+	let mut out = String()
+	let walls = times_of(all, reference, false)
+	let cpus = times_of(all, reference, true)
+	for v in variants {
+		let mine = times_of(all, v, false)
+		let a = per_mille(median(mine), median(walls))
+		let a_spread = per_mille(iqr(mine), median(walls))
+		let b = round_ratios(all, v, reference, false, false)
+		let (c, c_spread) = fastest(mine, walls)
+		let b_cpu = round_ratios(all, v, reference, true, false)
+		let (c_cpu, c_cpu_spread) = fastest(times_of(all, v, true), cpus)
+		out.push_str(
+			f"estimate\t{case}\t{v}\t{reference}\t{a}\t{a_spread}\t{median(b)}\t{iqr(b)}\t{c}\t{c_spread}\t{median(b_cpu)}\t{iqr(b_cpu)}\t{c_cpu}\t{c_cpu_spread}\t{cores(all, v, "solo")}\t{mine.len()}\n",
+		)
+	}
+	for v in pairs {
+		if v == paired { continue }
+		let r = round_ratios(all, v, paired, false, true)
+		let r_cpu = round_ratios(all, v, paired, true, true)
+		out.push_str(
+			f"together\t{case}\t{v}\t{paired}\t{median(r)}\t{iqr(r)}\t{median(r_cpu)}\t{iqr(r_cpu)}\t{cores(all, v, "pair")}\t{r.len()}\n",
+		)
+	}
+	return out
+}
+
+// `game` at size `n` (`--n`), where its size is its one argument or the
+// argument of the problem its input is made by; else `game` itself, said
+// on standard error.
+fn sized(game: Game, n: String) -> Game throws {
+	if n.is_empty() { return game.clone() }
+	let mut out = game.clone()
+	let words: Vec[String] = game.input.split_whitespace().collect()
+	if game.input.is_empty() && (text::parse_i64(game.args) ?? -1) >= 0 {
+		out.args = n.clone()
+	} else if words.len() == 2 && (text::parse_i64(words[1]) ?? -1) >= 0 {
+		out.input = f"{words[0]} {n}"
+	} else {
+		eprintln(f"# {game.name}: --n left out, its size is no number")
+	}
+	return out
+}
+
+// A `taskset -c` list of the cores `first` to `last`.
+fn span(first: i64, last: i64) -> String {
+	if first == last { return f"{first}" }
+	return f"{first}-{last}"
+}
+
+// The script of one run of `p` on the cores `cpus` (empty: as it comes); an
+// entry pinned to core 0 of its own (`taskset -c 0`) gets the first core of
+// the half instead.
+fn run_script(p: Program, args: String, cpus: String) -> String {
+	if cpus.is_empty() { return f"{p.env}{p.bin} {args} > /dev/null" }
+	let first = cpus.split("-").next() ?? "0"
+	let env = p.env.replace("taskset -c 0 ", f"taskset -c {first} ")
+	return f"taskset -p -c {cpus} $$ > /dev/null\n{env}{p.bin} {args} > /dev/null"
+}
+
+// The samples line of one program of a pair; a failed run ends the program.
+fn pair_line(
+	case: String,
+	variant: String,
+	cpus: String,
+	partner: String,
+	round: i64,
+	slot: i64,
+	start: i64,
+	r: Ran,
+	args: String,
+) -> String throws {
+	if r.code != 0 {
+		println(f"FAIL: {variant} {args} on cores {cpus} exits {r.code}:\n{r.stderr}")
+		process::exit(1)
+	}
+	return f"{case}\t{variant}\tpair\t{round}\t{slot}\t{start}\t{r.wall}\t{r.user}\t{r.system}\t{cpus}\t{partner}\n"
+}
+
+// What one run left: its exit, its wall, user and system micros, and what
+// it wrote to standard error.
+struct Ran {
+	code: i64,
+	wall: i64,
+	user: i64,
+	system: i64,
+	stderr: String,
+}
+
+// One run of `script`: its exit, wall, user and system micros. A dry run
+// takes the wall time `dry_wall` and makes up the rest.
+fn run_one(script: String, dry: bool, dry_wall: i64) -> Ran throws {
+	if dry {
+		return Ran {
+			code: 0,
+			wall: dry_wall,
+			user: dry_wall * 9 / 10,
+			system: dry_wall / 20,
+			stderr: String(),
+		}
+	}
+	let began = time::now()
+	let r = sh(script)
+	let took = began.elapsed().in_micros()
+	return Ran {
+		code: r.code,
+		wall: took,
+		user: r.user_time.in_micros(),
+		system: r.system_time.in_micros(),
+		stderr: r.stderr.clone(),
+	}
+}
+
+// The dry run's sample: round `round` of `variant` from `timings` (`case
+// variant micros micros ...`, tab-separated), else a fixed one.
+fn sample_of(timings: String, case: String, variant: String, round: i64, rank: i64) -> i64 {
+	for line in timings.lines() {
+		let f: Vec[String] = line.split("\t").collect()
+		if f.len() >= 3 && f[0] == case && f[1] == variant {
+			let samples: Vec[String] = f[2].split_whitespace().collect()
+			if round < samples.len() {
+				return text::parse_i64(samples[round]) ?? 0
+			}
+		}
+	}
+	return 100000 + 10000 * rank + 1000 * round
+}
+
+// The time rows of `game`: every program of it (on a nightly run with a
+// `full` table of the case, Nikaia's and the `chosen` two) run `runs` times
+// on the count's input, in rounds of every program, each round in an order
+// shuffled from `seed`, a program whose first run takes more than `slow`
+// microseconds run once. A row per program: `game case time:VARIANT ratio
+// runs`, the ratio of its median wall time to the least median, in
+// thousandths (1000 = the fastest). A full run adds `game case time-full
+// programs runs`. The schedule goes to standard error.
+fn time_tsv(
+	nikaia: String,
+	repo: String,
+	work: String,
+	game: Game,
+	full: String,
+	is_full: bool,
+	seed: i64,
+	clock: Clock,
+) -> TimeRun throws {
+	let runs = clock.runs
+	let dry = clock.dry
+	let timings = clock.timings
+	let mut wanted: Vec[String] = []
+	if !is_full {
+		wanted = chosen(full, game.name)
+	}
+	let mut entries: Vec[(String, Entry)] = [("rust", game.rust.clone())]
+	if game.no_safe.is_empty() && !game.rust_safe.source.is_empty() {
+		entries.push(("rust-safe", game.rust_safe.clone()))
+	}
+	entries.push(("c", game.c.clone()))
+	entries.push(("cpp", game.cpp.clone()))
+	for entry in others(game.name) {
+		entries.push((entry.variant.clone(), entry))
+	}
+	let mut timed: Vec[Timed] = []
+	for (variant, entry) in entries {
+		if entry.source.is_empty() { continue }
+		if wanted.len() > 0 && !wanted.contains(variant) { continue }
+		let tool = tool_of(variant)
+		if !dry && !tool.is_empty() && sh(f"command -v {tool} >/dev/null").code != 0 {
+			eprintln(f"# {game.name}: {variant} left out, no {tool} on the path")
+			continue
+		}
+		let mut program = Program {
+			bin: variant.clone(),
+			env: String(),
+			source: entry.source.clone(),
+		}
+		if !dry {
+			if variant.starts_with("rust") {
+				program = build_rust(repo, work, game, entry)
+			} else if variant == "c" || variant == "cpp" {
+				program = build_native(repo, work, game, entry)
+			} else {
+				program = build_other(repo, work, game, entry)
+			}
+		}
+		timed.push(Timed { variant: variant.clone(), program: program })
+	}
+	let mut ours: Vec[(String, String, String)] = [("speed", game.speed.clone(), "-safe")]
+	if !game.speed_unsafe.is_empty() {
+		ours.push(("speed-unsafe", game.speed_unsafe.clone(), "-unsafe"))
+	}
+	for (variant, source, kind) in ours {
+		let mut program = Program { bin: variant.clone(), env: String(), source: source.clone() }
+		if !dry {
+			program = build_nikaia(nikaia, repo, work, game, source, kind, "x86-64-v3", false)
+		}
+		timed.push(Timed { variant: variant.clone(), program: program })
+	}
+	let mut args = String()
+	if !dry {
+		args = run_args(nikaia, repo, work, game)
+		let mut programs: Vec[Program] = []
+		for t in timed {
+			programs.push(t.program.clone())
+		}
+		same_output(work, programs, args)
+	}
+	let mut samples: Vec[Vec[i64]] = []
+	for _ in timed {
+		samples.push([])
+	}
+	let mut order: Vec[i64] = []
+	for i in 0..<timed.len() {
+		order.push(i)
+	}
+	let slow = 60000000
+	let mut state = seed
+	let mut kept = String()
+	let mut reference = -1
+	let mut named = clock.reference.clone()
+	if named.is_empty() { named.push_str("rust") }
+	for i in 0..<timed.len() {
+		if timed[i].variant == named { reference = i }
+	}
+	if clock.together && reference < 0 {
+		eprintln(f"# {game.name}: no {named} to pair with, --together left out")
+	}
+	let began = time::now()
+	// A dry run's start offsets are the sum of its made-up walls.
+	let mut dry_at = 0
+	for round in 0..<runs {
+		let mut i = order.len() - 1
+		while i > 0 {
+			state = next_random(state)
+			order.swap(i, state % (i + 1))
+			i -= 1
+		}
+		let mut mine = String()
+		let mut other = String()
+		if clock.pinned || (clock.together && reference >= 0) {
+			mine = clock.low.clone()
+			other = clock.high.clone()
+			if round % 2 == 1 {
+				mine = clock.high.clone()
+				other = clock.low.clone()
+			}
+		}
+		let mut cpus = String()
+		if clock.pinned { cpus = mine.clone() }
+		let mut said = f"# {game.name} round {round + 1}:"
+		let mut slot = 0
+		for k in order {
+			if round > 0 && samples[k].len() > 0 && samples[k][0] > slow { continue }
+			said.push_str(f" {timed[k].variant}")
+			let p = timed[k].program
+			let start = if dry { dry_at } else { began.elapsed().in_micros() }
+			let r = run_one(
+				run_script(p, args, cpus),
+				dry,
+				sample_of(timings, game.name, timed[k].variant, round, k),
+			)
+			if r.code != 0 {
+				println(f"FAIL: {p.bin} {args} exits {r.code}:\n{r.stderr}")
+				process::exit(1)
+			}
+			samples[k].push(r.wall)
+			dry_at += r.wall
+			let at = if cpus.is_empty() { "all" } else { cpus.clone() }
+			kept.push_str(
+				f"{game.name}\t{timed[k].variant}\tsolo\t{round}\t{slot}\t{start}\t{r.wall}\t{r.user}\t{r.system}\t{at}\t\n",
+			)
+			slot += 1
+		}
+		eprintln(said)
+		if !clock.together || reference < 0 { continue }
+		let mut paired = f"# {game.name} round {round + 1} pairs, {timed[reference].variant} on {mine}:"
+		slot = 0
+		for k in order {
+			if k == reference { continue }
+			if samples[k].len() > 0 && samples[k][0] > slow { continue }
+			if samples[reference].len() > 0 && samples[reference][0] > slow { continue }
+			paired.push_str(f" {timed[k].variant}")
+			let start = if dry { dry_at } else { began.elapsed().in_micros() }
+			let a = run_script(timed[reference].program, args, mine)
+			let b = run_script(timed[k].program, args, other)
+			let a_dry = sample_of(
+				timings,
+				game.name,
+				f"pair:{timed[reference].variant}",
+				round,
+				reference,
+			)
+			let b_dry = sample_of(timings, game.name, f"pair:{timed[k].variant}", round, k)
+			let one = async(detached) fn { run_one(a, dry, a_dry) }
+			let two = async(detached) fn { run_one(b, dry, b_dry) }
+			let first = one.join()
+			let second = two.join()
+			dry_at += if first.wall > second.wall { first.wall } else { second.wall }
+			kept.push_str(pair_line(
+				game.name,
+				timed[reference].variant,
+				mine,
+				timed[k].variant,
+				round,
+				slot,
+				start,
+				first,
+				args,
+			))
+			kept.push_str(pair_line(
+				game.name,
+				timed[k].variant,
+				other,
+				timed[reference].variant,
+				round,
+				slot,
+				start,
+				second,
+				args,
+			))
+			slot += 1
+		}
+		eprintln(paired)
+	}
+	let mut medians: Vec[i64] = []
+	let mut least = 0
+	for s in samples {
+		let m = median(s)
+		medians.push(m)
+		if least == 0 || m < least { least = m }
+	}
+	if least <= 0 { least = 1 }
+	let mut out = String()
+	for i in 0..<timed.len() {
+		let ratio = (medians[i] * 1000 + least / 2) / least
+		out.push_str(f"game\t{game.name}\ttime:{timed[i].variant}\t{ratio}\t{samples[i].len()}\n")
+	}
+	if is_full {
+		out.push_str(f"game\t{game.name}\ttime-full\t{timed.len()}\t{runs}\n")
+	}
+	if clock.samples || clock.together {
+		out.push_str(estimates(kept, game.name, clock.reference))
+	}
+	return TimeRun { rows: out, samples: kept }
+}
+
+// The compilers and runtimes on the path, one line: what a full run is
+// decided on, and recorded with it.
+fn versions() -> String throws {
+	let r = sh(
+		"for c in 'rustc --version' 'gcc -dumpfullversion' 'g++ -dumpfullversion' 'go version' 'javac -version' 'dotnet --version' 'python3 --version' 'gnatmake --version'; do set -- $c; if command -v $1 >/dev/null; then printf '%s %s; ' $1 \"$($c 2>&1 | head -1)\"; fi; done",
+	)
+	return r.stdout.trim().trim_end_matches(";").clone()
+}
+
+// Whether today's run (`date`, `YYYY-MM-DD`) times every language, and why:
+// the dispatch asked for it, no full run is recorded yet (`last` is empty),
+// the last one was in another month, or a compiler's version changed since.
+// `last` is the full run's table, its first line `# DATE\tVERSIONS`.
+fn full_due(date: String, last: String, now: String, asked: bool) -> String {
+	if asked { return "full: asked" }
+	let head = last.lines().next() ?? ""
+	if !head.starts_with("# ") { return "full: no full run recorded" }
+	let f: Vec[String] = head.replace("# ", "").split("\t").collect()
+	if f.len() < 2 { return "full: no full run recorded" }
+	let today: Vec[String] = date.split("-").collect()
+	let then: Vec[String] = f[0].split("-").collect()
+	if today.len() < 2 || then.len() < 2 || today[0] != then[0] || today[1] != then[1] {
+		return f"full: the last full run was {f[0]}, another month"
+	}
+	if f[1] != now {
+		return f"full: the compilers changed since {f[0]}: {f[1]} -> {now}"
+	}
+	return "nightly"
+}
+
+fn main() throws {
+	let repo = root()
+	let mut words: Vec[String] = []
+	for a in cli::args() {
+		words.push(a)
+	}
+	let mut only = String()
+	let mut tsv = false
+	let mut dry = false
+	let mut rust_from = String()
+	let mut timed = false
+	let mut is_full = false
+	let mut scope = String()
+	let mut timings = String()
+	let mut runs = 5
+	let mut seed = 0
+	let mut due = false
+	let mut date = String()
+	let mut last = String()
+	let mut now = String()
+	let mut asked = false
+	let mut samples = String()
+	let mut together = false
+	let mut pinned = false
+	let mut reference = String()
+	let mut n = String()
+	let mut estimate = String()
+	let mut i = 1
+	while i < words.len() {
+		if words[i] == "--tsv" {
+			tsv = true
+		} else if words[i] == "--dry-run" {
+			dry = true
+		} else if words[i] == "--time" {
+			timed = true
+		} else if words[i] == "--full" {
+			is_full = true
+		} else if words[i] == "--full-due" {
+			due = true
+		} else if words[i] == "--asked" {
+			asked = true
+		} else if words[i] == "--together" {
+			together = true
+		} else if words[i] == "--pinned" {
+			pinned = true
+		} else if words[i] == "--samples" && i + 1 < words.len() {
+			i += 1
+			samples = words[i].clone()
+		} else if words[i] == "--reference" && i + 1 < words.len() {
+			i += 1
+			reference = words[i].clone()
+		} else if words[i] == "--n" && i + 1 < words.len() {
+			i += 1
+			n = words[i].clone()
+		} else if words[i] == "--estimate" && i + 1 < words.len() {
+			i += 1
+			estimate = words[i].clone()
+		} else if words[i] == "--versions" {
+			println(versions())
+			return
+		} else if words[i] == "--rust-from" && i + 1 < words.len() {
+			i += 1
+			rust_from = words[i].clone()
+		} else if words[i] == "--scope" && i + 1 < words.len() {
+			i += 1
+			scope = words[i].clone()
+		} else if words[i] == "--timings" && i + 1 < words.len() {
+			i += 1
+			timings = words[i].clone()
+		} else if words[i] == "--last" && i + 1 < words.len() {
+			i += 1
+			last = words[i].clone()
+		} else if words[i] == "--date" && i + 1 < words.len() {
+			i += 1
+			date = words[i].clone()
+		} else if words[i] == "--now" && i + 1 < words.len() {
+			i += 1
+			now = words[i].clone()
+		} else if words[i] == "--runs" && i + 1 < words.len() {
+			i += 1
+			runs = text::parse_i64(words[i]) ?? 5
+		} else if words[i] == "--seed" && i + 1 < words.len() {
+			i += 1
+			seed = text::parse_i64(words[i]) ?? 0
+		} else {
+			only = words[i].clone()
+		}
+		i += 1
+	}
+	let mut rows = String()
+	if !rust_from.is_empty() {
+		rows = fs::read_to_string(rust_from, fs::Root::Dir("."))
+	}
+	let work = f"{repo}/target/game-bench"
+	if !estimate.is_empty() {
+		let kept = fs::read_to_string(estimate, fs::Root::Dir("."))
+		let mut cases: Vec[String] = []
+		for line in kept.lines() {
+			let case = line.split("\t").next() ?? ""
+			if !case.is_empty() && !case.starts_with("#") && !cases.contains(case) {
+				cases.push(case.clone())
+			}
+		}
+		for case in cases {
+			print(estimates(kept, case, reference))
+		}
+		return
+	}
+	if due {
+		let mut recorded = String()
+		if !last.is_empty() && fs::exists(last, fs::Root::Dir(".")) {
+			recorded = fs::read_to_string(last, fs::Root::Dir("."))
+		}
+		if now.is_empty() {
+			now = versions()
+		}
+		println(full_due(date, recorded, now, asked))
+		return
+	}
+	if timed {
+		let mut full = String()
+		if !scope.is_empty() && fs::exists(scope, fs::Root::Dir(".")) {
+			full = fs::read_to_string(scope, fs::Root::Dir("."))
+		}
+		let mut given = String()
+		if !timings.is_empty() {
+			given = fs::read_to_string(timings, fs::Root::Dir("."))
+		}
+		if seed <= 0 || seed >= 2147483647 {
+			seed = time::since_epoch().in_nanos() % 2147483646 + 1
+		}
+		eprintln(f"# seed {seed}")
+		let mut nikaia = String()
+		if !dry {
+			nikaia = toolchain(repo)
+			must(f"mkdir -p {work}/bin {work}/out", "mkdir")
+		}
+		let mut clock = Clock {
+			runs: runs,
+			timings: given,
+			dry: dry,
+			samples: !samples.is_empty(),
+			together: together,
+			reference: reference,
+			pinned: pinned,
+			low: String(),
+			high: String(),
+		}
+		if together || pinned {
+			let mut count = 4
+			if !dry {
+				count = text::parse_i64(sh("nproc").stdout.trim()) ?? 1
+				must("command -v taskset", "--together and --pinned need taskset:")
+			}
+			if count < 2 {
+				println("--together and --pinned need two cores")
+				process::exit(1)
+			}
+			clock.low = span(0, count / 2 - 1)
+			clock.high = span(count / 2, count / 2 * 2 - 1)
+		}
+		let mut kept = "# case\tvariant\tmode\tround\tslot\tstart\twall\tuser\tsystem\tcpus\tpartner\n"
+		for game in games() {
+			if !only.is_empty() && game.name != only && !game.name.starts_with(f"{only}-") {
+				continue
+			}
+			let timed = time_tsv(nikaia, repo, work, sized(game, n), full, is_full, seed, clock)
+			print(timed.rows)
+			if !samples.is_empty() {
+				kept.push_str(timed.samples)
+				fs::write(samples, fs::Root::Dir("."), kept.clone())
+			}
+		}
+		return
+	}
+	if tsv && dry {
+		for game in games() {
+			if !only.is_empty() && game.name != only && !game.name.starts_with(f"{only}-") {
+				continue
+			}
+			print(measure_tsv("", repo, work, game, rows, true))
+		}
+		return
+	}
+	let nikaia = toolchain(repo)
+	must(f"mkdir -p {work}/bin {work}/out", "mkdir")
+	must("command -v valgrind", "game.nika needs valgrind (callgrind):")
+	if tsv {
+		for game in games() {
+			if !only.is_empty() && game.name != only && !game.name.starts_with(f"{only}-") {
+				continue
+			}
+			print(measure_tsv(nikaia, repo, work, game, rows, false))
+		}
+		return
+	}
+
+	let mut table = String()
+	let mut said = String()
+	for game in games() {
+		if !only.is_empty() && game.name != only && !game.name.starts_with(f"{only}-") {
+			continue
+		}
+		let args = run_args(nikaia, repo, work, game)
+		let mut units = game.units
+		if units == 0 {
+			units = text::parse_i64(sh(f"wc -c < {work}/out/{game.name}.input").stdout.trim()) ?? 1
+		}
+		table.push_str(measure(nikaia, repo, work, game, args, units))
+		let mut run = f"NIKAIA_RUNTIME_CONFIG={work}/{game.name}-safe/runtime.toml {work}/bin/{game.name}-safe.x86-64-v3 {args}"
+		let mut what = "output"
+		if !game.shown.is_empty() {
+			run = f"{run} | {game.shown}"
+			what = f"output through `{game.shown}`"
+		}
+		let call: String = f"{game.name} {game.args}"
+		let mut how = f"`{call.trim()}`"
+		if !game.input.is_empty() {
+			how = f"`{call.trim()}` on standard input from `{game.input}`"
+		}
+		said.push_str(f"{game.name}: per {game.unit}, {how}, {what} `{sh(run).stdout.trim().replace("\n", " ")}`\n")
+	}
+	let spec = f"{repo}/docs/specification/10-nikaia-light.md"
+	let version = sh(f"sed -n 's/^\\*\\*Version:\\*\\* \\([0-9.]*\\).*/\\1/p' {spec}").stdout
+		.trim()
+		.clone()
+	let rustc = sh("rustc --version | cut -d' ' -f1-2").stdout.trim().clone()
+	let cpu = sh("grep -m1 'model name' /proc/cpuinfo | cut -d: -f2").stdout.trim().clone()
+	println(f"Nikaia {version}, {rustc}, {cpu}")
+	println("callgrind; every program of a problem prints the same, byte for byte")
+	println("Nikaia at `--cpu=x86-64-v3` in its default build, which keeps its overflow checks but those the compiler proves (ADR-prover-checks-v2 D11); a row `checks off` is the same program built with `-C overflow-checks=off`. Rust at its entry's `target-cpu` in Cargo's release default, which has no overflow checks. Both are linked statically with glibc; the C and C++ entries are built as the game builds them. A safe program has no `unsafe` in its own source; an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry.")
+	print(said)
+	println("")
+	println("| problem | row | Nikaia program | tokens | `unsafe` | instructions | mispredicted | Rust program | tokens | `unsafe` | instructions | mispredicted | Nikaia / Rust |")
+	println("|---|---|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|")
+	print(table)
+}

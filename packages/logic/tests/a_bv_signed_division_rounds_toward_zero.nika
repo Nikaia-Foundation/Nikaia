@@ -1,0 +1,26 @@
+// The signed division of ADR-solver-bv-v1 D4: `bvsdiv`, `bvsrem` and
+// `bvsmod` through the unsigned forms on the magnitudes and the signs, as
+// SMT-LIB defines them: the quotient rounds toward zero, `bvsrem` takes the
+// sign of the dividend, `bvsmod` that of the divisor. Every `unsat` is its log
+// checked against the re-blasted script, every `sat` its model on words by
+// `sv_bv_eval` (D6).
+use logic
+
+fn line(body: String, status: String) -> String {
+	let text = f"(set-logic QF_BV)\n(set-info :status {status})\n(declare-const x (_ BitVec 4))\n(declare-const y (_ BitVec 4))\n{body}(check-sat)\n"
+	return logic::sv_line_stats(text, "new", false)
+}
+
+fn main() throws {
+	// -7 is #x9, 2 is #x2, -3 is #xd, -1 is #xf.
+	println(f"-7 bvsdiv 2 is -3: {line("(assert (distinct (bvsdiv #x9 #x2) #xd))\n", "unsat")}")
+	println(f"-7 bvsrem 2 is -1: {line("(assert (distinct (bvsrem #x9 #x2) #xf))\n", "unsat")}")
+	println(f"-7 bvsmod 2 is 1: {line("(assert (distinct (bvsmod #x9 #x2) #x1))\n", "unsat")}")
+	println(f"7 bvsmod -2 is -1: {line("(assert (distinct (bvsmod #x7 #xe) #xf))\n", "unsat")}")
+	println(f"-8 bvsdiv -1 wraps to -8: {line("(assert (distinct (bvsdiv #x8 #xf) #x8))\n", "unsat")}")
+	println(f"bvsdiv by zero: {line("(assert (distinct (bvsdiv x #x0) (ite (bvslt x #x0) #x1 #xf)))\n", "unsat")}")
+	println(f"bvsrem and bvsmod by zero: {line("(assert (not (and (= (bvsrem x #x0) x) (= (bvsmod x #x0) x))))\n", "unsat")}")
+	println(f"bvsdiv of non-negatives is bvudiv: {line("(assert (bvsge x #x0))\n(assert (bvsge y #x0))\n(assert (distinct (bvsdiv x y) (bvudiv x y)))\n", "unsat")}")
+	println(f"a negative quotient: {line("(assert (= (bvsdiv x y) #xe))\n(assert (bvsgt x #x4))\n", "sat")}")
+	println(f"bvsmod of three: {line("(assert (= (bvsmod x y x) y))\n", "sat")}")
+}

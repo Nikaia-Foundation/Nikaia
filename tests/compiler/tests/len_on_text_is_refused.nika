@@ -1,0 +1,11 @@
+// #1608: `s.len()` on text is refused, `NK1383`: it does not say what it
+// counts, and text is counted through a view that names its unit (ADR-320
+// D3): `s.bytes.len()`, `s.scalars.count()`, or `s.is_empty()`. A list's
+// `len()` is not text and is not refused. The edit `nikaia fix` makes is
+// `fix_text_len.nika`'s.
+fn main() throws {
+    let s = "hä"
+    println(s.len())
+    let xs = [1, 2]
+    println(xs.len())
+}

@@ -1,0 +1,38 @@
+// An `async` form that hands a value or a handle out of a loop's body is
+// refused (ADR-async-v7 D30, D49, `NK2120`), in a nested block of it too: the
+// value form, `async(handle)` and `async(deferred)`. An `async { }` there is a
+// group per pass and allowed (D49). A lambda is a function of its own, so one
+// written in a loop may hold the form; a free task, `async(detached)`,
+// belongs to no group of the function and is not asked (D42).
+
+fn work(n: i64) -> i64 sync {
+	return n * 2
+}
+
+fn main() throws {
+	for i in [1, 2] {
+		let x = async work(i)
+		println("beside")
+		println(x)
+	}
+	let mut n = 0
+	while n < 2 {
+		n += 1
+		if n > 0 {
+			async(handle) fn { println("in a while") }
+		}
+	}
+	for i in [1, 2] {
+		async {
+			async work(i)
+			async work(i + 1)
+		}
+		let mut d = async(deferred) fn { work(i) }
+		d.start()
+		[i].iter().for_each fn(x) {
+			async(handle) fn { println("in a lambda") }
+		}
+		async(detached) fn { println("detached") }.join()
+	}
+	async(detached) fn { println("outside") }.join()
+}

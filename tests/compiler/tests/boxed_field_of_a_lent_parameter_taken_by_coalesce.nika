@@ -1,0 +1,45 @@
+// A boxed field of a lent parameter taken by `??` is read through the
+// caller's value, not moved out of it (ADR-327 D16, ADR-views-v5 D2; found
+// on #557): `t.code ?? return plain(t)` with `t` lent drew NK1343, rustc's
+// "cannot move out of `t.code`". A `mut` parameter is the caller's
+// too, and a `let` of its own still leaves the box.
+
+struct Code {
+	pub result: Type?,
+}
+
+struct Type {
+	pub name: String,
+	pub code: Code?,
+}
+
+fn plain(t: Type) -> String {
+	return t.name.clone()
+}
+
+fn lent(t: Type) -> String {
+	let code = t.code ?? return plain(t)
+	let r = code.result ?? return "none"
+	return f"fn -> {lent(r)}"
+}
+
+fn changed(mut t: Type) -> String {
+	let code = t.code ?? return plain(t)
+	t.name = "changed"
+	return match code.result {
+		null => f"{t.name}: none",
+		r => f"{t.name}: {plain(r)}",
+	}
+}
+
+fn main() throws {
+	let a = Type { name: "a", code: null }
+	let b = Type { name: "b", code: Code { result: Type { name: "c", code: null } } }
+	println(lent(a))
+	println(lent(b))
+	let mut d = Type { name: "d", code: Code { result: null } }
+	println(changed(d))
+	let f = Type { name: "f", code: Code { result: Type { name: "g", code: null } } }
+	let code = f.code ?? return
+	println((code.result ?? return).name)
+}

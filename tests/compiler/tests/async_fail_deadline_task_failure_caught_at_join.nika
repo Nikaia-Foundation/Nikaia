@@ -1,0 +1,46 @@
+// A task bound by a deadline holds its failure for a `join` under a
+// `catch` too, `task::TimedOut` with it; a plain `join` has the fallback
+// run (ADR-async-v7 D16, D22, #2940).
+use std::time
+
+struct Bad {}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+fn slowfail(n: i64) -> i64 throws {
+	time::sleep(5.millis())
+	if n > 1 {
+		throw Bad {}
+	}
+	return n
+}
+
+fn main() throws {
+	let h = async(handle, within: 1.seconds()) fn { slowfail(2) } catch {
+		println("fallback")
+		7
+	}
+	let n = h.join() catch {
+		println(f"join caught {error}")
+		9
+	}
+	println(f"{n}")
+	let d = async(detached, within: 1.seconds()) fn { slowfail(2) } catch {
+		println("detached fallback")
+		7
+	}
+	let m = d.join() catch {
+		println(f"detached join caught {error}")
+		8
+	}
+	println(f"{m}")
+	let p = async(handle, within: 1.seconds()) fn { slowfail(3) } catch {
+		println("plain fallback")
+		5
+	}
+	println(f"{p.join()}")
+}

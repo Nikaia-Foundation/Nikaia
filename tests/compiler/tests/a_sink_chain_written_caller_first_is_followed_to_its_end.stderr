@@ -1,0 +1,10 @@
+warning[NK1308]: `name` reaches the program `process::command` names, through `top`, and it comes from outside the program.
+   --> tests/a_sink_chain_written_caller_first_is_followed_to_its_end.nika:28:2
+    |
+ 28 | 	println(top(name))
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: `name` comes from `cli::args`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var("EDITOR") ?? "" { "vim" => "vim", "nano" => "nano", else => "vi", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it.

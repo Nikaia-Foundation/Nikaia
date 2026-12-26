@@ -1,0 +1,21 @@
+// A tick runs the stepper's ready tasks in the order they became ready
+// (ADR-steps-v1 D2, D3): the order they were started, then the order they
+// woke; a task that yields runs again at the next tick (D4).
+
+use std::task
+
+fn main() throws {
+	let s = task::Steps()
+	async(on: s) {
+		println("first, tick 1")
+		task::yield()
+		println("first, tick 2")
+	}
+	async(on: s) {
+		println("second, tick 1")
+		task::yield()
+		println("second, tick 2")
+	}
+	s.tick()
+	s.tick()
+}

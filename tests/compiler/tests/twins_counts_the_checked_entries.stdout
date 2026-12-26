@@ -1,0 +1,7 @@
+exit 0
+Unchecked twins in 2 emitted files (1 with a twin)
+
+| File | Twins | Entry lines | Lines | Share | `dead_code` |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| p.rs | 2 | 4 | 16 | 25.0 % | 2 |
+| total | 2 | 4 | 17 | 23.5 % | 2 |

@@ -1,0 +1,18 @@
+// A `comptime` table with a lane of 16 does not prove a lookup's index
+// below the 16 lanes (ADR-377 D10, ADR-311 D17, #4300).
+use std::simd
+
+fn shifted() -> simd::Fixed[u8, 16] sync {
+	let mut lanes: Array[u8, 16] = [0; 16]
+	for i in 0..<16 {
+		lanes[i] = (i + 1) as u8
+	}
+	return simd::Fixed::from(lanes)
+}
+
+comptime SHIFTED: simd::Fixed[u8, 16] = shifted()
+
+fn main() throws {
+	let perm: simd::Fixed[u8, 16] = simd::Fixed::from([3, 1, 2, 0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
+	println(f"{perm.lookup(SHIFTED).lane(0)}")
+}

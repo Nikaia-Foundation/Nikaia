@@ -1,0 +1,26 @@
+// **A cut of a literal beside text of its own is mixed** (#3190,
+// ADR-text-representation-v2 D4, D13): `" a ".trim()` is static text but no
+// literal, so it cannot be built where it is kept; a position it and text of
+// its own flow into takes both kinds, and nothing is refused or copied: a
+// parameter handed back beside an `f"…"`, and a field.
+
+struct Ev {
+	text: String,
+	n: i64,
+}
+
+fn pick(s: String, fold: bool) -> String {
+	if fold {
+		return f"{s} folded"
+	}
+	return s
+}
+
+fn main() throws {
+	let base = " a "
+	println(pick(base.trim(), false))
+	println(pick(f"y{2}", true))
+	let f = Ev { text: base.trim(), n: 2 }
+	let g = Ev { text: f"z{3}", n: 3 }
+	println(f"{f.text} {g.text} {f.n + g.n}")
+}

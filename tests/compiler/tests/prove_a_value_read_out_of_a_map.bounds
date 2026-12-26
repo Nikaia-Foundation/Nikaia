@@ -1,0 +1,13 @@
+bounds in tests/prove_a_value_read_out_of_a_map.nika: 8 indexes, 7 proved; 4 operations, 1 proved
+    16  values[k] + values[j] + values[i]  checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)
+    16  values[k] + values[j]              checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)
+    16  values[k]                          proved
+    16  values[j]                          proved
+    16  values[i]                          proved
+    25  values[k]                          checked: a value read out of a list, of which the walk knows no fact (#797, #798): a map's value (ADR-prover-found-facts-v1 D5)
+    32  items[at]                          proved
+    33  at += 1                            proved
+    38  sum += items[place].bytes.len()    checked: it reads a field of a value that is not a name or a path of fields from one, of which the walk keeps no facts (#384)
+    38  items[place]                       proved
+    54  self.values[k]                     proved
+    60  index.values[k]                    proved

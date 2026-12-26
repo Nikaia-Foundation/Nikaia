@@ -1,0 +1,11 @@
+// Known defect: A bare block statement ending in a call that returns a value is refused by rustc (NK1343) (#2868)
+use std::collections
+
+fn main() throws {
+	let mut seen: collections::BTreeSet[i64] = collections::BTreeSet()
+	{
+		let x = 1
+		seen.insert(x)
+	}
+	println(f"{seen.len()}")
+}

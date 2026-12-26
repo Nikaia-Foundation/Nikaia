@@ -1,0 +1,37 @@
+== a.nika: exit 0
+a.nika
+	ledger: 19
+	check: 19
+== two/src/main.nika: exit 0
+two/src/main.nika
+	ledger: 2
+	check: 2
+two/src/other.nika
+	ledger: 3
+	check: 3
+== shape/src/main.nika: exit 0
+shape/src/main.nika
+	ledger: 7
+	instantiations: 4
+	check: 7
+	instantiations: 7
+shape/src/shape.nika
+	ledger: 8
+	check: 24
+== app/src/main.nika: exit 0
+app/src/main.nika
+	ledger: 3
+	check: 3
+	ledger: 3
+	propagation: 3
+TMP/lib/src/lib.nika
+	ledger: 3
+	check: 3
+== wrong.nika: exit 1
+wrong.nika
+	ledger: 3
+	check: 3
+== value.nika: exit 0
+value.nika
+	ledger: 9
+	check: 9

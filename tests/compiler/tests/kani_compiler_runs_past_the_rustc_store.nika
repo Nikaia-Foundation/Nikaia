@@ -1,0 +1,66 @@
+// #4122, ADR-021 D14: the second store puts back only the outputs the
+// arguments name, and Kani's compiler (`--kani-compiler`, as `cargo kani`
+// passes it) writes a goto model per harness beside them, which `cargo kani`
+// then checks. A hit left the models of the last Rust compiled, so a
+// weakened build's verdict stood for the normal one. So an invocation for
+// Kani passes the store by: its compiler runs every time. The wrapper is run
+// by hand on a stand-in `rustc` that counts its compiles.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+// One compile through the wrapper, `more` its last arguments; what the
+// store said, and how many times the stand-in compiled so far.
+fn compile(nikaia: String, tmp: ref fs::Root, more: Vec[String]) -> String throws {
+	let at = tmp.path().to_text()
+	let mut args: Vec[String] = [
+		f"{at}/rustc.sh",
+		"--crate-name",
+		"p",
+		"--edition=2024",
+		"src/main.nika",
+		"--crate-type",
+		"bin",
+		"--emit=dep-info,link",
+		"--out-dir",
+		f"{at}/out",
+	]
+	for arg in more {
+		args.push(arg.clone())
+	}
+	let ran = process::command(
+		nikaia,
+		args,
+	).dir(at).env("NIKAIA_RUSTC_WRAPPER", "1").env("NIKAIA_GEN_DIR", f"{at}/gen").env("NIKAIA_CACHE_DIR", f"{at}/cache").env("NIKAIA_WRAPPER_TRACE", f"{at}/trace").run()
+	let said = process::command(
+		"sh",
+		["-c", f"grep ' rustc ' {at}/trace | sed 's/^p //'; rm -f {at}/trace; wc -l < {at}/count"],
+	).run().stdout.trim().clone()
+	return f"exit {ran.code}; {said.replace("\n", "; compiled ")}"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/out"]).run()
+	fs::write("src/main.nika", tmp, "fn main() throws {\n\tprintln(\"hi\")\n}\n")
+	fs::write(
+		"rustc.sh",
+		tmp,
+		"#!/bin/sh\nif [ \"$1\" = \"-vV\" ]; then exec rustc -vV; fi\nout=\"\"\nwhile [ $# -gt 0 ]; do [ \"$1\" = \"--out-dir\" ] && out=\"$2\"; shift; done\necho compiled >> \"$out/../count\"\n: > \"$out/p.d\"; : > \"$out/p\"; : > \"$out/p.symtab.out\"\n",
+	)
+	process::command("chmod", ["+x", f"{tmp.path().to_text()}/rustc.sh"]).run()
+	println(f"rustc: {compile(nikaia, tmp, [])}")
+	println(f"rustc again: {compile(nikaia, tmp, [])}")
+	println(f"kani: {compile(nikaia, tmp, ["--kani-compiler"])}")
+	println(f"kani again: {compile(nikaia, tmp, ["--kani-compiler"])}")
+}

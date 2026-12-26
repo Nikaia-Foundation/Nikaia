@@ -1,0 +1,55 @@
+a literal: offset 1
+  expected [literal <)>]
+  also []
+  found ]
+  reason null
+a rule: offset 1
+  expected [rule <a digit>]
+  also []
+  found x
+  reason null
+a label: offset 1
+  expected [rule <a name>]
+  also []
+  found 1
+  reason null
+a quoted label: offset 1
+  expected [literal <=>>]
+  also []
+  found x
+  reason null
+a truth value: offset 1
+  expected [rule <`true` or `false`>]
+  also []
+  found x
+  reason null
+a backtick: offset 1
+  expected [literal <a`b>]
+  also []
+  found x
+  reason null
+the end: offset 2
+  expected [literal <]>]
+  also [literal <x>]
+  found null
+  reason null
+a fail: offset 1
+  expected []
+  also []
+  found 3
+  reason a setting takes no value here
+a guard: offset 2
+  expected [rule <two digits>]
+  also [rule <a digit>]
+  found null
+  reason null
+at the start: offset 0
+  expected [literal <(>]
+  also []
+  found ä
+  reason null
+bytes: offset 4
+  expected [literal <)>]
+  also []
+  found 1
+  reason null

@@ -1,0 +1,30 @@
+// #3882: the json package cuts a string or number out of its input at two
+// ASCII offsets. The input text was checked as UTF-8 once when it was read, so
+// the cut is taken at text positions of it (ADR-text-positions-v3 D4, D8) and
+// costs a copy: before, `r.bs[from..<to].text_lossy()` checked the bytes again
+// (`String::from_utf8_lossy`, 22,373 of json-small's 552,401 instructions).
+// The lowered `cut` of the package std carries holds no lossy conversion.
+use std::process
+
+fn main() throws {
+	let lowered = process::command(
+		"sh",
+		["-c", "cat \"$(git rev-parse --show-toplevel)/crates/nikaia-compiler/src/lowered/json/lowered/main.rs\""],
+	).run().stdout
+	let mut in_cut = false
+	let mut lossy = 0
+	let mut found = false
+	for line in lowered.lines() {
+		if line.starts_with("pub(crate) fn cut(") || line.starts_with("fn cut(") {
+			in_cut = true
+			found = true
+		} else if in_cut && line.starts_with("}") {
+			in_cut = false
+		}
+		if in_cut && line.contains("lossy") {
+			lossy += 1
+		}
+	}
+	println(f"cut found: {found}")
+	println(f"lossy conversions in cut: {lossy}")
+}

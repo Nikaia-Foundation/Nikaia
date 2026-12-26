@@ -1,0 +1,16 @@
+// A Bytes view goes into a rule's Bytes result as it is (#4526)
+// A rule declared `-> Bytes` hands back the view `bytes(…)` binds.
+use std::io
+
+grammar G {
+    rule WS = "" -> { }
+    @stream entry rule lens -> i64 = line*
+    rule line = f:field "\t" field "\n" -> { emit f.len() as i64 }
+    rule field -> Bytes = b:bytes(until("\t" | "\n")) -> { b }
+}
+
+fn main() throws {
+    for n in G::lens(io::Stream::stdin()) {
+        println(f"{n}")
+    }
+}

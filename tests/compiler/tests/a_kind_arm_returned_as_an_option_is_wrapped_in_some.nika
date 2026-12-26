@@ -1,0 +1,26 @@
+// A kind arm returned where the result is an option is wrapped in Some (#3579)
+
+fn first[K](key: ref K) -> ref Bytes? sync {
+	return match K::kind {
+		Bytes => key,
+		else => null,
+	}
+}
+fn num[K](key: ref K) -> i64? sync {
+	return match K::kind {
+		I64 => key,
+		else => null,
+	}
+}
+fn last[K](key: ref K) -> ref Bytes? sync {
+	let r = match K::kind {
+		Bytes => key,
+		else => null,
+	}
+	return r
+}
+fn main() throws {
+	println(f"{first(Bytes([1, 2, 3]))?.len() ?? -1} {first(1)?.len() ?? -1}")
+	println(f"{num(5) ?? -1} {num("x") ?? -1}")
+	println(f"{last(Bytes([1, 2]))?.len() ?? -1} {last(1)?.len() ?? -1}")
+}

@@ -1,0 +1,16 @@
+// A stream's line sent on a channel whose receiver is the task that sends is
+// refused (ADR-stream-buffers-v1 D2): what is sent waits for a receive only
+// this task can make, so the channel is a list in disguise, and the pool
+// could not be counted. `line.clone()` sends a copy, or a task of its own
+// receives.
+use std::channel
+use std::io
+
+fn main() throws {
+    let (tx, rx) = channel::bounded(8)
+    for line in io::lines() {
+        tx.send(line)
+        let got = rx.recv() ?? break
+        println(got)
+    }
+}

@@ -1,0 +1,12 @@
+error[NK1308]: `name` reaches the markup of `html::Raw`, written to the page as it is, through `card`, and it comes from outside the program.
+   --> tests/a_pub_raw_sink_precondition_asks_the_caller.nika:16:5
+    |
+ 16 |     println(card(name).as_str())
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `name` comes from `cli::args`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: Markup from outside can carry a script that runs in the page of whoever opens it.
+    = note: `card` states `assert(html::is_plain(name))` where its body starts, its precondition, so each call is to prove it.
+    = note: No run-time check stands for a precondition the call is to prove, so `raw-sinks = "warn"` refuses it here too.
+    = help: Check it where it arrives: `throw BadInput(name) if !html::is_plain(name)`, after which it is proved; or write it as text, which `html` escapes. If the program means to write markup from outside, `untrusted-markup = true` under `[allow]` in the manifest builds it.
+1 type error

@@ -1,0 +1,71 @@
+// scripts/drive.nika --push-merges SHA LOWER BUILD BADGES CHECK (#2008): the
+// merge rounds of a green batch whose push was rejected, in a temp repository
+// whose bare remote rejects the first pushes (a `pre-receive` hook counting
+// them, as another lane pushing in between would). Each round merges
+// `origin/develop` (here a commit another clone pushed), runs the short checks
+// (CHECK) and pushes the merge: rejected twice more, the third round pushes it
+// without a new full suite and, after those two rejected pushes, without the
+// short checks (`cheap`, owner 2026-12-13); rejected in all three, nothing is
+// pushed and the next suite does; a red short check stops at the first round,
+// nothing pushed, unless two pushes were rejected before (target/push-tries).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+    let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+    if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+    return out.stdout.trim().clone()
+}
+
+// A repository `work` and a clone `other` of the bare `origin`; `other`
+// pushes a commit, `work` commits its own (the tested batch), then the hook
+// rejects the next REJECTS pushes. Returns `work`.
+fn setup(tmp: ref fs::Root, name: String, rejects: i64) -> String throws {
+    let base = f"{tmp.path().to_text()}/{name}"
+    let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
+    sh(tmp.path().to_text(), f"mkdir -p {name}; cd {name}; git init -q --bare origin.git; git init -q -b develop work")
+    let work = f"{base}/work"
+    sh(work, f"{id}; echo base > a.txt; git add -A; git commit -q -m base; git remote add origin ../origin.git; git push -q origin develop; echo target/ >> .git/info/exclude")
+    sh(base, "git clone -q -b develop origin.git other")
+    sh(f"{base}/other", f"{id}; echo theirs > b.txt; git add -A; git commit -q -m theirs; git push -q origin develop")
+    sh(work, "echo ours > c.txt; git add -A; git commit -q -m ours")
+    let hook = f"#!/bin/sh\nn=$(cat count 2>/dev/null || echo 0)\nn=$((n+1))\necho $n > count\ntest $n -gt {rejects}\n"
+    fs::write(f"{name}/origin.git/hooks/pre-receive", tmp, hook)
+    sh(base, "chmod +x origin.git/hooks/pre-receive")
+    return work
+}
+
+fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, rejects: i64, tries: i64, check: String) throws {
+    let work = setup(tmp, name.replace(" ", "-").replace(",", ""), rejects)
+    if tries > 0 { sh(work, f"mkdir -p target; echo {tries} > target/push-tries") }
+    let ours = sh(work, "git rev-parse HEAD")
+    if !process::is_operand(ours) { return }
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--push-merges", ours.clone(), "true", "true", "true", check]).dir(work).run()
+    let head = sh(work, "git rev-parse HEAD").bytes[0..<8].text().clone()
+    println(f"== {name}")
+    println(out.stdout.trim().replace(head, "SHA").replace(ours.bytes[0..<8].text(), "OURS"))
+    println(f"exit ok: {out.ok}")
+    println(sh(work, "git log --format=%s -1; git ls-remote -q origin develop | cut -c1-40 | grep -qx $(git rev-parse HEAD) && echo origin has the merge || echo origin has not the merge"))
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let repo = root()
+    let nikaia = toolchain()
+    case(nikaia, repo, tmp, "pushed in round one", 0, 0, "true")
+    case(nikaia, repo, tmp, "rejected twice, pushed in round three", 2, 0, "true")
+    case(nikaia, repo, tmp, "rejected in every round", 3, 0, "true")
+    case(nikaia, repo, tmp, "short checks red", 0, 0, "echo the short checks failed; false")
+    case(nikaia, repo, tmp, "short checks red after two rejected pushes", 0, 2, "echo the short checks failed; false")
+}

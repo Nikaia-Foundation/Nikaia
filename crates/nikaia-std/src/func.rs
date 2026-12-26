@@ -1,0 +1,70 @@
+//! **A function value that is kept**: in a field, a result, a `let`, or a
+//! parameter the callee stores (Part II 12.3's handlers, Part I 5.3).
+//!
+//! A parameter the callee only runs is a closure argument and never reaches
+//! here. One that is kept needs a type a struct can hold, so it is one shared
+//! closure: `Kept<dyn Fn(A) -> R>`, cloned by a count, printed as `<fn>`, and
+//! called as the closure it holds. A function type that may pause keeps a
+//! closure returning a [`Boxed`] future.
+
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+
+/// One kept closure.
+pub struct Kept<F: ?Sized>(pub Arc<F>);
+
+/// What a kept function that may pause hands back.
+pub type Boxed<T> = Pin<Box<dyn Future<Output = T>>>;
+
+/// The same, where tasks run on threads and the future may cross one.
+pub type SendBoxed<T> = Pin<Box<dyn Future<Output = T> + Send>>;
+
+/// **A future that may borrow what the call was lent**: what a kept function
+/// that may pause and takes a `ref` parameter hands back,
+/// `dyn for<'call> Fn(&'call P) -> BoxedIn<'call, T>`. A closure's
+/// `as BoxedIn<'_, _>` is [`Boxed`] where nothing is lent.
+pub type BoxedIn<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
+
+/// The same, where tasks run on threads and the future may cross one.
+pub type SendBoxedIn<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+impl<F: ?Sized> Clone for Kept<F> {
+    fn clone(&self) -> Self {
+        Kept(self.0.clone())
+    }
+}
+
+impl<F: ?Sized> std::fmt::Debug for Kept<F> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("<fn>")
+    }
+}
+
+impl<F: ?Sized> std::ops::Deref for Kept<F> {
+    type Target = F;
+    fn deref(&self) -> &F {
+        &self.0
+    }
+}
+
+macro_rules! arity {
+    ($($a:ident),*) => {
+        impl<C, R, $($a),*> From<C> for Kept<dyn Fn($($a),*) -> R>
+        where
+            C: Fn($($a),*) -> R + 'static,
+        {
+            fn from(c: C) -> Self {
+                Kept(Arc::new(c))
+            }
+        }
+    };
+}
+
+arity!();
+arity!(A1);
+arity!(A1, A2);
+arity!(A1, A2, A3);
+arity!(A1, A2, A3, A4);
+arity!(A1, A2, A3, A4, A5);
+arity!(A1, A2, A3, A4, A5, A6);

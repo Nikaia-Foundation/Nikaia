@@ -1,0 +1,144 @@
+// **The dangle attempts** (ADR-views-v5 D8, D4; #580, #585): a view reaches
+// the second parameter `b` by a way the result walk has to follow. Each
+// function is accepted with both sources, and a caller that changes `b` in
+// place while the result is used is refused (NK2305) at that change: the walk
+// lost no source. Moved from `tests/it/result_source.rs`.
+use std::collections
+
+fn push_local(a: ref String, b: ref String) -> ref String {
+	if a.bytes.len() > 9 {
+		return a
+	}
+	let mut v: Vec[ref String] = []
+	v.push(b)
+	return v[0]
+}
+
+fn insert_local(a: ref String, b: ref String) -> ref String {
+	if a.bytes.len() > 9 {
+		return a
+	}
+	let mut m: collections::HashMap[i64, ref String] = collections::HashMap()
+	m.insert(1, b)
+	return m[1] ?? a
+}
+
+fn fill(mut v: Vec[ref String], b: ref String) {
+	v.push(b)
+}
+fn through_mut(a: ref String, b: ref String) -> ref String {
+	if a.bytes.len() > 9 {
+		return a
+	}
+	let mut v: Vec[ref String] = []
+	fill(v, b)
+	return v[0]
+}
+
+fn chain(a: ref String, b: ref String) -> ref String {
+	let mut x1: ref String = a
+	let mut x2: ref String = a
+	let mut x3: ref String = a
+	let mut x4: ref String = a
+	let mut x5: ref String = a
+	let mut x6: ref String = a
+	let mut x7: ref String = a
+	let mut x8: ref String = a
+	let mut i = 0
+	while i < 10 {
+		x8 = x7
+		x7 = x6
+		x6 = x5
+		x5 = x4
+		x4 = x3
+		x3 = x2
+		x2 = x1
+		x1 = b
+		i += 1
+	}
+	return x8
+}
+
+fn calls(a: ref String, b: ref String) -> ref String {
+	if a.bytes.len() > 9 {
+		return a
+	}
+	return g1(a, b)
+}
+fn g1(a: ref String, b: ref String) -> ref String {
+	return g2(a, b)
+}
+fn g2(a: ref String, b: ref String) -> ref String {
+	return g3(a, b)
+}
+fn g3(a: ref String, b: ref String) -> ref String {
+	return g4(a, b)
+}
+fn g4(a: ref String, b: ref String) -> ref String {
+	return g5(a, b)
+}
+fn g5(a: ref String, b: ref String) -> ref String {
+	return g6(a, b)
+}
+fn g6(a: ref String, b: ref String) -> ref String {
+	return g7(a, b)
+}
+fn g7(a: ref String, b: ref String) -> ref String {
+	return g8(a, b)
+}
+fn g8(a: ref String, b: ref String) -> ref String {
+	return g9(a, b)
+}
+fn g9(a: ref String, b: ref String) -> ref String {
+	return g10(a, b)
+}
+fn g10(a: ref String, b: ref String) -> ref String {
+	return g11(a, b)
+}
+fn g11(a: ref String, b: ref String) -> ref String {
+	return g12(a, b)
+}
+fn g12(a: ref String, b: ref String) -> ref String {
+	return b
+}
+
+struct Num { n: i64 }
+struct Txt { n: ref String }
+fn mk(x: ref String) -> Txt {
+	return Txt { n: x }
+}
+fn hidden(p: ref Num, a: ref String, b: ref String) -> ref String {
+	if a.bytes.len() > 9 {
+		return a
+	}
+	let p = mk(b)
+	return p.n
+}
+
+fn main() throws {
+	let a = f"a"
+	let mut b1 = f"b"
+	let r1 = push_local(a, b1)
+	b1.push_str("!")
+	println(r1)
+	let mut b2 = f"b"
+	let r2 = insert_local(a, b2)
+	b2.push_str("!")
+	println(r2)
+	let mut b3 = f"b"
+	let r3 = through_mut(a, b3)
+	b3.push_str("!")
+	println(r3)
+	let mut b4 = f"b"
+	let r4 = chain(a, b4)
+	b4.push_str("!")
+	println(r4)
+	let mut b5 = f"b"
+	let r5 = calls(a, b5)
+	b5.push_str("!")
+	println(r5)
+	let mut b6 = f"b"
+	let r6 = hidden(Num { n: 1 }, a, b6)
+	b6.push_str("!")
+	println(r6)
+}

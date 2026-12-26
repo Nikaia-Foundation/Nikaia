@@ -1,0 +1,16 @@
+// An untyped number whose method is given an `i64` takes `i64` from that use
+// (ADR-285 D2, #3623), as `sum + x` does: it was lowered as `i32`, and rustc
+// refused the call (NK1343).
+fn main() throws {
+	let mut sum = 0
+	let x: i64 = 5
+	sum = sum.wrapping_mul(31).wrapping_add(x)
+	println(sum)
+	let y = 0
+	println(y.max(x))
+	// Two open numbers in one method are one number.
+	let a = 3
+	let b = 4
+	let c: i64 = 4000000000
+	println(a.min(b) + c)
+}

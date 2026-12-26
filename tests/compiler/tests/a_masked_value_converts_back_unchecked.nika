@@ -1,0 +1,37 @@
+// A narrowing conversion proved to fit carries no check (ADR-285 D12,
+// #3638): `self.mask as u64` of a mask the type's rule keeps `>= 0`, and
+// `(hash & m) as i64` of a `u64` masked by it, which lies in `0..=m`, so
+// within an `i64`. `--bounds` proves the cut of the table's probe; a
+// conversion nothing bounds, `unbounded`, keeps its check.
+
+struct T {
+	ctrl: Vec[u8],
+	mask: i64,
+	assert(mask >= 0 && mask < 1_000_000_000 && ctrl.len() == mask + 17)
+}
+
+impl T {
+	fn at(ref self, hash: u64) -> i64 {
+		return (hash & (self.mask as u64)) as i64
+	}
+
+	fn tag(ref self, hash: u64) -> u8 {
+		return self.ctrl[(hash & (self.mask as u64)) as i64]
+	}
+}
+
+fn local(hash: u64, mask: i64) -> i64 {
+	if mask < 0 {
+		return 0
+	}
+	return (hash & (mask as u64)) as i64
+}
+
+fn unbounded(x: i64) -> u64 {
+	return x as u64
+}
+
+fn main() throws {
+	let t = T { ctrl: [3 as u8; 32], mask: 15 }
+	println(f"{t.at(0xFFFF_FFFF_FFFF_FFF3)} {t.tag(7)} {local(0xFFFF_FFFF_FFFF_FFFF, 255)}")
+}

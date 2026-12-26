@@ -1,0 +1,17 @@
+error[NK1397]: The label `x` stands on a sequence, which yields no single value to bind.
+  --> tests/grammar_a_label_on_a_sequence_is_refused.nika:7:27
+   |
+ 7 | 	entry rule e -> String = x:( "[" s:text(raw_ident) "]" ) eof -> { s.clone() + x }
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A group yields as the pattern inside it, and a sequence `p q` yields each of its bindings, not one value (Part II 10.8).
+   = help: Remove the label `x:` and read the labels inside in the action: `s`.
+error[NK1397]: The label `y` stands on a sequence, which yields no single value to bind.
+  --> tests/grammar_a_label_on_a_sequence_is_refused.nika:8:27
+   |
+ 8 | 	entry rule f -> String = y:( "[" raw_ident "]" ) eof -> { y }
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A group yields as the pattern inside it, and a sequence `p q` yields each of its bindings, not one value (Part II 10.8).
+   = help: Label the part the action reads inside the group, or write `y:text(…)` for the text the sequence covered.
+2 type errors

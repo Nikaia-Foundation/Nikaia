@@ -1,0 +1,148 @@
+// tools/bench-history.nika page (#3290): on a history of three days, the
+// chart of the last 30 days as HTML, a figure per panel with its legend
+// below it (an image of its own, so the page can wrap them), the
+// CPU instructions of each program as a line of its own on a linear scale
+// from 0 in the panel's unit (#3476: Nikaia's `speed` and `speed-unsafe`
+// beside the fastest safe and the fastest Rust entry and, #3744, the
+// fastest C and C++ entry, solid in colours of their own, `bh-e` and `bh-f`,
+// a case without a C entry without that line, a case without
+// `speed-unsafe` without that line, an old `first` row not drawn), and the
+// table of the newest day, both rows of each problem with their tokens and
+// `unsafe` blocks and Nikaia over C and over C++ (none where no C entry is); the yaml suites (#3291) in panels
+// of their own, Nikaia's default build (`checks-off`: only proved overflow
+// checks dropped) beside each Rust library, an old
+// `checks-on` row not drawn, and a yaml
+// section in the columns of `benches/yaml/README.md`; 1BRC (#3545) as four
+// comparisons, a panel each with its title and sentence, the Nikaia
+// program's line at 16 and 1 codegen units beside its opponent's, the fastest
+// Rust program of its kind at the setting (`naive.nika` against `naive`, the
+// grammar program and `fast.nika` against the fastest safe one,
+// `fast-unsafe.nika` against the fastest unsafe one), never the C++ entry
+// `human-lehuyduc` though it is the fastest, the old `@safe` rows not drawn,
+// the `16-v3` rows not drawn; a table per comparison naming the opponent of
+// each setting, the C++ entry beside the unsafe one, no "÷" in any header,
+// and a last 1BRC table of all programs in the columns of the
+// website's table (#3544): each program's style, language and mode and UTF-8
+// check, its figures per row at 16 units at `x86-64` and `x86-64-v3`, its
+// tokens from the `size` rows (`at most` and `*` for the patched entries, the
+// footnote under the table), lehuyduc's `x86-64` cells `does not build`, a
+// program
+// counted at one setting only with the other's cells empty. The solver
+// (#3293) in a panel of its own, ours over z3 (dashed) and over cvc5 (solid)
+// per logic on a scale of 1/16 to 4, a day with a wrong answer ringed, and a
+// solver section, the wrong answers in bold. And `brc.html`, the 1BRC study's
+// Table 1 (#3559): when the newest day was counted and the same 1BRC table,
+// its note on the patched programs in HTML. And, for the libraries and the
+// prover page (#3404), `table-yaml.md` and `table-solver.md`: the YAML and
+// the solver section of `table.md` alone, each starting with when it was
+// counted.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain()
+	let dir = tmp.path().to_text()
+	let mut history = String()
+	for day in [["2026-11-23", "300", "50"], ["2026-12-04", "250", "90"], ["2026-12-05", "180", "110"]] {
+		let head = f"{day[0]}\t123456789\t0.0.1700\tgame"
+		history.push_str(f"{head}\tn-body\trust\t100\t1\n")
+		history.push_str(f"{head}\tn-body\trust-safe\t200\t1\n")
+		history.push_str(f"{head}\tn-body\tfirst\t9000\t1\n")
+		history.push_str(f"{head}\tn-body\tspeed-unsafe\t{day[1]}\t1\n")
+		history.push_str(f"{head}\tn-body\tspeed\t{day[2]}\t1\n")
+		history.push_str(f"{head}\tn-body\tsize:rust\t1500\t12\n")
+		history.push_str(f"{head}\tn-body\tsize:rust-safe\t1300\t0\n")
+		history.push_str(f"{head}\tn-body\tsize:speed\t900\t0\n")
+		history.push_str(f"{head}\tn-body\tsize:speed-unsafe\t920\t1\n")
+		history.push_str(f"{head}\tn-body\tc\t90\t1\n")
+		history.push_str(f"{head}\tn-body\tcpp\t{day[1].bytes.len() * 40}\t1\n")
+		history.push_str(f"{head}\tn-body\tsize:c\t1500\t0\n")
+		history.push_str(f"{head}\tn-body\tsize:cpp\t1600\t0\n")
+		history.push_str(f"{head}\tbinary-trees\trust\t1000\t1\n")
+		history.push_str(f"{head}\tbinary-trees\trust-safe\t1000\t1\n")
+		history.push_str(f"{head}\tbinary-trees\tspeed\t3400\t1\n")
+		history.push_str(f"{head}\tbinary-trees\tcpp\t700\t1\n")
+		let yaml = f"{day[0]}\t123456789\t0.0.1700"
+		history.push_str(f"{yaml}\tyaml-events\tlarge\tchecks-on\t{day[1]}0000000\t29200000\n")
+		history.push_str(f"{yaml}\tyaml-events\tlarge\tchecks-off\t{day[2]}0000000\t26900000\n")
+		history.push_str(f"{yaml}\tyaml-events\tlarge\tlibyaml\t1200000000\t22500000\n")
+		history.push_str(f"{yaml}\tyaml-events\tlarge\tsaphyr-parser\t1000000000\t20000000\n")
+		history.push_str(f"{yaml}\tyaml-typed\tlarge\tchecks-off\t4466200000\t30600000\n")
+		history.push_str(f"{yaml}\tyaml-typed\tlarge\tserde_yaml\t4107700000\t27700000\n")
+		for units in ["1", "16", "16-v3"] {
+			let brc = f"{day[0]}\t123456789\t0.0.1700\tbrc\t{units}"
+			history.push_str(f"{brc}\tfast-unsafe.nika\t{day[2]}00000\t33000\n")
+			history.push_str(f"{brc}\tfast.nika\t{day[2]}00000\t34000\n")
+			history.push_str(f"{brc}\tfast.nika@safe\t{day[2]}90000\t35000\n")
+			history.push_str(f"{brc}\tnaive.nika\t{day[1]}00000\t150000\n")
+			if units != "16-v3" {
+				history.push_str(f"{brc}\t1brc.nika\t{day[1]}0000\t49000\n")
+				history.push_str(f"{brc}\t1brc.nika@safe\t{day[1]}9000\t49500\n")
+			}
+			history.push_str(f"{brc}\tnaive\t9100000\t160000\n")
+			history.push_str(f"{brc}\tai1\t6500000\t45000\n")
+			history.push_str(f"{brc}\tai2\t5500000\t39000\n")
+			history.push_str(f"{brc}\thuman-beowolx\t{units.bytes.len()}0300000\t27000\n")
+			history.push_str(f"{brc}\thuman-sheplu\t4400000\t31000\n")
+			history.push_str(f"{brc}\thuman-lehuyduc\t1500000\t100000\n")
+			history.push_str(f"{brc}\thuman-automataia-v16\t4800000\t30000\n")
+			history.push_str(f"{brc}\thuman-automataia-v20\t5200000\t36000\n")
+		}
+		let size = f"{day[0]}\t123456789\t0.0.1700\tbrc\tsize"
+		for program in [["fast-unsafe.nika", "1100", "3"], ["fast.nika", "1000", "0"], ["naive.nika", "300", "0"], ["1brc.nika", "600", "0"], ["naive", "350", "0"], ["ai1", "900", "4"], ["ai2", "1400", "9"], ["human-beowolx", "2100", "14"], ["human-sheplu", "2500", "0"], ["human-lehuyduc", "4000", "0"], ["human-automataia-v16", "1900", "6"], ["human-automataia-v20", "1700", "0"]] {
+			history.push_str(f"{size}\tsize:{program[0]}\t{program[1]}\t{program[2]}\n")
+		}
+		let solver = f"{day[0]}\t123456789\t0.0.1700\tsolver"
+		history.push_str(f"{solver}\tQF_LIA\tours\t{day[2]}00000\t0\n")
+		history.push_str(f"{solver}\tQF_LIA\tz3\t14000000\t0\n")
+		history.push_str(f"{solver}\tQF_LIA\tcvc5\t18900000\t0\n")
+		// Ours answers one QF_LRA file wrongly on the newest day.
+		let wrong = if day[0] == "2026-12-05" { "1" } else { "0" }
+		history.push_str(f"{solver}\tQF_LRA\tours\t1400000\t{wrong}\n")
+		history.push_str(f"{solver}\tQF_LRA\tz3\t8700000\t0\n")
+		history.push_str(f"{solver}\tQF_LRA\tcvc5\t17600000\t0\n")
+	}
+	fs::write("history.tsv", tmp, history)
+	fs::create_dir("out", tmp)
+	let r = process::command(
+		nikaia,
+		[
+			"run",
+			f"{repo}/tools/bench-history.nika",
+			"--",
+			"page",
+			"--history",
+			"history.tsv",
+			"--out",
+			"out",
+			"--rustc",
+			"rustc 1.97.0",
+			"--solvers",
+			"z3 4.15.4 and cvc5 1.4.2",
+		],
+	).dir(dir).run()
+	if !r.ok { println(f"page failed: {r.stderr}") }
+	println("table.md:")
+	print(fs::read_to_string("out/table.md", tmp))
+	println("chart.html:")
+	print(fs::read_to_string("out/chart.html", tmp))
+	println("brc.html:")
+	print(fs::read_to_string("out/brc.html", tmp))
+	println("table-yaml.md:")
+	print(fs::read_to_string("out/table-yaml.md", tmp))
+	println("table-solver.md:")
+	print(fs::read_to_string("out/table-solver.md", tmp))
+}

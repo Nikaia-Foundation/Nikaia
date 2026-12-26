@@ -1,0 +1,16 @@
+// #720: `longest` keeps `a` (a literal flows into its result beside it), so
+// `show` keeps `s` and hands it on; no `ref` is written anywhere.
+
+fn longest(keep a: String, keep b: String) -> String {
+    if a.bytes.len() >= b.bytes.len() { return a }
+    return b
+}
+
+fn show(keep s: String) throws {
+    let r = longest(s, "ab")
+    println(r)
+}
+
+fn main() throws {
+    show(f"base{1}")
+}

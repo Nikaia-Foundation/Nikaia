@@ -1,0 +1,8 @@
+warning[NK1394]: This argument is made for this call, and `append` copies all of it into `out`.
+   --> tests/copy_whole_of_a_value_made_for_the_call.nika:25:15
+    |
+ 25 | 		append(out, build(i))
+    |               ^^^^^^^^
+    |
+    = note: `append` only lends `ts` and copies it whole, so the value made here is copied and then dropped; handed over, it would cost nothing.
+    = help: Let `append` keep `ts` (`keep ts: …`) and push its elements themselves: `for t in ts { out.push(t) }`. A caller that still needs its value after the call then hands a `.clone()`, so the copy stands where it is needed.

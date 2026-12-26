@@ -1,0 +1,11 @@
+// **`item_cap:` bounds the items of a stream** (ADR-grammar-typed-read-v2
+// D15): an entry that parses its whole input holds it all, so there is no
+// item for the cap to bound, and the option is refused there.
+
+grammar Marks {
+	entry rule marks -> i64 = n:count("!") eof -> { n }
+}
+
+fn main() throws {
+	println(Marks::marks("!!"; item_cap: 64) catch { -1 })
+}

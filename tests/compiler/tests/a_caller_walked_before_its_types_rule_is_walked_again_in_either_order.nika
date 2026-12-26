@@ -1,0 +1,48 @@
+// The order of the bodies in the file does not change what a derived
+// precondition settles to (ADR-prover-found-facts-v1 D11, widened on #3386,
+// #3454): the type of `a_caller_walked_before_its_types_rule_is_walked_again`
+// with `touch` after `put`, walked after `put`'s entry and the rule settled,
+// proves `mark`'s `self.marks[m]` as that test does.
+
+struct Marks {
+	items: Vec[i64],
+	marks: Vec[i64],
+}
+
+impl Marks {
+	pub fn grow(ref mut self) {
+		self.marks.push(0)
+	}
+
+	pub fn add(ref mut self, v: i64) {
+		if v >= 0 && v < self.marks.len() {
+			self.put(v)
+		}
+	}
+
+	fn put(ref mut self, v: i64) {
+		self.items.push(v)
+		if self.items.len() > 100 {
+			self.marks[v] = 0
+		}
+	}
+
+	pub fn touch(ref mut self, i: i64) {
+		if i >= 0 && i < self.items.len() {
+			self.mark(self.items[i])
+		}
+	}
+
+	fn mark(ref mut self, m: i64) {
+		self.marks[m] = 1
+	}
+}
+
+fn main() throws {
+	let mut s = Marks { items: [], marks: [] }
+	s.grow()
+	s.grow()
+	s.add(1)
+	s.touch(0)
+	println(f"{s.marks[1]}")
+}

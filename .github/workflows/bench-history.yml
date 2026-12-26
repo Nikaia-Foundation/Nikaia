@@ -1,0 +1,422 @@
+name: bench-history
+
+# **The daily history of the benchmark figures against Rust** (#3290). Once a
+# day, and by hand, on `main`: `benches/game/game.nika -- --tsv` counts the
+# Benchmarks Game programs with callgrind (instructions, never time:
+# `docs/measuring.md`), `tools/bench-history.nika append` adds the day to
+# `history.tsv` on the branch `bench-history` (a second run on one day
+# replaces that day's rows), and `page` draws the last 30 days as
+# `chart.html` and the newest day as `table.md`, which `scripts/site-build.sh`
+# takes into the page `research/performance/`, and the newest 1BRC table as
+# `brc.html`, which it takes into the 1BRC study as its Table 1 (#3559),
+# and the YAML and solver sections alone as `table-yaml.md` and
+# `table-solver.md`, which it takes into the libraries and the prover page (#3404). Then the website is rebuilt.
+#
+# The branch is a history of its own, never merged: one commit a day, pushed
+# with the job's token. It starts from `tools/bench-history.seed.tsv`, the
+# table of `benches/game/README.md` counted on 2026-11-23. The Rust entries'
+# rows are kept there as `rust.tsv`, whose first line names the
+# `benches/game/Cargo.lock` and the `rustc --version` they were counted with;
+# while both are the same the entries are not counted again
+# (`--rust-from`). Every key of such a file begins with how the Rust programs
+# are linked (`static`, #4602), so a change of that counts them again. It
+# runs on its own, not in promote.
+#
+# Then `benches/yaml/bench.nika -- 1 --tsv` counts the yaml package against
+# the Rust YAML libraries (#3291) at the 1 MB size; its Rust rows are kept
+# beside as `rust-yaml.tsv`, keyed on `benches/yaml/Cargo.lock`, the
+# facade's `Cargo.toml` and `rustc --version` (the input `suite` is counted
+# every day, its cases are the day's). A failed yaml count leaves the day's
+# game rows in.
+#
+# Then `benches/brc/brc.nika -- 1000000 --tsv` counts 1BRC (#3292) on the
+# input the study's table counts, a million rows (#3559): the four
+# Nikaia programs on one core, each as built by default (safe: no `unsafe`
+# in its source; unsafe: `fast-unsafe.nika`'s `assume`s), the Rust programs
+# and the human-written ones (`human-NAME`, Rust and the C++
+# `human-lehuyduc`), at 1 and 16 codegen units and at 16 units at
+# `x86-64-v3`, the whole run's totals. Every row but the Nikaia programs' is kept
+# as `rust-brc.tsv`, keyed on `Cargo.lock`, the bench's Rust sources, the
+# human programs' pins and patches (`benches/brc/human`), `rustc --version`,
+# `g++ --version` and the row count. A failed 1BRC count leaves the other
+# rows in.
+#
+# Then `benches/vcf/vcf.nika -- --tsv` counts nikaia-vcf against the same
+# algorithm in Rust and `bcftools stats` 1.16 (#4145), on 100 000 records of
+# its fixed generator; bcftools is cloned and built on the runner, and where
+# that fails the other two are counted. A failed VCF count leaves the other
+# rows in.
+#
+# Then `scripts/solver.nika -- compare --instructions --tsv --files
+# tests/solver/sample` counts our solver against z3 and cvc5 on the 50-file
+# sample (#3293): per SMT-LIB logic the median instructions over the files
+# all three solve and the files each answered wrongly. Both are installed
+# pinned (versions and checksums below and in `tests/solver/SOURCES.md`);
+# their runs are kept as `solver-runs.tsv`, keyed on both versions and the
+# sample's content, so while the key holds only ours runs again. A failed
+# solver count leaves the other rows in.
+#
+# Then the counts of the home page's last section (#3658), each a row of
+# the day in its own suite: `leading` (`tools/bench-history.nika leading`,
+# of the game's problems and 1BRC in the run, per CPU level those where a
+# safe Nikaia program runs fewer instructions than the fastest Rust one),
+# `proved` (`lower-std --bounds --asserts` over the compiler package,
+# summed by `scripts/proved.nika`, as the driver counts it: the indexes and
+# arithmetic steps proved) and `self-hosted` (`tools/self-hosting.nika`,
+# the figure of the `self-hosted` badge). `page` draws them as
+# `progress.html`, which `scripts/site-build.sh` takes into the home page,
+# each from the newest day it was counted: a failed count leaves the other
+# rows in, and the page its last figure with its older date; the run
+# then ends red, naming the counts that failed.
+#
+# Last, after the counts, the wall time of the game's programs relative to
+# the fastest of the same run (#3746; `docs/measuring.md`: time is never a
+# trend, only a ratio within one run): `game.nika -- --time` runs each
+# program five times, interleaved in a shuffled order, and writes the ratio
+# of its median to the least median. A full run, on the first run of a
+# month, after a compiler's or runtime's version changed (`--full-due`
+# against the first line of `full.tsv`) or by the input `full`, times every
+# language's entry (Rust, C, C++, Go, Java, C#, Ada, Python:
+# `benches/game/README.md`) and is kept as `full.tsv`; the nightly run times
+# Nikaia's two programs against the two languages fastest in it. The page
+# draws the ratios per problem beside the instructions, and the newest full
+# run as bars. A failed timing leaves the count rows in.
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Time every language's entry, not only the two fastest (#3746)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: bench-history
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  Z3_VERSION: "4.15.4"
+  Z3_ASSET: z3-4.15.4-x64-glibc-2.39
+  Z3_SHA256: a41b690e89c343931471506cdc6d957b6044a200fd2d240cc017432afdff7d3e
+  CVC5_VERSION: "1.4.2"
+  CVC5_ASSET: cvc5-Linux-x86_64-static
+  CVC5_SHA256: 7eb18f8c814c36a46c5a7d003983e9cfbc4b0a9828d6dd596239291bd4cc61d8
+
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Install the toolchain the repository names
+        run: rustup show
+
+      - name: Install valgrind
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q valgrind
+          valgrind --version
+
+      - name: Restore the build of an earlier run
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-bench-history-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-bench-history-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-
+
+      - name: Build nikaia
+        run: cargo build --profile fast -p nikaia
+
+      # The branch in a worktree below the checkout (the tools open their
+      # files relative to the working directory); a new one from the seed.
+      - name: The history branch
+        run: |
+          set -eu
+          H=target/bench-history/branch
+          rm -rf target/bench-history
+          git worktree prune
+          mkdir -p target/bench-history
+          if git fetch -q --depth 1 origin +refs/heads/bench-history:refs/remotes/origin/bench-history; then
+            git worktree add -q -B bench-history "$H" origin/bench-history
+          else
+            git worktree add -q --orphan -b bench-history "$H"
+            cp tools/bench-history.seed.tsv "$H/history.tsv"
+          fi
+          wc -l "$H/history.tsv"
+
+      - name: Count the benchmark game
+        run: |
+          set -eu
+          H=target/bench-history/branch
+          # The C and C++ entries' rows are kept too (#3744), keyed on their
+          # sources and the gcc and g++ versions.
+          entries="$(cat benches/game/Cargo.lock benches/game/*/c-*.c benches/game/*/cpp-*.cpp | sha256sum | cut -d' ' -f1)"
+          key="# static $entries $(rustc --version) $(gcc --version | head -1) $(g++ --version | head -1)"
+          from=""
+          if [ -f "$H/rust.tsv" ] && [ "$(head -1 "$H/rust.tsv")" = "$key" ]; then
+            cp "$H/rust.tsv" target/bench-history/rust-from.tsv
+            from="--rust-from target/bench-history/rust-from.tsv"
+            echo "the Rust entries from rust.tsv ($key)"
+          fi
+          NIKAIA="$PWD/target/fast/nikaia" target/fast/nikaia run benches/game/game.nika -- --tsv $from \
+            > target/bench-history/run.tsv
+          cat target/bench-history/run.tsv
+          { echo "$key"; grep -P '^[^\t]*\t[^\t]*\t(rust(-safe)?|c|cpp)\t' target/bench-history/run.tsv; } > "$H/rust.tsv"
+
+      - name: Count the yaml package
+        id: yaml
+        continue-on-error: true
+        run: |
+          set -eu
+          H=target/bench-history/branch
+          key="# static $(cat benches/yaml/Cargo.lock benches/yaml/facade/Cargo.toml | sha256sum | cut -d' ' -f1) $(rustc --version) 1 MB"
+          from=""
+          if [ -f "$H/rust-yaml.tsv" ] && [ "$(head -1 "$H/rust-yaml.tsv")" = "$key" ]; then
+            cp "$H/rust-yaml.tsv" target/bench-history/rust-yaml-from.tsv
+            from="--rust-from target/bench-history/rust-yaml-from.tsv"
+            echo "the Rust rows from rust-yaml.tsv ($key)"
+          fi
+          status=0
+          NIKAIA="$PWD/target/fast/nikaia" target/fast/nikaia run benches/yaml/bench.nika -- 1 --tsv $from \
+            > target/bench-history/yaml.tsv || status=$?
+          cat target/bench-history/yaml.tsv
+          [ "$status" = 0 ]
+          grep -qP '^yaml-typed\tlarge\tchecks-off\t' target/bench-history/yaml.tsv
+          { echo "$key"; grep -vP '^[^\t]*\t[^\t]*\tchecks-o(n|ff)\t' target/bench-history/yaml.tsv; } > "$H/rust-yaml.tsv"
+          cat target/bench-history/yaml.tsv >> target/bench-history/run.tsv
+
+      - name: Count 1BRC
+        id: brc
+        continue-on-error: true
+        run: |
+          set -eu
+          H=target/bench-history/branch
+          sources="$(find Cargo.lock benches/brc/Cargo.toml benches/brc/src benches/brc/human -type f | sort | xargs cat | sha256sum | cut -d' ' -f1)"
+          key="# static $sources $(rustc --version) $(g++ --version | head -1) 1000000 rows"
+          from=""
+          if [ -f "$H/rust-brc.tsv" ] && [ "$(head -1 "$H/rust-brc.tsv")" = "$key" ]; then
+            cp "$H/rust-brc.tsv" target/bench-history/rust-brc-from.tsv
+            from="--rust-from target/bench-history/rust-brc-from.tsv"
+            echo "the Rust and human rows from rust-brc.tsv ($key)"
+          fi
+          status=0
+          NIKAIA="$PWD/target/fast/nikaia" target/fast/nikaia run benches/brc/brc.nika -- 1000000 --tsv $from \
+            > target/bench-history/brc.tsv || status=$?
+          cat target/bench-history/brc.tsv
+          [ "$status" = 0 ]
+          grep -qP '^brc\t16\tfast\.nika\t' target/bench-history/brc.tsv
+          { echo "$key"; grep -vP '^brc\t[^\t]*\t[^\t]*\.nika\t' target/bench-history/brc.tsv; } > "$H/rust-brc.tsv"
+          cat target/bench-history/brc.tsv >> target/bench-history/run.tsv
+
+      - name: Count the VCF reader
+        id: vcf
+        continue-on-error: true
+        run: |
+          set -eu
+          status=0
+          NIKAIA="$PWD/target/fast/nikaia" target/fast/nikaia run benches/vcf/vcf.nika -- --tsv \
+            > target/bench-history/vcf.tsv || status=$?
+          cat target/bench-history/vcf.tsv
+          [ "$status" = 0 ]
+          grep -qP '^vcf\tstats\tnikaia\t' target/bench-history/vcf.tsv
+          cat target/bench-history/vcf.tsv >> target/bench-history/run.tsv
+
+      - name: Install z3 ${{ env.Z3_VERSION }} and cvc5 ${{ env.CVC5_VERSION }}
+        continue-on-error: true
+        run: |
+          set -eu
+          curl -sSfL -o "$RUNNER_TEMP/z3.zip" \
+            "https://github.com/Z3Prover/z3/releases/download/z3-$Z3_VERSION/$Z3_ASSET.zip"
+          echo "$Z3_SHA256  $RUNNER_TEMP/z3.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/z3.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/$Z3_ASSET/bin/z3" --version
+          curl -sSfL -o "$RUNNER_TEMP/cvc5.zip" \
+            "https://github.com/cvc5/cvc5/releases/download/cvc5-$CVC5_VERSION/$CVC5_ASSET.zip"
+          echo "$CVC5_SHA256  $RUNNER_TEMP/cvc5.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/cvc5.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/$CVC5_ASSET/bin/cvc5" --version
+          echo "Z3=$RUNNER_TEMP/$Z3_ASSET/bin/z3" >>"$GITHUB_ENV"
+          echo "CVC5=$RUNNER_TEMP/$CVC5_ASSET/bin/cvc5" >>"$GITHUB_ENV"
+
+      - name: Count the solver against z3 and cvc5
+        id: solver
+        continue-on-error: true
+        run: |
+          set -eu
+          H=target/bench-history/branch
+          test -n "${Z3:-}"
+          test -n "${CVC5:-}"
+          sample="$(find tests/solver/sample -type f | sort | xargs cat | sha256sum | cut -d' ' -f1)"
+          key="# z3 $Z3_VERSION cvc5 $CVC5_VERSION $sample"
+          from=""
+          if [ -f "$H/solver-runs.tsv" ] && [ "$(head -1 "$H/solver-runs.tsv")" = "$key" ]; then
+            cp "$H/solver-runs.tsv" target/bench-history/solver-runs-from.tsv
+            from="--runs target/bench-history/solver-runs-from.tsv"
+            echo "z3's and cvc5's runs from solver-runs.tsv ($key)"
+          fi
+          status=0
+          target/fast/nikaia run scripts/solver.nika -- compare --instructions --tsv $from \
+            --record target/bench-history/solver-record.tsv --files tests/solver/sample \
+            > target/bench-history/solver.tsv || status=$?
+          cat target/bench-history/solver.tsv
+          [ "$status" = 0 ]
+          grep -qP '^solver\tall\tours\t[1-9]' target/bench-history/solver.tsv
+          { echo "$key"; grep -P '^(z3|cvc5)\t' target/bench-history/solver-record.tsv; } > "$H/solver-runs.tsv"
+          cat target/bench-history/solver.tsv >> target/bench-history/run.tsv
+
+      # The counts of the home page's bars (#3658), each failing on its own.
+      - name: Count the benchmarks Nikaia leads
+        id: leading
+        continue-on-error: true
+        run: |
+          set -eu
+          target/fast/nikaia run tools/bench-history.nika -- leading --run target/bench-history/run.tsv \
+            > target/bench-history/leading.tsv
+          cat target/bench-history/leading.tsv
+          cat target/bench-history/leading.tsv >> target/bench-history/run.tsv
+
+      - name: Count the checks the compiler proves in its own code
+        id: proved
+        continue-on-error: true
+        timeout-minutes: 45
+        run: |
+          set -eu
+          target/fast/nikaia lower-std --bounds --asserts > target/bench-history/bounds-report.txt
+          target/fast/nikaia run scripts/proved.nika -- target/bench-history/bounds-report.txt \
+            > target/bench-history/proved-summary.txt
+          head -3 target/bench-history/proved-summary.txt
+          target/fast/nikaia run tools/bench-history.nika -- proved \
+            --summary target/bench-history/proved-summary.txt > target/bench-history/proved.tsv
+          cat target/bench-history/proved.tsv >> target/bench-history/run.tsv
+
+      - name: Count the compiler's lines in Nikaia
+        id: selfhosted
+        continue-on-error: true
+        run: |
+          set -eu
+          target/fast/nikaia run tools/self-hosting.nika -- --tsv > target/bench-history/self-hosted.tsv
+          cat target/bench-history/self-hosted.tsv
+          cat target/bench-history/self-hosted.tsv >> target/bench-history/run.tsv
+
+      # Wall time, relative to the fastest (#3746): after the counts, so a
+      # failed timing leaves their rows in. A full run (monthly, after a
+      # compiler's version changed, or the input `full`) times every
+      # language's entry and is kept as `full.tsv`; a nightly run times
+      # Nikaia's two programs and the two languages that run fastest there.
+      - name: Install the other languages' toolchains
+        continue-on-error: true
+        run: |
+          sudo apt-get install -y -q gnat
+          for c in go javac dotnet python3 gnatmake; do command -v $c || echo "no $c"; done
+
+      - name: Time the benchmark game
+        id: time
+        continue-on-error: true
+        timeout-minutes: 45
+        env:
+          ASKED: ${{ github.event.inputs.full }}
+        run: |
+          set -eu
+          H=target/bench-history/branch
+          game="target/fast/nikaia run benches/game/game.nika --"
+          now="$($game --versions)"
+          last=""
+          if [ -f "$H/full.tsv" ]; then last="--last $H/full.tsv"; fi
+          asked=""
+          if [ "${ASKED:-false}" = "true" ]; then asked="--asked"; fi
+          due="$($game --full-due --date "$(date -u +%F)" --now "$now" $last $asked)"
+          echo "$due"
+          full=""
+          scope=""
+          if [ "$due" != "nightly" ]; then
+            full="--full"
+          elif [ -f "$H/full.tsv" ]; then
+            scope="--scope $H/full.tsv"
+          fi
+          NIKAIA="$PWD/target/fast/nikaia" $game --time $full $scope > target/bench-history/time.tsv
+          cat target/bench-history/time.tsv
+          if [ -n "$full" ]; then
+            { printf '# %s\t%s\n' "$(date -u +%F)" "$now"; cat target/bench-history/time.tsv; } > "$H/full.tsv"
+          fi
+          cat target/bench-history/time.tsv >> target/bench-history/run.tsv
+
+      - name: Append the day and draw the page
+        run: |
+          set -eu
+          H=target/bench-history/branch
+          version="$(sed -n 's/^\*\*Version:\*\* \([0-9.]*\).*/\1/p' docs/specification/10-nikaia-light.md)"
+          target/fast/nikaia run tools/bench-history.nika -- append --history "$H/history.tsv" \
+            --run target/bench-history/run.tsv --date "$(date -u +%F)" \
+            --commit "$(git rev-parse --short=9 HEAD)" --version "$version"
+          target/fast/nikaia run tools/bench-history.nika -- page --history "$H/history.tsv" \
+            --out "$H" --rustc "$(rustc --version | cut -d' ' -f1-2)" \
+            --solvers "z3 $Z3_VERSION and cvc5 $CVC5_VERSION"
+          cat "$H/table.md"
+
+      - name: Push the history
+        run: |
+          set -eu
+          cd target/bench-history/branch
+          git add history.tsv rust.tsv chart.html table.md
+          git rm -q --ignore-unmatch chart.svg
+          if [ -f brc.html ]; then git add brc.html; fi
+          if [ -f table-yaml.md ]; then git add table-yaml.md; fi
+          if [ -f table-solver.md ]; then git add table-solver.md; fi
+          if [ -f progress.html ]; then git add progress.html; fi
+          if [ -f rust-yaml.tsv ]; then git add rust-yaml.tsv; fi
+          if [ -f rust-brc.tsv ]; then git add rust-brc.tsv; fi
+          if [ -f solver-runs.tsv ]; then git add solver-runs.tsv; fi
+          if [ -f full.tsv ]; then git add full.tsv; fi
+          if git diff --cached --quiet; then
+            echo "nothing changed"
+          else
+            git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "bench-history: $(date -u +%F) at $(git -C ../../.. rev-parse --short=9 HEAD)"
+          fi
+          git push -q origin HEAD:refs/heads/bench-history
+
+      - name: Rebuild the website
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run website.yml --ref main
+
+      # A count that failed leaves the other rows in and the page its last
+      # figure with its older date, so the run goes on past it; but the run
+      # is red at its end, naming the counts, so a stale figure on the home
+      # page is seen the day it goes stale.
+      - name: Fail when a count failed
+        if: always()
+        env:
+          OUTCOMES: >-
+            yaml=${{ steps.yaml.outcome }}
+            1brc=${{ steps.brc.outcome }}
+            vcf=${{ steps.vcf.outcome }}
+            solver=${{ steps.solver.outcome }}
+            leading=${{ steps.leading.outcome }}
+            proved=${{ steps.proved.outcome }}
+            self-hosted=${{ steps.selfhosted.outcome }}
+            time=${{ steps.time.outcome }}
+        run: |
+          set -eu
+          failed=""
+          for o in $OUTCOMES; do
+            case "$o" in *=failure) failed="$failed ${o%=failure}" ;; esac
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::these counts failed, their figures stay at an older day:$failed"
+            exit 1
+          fi

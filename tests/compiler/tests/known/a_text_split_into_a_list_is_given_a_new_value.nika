@@ -1,0 +1,17 @@
+// Known defect: Giving a new value to a text whose `split` pieces are still in a list stops with an internal compiler error (#4096)
+fn make() -> String {
+    let mut g = String()
+    g.push_str("+a:b")
+    return g
+}
+
+fn last(spec: String) -> String {
+    let mut dest = spec.trim_start_matches("+").clone()
+    let parts: Vec[String] = dest.split(":").collect()
+    if parts.len() > 1 { dest = parts[parts.len() - 1].clone() }
+    return dest
+}
+
+fn main() throws {
+    println(last(make()))
+}

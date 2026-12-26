@@ -1,0 +1,9 @@
+f(a) = f(b) before: false
+a = b by literal 6: true; f(a) = f(b): true; f(f(a)) = f(f(b)): true
+implied atoms: [100, 102, 101]
+explain f(a) = f(b): [6]
+explain f(f(a)) = f(f(b)): [6]
+undone: f(a) = f(b): false
+a = c by 8, c = b by 10: true; explain g(a, c) = g(b, c): [8, 10]
+f(a) != f(b) by 13: true; then a = b: false; conflict on 13, explained by [6]
+undone: true

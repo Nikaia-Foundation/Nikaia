@@ -1,0 +1,6 @@
+41  team[team.len() - 1]  proved
+47  team[team.len() - 1]  proved
+54  team[team.len() - 1]  proved
+60  team[team.len() - 1]  checked: an index counted back from the list's end, with no fact that the list holds that many: a guard on its length would
+66  team[team.len() - 1]  checked: an index counted back from the list's end, with no fact that the list holds that many: a guard on its length would
+exit 0

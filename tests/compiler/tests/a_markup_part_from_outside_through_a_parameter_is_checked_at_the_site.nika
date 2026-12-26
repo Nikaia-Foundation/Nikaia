@@ -1,0 +1,54 @@
+// A part from outside that reaches `html::Raw(...)` through a parameter is
+// checked at the site, for every call, under `raw-sinks = "warn"`
+// (ADR-raw-sinks-1 D7, #2773): `page` is called with a name from outside, so
+// its markup throws `html::HtmlError::NotPlain` for `<b>`, also when the call
+// goes through `framed`, whose parameter it reaches. A finding at the caller
+// is no check. `card` is only called with a literal and with a name
+// `html::is_plain` proved, so it has no check: its `<i>` is written as is.
+use std::cli
+use std::html
+
+fn page(name: String) -> html::Raw throws {
+    return html::Raw(f"<p>{name}</p>")
+}
+
+fn framed(name: String) -> html::Raw throws {
+    return page(name)
+}
+
+fn card(name: String) -> html::Raw throws {
+    return html::Raw(f"<div>{name}</div>")
+}
+
+fn shown(at: i64, given: String) throws {
+    let name = cli::args().nth(at) ?? given
+    let made = page(name) catch {
+        match error {
+            html::HtmlError::NotPlain(part) => println(f"html::HtmlError::NotPlain(\"{part}\")"),
+        }
+        return
+    }
+    println(made.as_str())
+}
+
+fn shown_framed(at: i64, given: String) throws {
+    let name = cli::args().nth(at) ?? given
+    let made = framed(name) catch {
+        match error {
+            html::HtmlError::NotPlain(part) => println(f"framed: html::HtmlError::NotPlain(\"{part}\")"),
+        }
+        return
+    }
+    println(made.as_str())
+}
+
+fn main() throws {
+    shown(1, "<b>")
+    shown(2, "plain")
+    shown_framed(3, "<u>")
+    println(card("<i>").as_str())
+    let name = cli::args().nth(4) ?? "kept"
+    if html::is_plain(name) {
+        println(card(name).as_str())
+    }
+}

@@ -1,0 +1,21 @@
+// A handle `async(detached)` makes carries its error sets (ADR-async-v7
+// D40), and fits a list of handles whose type is written, as a `let` of
+// that type takes it (#2913). `join` gives the task's value (Part I 8.2).
+
+fn ten() -> i64 {
+    return 10
+}
+
+fn main() throws {
+    let mut handles: Vec[TaskHandle[i64]] = []
+    handles.push(async(detached) fn { 10 })
+    let t = async(detached) fn { ten() }
+    handles.push(t)
+    let mut sum = 0
+    while true {
+        let h = handles.pop() ?? break
+        let v: i64 = h.join()
+        sum += v
+    }
+    println(sum)
+}

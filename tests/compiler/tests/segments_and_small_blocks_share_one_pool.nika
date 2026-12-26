@@ -1,0 +1,58 @@
+// **A block's segments and the small blocks' pages come from one pool**
+// (ADR-327 D20): each turn builds a tree of several segments and gives them
+// back, and keeps a text and a list outside its block, whose pages may be the
+// segments a tree just left. What is kept reads as it was written, on one
+// thread and on several.
+enum Tree { Leaf, Node(Tree, Tree) }
+
+fn build(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node(build(depth - 1), build(depth - 1))
+}
+
+fn count(tree: Tree) -> i64 sync {
+	match tree {
+		Tree::Leaf => { return 1 }
+		Tree::Node(left, right) => { return 1 + count(left) + count(right) }
+	}
+}
+
+fn named(seed: i64) -> Vec[String] sync {
+	let mut kept: Vec[String] = []
+	for turn in 0..<6 {
+		let tree = build(16 - turn % 3)
+		let nodes = count(tree)
+		for at in 0..<400 {
+			kept.push(f"{seed}/{turn}/{at}: {nodes}")
+		}
+	}
+	return kept
+}
+
+fn right(seed: i64, kept: Vec[String]) -> i64 sync {
+	let sizes = [131071, 65535, 32767]
+	let mut good = 0
+	let mut i = 0
+	for line in kept {
+		let turn = i / 400
+		if line == f"{seed}/{turn}/{i % 400}: {sizes[turn % 3]}" { good = good + 1 }
+		i = i + 1
+	}
+	return good
+}
+
+fn main() throws {
+	let first = named(1)
+	let second = named(2)
+	println(f"{right(1, first)} and {right(2, second)} lines as written")
+	let seeds: Vec[i64] = [3, 4, 5, 6, 7, 8, 9, 10]
+	let good: Vec[i64] = seeds.par_iter().map(fn(seed) {
+		right(seed, named(seed))
+	}).collect() catch {
+		[]
+	}
+	let mut sum = 0
+	for one in good { sum = sum + one }
+	println(f"{sum} on several threads")
+	println(f"{right(1, first)} still")
+}

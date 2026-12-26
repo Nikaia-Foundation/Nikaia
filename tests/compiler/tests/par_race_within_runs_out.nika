@@ -1,0 +1,21 @@
+// #3505: a race over a walk with `within:` (ADR-async-v7 D48, D27) whose
+// deadline runs out before any element ends throws `task::TimedOut`.
+use std::task
+use std::time
+
+fn slow(n: i64) -> i64 {
+	time::sleep(500.millis())
+	return n
+}
+
+fn first(xs: Vec[i64]) -> i64 throws {
+	return xs.par_iter(within: 20.millis(), race: task::Race::FirstEnds).map fn(n) { slow(n) }
+}
+
+fn main() throws {
+	let x = first([1, 2]) catch {
+		println(f"caught: {error.message()}")
+			-1
+	}
+	println(f"handled {x}")
+}

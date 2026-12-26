@@ -1,0 +1,62 @@
+// A full block is a failure of the task, so a handle's fallback receives
+// `task::OverBudget` and stands in for its value at the `join`, as it does
+// for a crash (Part I 8.1.2, ADR-async-v7 D19, D22, D35, #2809).
+use std::time
+
+struct Small {}
+
+impl task::Admission for Small {
+	fn decide(mut self, _load: task::Load) -> task::Decision {
+		return task::Decision { start: 1, budget: 65536 }
+	}
+}
+
+fn fill() -> i64 {
+	let mut v: Vec[i64] = []
+	for i in 0..<100000 {
+		v.push(i)
+	}
+	return v.len()
+}
+
+fn pick(xs: Vec[i64], i: i64) -> i64 {
+	return xs[i]
+}
+
+fn late_pick(i: i64) -> i64 {
+	time::sleep(5.millis())
+	return pick([1, 2], i)
+}
+
+fn main() throws {
+	let h = async(handle, admission: Small {}) fn { fill() } catch {
+		println(f"fallback: {error}")
+		0
+	}
+	println(f"{h.join()}")
+	let c = async(handle) fn { pick([1, 2], 5) } catch {
+		println("crash fallback")
+		1
+	}
+	println(f"{c.join()}")
+	let p = async(handle) fn { late_pick(5) } catch {
+		println("paused crash fallback")
+		2
+	}
+	println(f"{p.join()}")
+	let w = async(handle, within: 1.seconds()) fn { late_pick(5) } catch {
+		println("bound crash fallback")
+		3
+	}
+	println(f"{w.join()}")
+	let d = async(detached) fn { late_pick(5) } catch {
+		println("detached crash fallback")
+		4
+	}
+	println(f"{d.join()}")
+	let k = async(handle) fn { late_pick(1) } catch {
+		println("not run")
+		5
+	}
+	println(f"{k.join()}")
+}

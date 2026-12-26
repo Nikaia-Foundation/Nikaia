@@ -1,0 +1,9 @@
+error[NK1398]: `impl Store[i64] for Tally` is a second `impl` of the trait for the type: `impl Store[String] for Tally` stands already.
+   --> tests/a_type_implements_a_generic_trait_once.nika:24:1
+    |
+ 24 | impl Store[i64] for Tally {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A type implements a trait once, whatever the arguments, so a bound reads the arguments off the type's one `impl` (ADR-generic-traits-v1 D4).
+    = help: Keep one of the two `impl`s; for a second list of arguments, declare a second trait.
+1 type error

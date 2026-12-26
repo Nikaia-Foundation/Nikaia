@@ -1,0 +1,19 @@
+// A copy of a `comptime` is a place of its own (ADR-287 D7, #3707): marking
+// the constant as never changed leaves a copy free to change, and a read
+// through `raw::address` of the constant still runs.
+use std::raw
+
+comptime G: Array[u8, 4] = [1, 2, 3, 4]
+
+fn main() throws {
+	comptime L: Array[u8, 2] = [5, 6]
+	let mut own = G
+	own[0] = 9
+	let mut mine = L
+	mine[1] = 0
+	for mut x in own {
+		x += 1
+	}
+	let p = unsafe { raw::address(G[1]) }
+	println(f"{own[0]} {own[3]} {G[0]} {mine[1]} {L[1]} {unsafe { p.read() }}")
+}

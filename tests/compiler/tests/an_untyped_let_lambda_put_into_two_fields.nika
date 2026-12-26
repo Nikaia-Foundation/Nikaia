@@ -1,0 +1,21 @@
+// An untyped lambda bound by `let` and put into two fields of `fn` type
+// is copied at its first use, as a typed `let`'s is (#1031): the second
+// use reads the same closure, not a moved value.
+struct H {
+    f: fn(i64) -> i64,
+}
+
+struct K {
+    g: fn(i64) -> i64,
+}
+
+fn main() throws {
+    let g = fn(x) { x + 1 }
+    let h = H { f: g }
+    let k = K { g: g }
+    println(h.f(1) + k.g(2))
+    let g = fn(x) { x * 10 }
+    let a = K { g }
+    let b = K { g }
+    println(a.g(1) + b.g(2))
+}

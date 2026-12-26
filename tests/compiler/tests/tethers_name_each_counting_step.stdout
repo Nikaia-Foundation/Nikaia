@@ -1,0 +1,9 @@
+in order:
+    `line` over `io::lines()` counts the channel `tx` sends on, 8 on it and 2 its receiver holds: a pool of 12 buffers, one cursor
+exit 0
+out of order in one thread:
+    `line` over `io::lines()` counts `head`, `prev`: a pool of 4 buffers, a plain count per buffer
+exit 0
+out of order across a task:
+    `line` over `io::lines()` counts the channel `tx` sends on, 8 on it and 2 its receiver holds: a pool of 12 buffers, an atomic count per buffer
+exit 0

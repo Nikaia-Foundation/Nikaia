@@ -1,0 +1,33 @@
+error[NK1196]: `Sink`'s `finish` takes `keep self`, but this one takes `ref self`.
+   --> tests/an_impl_marking_self_otherwise_than_its_trait_is_refused.nika:13:2
+    |
+ 13 | 	fn finish(ref self) -> i64 { self.items.len() }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Callers go through the trait, so they pass the value the way the trait declares.
+    = help: Take it as `keep self`, like `Sink` declares.
+error[NK2302]: `finish` marks `self` otherwise than `Sink::finish` does.
+   --> tests/an_impl_marking_self_otherwise_than_its_trait_is_refused.nika:13:2
+    |
+ 13 | 	fn finish(ref self) -> i64 { self.items.len() }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2).
+    = help: Write `keep self`, as the trait does.
+error[NK1196]: `Sink`'s `count` takes `ref self`, but this one takes `keep self`.
+   --> tests/an_impl_marking_self_otherwise_than_its_trait_is_refused.nika:15:2
+    |
+ 15 | 	fn count(keep self) -> i64 { self.items.len() }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Callers go through the trait, so they pass the value the way the trait declares.
+    = help: Take it as `ref self`, like `Sink` declares.
+error[NK2302]: `count` marks `self` otherwise than `Sink::count` does.
+   --> tests/an_impl_marking_self_otherwise_than_its_trait_is_refused.nika:15:2
+    |
+ 15 | 	fn count(keep self) -> i64 { self.items.len() }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2).
+    = help: Write `self` without `keep`, as the trait does.
+2 type errors, 2 views kept past the call that was given it

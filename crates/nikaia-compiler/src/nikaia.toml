@@ -1,0 +1,19 @@
+# The compiler's package (#1976): what it is, read by `lower-std` and by
+# every `nikaia check` of its files.
+[package]
+name = "compiler"
+within = "std"
+described = "described.contracts"
+
+[dependencies]
+json = { path = "../../../packages/json" }
+logic = { path = "../../../packages/logic" }
+
+# `std` and the toolchain stay at `allow` while `warn` is the default
+# (ADR-prover-refusals-v1 D5): every `nikaia check` of a file here walks as
+# `lower-std` does, with no second walk.
+[build]
+unproved-checks = "allow"
+
+[directories]
+"lowered" = "ignore"

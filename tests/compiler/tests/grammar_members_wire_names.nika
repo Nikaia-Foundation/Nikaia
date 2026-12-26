@@ -1,0 +1,48 @@
+// `members[S](..; name: f)` reads each field by the name the build-time
+// function `f` gives it over the reflected field, and a field it names `null`
+// is not read: it takes its default, or `null` in a `T?`
+// (ADR-grammar-typed-read-v2 D4).
+@meta::Attribute(field)
+pub struct Name { value: String }
+@meta::Attribute(field)
+pub struct Skip {}
+struct Point { x: i64, @Name("why") y: i64 = 0, @Skip label: String?, @Skip count: i64 = 7, }
+fn wire_name(f: meta::Field) -> String? {
+	if f.attribute(Skip) != null {
+		return null
+	}
+	return f.attribute(Name)?.value ?? f.name
+}
+grammar J {
+	entry rule read -> Point = "{" => m:members[Point](Key, Value[_], ","; name: wire_name) "}" eof -> { m }
+	rule Ch -> i64 = x:any if(x != '"') -> { 1 }
+	rule Key -> String = "\"" s:text(Ch*) "\"" ":" -> { s }
+	rule Value[T] -> T = match T::kind {
+		I64 => d:dec[i64](digit+) -> { d }
+		Text => "\"" s:text(Ch*) "\"" -> { s }
+		Maybe(A) => v:Value[A] -> { v }
+	}
+}
+fn show(input: String) throws {
+	let p: Point = J::read(input) catch {
+		println(f"{input}: {first_line(f"{error}")}")
+		return
+	}
+	let label = p.label ?? "-"
+	println(f"{input}: {p.x} {p.y} {label} {p.count}")
+}
+// The parse error's headline: what failed and where.
+fn first_line(said: String) -> String {
+	for line in said.split("\n") {
+		return line
+	}
+	return said
+}
+fn main() throws {
+	show("{\"x\":1,\"why\":2}")
+	show("{\"why\":3,\"x\":4}")
+	show("{\"x\":1}")
+	show("{\"x\":1,\"y\":2}")
+	show("{\"x\":1,\"label\":\"a\"}")
+	show("{\"why\":2}")
+}

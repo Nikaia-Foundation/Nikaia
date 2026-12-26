@@ -1,0 +1,15 @@
+// **An IPv6 address is written in RFC 5952's form** (ADR-ip-address-v1 D2,
+// #4097): leading zeros dropped, the longest run of zero groups as `::`,
+// and masked to 64 bits the network alone.
+use std::net
+
+fn main() throws {
+	let a = net::IpAddr::parse("2001:0db8:0000:0000:0000:ff00:0042:8329".bytes) ?? return
+	println(f"{a}")
+	println(a.mask(64).to_text())
+	println(f"{a.is_v6()} {a.is_v4()}")
+	match a {
+		net::IpAddr::V4(o) => println(f"four bytes, the first {o[0]}"),
+		net::IpAddr::V6(o) => println(f"sixteen bytes, the first {o[0]}"),
+	}
+}

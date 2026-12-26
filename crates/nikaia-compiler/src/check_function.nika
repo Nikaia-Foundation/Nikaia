@@ -1,0 +1,3459 @@
+// crates/nikaia-compiler/src/check_function.nika
+//
+// **What is read off the declarations before a function's body is walked**
+// (ADR-294, #125, #558, C-7, U-d4): which functions walk a type's fields
+// (ADR-304 D4) and which declared types compare (ADR-204 D1). Free functions
+// over the world; the state keeps the answers.
+
+use std::collections
+
+/// The member a shape bound makes reachable (Part II 10.3): a `struct`'s
+/// fields under `[T: Struct]`, an `enum`'s variants under `[T: Enum]`, a
+/// function's parameters under `[F: Fn]`.
+fn check_function_shape_member(bound: String) -> String? {
+	if bound == "Struct" {
+		return "fields"
+	}
+	if bound == "Enum" {
+		return "variants"
+	}
+	if bound == "Fn" {
+		return "params"
+	}
+	return null
+}
+
+/// **Whether this body writes `P::fields` anywhere in it** (ADR-304 D4): the
+/// body and not the bound, because a bound says only that a shape may be
+/// asked for. `T::attribute(X)` asks for the type too (ADR-331 D6).
+fn check_function_walks_the_fields_of(
+	here: ref ParsedView,
+	body: ref Block,
+	parameter: String,
+	shape: String,
+) -> bool {
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Path(segments, _) => {
+				if segments.len() == 2 {
+					let ty = here.text(segments[0])
+					let member = here.text(segments[1])
+					if ty == parameter
+						&& (member == shape
+								|| member == "attribute"
+								|| member == "attributes"
+								|| member == "functions" && shape == "fields") {
+									return true
+								}
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// **Whether this body asks `P::kind`, `P::name`, `P::access` or `P::doc`** (ADR-type-kinds-v1 D2), other than
+/// as a function it calls.
+fn check_function_reflects_on(
+	here: ref ParsedView,
+	body: ref Block,
+	parameter: String,
+) -> bool {
+	let mut called: collections::BTreeSet[u32] = collections::BTreeSet()
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Call { func, .. } => match func {
+				Expr::Path(_, at) => {
+					called.insert(at.get())
+				},
+				else => {},
+			},
+			else => {},
+		}
+	}
+	let tested = check_function_kind_tests_in(here, body, parameter)
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Path(segments, at) => {
+				if segments.len() == 2 && !called.contains(at.get()) && !tested.contains(at.get()) {
+					let member = here.text(segments[1])
+					if here.text(segments[0]) == parameter
+						&& (member == "kind" || member == "name" || member == "access" || member == "doc") {
+						return true
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// **The kinds a kind test may name** (ADR-type-kinds-v1 D11): those without
+/// parts, whose arm only narrows a value.
+fn check_function_test_case(case: String) -> bool {
+	return [
+		"",
+		"I64",
+		"I32",
+		"U8",
+		"U64",
+		"U32",
+		"F64",
+		"Bool",
+		"Scalar",
+		"Text",
+		"Bytes",
+	].contains(case)
+}
+
+/// **The `P::kind` of each `match` on it that is a kind test**
+/// (ADR-type-kinds-v1 D11), by the path's node: every arm names a kind
+/// without parts or is `else`. Such a `match` asks nothing of the type that
+/// a test of the value's type cannot answer, so it makes no copy.
+fn check_function_kind_tests_in(
+	here: ref ParsedView,
+	body: ref Block,
+	parameter: String,
+) -> collections::BTreeSet[u32] {
+	let mut tested: collections::BTreeSet[u32] = collections::BTreeSet()
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Match { value, arms, .. } => match value {
+				Expr::Path(segments, at) => {
+					if segments.len() != 2
+						|| here.text(segments[0]) != parameter
+						|| here.text(segments[1]) != "kind" {
+						continue
+					}
+					let mut only_narrows = true
+					for arm in arms {
+						let read: (String, Vec[String])? = check_reflect_arm(
+							here.words,
+							arm.pattern,
+						)
+						let (case, names) = read ?? ("?", [])
+						if names.len() != 0 || !check_function_test_case(case) {
+							only_narrows = false
+						}
+					}
+					if only_narrows {
+						tested.insert(at.get())
+					}
+				},
+				else => {},
+			},
+			else => {},
+		}
+	}
+	return tested
+}
+
+/// **Whether a kind test on `P` in this body has a `Text` or `Bytes` arm**
+/// (ADR-type-kinds-v1 D11).
+fn check_function_tests_text_or_bytes(
+	here: ref ParsedView,
+	body: ref Block,
+	parameter: String,
+) -> bool {
+	let tested = check_function_kind_tests_in(here, body, parameter)
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Match { value, arms, .. } => match value {
+				Expr::Path(_, at) => {
+					if !tested.contains(at.get()) {
+						continue
+					}
+					for arm in arms {
+						let read: (String, Vec[String])? = check_reflect_arm(
+							here.words,
+							arm.pattern,
+						)
+						let (case, _) = read ?? continue
+						if case == "Text" || case == "Bytes" {
+							return true
+						}
+					}
+				},
+				else => {},
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// **Whether this body holds a kind test on `P`** (ADR-type-kinds-v1 D11).
+fn check_function_tests_kind_of(
+	here: ref ParsedView,
+	body: ref Block,
+	parameter: String,
+) -> bool {
+	return check_function_kind_tests_in(here, body, parameter).len() > 0
+}
+
+/// The comparison asked over what the state has collected.
+fn check_function_compared(
+	world: ref CheckWorld,
+	beside: ref collections::BTreeMap[String, Vec[Ty]],
+	structs: ref collections::BTreeMap[String, Vec[FieldContract]],
+	enums: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	payloads: ref collections::BTreeMap[String, Vec[Ty]],
+	parameters: ref collections::BTreeMap[String, Vec[String]],
+) -> CompareDeclared {
+	let asking = CheckComparable {
+		beside: beside,
+		structs: structs,
+		enums: enums,
+		payloads: payloads,
+		parameters: parameters,
+		own: world.own,
+		library: world.library,
+	}
+	return compare_declared(asking, world.here)
+}
+
+/// The names a bracket declares, in order.
+fn check_function_declared(file: ref ParsedView, generics: ref Vec[GenericParam]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for g in generics {
+		out.push(file.text(g.name).clone())
+	}
+	return out
+}
+
+/// Each parameter with its written type where that is one name, `""` where it
+/// is more: `(v, T)`, and `("", T)` for a type in the parameter list.
+fn check_function_taken(file: ref ParsedView, args: ref Vec[FnArg]) -> Vec[(String, String)] {
+	let mut out: Vec[(String, String)] = []
+	for arg in args {
+		let written = if arg.ty.generics.len() == 0 { file.text(arg.ty.name).clone() } else { "" }
+		out.push((file.text(arg.name).clone(), written))
+	}
+	return out
+}
+
+/// **The type parameters of its own a function or a method walks** (ADR-304
+/// D4): each one a type of its parameter list names, each a shape bound holds
+/// whose members the body goes through, each `[F: Fn]`, and each asked its
+/// kind or name.
+fn check_function_walked_by(
+	file: ref ParsedView,
+	generics: ref Vec[GenericParam],
+	args: ref Vec[FnArg],
+	body: ref Block,
+) -> collections::BTreeSet[String] {
+	let mut walked: collections::BTreeSet[String] = collections::BTreeSet()
+	for g in generics {
+		let parameter = file.text(g.name)
+		// **A type in the parameter list makes a copy per type**
+		// (ADR-type-kinds-v1 D1): the call names the type, and nothing else
+		// could tell the copies apart.
+		for (name, written) in check_function_taken(file, args) {
+			if name == "" && written == parameter {
+				walked.insert(parameter.clone())
+			}
+		}
+		if check_function_bound_walks(file, g, body) {
+			walked.insert(parameter.clone())
+		}
+		// **A function that asks a type its kind or name**
+		// is a copy per type as well (ADR-type-kinds-v1 D2).
+		if !walked.contains(parameter) && check_function_reflects_on(file, body, parameter) {
+			walked.insert(parameter.clone())
+		}
+	}
+	return walked
+}
+
+/// Whether the body goes through the shape a bound of `generic` names.
+fn check_function_bound_walks(
+	file: ref ParsedView,
+	generic: ref GenericParam,
+	body: ref Block,
+) -> bool {
+	for b in generic.bounds {
+		let bound = file.text(b)
+		let member = check_function_shape_member(bound) ?? continue
+		// **A function handed to `[F: Fn]` is called where its
+		// parameters are known**, so every such function is a
+		// copy per function (ADR-function-reflection-v1 D1).
+		if bound == "Fn"
+			|| check_function_walks_the_fields_of(file, body, file.text(generic.name), member) {
+			return true
+		}
+	}
+	return false
+}
+
+/// **The parameters of `walked` whose functions the body lists**
+/// (ADR-function-reflection-v1 D2), kept under `$functions key`: a copy is
+/// walked once per function only where its body writes `S::functions`, and
+/// then once per field only where it writes `S::fields` too (`$beside key`).
+fn check_function_keep_functions(
+	here: ref ParsedView,
+	mut walks: collections::BTreeMap[String, String],
+	key: String,
+	body: ref Block,
+	walked: ref collections::BTreeSet[String],
+) {
+	let mut names: Vec[String] = []
+	let mut beside: Vec[String] = []
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Path(segments, _) => {
+				if segments.len() == 2 {
+					let ty = here.text(segments[0])
+					let member = here.text(segments[1])
+					if walked.contains(ty) {
+						if member == "functions" && !names.contains(ty) {
+							names.push(ty.clone())
+						}
+						if (member == "fields" || member == "variants") && !beside.contains(ty) {
+							beside.push(ty.clone())
+						}
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	if names.len() > 0 {
+		walks.insert(f"$functions {key}", names.join(", "))
+		if beside.len() > 0 {
+			walks.insert(f"$beside {key}", beside.join(", "))
+		}
+	}
+}
+
+/// **The walk of `key`, kept**: the parameters it walks in the order
+/// `declared` has them, joined by `, `, and under `$at key` the place in the
+/// parameter list that decides each, `-1` where none does by its name alone.
+fn check_function_keep_walk(
+	mut walks: collections::BTreeMap[String, String],
+	key: String,
+	declared: ref Vec[String],
+	walked: ref collections::BTreeSet[String],
+	taken: ref Vec[(String, String)],
+) {
+	let mut names: Vec[String] = []
+	let mut places: Vec[String] = []
+	for parameter in declared {
+		if !walked.contains(parameter) {
+			continue
+		}
+		let mut place = -1
+		let mut at = 0
+		for (name, written) in taken {
+			if written == parameter && (place < 0 || name == "") {
+				place = at
+				if name == "" {
+					break
+				}
+			}
+			at += 1
+		}
+		names.push(parameter.clone())
+		places.push(f"{place}")
+	}
+	walks.insert(f"$at {key}", places.join(", "))
+	walks.insert(key, names.join(", "))
+}
+
+/// **One file's shape walks** (ADR-304 D4, ADR-type-kinds-v1 D1 and D2), into
+/// `walks`: each function that walks a type's fields, by the parameter it
+/// walks.
+fn check_function_field_walks(
+	file: ref ParsedView,
+	mut walks: collections::BTreeMap[String, String],
+) sync {
+	for item in file.items {
+		match item.node {
+			Item::Fn { name, generics, args, body, ret_type, .. } => {
+				let called = name ?? continue
+				let mut walked = check_function_walked_by(file, generics, args, body)
+				// **A kind test is written once** (ADR-type-kinds-v1 D11): kept
+				// apart from the shape walks, under `$test`, for the checker to
+				// record what its arms narrow and the emitter to test the type.
+				let mut tested: Vec[String] = []
+				for g in generics {
+					let parameter = file.text(g.name)
+					if walked.contains(parameter)
+						|| !check_function_tests_kind_of(file, body, parameter) {
+						continue
+					}
+					tested.push(parameter.clone())
+					// **Text or bytes an arm makes, handed back as the type
+					// parameter**, needs the type itself: the function stays a
+					// copy per type (ADR-type-kinds-v1 D10).
+					let handed = match ret_type {
+						null => false,
+						written => file.text(written.name) == parameter,
+					}
+					if handed && check_function_tests_text_or_bytes(file, body, parameter) {
+						walked.insert(parameter.clone())
+					}
+				}
+				if walked.len() == 0 {
+					for parameter in tested {
+						walks.insert(f"$test {file.text(called)}", parameter.clone())
+					}
+					continue
+				}
+				// A copy is one per type of each parameter it asks.
+				for parameter in tested {
+					walked.insert(parameter.clone())
+				}
+				check_function_keep_walk(
+					walks,
+					file.text(called),
+					check_function_declared(file, generics),
+					walked,
+					check_function_taken(file, args),
+				)
+				check_function_keep_functions(file, walks, file.text(called), body, walked)
+			},
+			else => {},
+		}
+	}
+}
+
+impl CheckState {
+	/// **Which functions walk a type's fields, and which parameter each
+	/// walks** (ADR-304 D4), over the program's every file: they share one
+	/// namespace (Part I 9.1), so a call may stand in another file. Worked
+	/// out once for the package where the check was handed it (#2685).
+	fn collect_field_walks(ref mut self, world: ref CheckWorld) sync {
+		match world.package {
+			null => {
+				check_function_field_walks(world.here, self.walks_fields)
+				for other in world.beside {
+					check_function_field_walks(other, self.walks_fields)
+				}
+				// **A generic function handing its own type parameter to a
+				// shape walk is one itself** (ADR-type-kinds-v1 D11).
+				let mut changed = true
+				while changed {
+					changed = check_function_walks_through(world.here, self.walks_fields)
+					changed = check_function_methods_through(world.here, self.walks_fields)
+						|| changed
+					for other in world.beside {
+						changed = check_function_walks_through(other, self.walks_fields) || changed
+						changed = check_function_methods_through(other, self.walks_fields)
+							|| changed
+					}
+				}
+			},
+			given => {
+				for (function, parameter) in given.walks_fields {
+					self.walks_fields.insert(function.clone(), parameter.clone())
+				}
+			},
+		}
+	}
+
+	/// **Which declared types compare** (ADR-204 D1), for the derive the
+	/// emitter writes and the refusal the checker raises. After every type is
+	/// collected, because the answer is structural.
+	fn collect_comparisons(ref mut self, world: ref CheckWorld) sync {
+		let found = check_function_compared(
+			world,
+			world.parts_beside,
+			self.structs,
+			self.enums,
+			self.enum_payloads,
+			self.struct_parameters,
+		)
+		self.facts.compares.extend(found.compares.clone())
+		self.facts.compares_totally.extend(found.totally.clone())
+		self.facts.hashes.extend(found.hashes.clone())
+		self.facts.uncloned.extend(found.uncloned.clone())
+	}
+}
+
+/// Whether this assignment hands the name text of its own: `s += ..`, or
+/// `s = a + b` and `s = f".."`, which can only give back owned text.
+fn check_function_grows(op: ref BinaryOp?, value: ref Expr) -> bool {
+	if op != null {
+		return (op ?? BinaryOp::Sub) == BinaryOp::Add
+	}
+	match value {
+		Expr::Binary { op, .. } => {
+			return op == BinaryOp::Add
+		},
+		Expr::LitInterpolated { .. } => {
+			return true
+		},
+		else => {
+			return false
+		},
+	}
+}
+
+fn check_function_grown_in(
+	words: ref winnow_grammar::InternerContext,
+	block: ref Block,
+	texts_only: bool,
+	mut out: collections::BTreeSet[String],
+) {
+	// A set of names: the order the blocks are read in does not matter (#3324).
+	for each in check_visit_blocks_within(block) {
+		for stmt in each.stmts {
+			match stmt.node {
+				Stmt::Assign { target, op, value } => {
+					match target {
+						Expr::Variable(name, _) => {
+							if check_function_grows(op, value) {
+								out.insert(words.resolve(name).clone())
+							}
+						},
+						else => {},
+					}
+				},
+				Stmt::Expr(value) => {
+					// **A method that changes the text in place grows it too** (ADR-text-representation-v2 D31).
+					match value {
+						Expr::MethodCall { receiver, method, .. } => {
+							match receiver {
+								Expr::Variable(name, _) => {
+									let called = words.resolve(method)
+									if changes_its_text(called)
+										&& (!texts_only || changes_only_text(called)) {
+										out.insert(words.resolve(name).clone())
+									}
+								},
+								else => {},
+							}
+						},
+						else => {},
+					}
+				},
+				else => {},
+			}
+		}
+	}
+}
+
+/// **The names a body gives text of its own by growing them**: `s = s + "…"`,
+/// `s += "…"` or `s = f"…"`, anywhere in it (0.0.232). Syntactic, because it
+/// is asked at the `let`, before the assignment has been walked; and narrow
+/// for the same reason - `+` and an f-string can only hand back owned text,
+/// where a name or a call may hand back a view.
+fn check_function_grown_text(
+	here: ref ParsedView,
+	body: ref Block,
+) -> collections::BTreeSet[String] {
+	return grown_text_of(here.words, body)
+}
+
+/// **The names no view is ever taken of in a body** (ADR-text-representation-v2 D34,
+/// #1589): each place a name is read is the receiver of a method that
+/// answers no view of it (`len`, `find`, `replace`, ...), a side of an
+/// operator, a hole of an f-string or an argument of `print`. Whatever else
+/// reads it (a cut, a field, an argument, a `let`, a `return`) may lend it,
+/// and the name is left out. By name, so a name bound twice is asked of
+/// both: it can only leave a name out that could have been in.
+fn lone_texts_of(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+) -> collections::BTreeSet[String] {
+	let seen = visited_in_block(body)
+	let mut plain: collections::BTreeSet[i64] = collections::BTreeSet()
+	for each in seen {
+		match each {
+			Expr::MethodCall { receiver, method, .. } => {
+				if lone_reads_only(words.resolve(method)) {
+					plain.insert(id_of(receiver) as i64)
+				}
+			},
+			Expr::Binary { lhs, rhs, .. } => {
+				plain.insert(id_of(lhs) as i64)
+				plain.insert(id_of(rhs) as i64)
+			},
+			Expr::LitInterpolated { parts, .. } => {
+				for part in parts {
+					match part {
+						FPart::Hole { expr, .. } => {
+							plain.insert(id_of(expr) as i64)
+						},
+						else => {},
+					}
+				}
+			},
+			Expr::Call { func, args, .. } => {
+				let printed = match func {
+					Expr::Variable(name, _) => {
+						let called = words.resolve(name)
+						called == "print"
+							|| called == "println"
+							|| called == "eprint"
+							|| called == "eprintln"
+					},
+					else => false,
+				}
+				if printed {
+					for arg in args {
+						plain.insert(id_of(arg) as i64)
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut lent: collections::BTreeSet[String] = collections::BTreeSet()
+	for each in seen {
+		match each {
+			Expr::Variable(name, _) => {
+				let written = words.resolve(name).clone()
+				if plain.contains(id_of(each) as i64) {
+					named.insert(written)
+				} else {
+					lent.insert(written)
+				}
+			},
+			else => {},
+		}
+	}
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for name in named {
+		if !lent.contains(name) {
+			out.insert(name.clone())
+		}
+	}
+	return out
+}
+
+/// A text method that answers no view of its receiver and keeps none.
+fn lone_reads_only(method: String) -> bool {
+	for one in LONE_READS {
+		if one == method {
+			return true
+		}
+	}
+	return false
+}
+
+comptime LONE_READS: Array[ref String, 17] = [
+	"len",
+	"is_empty",
+	"contains",
+	"starts_with",
+	"ends_with",
+	"find",
+	"rfind",
+	"replace",
+	"replacen",
+	"clone",
+	"to_uppercase",
+	"to_lowercase",
+	"repeat",
+	"push_str",
+	"push",
+	"parse",
+	"compare",
+]
+
+/// The same, asked of the words a walk has: the keeps walk asks it too
+/// (`keeps.nika`), for the cut a grown name is given.
+fn grown_text_of(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	check_function_grown_in(words, body, false, out)
+	return out
+}
+
+/// **The names a body grows as text only** (#3135): by `+`, an f-string or
+/// a method only text has (`push_str`, ...), never by one a list or a set
+/// has too (`push`, `insert`), so each is text whatever its type.
+fn grown_only_text_of(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	check_function_grown_in(words, body, true, out)
+	return out
+}
+
+/// A method that changes text in place and that no list, set or map has.
+fn changes_only_text(method: String) -> bool {
+	return method == "push_str"
+		|| method == "insert_str"
+		|| method == "make_ascii_uppercase"
+		|| method == "make_ascii_lowercase"
+}
+
+/// **Where a given cut's text leaves the function** (ADR-text-representation-v2 D32,
+/// #1589): a use of a name bound to a giving cut (`given_names`) that is
+/// returned, put into a container (`push`, `insert`, ...), stored in a place
+/// that is not a local (`row.name = rest`, `xs[i] = rest`) or is the body's
+/// last value. There the emitter shrinks the buffer (`shrunk_leaves`); a use
+/// that stays a local is not shrunk, since it may grow again.
+fn check_function_shrunk_leaves(
+	mut state: CheckState,
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+) sync {
+	if state.facts.given_names.is_empty() {
+		return
+	}
+	let mut leaving: Vec[ref Expr] = []
+	check_function_leaving_in(body, leaving)
+	for each in visited_in_block(body) {
+		match each {
+			Expr::Return(value, _) => {
+				match value {
+					null => {},
+					left => leaving.push(left),
+				}
+			},
+			Expr::MethodCall { method, args, .. } => {
+				if puts_its_argument(words.resolve(method)) {
+					for arg in args {
+						leaving.push(arg)
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	if body.stmts.len() > 0 {
+		match body.stmts[body.stmts.len() - 1].node {
+			Stmt::Expr(value) => leaving.push(value),
+			else => {},
+		}
+	}
+	for value in leaving {
+		match value {
+			Expr::Variable(_, _) => {
+				let named = state.facts.declared.get(node_key(value)) ?? continue
+				match named {
+					CheckDeclared::Binding(id) => {
+						if state.facts.given_names.contains(id) {
+							state.facts.shrunk_leaves.insert(node_key(value))
+						}
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// **The names a body keeps** (ADR-views-v5 D23, #1994): a name returned
+/// (by `return` or as the body's last value, #3958), stored into a place
+/// that is not a local, or put into a container (`push`, `insert`, ...).
+/// Syntactic, because it is asked at the `let`, before the uses have been
+/// walked: a `let` over a part of a `mut` place that binds such a name takes
+/// the part, one that binds another views it.
+fn check_function_kept_names(
+	world: ref CheckWorld,
+	body: ref Block,
+) -> collections::BTreeSet[String] {
+	let words = world.here.words
+	let mut leaving: Vec[ref Expr] = []
+	check_function_leaving_in(body, leaving)
+	// The body's last value is returned too (#3958).
+	if body.stmts.len() > 0 {
+		match body.stmts[body.stmts.len() - 1].node {
+			Stmt::Expr(value) => leaving.push(value),
+			else => {},
+		}
+	}
+	for each in visited_in_block(body) {
+		match each {
+			Expr::Return(value, _) => {
+				match value {
+					null => {},
+					left => leaving.push(left),
+				}
+			},
+			Expr::MethodCall { method, args, .. } => {
+				if puts_its_argument(words.resolve(method)) {
+					for arg in args {
+						leaving.push(arg)
+					}
+				}
+			},
+			// Handed to a parameter the callee keeps (D23).
+			Expr::Call { func, args, .. } => {
+				match func {
+					Expr::Variable(callee, _) => {
+						let kept = check_function_kept_params(world, words.resolve(callee))
+						let mut at = 0
+						for arg in args {
+							if kept.contains(at) {
+								leaving.push(arg)
+							}
+							at += 1
+						}
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+	}
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	// A value that leaves keeps every name it is built from or views (D23):
+	// a field of a literal, an item of a list or tuple, either side of `??`,
+	// and an argument whose parameter the callee's result is `from` (D8, D16).
+	while leaving.len() > 0 {
+		let value = leaving.pop() ?? break
+		match value {
+			Expr::Variable(name, _) => {
+				out.insert(words.resolve(name).clone())
+			},
+			Expr::StructLit { fields, .. } => {
+				for field in fields {
+					match field.value {
+						null => {
+							out.insert(words.resolve(field.name).clone())
+						},
+						given => leaving.push(given),
+					}
+				}
+			},
+			Expr::ListLit { items, .. } => {
+				for item in items {
+					leaving.push(item)
+				}
+			},
+			Expr::Tuple(parts, _) => {
+				for part in parts {
+					leaving.push(part)
+				}
+			},
+			Expr::Coalesce { value, fallback, .. } => {
+				leaving.push(value)
+				leaving.push(fallback)
+			},
+			Expr::Call { func, args, .. } => {
+				match func {
+					Expr::Variable(callee, _) => {
+						let from = check_function_from_params(world, words.resolve(callee))
+						let mut at = 0
+						for arg in args {
+							if from.contains(at) {
+								leaving.push(arg)
+							}
+							at += 1
+						}
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// **Where a body puts its names** (#5120, ADR-views-v5 D5): what it returns,
+/// what goes into a container, a struct literal, a typed `let` or an assigned
+/// place, and the arguments a callee keeps or hands back. Syntactic, as
+/// `check_function_kept_names` is, because it is asked at the `let`, before
+/// the uses have been walked. `result` is what the body hands back.
+fn check_function_homes(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	body: ref Block,
+	result: ref Ty?,
+) sync {
+	state.flow.homes = collections::BTreeMap()
+	state.flow.home_types = collections::BTreeMap()
+	// Only a value that copies is asked for its homes.
+	if state.copies_in_the_package.is_empty() {
+		return
+	}
+	let words = world.here.words
+	let stays = check_function_copies_that_stay(state, world, body, result)
+	let mut leaving: Vec[(ref Expr, CheckHome)] = []
+	let mut renamed: Vec[(String, String)] = []
+	check_function_homes_in(state, world, body, result, leaving, renamed)
+	if result != null {
+		check_function_home_tail(body, CheckHome::Typed(result?.clone() ?? Ty::Unknown), leaving)
+	}
+	for each in visited_in_block(body) {
+		match each {
+			Expr::Return(value, _) => {
+				if value != null && result != null {
+					leaving.push((
+						value ?? continue,
+						CheckHome::Typed(result?.clone() ?? Ty::Unknown),
+					))
+				}
+			},
+			Expr::StructLit { name, fields, .. } => {
+				for field in fields {
+					let home = CheckHome::Field(
+						words.resolve(name).clone(),
+						words.resolve(field.name).clone(),
+					)
+					match field.value {
+						null => check_function_home_of(
+							state,
+							words.resolve(field.name).clone(),
+							home,
+						),
+						given => leaving.push((given, home)),
+					}
+				}
+			},
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let path = check_function_home_path(world, receiver) ?? continue
+				let called = words.resolve(method)
+				let puts = puts_its_argument(called)
+				let mut at = 0
+				for arg in args {
+					if !puts && check_function_copy_stays(world, stays, arg, [receiver]) {
+						at += 1
+						continue
+					}
+					let home = if puts { CheckHome::Place(path.clone()) } else {
+						CheckHome::Argument(path.clone(), called.clone(), at)
+					}
+					leaving.push((arg, home))
+					at += 1
+				}
+			},
+			Expr::Call { func, args, .. } => {
+				let callee = match func {
+					Expr::Variable(callee, _) => words.resolve(callee),
+					else => continue,
+				}
+				let keepers = check_function_changed_args(world, callee, args)
+				let mut at = 0
+				for arg in args {
+					let wanted = check_function_held_param(world, callee, at)
+					at += 1
+					if check_function_copy_stays(world, stays, arg, keepers) {
+						continue
+					}
+					leaving.push((arg, CheckHome::Typed(wanted ?? continue)))
+				}
+			},
+			else => {},
+		}
+	}
+	while leaving.len() > 0 {
+		let (value, home) = leaving.pop() ?? break
+		match value {
+			Expr::Variable(name, _) => check_function_home_of(
+				state,
+				words.resolve(name).clone(),
+				home,
+			),
+			Expr::ListLit { items, .. } => {
+				for item in items {
+					leaving.push((item, home.clone()))
+				}
+			},
+			Expr::Tuple(parts, _) => {
+				for part in parts {
+					leaving.push((part, home.clone()))
+				}
+			},
+			Expr::Coalesce { value, fallback, .. } => {
+				leaving.push((value, home.clone()))
+				leaving.push((fallback, home))
+			},
+			// A choice comes to the last value of each of its arms.
+			Expr::If { then_branch, else_branch, .. } => {
+				check_function_home_tail(then_branch, home, leaving)
+				match else_branch {
+					null => {},
+					other => check_function_home_tail(other, home, leaving),
+				}
+			},
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					let comes_to = arm.body
+					leaving.push((comes_to, home.clone()))
+				}
+			},
+			Expr::Block(block, _) => check_function_home_tail(block, home, leaving),
+			else => {},
+		}
+	}
+	// **A second name for the view** (ADR-387 D2): what `two` of `let two =
+	// one` goes into, `one` does. Read from the last, so a chain is followed.
+	while renamed.len() > 0 {
+		let (to, from) = renamed.pop() ?? break
+		for home in state.flow.homes.get(to)?.clone() ?? [] {
+			check_function_home_of(state, from.clone(), home)
+		}
+	}
+}
+
+/// **The names whose copy may outlive all that a call can keep it in**
+/// (#5120): those a body binds at its own level, where it neither hands a
+/// value back that could hold a view nor has a `mut` parameter to put one
+/// into. Each with its place among the statements, and whether it is a list.
+fn check_function_copies_that_stay(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	body: ref Block,
+	result: ref Ty?,
+) -> collections::BTreeMap[String, (i64, bool)] sync {
+	let mut out: collections::BTreeMap[String, (i64, bool)] = collections::BTreeMap()
+	if result != null && !a_copy_by_value(result ?? Ty::Unknown) {
+		return out
+	}
+	if state.scope.iter().any(fn(frame) { frame.iter().any(fn(local) { local.changing }) }) {
+		return out
+	}
+	let mut at = 0
+	for stmt in body.stmts {
+		match stmt.node {
+			Stmt::Let { names, ty, value, .. } => {
+				let listed = check_function_binds_a_list(world, ty, value)
+				for name in names {
+					out.insert(world.words.resolve(name).clone(), (at, listed))
+				}
+			},
+			else => {},
+		}
+		at += 1
+	}
+	return out
+}
+
+/// Whether a `let` binds a `Vec`: by its type, its literal, or the result of
+/// the function it calls.
+fn check_function_binds_a_list(
+	world: ref CheckWorld,
+	written: ref Type?,
+	value: ref Expr,
+) -> bool sync {
+	if written != null {
+		let ty = written_ty(world.words, world.here.aliases, written ?? return false)
+		return check_function_is_a_list(ty)
+	}
+	return match value {
+		Expr::ListLit { .. } => true,
+		Expr::Call { func, .. } => {
+			let callee = match func {
+				Expr::Variable(name, _) => world.words.resolve(name),
+				else => return false,
+			}
+			let contract = world.own.functions.get(callee) ?? return false
+			let signature = contract.signature ?? return false
+			check_function_is_a_list(signature.result ?? return false)
+		},
+		else => false,
+	}
+}
+
+fn check_function_is_a_list(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { name, .. } => name == "Vec",
+		else => false,
+	}
+}
+
+/// The arguments a function may change, and so may keep another one in.
+fn check_function_changed_args(
+	world: ref CheckWorld,
+	key: String,
+	args: ref Vec[Expr],
+) -> Vec[ref Expr] sync {
+	let mut out: Vec[ref Expr] = []
+	let contract = world.own.functions.get(key) ?? return out
+	let signature = contract.signature ?? return out
+	let mut at = 0
+	for (name, _) in signature.params {
+		if at < args.len() && signature.mutable.contains(name) {
+			out.push(args[at])
+		}
+		at += 1
+	}
+	return out
+}
+
+/// **Whether the copy a name holds is enough for a call that keeps it**: it is
+/// among `stays`, and each keeper is a list by its own name, or bound after
+/// it. A keeper bound before is dropped after the copy is, which only the
+/// view the place gives outlives.
+fn check_function_copy_stays(
+	world: ref CheckWorld,
+	stays: ref collections::BTreeMap[String, (i64, bool)],
+	value: ref Expr,
+	keepers: ref Vec[ref Expr],
+) -> bool sync {
+	let (bound, _) = match value {
+		Expr::Variable(name, _) => stays.get(world.words.resolve(name)) ?? return false,
+		else => return false,
+	}
+	for keeper in keepers {
+		let path = check_function_home_path(world, keeper) ?? continue
+		let root = path.split(".").next() ?? continue
+		let (at, listed) = stays.get(root) ?? continue
+		// An element of a list has a drop of its own, so only a name counts.
+		let whole = match keeper {
+			Expr::Variable(_, _) => true,
+			else => false,
+		}
+		if at < bound && !(listed && whole) {
+			return false
+		}
+	}
+	return true
+}
+
+/// The value a block comes to goes where the block does.
+fn check_function_home_tail(
+	block: ref Block,
+	home: ref CheckHome,
+	mut leaving: Vec[(ref Expr, CheckHome)],
+) {
+	if block.stmts.len() > 0 {
+		match block.stmts[block.stmts.len() - 1].node {
+			Stmt::Expr(value) => leaving.push((value, home.clone())),
+			else => {},
+		}
+	}
+}
+
+fn check_function_home_of(mut state: CheckState, name: String, home: CheckHome) sync {
+	state.flow.homes.entry(name).or_insert([]).push(home)
+}
+
+/// The homes a block's statements are, and those of the blocks inside it.
+fn check_function_homes_in(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+	result: ref Ty?,
+	mut out: Vec[(ref Expr, CheckHome)],
+	mut renamed: Vec[(String, String)],
+) sync {
+	let words = world.here.words
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Return(value) => {
+				if value != null && result != null {
+					out.push((value ?? continue, CheckHome::Typed(result?.clone() ?? Ty::Unknown)))
+				}
+			},
+			Stmt::Assign { target, value, .. } => {
+				let path = check_function_home_path(world, target)
+				if path != null {
+					out.push((value, CheckHome::Place(path ?? continue)))
+				}
+			},
+			Stmt::Let { names, ty, value, .. } => {
+				if ty != null {
+					let written = written_ty(words, world.here.aliases, ty ?? continue)
+					if names.len() == 1 {
+						state.flow.home_types.insert(
+							words.resolve(names[0]).clone(),
+							written.clone(),
+						)
+					}
+					out.push((value, CheckHome::Typed(written)))
+				} else if names.len() == 1 {
+					match value {
+						Expr::Variable(from, _) => renamed.push((
+							words.resolve(names[0]).clone(),
+							words.resolve(from).clone(),
+						)),
+						Expr::StructLit { name, .. } => {
+							state.flow.home_types.insert(
+								words.resolve(names[0]).clone(),
+								check_core_method_named(words.resolve(name)),
+							)
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			check_function_homes_in(state, world, inner, result, out, renamed)
+		}
+	}
+}
+
+/// The path of the place an expression changes, its indices and the calls on
+/// the way left out: `bag.items` for `bag.items[0]`.
+fn check_function_home_path(world: ref CheckWorld, place: ref Expr) -> String? {
+	return match place {
+		Expr::Variable(name, _) => world.words.resolve(name).clone(),
+		Expr::Field { base, name, .. } => {
+			let held = check_function_home_path(world, base) ?? return null
+			f"{held}.{world.words.resolve(name)}"
+		},
+		Expr::Index { base, .. } => check_function_home_path(world, base),
+		Expr::MethodCall { receiver, .. } => check_function_home_path(world, receiver),
+		else => null,
+	}
+}
+
+/// The type of the parameter at `at`, not counting `self`, where the callee
+/// keeps it or its result is `from` it (D8, D23).
+fn check_function_held_param(world: ref CheckWorld, key: String, at: i64) -> Ty? {
+	let contract = world.own.functions.get(key) ?? return null
+	let signature = contract.signature ?? return null
+	let mut seen = 0
+	for (name, ty) in signature.params {
+		if name == "self" {
+			continue
+		}
+		if seen == at {
+			if contract.keeps.contains(name)
+				|| contract.borrows.contains(name)
+				|| written_from_of(world, key).contains(name) {
+				return ty.clone()
+			}
+			return null
+		}
+		seen += 1
+	}
+	return null
+}
+
+/// The positions of the parameters a function keeps (D23).
+fn check_function_kept_params(world: ref CheckWorld, key: String) -> Vec[i64] {
+	let contract = world.own.functions.get(key) ?? return []
+	let signature = contract.signature ?? return []
+	let mut out: Vec[i64] = []
+	let mut at = 0
+	for param in signature.params {
+		if contract.keeps.contains(param.0) {
+			out.push(at)
+		}
+		at += 1
+	}
+	return out
+}
+
+/// The positions of the parameters a function's result is `from` (D8, D10,
+/// D16): inferred into the contract's `borrows`, or written.
+fn check_function_from_params(world: ref CheckWorld, key: String) -> Vec[i64] {
+	let contract = world.own.functions.get(key) ?? return []
+	let signature = contract.signature ?? return []
+	let written = written_from_of(world, key)
+	let mut out: Vec[i64] = []
+	let mut at = 0
+	for param in signature.params {
+		if contract.borrows.contains(param.0) || written.contains(param.0) {
+			out.push(at)
+		}
+		at += 1
+	}
+	return out
+}
+
+/// The `return`s and the stores into a place that is not a local, in a block
+/// and the blocks inside it.
+fn check_function_leaving_in(block: ref Block, mut out: Vec[ref Expr]) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Return(value) => {
+				match value {
+					null => {},
+					left => out.push(left),
+				}
+			},
+			Stmt::Assign { target, value, .. } => {
+				match target {
+					Expr::Variable(_, _) => {},
+					else => out.push(value),
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			check_function_leaving_in(inner, out)
+		}
+	}
+}
+
+/// **The text a cut is cut from** (ADR-text-representation-v2 D32, #1589): `line[a..b]`
+/// of a name. A `let mut` that grows such a cut is given `line`'s text, which
+/// it then changes. A trim (`line.trim()`, `line.trim_end()`) is a cut too:
+/// its result lies inside `line` as well.
+fn given_cut_source(value: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+	match value {
+		Expr::MethodCall { receiver, method, .. } => {
+			if !a_trim(words.resolve(method)) {
+				return null
+			}
+			return match receiver {
+				Expr::Variable(name, _) => words.resolve(name).clone(),
+				else => null,
+			}
+		},
+		Expr::Index { base, index, .. } => {
+			match index {
+				Expr::Range { .. } => {},
+				else => return null,
+			}
+			return match base {
+				Expr::Variable(name, _) => words.resolve(name).clone(),
+				else => null,
+			}
+		},
+		else => return null,
+	}
+}
+
+/// **A trim's result is a cut of its receiver** (ADR-text-representation-v2 D32): the
+/// text methods of `VIEWS` that hand back one piece of it, never null; so are
+/// the cuts at a `text::Pos` (ADR-text-positions-v3 D3).
+fn a_trim(method: String) -> bool {
+	return method == "trim"
+		|| method == "trim_start"
+		|| method == "trim_end"
+		|| method == "trim_matches"
+		|| method == "trim_start_matches"
+		|| method == "trim_end_matches"
+		|| method == "before"
+		|| method == "after"
+		|| method == "between"
+}
+
+/// Whether an `if`, a `match` or a block ends, on some path, in a field read
+/// (`grows` false) or in a value that can only be text of its own (`grows`).
+fn check_function_ends_in(expr: ref Expr, grows: bool) -> bool {
+	return match expr {
+		Expr::If { then_branch, else_branch, .. } => check_function_block_ends_in(
+			then_branch,
+			grows,
+		)
+			|| match else_branch {
+			other => check_function_block_ends_in(other, grows),
+			null => false,
+		},
+		Expr::Match { arms, .. } => check_function_arms_end_in(arms, grows),
+		Expr::Block(block, _) => check_function_block_ends_in(block, grows),
+		Expr::AsyncGroup(block, _, _, _, _) => check_function_block_ends_in(block, grows),
+		Expr::Field { .. } => !grows,
+		else => grows && check_function_grows(null, expr),
+	}
+}
+
+fn check_function_arms_end_in(arms: ref Vec[MatchArm], grows: bool) -> bool {
+	for arm in arms {
+		if check_function_ends_in(arm.body, grows) {
+			return true
+		}
+	}
+	return false
+}
+
+fn check_function_block_ends_in(block: ref Block, grows: bool) -> bool {
+	if block.stmts.len() == 0 {
+		return false
+	}
+	let last = block.stmts[block.stmts.len() - 1]
+	return match last.node {
+		Stmt::Expr(value) => check_function_ends_in(value, grows),
+		else => false,
+	}
+}
+
+fn check_function_fielded_in(
+	here: ref ParsedView,
+	block: ref Block,
+	mut out: collections::BTreeSet[String],
+	mut both: collections::BTreeSet[String],
+) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Assign { target, op, value } => {
+				match target {
+					Expr::Variable(name, _) => {
+						if op == null && check_function_ends_in(value, false) {
+							out.insert(here.text(name))
+							// **One value that reads a field on one path and builds text on another** (#841).
+							if check_function_ends_in(value, true) {
+								both.insert(here.text(name))
+							}
+						}
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			check_function_fielded_in(here, inner, out, both)
+		}
+	}
+}
+
+/// **The names a body gives text of its own and a field read** (ADR-text-representation-v2 D13,
+/// #840, #841): `x = h.name` beside `x = f"…"`, or an `if` or `match` with both.
+/// Syntactic, as `grown_text` is.
+fn check_function_mixed_text(
+	here: ref ParsedView,
+	body: ref Block,
+	grown: ref collections::BTreeSet[String],
+) -> collections::BTreeSet[String] {
+	let mut fielded: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut both: collections::BTreeSet[String] = collections::BTreeSet()
+	check_function_fielded_in(here, body, fielded, both)
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for name in fielded {
+		if grown.contains(name) || both.contains(name) {
+			out.insert(name.clone())
+		}
+	}
+	return out
+}
+
+/// **A grammar's actions, checked** (ADR-grammar-actions-v1): each rule's own key for its
+/// answers, the fold lambdas in the pattern's frame, the action's block against
+/// the rule's declared type. An action may not pause (D35), so the flag is
+/// set around the folds and the block alike.
+fn check_function_grammar[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	gram: ref GrammarDef,
+) sync {
+	check_core_two_main_entries(state, world, gram)
+	let named = world.words.resolve(gram.name).clone()
+	let mut results: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	let mut rules: collections::BTreeSet[String] = collections::BTreeSet()
+	for rule in gram.rules {
+		rules.insert(world.words.resolve(rule.name).clone())
+		let written: Type? = rule.ret_type?.clone()
+		if written != null {
+			let one = written ?? continue
+			results.insert(world.words.resolve(rule.name).clone(), host.type_of(one))
+		}
+	}
+	state.rule_results = results
+	for rule in gram.rules {
+		for alt in rule.alts {
+			state.a_name_the_page_does_not_have(world, alt.pattern)
+		}
+	}
+	// The rules a `@stream` entry reaches may hand over its items with
+	// `emit` (ADR-grammar-typed-read-v2 D7, amended 2026-11-18, #2061).
+	let streamed = grammar_streamed_rules(world, gram, state.rule_results, rules)
+	for refused in grammar_emits_undone(world, gram, streamed) {
+		state.findings.push(refused)
+	}
+	// Whether each alternative's action can fail, rule by rule, for
+	// `NK1386` (Part II 10.8): an action that fails sends the parse on.
+	let mut acting: collections::BTreeMap[i64, Vec[bool]] = collections::BTreeMap()
+	let mut at: i64 = -1
+	for rule in gram.rules {
+		at += 1
+		if rule.stream {
+			let emitted = grammar_entry_emits(world, gram, world.words.resolve(rule.name), rules)
+			if emitted {
+				state.facts.emitting_entries.insert(f"{named}::{world.words.resolve(rule.name)}")
+				// The rules its body calls that reach an `emit`: the lowering
+				// folds the repetition of one of them (#1443).
+				let mut called: collections::BTreeSet[String] = collections::BTreeSet()
+				for alt in rule.alts {
+					grammar_called_rules(world, alt.pattern.node, rules, called)
+				}
+				for one in called {
+					if grammar_entry_emits(world, gram, one, rules) {
+						state.facts.emitting_rules.insert(f"{named}::{one}")
+					}
+				}
+			}
+			match grammar_stream_refused(world, rule, state.rule_results, rules, emitted) {
+				refused => state.findings.push(refused),
+				null => {},
+			}
+		}
+		let outer_emitting: Ty? = state.emitting?.clone()
+		state.emitting = streamed[world.words.resolve(rule.name)]?.clone()
+		let mut expected: Ty? = null
+		let written: Type? = rule.ret_type?.clone()
+		if written != null {
+			let one = written ?? continue
+			expected = host.type_of(one)
+		}
+		// **A rule's `String` both kinds flow into is either, per value**
+		// (ADR-text-representation-v2 D14, ADR-grammar-typed-read-v2 D5, #2496): an action's
+		// view goes in as it is and text it decoded as its own, as into a
+		// function's result.
+		let outer_either = state.flow.expected_either
+		state.flow.expected_either = rule.ret_type?.either ?? false
+		let mut copied_for: collections::BTreeSet[String] = collections::BTreeSet()
+		for one in rule.copied_for {
+			clone_type_names(host.type_of(one), copied_for)
+		}
+		state.flow.copied_for = copied_for
+		// The rule's own key, so its answers land in its own entry.
+		let outer_current: String? = state.current?.clone()
+		state.current = f"{named}::{world.words.resolve(rule.name)}"
+		// **The values the rule takes** (ADR-grammar-syntax-v1 D12): in scope in its
+		// patterns and its actions; an option's default is of its type.
+		let values = state.rule_values(world, host, rule)
+		for option in rule.config {
+			// **A build option's name is the compiler's** (ADR-grammar-variants-v1
+			// D5): an option of the grammar called so could not be told from
+			// it at the call; `item_cap:` bounds a stream's items (ADR-grammar-typed-read-v2 D15).
+			let option_name = world.words.resolve(option.name).clone()
+			if option_name == "positions" || option_name == "words" || option_name == "item_cap" {
+				state.findings.push(check_refusal(
+					"NK1410",
+					option.default_span,
+					f"The rule `{world.words.resolve(rule.name)}` declares an option `{option_name}`, which is the name of a build option of every entry.",
+					[f"`{option_name}:` at a call is the compiler's (ADR-grammar-variants-v1 D5, ADR-grammar-input-v1 D10, ADR-grammar-typed-read-v2 D15), so a call could not say which of the two it sets."],
+					"Give the option another name.",
+				))
+			}
+			let given = check_core_expr(state, world, host, option.default, option.default_span)
+			state.expect_type(
+				world,
+				given,
+				host.type_of(option.ty),
+				option.default_span,
+				"argument",
+				fn(was, wanted) { f"This default is `{was}`, but the option is `{wanted}`." },
+			)
+		}
+		let mut fails: Vec[bool] = []
+		let mut alt_at = 0
+		for alt in rule.alts {
+			alt_at += 1
+			let outer_action: String? = state.inside_an_action?.clone()
+			state.inside_an_action = world.words.resolve(rule.name).clone()
+			// What an argument, a bound or a guard computes may not pause,
+			// as an action may not (ADR-grammar-actions-v1 D1).
+			state.grammar_values(world, host, gram, alt.pattern, rules, values.clone())
+			let mut frame = values.clone()
+			let bound_here = state.bindings_of(world, alt.pattern.node, rules)
+			for bound in bound_here {
+				frame.push(bound.clone())
+			}
+			state.scope.push(frame.clone())
+			check_defaults_folds_in(state, world, host, gram, alt.pattern.node, alt.pattern.span)
+			state.scope.pop()
+			match alt.action {
+				action => {
+					// Under a guard of its own, as the guarded half of a
+					// `catch` is: a call that can fail, or one nothing
+					// describes, makes it an action that can fail.
+					let outer_guarded: CheckGuarded? = state.flow.guarded?.clone()
+					state.flow.guarded = CheckGuarded::nothing()
+					let changed_from = state.changed.len() as i64
+					check_function_action(state, world, host, action, expected, frame)
+					check_function_changed_bindings(
+						state,
+						bound_here,
+						changed_from,
+						f"{named}::{world.words.resolve(rule.name)}#{alt_at - 1}",
+					)
+					let met: CheckGuarded = state.flow.guarded?.clone()
+						?? CheckGuarded {
+							fallible: true,
+							unanswered: true,
+							thrown: collections::BTreeSet(),
+						}
+					state.flow.guarded = outer_guarded
+					fails.push(met.fallible || met.unanswered)
+					state.inside_an_action = outer_action
+				},
+				null => {
+					fails.push(false)
+					state.inside_an_action = outer_action
+				},
+			}
+		}
+		acting.insert(at, fails)
+		state.current = outer_current
+		state.emitting = outer_emitting
+		state.flow.expected_either = outer_either
+	}
+	state.flow.copied_for = collections::BTreeSet()
+	for refused in grammar_never_tried(world, gram, rules, acting) {
+		state.findings.push(refused)
+	}
+}
+
+/// **A name the pattern binds that the action changes is the action's own**
+/// (Part I 3.4, #734, #3197): changed in place or handed to a `mut`
+/// parameter, as a part a `match` arm took is, so the lowering opens it `mut`;
+/// a binding has no place to write `mut`.
+fn check_function_changed_bindings(
+	mut state: CheckState,
+	bound: ref Vec[CheckLocal],
+	changed_from: i64,
+	key: String,
+) sync {
+	for local in bound {
+		let mut changed = false
+		let mut seen = changed_from
+		while seen < state.changed.len() as i64 {
+			if state.changed[seen] == local.name && !state.drained.contains(seen) {
+				changed = true
+			}
+			seen += 1
+		}
+		for (_, binding) in state.facts.mut_arg_bindings {
+			if binding == local.id {
+				changed = true
+			}
+		}
+		if changed {
+			state.facts.changed_rule_bindings.insert(f"{key}::{local.name}")
+		}
+	}
+}
+
+/// One action's block, in its pattern's frame, against the rule's type.
+fn check_function_action[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	action: ref Block,
+	expected: ref Ty?,
+	frame: Vec[CheckLocal],
+) sync {
+	let outer: Ty? = state.expected?.clone()
+	state.expected = expected?.clone()
+	state.scope.push(frame)
+	let count = action.stmts.len()
+	let outer_value = state.flow.tail_value
+	state.flow.tail_value = check_function_tail_value(action)
+	let mut tail = check_core_block(state, world, host, action)
+	state.flow.tail_value = outer_value
+	state.scope.pop()
+	if expected != null && count > 0 {
+		let wanted = expected?.clone() ?? Ty::Unknown
+		let at = action.stmts[count - 1].span
+		// **A text literal at the end is text of its own where the rule
+		// keeps one** (ADR-text-representation-v2 D4, #1196), as a function's tail is: a rule
+		// whose other alternative builds a `String`.
+		match action.stmts[count - 1].node {
+			Stmt::Expr(value) => {
+				tail = state.text_literal(world, wanted, value, true) ?? tail
+				// **A list at the end is the rule's `Array[T, N]`** (#4097),
+				// as a function's tail is: `-> { [a, b, c, d] }`.
+				tail = state.array_literal(world, tail, wanted, value, at) ?? tail
+				// **`s.bytes` handed back is kept beyond the text** (ADR-320
+				// D11), as at a `return` (#1040).
+				if !wanted.is_a_view() {
+					for leaf in state.value_leaves(world, value) {
+						state.a_text_bytes_kept(world, leaf)
+					}
+				}
+			},
+			else => {},
+		}
+		// **A view into a rule's result both kinds flow into** goes in as
+		// it is (ADR-text-representation-v2 D14, D15, #2496), as into a function's;
+		// into a `String?` it is what is there (D12, #1040).
+		let into_text = match wanted {
+			Ty::Nullable(inner) => a_plain_string(inner),
+			else => a_plain_string(wanted),
+		}
+		if !(state.flow.expected_either && a_plain_str_view(tail) && into_text) {
+			state.expect_type(
+				world,
+				tail,
+				wanted,
+				Span { start: at.start, end: at.end },
+				"returns",
+				fn(found, want) { f"This action builds `{found}`, but its rule returns `{want}`." },
+			)
+		}
+		// What the action ends in takes the wrap into the rule's type, as a
+		// function's tail does: `v` of `i64` is `Some(v)` in an `i64?` rule.
+		match action.stmts[count - 1].node {
+			Stmt::Expr(value) => check_function_wrap_tail(
+				state,
+				world,
+				host,
+				tail,
+				wanted,
+				value,
+				Span { start: at.start, end: at.end },
+			),
+			else => {},
+		}
+	}
+	state.expected = outer
+}
+
+/// The value a body ends in, by node, or -1.
+fn check_function_tail_value(body: ref Block) -> i64 {
+	let count = body.stmts.len()
+	if count == 0 {
+		return -1
+	}
+	return match body.stmts[count - 1].node {
+		Stmt::Expr(value) => id_of(value) as i64,
+		else => -1,
+	}
+}
+
+/// The span of a body's first statement, or nowhere.
+fn check_function_first_span(body: ref Block) -> Span {
+	if body.stmts.len() == 0 {
+		return Span::nowhere()
+	}
+	let first = body.stmts[0].span
+	return Span { start: first.start, end: first.end }
+}
+
+/// The span of a body's last statement, if it has one.
+fn check_function_last_span(body: ref Block) -> Span? {
+	if body.stmts.len() == 0 {
+		return null
+	}
+	let last = body.stmts[body.stmts.len() - 1].span
+	return Span { start: last.start, end: last.end }
+}
+
+fn check_function_is_nullable(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Nullable(_) => true,
+		else => false,
+	}
+}
+
+/// Whether the last statement of a block is an `if` that hands nothing back
+/// where it is not taken.
+fn check_function_tail_hands_nothing(block: ref Block) -> bool {
+	if block.stmts.len() == 0 {
+		return false
+	}
+	let last = block.stmts[block.stmts.len() - 1]
+	return match last.node {
+		Stmt::Expr(value) => check_function_end_hands_nothing(value),
+		else => false,
+	}
+}
+
+/// Whether an `if` at the end of a body has a path that hands nothing back: an
+/// `if` without `else`, at the end of the chain or of one of its branches.
+fn check_function_end_hands_nothing(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::If { then_branch, else_branch, .. } => match else_branch {
+			other => check_function_tail_hands_nothing(then_branch)
+				|| check_function_tail_hands_nothing(other),
+			null => true,
+		},
+		Expr::Block(block, _) => check_function_tail_hands_nothing(block),
+		Expr::AsyncGroup(block, _, _, _, _) => check_function_tail_hands_nothing(block),
+		else => false,
+	}
+}
+
+fn check_function_tail_is_a_value(block: ref Block) -> bool {
+	if block.stmts.len() == 0 {
+		return false
+	}
+	let last = block.stmts[block.stmts.len() - 1]
+	return match last.node {
+		Stmt::Expr(value) => check_function_every_end_is_a_value(value),
+		Stmt::Return(_) => true,
+		Stmt::Break => true,
+		Stmt::Continue => true,
+		else => false,
+	}
+}
+
+/// Whether every end of an `if`, a `match` or a block is a value or a jump
+/// (`return`, `break`, `continue`, `throw`): a jumping end leaves with its own
+/// value and is left bare, the value ends are put into `Some` (#657).
+fn check_function_every_end_is_a_value(expr: ref Expr) -> bool {
+	match expr {
+		Expr::If { then_branch, else_branch, .. } => {
+			if !check_function_tail_is_a_value(then_branch) {
+				return false
+			}
+			return match else_branch {
+				other => check_function_tail_is_a_value(other),
+				null => false,
+			}
+		},
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				if !check_function_every_end_is_a_value(arm.body) {
+					return false
+				}
+			}
+			return true
+		},
+		Expr::Block(block, _) => {
+			return check_function_tail_is_a_value(block)
+		},
+		Expr::AsyncGroup(block, _, _, _, _) => {
+			return check_function_tail_is_a_value(block)
+		},
+		else => {
+			return true
+		},
+	}
+}
+
+fn check_function_is_branching(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::If { .. } => check_function_every_end_is_a_value(expr),
+		Expr::Match { .. } => check_function_every_end_is_a_value(expr),
+		Expr::Block(_, _) => check_function_every_end_is_a_value(expr),
+		Expr::AsyncGroup(_, _, _, _, _) => check_function_every_end_is_a_value(expr),
+		else => false,
+	}
+}
+
+fn check_function_lends(world: ref CheckWorld, key: String, at: i64) -> bool {
+	let contract = world.own.functions.get(key) ?? return false
+	return lends_in_own(contract, at, [world.library])
+}
+
+fn check_function_keeps(world: ref CheckWorld, key: String) -> Vec[String] {
+	let contract = world.own.functions.get(key) ?? return []
+	return contract.keeps.clone()
+}
+
+fn check_function_options_lowered(world: ref CheckWorld, key: String) -> Vec[ConfigContract] {
+	let contract = world.own.functions.get(key) ?? return []
+	return lowered_options(contract)
+}
+
+/// **What a function binds before its body is walked**: `self`, the parameters,
+/// the options after the `;` and a spread (ADR-grammar-build-time-v1 D12), each as a local of its
+/// own. A `String` the body only reads is a view of text here, as it is below
+/// (ADR-text-representation-v2 D2, D5, #654).
+fn check_function_frame[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	receiver: ref Receiver?,
+	args: ref Vec[FnArg],
+	config: ref Vec[ConfigParam],
+	spread: winnow_grammar::Symbol?,
+	target: String?,
+	key: String,
+	parameters: ref collections::BTreeSet[String],
+) -> Vec[CheckLocal] sync {
+	let mut frame: Vec[CheckLocal] = []
+	let mut offset = 0
+	if receiver != null {
+		offset = 1
+		let mut ty = Ty::Unknown
+		if target != null {
+			ty = Ty::Named {
+				name: target?.clone() ?? "",
+				args: state.subject_arguments.clone(),
+				view: receiver?.is_ref ?? false,
+			}
+		}
+		let id = state.a_new_binding()
+		let mut subject = CheckLocal::free("self", ty, id)
+		// **In a copy, a `comptime? self` is its value** (ADR-specialization-1
+		// D1, #4115), as a marked parameter is below.
+		let copy: CheckValueCopy? = state.flow.value_copy?.clone()
+		if copy != null && (receiver?.maybe_comptime ?? false) {
+			subject.built = copy?.values?.get("self")?.clone()
+		}
+		frame.push(subject)
+	}
+	let mut at = 0
+	for arg in args {
+		let name = world.words.resolve(arg.name).clone()
+		state.nameable(name, arg.span, "a parameter")
+		// **A `String` both kinds of text flow into is lent the same way**
+		// (ADR-text-representation-v2 D15, #1479): the tier pass marks it `either` over a view,
+		// and it is lent as a `&str`, so what its callers hand it does not
+		// change its type in the body.
+		let plain_text = world.words.resolve(arg.ty.name) == "String"
+			&& arg.ty.generics.len() == 0
+			&& (!arg.ty.is_view || arg.ty.either)
+			&& !arg.ty.is_nullable
+			&& !arg.ty.is_slice
+			&& !arg.mutable
+		// **And a `T?` it only reads is the option of a view** (#1256): `ref
+		// String?`, `ref T?`, as the lowering writes it.
+		let plain_option = arg.ty.is_nullable
+			&& !arg.ty.is_view
+			&& !arg.ty.is_slice
+			&& arg.ty.code == null
+			&& !arg.mutable
+		// **And a type parameter it only reads is a view of one** (ADR-views-v5
+		// D2, #1342): `c: C` lowers `c: &C`, so `c` handed on to another lent
+		// `C` is passed as it is, not behind a second `&`.
+		let type_parameter = arg.ty.generics.len() == 0
+			&& !arg.ty.is_view
+			&& !arg.ty.is_nullable
+			&& !arg.ty.is_slice
+			&& arg.ty.code == null
+			&& !arg.mutable
+			&& state.type_parameters.contains_key(world.words.resolve(arg.ty.name))
+		let mut ty = Ty::Unknown
+		if (plain_text || plain_option || type_parameter)
+			&& check_function_lends(world, key, at + offset) {
+			let mut viewed = arg.ty.clone()
+			viewed.is_view = true
+			viewed.either = false
+			ty = check_walked_declared(state, world, viewed, arg.span)
+		} else {
+			ty = check_walked_declared(state, world, arg.ty, arg.span)
+		}
+		check_reflected_field_kept(state, world, arg.ty, arg.span, true)
+		let id = state.a_new_binding()
+		state.declared_binding(id, arg.span, name)
+		let mut local = CheckLocal::free(name, ty.erase(parameters), id)
+		if !arg.mutable {
+			local.without_mut = CheckImmutable {
+				at: Span { start: arg.span.start, end: arg.span.end },
+				kind: CheckKind::Parameter,
+				over: "",
+			}
+		}
+		local.changing = arg.mutable
+		if arg.mutable {
+			let copied = !local.ty.is_a_view() && copies_plainly(local.ty)
+			state.facts.mut_parameters.insert(id, copied)
+		}
+		// **In a copy, a `comptime` parameter is its value** (ADR-333 D3,
+		// #4105): "inside, the parameter is a constant", which a `comptime`
+		// of the body reads.
+		let copy: CheckValueCopy? = state.flow.value_copy?.clone()
+		if copy != null && (arg.is_comptime || arg.maybe_comptime) {
+			local.built = copy?.values?.get(local.name)?.clone()
+		}
+		frame.push(local)
+		at += 1
+	}
+	// A default is checked, and computed where it is no literal, where the
+	// function is declared (ADR-option-default-v1 D1, D7).
+	for option in config {
+		check_defaults_an_option_default(state, world, host, option)
+	}
+	let lowered = check_function_options_lowered(world, key)
+	for option in config {
+		let name = world.words.resolve(option.name).clone()
+		let mut ty = host.type_of(option.ty)
+		for one in lowered {
+			if one.name == name && one.ty.is_a_view() {
+				ty = one.ty.clone()
+			}
+		}
+		let id = state.a_new_binding()
+		frame.push(CheckLocal::free(name, ty.erase(parameters), id))
+	}
+	match spread {
+		sym => {
+			let id = state.a_new_binding()
+			let local = CheckLocal::free(world.words.resolve(sym).clone(), Ty::Unknown, id)
+			state.flow.unknown_bound.insert(local.id)
+			frame.push(local)
+		},
+		null => {},
+	}
+	return frame
+}
+
+/// **The tail hands back as a `return` does**: whether it lends, and whether
+/// its arms do (NK1131, #576; ADR-text-representation-v2 D13, D15, #738), read against the scope
+/// still standing. Then the body's numbers are asked for the declared type.
+fn check_function_handed_back[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	body: ref Block,
+	expected: ref Ty?,
+	tail: ref Ty,
+) -> (bool, bool) sync {
+	let mut tail_lent = false
+	let mut tail_view = false
+	if expected == null || body.stmts.len() == 0 {
+		return (false, false)
+	}
+	let want = expected?.clone() ?? Ty::Unknown
+	let last = body.stmts[body.stmts.len() - 1]
+	let at = Span { start: last.span.start, end: last.span.end }
+	match last.node {
+		Stmt::Expr(value) => {
+			if !a_body_never_ends(body) {
+				let mut plain = false
+				match tail {
+					Ty::Named { name, args, view } => {
+						plain = name == "String" && args.len() == 0 && !view
+					},
+					else => {},
+				}
+				tail_lent = state.hands_back_a_view_of_the_subject(world, value)
+					|| (state.flow.expected_either && plain && state.a_place_of_a_lent_parameter(
+						world,
+						value,
+					))
+					|| state.a_made_element_lent(world, value, want)
+				if !tail_lent {
+					check_core_a_field_of_a_borrowed_subject(
+						state,
+						world,
+						host,
+						value,
+						at,
+						"handed back",
+					)
+					check_core_a_field_of_a_lent_place_handed_back(
+						state,
+						world,
+						host,
+						value,
+						at,
+						tail,
+					)
+				}
+				// A read off a lent list or map, as a `return` hands it (#1711).
+				tail_view = state.lent_arms_handed_back(
+					world,
+					value,
+					check_function_is_nullable(want),
+				)
+					|| state.a_get_off_a_lent_parameter(world, value)
+				if !tail_lent && !tail_view {
+					check_core_lent_places_in_arms_handed_back(state, world, host, value, at)
+				}
+			}
+			// A body's numbers, typed by their uses once all of them have
+			// been seen (ADR-285 D24): the tail's included.
+			state.number_asked(world, value, want, at, true)
+		},
+		else => {},
+	}
+	return (tail_lent, tail_view)
+}
+
+/// **A tail is a `return` written without the word** (ADR-text-representation-v2 D4, ADR-285
+/// D32, ADR-278): it owes the same `&`, the same widening, the same `Some`.
+fn check_function_tail_checks[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	body: ref Block,
+	expected: ref Ty,
+	tail: Ty,
+	lending: bool,
+	tail_view: bool,
+	span: ref Span,
+) sync {
+	let last = body.stmts[body.stmts.len() - 1]
+	let nullable = check_function_is_nullable(expected)
+	let tail_nullable = check_function_is_nullable(tail) && !tail.is_a_view()
+	let mut shown = tail
+	if lending || tail_view {
+		shown = view_of_type(shown)
+	}
+	match last.node {
+		Stmt::Expr(value) => {
+			// **A written `ref` at the last value** is `NK1137`, as at a
+			// `return` (ADR-views-v5 D4, #1484), and its type is not asked.
+			if state.a_way_out_writes_no_reference(
+				value,
+				Span { start: last.span.start, end: last.span.end },
+			) {
+				return
+			}
+			// **A lent tuple or a `get`'s element as the last value** is
+			// `NK1104`, as at a `return` (ADR-views-v5 D1, #3978, #3979).
+			if !lending
+				&& !tail_view
+				&& check_core_a_lent_value_last(state, world, value, expected, span) {
+				return
+			}
+			// **A `String?` handed back into a `ref String?`** (#1666).
+			if !state.flow.expected_either
+				&& check_core_a_text_option_into_a_view(shown, expected) {
+				state.facts.text_option_results.insert(node_key(value))
+			}
+			if check_core_a_run_option_into_a_view(shown, expected) {
+				state.facts.run_option_results.insert(node_key(value))
+			}
+			if lending && nullable && tail_nullable && check_core_a_part_read(state, value) {
+				// A `T?` lent into a `ref T?` is the option of a view (#1486).
+				state.facts.lent_option_results.insert(node_key(value))
+				// An element's lend cancels its `*` (#3655).
+				if check_core_an_element_read(state, value) {
+					state.facts.lent_reads.insert(id_of(value) as i64)
+				}
+			} else if lending && nullable {
+				state.facts.lent_reads.insert(id_of(value) as i64)
+			} else if lending {
+				state.facts.lent_returns.insert(span.start as i64)
+			}
+			if !lending {
+				if !tail_view {
+					state.narrowed_reads_given_back(value)
+					if !expected.is_a_view() {
+						state.a_proved_base_given_back(world, value, shown)
+					}
+				}
+				let mut result: Ty? = state.text_literal(world, expected, value, true)
+				// **A list at the end is the `Array[T, N]` declared** (ADR-152
+				// D4), as a `return`'s is.
+				if result == null {
+					result = state.array_literal(world, shown, expected, value, span)
+				}
+				if result == null {
+					result = state.tuple_literal(world, shown, expected, value)
+				}
+				if result == null {
+					// **A `collect` last in the body builds what the result
+					// declares** (ADR-collections-v4 D35, #4734).
+					result = state.collect_by_use(world, shown, expected, value)
+				}
+				if result == null {
+					result = number_where_no_number_is(expected, value)
+				}
+				shown = result ?? shown
+			}
+			check_function_wrap_tail(state, world, host, shown, expected, value, span)
+			// **A view of a slot does not leave the function** (#5178).
+			shown = check_core_ops_past_its_slot(state, value, shown, expected)
+			state.expect_kept_asked(
+				world,
+				shown,
+				expected,
+				value,
+				"the function returns it, and the caller keeps it after the call ends",
+				span,
+				"returns",
+				fn(found, want) {
+					f"This function returns `{found}`, but it's declared to return `{want}`."
+				},
+			)
+		},
+		else => {
+			state.expect_kept_asked(
+				world,
+				shown,
+				expected,
+				null,
+				"the function returns it, and the caller keeps it after the call ends",
+				span,
+				"returns",
+				fn(found, want) {
+					f"This function returns `{found}`, but it's declared to return `{want}`."
+				},
+			)
+		},
+	}
+}
+
+/// **The wrap a tail takes into its declared result** (ADR-279, ADR-285
+/// D32): a branching tail under a nullable result is `Some` at each plain
+/// end, another tail takes the wrap of its slot. A named function's tail and
+/// a lambda's whose type the place declares (#1017) take it alike.
+fn check_function_wrap_tail[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	shown: ref Ty,
+	expected: ref Ty,
+	value: ref Expr,
+	span: ref Span,
+) sync {
+	// **A tail that never ends takes no wrap** (#4136): `throw e` last in a
+	// function that returns `T?` has no value to put into the option, and
+	// `Some(return Err(…))` is a type Rust refuses.
+	match shown {
+		Ty::Never => return,
+		else => {},
+	}
+	let nullable = check_function_is_nullable(expected)
+	let branches = check_function_is_branching(value)
+	let how = check_widened_slot(state, world, host, shown, expected, value, span)
+	let wrap: FactWrap = how ?? FactWrap::Path
+	let node = id_of(value) as i64
+	match wrap {
+		FactWrap::Constructor => {
+			if branches && nullable {
+				state.some_at_the_tails(value)
+			} else {
+				state.facts.wrapped.insert(node, FactWrap::Constructor)
+			}
+		},
+		FactWrap::Widen(into) => {
+			state.facts.wrapped.insert(node, FactWrap::Widen(into.clone()))
+		},
+		FactWrap::WidenSome(into) => {
+			state.facts.wrapped.insert(node, FactWrap::WidenSome(into.clone()))
+		},
+		FactWrap::PathSome => {
+			state.facts.wrapped.insert(node, FactWrap::PathSome)
+		},
+		FactWrap::PathViewSome => {
+			state.facts.wrapped.insert(node, FactWrap::PathViewSome)
+		},
+		FactWrap::Unsigned(into) => {
+			state.facts.wrapped.insert(node, FactWrap::Unsigned(into.clone()))
+		},
+		else => {},
+	}
+}
+
+/// **`NK1391`: a function declared `-> never` that can reach its end**
+/// (ADR-never-v1 D2), said at its last statement, or at the function where
+/// the body is empty.
+fn check_function_reaches_its_end(mut state: CheckState, body: ref Block, at: ref Span) sync {
+	let mut where = Span { start: at.start, end: at.end }
+	if body.stmts.len() > 0 {
+		let last = body.stmts[body.stmts.len() - 1]
+		where = Span { start: last.span.start, end: last.span.end }
+	}
+	state.findings.push(check_refusal(
+		"NK1391",
+		where,
+		"This function is declared `-> never`, but it can reach its end.",
+		["A function that says `-> never` never comes back to its caller, so its last statement has to leave: a `throw`, a `panic(…)`, a call of another `never` function, a `while true` no `break` leaves, or an `if` with `else` or a `match` whose every branch ends so (ADR-never-v1)."],
+		"End the body with one of those, or declare the type it hands back.",
+	))
+}
+
+/// **NK1104: a body that does not hand back what it declares** (#704): an
+/// empty body, and an `if` without `else` as the last statement.
+fn check_function_hands_nothing(
+	mut state: CheckState,
+	body: ref Block,
+	expected: ref Ty,
+	at: ref Span,
+	is_extern: bool,
+	ends: bool,
+) sync {
+	let want = expected.shown()
+	if body.stmts.len() == 0 && !is_extern {
+		state.findings.push(check_refusal(
+			"NK1104",
+			at,
+			f"This function returns `()`, but it's declared to return `{want}`.",
+			["Its body is empty, so it hands nothing back."],
+			f"Write the `{want}` it returns as the body's last expression, or remove `-> {want}`.",
+		))
+	}
+	if body.stmts.len() > 0 && ends {
+		let last = body.stmts[body.stmts.len() - 1]
+		match last.node {
+			Stmt::Expr(value) => {
+				if check_function_end_hands_nothing(value) {
+					state.findings.push(check_refusal(
+						"NK1104",
+						last.span,
+						f"This function returns `()` where this `if` is not taken, but it's declared to return `{want}`.",
+						["An `if` without `else` hands nothing back when its condition is false, and nothing comes after it."],
+						f"Add an `else` that hands back a `{want}`, or a `return` after the `if`.",
+					))
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// **A function, checked**: its frame, its body, what the body hands back,
+/// and the questions that can only be asked once the whole body has been seen.
+fn check_function_function[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	item: ref Item,
+	at: ref Span,
+	target: String?,
+	inherent: bool,
+) sync {
+	match item {
+		Item::Fn { name, generics, receiver, args, config, spread, ret_type, body, can_throw, is_sync, sync_by, is_extern, .. } => {
+			check_function_fn(
+				state,
+				world,
+				host,
+				name,
+				generics,
+				receiver,
+				args,
+				config,
+				spread,
+				ret_type,
+				body,
+				can_throw,
+				is_sync,
+				sync_by,
+				is_extern,
+				at,
+				target,
+				inherent,
+			)
+		},
+		else => {},
+	}
+}
+
+fn check_function_fn[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	name: winnow_grammar::Symbol?,
+	generics: ref Vec[GenericParam],
+	receiver: ref Receiver?,
+	args: ref Vec[FnArg],
+	config: ref Vec[ConfigParam],
+	spread: winnow_grammar::Symbol?,
+	ret_type: ref Type?,
+	body: ref Block,
+	can_throw: bool,
+	is_sync: bool,
+	sync_by: ref Vec[winnow_grammar::Symbol],
+	is_extern: bool,
+	at: ref Span,
+	target: String?,
+	inherent: bool,
+) sync {
+	// The same key the ledger uses, the anonymous constructor of Kap 4.2
+	// included, which a caller reaches as `Type::new`.
+	let mut own_name: String = "new"
+	match name {
+		sym => {
+			own_name = world.words.resolve(sym).clone()
+		},
+		null => {},
+	}
+	let key = if target != null { f"{target?.clone() ?? ""}::{own_name}" } else { own_name.clone() }
+	// What `sync(f)` names is code the call runs (ADR-288 D31).
+	if sync_by.len() > 0 {
+		let first = check_function_first_span(body)
+		for named in sync_by {
+			state.a_lambda_the_promise_names(
+				world,
+				key,
+				world.words.resolve(named).clone(),
+				args,
+				first,
+			)
+		}
+	}
+	if body.stmts.len() > 0 {
+		state.nameable(own_name, body.stmts[0].span, "a function")
+	}
+	let outer_current: String? = state.current?.clone()
+	state.current = key.clone()
+	let outer_sync: String? = state.inside_a_sync_function?.clone()
+	if is_sync {
+		state.inside_a_sync_function = key.clone()
+	} else {
+		state.inside_a_sync_function = null
+	}
+
+	// Inside its own body a type parameter is a type (ADR-295 D1): the name
+	// stays a name, `Self` stays erased.
+	let mut declared: collections::BTreeMap[String, Vec[String]] = state.enclosing.clone()
+	for g in generics {
+		let mut bounds: Vec[String] = []
+		for b in g.bounds {
+			bounds.push(world.words.resolve(b).clone())
+		}
+		declared.insert(world.words.resolve(g.name).clone(), bounds)
+	}
+	let mut parameters: collections::BTreeSet[String] = collections::BTreeSet()
+	parameters.insert("Self")
+	let outer_declared = state.type_parameters.clone()
+	state.type_parameters = declared
+	// **A bound's arguments replace its trait's parameters** in what a call
+	// through it takes and hands back (ADR-generic-traits-v1 D7).
+	let outer_bound_arguments = state.bound_arguments.clone()
+	let outer_projection_fixes = state.projection_fixes.clone()
+	for g in generics {
+		let parameter = world.words.resolve(g.name).clone()
+		for fixes in g.fixes {
+			for f in fixes {
+				state.projection_fixes.insert(
+					f"{parameter}.{world.words.resolve(f.name)}",
+					host.type_of(f.ty),
+				)
+			}
+		}
+		for (at, b) in g.bounds.iter().enumerate() {
+			if at >= g.bound_args.len() || g.bound_args[at].len() == 0 {
+				continue
+			}
+			let mut written: Vec[Ty] = []
+			for t in g.bound_args[at] {
+				written.push(host.type_of(t))
+			}
+			state.bound_arguments.insert(f"{parameter} {world.words.resolve(b)}", written)
+		}
+	}
+	// **A small copy's `self` is lowered by value** (#3939): the body reads
+	// it as an owned copy, so nothing in it is a reference to `self`.
+	let by_value = inherent
+		&& !is_extern
+		&& state.lent_by_value(world, host, receiver, target, args, ret_type)
+	if by_value {
+		state.facts.by_value_self.insert(key.clone())
+	}
+	let lent: Receiver? = if by_value {
+		Receiver { is_ref: false, is_mut: false, is_keep: false, maybe_comptime: false }
+	} else {
+		receiver?.clone()
+	}
+	let outer_borrowing = state.borrowing_self
+	state.borrowing_self = lent?.is_ref ?? false
+	let outer_changing = state.changing_self
+	state.changing_self = (receiver?.is_mut ?? false) && !(receiver?.is_keep ?? false)
+
+	let frame = check_function_frame(
+		state,
+		world,
+		host,
+		lent,
+		args,
+		config,
+		spread,
+		target,
+		key,
+		parameters,
+	)
+
+	let mut expected: Ty? = null
+	match ret_type {
+		written => {
+			check_reflected_field_kept(state, world, written, at, false)
+			expected = host.type_of(written).erase(parameters)
+			if a_child_handle(expected ?? Ty::Unknown) {
+				state.a_child_handle_leaving_its_group(
+					at,
+					"it is this function's result, and its group ends with the function at the latest",
+				)
+			}
+		},
+		null => {},
+	}
+	let outer: Ty? = state.expected?.clone()
+	state.expected = expected?.clone()
+	let outer_either = state.flow.expected_either
+	state.flow.expected_either = ret_type?.either ?? false
+	let outer_throwing = state.flow.throwing
+	state.flow.throwing = can_throw
+	// **The positions it is handed and hands back belong to its one text
+	// parameter** (ADR-text-positions-v3 D5, #743).
+	let outer_pos_result: CheckPosText? = state.flow.pos_result?.clone()
+	let outer_pos_tail = state.flow.pos_result_tail
+	state.flow.pos_result = check_pos_parameters(
+		state,
+		world,
+		frame,
+		args,
+		body,
+		receiver != null,
+		expected,
+		at.start as i64,
+	)
+	state.flow.pos_result_tail = (check_function_last_span(body)?.start ?? 0) as i64
+	if body.stmts.len() == 0 {
+		state.flow.pos_result_tail = -1
+	}
+
+	let keeps: Vec[String] = check_function_keeps(world, key)
+	let mut run_code: collections::BTreeSet[String] = collections::BTreeSet()
+	for local in frame {
+		match local.ty {
+			Ty::Fn { .. } => {
+				if !keeps.contains(local.name) {
+					run_code.insert(local.name.clone())
+				}
+			},
+			else => {},
+		}
+	}
+	let outer_run_code = state.run_code.clone()
+	state.run_code = run_code
+	// A parameter the function keeps dies in it, unless it is handed on, as a
+	// value bound by a `let` does (ADR-297 D2, #2877): asked once its frame
+	// is pushed, so what it holds is bound to the parameter.
+	let mut kept_args: Vec[(String, Ty, Span)] = []
+	for arg in args {
+		let named = world.words.resolve(arg.name).clone()
+		if keeps.contains(named) {
+			for local in frame {
+				if local.name == named {
+					kept_args.push((named.clone(), local.ty.clone(), arg.span.clone()))
+					break
+				}
+			}
+		}
+	}
+	state.scope.push(frame)
+	for (named, ty, span) in kept_args {
+		check_crossings_a_kept_parameter_with_a_cleanup(state, world, named, ty, span)
+	}
+	state.failing_cleanups_bound()
+	let tail_span = check_function_last_span(body)
+	let outer_lists = state.flow.empty_lists.clone()
+	state.flow.empty_lists.clear()
+	let outer_ends = state.flow.channel_ends.clone()
+	state.flow.channel_ends.clear()
+	let outer_items = state.flow.channel_items.clone()
+	state.flow.channel_items.clear()
+	let outer_channel_numbers = state.flow.channel_numbers.clone()
+	state.flow.channel_numbers.clear()
+	let outer_received = state.flow.received_items.clone()
+	state.flow.received_items.clear()
+	let outer_prints = state.flow.received_prints.clone()
+	state.flow.received_prints.clear()
+	let outer_numbers = state.flow.open_numbers.clone()
+	state.flow.open_numbers.clear()
+	let outer_chars = state.flow.open_chars.clone()
+	state.flow.open_chars.clear()
+	let outer_bytes = state.flow.high_bytes.clone()
+	state.flow.high_bytes.clear()
+	let outer_grown = state.flow.grown_text.clone()
+	state.flow.grown_text = check_function_grown_text(world.here, body)
+	let outer_grown_only = state.flow.grown_only_text.clone()
+	state.flow.grown_only_text = grown_only_text_of(world.here.words, body)
+	let outer_kept = state.flow.kept_names.clone()
+	state.flow.kept_names = check_function_kept_names(world, body)
+	let outer_homes = state.flow.homes.clone()
+	let outer_home_types = state.flow.home_types.clone()
+	check_function_homes(state, world, body, expected)
+	let outer_mixed = state.flow.mixed_text.clone()
+	state.flow.mixed_text = check_function_mixed_text(world.here, body, state.flow.grown_text)
+	let outer_lone = state.flow.lone_texts.clone()
+	state.flow.lone_texts = lone_texts_of(world.here.words, body)
+	let outer_walks = state.flow.last_walks.clone()
+	state.flow.last_walks = check_last_walks(world.here.words, body)
+	if expected == null {
+		check_core_stmt_tail_unused(state, body)
+	} else if !(expected?.is_a_view() ?? true) {
+		// **The last value is a `return` written without the word** (#4969).
+		let last = tail_value_of(body)
+		if last != null {
+			let value: ref Expr = last ?? return
+			state.leaves_given_out(world, value, "handed back to the caller")
+			// **Code it hands back is kept**, as a `return`'s is (#5056).
+			check_core_kept_values(
+				state,
+				world,
+				expected ?? Ty::Unknown,
+				value,
+				check_function_last_span(body) ?? at.clone(),
+			)
+		}
+	}
+	let outer_value = state.flow.tail_value
+	state.flow.tail_value = check_function_tail_value(body)
+	let tail = check_core_block(state, world, host, body)
+	state.flow.tail_value = outer_value
+	state.flow.grown_text = outer_grown
+	state.flow.grown_only_text = outer_grown_only
+	state.flow.kept_names = outer_kept
+	state.flow.homes = outer_homes
+	state.flow.home_types = outer_home_types
+	state.flow.mixed_text = outer_mixed
+	let (tail_lent, tail_view) = check_function_handed_back(
+		state,
+		world,
+		host,
+		body,
+		expected,
+		tail,
+	)
+	state.numbers_typed_by_their_uses()
+	state.flow.open_numbers = outer_numbers
+	state.flow.open_chars = outer_chars
+	state.flow.high_bytes = outer_bytes
+	// Asked while the parameters' frame stands.
+	if target == null && receiver == null && own_name == "main" {
+		state.main_parameters_unread(world, args, config, body, at)
+	}
+	state.scope.pop()
+
+	// NK1153, once the whole body has been seen (ADR-135 D2): the use that
+	// gives an empty list its element type stands after the `let`.
+	let lists = state.flow.empty_lists.clone()
+	state.flow.empty_lists = outer_lists
+	for (_, held) in lists {
+		state.an_empty_list_with_no_element_type(held.0, held.1)
+	}
+	// A channel made without its item type, once the body is walked: the
+	// `send` that gives it one stands after the task that receives (ADR-135
+	// D2's rule, #3051).
+	check_function_channel_items(state)
+	state.flow.channel_ends = outer_ends
+	state.flow.channel_items = outer_items
+	state.flow.channel_numbers = outer_channel_numbers
+	state.flow.received_items = outer_received
+	state.flow.received_prints = outer_prints
+
+	// The last expression of a body is what the function hands back, so it
+	// answers to the declared type exactly as a `return` does - unless the
+	// body cannot get there (ADR-276).
+	let ends = !a_body_never_ends(body)
+	// **A function that never comes back does not reach its end**
+	// (ADR-never-v1 D2, `NK1391`): its last statement leaves, and the checks
+	// of what a body hands back have nothing to ask.
+	let declared: Ty = expected?.clone() ?? Ty::Unknown
+	let never = declared.is_never()
+	if never && !is_extern && ends && !tail.is_never() {
+		check_function_reaches_its_end(state, body, at)
+	}
+	let asked: Ty? = if never { null } else { expected?.clone() }
+	match asked {
+		want => {
+			check_function_hands_nothing(state, body, want, at, is_extern, ends)
+			match tail_span {
+				span => {
+					if ends {
+						check_function_tail_checks(
+							state,
+							world,
+							host,
+							body,
+							want,
+							tail,
+							tail_lent,
+							tail_view,
+							span,
+						)
+					}
+				},
+				null => {},
+			}
+		},
+		null => {},
+	}
+
+	// NK2101, once the whole body has been seen: what comes after a `spawn`
+	// is a later statement, and a single pass reaches one later.
+	state.a_sequence_was_walked_twice()
+	// Before `needless_place_clones_said`, which clears the changes it reads.
+	state.pool_moves_decided()
+	state.failing_cleanups_said()
+	state.element_parts_in_tuples_said()
+	state.a_part_left_out()
+	// Before all that asks for a name's last read: a landed read is the list's.
+	landed_reads_decided(state, world, body)
+	state.concatenated_names_read_again()
+	state.handles_read_again()
+	// Before `handed` is cleared: a place clone handed over is no copy only read.
+	state.needless_place_clones_said()
+	state.data_handed_over_is_used_again()
+	// Before `needless_clones_said`, which clears the loans it reads.
+	state.replaces_at_last_use_said()
+	state.rebuilding_calls_said(world.here.words, body)
+	check_function_shrunk_leaves(state, world.here.words, body)
+	state.flow.lone_texts = outer_lone
+	state.flow.last_walks = outer_walks
+	state.needless_clones_said()
+	state.reads_on_paths.clear()
+	state.flow.parts_given_out.clear()
+	state.flow.parts_assigned.clear()
+	state.flow.part_within.clear()
+	state.flow.part_subjects.clear()
+	state.flow.in_place_parts.clear()
+	state.flow.given_leaves.clear()
+	state.flow.read_index.clear()
+	state.flow.statement_changes.clear()
+	state.flow.landings.clear()
+	state.flow.landed_reads.clear()
+	state.flow.landed_ends.clear()
+	state.lent_lets.clear()
+	state.got_past_a_jump.clear()
+	state.a_task_took_what_is_used_again()
+
+	state.expected = outer
+	state.flow.expected_either = outer_either
+	state.flow.throwing = outer_throwing
+	state.flow.pos_result = outer_pos_result
+	state.flow.pos_result_tail = outer_pos_tail
+	state.type_parameters = outer_declared
+	state.bound_arguments = outer_bound_arguments
+	state.projection_fixes = outer_projection_fixes
+	state.borrowing_self = outer_borrowing
+	state.changing_self = outer_changing
+	// ADR-pointers-v1 D8: a body that reads or writes through a pointer it
+	// did not take into one of its own places touches everything and may
+	// take a lock, which the ledger's two walks read from here.
+	if check_function_unchecked_pointer(state, world.words, body) {
+		let mut calls: CheckMethodCalls = state.methods.remove(key) ?? CheckMethodCalls::empty()
+		calls.unchecked_pointer = true
+		state.methods.insert(key.clone(), calls)
+	}
+	state.current = outer_current
+	state.inside_a_sync_function = outer_sync
+	state.run_code = outer_run_code
+}
+
+/// **Whether a body reads or writes through memory nobody checks**
+/// (ADR-pointers-v1 D7, D8): a `read`, a `write` or an index through a
+/// pointer that is not a local bound, at every `let` and assignment of it,
+/// to `raw::address` or `raw::address_mut` of a place, or to a pointer made
+/// of such a local by `offset`, `reading`, `writing` or `cast`. A parameter,
+/// a field, a call's answer, `raw::alloc` and `raw::from_address` are memory
+/// the body did not take, so it is fail-closed.
+fn check_function_unchecked_pointer(
+	state: ref CheckState,
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+) -> bool {
+	let all = visited_in_block(body)
+	let mut accessed: Vec[String?] = []
+	for expr in all {
+		match expr {
+			Expr::MethodCall { receiver, .. } => {
+				let name = state.facts.raw_methods.get(id_of(expr) as i64) ?? continue
+				if name == "read" || name == "write" {
+					accessed.push(check_function_pointer_root(receiver, words))
+				}
+			},
+			Expr::Index { base, .. } => {
+				if state.facts.raw_indices.contains(id_of(base) as i64) {
+					accessed.push(check_function_pointer_root(base, words))
+				}
+			},
+			else => {},
+		}
+	}
+	if accessed.len() == 0 {
+		return false
+	}
+	let mut bound: Vec[(String, ref Expr)] = []
+	check_function_pointer_bindings(body, words, bound)
+	for expr in all {
+		match expr {
+			Expr::Block(block, _) => check_function_pointer_bindings(block, words, bound),
+			Expr::AsyncGroup(block, _, _, _, _) => check_function_pointer_bindings(
+				block,
+				words,
+				bound,
+			),
+			Expr::Unsafe(block, _) => check_function_pointer_bindings(block, words, bound),
+			Expr::Closure { body: inner, .. } => check_function_pointer_bindings(
+				inner,
+				words,
+				bound,
+			),
+			Expr::TryCatch { handler, .. } => check_function_pointer_bindings(
+				handler,
+				words,
+				bound,
+			),
+			Expr::Select(arms, _, _, _, _, _) => {
+				for arm in arms {
+					check_function_pointer_bindings(arm.body, words, bound)
+				}
+			},
+			Expr::If { then_branch, else_branch, .. } => {
+				check_function_pointer_bindings(then_branch, words, bound)
+				match else_branch {
+					other => check_function_pointer_bindings(other, words, bound),
+					null => {},
+				}
+			},
+			else => {},
+		}
+	}
+	// Every bound name starts as one, and loses it at a binding that is not;
+	// a pointer made of another local follows it, so this runs to a fixpoint.
+	let mut own: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	for (name, _) in bound {
+		own.insert(name.clone(), true)
+	}
+	let mut changed = true
+	while changed {
+		changed = false
+		for (name, value) in bound {
+			if (own.get(name) ?? false) && !check_function_own_pointer(value, words, own) {
+				own.insert(name.clone(), false)
+				changed = true
+			}
+		}
+	}
+	for root in accessed {
+		let name = root ?? return true
+		if !(own.get(name) ?? false) {
+			return true
+		}
+	}
+	return false
+}
+
+/// The variable a pointer expression starts from, through `offset`,
+/// `reading`, `writing` and `cast`, or nothing where it starts elsewhere.
+fn check_function_pointer_root(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> String? {
+	return match expr {
+		Expr::Variable(name, _) => words.resolve(name).clone(),
+		Expr::MethodCall { receiver, method, .. } => {
+			let made = words.resolve(method)
+			if made == "offset" || made == "reading" || made == "writing" || made == "cast" {
+				check_function_pointer_root(receiver, words)
+			} else {
+				null
+			}
+		},
+		else => null,
+	}
+}
+
+/// The `let`s of one name and the plain assignments to a variable among a
+/// block's own statements and its loops' bodies, with the value each binds.
+fn check_function_pointer_bindings(
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	mut out: Vec[(String, ref Expr)],
+) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, value, .. } => {
+				if names.len() == 1 {
+					out.push((words.resolve(names[0]).clone(), value))
+				}
+			},
+			Stmt::Assign { target, op, value } => {
+				match target {
+					Expr::Variable(name, _) => {
+						if op == null {
+							out.push((words.resolve(name).clone(), value))
+						}
+					},
+					else => {},
+				}
+			},
+			Stmt::For { body: inner, handler, .. } => {
+				check_function_pointer_bindings(inner, words, out)
+				match handler {
+					caught => check_function_pointer_bindings(caught, words, out),
+					null => {},
+				}
+			},
+			Stmt::While { body: inner, .. } => check_function_pointer_bindings(inner, words, out),
+			else => {},
+		}
+	}
+}
+
+/// Whether `value` is a pointer into one of the body's own places:
+/// `raw::address` or `raw::address_mut` of a place, the last value of an
+/// `unsafe` block or a block that is one, or one made of a local `own`
+/// holds as one by `offset`, `reading`, `writing` or `cast`.
+fn check_function_own_pointer(
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	own: ref collections::BTreeMap[String, bool],
+) -> bool {
+	return match value {
+		Expr::Call { func, args, .. } => {
+			let called = match func {
+				Expr::Path(segments, _) => path_text(segments, words),
+				else => "",
+			}
+			args.len() == 1 && (called == "raw::address" || called == "raw::address_mut")
+		},
+		Expr::MethodCall { .. } => {
+			let root = check_function_pointer_root(value, words) ?? return false
+			own.get(root) ?? false
+		},
+		Expr::Unsafe(block, _) => check_function_own_pointer_tail(block, words, own),
+		Expr::Block(block, _) => check_function_own_pointer_tail(block, words, own),
+		else => false,
+	}
+}
+
+fn check_function_own_pointer_tail(
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	own: ref collections::BTreeMap[String, bool],
+) -> bool {
+	if block.stmts.len() == 0 {
+		return false
+	}
+	return match block.stmts[block.stmts.len() - 1].node {
+		Stmt::Expr(last) => check_function_own_pointer(last, words, own),
+		else => false,
+	}
+}
+
+/// **The item type of each channel made without one**, once the body is
+/// walked (ADR-135 D2's rule, ADR-149 D1): filed for the emitter, which
+/// writes it where the channel is made, so every receive is typed below
+/// (`channel_items`); and a print of an item received on it (#3051), where
+/// the first `send` gave the item text, is written as its bytes
+/// (`printed_text`), as a print of text typed at the call is.
+fn check_function_channel_items(mut state: CheckState) sync {
+	// A number whose uses decided its type gives it to the channel it was
+	// sent on (ADR-285 D4: the type is written).
+	for (pair, number) in state.flow.channel_numbers {
+		let decided: String = state.facts.number_lets.get(number)?.clone() ?? continue
+		if !state.flow.channel_items.contains_key(pair) {
+			state.flow.channel_items.insert(
+				pair,
+				Ty::Named { name: decided, args: [], view: false },
+			)
+		}
+	}
+	for (pair, item) in state.flow.channel_items {
+		state.facts.channel_items.insert(pair, item.clone())
+	}
+	for (node, pair) in state.flow.received_prints {
+		let item: ref Ty = state.flow.channel_items.get(pair) ?? continue
+		if check_arguments_text(item) {
+			state.facts.printed_text.insert(node)
+		}
+	}
+}
+
+/// The function a call names, with or without brackets, `""` for any other.
+fn check_function_callee(file: ref ParsedView, func: ref Expr) -> String {
+	return match func {
+		Expr::Variable(symbol, _) => file.text(symbol).clone(),
+		Expr::Index { base, .. } => match base {
+			Expr::Variable(symbol, _) => file.text(symbol).clone(),
+			else => "",
+		},
+		else => "",
+	}
+}
+
+/// The type parameters a call of a shape walk writes in its brackets,
+/// `inner[T]()`, into `through`.
+fn check_function_handed_in_brackets(
+	file: ref ParsedView,
+	func: ref Expr,
+	typed: ref collections::BTreeMap[String, String],
+	mut through: collections::BTreeSet[String],
+) {
+	let mut named: Vec[String] = []
+	match func {
+		Expr::Index { index, .. } => {
+			match index {
+				Expr::Tuple(parts, _) => {
+					for part in parts {
+						check_function_name_in(file, part, named)
+					}
+				},
+				else => check_function_name_in(file, index, named),
+			}
+		},
+		else => {},
+	}
+	for name in named {
+		let parameter = typed.get(name)?.clone() ?? continue
+		through.insert(parameter)
+	}
+}
+
+fn check_function_name_in(file: ref ParsedView, expr: ref Expr, mut out: Vec[String]) {
+	match expr {
+		Expr::Variable(symbol, _) => out.push(file.text(symbol).clone()),
+		else => {},
+	}
+}
+
+/// **The generic functions of this file that hand their own type parameter
+/// to a shape walk** (ADR-type-kinds-v1 D11), added to `walks`: such a
+/// function needs the type's shape too, so it is copied up to the call where
+/// the type is known. A value of the type parameter, or the type itself, as
+/// an argument of a call of a shape walk. Whether one was added.
+fn check_function_walks_through(
+	file: ref ParsedView,
+	mut walks: collections::BTreeMap[String, String],
+) -> bool sync {
+	let mut added = false
+	for item in file.items {
+		match item.node {
+			Item::Fn { name, generics, args, body, .. } => {
+				let called = name ?? continue
+				let own = file.text(called)
+				let declared = check_function_declared(file, generics)
+				let mut walked = check_function_walked_already(walks, own)
+				if walked.len() == declared.len() {
+					continue
+				}
+				let before = walked.len()
+				// Each name that stands for a type parameter: its values, and
+				// the type parameter itself.
+				let taken = check_function_taken(file, args)
+				let mut held: collections::BTreeMap[String, String] = collections::BTreeMap()
+				check_function_brackets(file, args, declared, held)
+				let handed = check_function_handed_to_a_walk(
+					file,
+					body,
+					check_function_typed(declared, taken),
+					held,
+					check_function_holders(taken, ""),
+					walks,
+				)
+				for parameter in handed {
+					walked.insert(parameter.clone())
+				}
+				if walked.len() == before {
+					continue
+				}
+				// **A function that is a copy after all** asks its kind tests of
+				// the copy's type.
+				if before == 0 {
+					for parameter in declared {
+						if check_function_tests_kind_of(file, body, parameter) {
+							walked.insert(parameter.clone())
+						}
+					}
+					walks.remove(f"$test {own}")
+				}
+				check_function_keep_walk(walks, own, declared, walked, taken)
+				added = true
+			},
+			else => {},
+		}
+	}
+	return added
+}
+
+/// The parameters `walks` holds for `key` so far.
+fn check_function_walked_already(
+	walks: ref collections::BTreeMap[String, String],
+	key: String,
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for parameter in check_walk_names(walks.get(key)?.clone() ?? "") {
+		out.insert(parameter)
+	}
+	return out
+}
+
+/// The names in a body that stand for one of the type parameters `declared`:
+/// the parameter itself and each value of its type.
+fn check_function_typed(
+	declared: ref Vec[String],
+	taken: ref Vec[(String, String)],
+) -> collections::BTreeMap[String, String] {
+	let mut typed: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for parameter in declared {
+		typed.insert(parameter.clone(), parameter.clone())
+	}
+	for (name, written) in taken {
+		if declared.contains(written) {
+			typed.insert(name.clone(), written.clone())
+		}
+	}
+	return typed
+}
+
+/// The type each parameter of a function is written with, by its name, and
+/// `owner` for `self`: what a call `runner.show(v)` in its body is a method of.
+fn check_function_holders(
+	taken: ref Vec[(String, String)],
+	owner: String,
+) -> collections::BTreeMap[String, String] {
+	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for (name, written) in taken {
+		out.insert(name.clone(), written.clone())
+	}
+	if owner != "" {
+		out.insert("self", owner.clone())
+	}
+	return out
+}
+
+/// **The methods of a generic type that need its parameter's shape**
+/// (ADR-type-kinds-v1 D11, #3575), added to `walks` under `Type::method`:
+/// one that asks the parameter its kind or name, or hands a value of it, a
+/// parameter or a field of the type read through `self`, to a shape walk. Such
+/// a method is copied per type as a free function is, and `$slot
+/// Type::method` holds the place of the parameter in the type's brackets, for
+/// the call to find the type its receiver gives. **A method's own parameters
+/// are walked as a function's are** (#4711), behind the type's in the list,
+/// with `-` for their place, since an argument decides them; `$method name`
+/// holds every such method of that name. Whether one was added.
+fn check_function_methods_through(
+	file: ref ParsedView,
+	mut walks: collections::BTreeMap[String, String],
+) -> bool sync {
+	let declared = types_declared_in(file.items, file.words)
+	let mut added = false
+	for item in file.items {
+		match item.node {
+			Item::Impl { trait_name, target, methods, bounds, generics, .. } => {
+				if trait_name != null {
+					continue
+				}
+				let parameters = impl_parameters(file.words, target, declared)
+				let head = impl_head_bounds(generics, bounds)
+				let owner = file.text(target.name)
+				let mut held = check_function_fields_of_parameters(file, owner, target)
+				check_function_bracketed(file, "self", target.generics, parameters, held)
+				for method in methods {
+					match method.node {
+						Item::Fn { name, generics: own, args, body, .. } => {
+							if parameters.len() + own.len() == 0 {
+								continue
+							}
+							let called = name ?? continue
+							let key = f"{owner}::{file.text(called)}"
+							let mut names = parameters.clone()
+							names.extend(check_function_declared(file, own))
+							let mut walked = check_function_walked_already(walks, key)
+							if walked.len() == names.len() {
+								continue
+							}
+							let before = walked.len()
+							let taken = check_function_taken(file, args)
+							if before == 0 {
+								walked = check_function_walked_by(file, own, args, body)
+								for parameter in parameters {
+									if check_function_reflects_on(file, body, parameter) {
+										walked.insert(parameter.clone())
+									}
+								}
+								for g in head {
+									if parameters.contains(file.text(g.name))
+										&& check_function_bound_walks(file, g, body) {
+										walked.insert(file.text(g.name).clone())
+									}
+								}
+							}
+							let mut within = held.clone()
+							check_function_brackets(file, args, names, within)
+							let handed = check_function_handed_to_a_walk(
+								file,
+								body,
+								check_function_typed(names, taken),
+								within,
+								check_function_holders(taken, owner),
+								walks,
+							)
+							for parameter in handed {
+								walked.insert(parameter.clone())
+							}
+							if walked.len() == before {
+								continue
+							}
+							check_function_keep_walk(walks, key.clone(), names, walked, taken)
+							check_function_keep_functions(file, walks, key.clone(), body, walked)
+							let mut slots: Vec[String] = []
+							for parameter in names {
+								if !walked.contains(parameter) {
+									continue
+								}
+								let mut slot: String = "-"
+								let mut at = 0
+								for g in target.generics {
+									if slot == "-"
+										&& parameters.contains(parameter)
+										&& file.text(g.name) == parameter {
+										slot = f"{at}"
+									}
+									at += 1
+								}
+								slots.push(slot)
+							}
+							walks.insert(f"$slot {key}", slots.join(", "))
+							let method_name = f"$method {file.text(called)}"
+							let mut beside = check_walk_names(
+								walks.get(method_name)?.clone() ?? "",
+							)
+							if !beside.contains(key) {
+								beside.push(key)
+								walks.insert(method_name, beside.join(", "))
+							}
+							added = true
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return added
+}
+
+/// **The fields of a generic type that hold one of its parameters**
+/// (ADR-type-kinds-v1 D11), by the field's name, each with the parameter as
+/// the `impl` head `target` names it: `struct Box[T] { item: T }` under `impl
+/// Box[U]` is `item` holding `U`. Empty where this file does not declare it.
+fn check_function_fields_of_parameters(
+	file: ref ParsedView,
+	owner: String,
+	target: ref Type,
+) -> collections::BTreeMap[String, String] {
+	let mut held: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for item in file.items {
+		match item.node {
+			Item::Struct { name, generics, fields, .. } => {
+				if file.text(name) != owner || generics.len() != target.generics.len() {
+					continue
+				}
+				for field in fields {
+					if field.ty.generics.len() != 0 || field.ty.is_nullable || field.ty.is_tuple {
+						continue
+					}
+					let written = file.text(field.ty.name)
+					let mut at = 0
+					for g in generics {
+						if file.text(g.name) == written {
+							held.insert(
+								file.text(field.name).clone(),
+								file.text(target.generics[at].name).clone(),
+							)
+						}
+						at += 1
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return held
+}
+
+/// **The type parameters a body hands to a shape walk** (ADR-type-kinds-v1
+/// D11): an argument of a call of a shape walk, a function or a method, that
+/// is a name `typed` holds, or a field of `self` that `held` holds, where it
+/// decides what the callee walks (`$at`).
+fn check_function_handed_to_a_walk(
+	file: ref ParsedView,
+	body: ref Block,
+	typed: ref collections::BTreeMap[String, String],
+	held: ref collections::BTreeMap[String, String],
+	holders: ref collections::BTreeMap[String, String],
+	walks: ref collections::BTreeMap[String, String],
+) -> collections::BTreeSet[String] sync {
+	let mut through: collections::BTreeSet[String] = collections::BTreeSet()
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Call { func, args: given, .. } => {
+				let callee: String = match func {
+					Expr::Path(segments, _) => path_text(segments, file.words),
+					else => check_function_callee(file, func),
+				}
+				if walks.contains_key(callee) {
+					check_function_handed_in_brackets(file, func, typed, through)
+				}
+				check_function_handed_by(file, given, callee, typed, held, walks, through)
+			},
+			Expr::MethodCall { receiver, method, args: given, .. } => {
+				let called = walks.get(f"$method {file.text(method)}") ?? continue
+				let holder: String = match receiver {
+					Expr::Variable(symbol, _) => holders.get(file.text(symbol))?.clone() ?? "",
+					else => "",
+				}
+				for callee in check_walk_names(called) {
+					// A receiver of another written type has another method.
+					if holder == "" || callee.starts_with(f"{holder}::") {
+						check_function_handed_by(file, given, callee, typed, held, walks, through)
+						check_function_handed_by_receiver(
+							file,
+							receiver,
+							callee,
+							held,
+							walks,
+							through,
+						)
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return through
+}
+
+/// **The type parameters in the brackets of each parameter's type**, `T` of
+/// `b: ref Box[T]`, into `held` (`check_function_bracketed`).
+fn check_function_brackets(
+	file: ref ParsedView,
+	args: ref Vec[FnArg],
+	declared: ref Vec[String],
+	mut held: collections::BTreeMap[String, String],
+) {
+	for arg in args {
+		check_function_bracketed(file, file.text(arg.name), arg.ty.generics, declared, held)
+	}
+}
+
+/// The names of `declared` in the brackets of the type of `value`, into
+/// `held` under `$of value place`.
+fn check_function_bracketed(
+	file: ref ParsedView,
+	value: String,
+	brackets: ref Vec[Type],
+	declared: ref Vec[String],
+	mut held: collections::BTreeMap[String, String],
+) {
+	let mut at = 0
+	for one in brackets {
+		if one.generics.len() == 0 && declared.contains(file.text(one.name)) {
+			held.insert(f"$of {value} {at}", file.text(one.name).clone())
+		}
+		at += 1
+	}
+}
+
+/// **What a method call hands on through its receiver** (#4711): `self.tell()`
+/// where `tell` walks a parameter of the type, whose place in the type's
+/// brackets `$slot` holds.
+fn check_function_handed_by_receiver(
+	file: ref ParsedView,
+	receiver: ref Expr,
+	callee: String,
+	held: ref collections::BTreeMap[String, String],
+	walks: ref collections::BTreeMap[String, String],
+	mut through: collections::BTreeSet[String],
+) {
+	let value: String = match receiver {
+		Expr::Variable(symbol, _) => file.text(symbol).clone(),
+		else => return,
+	}
+	for slot in check_walk_names(walks.get(f"$slot {callee}")?.clone() ?? "") {
+		let parameter = held.get(f"$of {value} {slot}")?.clone() ?? continue
+		through.insert(parameter)
+	}
+}
+
+/// What one call of `callee` with `given` hands on, into `through`.
+fn check_function_handed_by(
+	file: ref ParsedView,
+	given: ref Vec[Expr],
+	callee: String,
+	typed: ref collections::BTreeMap[String, String],
+	held: ref collections::BTreeMap[String, String],
+	walks: ref collections::BTreeMap[String, String],
+	mut through: collections::BTreeSet[String],
+) {
+	if !walks.contains_key(callee) {
+		return
+	}
+	let places = check_walk_names(walks.get(f"$at {callee}")?.clone() ?? "-1")
+	let mut at = 0
+	for arg in given {
+		let decides = places.contains(f"{at}") || places.contains("-1")
+		at += 1
+		if !decides {
+			continue
+		}
+		let parameter: String = match arg {
+			Expr::Variable(symbol, _) => typed.get(file.text(symbol))?.clone() ?? continue,
+			Expr::Field { base, name, .. } => match base {
+				Expr::Variable(symbol, _) => {
+					if file.text(symbol) != "self" {
+						continue
+					}
+					held.get(file.text(name))?.clone() ?? continue
+				},
+				else => continue,
+			},
+			else => continue,
+		}
+		through.insert(parameter)
+	}
+}
+
+/// **A `pub` generic of `std` is no shape walk** (ADR-type-kinds-v1 D11,
+/// `NK1389`): `std` is lowered once, before the programs that use it exist,
+/// so no copy per type can be made of it. Each such function of this file,
+/// with the arm or member that makes it one. Raised by the check of `std`
+/// alone (`check_function_shape_walks_in_std`).
+pub fn check_function_public_shape_walks(
+	file: ref ParsedView,
+	walks: ref collections::BTreeMap[String, String],
+) -> Vec[CheckFinding] {
+	let mut refused: Vec[CheckFinding] = []
+	for item in file.items {
+		match item.node {
+			Item::Fn { name, generics, body, is_public, .. } => {
+				let called = name ?? continue
+				let own = file.text(called)
+				if !is_public || generics.len() == 0 {
+					continue
+				}
+				let parameter: String = check_walk_names(walks.get(own)?.clone() ?? "")
+					.get(0)
+					?.clone()
+					?? continue
+				let (what, at) = check_function_shape_reason(file, body, parameter, walks)
+				let span: Span = file.spans.get(at)?.clone() ?? item.span.clone()
+				refused.push(CheckFinding {
+					severity: CheckSeverity::Error,
+					span: span,
+					code: "NK1389",
+					message: f"`{own}` is a shape walk, which `std` cannot copy per type: {what} needs the shape of `{parameter}`.",
+					notes: [
+						"`std` is lowered once, before the programs that use it exist, so no copy per type can be made of a `pub` generic there (ADR-type-kinds-v1 D11).",
+					],
+					help: "Write the `match` with arms that only narrow (`Text`, `Bytes`, `I64`, ..., `else`), a kind test written once; or keep the function out of `std`'s public names.",
+					labels: [],
+					edit: null,
+				})
+			},
+			else => {},
+		}
+	}
+	return refused
+}
+
+/// **What makes a function a shape walk on `parameter`** (ADR-type-kinds-v1
+/// D11), said for a reader, and the node it stands at (`0` where none is
+/// found): an arm binding a type, a member of the type, a call of a shape
+/// walk.
+fn check_function_shape_reason(
+	file: ref ParsedView,
+	body: ref Block,
+	parameter: String,
+	walks: ref collections::BTreeMap[String, String],
+) -> (String, u32) {
+	let tested = check_function_kind_tests_in(file, body, parameter)
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Match { value, arms, .. } => match value {
+				Expr::Path(segments, at) => {
+					if segments.len() != 2
+						|| file.text(segments[0]) != parameter
+						|| file.text(segments[1]) != "kind"
+						|| tested.contains(at.get()) {
+						continue
+					}
+					for arm in arms {
+						let read: (String, Vec[String])? = check_reflect_arm(
+							file.words,
+							arm.pattern,
+						)
+						let (case, names) = read ?? continue
+						if names.len() != 0 || !check_function_test_case(case) {
+							let mut written: String = case.clone()
+							if names.len() > 0 {
+								written = f"{case}({names.join(", ")})"
+							}
+							return (
+								f"the arm `{written}` of the `match` on `{parameter}::kind`",
+								at.get(),
+							)
+						}
+					}
+				},
+				else => {},
+			},
+			Expr::Path(segments, at) => {
+				if segments.len() == 2
+					&& file.text(segments[0]) == parameter
+					&& file.text(segments[1]) != "kind" {
+					return (f"`{parameter}::{file.text(segments[1])}`", at.get())
+				}
+			},
+			Expr::Call { func, .. } => match func {
+				Expr::Variable(symbol, at) => {
+					let callee = file.text(symbol)
+					if walks.contains_key(callee) {
+						return (f"the call of the shape walk `{callee}`", at.get())
+					}
+				},
+				else => {},
+			},
+			else => {},
+		}
+	}
+	return (f"`{parameter}` in its parameter list", 0)
+}

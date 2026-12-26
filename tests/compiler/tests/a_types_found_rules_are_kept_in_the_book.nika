@@ -1,0 +1,52 @@
+// ADR-369 D4 as amended on 2026-12-16 (#3974): the rules a type's search
+// kept are in `nikaia.proofs`, by file, type, walk and the digest of the
+// type's candidates, and a build from that book starts from them alone: a
+// `--locked` build adopts it, and it writes the same book. packages/yaml's
+// Writer keeps `column >= 0` and `open_ended >= 0`; its Loader keeps none.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+	if !out.ok {
+		println(f"setup failed: {script}\n{out.stderr}")
+	}
+	return out.stdout.trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let repo = root()
+	let at = tmp.path().to_text()
+	sh(
+		at,
+		f"mkdir yaml && cd {repo}/packages/yaml && tar --exclude=./target -cf - . | tar -xf - -C {at}/yaml && : > {at}/yaml/nikaia.proofs",
+	)
+	let p = f"{at}/yaml"
+	let env = [("RUST_BACKTRACE", "0")]
+	let first = process::command(nikaia, ["build", "--no-cache"]).dir(p).envs(env.clone()).run()
+	println(f"built from no book: {first.code}")
+	// Each line's place without its digest, and the rules kept.
+	println(sh(p, "grep ' invariant .*/rules/' nikaia.proofs | awk '{ sub(/\\/[^\\/]*$/, \"\", $3); print $3, $4 }' | sort"))
+	sh(p, "cp nikaia.proofs first.proofs && rm -rf target")
+	let locked = process::command(nikaia, ["build", "--no-cache", "--locked"]).dir(p).envs(env).run()
+	println(f"--locked from the book: {locked.code}")
+	if locked.code != 0 {
+		println(locked.stderr.replace(p, "yaml"))
+	}
+}

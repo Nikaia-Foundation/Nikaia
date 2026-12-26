@@ -1,0 +1,391 @@
+// crates/nikaia-compiler/src/emit_out.nika
+//
+// **The text the emitter writes and where each part of it came from**, moved
+// from `emit/mod.rs` (ADR-294, #125, #558): the buffer, and one entry for every
+// run of it that a source span wrote. Entries are kept in the order they were
+// recorded, so "innermost first" survives an `append`. The compiler's
+// `SourceMap` is built from them once, when the module is done.
+//
+// Also here since #1180 (`String::pop`, `String::insert_str`): taking a `&`
+// back off the end of the buffer, and text put in after the first `{` or
+// before the last `}`, the map moved along.
+
+/// One run of the generated text and the source span that wrote it.
+pub struct EmitMapEntry {
+	pub start: i64,
+	pub end: i64,
+	pub source: Span,
+	pub unit: i64,
+}
+
+/// **A check the language makes, at its place in the generated text**
+/// (ADR-prover-checks-v2 D14): `at` is the byte where Rust's panic names
+/// it, `what` what was proved of it (`index inside the list`, `sum inside
+/// i64`), or for a check the walk did not prove its kind alone (`sum`), so
+/// that a proved place another check of the same kind shares is left out of
+/// the table rather than blamed for it.
+pub struct EmitCheck {
+	pub at: i64,
+	pub what: String,
+	pub proved: bool,
+}
+
+/// The checks of a module's text as they read once it is placed `by` bytes
+/// into a larger file (`emit_out_placed`).
+pub fn emit_out_checks_placed(mut checks: Vec[EmitCheck], by: i64) {
+	for mut check in checks {
+		check.at += by
+	}
+}
+
+/// The narrowest entry of a source map whose emitted text covers `offset`:
+/// the map holds the innermost first, as the emitter records a node before
+/// anything that encloses it.
+pub fn emit_out_locate(entries: ref Vec[EmitMapEntry], offset: i64) -> EmitMapEntry? {
+	entries.iter().find(fn(entry) { entry.start <= offset && offset < entry.end })?.clone()
+}
+
+/// A source map as it reads once its module's text has been placed `by` bytes
+/// into a larger file, and tagged with the file it came from: a program of
+/// several modules is emitted one module at a time and joined, and this keeps
+/// ADR-300's promise across the join.
+pub fn emit_out_placed(mut entries: Vec[EmitMapEntry], by: i64, unit: i64) {
+	for mut entry in entries {
+		entry.start += by
+		entry.end += by
+		entry.unit = unit
+	}
+}
+
+/// Where the place `at` stands once `cut` bytes before it are gone: within
+/// the `length` bytes left, and 0 for a place in what was cut.
+fn emit_after_cut(at: i64, cut: i64, length: i64) -> i64 {
+	if cut < 0 || at <= cut { return 0 }
+	return (at - cut).clamp(0, length)
+}
+
+/// The generated text so far, and the map of it.
+pub struct EmitOut {
+	pub buf: String,
+	pub entries: Vec[EmitMapEntry],
+	/// How many `unsafe { … }` blocks of a proved operation the text being
+	/// written is inside (ADR-prover-checks-v2 D11): a proved read inside a proved index
+	/// writes no second `unsafe`, which `rustc` would call unnecessary.
+	pub unsafe_depth: i64,
+	/// The checks written at `proven-*-checks:keep`, for the table of sites
+	/// (ADR-prover-checks-v2 D14).
+	pub checks: Vec[EmitCheck],
+}
+
+impl EmitOut {
+	/// An empty buffer and an empty map.
+	pub fn empty() -> EmitOut {
+		return EmitOut { buf: "", entries: [], unsafe_depth: 0, checks: [] }
+	}
+
+	pub fn push(ref mut self, text: String) {
+		self.buf.push_str(text)
+	}
+
+	/// Opens the `unsafe` block a proved operation stands in: `unsafe { `,
+	/// only where no such block is open already (ADR-prover-checks-v2 D11),
+	/// neither one of this buffer's nor, `outer` above zero, the program's own
+	/// `unsafe` the text stands in (#3628).
+	fn open_unsafe(ref mut self, outer: i64) {
+		if self.unsafe_depth == 0 && outer == 0 {
+			self.buf.push_str("unsafe { ")
+		}
+		self.unsafe_depth += 1
+	}
+
+	/// Closes what `open_unsafe` opened: ` }` once the outermost is done.
+	fn close_unsafe(ref mut self, outer: i64) {
+		self.unsafe_depth -= 1
+		if self.unsafe_depth == 0 && outer == 0 {
+			self.buf.push_str(" }")
+		}
+	}
+
+	/// **Whether the text from `start` begins with an `unsafe { … }` block and
+	/// goes on after it** (ADR-prover-checks-v2 D11): `unsafe { add(i, 3) } == n` as a
+	/// statement or a tail, which Rust reads as the block statement and then
+	/// a stray `== n`, so the caller writes it in brackets. **A field or a
+	/// call read off the block goes on it** (#2346): Rust reads a `.` or a
+	/// `?` after a block statement as part of it, and what follows as the
+	/// rest of that expression, so `unsafe { read(&t, 0) }.0 == 1` needs no
+	/// brackets, and brackets there are `unused_parens`.
+	fn block_headed_from(ref self, start: i64) -> bool {
+		let text = self.buf.bytes[start..].text() catch { return false }
+		if !text.starts_with("unsafe { ") { return false }
+		let mut depth = 0
+		let mut at = 0
+		for b in text.bytes() {
+			at += 1
+			if b as i64 == 123 { depth += 1 }
+			if b as i64 == 125 {
+				depth -= 1
+				if depth == 0 {
+					if at >= text.bytes.len() {
+						return false
+					}
+					let rest = text.bytes[at..].text() catch { return true }
+					return !rest.starts_with(".") && !rest.starts_with("?")
+				}
+			}
+		}
+		return false
+	}
+
+	/// **Brackets around a `*` read that wrap all the text from `start`**
+	/// are taken off (#3802): `(*r.pattern)` as a whole `match` subject is
+	/// rustc's `unused_parens`, where `*r.pattern` reads the same place. The
+	/// map moves along. **A tuple that starts with a `*` read keeps them**:
+	/// `(*(&xs[i]) == "a", v)` without them is two subjects, which rustc
+	/// refuses.
+	fn unwrap_deref_from(ref mut self, start: i64) {
+		let text: String = self.buf.bytes[start..].text() catch { return }
+		if !text.starts_with("(*") || !text.ends_with(")") {
+			return
+		}
+		let mut depth = 0
+		let mut at = 0
+		for b in text.bytes() {
+			at += 1
+			if b as i64 == 44 && depth == 1 {
+				return
+			}
+			if b as i64 == 40 {
+				depth += 1
+			}
+			if b as i64 == 41 {
+				depth -= 1
+				if depth == 0 && at < text.bytes.len() {
+					return
+				}
+			}
+		}
+		let head: String = self.buf.bytes[..<start].text() catch { return }
+		let inner: String = text.bytes[1..<text.bytes.len() - 1].text() catch { return }
+		self.buf = f"{head}{inner}"
+		self.shift_entries(start + 1, -1)
+		let end = self.buf.bytes.len()
+		for mut entry in self.entries {
+			if entry.end > end {
+				entry.end = end
+			}
+		}
+		for mut check in self.checks {
+			if check.at > end {
+				check.at = end
+			}
+		}
+	}
+
+	/// Where what is about to be written starts.
+	pub fn mark(ref self) -> i64 {
+		return self.buf.bytes.len()
+	}
+
+	/// **A check about to be written** (ADR-prover-checks-v2 D14): what is
+	/// written next is the operation Rust's panic places the check at.
+	fn check(ref mut self, what: String, proved: bool) {
+		self.checks.push(EmitCheck { at: self.buf.bytes.len(), what: what.clone(), proved: proved })
+	}
+
+	/// Record that everything written since `start` came from `span`. Called
+	/// only after the writing succeeded. The emitter writes one module at a
+	/// time and does not know which: the driver stamps the unit when it joins
+	/// them.
+	pub fn record(ref mut self, span: ref Span, start: i64) {
+		let end = self.buf.bytes.len()
+		self.entries.push(EmitMapEntry {
+			start: start,
+			end: end,
+			source: Span { start: span.start, end: span.end },
+			unit: 0,
+		})
+	}
+
+	/// Text of its own was put in at `at`, `by` bytes long: every entry that
+	/// starts or ends at or after it moves along.
+	/// **Each harness takes the unit's contracted functions by their
+	/// contract** (#2725, ADR-proof-kani-v1 D3): the line `EMIT_KANI_STUBS`
+	/// and a name becomes a `#[kani::stub_verified(g)]` for each function
+	/// `g` of `contracted` but that name. The map moves along.
+	pub fn kani_stubs(ref mut self, contracted: ref collections::BTreeSet[String]) {
+		let mut from = 0
+		while true {
+			// Each cut lies in the text it was found in: the marker holds no
+			// line break, so the first one ends its line after it.
+			if from < 0 || from > self.buf.bytes.len() {
+				return
+			}
+			let rest: String = self.buf.bytes[from..].text() catch { return }
+			let found = rest.find(EMIT_KANI_STUBS) ?? return
+			let offset = found.start.bytes()
+			if offset < 0 || offset > rest.bytes.len() {
+				return
+			}
+			let at = from + offset
+			if at < 0 || at > self.buf.bytes.len() {
+				return
+			}
+			let tail: String = self.buf.bytes[at..].text() catch { return }
+			let ended = tail.find("\n") ?? return
+			let line = ended.start.bytes()
+			if line < EMIT_KANI_STUBS.bytes.len() || line >= tail.bytes.len() {
+				return
+			}
+			let own: String = tail.bytes[EMIT_KANI_STUBS.bytes.len()..<line].text() catch { return }
+			let mut stubs: String = ""
+			for each in contracted {
+				if each != own {
+					stubs.push_str(f"#[kani::stub_verified({each})]\n")
+				}
+			}
+			let head: String = self.buf.bytes[..<at].text() catch { return }
+			let after: String = tail.bytes[line + 1..].text() catch { return }
+			let cut = at + line + 1
+			let next = at + stubs.bytes.len()
+			self.buf = f"{head}{stubs}{after}"
+			self.shift_entries(cut, stubs.bytes.len() - line - 1)
+			from = next
+		}
+	}
+
+	fn shift_entries(ref mut self, at: i64, by: i64) {
+		for mut entry in self.entries {
+			if entry.start >= at {
+				entry.start += by
+			}
+			if entry.end >= at {
+				entry.end += by
+			}
+		}
+		for mut check in self.checks {
+			if check.at >= at {
+				check.at += by
+			}
+		}
+	}
+
+	/// **Takes back a `&` just written**, where what follows is already the
+	/// reference it asked for (0.0.250): `&*get(&v, i)` is `get(&v, i)`, and
+	/// the long form is what `clippy` refuses in `std`. Not `&&`, which is the
+	/// operator, and not `&mut `, which ends in a space. A `&` at the end of the
+	/// buffer is inside no recorded span, so the map is untouched.
+	fn take_lend(ref mut self) -> bool {
+		if self.buf.ends_with("&") && !self.buf.ends_with("&&") {
+			self.buf.pop()
+			let end = self.buf.bytes.len()
+			for mut check in self.checks {
+				if check.at > end {
+					check.at = end
+				}
+			}
+			return true
+		}
+		return false
+	}
+
+	/// Insert text just inside the first `{`, moving the map entries after it.
+	fn insert_after_first_brace(ref mut self, text: String) {
+		let brace = self.buf.find("{") ?? return
+		let at = self.buf.before(brace.end).bytes.len()
+		self.buf.insert_str(at, text)
+		self.shift_entries(at, text.bytes.len())
+	}
+
+	/// The same, just before the last `}`.
+	/// Insert `text` at byte `at`, moving the map entries behind it.
+	fn insert_at(ref mut self, at: i64, text: String) {
+		self.buf.insert_str(at, text)
+		self.shift_entries(at, text.bytes.len())
+	}
+
+	fn insert_before_last_brace(ref mut self, text: String) {
+		let brace = self.buf.rfind("}") ?? return
+		let at = self.buf.before(brace.start).bytes.len()
+		self.buf.insert_str(at, text)
+		self.shift_entries(at, text.bytes.len())
+	}
+
+	/// **Writes `text` with `inner` in place of `marker`** (ADR-300 D9,
+	/// #2199): `inner`'s map entries move to where it lands, so a body
+	/// wrapped in text of its own (a task's closure) keeps its `.nika` lines.
+	/// A `text` without `marker` is written as it is.
+	fn push_around(ref mut self, text: String, marker: String, inner: ref EmitOut) {
+		if !text.contains(marker) {
+			self.buf.push_str(text)
+			return
+		}
+		let at = text.find(marker) ?? return
+		self.buf.push_str(text.before(at.start))
+		let offset = self.buf.bytes.len()
+		self.buf.push_str(inner.buf)
+		for entry in inner.entries {
+			self.entries.push(EmitMapEntry {
+				start: entry.start + offset,
+				end: entry.end + offset,
+				source: Span { start: entry.source.start, end: entry.source.end },
+				unit: entry.unit,
+			})
+		}
+		for check in inner.checks {
+			self.checks.push(EmitCheck {
+				at: check.at + offset,
+				what: check.what.clone(),
+				proved: check.proved,
+			})
+		}
+		self.buf.push_str(text.after(at.end))
+	}
+
+	/// The same without the `lead` it begins with and the `tail` it ends
+	/// with; what the map says of those is said of what is left.
+	fn without(ref self, lead: String, tail: String) -> EmitOut {
+		let mut out = EmitOut::empty()
+		let rest = self.buf.strip_prefix(lead) ?? ""
+		out.buf.push_str(rest.strip_suffix(tail) ?? rest)
+		let cut = lead.bytes.len()
+		let length = out.buf.bytes.len()
+		for entry in self.entries {
+			out.entries.push(EmitMapEntry {
+				start: emit_after_cut(entry.start, cut, length),
+				end: emit_after_cut(entry.end, cut, length),
+				source: entry.source,
+				unit: entry.unit,
+			})
+		}
+		for check in self.checks {
+			out.checks.push(EmitCheck {
+				at: emit_after_cut(check.at, cut, length),
+				what: check.what.clone(),
+				proved: check.proved,
+			})
+		}
+		return out
+	}
+
+	/// Append a scratch buffer, moving its map entries into place. Order is
+	/// preserved, so "innermost first" survives.
+	pub fn append(ref mut self, other: EmitOut) {
+		let offset = self.buf.bytes.len()
+		self.buf.push_str(other.buf)
+		for entry in other.entries {
+			self.entries.push(EmitMapEntry {
+				start: entry.start + offset,
+				end: entry.end + offset,
+				source: entry.source,
+				unit: entry.unit,
+			})
+		}
+		for check in other.checks {
+			self.checks.push(EmitCheck {
+				at: check.at + offset,
+				what: check.what.clone(),
+				proved: check.proved,
+			})
+		}
+	}
+}

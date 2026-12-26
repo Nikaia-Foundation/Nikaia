@@ -1,0 +1,30 @@
+// **A limit that throws holds of every depth a result came back from**
+// (ADR-prover-found-facts-v1 D8, #4791).
+
+struct TooDeep { at: i64 }
+
+impl Error for TooDeep {
+	fn message(self) -> String {
+		return f"too deep at {self.at}"
+	}
+}
+
+fn read(left: i64, depth: i64) -> i64 throws {
+	throw TooDeep { at: depth } if depth > 512
+	if left <= 0 { return 0 }
+	let below = read(left - 1, depth + 1)
+	return 1 + below
+}
+
+fn asked(left: i64, d: i64) -> i64 throws {
+	let n = read(left, d)
+	assert(n <= 512 - d)
+	return n
+}
+
+fn main() throws {
+	println(asked(3, 2))
+	println(asked(3, 511)) catch {
+		e => println(e.message()),
+	}
+}

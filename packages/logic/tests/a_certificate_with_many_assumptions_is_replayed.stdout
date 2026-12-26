@@ -1,0 +1,4 @@
+proved 397/pre:l201f0
+stats: conflicts 0, theory conflicts 1, lemmas 1 (repeated 0), decisions 0, restarts 0, eliminations 1, pivots 198
+every negation, checked: true
+a negation left out, checked: false

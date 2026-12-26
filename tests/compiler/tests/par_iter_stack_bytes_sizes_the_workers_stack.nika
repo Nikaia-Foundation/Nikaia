@@ -1,0 +1,20 @@
+// `stack_bytes:` on the `par_iter` chain gives the walk's workers a stack of
+// that size (ADR-host-primitives-v1 D2, #4181): a deep recursion that the
+// pool's own stack would not hold runs, beside `limit:` or alone, and the
+// values come back in input order.
+fn depth(n: i64) -> i64 {
+	if n == 0 { return 0 }
+	return 1 + depth(n - 1)
+}
+
+fn main() throws {
+	let xs = [100000, 200000, 300000]
+	let both: Vec[i64] = xs.par_iter(limit: 2, stack_bytes: 512 * 1024 * 1024).map(fn(x) {
+		depth(x)
+	}).collect()
+	println(f"{both[0]} {both[1]} {both[2]}")
+	let alone: Vec[i64] = xs.par_iter(stack_bytes: 512 * 1024 * 1024).map(fn(x) {
+		depth(x) + 1
+	}).collect()
+	println(f"{alone[0]} {alone[1]} {alone[2]}")
+}

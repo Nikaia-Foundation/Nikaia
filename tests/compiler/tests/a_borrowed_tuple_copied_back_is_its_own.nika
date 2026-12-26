@@ -1,0 +1,40 @@
+// What a lent tuple hands back when it is no view (#3566): a tuple
+// parameter, a copy written with `.clone()`, a tuple whose parts all copy,
+// and a part copied out of a tuple taken apart.
+fn own(t: (String, i64)) -> (String, i64) sync {
+	return t
+}
+
+fn copied(pairs: ref Vec[(String, i64)]) -> (String, i64)? sync {
+	for p in pairs {
+		return p.clone()
+	}
+	return null
+}
+
+fn numbers(pairs: ref Vec[(i64, i64)]) -> (i64, i64)? sync {
+	for p in pairs {
+		return p
+	}
+	return null
+}
+
+fn got(pairs: ref Vec[(String, i64)]) -> (String, i64)? sync {
+	match pairs.get(0) {
+		null => return null,
+		e => return e.clone(),
+	}
+}
+
+fn named(pairs: ref Vec[(String, i64)]) -> String sync {
+	for (s, _n) in pairs {
+		return s.clone()
+	}
+	return ""
+}
+
+fn main() throws {
+	let v: Vec[(String, i64)] = [("a", 1)]
+	let w: Vec[(i64, i64)] = [(2, 3)]
+	println(f"{own(("b", 2)).1} {copied(v)?.1 ?? 0} {numbers(w)?.1 ?? 0} {got(v)?.1 ?? 0} {named(v)}")
+}

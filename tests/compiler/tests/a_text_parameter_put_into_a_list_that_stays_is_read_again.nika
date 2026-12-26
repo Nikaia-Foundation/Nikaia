@@ -1,0 +1,50 @@
+// Known defect: A text parameter put into a local list literal draws NK2105 at a caller that reads its argument again (#3944)
+// ADR-views-v5 D5: a list built in a function lends what it is given while
+// it stays there; building it is not keeping. So a caller that reads its
+// argument again after the call is not refused, whether the list is only
+// read in place, declared `Vec[String]` or handed to a `ref Vec[String]`.
+fn hold(keep s: String) -> String {
+	return s
+}
+
+fn parse(text: String) -> i64 {
+	let l = [text]
+	return l.len()
+}
+
+fn total(l: ref Vec[String]) -> i64 {
+	let mut n = 0
+	for x in l {
+		n = n + x.bytes.len()
+	}
+	return n
+}
+
+fn typed(text: String) -> i64 {
+	let l: Vec[String] = [text]
+	return total(l)
+}
+
+fn listed(text: String) -> i64 {
+	let l = [text]
+	return total(l)
+}
+
+fn lent(text: String) -> i64 {
+	let l: Vec[ref String] = [text]
+	return l.len()
+}
+
+fn main() throws {
+	let mut t = String()
+	t.push_str("abc")
+	println(parse(t))
+	println(t)
+	println(typed(t))
+	println(t)
+	println(listed(t))
+	println(t)
+	println(lent(t))
+	println(t)
+	println(hold(t))
+}

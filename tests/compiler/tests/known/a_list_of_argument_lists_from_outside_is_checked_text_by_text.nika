@@ -1,0 +1,16 @@
+// Known defect: A list of argument lists with a word from outside, handed to a function that runs process::command, is an internal compiler error (#4735)
+use std::io
+use std::process
+
+fn all(calls: Vec[Vec[String]]) throws {
+	for args in calls { print(process::command("echo", args.clone()).run().stdout) }
+}
+
+fn main() throws {
+	for _ in 0..<2 {
+		let word = io::read_line() ?? ""
+		let mut calls: Vec[Vec[String]] = [["fixed"]]
+		calls.push([word])
+		all(calls) catch { println(f"refused: {error}") }
+	}
+}

@@ -1,0 +1,359 @@
+// crates/nikaia-std/src/runtime/ip_address.nika
+//
+// **`std::net`'s IP address**, a Nikaia type
+// ([ADR-ip-address-v1](../../../../docs/specification/adr/adr-ip-address-v1.md)
+// D1-D3): the four or sixteen bytes of an address, read from text by a
+// grammar, masked and written back as text here. `net.rs` names it
+// `net::IpAddr` and hands it to and from the host's `std::net::IpAddr` where a
+// connection's peer crosses over, one conversion with no decision in it
+// (ADR-platform-layer-v1 D2, D5).
+
+/// **An IP address** (D1): an IPv4 address's four bytes or an IPv6 address's
+/// sixteen, in network order. It copies, compares and hashes by its bytes, so
+/// it is a map's key; its Rust has the layout of `std::net::IpAddr`.
+pub enum IpAddr {
+	V4(Array[u8, 4]),
+	V6(Array[u8, 16]),
+}
+
+/// One piece of an IPv6 address between colons: a group of sixteen bits, or
+/// the dotted quad RFC 4291 2.2 lets stand for the last two.
+enum Piece {
+	Group(i64),
+	Quad(Array[u8, 4]),
+}
+
+/// **An address as it is written** (D2): a dotted quad, or an IPv6 address
+/// in RFC 4291 2.2's text, with at most one `::` and a dotted quad at its
+/// end. The grammar reads the pieces; `v6_of` says whether they make sixteen
+/// bytes, and the entry's `null` is an input that is no address.
+grammar IpText {
+	rule WS = "" -> { }
+	entry rule address -> IpAddr? =
+		q:Quad eof -> { IpAddr::V4(q) }
+		| l:Pieces "::" r:Pieces eof -> { v6_of(l, r, true) }
+		| g:Pieces eof -> { v6_of(g, [], false) }
+	rule Quad -> Array[u8, 4] = a:Octet "." b:Octet "." c:Octet "." d:Octet -> { [a, b, c, d] }
+	rule Octet -> u8 = t:text(digit{1,3}) if(an_octet(t)) -> { decimal_of(t) as u8 }
+	rule Pieces -> Vec[Piece] = ps:list(Item, ":") -> { ps }
+	rule Item -> Piece =
+		q:Quad -> { Piece::Quad(q) }
+		| h:text(hex_digit{1,4}) -> { Piece::Group(group_of(h)) }
+}
+
+/// A part of a dotted quad: 0 to 255, and no leading zero but in `0` itself.
+fn an_octet(t: String) -> bool sync {
+	if t.bytes.len() > 1 && t.starts_with("0") {
+		return false
+	}
+	return decimal_of(t) <= 255
+}
+
+/// The decimal digits `t` holds, as a number; at most three of them, as
+/// the grammar's `digit{1,3}` hands over. A longer number, or another
+/// character, is no octet: 256.
+fn decimal_of(t: String) -> i64 sync {
+	let mut n = 0
+	for b in t.bytes {
+		let digit = b as i64 - 48
+		let so_far = n
+		if so_far < 0 || so_far > 99 || digit < 0 || digit > 9 {
+			return 256
+		}
+		n = so_far * 10 + digit
+	}
+	return n
+}
+
+/// The hexadecimal digits `t` holds, either case, as a number; at most four,
+/// as the grammar's `hex_digit{1,4}` hands over. A longer number, or another
+/// character, is no group: 65536, which `v6_of` refuses.
+fn group_of(t: String) -> i64 sync {
+	let mut n = 0
+	for b in t.bytes {
+		let v = b as i64
+		let d = if v <= 57 { v - 48 } else if v <= 70 { v - 55 } else { v - 87 }
+		let so_far = n
+		if so_far < 0 || so_far > 4095 || d < 0 || d > 15 {
+			return 65536
+		}
+		n = so_far * 16 + d
+	}
+	return n
+}
+
+/// The groups `pieces` stand for, a dotted quad as its two, onto `into`;
+/// how many dotted quads there were, and whether the last piece was one.
+fn groups_into(pieces: Vec[Piece], mut into: Vec[i64]) -> (i64, bool) sync {
+	let mut quads = 0
+	let mut last_quad = false
+	for p in pieces {
+		last_quad = false
+		match p {
+			Piece::Group(g) => into.push(g),
+			Piece::Quad(q) => {
+				// A second dotted quad is too many already (`v6_of`).
+				let seen = quads
+				if seen < 0 || seen > 1 {
+					return (seen, false)
+				}
+				quads = seen + 1
+				last_quad = true
+				into.push(q[0] as i64 * 256 + q[1] as i64)
+				into.push(q[2] as i64 * 256 + q[3] as i64)
+			},
+		}
+	}
+	return (quads, last_quad)
+}
+
+/// **The IPv6 address the pieces make** (RFC 4291 2.2): `left`, the zero
+/// groups a `::` stands for where `compressed`, then `right`. Eight groups
+/// without a `::`, at most seven with one, which stands for at least one; a
+/// dotted quad only as the last piece of the whole. `null` otherwise.
+fn v6_of(left: Vec[Piece], right: Vec[Piece], compressed: bool) -> IpAddr? sync {
+	let mut head: Vec[i64] = []
+	let mut tail: Vec[i64] = []
+	let from_left = groups_into(left, head)
+	let from_right = groups_into(right, tail)
+	// At most one dotted quad, so a count above one is refused below anyway.
+	if from_left.0 < 0 || from_left.0 > 1 || from_right.0 < 0 || from_right.0 > 1 {
+		return null
+	}
+	let (quads_left, last_left) = from_left
+	let last_right = from_right.1
+	let quads = from_left.0 + from_right.0
+	let last_quad = if right.len() > 0 || !compressed { last_left || last_right } else { false }
+	if quads_left > 0 && (compressed || !last_left) {
+		return null
+	}
+	if quads > 1 || (quads == 1 && !last_quad) {
+		return null
+	}
+	let n = head.len() + tail.len()
+	if compressed && n > 7 {
+		return null
+	}
+	if !compressed && n != 8 {
+		return null
+	}
+	let mut o: Array[u8, 16] = [0; 16]
+	let mut i = 0
+	for g in head {
+		if g < 0 || g > 65535 {
+			return null
+		}
+		o[2 * i] = (g / 256) as u8
+		o[2 * i + 1] = (g % 256) as u8
+		i += 1
+	}
+	i = 8 - tail.len()
+	for g in tail {
+		if g < 0 || g > 65535 {
+			return null
+		}
+		o[2 * i] = (g / 256) as u8
+		o[2 * i + 1] = (g % 256) as u8
+		i += 1
+	}
+	return IpAddr::V6(o)
+}
+
+impl IpAddr {
+	/// **The address `text` writes** (D2), or `null` where it writes none.
+	pub fn parse(text: Bytes) -> IpAddr? sync {
+		return IpText::address(text) catch { return null }
+	}
+
+	/// Whether it is an IPv4 address.
+	pub fn is_v4(self) -> bool sync {
+		return match self {
+			IpAddr::V4(_) => true,
+			IpAddr::V6(_) => false,
+		}
+	}
+
+	/// Whether it is an IPv6 address.
+	pub fn is_v6(self) -> bool sync {
+		return !self.is_v4()
+	}
+
+	/// **The address with its first `bits` bits kept** and the rest zero
+	/// (D2): 0 to 32 for an IPv4 address, 0 to 128 for an IPv6 one, and a
+	/// panic outside that.
+	pub fn mask(self, bits: i64) -> IpAddr sync {
+		match self {
+			IpAddr::V4(o) => {
+				if bits < 0 || bits > 32 {
+					panic(f"an IPv4 address is masked to 0 to 32 bits, not {bits}")
+				}
+				let mut out = o
+				let mut i = 0
+				while i < 4 {
+					out[i] = masked_byte(o[i], bits - 8 * i)
+					i += 1
+				}
+				return IpAddr::V4(out)
+			},
+			IpAddr::V6(o) => {
+				if bits < 0 || bits > 128 {
+					panic(f"an IPv6 address is masked to 0 to 128 bits, not {bits}")
+				}
+				let mut out = o
+				let mut i = 0
+				while i < 16 {
+					out[i] = masked_byte(o[i], bits - 8 * i)
+					i += 1
+				}
+				return IpAddr::V6(out)
+			},
+		}
+	}
+
+	/// **Its text** (D2): the dotted quad, or RFC 5952's form of an IPv6
+	/// address.
+	pub fn to_text(self) -> String sync {
+		match self {
+			IpAddr::V4(o) => return f"{o[0]}.{o[1]}.{o[2]}.{o[3]}",
+			IpAddr::V6(o) => return v6_text(o),
+		}
+	}
+}
+
+/// A byte of an address with its first `keep` bits kept.
+fn masked_byte(byte: u8, keep: i64) -> u8 sync {
+	if keep >= 8 {
+		return byte
+	}
+	if keep <= 0 {
+		return 0
+	}
+	return ((byte as i64) & (256 - (1 << (8 - keep)))) as u8
+}
+
+/// **An IPv6 address in RFC 5952's text** (section 4): each group in lower
+/// case without leading zeros, the longest run of two or more zero groups as
+/// `::` (the first where runs tie), and an IPv4-mapped address as
+/// `::ffff:a.b.c.d` (section 5).
+fn v6_text(o: Array[u8, 16]) -> String sync {
+	let mut groups: Vec[i64] = []
+	let mut i = 0
+	while i < 8 {
+		groups.push(o[2 * i] as i64 * 256 + o[2 * i + 1] as i64)
+		i += 1
+	}
+	if groups[0] == 0
+		&& groups[1] == 0
+		&& groups[2] == 0
+		&& groups[3] == 0
+		&& groups[4] == 0
+		&& groups[5] == 65535 {
+		return f"::ffff:{o[12]}.{o[13]}.{o[14]}.{o[15]}"
+	}
+	let mut best = -1
+	let mut best_len = 1
+	let mut run = -1
+	let mut at = 0
+	while at <= 8 {
+		if at < 8 && groups[at] == 0 {
+			if run < 0 {
+				run = at
+			}
+		} else if run >= 0 {
+			if at - run > best_len {
+				best = run
+				best_len = at - run
+			}
+			run = -1
+		}
+		at += 1
+	}
+	let mut out = ""
+	let mut next = 0
+	while next < 8 {
+		if next == best {
+			out = f"{out}::"
+			// A run of two to eight groups, as the walk above found it.
+			let skip = best_len
+			if skip < 2 || skip > 8 {
+				return out
+			}
+			next += skip
+			continue
+		}
+		if !out.is_empty() && !out.ends_with(":") {
+			out = f"{out}:"
+		}
+		out = f"{out}{groups[next]:x}"
+		next += 1
+	}
+	return out
+}
+
+/// The text `text` parses to and writes back, or `refused`.
+fn round(text: String) -> String sync {
+	let a = IpAddr::parse(text.bytes) ?? return "refused"
+	return a.to_text()
+}
+
+/// RFC 5952 section 4's examples: leading zeros dropped, `::` for the
+/// longest run of zero groups, the first where runs tie, never for one group,
+/// lower case.
+test "an IPv6 address is written as RFC 5952 says" {
+	assert(round("2001:0db8::0001") == "2001:db8::1")
+	assert(round("2001:db8:0:0:0:0:2:1") == "2001:db8::2:1")
+	assert(round("2001:db8:0:1:1:1:1:1") == "2001:db8:0:1:1:1:1:1")
+	assert(round("2001:0:0:1:0:0:0:1") == "2001:0:0:1::1")
+	assert(round("2001:db8:0:0:1:0:0:1") == "2001:db8::1:0:0:1")
+	assert(round("2001:DB8::AAAA") == "2001:db8::aaaa")
+	assert(round("::ffff:192.0.2.1") == "::ffff:192.0.2.1")
+	assert(round("2001:0db8:0000:0000:0000:ff00:0042:8329") == "2001:db8::ff00:42:8329")
+}
+
+/// RFC 4291 2.2's three forms: eight groups, `::` anywhere, and a dotted
+/// quad at the end.
+test "an IPv6 address is read in each form RFC 4291 writes" {
+	assert(round("ABCD:EF01:2345:6789:ABCD:EF01:2345:6789") == "abcd:ef01:2345:6789:abcd:ef01:2345:6789")
+	assert(round("2001:DB8:0:0:8:800:200C:417A") == "2001:db8::8:800:200c:417a")
+	assert(round("FF01::101") == "ff01::101")
+	assert(round("::1") == "::1")
+	assert(round("::") == "::")
+	assert(round("1::") == "1::")
+	assert(round("0:0:0:0:0:0:13.1.68.3") == "::d01:4403")
+	assert(round("::13.1.68.3") == "::d01:4403")
+	assert(round("::FFFF:129.144.52.38") == "::ffff:129.144.52.38")
+}
+
+/// What is no address is `null`.
+test "what is no address is refused" {
+	assert(round("192.168.1.77") == "192.168.1.77")
+	assert(round("0.0.0.0") == "0.0.0.0")
+	assert(round("256.1.1.1") == "refused")
+	assert(round("1.2.3") == "refused")
+	assert(round("1.2.3.4.5") == "refused")
+	assert(round("01.2.3.4") == "refused")
+	assert(round("1::2::3") == "refused")
+	assert(round(":::") == "refused")
+	assert(round("1:2:3:4:5:6:7:8:9") == "refused")
+	assert(round("1:2:3:4:5:6:7") == "refused")
+	assert(round("1.2.3.4::") == "refused")
+	assert(round("::1.2.3.4:1") == "refused")
+	assert(round("12345::") == "refused")
+	assert(round("") == "refused")
+}
+
+/// A mask keeps the first bits and zeroes the rest; a mask can panic, so
+/// each is taken before the claim about it.
+test "a mask keeps the first bits" {
+	let a = IpAddr::parse("192.168.1.77".bytes) ?? return
+	let (m24, m20, m0, m32) = (a.mask(24), a.mask(20), a.mask(0), a.mask(32))
+	assert(m24.to_text() == "192.168.1.0")
+	assert(m20.to_text() == "192.168.0.0")
+	assert(m0.to_text() == "0.0.0.0")
+	assert(m32 == a)
+	let b = IpAddr::parse("2001:db8::ff00:42:8329".bytes) ?? return
+	let (m64, m127) = (b.mask(64), b.mask(127))
+	assert(m64.to_text() == "2001:db8::")
+	assert(m127.to_text() == "2001:db8::ff00:42:8328")
+	assert(b.is_v6() && !b.is_v4() && a.is_v4())
+}

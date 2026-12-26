@@ -1,0 +1,31 @@
+struct E { n: i64 }
+
+fn pick(a: Vec[E], b: Vec[E], c: bool) -> E? {
+    if c { return a[0] }
+    return b[0]
+}
+
+fn pick_one(a: Vec[E], b: Vec[E], c: bool) -> E {
+    if c { return a[0] }
+    return b[0]
+}
+
+fn first(a: Vec[E], b: Vec[E]) -> E? {
+    return a[0]
+}
+
+fn single(a: Vec[E]) -> E? {
+    return a[0]
+}
+
+fn main() throws {
+    let a = [E { n: 1 }]
+    let b = [E { n: 2 }]
+    let e = pick(a, b, false) ?? return
+    println(e.n)
+    println(pick_one(a, b, false).n)
+    let f = first(a, b) ?? return
+    println(f.n)
+    let s = single(b) ?? return
+    println(s.n)
+}

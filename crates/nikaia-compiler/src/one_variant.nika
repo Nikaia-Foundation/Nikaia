@@ -1,0 +1,765 @@
+// crates/nikaia-compiler/src/one_variant.nika
+//
+// **An enum with exactly one variant is written by its type's name**
+// ([ADR-347](../../../docs/specification/adr/adr-347.md)): `Exit(c)` is
+// `Exit::Code(c)`, at the value and in a pattern. The short form is rewritten
+// to the long one right after parsing, so the checker, every analysis and the
+// lowering only ever see the long form (D1). A pattern's module alias (`use
+// std::process as proc`) is resolved in the same walk. A short form of an
+// enum with several variants is `NK1252` (D3), handed back as an `OvRefusal`
+// for the adapter (`crates/nikaia/src/one_variant.rs`) to raise. Moved from
+// Rust (ADR-294, #125).
+
+use std::collections
+use std::node_id
+
+/// A variant: its name, and whether it holds nothing.
+struct OvVariant {
+	name: String,
+	unit: bool,
+}
+
+/// The variants of every enum a short form may name: the file's own by its
+/// bare name, `std`'s by its qualified name, each under `ov_key`'s key.
+struct OvEnums {
+	by_key: collections::BTreeMap[String, Vec[OvVariant]],
+}
+
+/// What a name written alone comes to.
+enum OvReading {
+	/// An enum of one variant: the variant, and whether it holds nothing.
+	One(String, bool),
+	/// An enum of several: the message and the help.
+	Several(String, String),
+	NotAnEnum,
+}
+
+/// The first short form of an enum with several variants: the expression's
+/// id, the message and the help.
+struct OvFound {
+	id: u32,
+	head: String,
+	help: String,
+}
+
+/// **`NK1252`**: where the short form stands, the message and the help.
+pub struct OvRefusal {
+	pub span: Span,
+	pub head: String,
+	pub help: String,
+}
+
+/// **Rewrites every short form in the file to its long form**
+/// (`one_variant::expand`), or hands back the first one whose enum has
+/// several variants (`NK1252`).
+pub fn ov_expand(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	library: ref Ledger,
+	mut items: Vec[Spanned[Item]],
+	spans: ref collections::BTreeMap[u32, Span],
+) -> OvRefusal? {
+	let enums = ov_enums_of(words, library, items)
+	let mut found: Vec[OvFound] = []
+	for mut item in items {
+		ov_item(item.node, words, intern, aliases, enums, found)
+	}
+	let first = found.first() ?? return null
+	let span = match spans.get(first.id) {
+		null => Span { start: 0, end: 0 },
+		at => Span { start: at.start, end: at.end },
+	}
+	return OvRefusal { span: span, head: first.head.clone(), help: first.help.clone() }
+}
+
+fn ov_enums_of(
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	items: ref Vec[Spanned[Item]],
+) -> OvEnums {
+	let mut by_key: collections::BTreeMap[String, Vec[OvVariant]] = collections::BTreeMap()
+	for item in items {
+		match item.node {
+			Item::Enum { name, variants, .. } => {
+				by_key.insert(ov_own_key(words.resolve(name)), variants.iter().map(fn(v) {
+					OvVariant {
+						name: words.resolve(v.name).clone(),
+						unit: match v.fields {
+							VariantFields::Unit => true,
+							else => false,
+						},
+					}
+				}).collect())
+			},
+			else => {},
+		}
+	}
+	for (name, ty) in library.types {
+		if ty.variants.len() == 0 {
+			continue
+		}
+		by_key.insert(name.clone(), ty.variants.iter().map(fn(v) {
+			OvVariant { name: v.name.clone(), unit: v.holds.len() == 0 }
+		}).collect())
+	}
+	return OvEnums { by_key: by_key }
+}
+
+/// The key of the file's own enum `name`: with a space, which no qualified
+/// name of `std`'s holds.
+fn ov_own_key(name: String) -> String {
+	return f"own {name}"
+}
+
+/// The key of the enum `path` names: a one-segment path is the file's own, a
+/// longer one `std`'s, read through the file's aliases with `std::` dropped.
+fn ov_key(aliases: ref collections::BTreeMap[String, String], path: ref Vec[String]) -> String {
+	if path.len() == 1 {
+		return ov_own_key(path[0])
+	}
+	let joined = unaliased_in(aliases, path.join("::"))
+	return match joined.strip_prefix("std::") {
+		null => joined,
+		rest => rest.clone(),
+	}
+}
+
+fn ov_read(
+	enums: ref OvEnums,
+	aliases: ref collections::BTreeMap[String, String],
+	path: ref Vec[String],
+) -> OvReading {
+	let variants = enums.by_key.get(ov_key(aliases, path)) ?? return OvReading::NotAnEnum
+	if variants.len() == 1 {
+		return OvReading::One(variants[0].name.clone(), variants[0].unit)
+	}
+	let written = path.join("::")
+	let each: Vec[String] = variants.iter().map(fn(v) { f"`{written}::{v.name}`" }).collect()
+	let list = each.join(", ")
+	return OvReading::Several(
+		f"`{written}` has {variants.len()} variants, so it can't be written by its type's name alone.",
+		f"Write the variant you mean: {list}. Only an enum with exactly one variant is written by its type's name.",
+	)
+}
+
+fn ov_texts(
+	words: ref winnow_grammar::InternerContext,
+	path: ref Vec[winnow_grammar::Symbol],
+) -> Vec[String] {
+	return path.iter().map(fn(s) { words.resolve(s).clone() }).collect()
+}
+
+fn ov_refuse(mut found: Vec[OvFound], id: u32, head: String, help: String) {
+	if found.len() == 0 {
+		found.push(OvFound { id: id, head: head, help: help })
+	}
+}
+
+// --- The walk: every expression below a block, children before parents ------
+
+fn ov_item(
+	mut item: Item,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+) sync {
+	match item {
+		Item::Fn { config, body, .. } => {
+			ov_params(config, words, intern, aliases, enums, found)
+			ov_block(body, words, intern, aliases, enums, found)
+		},
+		Item::Struct { fields, rules, .. } => {
+			for mut field in fields {
+				if field.default != null {
+					ov_expr(field.default.value, words, intern, aliases, enums, found)
+				}
+			}
+			for mut rule in rules {
+				ov_expr(rule.node, words, intern, aliases, enums, found)
+			}
+		},
+		Item::Comptime { value, .. } => ov_expr(value, words, intern, aliases, enums, found),
+		Item::Grammar(def) => {
+			for mut rule in def.rules {
+				ov_params(rule.config, words, intern, aliases, enums, found)
+				ov_alts(rule.alts, words, intern, aliases, enums, found)
+			}
+		},
+		Item::Test { body, .. } => ov_block(body, words, intern, aliases, enums, found),
+		Item::Bench { body, .. } => ov_block(body, words, intern, aliases, enums, found),
+		Item::Impl { methods, .. } => {
+			for mut method in methods {
+				ov_item(method.node, words, intern, aliases, enums, found)
+			}
+		},
+		else => {},
+	}
+}
+
+/// The defaults of a function's or a rule's options.
+fn ov_params(
+	mut params: Vec[ConfigParam],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+) sync {
+	for mut param in params {
+		ov_expr(param.default, words, intern, aliases, enums, found)
+	}
+}
+
+/// A rule's alternatives: the values its pattern holds, and the action.
+fn ov_alts(
+	mut alts: Vec[GrammarAlt],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+) sync {
+	for mut alt in alts {
+		ov_rule_pattern(alt.pattern.node, words, intern, aliases, enums, found)
+		ov_else(alt.action, words, intern, aliases, enums, found)
+	}
+}
+
+fn ov_rule_patterns(
+	mut patterns: Vec[Spanned[Pattern]],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+) sync {
+	for mut pattern in patterns {
+		ov_rule_pattern(pattern.node, words, intern, aliases, enums, found)
+	}
+}
+
+fn ov_rule_pattern(
+	mut pattern: Pattern,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+) sync {
+	match pattern {
+		Pattern::Seq(parts) => ov_rule_patterns(parts, words, intern, aliases, enums, found),
+		Pattern::Choice(parts) => ov_rule_patterns(parts, words, intern, aliases, enums, found),
+		Pattern::Bind { pat, .. } => ov_rule_pattern(
+			pat.node,
+			words,
+			intern,
+			aliases,
+			enums,
+			found,
+		),
+		Pattern::Repeat { pat, .. } => ov_rule_pattern(
+			pat.node,
+			words,
+			intern,
+			aliases,
+			enums,
+			found,
+		),
+		Pattern::Group(pat) => ov_rule_pattern(pat.node, words, intern, aliases, enums, found),
+		Pattern::Ref { args, config, .. } => {
+			ov_rule_patterns(args, words, intern, aliases, enums, found)
+			ov_config(config, words, intern, aliases, enums, found)
+		},
+		Pattern::Call { args, config, .. } => {
+			ov_all(args, words, intern, aliases, enums, found)
+			ov_config(config, words, intern, aliases, enums, found)
+		},
+		Pattern::Counted { pat, low, high, .. } => {
+			ov_rule_pattern(pat.node, words, intern, aliases, enums, found)
+			ov_expr(low, words, intern, aliases, enums, found)
+			ov_maybe(high, words, intern, aliases, enums, found)
+		},
+		Pattern::Guard { cond, .. } => ov_expr(cond, words, intern, aliases, enums, found),
+		Pattern::Members { key, sep, .. } => {
+			ov_rule_pattern(key.node, words, intern, aliases, enums, found)
+			ov_rule_pattern(sep.node, words, intern, aliases, enums, found)
+		},
+		Pattern::Fold(spec) => {
+			ov_all(spec.args, words, intern, aliases, enums, found)
+			ov_config(spec.options, words, intern, aliases, enums, found)
+			ov_expr(spec.init, words, intern, aliases, enums, found)
+			ov_expr(spec.step, words, intern, aliases, enums, found)
+			ov_maybe(spec.merge, words, intern, aliases, enums, found)
+			ov_config(spec.config, words, intern, aliases, enums, found)
+		},
+		else => {},
+	}
+}
+
+fn ov_block(
+	mut block: Block,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+) sync {
+	for mut stmt in block.stmts {
+		ov_stmt(stmt.node, words, intern, aliases, enums, found)
+	}
+}
+
+fn ov_stmt(
+	mut stmt: Stmt,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+) sync {
+	match stmt {
+		Stmt::Let { value, .. } => ov_expr(value, words, intern, aliases, enums, found),
+		Stmt::Assign { target, value, .. } => {
+			ov_expr(target, words, intern, aliases, enums, found)
+			ov_expr(value, words, intern, aliases, enums, found)
+		},
+		Stmt::For { iter, body, handler, .. } => {
+			ov_expr(iter, words, intern, aliases, enums, found)
+			ov_block(body, words, intern, aliases, enums, found)
+			ov_else(handler, words, intern, aliases, enums, found)
+		},
+		Stmt::While { cond, body } => {
+			ov_expr(cond, words, intern, aliases, enums, found)
+			ov_block(body, words, intern, aliases, enums, found)
+		},
+		Stmt::Comptime { value, .. } => ov_expr(value, words, intern, aliases, enums, found),
+		Stmt::Emit(value) => ov_expr(value, words, intern, aliases, enums, found),
+		Stmt::Return(value) => ov_maybe(value, words, intern, aliases, enums, found),
+		Stmt::Expr(value) => ov_expr(value, words, intern, aliases, enums, found),
+		else => {},
+	}
+}
+
+fn ov_maybe(
+	mut expr: Expr?,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+) sync {
+	if expr != null {
+		ov_expr(expr, words, intern, aliases, enums, found)
+	}
+}
+
+fn ov_else(
+	mut block: Block?,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+) sync {
+	if block != null {
+		ov_block(block, words, intern, aliases, enums, found)
+	}
+}
+
+fn ov_all(
+	mut all: Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+) sync {
+	for mut each in all {
+		ov_expr(each, words, intern, aliases, enums, found)
+	}
+}
+
+fn ov_config(
+	mut config: Vec[ConfigArg],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+) sync {
+	for mut option in config {
+		ov_expr(option.value, words, intern, aliases, enums, found)
+	}
+}
+
+fn ov_fields(
+	mut fields: Vec[FieldInit],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+) sync {
+	for mut field in fields {
+		ov_maybe(field.value, words, intern, aliases, enums, found)
+	}
+}
+
+fn ov_expr(
+	mut expr: Expr,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+) sync {
+	match expr {
+		Expr::Call { func, args, config, .. } => {
+			ov_expr(func, words, intern, aliases, enums, found)
+			ov_all(args, words, intern, aliases, enums, found)
+			ov_config(config, words, intern, aliases, enums, found)
+		},
+		Expr::MethodCall { receiver, args, config, .. } => {
+			ov_expr(receiver, words, intern, aliases, enums, found)
+			ov_all(args, words, intern, aliases, enums, found)
+			ov_config(config, words, intern, aliases, enums, found)
+		},
+		Expr::SafeMethod { receiver, args, config, .. } => {
+			ov_expr(receiver, words, intern, aliases, enums, found)
+			ov_all(args, words, intern, aliases, enums, found)
+			ov_config(config, words, intern, aliases, enums, found)
+		},
+		Expr::Binary { lhs, rhs, .. } => {
+			ov_expr(lhs, words, intern, aliases, enums, found)
+			ov_expr(rhs, words, intern, aliases, enums, found)
+		},
+		Expr::Unary { expr: inner, .. } => ov_expr(inner, words, intern, aliases, enums, found),
+		Expr::Try(inner, _) => ov_expr(inner, words, intern, aliases, enums, found),
+		Expr::Async(inner, _, policy, within, limit) => {
+			ov_expr(inner, words, intern, aliases, enums, found)
+			ov_maybe(policy, words, intern, aliases, enums, found)
+			ov_maybe(within, words, intern, aliases, enums, found)
+			ov_maybe(limit, words, intern, aliases, enums, found)
+		},
+		Expr::LitInterpolated { parts, .. } => {
+			for mut part in parts {
+				match part {
+					FPart::Hole { expr: hole, .. } => ov_expr(
+						hole,
+						words,
+						intern,
+						aliases,
+						enums,
+						found,
+					),
+					else => {},
+				}
+			}
+		},
+		// `async(race)` and `select`: each arm's value and body.
+		Expr::Select(arms, _, policy, within, limit, _) => {
+			for mut arm in arms {
+				ov_expr(arm.value, words, intern, aliases, enums, found)
+				ov_block(arm.body, words, intern, aliases, enums, found)
+			}
+			ov_maybe(policy, words, intern, aliases, enums, found)
+			ov_maybe(within, words, intern, aliases, enums, found)
+			ov_maybe(limit, words, intern, aliases, enums, found)
+		},
+		Expr::Throw(inner, _) => ov_expr(inner, words, intern, aliases, enums, found),
+		Expr::Cast { expr: inner, .. } => ov_expr(inner, words, intern, aliases, enums, found),
+		Expr::Return(value, _) => ov_maybe(value, words, intern, aliases, enums, found),
+		Expr::Field { base, .. } => ov_expr(base, words, intern, aliases, enums, found),
+		Expr::SafeField { base, .. } => ov_expr(base, words, intern, aliases, enums, found),
+		Expr::Index { base, index, .. } => {
+			ov_expr(base, words, intern, aliases, enums, found)
+			ov_expr(index, words, intern, aliases, enums, found)
+		},
+		Expr::Range { start, end, .. } => {
+			ov_expr(start, words, intern, aliases, enums, found)
+			ov_expr(end, words, intern, aliases, enums, found)
+		},
+		Expr::Tuple(items, _) => ov_all(items, words, intern, aliases, enums, found),
+		Expr::ListLit { items, .. } => ov_all(items, words, intern, aliases, enums, found),
+		Expr::ListRepeat { value, count, .. } => {
+			ov_expr(value, words, intern, aliases, enums, found)
+			ov_expr(count, words, intern, aliases, enums, found)
+		},
+		Expr::Coalesce { value, fallback, .. } => {
+			ov_expr(value, words, intern, aliases, enums, found)
+			ov_expr(fallback, words, intern, aliases, enums, found)
+		},
+		Expr::TryCatch { expr: inner, handler, .. } => {
+			ov_expr(inner, words, intern, aliases, enums, found)
+			ov_block(handler, words, intern, aliases, enums, found)
+		},
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			ov_expr(cond, words, intern, aliases, enums, found)
+			ov_block(then_branch, words, intern, aliases, enums, found)
+			ov_else(else_branch, words, intern, aliases, enums, found)
+		},
+		Expr::Match { value, arms, .. } => {
+			ov_expr(value, words, intern, aliases, enums, found)
+			for mut arm in arms {
+				ov_maybe(arm.guard, words, intern, aliases, enums, found)
+				ov_expr(arm.body, words, intern, aliases, enums, found)
+			}
+		},
+		Expr::StructLit { fields, .. } => ov_fields(fields, words, intern, aliases, enums, found),
+		Expr::With { base, fields, .. } => {
+			ov_expr(base, words, intern, aliases, enums, found)
+			ov_fields(fields, words, intern, aliases, enums, found)
+		},
+		Expr::Block(block, _) => ov_block(block, words, intern, aliases, enums, found),
+		Expr::AsyncGroup(block, _, policy, within, limit) => {
+			ov_block(block, words, intern, aliases, enums, found)
+			ov_maybe(policy, words, intern, aliases, enums, found)
+			ov_maybe(within, words, intern, aliases, enums, found)
+			ov_maybe(limit, words, intern, aliases, enums, found)
+		},
+		Expr::Unsafe(block, _) => ov_block(block, words, intern, aliases, enums, found),
+		Expr::Closure { body, .. } => ov_block(body, words, intern, aliases, enums, found),
+		Expr::Spawn { body, within, admission, .. } => {
+			ov_expr(body, words, intern, aliases, enums, found)
+			ov_maybe(within, words, intern, aliases, enums, found)
+			ov_maybe(admission, words, intern, aliases, enums, found)
+		},
+		else => {},
+	}
+	ov_rewrite(expr, words, intern, aliases, enums, found)
+}
+
+// --- The rewrite at one expression, its parts walked already ------------------
+
+/// A bare name naming a one-variant enum whose variant holds nothing, at the
+/// value: `Done` is `Done::Only`.
+fn ov_unit_at_the_value(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+) -> Expr? sync {
+	return match expr {
+		Expr::Variable(name, _) => match ov_read(enums, aliases, [words.resolve(name).clone()]) {
+			OvReading::One(variant, unit) => if unit {
+				Expr::Path([name, intern(variant)], node_id::NodeId::fresh())
+			} else {
+				null
+			},
+			else => null,
+		},
+		else => null,
+	}
+}
+
+fn ov_rewrite(
+	mut expr: Expr,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+) sync {
+	let id = id_of(expr)
+	match ov_unit_at_the_value(expr, words, intern, aliases, enums) {
+		null => {},
+		long => {
+			expr = long
+			return
+		},
+	}
+	// **The long form is read first, and the node rebuilt with it**: an arm
+	// that changes a part takes it (Part I 3.4), so the call or the literal
+	// is taken apart only once its new head is known.
+	match ov_call_head(expr, words, intern, aliases, enums, found, id) {
+		null => {},
+		head => {
+			match expr {
+				Expr::Call { args, config, id: at, .. } => {
+					expr = Expr::Call { func: head, args: args, config: config, id: at }
+				},
+				else => {},
+			}
+			return
+		},
+	}
+	match ov_literal_name(expr, words, intern, aliases, enums, found, id) {
+		null => {},
+		long => {
+			match expr {
+				Expr::StructLit { fields, id: at, .. } => {
+					expr = Expr::StructLit { name: long, fields: fields, id: at }
+				},
+				else => {},
+			}
+			return
+		},
+	}
+	match expr {
+		// A path with `::` (`m::Done`) is the same, read by its qualified name.
+		Expr::Path(segments, _) => match ov_read(enums, aliases, ov_texts(words, segments)) {
+			OvReading::One(variant, unit) => if unit {
+				segments.push(intern(variant))
+			},
+			else => {},
+		},
+		Expr::Match { arms, .. } => {
+			for mut arm in arms {
+				ov_pattern(arm.pattern, id, words, intern, aliases, enums, found)
+			}
+		},
+		else => {},
+	}
+}
+
+/// A call whose callee names a one-variant enum: the path to its variant, the
+/// new callee (`Meters(5)` is `Meters::Value(5)`).
+fn ov_call_head(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+	id: u32,
+) -> Expr? sync {
+	let path: Vec[String] = match expr {
+		Expr::Call { func, .. } => match func {
+			Expr::Variable(name, _) => [words.resolve(name).clone()],
+			Expr::Path(segments, _) => ov_texts(words, segments),
+			else => return null,
+		},
+		else => return null,
+	}
+	return match ov_read(enums, aliases, path) {
+		OvReading::One(variant, _) => {
+			let mut segments: Vec[winnow_grammar::Symbol] = path.iter().map(fn(s) {
+				intern(s)
+			}).collect()
+			segments.push(intern(variant))
+			Expr::Path(segments, node_id::NodeId::fresh())
+		},
+		OvReading::Several(head, help) => {
+			ov_refuse(found, id, head, help)
+			null
+		},
+		OvReading::NotAnEnum => null,
+	}
+}
+
+/// A struct literal whose name is a one-variant enum's: the variant's name
+/// (`Pos { x: 1 }` is `Pos::At { x: 1 }`).
+fn ov_literal_name(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+	id: u32,
+) -> winnow_grammar::Symbol? sync {
+	let text: String = match expr {
+		Expr::StructLit { name, .. } => words.resolve(name).clone(),
+		else => return null,
+	}
+	let path: Vec[String] = text.split("::").map(fn(s) { s.clone() }).collect()
+	return match ov_read(enums, aliases, path) {
+		OvReading::One(variant, _) => intern(f"{text}::{variant}"),
+		OvReading::Several(head, help) => {
+			ov_refuse(found, id, head, help)
+			null
+		},
+		OvReading::NotAnEnum => null,
+	}
+}
+
+fn ov_pattern(
+	mut pat: MatchPattern,
+	id: u32,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+) sync {
+	match pat {
+		MatchPattern::Tuple { path, parts } => {
+			for mut part in parts {
+				ov_pattern(part, id, words, intern, aliases, enums, found)
+			}
+			if path.len() > 0 {
+				ov_widen(path, id, words, intern, aliases, enums, found)
+			}
+			ov_unalias(path, words, intern, aliases)
+		},
+		MatchPattern::Named { path, fields, .. } => {
+			for mut field in fields {
+				ov_pattern(field.pat, id, words, intern, aliases, enums, found)
+			}
+			ov_widen(path, id, words, intern, aliases, enums, found)
+			ov_unalias(path, words, intern, aliases)
+		},
+		// A bare name binds (ADR-347 D2); only a path with `::` can name a
+		// unit variant's enum.
+		MatchPattern::Path(path) => {
+			if path.len() >= 2 {
+				match ov_read(enums, aliases, ov_texts(words, path)) {
+					OvReading::One(variant, unit) => if unit {
+						path.push(intern(variant))
+					},
+					else => {},
+				}
+			}
+			ov_unalias(path, words, intern, aliases)
+		},
+		MatchPattern::Or(alternatives) => {
+			for mut alternative in alternatives {
+				ov_pattern(alternative, id, words, intern, aliases, enums, found)
+			}
+		},
+		MatchPattern::List(alternatives) => {
+			for mut alternative in alternatives {
+				ov_pattern(alternative, id, words, intern, aliases, enums, found)
+			}
+		},
+		else => {},
+	}
+}
+
+/// **A pattern's path names its module, not the file's alias of it** (ADR-286
+/// D12, #4034): after `use std::process as proc`, `proc::Exit::Code(c)` is
+/// `process::Exit::Code(c)` for the checker, every analysis and the lowering,
+/// which read a pattern's path as it stands in the tree. A bare name binds,
+/// so only a path with `::` has a module in front.
+fn ov_unalias(
+	mut path: Vec[winnow_grammar::Symbol],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+) sync {
+	if path.len() < 2 {
+		return
+	}
+	let module = aliases.get(words.resolve(path[0])) ?? return
+	path[0] = intern(module)
+}
+
+fn ov_widen(
+	mut path: Vec[winnow_grammar::Symbol],
+	id: u32,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+) sync {
+	match ov_read(enums, aliases, ov_texts(words, path)) {
+		OvReading::One(variant, _) => path.push(intern(variant)),
+		OvReading::Several(head, help) => ov_refuse(found, id, head, help),
+		OvReading::NotAnEnum => {},
+	}
+}

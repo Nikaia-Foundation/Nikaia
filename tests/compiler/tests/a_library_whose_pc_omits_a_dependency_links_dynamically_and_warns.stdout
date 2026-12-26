@@ -1,0 +1,13 @@
+an incomplete .pc: built true, warned true
+warning[NK1266]: package `app` links `nikaia_zed` dynamically: `libnikaia_zed.a` needs `zlibVersion`, and `nikaia_zed.pc` names no library that has it, so the program uses the system's shared C library.
+  = help: Name the missing library in `nikaia_zed.pc` (`Requires.private` or `Libs.private`) to link it statically, or write `link = "dynamic"` in the `[build]` table of the manifest to choose the shared link and silence this.
+answer 1, maps libc.so: true
+nothing changed: built true, warned true
+warning[NK1266]: package `app` links `nikaia_zed` dynamically: `libnikaia_zed.a` needs `zlibVersion`, and `nikaia_zed.pc` names no library that has it, so the program uses the system's shared C library.
+  = help: Name the missing library in `nikaia_zed.pc` (`Requires.private` or `Libs.private`) to link it statically, or write `link = "dynamic"` in the `[build]` table of the manifest to choose the shared link and silence this.
+answer 1, maps libc.so: true
+link = dynamic: built true, warned false
+answer 1, maps libc.so: true
+a function no library has: built false, warned false
+a complete .pc: built true, warned false
+answer 1, maps libc.so: false

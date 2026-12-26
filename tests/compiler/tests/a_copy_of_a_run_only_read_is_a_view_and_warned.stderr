@@ -1,0 +1,8 @@
+warning[NK2310]: This copies a run of `line` that no program could tell from `line` itself: the compiler leaves the copy out and reads `line` in place.
+   --> tests/a_copy_of_a_run_only_read_is_a_view_and_warned.nika:24:16
+    |
+ 24 | 	println(total(sub(line, 1, 4)))
+    |                ^^^^^^^^^^^^^^^
+    |
+    = note: Neither the copy nor `line` changes while both live, and the copy does not outlive `line` (ADR-views-v5 D35).
+    = help: Write the view, `line[1..<4]`, which copies nothing; a parameter that takes it is declared `Array[T]`, which takes a part or a whole list alike, where a `Vec[T]` would refuse it.

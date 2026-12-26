@@ -1,0 +1,22 @@
+// **A contracted function that writes a map is proved by a plain harness**
+// (#4359, ADR-proof-kani-v1 D6 amendment 1): the `assert` on its parameter
+// makes `stored` contracted, and it has no frame, so `nikaia test --kani`
+// writes a `kani::proof` that assumes its `requires` and runs its body,
+// instead of `kani::proof_for_contract`, whose instrumentation of the map's
+// heap writes ran CBMC past the 8 GB memory cap.
+use std::collections
+
+fn stored(value: i64) -> i64 {
+	assert(value >= 0 && value < 100)
+	let mut h: collections::HashMap[i64, i64] = collections::HashMap()
+	h.insert(7, value)
+	let got = h.get(7) ?? -1
+	if got == value {
+		return value + 1
+	}
+	return 0
+}
+
+fn main() throws {
+	println(f"{stored(7)} {stored(0)}")
+}

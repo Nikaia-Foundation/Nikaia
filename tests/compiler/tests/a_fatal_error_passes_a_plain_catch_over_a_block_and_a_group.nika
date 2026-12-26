@@ -1,0 +1,48 @@
+// A fatal error passes a plain `catch` (ADR-345 D2): over a block and over
+// a group of `async e` (ADR-async-v7 D9) it reaches the caller's arm that
+// names its type, instead of the plain catch's fallback.
+enum Bad { Oops(i64) }
+impl Fatal for Bad {}
+impl Error for Bad {
+    fn message(ref self) -> String { return "bad" }
+}
+
+fn work(n: i64) -> i64 throws {
+    if n > 1 {
+        throw Bad::Oops(n)
+    }
+    return n
+}
+
+fn block() -> i64 throws {
+    let y = {
+        let a = work(9)
+        a + 5
+    } catch { 0 }
+    return y
+}
+
+fn group() -> i64 throws {
+    let y = async {
+        async work(8)
+        5
+    } catch { 0 }
+    return y
+}
+
+fn main() throws {
+    let b = block() catch {
+        match error {
+            Bad::Oops(n) => n,
+            else => throw error,
+        }
+    }
+    println(f"block passed {b}")
+    let g = group() catch {
+        match error {
+            Bad::Oops(n) => n,
+            else => throw error,
+        }
+    }
+    println(f"group passed {g}")
+}

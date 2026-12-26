@@ -1,0 +1,37 @@
+// #1012, ADR-277 D17: a library's trait method with no impl in its package
+// runs its callback, and an impl under the package's `tests/` that only runs
+// it matches the trait (before: the trait lowered `Kept`, the impl `impl Fn`).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"]).run()
+    fs::write("nikaia.toml", tmp, "[package]\nname = \"traitlib\"\nversion = \"0.1.0\"\n")
+    fs::write("src/main.nika", tmp, "pub trait H {\n    fn ask(ref self, known: fn(ref String) -> i64? sync) -> i64? sync\n}\n")
+    fs::write("tests/runs.nika", tmp, "use traitlib\nstruct Plain { base: i64 }\nimpl traitlib::H for Plain {\n    fn ask(ref self, known: fn(ref String) -> i64? sync) -> i64? sync { return known(\"a\") }\n}\nfn main() throws {\n    let p = Plain { base: 1 }\n    println(p.ask(fn(n) { if n == \"a\" { 4 } else { null } }) ?? 0)\n}\n")
+    fs::write("tests/runs.stdout", tmp, "4\n")
+    let out = process::command(nikaia, ["test", "--project", "."]).dir(tmp.path().to_text()).run()
+    if out.stdout.contains("1 passed; 0 failed") {
+        println("passes")
+    } else {
+        println(out.stdout)
+        println(out.stderr)
+    }
+    let ledger = fs::read_to_string("nikaia.contracts", tmp)
+    let parts: Vec[String] = ledger.split("[fn.\"H::ask\"]").collect()
+    if parts.len() < 2 {
+        println("no entry for H::ask")
+    } else {
+        let own: Vec[String] = parts[1].split("\n\n").collect()
+        println(f"H::ask keeps: {own[0].contains("keeps")}")
+    }
+}

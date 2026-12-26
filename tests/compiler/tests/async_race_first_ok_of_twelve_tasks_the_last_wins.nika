@@ -1,0 +1,42 @@
+// #3506: a `FirstOk` race of twelve tasks (ADR-async-v7 D48): the first
+// eleven fail and the twelfth, in the nested race of the last four, gives
+// the value, which the block hands back.
+use std::task
+use std::time
+
+struct Boom {
+	n: i64,
+}
+
+impl Error for Boom {
+	fn message(ref self) -> String {
+		return f"boom {self.n}"
+	}
+}
+
+fn fails(n: i64) -> i64 throws {
+	throw Boom { n: n }
+}
+
+fn late(n: i64) -> i64 throws {
+	time::sleep(20.millis())
+	return n
+}
+
+fn main() throws {
+	let x = async(race: task::Race::FirstOk) {
+		fails(1)
+		fails(2)
+		fails(3)
+		fails(4)
+		fails(5)
+		fails(6)
+		fails(7)
+		fails(8)
+		fails(9)
+		fails(10)
+		fails(11)
+		late(12)
+	}
+	println(f"won {x}")
+}

@@ -1,0 +1,70 @@
+// **A map field's values found within another field's length**
+// (ADR-prover-found-facts-v1 D3, D5, #3269): every `insert` puts a position
+// of `xs`, so a value read with `?? return` indexes `xs`. A map whose
+// `insert` puts a value past the end keeps its check.
+use std::collections
+
+pub struct Tab {
+	xs: Vec[i64],
+	of: collections::BTreeMap[i64, i64],
+}
+
+impl Tab {
+	pub fn add(ref mut self, x: i64) -> i64 {
+		let v = self.xs.len()
+		self.xs.push(x)
+		return v
+	}
+
+	pub fn col(ref mut self, c: i64) -> i64 {
+		let known = self.of.get(c) ?? return self.fresh(c)
+		return known
+	}
+
+	pub fn fresh(ref mut self, c: i64) -> i64 {
+		let v = self.add(c)
+		self.of.insert(c, v)
+		return v
+	}
+
+	pub fn use_col(ref mut self, c: i64) -> i64 {
+		let v = self.col(c)
+		return self.xs[v]
+	}
+}
+
+pub struct Over {
+	xs: Vec[i64],
+	of: collections::BTreeMap[i64, i64],
+}
+
+impl Over {
+	pub fn add(ref mut self, x: i64) -> i64 {
+		let v = self.xs.len()
+		self.xs.push(x)
+		return v
+	}
+
+	pub fn col(ref mut self, c: i64) -> i64 {
+		let known = self.of.get(c) ?? return self.fresh(c)
+		return known
+	}
+
+	pub fn fresh(ref mut self, c: i64) -> i64 {
+		let v = self.add(c)
+		self.of.insert(c, v + 1)
+		return v
+	}
+
+	pub fn use_col(ref mut self, c: i64) -> i64 {
+		let v = self.col(c)
+		return self.xs[v]
+	}
+}
+
+fn main() throws {
+	let mut t = Tab { xs: [], of: collections::BTreeMap() }
+	println(f"{t.use_col(3)} {t.use_col(5)} {t.use_col(3)}")
+	let mut o = Over { xs: [], of: collections::BTreeMap() }
+	println(f"{o.use_col(3)}")
+}

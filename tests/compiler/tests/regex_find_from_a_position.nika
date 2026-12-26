@@ -1,0 +1,27 @@
+// `re.find(s; from: p)` (ADR-regex-v2 D3, ADR-text-positions-v3 D2, #673): the
+// first match at or after a position of `s`, its start where none is written.
+// In a text of several bytes a scalar the match's positions cut it on its
+// scalars, and a search goes on from the end of the previous match.
+use std::regex
+
+fn main() throws {
+    let s = "äö 12 € 345 ü6"
+    let num = regex::dynamic("\\d+")
+    let first = num.find(s) ?? return
+    println(f"[{first.text()}] [{s.before(first.start)}] [{s.after(first.end)}]")
+    let second = num.find(s; from: first.end) ?? return
+    println(f"[{second.text()}] [{s.between(first.end, second.start)}]")
+    let mut at = s.start()
+    let mut all: Vec[String] = []
+    while true {
+        let m = num.find(s; from: at) ?? break
+        all.push(f"{m.text()}@{m.start.scalars()}")
+        at = m.end
+    }
+    println(all.join(","))
+    println(f"{num.find(s; from: s.end()) == null}")
+    // The text before `from` is still read: `\b` sees the `1` before it.
+    let word = regex::dynamic("\\b\\d")
+    let inside = word.find(s; from: first.start.forward(scalars: 1) ?? return)
+    println(f"{(inside ?? return).text()}")
+}

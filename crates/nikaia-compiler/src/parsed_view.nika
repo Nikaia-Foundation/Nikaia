@@ -1,0 +1,54 @@
+// crates/nikaia-compiler/src/parsed_view.nika
+//
+// **What the checker reads of a parsed file** (ADR-294, #125, #558, C-2): the
+// names, the file's aliases, its items and the package it is a part of. The
+// compiler's `Parsed` holds more (the holes, the tiers); a function that only
+// reads the items asks this view, which the Rust adapter makes with four
+// borrows.
+
+use std::collections
+
+pub struct ParsedView {
+	/// The names of the file, to read an identifier back.
+	pub words: ref winnow_grammar::InternerContext,
+	/// What the file calls a package (`use http as h`), to what it is called.
+	pub aliases: ref collections::BTreeMap[String, String],
+	/// The file's top-level items.
+	pub items: ref Vec[Spanned[Item]],
+	/// The package this file is a part of, where it is a dependency's.
+	pub package: String?,
+	/// Where each expression the parser made was written, by its id (#107).
+	pub spans: ref collections::BTreeMap[u32, Span],
+	/// **The arms the tier pass took as a view of the name they are**, by
+	/// their nodes (ADR-text-representation-v2 D13, #712).
+	pub viewed_arms: ref collections::BTreeSet[i64],
+	/// **The cuts the tier pass took as text of their own**, given the
+	/// buffer of a local that dies where they are pushed into a parameter's
+	/// list, by their nodes (ADR-text-representation-v2 D32, #2291).
+	pub given_pushes: ref collections::BTreeSet[i64],
+	/// **The conditions a weight stood around**, by their nodes, `true` for
+	/// `@likely` (ADR-370 D3, `node_numbers.nika`).
+	pub weights: ref collections::BTreeMap[i64, bool],
+	/// What the file was read as, which a place in it is made of
+	/// (ADR-source-place-v1, `source_place.nika`).
+	pub origin: ref SourceOrigin,
+	/// **The calls written with a spread**, by their nodes
+	/// (ADR-call-spread-v1, `spread.nika`): they stand written out in `items`.
+	pub spreads: ref collections::BTreeMap[i64, SpreadCall],
+	/// **The library this file's items were copied from**, as its package
+	/// calls it (ADR-specialization-1 D9, #3583): what the file writes by that
+	/// name it reaches as the library itself does.
+	pub copied_from: String?,
+}
+
+impl ParsedView {
+	/// An identifier read back.
+	pub fn text(ref self, sym: winnow_grammar::Symbol) -> String {
+		return self.words.resolve(sym).clone()
+	}
+
+	/// A qualified name with this file's aliases resolved.
+	pub fn unaliased(ref self, name: String) -> String {
+		return unaliased_in(self.aliases, name)
+	}
+}

@@ -1,0 +1,72 @@
+// A binding's type is known from what it is bound to (#3674, ADR-369 D3): a
+// struct literal, a call's result, a `with` copy. `T`'s rule is a fact after
+// each `let` and after each call that changes the value, so every claim here
+// is proved; a copy's fields are the base's but where the copy writes them.
+struct T {
+	mask: i64,
+	items: i64,
+	assert(mask >= 0 && items >= 0 && items <= mask + 1),
+}
+
+impl T {
+	fn grow(mut self) {
+		if self.items <= self.mask {
+			self.items += 1
+		}
+	}
+}
+
+struct P {
+	a: i64,
+	b: i64,
+}
+
+fn give() -> T {
+	return T { mask: 7, items: 2 }
+}
+
+fn literal() -> i64 {
+	let mut t = T { mask: 3, items: 0 }
+	assert(t.items <= t.mask + 1)
+	t.grow()
+	assert(t.items <= t.mask + 1)
+	return t.items
+}
+
+fn call() -> i64 {
+	let mut t = give()
+	assert(t.items <= t.mask + 1)
+	t.grow()
+	assert(t.items <= t.mask + 1)
+	return t.items
+}
+
+fn copy() -> i64 {
+	let s = T { mask: 3, items: 0 }
+	let mut t = s with { items: 1 }
+	assert(t.items <= t.mask + 1)
+	t.grow()
+	assert(t.items <= t.mask + 1)
+	return t.items
+}
+
+fn of_a_call() -> i64 {
+	let s = give()
+	let t = s with { items: 0 }
+	assert(t.items <= t.mask + 1)
+	return t.mask
+}
+
+fn plain() -> i64 {
+	let s = P { a: 1, b: 2 }
+	let t = s with { b: 3 }
+	assert(t.a == 1 && t.b == 3)
+	let mut u = t with { a: 9 }
+	u.b += 1
+	assert(u.a == 9 && u.b == 4)
+	return u.b
+}
+
+fn main() throws {
+	println(f"{literal()} {call()} {copy()} {of_a_call()} {plain()}")
+}

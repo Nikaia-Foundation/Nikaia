@@ -1,0 +1,19 @@
+-- the prefix, the order, no empty value
+NKV_ALPHA=1
+NKV_MID=13
+NKV_ZETA=26
+count true
+-- an assert on env::vars("NKV_MID")
+error[NK1300]: `assert(n > 0)` is not proved: nothing before it shows it.
+-- an assert on env::vars("")
+error[NK1202]: `n > 0` is a claim about data from outside the program.
+-- an assert on env::vars("HTTP")
+error[NK1202]: `n > 0` is a claim about data from outside the program.
+-- an assert on env::vars("REMOTE")
+error[NK1202]: `n > 0` is a claim about data from outside the program.
+-- a map keyed by env::vars("NKV_")
+input provenance: trusted
+    env::vars is trusted
+-- a map keyed by env::vars("")
+input provenance: untrusted
+    env::vars is untrusted

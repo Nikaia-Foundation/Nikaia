@@ -1,0 +1,25 @@
+// **A `sized` iterator's `next` that hands back an element leaves `len()`
+// one less than it found it** (ADR-iterator-v2 D6, claim 2; #3860): this
+// `next` hands back `self.left` and leaves it as it was, so the claim is
+// shown false: NK1207, whose note names the claim.
+struct Countdown {
+	left: i64,
+}
+
+impl Iterator for Countdown sized {
+	fn next(mut self) -> i64? {
+		if self.left == 0 {
+			return null
+		}
+		return self.left
+	}
+
+	fn len(self) -> i64 {
+		return self.left
+	}
+}
+
+fn main() throws {
+	let c = Countdown { left: 3 }
+	println(f"{c.len()}")
+}

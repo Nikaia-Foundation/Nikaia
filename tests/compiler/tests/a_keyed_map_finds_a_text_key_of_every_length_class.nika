@@ -1,0 +1,39 @@
+// #3346: `a_map_finds_a_text_key_of_every_length_class` under the keyed hash:
+// the map's keys are read from a file, which no program chose (ADR-010 D5,
+// ADR-365 D1), so the map is hashed by its keyed hasher and still compares a
+// text key by the words `runtime/hash.nika`'s `text_words` read. A key of
+// every length class is found; a key one byte different at its first, middle
+// or last byte, one byte shorter or one byte longer is not.
+use std::collections
+use std::fs
+
+fn main() throws {
+    let keys = ["", "a", "ab", "abc", "abcd", "abcdefg", "abcdefgh", "abcdefghijklmnop", "abcdefghijklmnopq", "abcdefghijklmnopqrstuvwxyz0123"]
+    let tmp = fs::scratch()
+    fs::write("keys.txt", tmp, keys.join("\n"))
+    let text = fs::read_to_string("keys.txt", tmp)
+    let mut names: collections::HashMap[String, i64] = collections::HashMap()
+    let mut i = 0
+    for line in text.split("\n") {
+        names.insert(line.clone(), i)
+        i += 1
+    }
+    let wrong = [
+        "x", "ax", "xb", "abx", "xbc", "axc", "abcx", "xbcd", "abxd", "abcdx",
+        "abcdefx", "xbcdefg", "abcxefg", "abcdef", "abcdefgx", "xbcdefgh", "abcdxfgh", "abcdefghx",
+        "abcdefghijklmnox", "xbcdefghijklmnop", "abcdefghxjklmnop", "abcdefghijklmno",
+        "abcdefghijklmnopx", "xbcdefghijklmnopq", "abcdefghxjklmnopq", "abcdefghijklmnopqr",
+        "abcdefghijklmnopqrstuvwxyz012x", "xbcdefghijklmnopqrstuvwxyz0123",
+        "abcdefghijklmnoxqrstuvwxyz0123", "abcdefghijklmnopqrstuvwxyz012",
+        "abcdefghijklmnopqrstuvwxyz01234",
+    ]
+    for key in keys {
+        println(f"\"{key}\": {names[key] ?? -1}")
+    }
+    for w in wrong {
+        if names.get(w) != null {
+            println(f"wrongly found \"{w}\"")
+        }
+    }
+    println(f"{names.len()} keys, {wrong.len()} misses")
+}

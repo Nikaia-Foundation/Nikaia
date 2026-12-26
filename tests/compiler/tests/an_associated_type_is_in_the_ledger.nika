@@ -1,0 +1,15 @@
+use compiler_tests
+
+// Associated types in a package's ledger (ADR-associated-types-v1 D5,
+// #4113): the package declares `pub trait Tally { type Item }` and fixes it
+// to `i64` for `TallyMarks`; this program reads both off the ledger and
+// names the type through its bound as `T.Item`.
+
+fn counted[T: compiler_tests::Tally](t: ref T) -> T.Item {
+	return t.total()
+}
+
+fn main() throws {
+	let total: i64 = counted(compiler_tests::tally_marks())
+	println(total + 1)
+}

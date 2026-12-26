@@ -1,0 +1,7 @@
+error: The compiler can't hand `n` to the repeated rule of this `@stream` entry yet: only a label bound to a rule of the grammar that declares its type.
+   --> tests/comptime_default_beside_refused_stream.nika:12:5
+    |
+ 12 |     @stream entry rule items(lim: Lim = default_lim()) -> i64 = n:N A(n)* eof
+    |     ^
+    |
+

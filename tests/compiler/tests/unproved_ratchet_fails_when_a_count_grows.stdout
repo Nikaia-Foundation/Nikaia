@@ -1,0 +1,57 @@
+== no ledger: --check
+shelf/src: no ledger nikaia.unproved: --refresh writes it
+exit 1
+== no ledger: --refresh
+shelf/src: index 1, overflow 1, division 0, pub-field 1: current
+refreshed shelf/src/nikaia.unproved
+exit 0
+  | index 1
+  | overflow 1
+  | division 0
+  | pub-field 1
+  | site shelf.nika:11 `self.counts[at]` over `Shelf.counts`, `Shelf.names`
+  | file shelf.nika 1 1 0 1
+== as written: --check
+shelf/src: index 1, overflow 1, division 0, pub-field 1: current
+exit 0
+== one more index: --check
+shelf/src: grew: index 2 (ledger 1), overflow 3 (ledger 1)
+  shelf.nika index 2 (ledger 1), overflow 3 (ledger 1)
+  each is listed by `nikaia check shelf/src/shelf.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+exit 1
+== one more index: --refresh
+shelf/src: grew: index 2 (ledger 1), overflow 3 (ledger 1)
+  shelf.nika index 2 (ledger 1), overflow 3 (ledger 1)
+  each is listed by `nikaia check shelf/src/shelf.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+refreshed shelf/src/nikaia.unproved
+exit 1
+  | index 1
+  | overflow 1
+  | division 0
+  | pub-field 1
+  | site shelf.nika:11 `self.counts[at]` over `Shelf.counts`, `Shelf.names`
+  | file shelf.nika 2 3 0 1
+== guarded: --check
+shelf/src: index 0, overflow 1, division 0, pub-field 1: fell, --refresh writes it lower
+exit 0
+== guarded: --refresh
+shelf/src: index 0, overflow 1, division 0, pub-field 1: current
+refreshed shelf/src/nikaia.unproved
+exit 0
+  | index 0
+  | overflow 1
+  | division 0
+  | pub-field 1
+  | site shelf.nika:11 `self.counts[at]` over `Shelf.counts`, `Shelf.names`
+  | file shelf.nika 0 1 0 1
+== refused: --check
+shelf/src: does not check: error[NK1117]: `nope` isn't declared anywhere.
+     --> shelf.nika:20:2
+      |
+   20 | 	return nope
+      |  ^^^^^^^^^^^
+      |
+      = note: A word the language doesn't know is read as a name, and a name has to be declared before it's used.
+      = help: If `nope` is meant to be a value, declare it with `let`. If you meant a keyword, Nikaia doesn't have one called `nope`.
+  3 type errors
+exit 1

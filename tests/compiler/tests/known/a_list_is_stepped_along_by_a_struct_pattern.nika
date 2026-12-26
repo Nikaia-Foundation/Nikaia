@@ -1,0 +1,25 @@
+// Known defect: A step along a list of a recursive type by a `match` ends in an internal compiler error (#4875)
+
+struct Cell { value: i64, next: Cell? }
+
+fn taken_apart(n: i64) -> Cell sync {
+	let mut head = Cell { value: 0, next: null }
+	for i in 1..<n {
+		head = Cell { value: i, next: head }
+	}
+	for _ in 1..<4 {
+		match head {
+			Cell { next, .. } => {
+				match next {
+					null => {},
+					rest => { head = rest },
+				}
+			},
+		}
+	}
+	return head
+}
+
+fn main() throws {
+	println(f"{taken_apart(9).value}")
+}

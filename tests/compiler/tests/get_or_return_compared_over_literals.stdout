@@ -1,0 +1,13 @@
+number: true false false
+at once: true false false
+settled later: 2 -1
+changed: true false
+or panic: true false
+in a loop: true false
+chain: true false false
+float: true false
+float at once: true false
+pushed: true false
+pushed at once: true false
+text: true false false
+text at once: true false false

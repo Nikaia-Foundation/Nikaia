@@ -1,0 +1,18 @@
+// `self` looks (ADR-views-v5 D1, #1213): a bare `self` is lent, so the object
+// is still there after the call, and called again.
+
+struct Box {
+	name: String,
+}
+
+impl Box {
+	fn show(self) -> i64 {
+		return self.name.bytes.len()
+	}
+}
+
+fn main() throws {
+	let b = Box { name: "hi" }
+	println(b.show())
+	println(b.show())
+}

@@ -1,0 +1,29 @@
+// #3160: an element of a list of unsigned numbers is not negative, and so
+// is its conversion to another whole number, which keeps the value or stops
+// the program (ADR-269 D9, Part III A.2): `chars[0] as i64` of a
+// `Vec[u8]` is proved at least 0, as `b as i64` of a `u8` and `chars[0]`
+// itself are.
+pub fn byte(b: u8) -> i64 {
+    let x = b as i64
+    assert(x >= 0)
+    return x
+}
+
+pub fn element(chars: Vec[u8]) -> i64 {
+    if chars.len() == 0 { return 0 }
+    let x = chars[0] as i64
+    assert(x >= 0)
+    return x
+}
+
+pub fn element_plain(chars: Vec[u8]) -> u8 {
+    if chars.len() == 0 { return 0 }
+    let x = chars[0]
+    assert(x >= 0)
+    return x
+}
+
+fn main() throws {
+    let c: Vec[u8] = [1, 0, 0, 2]
+    println(f"{byte(3)} {element(c)} {element_plain(c)}")
+}

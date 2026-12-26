@@ -1,0 +1,304 @@
+// crates/nikaia-std/src/task.nika
+//
+// `std::task`'s admission, written in Nikaia: what the runtime counts for a
+// strategy, what a strategy answers, the trait a program implements and
+// `std`'s strategy, `Adaptive` (ADR-async-v7 D18, D51; ADR-net-serve-v1 D9). The
+// runtime is Rust, in `tasks.rs`, which includes what this lowers to: it
+// counts and reads the clock and decides nothing (ADR-platform-layer-v1).
+
+use std::task
+use std::time
+
+/// **What the runtime counts for a strategy** (ADR-async-v7 D18, D51,
+/// ADR-327 D15): the tasks of the form running and waiting, the descriptors
+/// the process holds and may hold (`0` where the system does not say), the
+/// memory the system reports (the cgroup's limit where one is set, else the
+/// memory available; `0` where it does not say) and what the tasks' blocks
+/// hold; and, since the last decision, the tasks of the form that ended, the
+/// time that passed, the shortest time from start to end among those that
+/// ended (`0` where none did), the tasks that started and the tasks that
+/// reached their first halt, their first pause or their end.
+pub struct Load {
+	pub running: i64,
+	pub waiting: i64,
+	pub descriptors_in_use: i64,
+	pub descriptors_allowed: i64,
+	pub memory_reported: i64,
+	pub memory_held: i64,
+	pub ended: i64,
+	pub elapsed: time::Duration,
+	pub shortest: time::Duration,
+	pub started: i64,
+	pub halted_first: i64,
+}
+
+/// **How many tasks may start until the next decision, and the budget each
+/// of them gets** (ADR-async-v7 D18, ADR-327 D7, D15): the bytes a task
+/// starting now may hold, kept until it ends; less than a segment (64 KiB)
+/// is a segment. A decision that starts none and sets `again` is asked again
+/// once that time has passed, or earlier where a task of the form ends; left
+/// out, it is asked again at the next round (D51 rule 5).
+pub struct Decision {
+	pub start: i64,
+	pub budget: i64,
+	pub again: time::Duration? = null,
+}
+
+/// **Who decides when the next task of a form starts** (ADR-async-v7 D18,
+/// D51): `async(admission: s) { … }` takes one; asked where a task wants to
+/// start and the last decision's starts are used up. Where none runs, one
+/// starts whatever it says; where it starts none while tasks wait, it is
+/// asked again after the decision's `again`, or at the next round where that
+/// is `null`, so it delays a start and never withholds it.
+pub trait Admission {
+	fn decide(mut self, keep load: Load) -> Decision sync
+}
+
+/// **`std`'s strategy** (ADR-async-v7 D18, D51, ADR-327 D15): tasks start in
+/// stages sized from the headroom that memory and descriptors leave, `M`.
+/// The first stage, a sixteenth of `M` but at least `task::cores()`, starts
+/// at once; the next doubles, up to `M`, once its starts are used up, every
+/// task started reached its first halt (waived a beat after the stage
+/// opened) and less than half of the memory and descriptors is taken; above
+/// three quarters the next stage is half the last. Whatever that says, one
+/// task starts each beat while tasks wait. The memory not held yet is shared
+/// among the tasks running and wanting to start and one share more for the
+/// rest of the program: that share is a starting task's budget, and none
+/// starts where it is less than a segment. Where the system reports no
+/// memory, the budget is not bounded.
+pub struct Adaptive {
+	/// The beat, `T`: while tasks wait, at least one starts each beat, and a
+	/// stage whose tasks have not all halted grows after one beat.
+	pub beat: time::Duration,
+	/// The starts of the stage now open; `0` before the first.
+	stage: i64,
+	/// The starts the stage has left.
+	left: i64,
+	/// The time since the stage opened.
+	open_for: time::Duration,
+	/// The time since a task last started.
+	since_start: time::Duration,
+	/// The tasks started that have not reached their first halt.
+	unhalted: i64,
+	/// Whether the occupancy passed three quarters since the stage opened.
+	pressed: bool,
+}
+
+impl Adaptive {
+	/// `task::Adaptive()`: `std`'s strategy, the one a form without
+	/// `admission:` has.
+	pub fn() -> Adaptive sync {
+		return Adaptive {
+			beat: 10.millis(),
+			stage: 0,
+			left: 0,
+			open_for: 0.seconds(),
+			since_start: 0.seconds(),
+			unhalted: 0,
+			pressed: false,
+		}
+	}
+
+	/// **Opens a stage of `starts`** (D51 rules 2-4): they may start at once.
+	fn open(mut self, starts: i64) -> i64 sync {
+		self.stage = starts
+		self.left = starts
+		self.open_for = 0.seconds()
+		self.since_start = 0.seconds()
+		self.pressed = false
+		return starts
+	}
+
+	/// **What the runtime counted since the last decision** (D51): the time
+	/// that passed, the tasks that started and those that halted first.
+	fn counted(mut self, load: Load) sync {
+		self.open_for = self.open_for.saturating_add(load.elapsed)
+		self.since_start = self.since_start.saturating_add(load.elapsed)
+		if load.started > 0 {
+			self.since_start = 0.seconds()
+		}
+		self.unhalted = (self.unhalted + load.started - load.halted_first).max(0)
+		self.left = (self.left - load.started).max(0)
+	}
+
+	/// **The starts `load` allows now** (D51): a stage, a start of the beat,
+	/// or none until the next ask.
+	fn starts(mut self, load: Load) -> i64 sync {
+		let most = headroom(load)
+		if occupancy_over(load, 3, 4) {
+			self.pressed = true
+		}
+		if self.stage == 0 {
+			return self.open((most / 16).max(task::cores()).min(most))
+		}
+		if self.left > 0 {
+			return self.left
+		}
+		let seen = self.unhalted == 0 || self.open_for >= self.beat
+		if load.waiting > 0 && seen && !occupancy_over(load, 1, 2) {
+			if self.pressed {
+				return self.open((self.stage / 2).max(1).min(most))
+			}
+			return self.open(self.stage.saturating_mul(2).min(most))
+		}
+		if load.waiting > 0 && self.since_start >= self.beat {
+			self.since_start = 0.seconds()
+			return 1
+		}
+		return 0
+	}
+
+	/// **When to be asked again where nothing starts** (D51 rule 5): once the
+	/// beat since the last start has passed, or, while a stage's tasks have
+	/// not all halted, once the beat since it opened has; at most `T`.
+	fn next_ask(self) -> time::Duration sync {
+		let mut wait = self.beat.saturating_sub(self.since_start)
+		if self.unhalted > 0 && self.open_for < self.beat {
+			wait = wait.min(self.beat.saturating_sub(self.open_for))
+		}
+		return wait
+	}
+}
+
+/// **A segment's size** (ADR-327 D12, D15): 16 pages of 4 KiB, the least a
+/// task's block holds.
+fn segment() -> i64 sync {
+	return 65536
+}
+
+/// **The headroom, `M`** (ADR-async-v7 D51 rule 1): the tasks of the form
+/// that half the free descriptors and half the free memory carry, each task
+/// holding what the running ones hold on average (one descriptor and one
+/// segment before one runs); a measure the system does not give drops out,
+/// and none leaves it unbounded. At least one.
+fn headroom(load: Load) -> i64 sync {
+	let mut most = i64::MAX
+	if load.descriptors_allowed > 0 {
+		let mut each = 1
+		if load.running > 0 {
+			each = (load.descriptors_in_use / load.running).max(1)
+		}
+		let free = (load.descriptors_allowed - load.descriptors_in_use).max(0)
+		most = most.min(free / 2 / each)
+	}
+	if load.memory_reported > 0 {
+		let mut each = segment()
+		if load.running > 0 {
+			each = (load.memory_held / load.running).max(1)
+		}
+		let free = (load.memory_reported - load.memory_held).max(0)
+		most = most.min(free / 2 / each)
+	}
+	return most.max(1)
+}
+
+/// **Whether the occupancy is above `num / den`** (D51 rule 4): the share of
+/// the descriptors in use or of the memory held, whichever is larger; a
+/// measure the system does not give drops out.
+fn occupancy_over(load: Load, num: i64, den: i64) -> bool sync {
+	let descriptors = load.descriptors_allowed > 0
+		&& load.descriptors_in_use.saturating_mul(den)
+		> load.descriptors_allowed.saturating_mul(num)
+	let memory = load.memory_reported > 0
+		&& load.memory_held.saturating_mul(den) > load.memory_reported.saturating_mul(num)
+	return descriptors || memory
+}
+
+impl Admission for Adaptive {
+	/// **`std`'s decision for `load`** (ADR-async-v7 D18, D51, ADR-327 D15),
+	/// as a task that wants to start asks it.
+	fn decide(mut self, keep load: Load) -> Decision sync {
+		self.counted(load)
+		if load.memory_reported <= 0 {
+			let start = self.starts(load)
+			return Decision { start: start, budget: i64::MAX, again: self.next_ask() }
+		}
+		let free = (load.memory_reported - load.memory_held).max(0)
+		let shares = load.running.max(0) + load.waiting.max(1) + 1
+		let budget = free / shares
+		if budget < segment() {
+			return Decision { start: 0, budget: segment(), again: self.beat }
+		}
+		let start = self.starts(load)
+		return Decision { start: start, budget: budget, again: self.next_ask() }
+	}
+}
+
+/// **Tasks run one step at a time** (ADR-steps-v1 D1, D2, D3):
+/// `async(on: s) e` starts a task on `s`, and the task runs only inside
+/// `s.tick()`, on the thread that calls it, never on the pool. `s.advance(d)`
+/// moves the stepper's game clock, which `s.clock()` hands out. The tasks and
+/// one tick of them are the platform's (`task::Stepper`); the clock and what
+/// moves it are this file's.
+pub struct Steps {
+	raw: task::Stepper,
+}
+
+impl Steps {
+	/// `task::Steps()`: a stepper with no task, its game clock at zero.
+	pub fn() -> Steps sync {
+		return Steps { raw: task::Stepper() }
+	}
+
+	/// **Runs every ready task of the stepper until each waits or ends**
+	/// (ADR-steps-v1 D2, D4): in the order they became ready, a task woken
+	/// in the tick running in it, one that yields at the next tick. The
+	/// report says how many ran, how many ended, how many still wait, and
+	/// the messages of the failures that arrived.
+	pub fn tick(self) -> task::TickReport sync {
+		return self.raw.tick()
+	}
+
+	/// **Moves the game clock by `span`** (ADR-steps-v1 D6): the sleepers
+	/// whose time has come run at the next tick.
+	pub fn advance(self, span: time::Duration) sync {
+		self.raw.set_now(self.raw.now().saturating_add(span))
+	}
+
+	/// **A group's end moves the game clock straight to the next sleeper's
+	/// time** (ADR-steps-v1 D8): where one still waits, the clock is set to
+	/// the soonest time one waits for, and the answer is `true`; else it
+	/// stays, and the answer is `false`. The group's end, which ticks the
+	/// stepper until the tasks it started `on:` it have ended, calls it after
+	/// each tick that left one of them waiting (`task::OnSteps`).
+	fn to_next_sleeper(self) -> bool sync {
+		return match self.raw.next_sleeper() {
+			null => false,
+			until => {
+				self.raw.set_now(until)
+				true
+			},
+		}
+	}
+
+	/// **The stepper's game clock** (ADR-steps-v1 D6): its time moves only
+	/// with `advance`.
+	pub fn clock(self) -> StepClock sync {
+		return StepClock { raw: self.raw.clone() }
+	}
+}
+
+/// **A stepper's game clock** (ADR-steps-v1 D6, D7): `now()` is the game time
+/// since the stepper was made, `sleep(d)` waits until `advance` has moved it
+/// by `d`. Reading it touches only the clock value, never `clock read`.
+pub struct StepClock {
+	raw: task::Stepper,
+}
+
+impl time::Clock for StepClock {
+	/// The game time since the stepper was made.
+	fn now(self) -> time::Duration sync {
+		return self.raw.now()
+	}
+
+	/// **Waits until the game time has moved by `span`** (ADR-steps-v1 D6):
+	/// a suspension point. The task gives its turn up at each tick until
+	/// `advance` has reached its time, then runs on at the next tick.
+	fn sleep(self, span: time::Duration) {
+		let until = self.raw.now().saturating_add(span)
+		self.raw.note_sleeper(until)
+		while self.raw.now() < until {
+			task::yield()
+		}
+	}
+}

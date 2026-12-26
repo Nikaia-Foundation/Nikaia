@@ -1,0 +1,36 @@
+// A parameter handed whole to a callee whose `String` result can be that
+// text, and from there into a mixed `String?` result, is moved in: the caller
+// does not lend it on (ADR-text-representation-v2 D13, the variant of
+// tests/accepted/696 with a `String` callee; rustc refused it with E0515).
+use std::collections
+struct Box { name: String }
+fn ns(name: String) -> String {
+    if name == "self" { return "" }
+    return name
+}
+fn part(n: String, c: bool) -> String? {
+    if c { return ns(n) }
+    if n == "" { return null }
+    return f"{n}!"
+}
+fn gather(n: String) -> Vec[String] {
+    let mut out: Vec[String] = []
+    let a = part(n, true) ?? return out
+    out.push(a)
+    let b = part(n, false) ?? return out
+    out.push(b)
+    return out
+}
+fn boxed(n: String) -> Box? {
+    let a = part(n, true) ?? return null
+    return Box { name: a }
+}
+fn main() throws {
+    let x = f"x{1}"
+    for s in gather(x) { println(s) }
+    println(boxed(x)?.name ?? "-")
+    let mut set: collections::BTreeSet[String] = collections::BTreeSet()
+    let c = part(x, true) ?? return
+    set.insert(c)
+    println(set.len())
+}

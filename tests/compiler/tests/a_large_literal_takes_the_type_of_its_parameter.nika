@@ -1,0 +1,25 @@
+// An integer literal above `i32` handed to a `u64` parameter is a `u64`
+// (Part I 2.2, ADR-285 D3, #3613): a method's, a function's and a raw
+// pointer's `write`.
+use std::raw
+
+fn twice(x: u64) -> u64 {
+	return x * 2
+}
+
+fn main() throws {
+	let mut w: Vec[u64] = []
+	w.push(2147483648)
+	w.push(18446744073709551615)
+	println(f"{w[0]} {w[1]}")
+	let mut small: Vec[u32] = []
+	small.push(4000000000)
+	println(small[0])
+	println(twice(4294967296))
+	unsafe {
+		let p = raw::alloc[u64](1) ?? return
+		p.write(0x0102_0304_0506_0708)
+		println(p.read())
+		raw::free(p)
+	}
+}

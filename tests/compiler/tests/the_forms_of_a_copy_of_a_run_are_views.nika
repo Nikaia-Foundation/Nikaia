@@ -1,0 +1,45 @@
+// The forms of a function whose result is a copy of a run (a `while`, a
+// `for` over a range, a `.clone()` of a part), bound or handed straight to a
+// reader, and a run that ends before it starts (ADR-views-v5 D35, #4059).
+
+fn sub(t: Vec[u8], a: i64, b: i64) -> Vec[u8] {
+	let mut out: Vec[u8] = []
+	let mut i = a
+	while i < b {
+		out.push(t[i])
+		i += 1
+	}
+	return out
+}
+
+fn total(t: Vec[u8]) -> i64 {
+	let mut n = 0
+	for b in t {
+		n += b as i64
+	}
+	return n
+}
+
+fn sub2(t: Vec[u8], a: i64, b: i64) -> Vec[u8] {
+	let mut out: Vec[u8] = []
+	for i in a..<b {
+		out.push(t[i])
+	}
+	return out
+}
+
+fn sub3(t: Vec[u8], a: i64) -> Vec[u8] {
+	return t[a..<t.len()].clone()
+}
+
+fn main() throws {
+	let line: Vec[u8] = [1, 2, 3, 4, 5]
+	let c = sub(line, 1, 4)
+	println(total(c))
+	println(c.len())
+	println(c[0])
+	println(total(sub2(line, 2, 5)))
+	println(total(sub3(line, 3)))
+	println(total(sub(line, 4, 2)))
+	println(line.len())
+}

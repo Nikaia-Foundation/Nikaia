@@ -1,0 +1,41 @@
+// A lambda bound by `let` is not typed by a receiver whose name the statement
+// binds again: the `x` outside is another type than the `x` the lambda is
+// handed to, in a loop, a pattern, a lambda and a block (#5119).
+struct Wordy { n: i64 }
+
+struct Counted { n: i64 }
+
+impl Wordy {
+	fn go(ref self, f: fn(ref String) -> i64 sync) -> i64 {
+		return f("abc") + self.n
+	}
+}
+
+impl Counted {
+	fn go(ref self, f: fn(i64) -> i64 sync) -> i64 {
+		return f(self.n)
+	}
+}
+
+fn main() throws {
+	let x = Wordy { n: 1 }
+	println(f"outside: {x.go(fn(text) { text.bytes.len() })}")
+	let first = fn(p) { p + 1 }
+	for x in [Counted { n: 2 }] {
+		println(f"a loop: {x.go(first)}")
+	}
+	let second = fn(p) { p + 2 }
+	let matched = match (1, Counted { n: 2 }) {
+		(1, x) => x.go(second),
+		else => 0,
+	}
+	println(f"a pattern: {matched}")
+	let third = fn(p) { p + 3 }
+	let mapped: i64 = [Counted { n: 2 }].iter().map(fn(x) { x.go(third) }).sum()
+	println(f"a lambda: {mapped}")
+	let fourth = fn(p) { p + 4 }
+	if matched > 0 {
+		let x = Counted { n: 2 }
+		println(f"a block: {x.go(fourth)}")
+	}
+}

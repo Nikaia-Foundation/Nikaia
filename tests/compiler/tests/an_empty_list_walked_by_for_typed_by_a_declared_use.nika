@@ -1,0 +1,48 @@
+// An empty list a `for` walks is typed by the first use of its element that
+// declares a type, a typed `let`, a parameter or a result, and runs (ADR-135
+// D2, #3458): the type is written on the list's `let`, since the language
+// below infers nothing through the read of an element.
+fn declared() throws {
+	let p = []
+	for x in p {
+		let y: i64 = x
+		println(f"{y}")
+	}
+	println(f"{p.len()}")
+}
+
+fn walked() throws {
+	let p = []
+	for x in p.iter() {
+		let y: f64 = x
+		println(f"{y}")
+	}
+	println("walked")
+}
+
+fn flag(b: bool) -> bool {
+	!b
+}
+
+fn handed() throws {
+	let p = []
+	for x in p {
+		println(f"{flag(x)}")
+	}
+	println("handed")
+}
+
+fn first() -> u8 {
+	let p = []
+	for x in p {
+		return x
+	}
+	7
+}
+
+fn main() throws {
+	declared()
+	walked()
+	handed()
+	println(f"{first()}")
+}

@@ -1,0 +1,4 @@
+bounds in tests/a_whole_number_handed_to_a_call_has_no_length.nika: 0 indexes, 0 proved; 2 operations, 2 proved
+    18  stride + 16  proved
+    19  turns += 1   proved
+  derived  probe: 0 <= n, proved at the calls on lines 25, 25

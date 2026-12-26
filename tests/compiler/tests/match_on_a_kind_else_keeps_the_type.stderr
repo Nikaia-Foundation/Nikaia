@@ -1,0 +1,9 @@
+error[NK1126]: `K` can be any type the caller picks, so you can't use a method `len` on it.
+  --> tests/match_on_a_kind_else_keeps_the_type.nika:5:2
+   |
+ 5 | 	return match K::kind {
+   |  ^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A type parameter with no bound can only be moved and passed on, because the body has to work for every type the caller might pick.
+   = help: Bound `K` by a trait that declares `len` (`[K: Named]` with `trait Named { fn len(…) }`), or use the concrete type the value has instead of `K`.
+1 type error

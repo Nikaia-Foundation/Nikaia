@@ -1,0 +1,18 @@
+// A task that sleeps is still checked against its window (ADR-async-v7 D46,
+// #3146): `time::sleep` touches nothing, and the task's `println`, made in a
+// helper, writes whole lines as the main line's does, so they meet nothing
+// (ADR-races-v1 D1, #3359).
+// Each prints its own line, in either order: `nikaia test` compares the
+// lines of a stream written in any order as a multiset (ADR-races-v1 D8).
+use std::time
+
+fn slow(n: i64) -> i64 throws {
+	time::sleep(1.millis())
+	println(f"line {n}")
+	return n
+}
+
+fn main() throws {
+	async(handle) fn { slow(2) }
+	println("line 1")
+}

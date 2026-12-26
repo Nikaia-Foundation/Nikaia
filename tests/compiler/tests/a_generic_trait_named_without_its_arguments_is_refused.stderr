@@ -1,0 +1,25 @@
+error[NK1399]: `Store` is a generic trait, `Store[T]`, and this `impl`'s head names it without its arguments.
+   --> tests/a_generic_trait_named_without_its_arguments_is_refused.nika:17:1
+    |
+ 17 | impl Store for Shelf {
+    | ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A generic trait is always named with its arguments, in a bound and in an `impl`'s head, and a trait without parameters without brackets, so each says which trait it means (ADR-generic-traits-v1 D2).
+    = help: Name it `Store[T]`, with a type, or a parameter declared here, in place of each parameter.
+error[NK1399]: `Store` is a generic trait, `Store[T]`, and this bound names it without its arguments.
+   --> tests/a_generic_trait_named_without_its_arguments_is_refused.nika:23:1
+    |
+ 23 | fn size[S: Store](s: S) -> i64 {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A generic trait is always named with its arguments, in a bound and in an `impl`'s head, and a trait without parameters without brackets, so each says which trait it means (ADR-generic-traits-v1 D2).
+    = help: Name it `Store[T]`, with a type, or a parameter declared here, in place of each parameter.
+error[NK1399]: `Summarize` declares no parameters, but this bound names it with 1 argument.
+   --> tests/a_generic_trait_named_without_its_arguments_is_refused.nika:27:1
+    |
+ 27 | fn show[S: Summarize[i64]](s: S) -> String {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A generic trait is always named with its arguments, in a bound and in an `impl`'s head, and a trait without parameters without brackets, so each says which trait it means (ADR-generic-traits-v1 D2).
+    = help: Write `Summarize` without brackets.
+3 type errors

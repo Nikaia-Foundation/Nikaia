@@ -1,0 +1,115 @@
+// What a loop made of a name stands past a branch that holds another branch
+// (ADR-prover-loops-v1 D9): the inner join gives the old value a name of its
+// own, and the loop says of it what it said of the name. It was lost there, so
+// nothing was known of `n` past the `match`.
+enum Rel {
+	Le,
+	Lt,
+	Eq,
+}
+
+fn k1(xs: ref Vec[i64], d: i64) {
+	let mut ks: Vec[i64] = []
+	for k in xs {
+		ks.push(k ^ d)
+	}
+	if d == 0 {
+		ks = []
+	}
+	assert(ks.len() == 0 || ks.len() == xs.len())
+}
+
+fn k2(xs: ref Vec[i64], d: i64, r: Rel) {
+	let mut ks: Vec[i64] = []
+	for k in xs {
+		ks.push(k ^ d)
+	}
+	match r {
+		Rel::Le => {},
+		else => {
+			if d == 0 {
+				ks = []
+			}
+		},
+	}
+	assert(ks.len() == 0 || ks.len() == xs.len())
+}
+
+fn k3(xs: ref Vec[i64], d: i64, r: Rel) {
+	let mut ks: Vec[i64] = xs.clone()
+	match r {
+		Rel::Le => {},
+		else => {
+			if d == 0 {
+				ks = []
+			}
+		},
+	}
+	assert(ks.len() == 0 || ks.len() == xs.len())
+}
+
+fn k4(xs: ref Vec[i64], d: i64, r: Rel) {
+	let mut ks: Vec[i64] = []
+	for k in xs {
+		ks.push(k ^ d)
+	}
+	match r {
+		Rel::Le => {},
+		else => {
+			if d == 0 {
+				ks = []
+			}
+			assert(ks.len() == 0 || ks.len() == xs.len())
+		},
+	}
+}
+
+fn k5(xs: ref Vec[i64], d: i64, r: Rel) {
+	let mut n = 0
+	for k in xs {
+		n += 1
+	}
+	match r {
+		Rel::Le => {},
+		else => {
+			if d == 0 {
+				n = 0
+			}
+		},
+	}
+	assert(n == 0 || n == xs.len())
+}
+
+fn two(xs: ref Vec[i64], d: i64, r: i64) {
+	let mut n = 0
+	let mut m = 0
+	for k in xs {
+		n += 1
+		m += 2
+	}
+	match r {
+		1 => { m = 5 },
+		2 => {
+			if d == 0 {
+				n = 0
+				m = 0
+			} else {
+				m += 1
+			}
+		},
+		else => {},
+	}
+	assert(n == 0 || n == xs.len())
+	assert(m == 5 || m == 0 || m == 2 * xs.len() || m == 2 * xs.len() + 1)
+	assert(m == 5 || m == 2 * n || m == 2 * n + 1)
+}
+
+fn main() throws {
+	k1([1, 2], 0)
+	k2([1, 2], 0, Rel::Eq)
+	k3([1, 2], 1, Rel::Lt)
+	k4([1, 2], 1, Rel::Le)
+	k5([1, 2], 0, Rel::Lt)
+	two([1, 2], 0, 2)
+	println("kept")
+}

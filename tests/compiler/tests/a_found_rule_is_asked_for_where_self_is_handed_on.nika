@@ -1,0 +1,106 @@
+// A found rule, `a.len() == b.len()`, that a method breaks between two of its
+// statements holds of no one `self` is handed to there: a free function, a
+// method of another type, or a copy. Handed on where it holds again, it does
+// (ADR-369 D4).
+struct Free {
+	a: Vec[i64],
+	b: Vec[i64],
+}
+
+fn look_free(t: ref Free) -> i64 {
+	if t.a.len() < 2 {
+		return 0
+	}
+	return t.b[t.a.len() - 1]
+}
+
+impl Free {
+	fn put(ref mut self) -> i64 {
+		self.a.push(1)
+		let got = look_free(self)
+		self.b.push(2)
+		return got
+	}
+}
+
+struct Seer {
+	n: i64,
+}
+
+impl Seer {
+	fn see(ref self, t: ref Other) -> i64 {
+		return look_other(t) + self.n
+	}
+}
+
+struct Other {
+	a: Vec[i64],
+	b: Vec[i64],
+}
+
+fn look_other(t: ref Other) -> i64 {
+	if t.a.len() < 2 {
+		return 0
+	}
+	return t.b[t.a.len() - 1]
+}
+
+impl Other {
+	fn put(ref mut self) -> i64 {
+		self.a.push(1)
+		let got = Seer { n: 1 }.see(self)
+		self.b.push(2)
+		return got
+	}
+}
+
+struct Copied {
+	a: Vec[i64],
+	b: Vec[i64],
+}
+
+fn look_copied(t: ref Copied) -> i64 {
+	if t.a.len() < 2 {
+		return 0
+	}
+	return t.b[t.a.len() - 1]
+}
+
+impl Copied {
+	fn put(ref mut self) -> i64 {
+		self.a.push(1)
+		let copy = self.clone()
+		self.b.push(2)
+		let got = look_copied(copy)
+		return got
+	}
+}
+
+struct Whole {
+	a: Vec[i64],
+	b: Vec[i64],
+}
+
+fn look_whole(t: ref Whole) -> i64 {
+	if t.a.len() < 2 {
+		return 0
+	}
+	return t.b[t.a.len() - 1]
+}
+
+impl Whole {
+	fn put(ref mut self) -> i64 {
+		self.a.push(1)
+		self.b.push(2)
+		let got = look_whole(self)
+		return got
+	}
+}
+
+fn main() throws {
+	let mut f = Free { a: [], b: [] }
+	let mut o = Other { a: [], b: [] }
+	let mut c = Copied { a: [], b: [] }
+	let mut w = Whole { a: [], b: [] }
+	println(f"{f.put()} {o.put()} {c.put()} {w.put()} {w.put()}")
+}

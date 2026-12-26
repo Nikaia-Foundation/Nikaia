@@ -1,0 +1,119 @@
+// ADR-327 D18 (#4778): a name that is only extended, `head = Cell { value,
+// next: head }`, and then only lent is given back whole with its turn, without
+// a walk from cell to cell, which a million cells deep overflows the stack.
+// The short lists below hold a box from outside the turn, so they keep their
+// walk; the thread's bytes in use (ADR-400 D2) are the same after each loop.
+use std::mem
+
+struct Cell { value: i64, next: Cell? }
+
+fn chain(n: i64) -> Cell sync {
+	let mut head = Cell { value: 0, next: null }
+	for i in 1..<n {
+		head = Cell { value: i, next: head }
+	}
+	return head
+}
+
+fn first(cell: ref Cell) -> i64 sync {
+	return cell.value
+}
+
+fn sum(cell: ref Cell) -> i64 sync {
+	return match cell.next {
+		null => cell.value,
+		more => cell.value + sum(more),
+	}
+}
+
+/// The loop in the turn itself, and two loops with a lent read between them.
+fn in_the_turn() -> i64 sync {
+	let mut total = 0
+	for turn in 0..<3 {
+		let mut head = Cell { value: 0, next: null }
+		for i in 1..<1000000 {
+			head = Cell { value: i, next: head }
+		}
+		total = total + first(head) + head.value
+		let mut left = 500000
+		while left > 0 {
+			left = left - 1
+			head = Cell { value: left + turn, next: head }
+		}
+		total = total + first(head)
+	}
+	return total
+}
+
+/// The function called in the turn: lent, and a field read.
+fn called() -> i64 sync {
+	let mut total = 0
+	for _ in 0..<3 {
+		let list = chain(1000000)
+		total = total + list.value + first(list)
+	}
+	return total
+}
+
+/// A parameter's cells end the list: they came from outside the turn.
+fn onto(rest: Cell, n: i64) -> Cell sync {
+	let mut head = rest
+	for i in 1..<n {
+		head = Cell { value: i, next: head }
+	}
+	return head
+}
+
+/// A callee puts a box of its own into the value.
+fn change(mut cell: Cell) sync {
+	cell.next = Cell { value: 50, next: null }
+}
+
+fn walked() -> (i64, i64) sync {
+	let mut kept: Vec[Cell] = []
+	let mut total = 0
+	let before = mem::usage()
+	for turn in 0..<100 {
+		let base = onto(Cell { value: turn, next: null }, 10)
+		let mut head = Cell { value: 0, next: base }
+		for i in 1..<10 {
+			head = Cell { value: i, next: head }
+		}
+		total = total + sum(head)
+	}
+	for _ in 0..<100 {
+		let mut head = Cell { value: 0, next: null }
+		for i in 1..<10 {
+			head = Cell { value: i, next: head }
+		}
+		change(head)
+		total = total + sum(head)
+	}
+	for _ in 0..<100 {
+		let mut head = Cell { value: 0, next: null }
+		for i in 1..<10 {
+			head = Cell { value: i, next: head }
+		}
+		head = Cell { value: 1, next: null }
+		total = total + sum(head)
+	}
+	let held = mem::usage() - before
+	for turn in 0..<3 {
+		let mut head = Cell { value: turn, next: null }
+		for i in 1..<10 {
+			head = Cell { value: i, next: head }
+		}
+		kept.push(head)
+	}
+	for one in kept {
+		total = total + sum(one)
+	}
+	return (total, held)
+}
+
+fn main() throws {
+	println(f"in the turn: {in_the_turn()}")
+	println(f"called: {called()}")
+	let (total, held) = walked()
+	println(f"walked: {total}, held after the loops: {held}")
+}

@@ -1,0 +1,52 @@
+// The proof books' `R` and `S` certificates are exported as Alethe (ADR-270
+// D5, D6, #4258): `lg_alethe_of` translates the certificate the reference
+// solver answers with, step by step, into a proof Carcara checks against the
+// query's SMT-LIB script. One refutation (`R`, with an integer tightening)
+// and one split (`S`), each with its script, its certificate and its proof;
+// then two reads of one list at equal indexes, whose congruence the proof
+// shows by `eq_congruent`; then a quotient, which the script writes with
+// `div` and the proof bounds by `div_intro`; last, a bound at the least `i64`, which the
+// script writes `(- 9223372036854775808)` and reads back.
+use logic
+
+fn shown(source: String) throws {
+    let script = match logic::lg_smtlib_read(source) {
+        logic::LgRead::Script(script) => script,
+        logic::LgRead::Failed(_) => {
+            println("not read")
+            return
+        }
+    }
+    let mut arena = script.arena.clone()
+    let goal = arena.boolean(false)
+    match logic::lg_check(arena, script.assertions, goal, logic::lg_budget()) {
+        logic::LgAnswer::Proved { certificate } => {
+            print(logic::lg_smtlib_write(arena, script.assertions, goal))
+            println(logic::lg_certificate_text(certificate))
+            match logic::lg_alethe_of(arena, script.assertions, goal, certificate) {
+                null => println(f"not exported: {logic::lg_alethe_refused(arena, script.assertions, goal, certificate)}"),
+                proof => print(proof),
+            }
+        }
+        else => println("not proved"),
+    }
+}
+
+fn main() throws {
+    shown("(set-logic QF_LIA)\n(declare-const x Int)\n(declare-const y Int)\n(assert (<= 1 (* 2 x)))\n(assert (< (+ x y) 1))\n(assert (= y 0))\n(check-sat)\n")
+    println("--")
+    shown("(set-logic QF_LIA)\n(declare-const x Int)\n(assert (or (= x 1) (= x 3)))\n(assert (not (not (= x 2))))\n(check-sat)\n")
+    println("--")
+    shown("(set-logic QF_ALIA)\n(declare-const xs (Array Int Int))\n(declare-const i Int)\n(declare-const j Int)\n(assert (= i (+ j 1)))\n(assert (< (select xs i) (select xs (+ j 1))))\n(check-sat)\n")
+    println("--")
+    shown("(set-logic QF_LIA)\n(declare-const v0 Int)\n(declare-const v1 Int)\n(declare-const v2 Int)\n(declare-const v3 Int)\n(assert (<= 0 v0))\n(assert (<= 0 v1))\n(assert (<= 0 v2))\n(assert (= v3 (ite (>= v2 0) (div v2 2) (- (div (- v2) 2)))))\n(assert (not (<= v0 v3)))\n(assert (not (and (<= 0 v3) (< v3 v0))))\n(check-sat)\n")
+    println("--")
+    match logic::lg_smtlib_read("(set-logic QF_LIA)\n(declare-const x Int)\n(assert (<= (- 9223372036854775808) x))\n(check-sat)\n") {
+        logic::LgRead::Script(script) => {
+            let mut arena = script.arena.clone()
+            let goal = arena.boolean(false)
+            print(logic::lg_smtlib_write(arena, script.assertions, goal))
+        }
+        logic::LgRead::Failed(_) => println("not read"),
+    }
+}

@@ -1,0 +1,6 @@
+build: exit 0
+before: 2
+trap: VCFCHECK_E_PANICKED
+site: src/main.nika:7: the library stopped: index out of bounds: the len is 3 but the index is 5
+next call: VCFCHECK_E_PANICKED
+after init: Hello, Ren

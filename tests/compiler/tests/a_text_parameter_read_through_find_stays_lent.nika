@@ -1,0 +1,33 @@
+// #882: a `String` parameter the body only reads through `find` (a `str::`
+// method, which lends) stays lent, also past `??`; `Seq::find`, which takes
+// its sequence whole, is not a candidate for a text receiver.
+fn first_comma(line: String) -> i64 {
+    let m = line.find(",") ?? return 0
+    return line.before(m.start).bytes.len()
+}
+
+fn head(line: String) -> String {
+    let at = line.find(",") ?? return line
+    if first_comma(line) > 0 {
+        return line.before(at.start)
+    }
+    return ""
+}
+
+fn has_arguments(line: String) -> bool {
+    let open = line.find("(") ?? return false
+    let rest = line.after(open.start)
+    return rest.bytes.len() > 2
+}
+
+fn main() throws {
+    let own = f"a,b{1}"
+    println(first_comma(own))
+    println(own)
+    println(head(own))
+    println(own)
+    let call = f"f(x{1})"
+    println(has_arguments(call))
+    println(has_arguments("g()"))
+    println(call)
+}

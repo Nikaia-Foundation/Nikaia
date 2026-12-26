@@ -1,0 +1,387 @@
+// #4773 (ADR-views-v5 D37): a value pushed onto a list and read again is read
+// where it landed. The push is the function's own or that of a function whose
+// only change of the list it is; later pushes leave the element where it is.
+// The refused shapes are in `landed_refused`.
+
+struct Pool {
+	n: i64,
+}
+
+struct Counted {
+	name: String,
+}
+
+impl Cleanup for Counted {
+	fn cleanup(ref mut self) sync {
+		println(f"cleanup {self.name}") catch { }
+	}
+}
+
+struct Person {
+	name: String,
+	tags: Vec[String],
+	nick: String?,
+}
+
+enum Full {
+	Yes,
+}
+
+impl Error for Full {
+	fn message(ref self) -> String {
+		return "full"
+	}
+}
+
+enum Kind {
+	Plain(String),
+	Other,
+}
+
+struct Item {
+	kind: Kind,
+	n: i64,
+}
+
+fn person(n: i64) -> Person {
+	return Person { name: f"Ada{n}", tags: [f"t{n}", "x"], nick: f"nick{n}" }
+}
+
+fn enrol(mut team: Vec[Person], keep p: Person) {
+	team.push(p)
+}
+
+fn enrol_at(mut team: Vec[Person], keep p: Person) -> i64 {
+	team.push(p)
+	return team.len() - 1
+}
+
+fn shown(p: Person) -> String {
+	return f"<{p.name}>"
+}
+
+fn both(a: String, team: Vec[Person]) -> String {
+	return f"{a}/{team.len()}"
+}
+
+impl Person {
+	fn hail(ref self) -> String {
+		return f"hail {self.name}"
+	}
+}
+
+// The issue's own program: a push in the function, and one through a call.
+fn direct() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	team.push(person(2))
+	println(p.name)
+}
+
+fn through() throws {
+	let mut team: Vec[Person] = []
+	let p = person(3)
+	enrol(team, p)
+	println(p.name)
+}
+
+fn strings() throws {
+	let mut names: Vec[String] = []
+	let n = f"a{1}"
+	names.push(n)
+	println(n)
+	println(f"[{n}] {n.bytes.len()}")
+	let m = n + "!"
+	println(m)
+	let r = n.replace("a", "b")
+	println(r)
+	println(n)
+}
+
+fn uses(c: bool) throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	println(f"{p.name} {p.tags.len()} {p.tags[0]}")
+	println(p.nick ?? "none")
+	println(shown(p))
+	println(p.hail())
+	println(p.name.to_uppercase())
+	for t in p.tags {
+		println(t)
+	}
+	if c {
+		println(p.name)
+	} else {
+		println(p.tags[1])
+	}
+	let v = p.name
+	println(v)
+	let own = p.name.clone()
+	println(own)
+	let whole = p.clone()
+	println(whole.name)
+	println(both(p.name, team))
+	println(f"{team.len()} {team[0].name}")
+	if p.nick != null {
+		team.push(person(7))
+		println(p.nick ?? "")
+	}
+	println(p.name)
+}
+
+fn returned_on_a_way(c: bool) -> Vec[Person] throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	if c {
+		return team
+	}
+	println(p.name)
+	return []
+}
+
+fn matched() throws {
+	let mut items: Vec[Item] = []
+	let i = Item { kind: Kind::Plain("k"), n: 4 }
+	items.push(i)
+	match i.kind {
+		Kind::Plain(t) => println(t),
+		Kind::Other => println("other"),
+	}
+	println(i.n + 1)
+	let n = i.n
+	println(n)
+	let j = Item { kind: Kind::Other, n: 1 }
+	items.push(j)
+	println(match j.kind {
+		Kind::Plain(t) => t.clone(),
+		Kind::Other => "other",
+	})
+}
+
+fn rounds() throws {
+	let mut team: Vec[Person] = []
+	for i in 0..<3 {
+		let p = person(i)
+		team.push(p)
+		if i == 1 {
+			println("one")
+			continue
+		}
+		println(p.name)
+		if i == 2 {
+			break
+		}
+	}
+	println(team.len())
+}
+
+fn inner_rounds() throws {
+	let mut team: Vec[Person] = []
+	let p = person(5)
+	team.push(p)
+	for i in 0..<100 {
+		team.push(person(i))
+	}
+	for _i in 0..<2 {
+		println(p.name)
+	}
+	let mut k = 0
+	while k < p.tags.len() {
+		println(p.tags[k])
+		k += 1
+	}
+	println(team.len())
+}
+
+fn onto_lent(mut team: Vec[Person]) throws {
+	let p = person(6)
+	team.push(p)
+	team.push(person(8))
+	println(p.name)
+}
+
+fn leaves(c: bool) -> String {
+	let mut team: Vec[Person] = []
+	let p = person(9)
+	team.push(p)
+	if c {
+		team.clear()
+		return "left"
+	}
+	return f"{p.name}"
+}
+
+fn walked() throws {
+	let mut team: Vec[Person] = []
+	let p = person(10)
+	team.push(p)
+	for x in team {
+		println(x.name)
+	}
+	println(p.name)
+}
+
+fn row_walked() throws {
+	let mut rows: Vec[Vec[Person]] = []
+	let row = [person(11)]
+	rows.push(row)
+	for x in row {
+		println(x.name)
+	}
+	println(row.len())
+	println(rows.len())
+}
+
+fn at_let() throws {
+	let mut team: Vec[Person] = []
+	let p = person(12)
+	let at = enrol_at(team, p)
+	println(f"{at} {p.name}")
+}
+
+fn revived() throws {
+	let mut team: Vec[Person] = []
+	let mut p = person(13)
+	team.push(p)
+	println(p.name)
+	p = person(14)
+	team.clear()
+	println(p.name)
+}
+
+fn copied() throws {
+	let mut team: Vec[Person] = []
+	let p = person(15)
+	team.push(p)
+	let other = team.clone()
+	println(p.name)
+	println(other.len())
+}
+
+fn two() throws {
+	let mut team: Vec[Person] = []
+	let p = person(16)
+	let q = person(17)
+	enrol(team, p)
+	enrol(team, q)
+	println(f"{p.name} {q.name}")
+}
+
+fn turn_lists() throws {
+	for i in 0..<2 {
+		let mut team: Vec[Person] = []
+		let p = person(i)
+		team.push(p)
+		println(p.name)
+	}
+}
+
+fn add[T](mut xs: Vec[T], keep x: T) {
+	xs.push(x)
+}
+
+fn enrol_fails(mut team: Vec[Person], keep p: Person) throws {
+	if team.len() > 5 {
+		throw Full::Yes
+	}
+	team.push(p)
+}
+
+impl Pool {
+	fn put(ref self, mut team: Vec[Person], keep p: Person) {
+		team.push(p)
+	}
+}
+
+fn generic() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	add(team, p)
+	println(p.name)
+	let mut words: Vec[String] = []
+	let w = f"w{2}"
+	add(words, w)
+	println(w)
+}
+
+fn throwing() throws {
+	let mut team: Vec[Person] = []
+	let p = person(3)
+	enrol_fails(team, p)
+	println(p.name)
+}
+
+fn method() throws {
+	let mut team: Vec[Person] = []
+	let pool = Pool { n: 1 }
+	let p = person(4)
+	pool.put(team, p)
+	println(p.name)
+}
+
+fn owner(keep team: Vec[Person]) -> Vec[Person] {
+	return team
+}
+
+fn list_last() throws {
+	let mut team: Vec[Person] = []
+	let p = person(5)
+	team.push(p)
+	println(p.name)
+	println(owner(team).len())
+}
+
+// The list cleans the value, once.
+fn cleaned() throws {
+	let mut all: Vec[Counted] = []
+	let c = Counted { name: "one" }
+	all.push(c)
+	println(f"read {c.name}")
+}
+
+// An integer literal whose type is still open lands as the element's integer.
+fn numbers() throws {
+	let mut rows: Vec[Vec[i64]] = []
+	let r = [1, 2, 3]
+	rows.push(r)
+	println(f"{r.len()} {r[1]}")
+	let mut pairs: Vec[(i32, String)] = []
+	let p = (7, f"a{1}")
+	pairs.push(p)
+	println(p.1)
+	println(p.0)
+}
+
+fn main() throws {
+	direct()
+	through()
+	strings()
+	uses(true)
+	uses(false)
+	println(returned_on_a_way(true).len())
+	println(returned_on_a_way(false).len())
+	matched()
+	rounds()
+	inner_rounds()
+	let mut team: Vec[Person] = [person(0)]
+	onto_lent(team)
+	println(team.len())
+	println(leaves(true))
+	println(leaves(false))
+	walked()
+	row_walked()
+	at_let()
+	revived()
+	copied()
+	two()
+	turn_lists()
+	generic()
+	throwing()
+	method()
+	list_last()
+	cleaned()
+	numbers()
+}

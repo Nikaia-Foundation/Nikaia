@@ -1,0 +1,16 @@
+// A fold's step named by a function that hands back nothing is the in-place
+// form only where the function takes the accumulator `mut` (ADR-372 D9):
+// `look` takes it plain, so the fold is refused, named or not.
+struct T {
+	n: i64,
+}
+
+fn look(t: T, x: i64) throws {
+	println(f"{t.n} {x}")
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [1, 2]
+	let t = xs.par_iter().fold(fn { T { n: 0 } }, look, fn(a, b) { T { n: a.n + b.n } })
+	println(f"{t.n}")
+}

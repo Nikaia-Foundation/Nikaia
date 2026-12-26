@@ -1,0 +1,25 @@
+error[NK1153]: `a` is an empty list, and nothing says what it holds.
+  --> tests/an_empty_list_taken_out_of_a_tuple_is_refused.nika:5:5
+   |
+ 5 |     let (a, b) = ([], 1)
+   |     ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: An empty list gets its element type from how it's used, and it isn't used here.
+   = help: Give the list a first element, or bind the tuple to one name and write its type on that `let`, with `Vec[i64]` (or the element type you mean) for the list.
+error[NK1153]: The part `_` drops is an empty list, and nothing says what it holds.
+   --> tests/an_empty_list_taken_out_of_a_tuple_is_refused.nika:10:5
+    |
+ 10 |     let (_, c) = ([], 1)
+    |     ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: An empty list gets its element type from how it's used, and it isn't used here.
+    = help: Give the list a first element, or bind the tuple to one name and write its type on that `let`, with `Vec[i64]` (or the element type you mean) for the list.
+error[NK1153]: `e` is an empty list, and nothing says what it holds.
+   --> tests/an_empty_list_taken_out_of_a_tuple_is_refused.nika:15:5
+    |
+ 15 |     let ((d, e), f) = ((2, []), 1)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: An empty list gets its element type from how it's used, and it isn't used here.
+    = help: Give the list a first element, or bind the tuple to one name and write its type on that `let`, with `Vec[i64]` (or the element type you mean) for the list.
+3 type errors

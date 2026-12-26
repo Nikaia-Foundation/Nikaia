@@ -1,0 +1,2564 @@
+// The daily history of the benchmark figures against Rust (#3290), kept on
+// the branch `bench-history` by `.github/workflows/bench-history.yml` and
+// shown on the website's page `research/performance/`.
+//
+//     nikaia run tools/bench-history.nika -- append --history H --run R --date D --commit C --version V
+//     nikaia run tools/bench-history.nika -- page --history H --out DIR [--rustc TEXT] [--solvers TEXT]
+//     nikaia run tools/bench-history.nika -- proved --summary S
+//     nikaia run tools/bench-history.nika -- leading --run R
+//
+// A run R holds one row per program counted, `suite case variant
+// instructions mispredicted`, tab-separated (`benches/game/game.nika --
+// --tsv`, `benches/yaml/bench.nika -- --tsv`, `benches/brc/brc.nika --
+// --tsv`, `benches/vcf/vcf.nika -- --tsv`); `variant` is `speed` (the game's safe Nikaia program,
+// `speed.nika`), `speed-unsafe` (its unsafe one, `speed-unsafe.nika`, where an
+// `assume` pays), `checks-off` (the yaml package in Nikaia,
+// which drops only the overflow checks the compiler proves, #3291; the name
+// is kept for the history, whose older days also hold `checks-on`), a 1BRC Nikaia program (`1brc.nika`,
+// `naive.nika`, `fast.nika`, `fast-unsafe.nika`, suite `brc`, case the codegen
+// units, 1 or 16, or `16-v3`, 16 units at `x86-64-v3`, #3292, #3544),
+// `size:VARIANT` (the program of VARIANT, its tokens in place of the
+// instructions and its `unsafe` blocks in place of the mispredicted branches;
+// the game's of case the problem, 1BRC's of case `size`), else a Rust
+// program: `rust` (the game's
+// fastest entry), `rust-safe` (its fastest entry with no `unsafe` in its own
+// source), a Rust YAML library (`libyaml`, `saphyr-parser`, `serde_yaml`,
+// `saphyr`) or a 1BRC program (`naive`, `ai1`, `ai2`, the human-written
+// `human-NAME`; `human-lehuyduc` is C++ and no Rust program's figure the
+// ratios divide by); the game's `c` and `cpp` are its fastest C (gcc) and
+// C++ (g++) entries (#3744), no Rust program either. Suite `vcf` (#4145),
+// case `stats`, holds `nikaia` (nikaia-vcf), `rust` (the same algorithm in
+// Rust) and `bcftools` (`bcftools stats`, C, no Rust program). Safe is a program with no `unsafe` in its own source,
+// whose checks the compiler keeps unless it proves them (ADR-prover-checks-v2
+// D11); unsafe is one that may use `unsafe`, such as an `assume` a check is
+// dropped on (#3476). `first` (Nikaia as first written) stays in older rows
+// and is no longer drawn. `append` adds R's rows to the
+// history H, each prefixed with `date commit version`, and drops the rows H
+// held of the same date and suite before: a second run on one day leaves one
+// point. H starts from `tools/bench-history.seed.tsv`, the table of
+// `benches/game/README.md` counted on 2026-11-23 (0.0.1557), each figure per
+// unit there multiplied by the unit count.
+//
+// `page` writes `DIR/chart.html`, the CPU instructions of each program
+// day by day over the last 30 days of H, its x axis from the first of those
+// days that holds a row to the newest: per suite a title and a small panel
+// per case (#3475), each an image of its own with its legend below it, in a
+// grid that wraps on a narrow screen, a line per program, Nikaia's in one
+// colour and the others' in another (the game's safe and unsafe Nikaia, the
+// fastest safe and fastest Rust entry and the fastest C and C++ entry, each
+// of these two in a colour of its own; YAML's Nikaia line and
+// each library; 1BRC a panel per program, Nikaia's and the fastest Rust's at
+// 16 and 1 codegen units; the solver's ours, z3 and cvc5), on a linear scale
+// from 0 in the unit that suits the panel (millions, billions), a line of
+// one day a marker, the newest count beside each line's end; and
+// `DIR/table.md`, the newest day's ratios as HTML tables, each
+// Nikaia ratio's cell of class `bench-win` (below 1), `bench-loss` (above 1)
+// or `bench-even` (within 2 %): the game's, a safe and an unsafe row per
+// problem with each program's tokens and `unsafe` blocks and Nikaia's
+// ratios to the C and the C++ entry, then the yaml
+// suites' (`yaml-*`) in the columns of `benches/yaml/README.md`, then 1BRC's
+// in the columns of the website's table of 1BRC (#3544). The solver's rows
+// (#3293, `scripts/solver.nika -- compare --instructions --tsv`), suite
+// `solver`, case an SMT-LIB logic, variant `ours`, `z3` or `cvc5`, its
+// instructions the median over the files all three solved and in place of
+// the mispredicted branches the files answered wrongly, draw a panel per
+// logic, the Nikaia solver's divided by z3 and by cvc5, each in its own colour, a wrong
+// answer as a red ring; and a solver section of the table, its wrong answers in a column
+// where a solver answered wrongly that day.
+// And `DIR/progress.html`, the home page's last section (#3658): the bars of
+// the counts of suites `proved` (`proved compiler indexes|operations P N`,
+// which `proved` writes from `scripts/proved.nika`'s summary), `leading`
+// (`leading LEVEL safe W N`, which `leading` writes from a run's game and
+// 1BRC rows) and `self-hosted` (`self-hosted compiler lines NIKAIA ALL`,
+// `tools/self-hosting.nika -- --tsv`), each from the newest day that holds
+// it, with that day and commit; empty while H holds none.
+// The same H gives the same bytes.
+// Paths are relative to the working directory.
+use std::cli
+use std::fs
+use std::process
+use std::text
+
+// One row of the history.
+struct Row {
+	date: String,
+	commit: String,
+	version: String,
+	suite: String,
+	case: String,
+	variant: String,
+	instructions: i64,
+	mispredicted: i64,
+}
+
+fn here() -> fs::Root {
+	return fs::Root::Dir(".")
+}
+
+fn fail(said: String) throws {
+	eprintln(f"bench-history: {said}")
+	process::exit(2)
+}
+
+// The value of `--name` in `words`, else empty.
+fn flag(words: Vec[String], name: String) -> String {
+	let mut i = 0
+	while i + 1 < words.len() {
+		if words[i] == name { return words[i + 1].clone() }
+		i += 1
+	}
+	return String()
+}
+
+fn needed(words: Vec[String], name: String) -> String throws {
+	let value = flag(words, name)
+	if value.is_empty() {
+		fail(f"{name} is needed")
+	}
+	return value
+}
+
+// The non-empty lines of `body`, without a trailing `\r`.
+fn lines(body: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for line in body.split("\n") {
+		let bare = line.trim_end()
+		if !bare.is_empty() {
+			out.push(bare.clone())
+		}
+	}
+	return out
+}
+
+fn fields(line: String) -> Vec[String] {
+	let out: Vec[String] = line.split("\t").collect()
+	return out
+}
+
+// The rows of the history H's text; a line that is not a row stops it.
+fn history_rows(body: String) -> Vec[Row] throws {
+	let mut out: Vec[Row] = []
+	for line in lines(body) {
+		let f = fields(line)
+		if f.len() != 8 {
+			fail(f"not a row of the history: {line}")
+		}
+		out.push(Row {
+			date: f[0].clone(),
+			commit: f[1].clone(),
+			version: f[2].clone(),
+			suite: f[3].clone(),
+			case: f[4].clone(),
+			variant: f[5].clone(),
+			instructions: text::parse_i64(f[6]) ?? -1,
+			mispredicted: text::parse_i64(f[7]) ?? -1,
+		})
+	}
+	return out
+}
+
+fn row_line(r: Row) -> String {
+	return f"{r.date}\t{r.commit}\t{r.version}\t{r.suite}\t{r.case}\t{r.variant}\t{r.instructions}\t{r.mispredicted}\n"
+}
+
+// --- append ----------------------------------------------------------------
+
+fn append(words: Vec[String]) throws {
+	let history = needed(words, "--history")
+	let run = needed(words, "--run")
+	let date = needed(words, "--date")
+	let commit = needed(words, "--commit")
+	let version = needed(words, "--version")
+	if date.bytes.len() != 10 || day_number(date) < 0 {
+		fail(f"--date {date} is not a date like 2026-11-23")
+	}
+	let mut added: Vec[Row] = []
+	let mut suites: Vec[String] = []
+	for line in lines(fs::read_to_string(run, here())) {
+		let f = fields(line)
+		if f.len() != 5 || text::parse_i64(f[3]) == null || text::parse_i64(f[4]) == null {
+			fail(f"not a row of a run: {line}")
+		}
+		if !suites.contains(f[0]) {
+			suites.push(f[0].clone())
+		}
+		added.push(Row {
+			date: date.clone(),
+			commit: commit.clone(),
+			version: version.clone(),
+			suite: f[0].clone(),
+			case: f[1].clone(),
+			variant: f[2].clone(),
+			instructions: text::parse_i64(f[3]) ?? 0,
+			mispredicted: text::parse_i64(f[4]) ?? 0,
+		})
+	}
+	if added.len() == 0 {
+		fail(f"{run} holds no row")
+	}
+	let mut out = String()
+	for r in history_rows(fs::read_to_string(history, here())) {
+		if r.date == date && suites.contains(r.suite) { continue }
+		out.push_str(row_line(r))
+	}
+	for r in added {
+		out.push_str(row_line(r))
+	}
+	fs::write(history, here(), out)
+}
+
+// --- dates -----------------------------------------------------------------
+
+// The days since 1970-01-01 of `date` (`YYYY-MM-DD`), else -1.
+fn day_number(date: String) -> i64 {
+	let parts: Vec[String] = date.split("-").collect()
+	if parts.len() != 3 { return -1 }
+	let year = text::parse_i64(parts[0]) ?? -1
+	let month = text::parse_i64(parts[1]) ?? -1
+	let day = text::parse_i64(parts[2]) ?? -1
+	if year < 1970 || month < 1 || month > 12 || day < 1 || day > 31 { return -1 }
+	let y = if month <= 2 { year - 1 } else { year }
+	let era = y / 400
+	let yoe = y - era * 400
+	let m = if month > 2 { month - 3 } else { month + 9 }
+	let doy = (153 * m + 2) / 5 + day - 1
+	let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+	return era * 146097 + doe - 719468
+}
+
+fn two(n: i64) -> String {
+	if n < 10 { return f"0{n}" }
+	return f"{n}"
+}
+
+// The date of day `n` since 1970-01-01, as `MM-DD`.
+fn month_day(n: i64) -> String {
+	let z = n + 719468
+	let era = z / 146097
+	let doe = z - era * 146097
+	let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+	let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+	let mp = (5 * doy + 2) / 153
+	let day = doy - (153 * mp + 2) / 5 + 1
+	let month = if mp < 10 { mp + 3 } else { mp - 9 }
+	return f"{two(month)}-{two(day)}"
+}
+
+// --- the counts ------------------------------------------------------------
+
+// A Nikaia program's variant; every other variant but a size is a Rust
+// program's.
+fn is_nikaia(variant: String) -> bool {
+	if is_size(variant) { return false }
+	return variant == "first" || variant == "speed" || variant == "speed-unsafe"
+		|| variant == "checks-on" || variant == "checks-off" || variant.ends_with(".nika")
+		|| variant == "nikaia"
+}
+
+// A row of a program's tokens and `unsafe` blocks, no count of a run.
+fn is_size(variant: String) -> bool {
+	return variant.starts_with("size:")
+}
+
+// A program of `suite` Nikaia is measured against: a Rust one, not the C++ entry
+// of 1BRC nor the game's C and C++ entries.
+fn is_rust(suite: String, variant: String) -> bool {
+	return !is_nikaia(variant) && !is_size(variant) && !is_time(variant)
+		&& !(suite == "brc" && variant == "human-lehuyduc")
+		&& !(is_game(suite) && is_native(variant))
+		&& !(is_vcf(suite) && variant == "bcftools")
+}
+
+// A row of wall time (#3746): `time:VARIANT`, a program's median wall time
+// over the fastest's of the same run in thousandths, its runs in place of the
+// mispredicted branches; `time-full`, the programs and runs of a full run.
+fn is_time(variant: String) -> bool {
+	return variant.starts_with("time:") || variant == "time-full"
+}
+
+// The game's fastest C (gcc) and C++ (g++) entry (#3744).
+fn is_native(variant: String) -> bool {
+	return variant == "c" || variant == "cpp"
+}
+
+// The suite of the Benchmarks Game, and of the json package beside it.
+fn is_game(suite: String) -> bool {
+	return suite == "game"
+}
+
+// The instructions of `variant` on `date` for `suite` and `case` in `rows`,
+// else 0.
+fn count_of(rows: Vec[Row], date: String, suite: String, case: String, variant: String) -> i64 {
+	for e in rows {
+		if e.date == date && e.suite == suite && e.case == case && e.variant == variant {
+			return e.instructions
+		}
+	}
+	return 0
+}
+
+fn is_brc(suite: String) -> bool {
+	return suite == "brc"
+}
+
+fn is_yaml(suite: String) -> bool {
+	return suite.starts_with("yaml-")
+}
+
+fn is_solver(suite: String) -> bool {
+	return suite == "solver"
+}
+
+// nikaia-vcf against `bcftools stats` and the Rust control (#4145).
+fn is_vcf(suite: String) -> bool {
+	return suite == "vcf"
+}
+
+// The line of a vcf program in the chart, and its row in the table.
+fn vcf_line(variant: String) -> String {
+	if variant == "nikaia" { return "nikaia-vcf" }
+	if variant == "rust" { return "rust-control" }
+	return variant.clone()
+}
+
+// The fewest instructions of a Rust program on `date` for `suite` and `case`
+// in `rows`, else 0.
+fn fastest_rust(rows: Vec[Row], date: String, suite: String, case: String) -> i64 {
+	let mut best = 0
+	for e in rows {
+		if is_rust(e.suite, e.variant) && e.date == date && e.suite == suite && e.case == case
+			&& e.instructions > 0 && (best == 0 || e.instructions < best)
+		{
+			best = e.instructions
+		}
+	}
+	return best
+}
+
+// --- 1BRC's comparisons (#3545) ---------------------------------------------
+
+// A comparison of 1BRC: a Nikaia program against the fastest Rust program of
+// one kind that day, its opponent. `against` is the kind (`naive`, `safe`,
+// `unsafe`), told by the style and mode `fn brc_program` gives;
+// `opponent` names it in a header. The unsafe comparison shows the C++
+// program beside its opponent, never counted as one.
+struct Comparison {
+	title: String,
+	about: String,
+	program: String,
+	against: String,
+	opponent: String,
+}
+
+fn comparison(
+	title: String,
+	about: String,
+	program: String,
+	against: String,
+	opponent: String,
+) -> Comparison {
+	return Comparison {
+		title: title.clone(),
+		about: about.clone(),
+		program: program.clone(),
+		against: against.clone(),
+		opponent: opponent.clone(),
+	}
+}
+
+// The four comparisons, in the order of the page: never a naive program
+// against hand-tuned `unsafe` code.
+fn comparisons() -> Vec[Comparison] {
+	return [
+		comparison(
+			"Naive vs. naive",
+			"naive.nika vs. naive.rs, the same simple program in both languages.",
+			"naive.nika",
+			"naive",
+			"naive.rs",
+		),
+		comparison(
+			"Written as a grammar vs. safe Rust",
+			"examples/1brc.nika, whose parser is a grammar block, vs. the fastest Rust program with no unsafe in its source.",
+			"1brc.nika",
+			"safe",
+			"fastest safe Rust",
+		),
+		comparison(
+			"Safe vs. safe",
+			"fast.nika vs. the fastest Rust program with no unsafe in its source.",
+			"fast.nika",
+			"safe",
+			"fastest safe Rust",
+		),
+		comparison(
+			"Unsafe vs. unsafe",
+			"fast-unsafe.nika vs. the fastest Rust program that uses unsafe.",
+			"fast-unsafe.nika",
+			"unsafe",
+			"fastest unsafe Rust",
+		),
+	]
+}
+
+// Whether the Rust program `variant` is of the kind `against`: `naive` the
+// safe naive one, `safe` one with no `unsafe` in its own source, `unsafe`
+// one that uses it. The C++ entry is no Rust program.
+fn is_against(against: String, variant: String) -> bool {
+	if !is_rust("brc", variant) { return false }
+	let p = brc_program(variant)
+	if against == "naive" { return p.mode == "Safe Rust" && p.style == "naive" }
+	if against == "safe" { return p.mode == "Safe Rust" }
+	return p.mode == "Unsafe Rust"
+}
+
+// The opponent of the kind `against` on `date` at `case`: the Rust program
+// of that kind with the fewest instructions, and its count; `("", 0)` where
+// none is counted.
+fn opponent(rows: Vec[Row], date: String, against: String, case: String) -> (String, i64) {
+	let mut best = 0
+	let mut name = String()
+	for e in rows {
+		if e.date == date && is_brc(e.suite) && e.case == case && e.instructions > 0
+			&& is_against(against, e.variant) && (best == 0 || e.instructions < best)
+		{
+			best = e.instructions
+			name = e.variant.clone()
+		}
+	}
+	return (name, best)
+}
+
+// The sentence under the panel of `suite` and `case`: a 1BRC comparison's,
+// else none.
+fn about_of(suite: String, case: String) -> String {
+	if !is_brc(suite) { return String() }
+	for c in comparisons() {
+		if c.title == case { return c.about.clone() }
+	}
+	return String()
+}
+
+// One point of the chart: a program's instructions on one day, on the line
+// `line` of the panel of `suite` and `case`.
+struct Point {
+	day: i64,
+	suite: String,
+	case: String,
+	line: String,
+	count: i64,
+	// The solver's: it answered a file wrongly that day.
+	wrong: bool,
+}
+
+fn point(
+	date: String,
+	suite: String,
+	case: String,
+	line: String,
+	count: i64,
+	wrong: bool,
+) -> Point {
+	return Point {
+		day: day_number(date),
+		suite: suite.clone(),
+		case: case.clone(),
+		line: line.clone(),
+		count: count,
+		wrong: wrong,
+	}
+}
+
+// The chart's points (#3475): each program's own instructions, not a ratio.
+// The solver's lines are ours, z3 and cvc5 per logic; the game's the safe and
+// the unsafe Nikaia program, the fastest safe and fastest Rust entry and the
+// fastest C and C++ entry;
+// YAML's Nikaia line and each library; 1BRC's a panel per comparison, its
+// Nikaia program's and its opponent's at 1 and 16 codegen units (#3545).
+fn points(rows: Vec[Row]) -> Vec[Point] {
+	let mut out: Vec[Point] = []
+	for r in rows {
+		if r.instructions <= 0 { continue }
+		if is_solver(r.suite) {
+			out.push(point(r.date, r.suite, r.case, r.variant, r.instructions, r.mispredicted > 0))
+			continue
+		}
+		if is_game(r.suite) {
+			let mut line: String = ""
+			if r.variant == "speed" {
+				line = "nikaia-safe"
+			} else if r.variant == "speed-unsafe" {
+				line = "nikaia-unsafe"
+			} else if r.variant == "rust" || r.variant == "rust-safe" || is_native(r.variant) {
+				line = r.variant.clone()
+			}
+			if !line.is_empty() {
+				out.push(point(r.date, r.suite, r.case, line, r.instructions, false))
+			}
+			continue
+		}
+		if is_yaml(r.suite) {
+			if r.variant == "checks-off" || is_rust(r.suite, r.variant) {
+				out.push(point(r.date, r.suite, r.case, r.variant, r.instructions, false))
+			}
+			continue
+		}
+		if is_vcf(r.suite) {
+			out.push(point(r.date, r.suite, r.case, vcf_line(r.variant), r.instructions, false))
+			continue
+		}
+		if is_brc(r.suite) {
+			if r.case != "1" && r.case != "16" { continue }
+			for c in comparisons() {
+				if c.program != r.variant { continue }
+				out.push(point(r.date, r.suite, c.title, f"nikaia-{r.case}", r.instructions, false))
+				let (_, rust) = opponent(rows, r.date, c.against, r.case)
+				if rust > 0 {
+					out.push(point(r.date, r.suite, c.title, f"rust-{r.case}", rust, false))
+				}
+			}
+			continue
+		}
+		if is_nikaia(r.variant) || is_rust(r.suite, r.variant) {
+			out.push(point(r.date, r.suite, r.case, r.variant, r.instructions, false))
+		}
+	}
+	return out
+}
+
+// `n / d` to two decimals, rounded.
+fn ratio(n: i64, d: i64) -> String {
+	let scaled = (n * 100 + d / 2) / d
+	return f"{scaled / 100}.{two(scaled % 100)}"
+}
+
+// --- the chart -------------------------------------------------------------
+
+// The chart's geometry (#3475): a small panel per suite and case, each an
+// image of its own `panel_width` by `panel_height`, a plot area of
+// `plot_width` by `plot_height` at `plot_left` and `plot_top` within it, with
+// room to its right for the newest count of each line. The page lays the
+// panels out in a grid that wraps: side by side where the screen is wide, one
+// under another on a phone, each with its legend below it.
+fn panel_width() -> i64 {
+	return 300
+}
+fn panel_height() -> i64 {
+	return 180
+}
+fn plot_left() -> i64 {
+	return 44
+}
+fn plot_top() -> i64 {
+	return 40
+}
+fn plot_width() -> i64 {
+	return 190
+}
+fn plot_height() -> i64 {
+	return 110
+}
+fn days() -> i64 {
+	return 30
+}
+
+// The x of `day` in the plot: the first day of the window that holds a
+// point at the left edge, the newest at the right, a single day in the
+// middle.
+fn x_of(day: i64, first: i64, last: i64) -> i64 {
+	let x0 = plot_left()
+	if last <= first { return x0 + plot_width() / 2 }
+	return x0 + (day - first) * plot_width() / (last - first)
+}
+
+// The y of `count` instructions in the plot, its scale linear from 0 at the
+// bottom to `top`.
+fn y_of(count: i64, top: i64) -> i64 {
+	return plot_top() + plot_height() - (count * plot_height() + top / 2) / top
+}
+
+// The scale's step for counts up to `most`: about a quarter of it, rounded
+// up to 1, 2 or 5 times a power of ten.
+fn step_of(most: i64) -> i64 {
+	let target = if most / 4 > 0 { most / 4 } else { 1 }
+	let mut p = 1
+	while p * 10 <= target {
+		p *= 10
+	}
+	if p >= target { return p }
+	if 2 * p >= target { return 2 * p }
+	if 5 * p >= target { return 5 * p }
+	return 10 * p
+}
+
+// The unit the scale writes its counts in, for a scale up to `top`.
+fn unit_of(top: i64) -> i64 {
+	if top >= 1000000000 { return 1000000000 }
+	if top >= 1000000 { return 1000000 }
+	if top >= 1000 { return 1000 }
+	return 1
+}
+
+fn unit_name(unit: i64) -> String {
+	if unit == 1000000000 { return "billions" }
+	if unit == 1000000 { return "millions" }
+	if unit == 1000 { return "thousands" }
+	return ""
+}
+
+// A tick of the scale in `unit`: whole, else to one decimal.
+fn tick(n: i64, unit: i64) -> String {
+	if n % unit == 0 { return f"{n / unit}" }
+	let tenths = (n * 10 + unit / 2) / unit
+	return f"{tenths / 10}.{tenths % 10}"
+}
+
+// A line's newest count in `unit`: three figures, two decimals below 10,
+// one below 100.
+fn amount(n: i64, unit: i64) -> String {
+	if unit == 1 { return f"{n}" }
+	let hundredths = (n * 100 + unit / 2) / unit
+	if hundredths < 1000 { return f"{hundredths / 100}.{two(hundredths % 100)}" }
+	if hundredths < 10000 {
+		let tenths = (n * 10 + unit / 2) / unit
+		return f"{tenths / 10}.{tenths % 10}"
+	}
+	return f"{(n + unit / 2) / unit}"
+}
+
+// A line of Nikaia's own, drawn in the first and third colours; the
+// others' are in the second and fourth.
+fn is_ours(line: String) -> bool {
+	return line.starts_with("nikaia-") || line == "ours" || line == "checks-off"
+}
+
+// The lines a panel of `suite` may have, in the order of its legend; YAML's
+// are the Nikaia line and each library of `shown`.
+fn lines_of(suite: String, shown: Vec[Point]) -> Vec[String] {
+	if is_solver(suite) { return ["ours", "z3", "cvc5"] }
+	if is_brc(suite) { return ["nikaia-16", "nikaia-1", "rust-16", "rust-1"] }
+	if is_game(suite) { return ["nikaia-safe", "nikaia-unsafe", "rust-safe", "rust", "c", "cpp"] }
+	if is_vcf(suite) { return ["nikaia-vcf", "rust-control", "bcftools"] }
+	let mut out: Vec[String] = []
+	if is_yaml(suite) {
+		out.push("checks-off")
+	}
+	for p in shown {
+		if !out.contains(p.line) {
+			out.push(p.line.clone())
+		}
+	}
+	return out
+}
+
+// What a line is, in the legend.
+fn line_label(line: String) -> String {
+	if line == "nikaia-unsafe" { return "Nikaia (unsafe)" }
+	if line == "nikaia-safe" { return "Nikaia (safe)" }
+	if line == "rust" { return "fastest Rust" }
+	if line == "rust-safe" { return "fastest safe Rust" }
+	if line == "c" { return "C (gcc)" }
+	if line == "cpp" { return "C++ (g++)" }
+	if line == "ours" { return "Nikaia solver" }
+	if line == "checks-off" { return "Nikaia" }
+	if line == "nikaia-16" { return "Nikaia, 16 codegen units" }
+	if line == "nikaia-1" { return "Nikaia, 1 codegen unit" }
+	if line == "rust-16" { return "Rust, 16 codegen units" }
+	if line == "rust-1" { return "Rust, 1 codegen unit" }
+	if line == "nikaia-vcf" { return "nikaia-vcf (Nikaia)" }
+	if line == "rust-control" { return "the same algorithm in Rust" }
+	if line == "bcftools" { return "bcftools stats (C)" }
+	return line
+}
+
+// How many lines of the same family (Nikaia's own or the others') come
+// before `line` in `lines`.
+fn rank_of(lines: Vec[String], line: String) -> i64 {
+	let mut k = 0
+	for l in lines {
+		if l == line { break }
+		if is_ours(l) == is_ours(line) {
+			k += 1
+		}
+	}
+	return k
+}
+
+// A line's dash: the first two of a family solid, each in its own colour;
+// a third dashed, a fourth and later dotted. The game's C and C++ lines
+// have colours of their own and are solid.
+fn dash_of(lines: Vec[String], line: String) -> String {
+	if is_native(line) { return "" }
+	let k = rank_of(lines, line)
+	if k == 2 { return "6 4" }
+	if k >= 3 { return "2 3" }
+	return ""
+}
+
+// A line's colour: Nikaia's first line in the first, the others' first in
+// the second, each family's second and later lines in the third and fourth;
+// the game's C line in the fifth and its C++ line in the sixth, whatever
+// the panel holds (#3744).
+fn class_of(lines: Vec[String], line: String) -> String {
+	if line == "c" { return "bh-e" }
+	if line == "cpp" { return "bh-f" }
+	let later = rank_of(lines, line) > 0
+	if is_ours(line) {
+		return if later { "bh-c" } else { "bh-a" }
+	}
+	return if later { "bh-d" } else { "bh-b" }
+}
+
+// The cases of `suite` in `all`, in the order of the history; 1BRC's
+// comparisons in their own order.
+fn cases_of(all: Vec[Point], suite: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	if is_brc(suite) {
+		for c in comparisons() {
+			for p in all {
+				if p.suite == suite && p.case == c.title {
+					out.push(c.title.clone())
+					break
+				}
+			}
+		}
+		return out
+	}
+	for p in all {
+		if p.suite == suite && !out.contains(p.case) {
+			out.push(p.case.clone())
+		}
+	}
+	return out
+}
+
+// What a suite's panels count, and that fewer is better.
+fn suite_title(suite: String) -> String {
+	if is_solver(suite) {
+		return "solver: CPU instructions of the Nikaia solver, z3 and cvc5, median per logic. Fewer is better."
+	}
+	if is_yaml(suite) {
+		return f"{suite}: CPU instructions of Nikaia and of each library. Fewer is better."
+	}
+	if is_game(suite) {
+		return f"{suite}: CPU instructions of Nikaia, of the fastest Rust program and, where the game has them, of the fastest C and C++ programs. Fewer is better."
+	}
+	if is_brc(suite) {
+		return "1BRC: CPU instructions of four comparisons, each Nikaia program vs. the fastest Rust program of its kind, at 1 and 16 codegen units. Fewer is better."
+	}
+	if is_vcf(suite) {
+		return "VCF: CPU instructions of nikaia-vcf, of the same algorithm in Rust and of bcftools stats, over 100 000 records. Fewer is better."
+	}
+	return f"{suite}: CPU instructions of Nikaia and of the fastest Rust program. Fewer is better."
+}
+
+// A panel's legend, below its image: what the panel compares where it says
+// so (`about`), what each of its `lines` is, what a ring marks where the
+// panel has one (`ringed`), and that fewer instructions is better. Each key
+// is a small image of the line.
+fn legend(lines: Vec[String], ringed: bool, about: String) -> String {
+	let key = "<svg width=\"24\" height=\"10\" viewBox=\"0 0 24 10\" aria-hidden=\"true\">"
+	let mut out = "<figcaption class=\"bench-legend\">"
+	if !about.is_empty() {
+		out.push_str(f"<span class=\"bench-note\">{escaped(about)}</span>")
+	}
+	for line in lines {
+		let dash = dash_of(lines, line)
+		let dashed = if !dash.is_empty() { f" stroke-dasharray=\"{dash}\"" } else { "" }
+		out.push_str(f"<span>{key}<line x1=\"0\" y1=\"5\" x2=\"24\" y2=\"5\" class=\"{class_of(lines, line)}\" stroke-width=\"2\"{dashed}/></svg>{escaped(line_label(line))}</span>")
+	}
+	if ringed {
+		out.push_str(f"<span>{key}<circle cx=\"12\" cy=\"5\" r=\"4\" fill=\"none\" class=\"bh-bad\" stroke-width=\"2\"/></svg>a wrong answer</span>")
+	}
+	out.push_str("<span class=\"bench-note\">Fewer CPU instructions is better.</span>")
+	out.push_str("</figcaption>\n")
+	return out
+}
+
+// The y of each label beside a line's end at `end_y`, top to bottom: moved
+// apart where they would overlap and kept above `bottom`.
+fn stacked(end_y: Vec[i64], bottom: i64) -> Vec[i64] {
+	// The newest counts, top to bottom, moved apart where they would
+	// overlap and kept above the bottom of the image.
+	let mut order: Vec[i64] = []
+	let mut placed: Vec[bool] = []
+	for _ in 0..<end_y.len() {
+		placed.push(false)
+	}
+	for _ in 0..<end_y.len() {
+		let mut pick = -1
+		for i in 0..<end_y.len() {
+			if !placed[i] && (pick < 0 || end_y[i] < end_y[pick]) {
+				pick = i
+			}
+		}
+		placed[pick] = true
+		order.push(pick)
+	}
+	let mut label_y: Vec[i64] = []
+	for i in 0..<end_y.len() {
+		label_y.push(end_y[i])
+	}
+	for k in 1..<order.len() {
+		let above = label_y[order[k - 1]] + 11
+		if label_y[order[k]] < above {
+			label_y[order[k]] = above
+		}
+	}
+	// Back up from the bottom: a stack pushed past it moves up only as far
+	// as its labels touch, so a label far above keeps its place (#3744: six
+	// lines stacked under each other moved the top one off the panel).
+	if order.len() > 0 {
+		let last = order[order.len() - 1]
+		if label_y[last] > bottom {
+			label_y[last] = bottom
+		}
+		for back in 1..<order.len() {
+			let k = order.len() - back
+			let below = label_y[order[k]] - 11
+			if label_y[order[k - 1]] > below {
+				label_y[order[k - 1]] = below
+			}
+		}
+	}
+	return label_y
+}
+
+// The panel of `suite` and `case`, an image of its own, and its legend: its
+// scale runs linearly from 0 to a round count at or above its largest, in
+// the unit that suits it; a line of two or more days is a path, a line of
+// one day a larger marker, and each line's newest count is written beside
+// its newest point.
+fn panel(all: Vec[Point], suite: String, case: String, first: i64, last: i64) -> String {
+	let mut shown: Vec[Point] = []
+	let mut most = 1
+	for p in all {
+		if p.suite == suite && p.case == case {
+			shown.push(p.clone())
+			if p.count > most {
+				most = p.count
+			}
+		}
+	}
+	let mut lines: Vec[String] = []
+	for l in lines_of(suite, shown) {
+		for p in shown {
+			if p.line == l {
+				lines.push(l.clone())
+				break
+			}
+		}
+	}
+	let step = step_of(most)
+	let top = (most + step - 1) / step * step
+	let unit = unit_of(top)
+	let px = plot_left()
+	let right = px + plot_width()
+	let wide = panel_width()
+	let tall = panel_height()
+	let what = escaped(f"{case} ({suite}): CPU instructions day by day over the last {days()} days. Fewer is better.")
+	let mut out = f"<svg class=\"bench-plot\" viewBox=\"0 0 {wide} {tall}\" role=\"img\" aria-label=\"{what}\" font-size=\"12\">\n"
+	out.push_str(f"<text x=\"{px}\" y=\"16\" font-size=\"13\" font-weight=\"bold\" class=\"bh-fg\">{escaped(case)}</text>\n")
+	let mut counted = "CPU instructions"
+	if unit > 1 {
+		counted = f"CPU instructions, in {unit_name(unit)}"
+	}
+	// The unit on a line of its own under the name, so a long name never
+	// runs into it.
+	out.push_str(f"<text x=\"{px}\" y=\"30\" font-size=\"10\" class=\"bh-mute\">{counted}</text>\n")
+	// The scale: a line at each step, the one at 0 dark.
+	let mut n = 0
+	while n <= top {
+		let y = y_of(n, top)
+		let class = if n == 0 { "bh-one" } else { "bh-grid" }
+		out.push_str(f"<line x1=\"{px}\" y1=\"{y}\" x2=\"{right}\" y2=\"{y}\" class=\"{class}\"/>\n")
+		out.push_str(f"<text x=\"{px - 6}\" y=\"{y + 4}\" text-anchor=\"end\" font-size=\"11\" class=\"bh-mute\">{tick(n, unit)}</text>\n")
+		n += step
+	}
+	let bottom = plot_top() + plot_height()
+	let mut ticks = [first]
+	if last > first {
+		ticks.push(last)
+	}
+	for day in ticks {
+		let x = x_of(day, first, last)
+		out.push_str(f"<line x1=\"{x}\" y1=\"{bottom}\" x2=\"{x}\" y2=\"{bottom + 4}\" class=\"bh-one\"/>\n")
+		out.push_str(f"<text x=\"{x}\" y=\"{bottom + 16}\" text-anchor=\"middle\" font-size=\"10\" class=\"bh-mute\">{month_day(day)}</text>\n")
+	}
+	let mut ringed = false
+	let mut end_x: Vec[i64] = []
+	let mut end_y: Vec[i64] = []
+	let mut said: Vec[String] = []
+	for line in lines {
+		let class = class_of(lines, line)
+		let mut path: String = ""
+		let mut marks: String = ""
+		let mut count = 0
+		let mut x_end = 0
+		let mut y_end = 0
+		let mut newest = 0
+		for p in shown {
+			if p.line != line { continue }
+			let x = x_of(p.day, first, last)
+			let y = y_of(p.count, top)
+			if count == 0 {
+				path.push_str(f"M{x},{y}")
+			} else {
+				path.push_str(f" L{x},{y}")
+			}
+			marks.push_str(f"<circle cx=\"{x}\" cy=\"{y}\" r=\"2.5\" class=\"{class}f\"/>\n")
+			if p.wrong {
+				ringed = true
+				marks.push_str(f"<circle cx=\"{x}\" cy=\"{y}\" r=\"6\" fill=\"none\" class=\"bh-bad\" stroke-width=\"2\"/>\n")
+			}
+			count += 1
+			x_end = x
+			y_end = y
+			newest = p.count
+		}
+		if count == 1 {
+			out.push_str(f"<circle cx=\"{x_end}\" cy=\"{y_end}\" r=\"4.5\" class=\"{class}f\"/>\n")
+		} else {
+			let dash = dash_of(lines, line)
+			let dashed = if !dash.is_empty() { f" stroke-dasharray=\"{dash}\"" } else { "" }
+			out.push_str(f"<path d=\"{path}\" fill=\"none\" class=\"{class}\" stroke-width=\"2\"{dashed}/>\n")
+		}
+		out.push_str(marks)
+		end_x.push(x_end)
+		end_y.push(y_end)
+		said.push(amount(newest, unit))
+	}
+	let label_y = stacked(end_y, bottom)
+	for i in 0..<lines.len() {
+		out.push_str(f"<text x=\"{end_x[i] + 7}\" y=\"{label_y[i] + 4}\" font-size=\"11\" class=\"{class_of(lines, lines[i])}f\">{said[i]}</text>\n")
+	}
+	out.push_str("</svg>\n")
+	out.push_str(legend(lines, ringed, about_of(suite, case)))
+	return out
+}
+
+// `chart.html`, the chart of the points `all`, its days `first` to `last`:
+// per suite its title and its panels, each panel a figure of its own with
+// its legend, which the site's stylesheet (`.bench-charts`) lays out in a
+// grid that wraps. Its colours are the stylesheet's, so they follow the
+// page's theme. No line of it is blank: the page is Markdown, and a blank
+// line would end the HTML block.
+fn chart(all: Vec[Point], first: i64, last: i64, rows: Vec[Row]) -> String {
+	let mut suites: Vec[String] = []
+	for p in all {
+		if !suites.contains(p.suite) {
+			suites.push(p.suite.clone())
+		}
+	}
+	let mut out = "<div class=\"bench-charts\">\n"
+	for suite in suites {
+		out.push_str("<section class=\"bench-suite\">\n")
+		out.push_str(f"<p class=\"bench-suite-title\">{escaped(suite_title(suite))}</p>\n")
+		out.push_str("<div class=\"bench-panels\">\n")
+		for case in cases_of(all, suite) {
+			out.push_str("<figure class=\"bench-panel\">\n")
+			out.push_str(panel(all, suite, case, first, last))
+			out.push_str("</figure>\n")
+			if is_game(suite) {
+				for figure in [time_panel(rows, case, first, last), time_bars(rows, case)] {
+					if !figure.is_empty() {
+						out.push_str(f"<figure class=\"bench-panel\">\n{figure}</figure>\n")
+					}
+				}
+			}
+		}
+		out.push_str("</div>\n</section>\n")
+	}
+	out.push_str("</div>\n")
+	return out
+}
+
+// --- wall time, relative to the fastest (#3746) ----------------------------
+
+// The game's wall time is no trend of its own: a clock varies with the
+// machine of the night, so each row is a program's median over the fastest
+// program's of the same run (`benches/game/game.nika -- --time`), and the
+// page shows only that ratio. Per problem two more panels: the ratio day by
+// day of Nikaia's two programs and of the two fastest other languages of
+// that day, a dashed rule where the fastest program changed; and bars of
+// every language of the newest full run, fastest first, Python last.
+
+// A timed program's line: Nikaia's two by the names of their count lines,
+// another language's by its variant.
+fn time_line(variant: String) -> String {
+	let v = variant.replace("time:", "")
+	if v == "speed" { return "nikaia-safe" }
+	if v == "speed-unsafe" { return "nikaia-unsafe" }
+	return v
+}
+
+// The language of a timed line: both Rust entries are Rust, both Nikaia
+// programs Nikaia.
+fn time_language(line: String) -> String {
+	if line.starts_with("rust") { return "rust" }
+	if line.starts_with("nikaia-") { return "nikaia" }
+	return line.clone()
+}
+
+// A timed line's colour, fixed by what it is, never by its rank (#3746):
+// Nikaia's and Rust's as in the count panels, C and C++ as there, Ada one
+// of its own, every other language grey and named beside its mark.
+fn time_class(line: String) -> String {
+	if line == "nikaia-safe" { return "bh-a" }
+	if line == "nikaia-unsafe" { return "bh-c" }
+	if line == "rust-safe" { return "bh-b" }
+	if line == "rust" { return "bh-d" }
+	if line == "c" { return "bh-e" }
+	if line == "cpp" { return "bh-f" }
+	if line == "ada" { return "bh-g" }
+	return "bh-x"
+}
+
+// The start of a time panel's legend: a key for each of its coloured
+// `lines`; a grey line is named on its mark instead.
+fn time_legend(lines: Vec[String]) -> String {
+	let key = "<svg width=\"24\" height=\"10\" viewBox=\"0 0 24 10\" aria-hidden=\"true\">"
+	let mut out = "<figcaption class=\"bench-legend\">"
+	for line in lines {
+		let class = time_class(line)
+		if class != "bh-x" {
+			out.push_str(f"<span>{key}<line x1=\"0\" y1=\"5\" x2=\"24\" y2=\"5\" class=\"{class}\" stroke-width=\"2\"/></svg>{escaped(time_name(line))}</span>")
+		}
+	}
+	return out
+}
+
+// A timed line's short name, beside its mark and under its bar.
+fn time_name(line: String) -> String {
+	if line == "nikaia-safe" { return "Nikaia safe" }
+	if line == "nikaia-unsafe" { return "Nikaia unsafe" }
+	if line == "rust" { return "Rust" }
+	if line == "rust-safe" { return "safe Rust" }
+	if line == "c" { return "C" }
+	if line == "cpp" { return "C++" }
+	if line == "go" { return "Go" }
+	if line == "java" { return "Java" }
+	if line == "csharp" { return "C#" }
+	if line == "ada" { return "Ada" }
+	if line == "python" { return "Python" }
+	return line.clone()
+}
+
+// A ratio in thousandths as the page writes it: two decimals below 10, one
+// below 100, else whole.
+fn times(n: i64) -> String {
+	if n < 10000 { return ratio(n, 1000) }
+	if n < 100000 {
+		let tenths = (n + 50) / 100
+		return f"{tenths / 10}.{tenths % 10}"
+	}
+	return f"{(n + 500) / 1000}"
+}
+
+// A tick of a scale in thousandths: one decimal where it is round, else two.
+fn time_tick(n: i64) -> String {
+	if n % 100 == 0 { return f"{n / 1000}.{n % 1000 / 100}" }
+	return ratio(n, 1000)
+}
+
+// One timed program on one day.
+struct Timed {
+	day: i64,
+	line: String,
+	ratio: i64,
+}
+
+// The timed programs of `case` in `rows` on each day from `first`: Nikaia's
+// two, and of the other languages the two fastest of the day, each by its
+// fastest program, a tie by name, as the nightly run times them; a full
+// run's other languages are left out, so its day reads as a night's.
+fn timed_of(rows: Vec[Row], case: String, first: i64) -> Vec[Timed] {
+	let mut dates: Vec[i64] = []
+	for r in rows {
+		let day = day_number(r.date)
+		if is_game(r.suite) && r.case == case && r.variant.starts_with("time:") && day >= first
+			&& r.instructions > 0 && !dates.contains(day)
+		{
+			dates.push(day)
+		}
+	}
+	dates.sort()
+	let mut out: Vec[Timed] = []
+	for day in dates {
+		let mut others: Vec[Timed] = []
+		for r in rows {
+			if !is_game(r.suite) || r.case != case || !r.variant.starts_with("time:")
+				|| day_number(r.date) != day || r.instructions <= 0
+			{
+				continue
+			}
+			let line = time_line(r.variant)
+			let t = Timed { day: day, line: line.clone(), ratio: r.instructions }
+			if time_language(line) == "nikaia" {
+				out.push(t)
+				continue
+			}
+			let mut seen = false
+			for i in 0..<others.len() {
+				if time_language(others[i].line) == time_language(line) {
+					seen = true
+					if t.ratio < others[i].ratio
+						|| (t.ratio == others[i].ratio && line < others[i].line) {
+						others[i] = t.clone()
+					}
+				}
+			}
+			if !seen {
+				others.push(t)
+			}
+		}
+		let mut kept = 0
+		for t in by_ratio(others) {
+			if kept == 2 { break }
+			out.push(t)
+			kept += 1
+		}
+	}
+	return out
+}
+
+// The fastest line of `day` in `timed`, a tie by name.
+fn fastest_of(timed: Vec[Timed], day: i64) -> String {
+	let mut best = String()
+	let mut least = 0
+	for t in timed {
+		if t.day != day { continue }
+		if best.is_empty() || t.ratio < least || (t.ratio == least && t.line < best) {
+			best = t.line.clone()
+			least = t.ratio
+		}
+	}
+	return best
+}
+
+// The y of a ratio `n` in thousandths in a plot whose scale runs from
+// `low` at the bottom to `top`.
+fn y_between(n: i64, low: i64, top: i64) -> i64 {
+	return plot_top() + plot_height() - ((n - low) * plot_height() + (top - low) / 2) / (top - low)
+}
+
+// `timed` by ratio, the least first, a tie by the line's name.
+fn by_ratio(timed: Vec[Timed]) -> Vec[Timed] {
+	let mut taken: Vec[bool] = []
+	for _ in 0..<timed.len() {
+		taken.push(false)
+	}
+	let mut out: Vec[Timed] = []
+	for _ in 0..<timed.len() {
+		let mut at = -1
+		for i in 0..<timed.len() {
+			if !taken[i] && (at < 0 || timed[i].ratio < timed[at].ratio
+					|| (timed[i].ratio == timed[at].ratio && timed[i].line < timed[at].line))
+			{
+				at = i
+			}
+		}
+		taken[at] = true
+		out.push(timed[at].clone())
+	}
+	return out
+}
+
+// The label of each line of a time panel, its name and newest ratio
+// (`said`) at its end's x and its stacked y.
+fn end_labels(lines: Vec[String], end_x: Vec[i64], label_y: Vec[i64], said: Vec[String]) -> String {
+	let mut out = String()
+	for i in 0..<lines.len() {
+		out.push_str(f"<text x=\"{end_x[i] + 7}\" y=\"{label_y[i] + 4}\" font-size=\"11\" class=\"{time_class(lines[i])}f\">{escaped(said[i])}</text>\n")
+	}
+	return out
+}
+
+// The panel of `case`'s wall time, on the days `first` to `last` of the
+// count panels: a line per timed program (`timed_of`), on a linear scale
+// from 1.0, the fastest of the run, at the bottom; a dashed rule and the
+// new fastest's name on each day the fastest program changed; the newest
+// ratio and the name beside each line's end. Empty where no day of the
+// window has a timed row of `case`.
+fn time_panel(rows: Vec[Row], case: String, first: i64, last: i64) -> String {
+	let timed = timed_of(rows, case, first)
+	if timed.len() == 0 { return String() }
+	let mut lines: Vec[String] = []
+	let mut dates: Vec[i64] = []
+	let mut most = 1000
+	for t in timed {
+		if !lines.contains(t.line) {
+			lines.push(t.line.clone())
+		}
+		if !dates.contains(t.day) {
+			dates.push(t.day)
+		}
+		if t.ratio > most {
+			most = t.ratio
+		}
+	}
+	dates.sort()
+	let span = if most - 1000 < 100 { 100 } else { most - 1000 }
+	let step = step_of(span)
+	let top = 1000 + (span + step - 1) / step * step
+	let px = plot_left()
+	let right = px + plot_width()
+	let bottom = plot_top() + plot_height()
+	let what = escaped(f"{case} (game): each program's wall time over the fastest program's of the same run, day by day over the last {days()} days. 1.0 is the fastest.")
+	let mut out = f"<svg class=\"bench-plot\" viewBox=\"0 0 {panel_width()} {panel_height()}\" role=\"img\" aria-label=\"{what}\" font-size=\"12\">\n"
+	out.push_str(f"<text x=\"{px}\" y=\"16\" font-size=\"13\" font-weight=\"bold\" class=\"bh-fg\">{escaped(case)}</text>\n")
+	out.push_str(f"<text x=\"{px}\" y=\"30\" font-size=\"10\" class=\"bh-mute\">wall time over the fastest of the run</text>\n")
+	let mut n = 1000
+	while n <= top {
+		let y = y_between(n, 1000, top)
+		let class = if n == 1000 { "bh-one" } else { "bh-grid" }
+		out.push_str(f"<line x1=\"{px}\" y1=\"{y}\" x2=\"{right}\" y2=\"{y}\" class=\"{class}\"/>\n")
+		out.push_str(f"<text x=\"{px - 6}\" y=\"{y + 4}\" text-anchor=\"end\" font-size=\"11\" class=\"bh-mute\">{time_tick(n)}</text>\n")
+		n += step
+	}
+	let mut ticks = [first]
+	if last > first {
+		ticks.push(last)
+	}
+	for day in ticks {
+		let x = x_of(day, first, last)
+		out.push_str(f"<line x1=\"{x}\" y1=\"{bottom}\" x2=\"{x}\" y2=\"{bottom + 4}\" class=\"bh-one\"/>\n")
+		out.push_str(f"<text x=\"{x}\" y=\"{bottom + 16}\" text-anchor=\"middle\" font-size=\"10\" class=\"bh-mute\">{month_day(day)}</text>\n")
+	}
+	// The days the fastest changed: a dashed rule, the new fastest's name
+	// at its top, a name that would run into the one before moved down a
+	// line.
+	let mut before = String()
+	let mut named_x = -1000
+	let mut named_y = plot_top() + 9
+	for day in dates {
+		let now = fastest_of(timed, day)
+		if !before.is_empty() && now != before {
+			let x = x_of(day, first, last)
+			out.push_str(f"<line x1=\"{x}\" y1=\"{plot_top()}\" x2=\"{x}\" y2=\"{bottom}\" class=\"bh-x\" stroke-dasharray=\"3 3\"/>\n")
+			named_y = if x - named_x < 70 && named_y == plot_top() + 9 { plot_top() + 20 } else {
+				plot_top() + 9
+			}
+			let anchor = if x > right - 60 { "end" } else { "start" }
+			let at = if anchor == "end" { x - 3 } else { x + 3 }
+			out.push_str(f"<text x=\"{at}\" y=\"{named_y}\" text-anchor=\"{anchor}\" font-size=\"9\" class=\"{time_class(now)}f\">{escaped(time_name(now))} fastest</text>\n")
+			named_x = x
+		}
+		before = now
+	}
+	let mut end_x: Vec[i64] = []
+	let mut end_y: Vec[i64] = []
+	let mut said: Vec[String] = []
+	for line in lines {
+		let class = time_class(line)
+		let mut path: String = ""
+		let mut marks: String = ""
+		let mut count = 0
+		let mut x_end = 0
+		let mut y_end = 0
+		let mut newest = 0
+		for t in timed {
+			if t.line != line { continue }
+			let x = x_of(t.day, first, last)
+			let y = y_between(t.ratio, 1000, top)
+			if count == 0 {
+				path.push_str(f"M{x},{y}")
+			} else {
+				path.push_str(f" L{x},{y}")
+			}
+			marks.push_str(f"<circle cx=\"{x}\" cy=\"{y}\" r=\"2.5\" class=\"{class}f\"/>\n")
+			count += 1
+			x_end = x
+			y_end = y
+			newest = t.ratio
+		}
+		if count == 1 {
+			out.push_str(f"<circle cx=\"{x_end}\" cy=\"{y_end}\" r=\"4.5\" class=\"{class}f\"/>\n")
+		} else {
+			out.push_str(f"<path d=\"{path}\" fill=\"none\" class=\"{class}\" stroke-width=\"2\"/>\n")
+		}
+		out.push_str(marks)
+		end_x.push(x_end)
+		end_y.push(y_end)
+		// A coloured line is named in the legend, a grey one on its mark.
+		if class == "bh-x" {
+			said.push(f"{time_name(line)} {times(newest)}")
+		} else {
+			said.push(times(newest))
+		}
+	}
+	out.push_str(end_labels(lines, end_x, stacked(end_y, bottom), said))
+	out.push_str("</svg>\n")
+	out.push_str(time_legend(lines))
+	out.push_str("<span class=\"bench-note\">Each program's median wall time over the fastest program's of the same night: Nikaia's two and the two fastest other languages of the last full run. A dashed rule marks a day the fastest changed. Lower is better.</span></figcaption>\n")
+	return out
+}
+
+// The y of a bar's ratio `n` in thousandths on a scale from 0 to `top`, the
+// plot a line lower than a panel's, so a ratio above the highest bar keeps
+// clear of the subtitle.
+fn y_bar(n: i64, top: i64) -> i64 {
+	let high = plot_height() - 12
+	return plot_top() + plot_height() - (n * high + top / 2) / top
+}
+
+// The bars of `case`'s newest full run in `rows` (the newest day with its
+// `time-full` row): a bar per timed program, its height its ratio on a
+// linear scale from 0, fastest first and Python last, each named under it
+// and its ratio above it. A bar past the scale (Python's, where it is many
+// times slower than the rest) is cut at the top, two strokes across its cut,
+// its ratio written above it. Empty where no full run of `case` is held.
+fn time_bars(rows: Vec[Row], case: String) -> String {
+	let mut newest = String()
+	for r in rows {
+		if is_game(r.suite) && r.case == case && r.variant == "time-full"
+			&& (newest.is_empty() || day_number(r.date) > day_number(newest))
+		{
+			newest = r.date.clone()
+		}
+	}
+	if newest.is_empty() { return String() }
+	let mut left: Vec[Timed] = []
+	for r in rows {
+		if is_game(r.suite) && r.case == case && r.date == newest && r.variant.starts_with("time:")
+			&& r.instructions > 0
+		{
+			left.push(Timed { day: 0, line: time_line(r.variant), ratio: r.instructions })
+		}
+	}
+	if left.len() == 0 { return String() }
+	let mut bars: Vec[Timed] = []
+	let mut python: Vec[Timed] = []
+	for t in by_ratio(left) {
+		if t.line == "python" {
+			python.push(t)
+		} else {
+			bars.push(t)
+		}
+	}
+	// The scale holds every bar but Python's; Python's too where it is no
+	// more than twice the slowest of the rest.
+	let mut most = 1000
+	for b in bars {
+		if b.ratio > most { most = b.ratio }
+	}
+	for p in python {
+		if p.ratio <= 2 * most { most = p.ratio }
+		bars.push(p.clone())
+	}
+	let step = step_of(most)
+	let top = (most + step - 1) / step * step
+	let px = plot_left()
+	let width = panel_width() - px - 6
+	let pitch = width / bars.len()
+	let bar = pitch * 3 / 4
+	let bottom = plot_top() + plot_height()
+	let tall = panel_height() + 30
+	let what = escaped(f"{case} (game): every language's fastest program in the full run of {newest}, its median wall time over the fastest's. Lower is better.")
+	let mut out = f"<svg class=\"bench-plot\" viewBox=\"0 0 {panel_width()} {tall}\" role=\"img\" aria-label=\"{what}\" font-size=\"12\">\n"
+	out.push_str(f"<text x=\"{px}\" y=\"16\" font-size=\"13\" font-weight=\"bold\" class=\"bh-fg\">{escaped(case)}</text>\n")
+	out.push_str(f"<text x=\"{px}\" y=\"30\" font-size=\"10\" class=\"bh-mute\">every language, full run of {escaped(newest)}</text>\n")
+	let mut n = 0
+	while n <= top {
+		let y = y_bar(n, top)
+		let class = if n == 0 { "bh-one" } else { "bh-grid" }
+		out.push_str(f"<line x1=\"{px}\" y1=\"{y}\" x2=\"{px + width}\" y2=\"{y}\" class=\"{class}\"/>\n")
+		out.push_str(f"<text x=\"{px - 6}\" y=\"{y + 4}\" text-anchor=\"end\" font-size=\"11\" class=\"bh-mute\">{time_tick(n)}</text>\n")
+		n += step
+	}
+	let mut k = 0
+	for b in bars {
+		let x = px + k * pitch + (pitch - bar) / 2
+		let mid = x + bar / 2
+		let cut = b.ratio > top
+		let y = if cut { y_bar(top, top) } else { y_bar(b.ratio, top) }
+		let class = time_class(b.line)
+		out.push_str(f"<rect x=\"{x}\" y=\"{y}\" width=\"{bar}\" height=\"{bottom - y}\" class=\"{class}f\"/>\n")
+		if cut {
+			out.push_str(f"<path d=\"M{x - 2},{y + 12} L{x + bar + 2},{y + 8} M{x - 2},{y + 16} L{x + bar + 2},{y + 12}\" class=\"bh-cut\" stroke-width=\"2\"/>\n")
+		}
+		out.push_str(f"<text x=\"{mid}\" y=\"{y - 3}\" text-anchor=\"middle\" font-size=\"8\" class=\"bh-fg\">{times(b.ratio)}</text>\n")
+		out.push_str(f"<text x=\"{mid + 3}\" y=\"{bottom + 8}\" text-anchor=\"end\" font-size=\"9\" transform=\"rotate(-45 {mid + 3} {bottom + 8})\" class=\"bh-fg\">{escaped(time_name(b.line))}</text>\n")
+		k += 1
+	}
+	out.push_str("</svg>\n")
+	out.push_str("<figcaption class=\"bench-legend\"><span class=\"bench-note\">The fastest entry of every language in the last full run, its median wall time over the fastest's. Lower is better.</span></figcaption>\n")
+	return out
+}
+
+// --- the tables ------------------------------------------------------------
+
+// The tables are HTML (#3475): Markdown cannot colour a cell. A ratio of a
+// Nikaia program is marked by its cell's class, `bench-win` below 0.98,
+// `bench-loss` above 1.02, `bench-even` between; the site's stylesheet gives
+// the first two a light green and a light red. A Rust program's ratio to the
+// fastest Rust is no win or loss and stays plain.
+
+// `text` with `&`, `<` and `>` written as HTML entities.
+fn escaped(text: String) -> String {
+	return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+}
+
+// A table's start and its header row: `names`, the first `words` of them
+// over columns of words, the rest over numbers.
+fn table_head(names: Vec[String], words: i64) -> String {
+	let mut out = "<table class=\"bench\">\n<thead><tr>"
+	for i in 0..<names.len() {
+		let class = if i < words { "" } else { " class=\"num\"" }
+		out.push_str(f"<th{class}>{escaped(names[i])}</th>")
+	}
+	out.push_str("</tr></thead>\n<tbody>\n")
+	return out
+}
+
+fn table_end() -> String {
+	return "</tbody>\n</table>\n"
+}
+
+fn word_cell(text: String) -> String {
+	return f"<td>{escaped(text)}</td>"
+}
+
+fn number_cell(text: String) -> String {
+	return f"<td class=\"num\">{text}</td>"
+}
+
+// The cells the tables write for what is missing, built once (NK1395).
+comptime NONE_NUMBER_CELL: String = number_cell("none")
+comptime NOT_BUILT_CELL: String = number_cell("does not build")
+comptime DASH_CELL: String = number_cell("–")
+comptime NONE_WORD_CELL: String = word_cell("none")
+comptime NO_WORD_CELL: String = word_cell("no")
+
+// A Nikaia program's `n` over the Rust program's `d`, its cell marked; none
+// where either is missing.
+fn marked_cell(n: i64, d: i64) -> String {
+	if n <= 0 || d <= 0 { return number_cell("none") }
+	let mut class = "bench-even"
+	if n * 50 < d * 49 {
+		class = "bench-win"
+	} else if n * 50 > d * 51 {
+		class = "bench-loss"
+	}
+	return f"<td class=\"num {class}\">{ratio(n, d)}</td>"
+}
+
+fn plain_cell(n: i64, d: i64) -> String {
+	if n <= 0 || d <= 0 { return number_cell("none") }
+	return number_cell(ratio(n, d))
+}
+
+fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> String {
+	let mut commit = String()
+	let mut version = String()
+	let mut cases: Vec[String] = []
+	for r in rows {
+		if r.date != newest { continue }
+		commit = r.commit.clone()
+		version = r.version.clone()
+		if is_yaml(r.suite) || is_brc(r.suite) || is_solver(r.suite) || is_vcf(r.suite) { continue }
+		let key = f"{r.suite}\t{r.case}"
+		if !cases.contains(key) {
+			cases.push(key)
+		}
+	}
+	let mut compiler = ""
+	if !rustc.is_empty() {
+		compiler = f" and {rustc}"
+	}
+	let counted = f"Counted on {newest} at commit `{commit}` with Nikaia {version}{compiler}"
+	let mut out = String()
+	if cases.len() > 0 {
+		out.push_str("### Benchmarks Game and json: Nikaia vs. the fastest Rust, C and C++ entries\n\n")
+		out.push_str(game_table(rows, cases, newest, counted))
+	}
+	let yaml = yaml_part(rows, newest, counted)
+	if !yaml.is_empty() {
+		if !out.is_empty() {
+			out.push_str("\n")
+		}
+		out.push_str(f"### YAML: the yaml package vs. the fastest Rust YAML library\n\n{yaml}")
+	}
+	let brc = brc_table(rows, newest, false)
+	if !brc.is_empty() {
+		if !out.is_empty() {
+			out.push_str("\n")
+		}
+		out.push_str(f"### 1BRC: each Nikaia program vs. the fastest Rust program of its kind\n\nPer row of a run of 1 000 000 rows. {counted} (`benches/brc/brc.nika -- 1000000 --tsv`): the instructions and mispredicted branches of the whole run divided by its rows, so the start-up cost is in them, at 16 codegen units, at the default CPU level `x86-64` and at `x86-64-v3`; the Nikaia programs on one core, the human-written ones on every core, whose count is the work of all of them. Every Nikaia program is counted as it is built by default: a check the compiler proved is left out, and every other check stays. A safe program has no `unsafe` in its own source; an unsafe one may use it, as `fast-unsafe.nika` does for its `assume`s. Each comparison divides a Nikaia program's instructions by those of its opponent, the fastest Rust program of its kind at the same setting that day. The last table lists every program, without a ratio; in bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.\n\n")
+		for c in comparisons() {
+			let compared = brc_comparison_table(rows, newest, c)
+			if compared.is_empty() { continue }
+			let beside = if c.against == "unsafe" {
+				" The C++ program `1brc-simd` is shown beside it, not counted as the opponent."
+			} else {
+				""
+			}
+			out.push_str(f"#### 1BRC: {c.title}\n\n{c.about}{beside}\n\n{compared}\n")
+		}
+		out.push_str("#### 1BRC: all programs\n\nEvery program of the run, without a ratio.\n\n")
+		out.push_str(brc)
+	}
+	let vcf = vcf_table(rows, newest)
+	if !vcf.is_empty() {
+		if !out.is_empty() {
+			out.push_str("\n")
+		}
+		out.push_str(f"### VCF: nikaia-vcf vs. bcftools stats and the same algorithm in Rust\n\n{counted} (`benches/vcf/vcf.nika -- --tsv`): nikaia-vcf, a VCF reader written in Nikaia by Silicon Scaffolding, prints the nine summary counts of `bcftools stats` for a generated GIAB-like VCF of 100 000 records; the same algorithm in plain Rust and `bcftools stats` 1.16 (C, which computes every section of its report) read the same file, and all three print the same nine counts. Millions of instructions and of mispredicted branches of the whole run; nikaia-vcf and the Rust program at `opt-level = 3` with one codegen unit, bcftools with its own flags. Below 1× the program needs fewer instructions than the one of the column.\n\n{vcf}")
+	}
+	let solver = solver_part(rows, newest, commit, version, solvers)
+	if !solver.is_empty() {
+		if !out.is_empty() {
+			out.push_str("\n")
+		}
+		out.push_str(f"### Solver: the Nikaia solver vs. z3 and cvc5\n\n{solver}")
+	}
+	return out
+}
+
+// The YAML section's sentence on what is counted, starting with `counted`,
+// and its table; empty when the newest day holds no YAML row. The table's
+// section of `table.md` and, alone, `table-yaml.md` for the libraries page
+// (#3404).
+fn yaml_part(rows: Vec[Row], newest: String, counted: String) -> String {
+	let yaml = yaml_table(rows, newest)
+	if yaml.is_empty() { return String() }
+	return f"{counted} (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.\n\n{yaml}"
+}
+
+// The solver section's sentence, starting with when and at which commit
+// the newest day was counted, and its table; empty when the day holds no
+// solver row. The section of `table.md` and, alone, `table-solver.md` for
+// the prover page (#3404).
+fn solver_part(
+	rows: Vec[Row],
+	newest: String,
+	commit: String,
+	version: String,
+	solvers: String,
+) -> String {
+	let solver = solver_table(rows, newest)
+	if solver.is_empty() { return String() }
+	let mut against = ""
+	if !solvers.is_empty() {
+		against = f" against {solvers}"
+	}
+	let wrongly = if any_wrong(rows, newest) { ", and the files each answered wrongly" } else {
+		""
+	}
+	return f"Counted on {newest} at commit `{commit}` with Nikaia {version}{against} (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's{wrongly}. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.\n\n{solver}"
+}
+
+// The newest day's commit and version, as `table` reads them: those of its
+// last row.
+fn newest_stamp(rows: Vec[Row], newest: String) -> Vec[String] {
+	let mut commit = String()
+	let mut version = String()
+	for r in rows {
+		if r.date != newest { continue }
+		commit = r.commit.clone()
+		version = r.version.clone()
+	}
+	return [commit, version]
+}
+
+// Whether a solver answered a file wrongly on the newest day.
+fn any_wrong(rows: Vec[Row], newest: String) -> bool {
+	for r in rows {
+		if r.date == newest && is_solver(r.suite) && r.mispredicted > 0 { return true }
+	}
+	return false
+}
+
+// The newest day's solver rows: per logic the three medians, the Nikaia solver's over z3
+// and over cvc5, and, where a solver answered wrongly that day, the wrong
+// answers, in bold where there is one; empty when the day holds none.
+fn solver_table(rows: Vec[Row], newest: String) -> String {
+	let mut logics: Vec[String] = []
+	for r in rows {
+		if r.date == newest && is_solver(r.suite) && !logics.contains(r.case) {
+			logics.push(r.case.clone())
+		}
+	}
+	if logics.len() == 0 { return String() }
+	let wrongly = any_wrong(rows, newest)
+	let mut heads = [
+		"logic",
+		"Nikaia (M)",
+		"z3 (M)",
+		"cvc5 (M)",
+		"Nikaia vs. z3",
+		"Nikaia vs. cvc5",
+	]
+	if wrongly {
+		heads.push("wrong answers")
+	}
+	let mut out = table_head(heads, 1)
+	for logic in logics {
+		let mut counts = [0, 0, 0]
+		let mut wrong: Vec[String] = []
+		let names = ["ours", "z3", "cvc5"]
+		for k in 0..<3 {
+			for r in rows {
+				if r.date != newest || !is_solver(r.suite) || r.case != logic { continue }
+				if r.variant != names[k] { continue }
+				counts[k] = r.instructions
+				if r.mispredicted > 0 {
+					wrong.push(f"{line_label(names[k])} {r.mispredicted}")
+				}
+			}
+		}
+		let mut cells = word_cell(logic)
+		for k in 0..<3 {
+			let shown = if counts[k] > 0 { millions(counts[k]) } else { "none" }
+			cells.push_str(number_cell(shown))
+		}
+		for k in 1..<3 {
+			cells.push_str(marked_cell(counts[0], counts[k]))
+		}
+		let shown_wrong = if !wrongly {
+			""
+		} else if wrong.len() > 0 {
+			f"<td><strong>{escaped(wrong.join(", "))}</strong></td>"
+		} else {
+			"<td>none</td>"
+		}
+		out.push_str(f"<tr>{cells}{shown_wrong}</tr>\n")
+	}
+	out.push_str(table_end())
+	return out
+}
+
+// The game's table (#3476): per problem a safe row, the safe Nikaia program
+// over the fastest Rust entry with no `unsafe` in its own source, and an
+// unsafe row, the unsafe program (where none pays, the safe one again) over
+// the fastest entry, each program with its tokens and `unsafe` blocks; then
+// the Nikaia program over the fastest C and the fastest C++ entry (#3744),
+// the same in both rows, C and C++ having no safe subset.
+fn game_table(rows: Vec[Row], cases: Vec[String], newest: String, counted: String) -> String {
+	let mut out = f"{counted}: each program's instructions at `x86-64-v3`, divided by those of the Rust entry. Each side is built as its users build it, linked statically: Nikaia by default, which keeps every check the compiler cannot prove (ADR-prover-checks-v2 D11), Rust by Cargo's release default, which has no overflow checks. A safe program has no `unsafe` in its own source; an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry. The last two columns divide by the fastest C (gcc) and C++ (g++) entry that needs no library, in both rows.\n\n"
+	out.push_str(
+		table_head(
+			[
+				"problem",
+				"row",
+				"Nikaia program",
+				"tokens",
+				"unsafe",
+				"Rust program",
+				"tokens",
+				"unsafe",
+				"Nikaia vs. Rust",
+				"Nikaia vs. C",
+				"Nikaia vs. C++",
+			],
+			3,
+		),
+	)
+	for key in cases {
+		let parts: Vec[String] = key.split("\t").collect()
+		let suite = parts[0].clone()
+		let case = parts[1].clone()
+		let speed = count_of(rows, newest, suite, case, "speed")
+		let fast = count_of(rows, newest, suite, case, "speed-unsafe")
+		let mut unsafe_program = "speed-unsafe.nika"
+		let mut unsafe_size = "size:speed-unsafe"
+		let mut unsafe_count = fast
+		if fast <= 0 {
+			unsafe_program = "speed.nika, no unsafe needed"
+			unsafe_size = "size:speed"
+			unsafe_count = speed
+		}
+		let mut safe_rust = "fastest safe entry"
+		let mut fast_rust = "fastest entry"
+		if case.starts_with("json-") {
+			safe_rust = "none: serde_json's own source uses unsafe"
+			fast_rust = "serde_json, its own source uses unsafe"
+		}
+		let lines = [
+			("safe", "speed.nika", "size:speed", speed, safe_rust, "rust-safe"),
+			("unsafe", unsafe_program, unsafe_size, unsafe_count, fast_rust, "rust"),
+		]
+		for (row, program, size, n, rust_name, rust_variant) in lines {
+			let rust = count_of(rows, newest, suite, case, rust_variant)
+			let mut cells = f"{word_cell(case)}{word_cell(row)}{word_cell(program)}"
+			cells.push_str(size_cells(rows, newest, suite, case, size))
+			cells.push_str(word_cell(rust_name))
+			cells.push_str(size_cells(rows, newest, suite, case, f"size:{rust_variant}"))
+			cells.push_str(marked_cell(n, rust))
+			cells.push_str(marked_cell(n, count_of(rows, newest, suite, case, "c")))
+			cells.push_str(marked_cell(n, count_of(rows, newest, suite, case, "cpp")))
+			out.push_str(f"<tr>{cells}</tr>\n")
+		}
+	}
+	out.push_str(table_end())
+	return out
+}
+
+// The tokens and `unsafe` blocks of the size row `variant`, empty for none.
+fn size_cells(
+	rows: Vec[Row],
+	date: String,
+	suite: String,
+	case: String,
+	variant: String,
+) -> String {
+	for e in rows {
+		if e.date == date && e.suite == suite && e.case == case && e.variant == variant {
+			return f"{number_cell(f"{e.instructions}")}{number_cell(f"{e.mispredicted}")}"
+		}
+	}
+	return f"{number_cell("")}{number_cell("")}"
+}
+
+// A count in millions, one decimal.
+fn millions(n: i64) -> String {
+	let tenths = (n + 50000) / 100000
+	return f"{tenths / 10}.{tenths % 10}"
+}
+
+// The name a yaml suite's program has in `benches/yaml/README.md`.
+fn yaml_program(suite: String, variant: String) -> String {
+	if is_nikaia(variant) {
+		if suite == "yaml-events" { return "yaml::events" }
+		if suite == "yaml-load" { return "yaml::load" }
+		if suite == "yaml-typed" { return "nikaia_yaml::from_str" }
+		return suite
+	}
+	if variant == "libyaml" { return "unsafe-libyaml" }
+	if variant == "saphyr" { return "saphyr::Yaml" }
+	if variant == "serde_yaml" {
+		if suite == "yaml-typed" { return "serde_yaml::from_str" }
+		return "serde_yaml::Value"
+	}
+	return variant
+}
+
+// Whether the own source of a yaml suite's program uses `unsafe`, counted on
+// 2026-12-08 (#3476): the yaml package none, unsafe-libyaml 240 times,
+// serde_yaml 0.9.34 60 times (and it is built on unsafe-libyaml), saphyr and
+// saphyr-parser 0.0.6 none.
+fn yaml_unsafe(variant: String) -> String {
+	if variant == "libyaml" || variant == "serde_yaml" { return "yes" }
+	return "no"
+}
+
+// What the table of 1BRC says of a program besides its counts (#3544), as
+// the website's table of `fast/against-tuned-rust.html` said it on
+// 2026-12-10: its name (`code` where it is a file or binary's name), a link
+// to its source, who wrote it, which build of it a row counts (for the two
+// programs counted both ways), its style, its language and mode (safe is no
+// `unsafe` in its own source, ADR-prover-checks-v2 D11; the safety of
+// `human-*` counted on 2026-12-08, #3476: sheplu's `v12_pairs` has no
+// `unsafe` on x86-64, `benches/brc/README.md`), what of the input it checks
+// as UTF-8, whether this project patched it, whether its tokens are a bound
+// (files counted whole that hold more than it needs) and whether it builds at
+// `x86-64`.
+struct BrcProgram {
+	name: String,
+	code: bool,
+	link: String,
+	author: String,
+	style: String,
+	mode: String,
+	utf8: String,
+	patched: bool,
+	at_most: bool,
+	x86_64: bool,
+}
+
+// The repository's file `path`, as a link.
+fn source_link(path: String) -> String {
+	return f"https://github.com/Nikaia-Foundation/Nikaia/blob/main/{path}"
+}
+
+fn ours(name: String, path: String, style: String, mode: String, utf8: String) -> BrcProgram {
+	return BrcProgram {
+		name: name.clone(),
+		code: true,
+		link: source_link(path),
+		author: "this project",
+		style: style.clone(),
+		mode: mode.clone(),
+		utf8: utf8.clone(),
+		patched: false,
+		at_most: false,
+		x86_64: true,
+	}
+}
+
+fn theirs(name: String, link: String, author: String, style: String, mode: String) -> BrcProgram {
+	return BrcProgram {
+		name: name.clone(),
+		code: true,
+		link: link.clone(),
+		author: author.clone(),
+		style: style.clone(),
+		mode: mode.clone(),
+		utf8: "no",
+		patched: false,
+		at_most: false,
+		x86_64: true,
+	}
+}
+
+// The 1BRC program of `variant` (a row of `benches/brc/brc.nika -- --tsv`);
+// a variant it does not know is shown by its name alone.
+fn brc_program(variant: String) -> BrcProgram {
+	if variant == "fast-unsafe.nika" {
+		return ours(
+			"fast-unsafe.nika",
+			"benches/brc/fast-unsafe.nika",
+			"hack",
+			"Unsafe Nikaia",
+			"names, once",
+		)
+	}
+	if variant == "fast.nika" {
+		return ours(
+			"fast.nika",
+			"benches/brc/fast.nika",
+			"optimized",
+			"Safe Nikaia",
+			"names, once",
+		)
+	}
+	if variant == "1brc.nika" {
+		return ours(
+			"examples/1brc.nika",
+			"examples/1brc.nika",
+			"normal",
+			"Safe Nikaia",
+			"names, once",
+		)
+	}
+	if variant == "naive.nika" {
+		return ours(
+			"naive.nika",
+			"benches/brc/naive.nika",
+			"naive",
+			"Safe Nikaia",
+			"the whole file",
+		)
+	}
+	if variant == "naive" {
+		return ours(
+			"naive.rs",
+			"benches/brc/src/bin/naive.rs",
+			"naive",
+			"Safe Rust",
+			"the whole file",
+		)
+	}
+	if variant == "ai1" || variant == "ai2" {
+		let mut p = ours(
+			"",
+			f"benches/brc/src/bin/{variant}.rs",
+			"naive",
+			"Unsafe Rust",
+			"names, once",
+		)
+		p.code = false
+		if variant == "ai1" {
+			p.name = "AI variant 1"
+			p.author = "an AI assistant, one request"
+		} else {
+			p.name = "AI variant 2"
+			p.author = "an AI assistant, several measured rounds"
+			p.style = "optimized"
+		}
+		return p
+	}
+	if variant == "human-beowolx" {
+		return theirs(
+			"fast_1brc",
+			"https://github.com/beowolx/fast_1brc",
+			"beowolx",
+			"hack",
+			"Unsafe Rust",
+		)
+	}
+	if variant == "human-sheplu" {
+		let mut p = theirs(
+			"v12_pairs",
+			"https://github.com/sheplu/1brc",
+			"sheplu",
+			"hack",
+			"Safe Rust",
+		)
+		p.patched = true
+		p.at_most = true
+		return p
+	}
+	if variant == "human-lehuyduc" {
+		let mut p = theirs(
+			"1brc-simd",
+			"https://github.com/lehuyduc/1brc-simd",
+			"lehuyduc",
+			"hack",
+			"C++",
+		)
+		p.x86_64 = false
+		return p
+	}
+	if variant == "human-automataia-v16" {
+		let mut p = theirs(
+			"v16_flat_table",
+			"https://github.com/automataIA/1brc-rs",
+			"automataIA",
+			"hack",
+			"Unsafe Rust",
+		)
+		p.patched = true
+		p.at_most = true
+		return p
+	}
+	if variant == "human-automataia-v20" {
+		let mut p = theirs(
+			"v20_safe",
+			"https://github.com/automataIA/1brc-rs",
+			"automataIA",
+			"optimized",
+			"Safe Rust",
+		)
+		p.at_most = true
+		return p
+	}
+	let mut p = theirs(variant, String(), String(), String(), String())
+	p.utf8 = String()
+	return p
+}
+
+// The cells of a count: millions of instructions and of mispredicted
+// branches, empty for none.
+fn count_cells(r: Row?) -> String {
+	return match r {
+		null => f"{number_cell("")}{number_cell("")}",
+		c => f"{number_cell(millions(c.instructions))}{number_cell(millions(c.mispredicted))}",
+	}
+}
+
+// The newest day's rows of the yaml suites as the table of
+// `benches/yaml/README.md`: per suite and input the Nikaia program,
+// then each Rust program; empty when the day holds none.
+fn yaml_table(rows: Vec[Row], newest: String) -> String {
+	let mut keys: Vec[String] = []
+	for r in rows {
+		if r.date != newest || !is_yaml(r.suite) { continue }
+		let key = f"{r.suite}\t{r.case}"
+		if !keys.contains(key) {
+			keys.push(key)
+		}
+	}
+	if keys.len() == 0 { return String() }
+	let mut out = table_head(
+		[
+			"input",
+			"program",
+			"own source uses unsafe",
+			"instructions (M)",
+			"mispredicted (M)",
+			"vs. fastest Rust",
+		],
+		3,
+	)
+	for key in keys {
+		let parts: Vec[String] = key.split("\t").collect()
+		let suite = parts[0].clone()
+		let case = parts[1].clone()
+		let best = fastest_rust(rows, newest, suite, case)
+		let mut off: Row? = null
+		for r in rows {
+			if r.date != newest || r.suite != suite || r.case != case { continue }
+			if r.variant == "checks-off" {
+				off = r.clone()
+			}
+		}
+		let shown = match off {
+			null => NONE_NUMBER_CELL,
+			c => marked_cell(c.instructions, best),
+		}
+		out.push_str(
+			f"<tr>{word_cell(case)}{word_cell(yaml_program(suite, "checks-off"))}{NO_WORD_CELL}{count_cells(off)}{shown}</tr>\n",
+		)
+		for r in rows {
+			if r.date != newest || r.suite != suite || r.case != case || is_nikaia(r.variant) {
+				continue
+			}
+			out.push_str(
+				f"<tr>{word_cell(case)}{word_cell(yaml_program(suite, r.variant))}{word_cell(yaml_unsafe(r.variant))}{count_cells(r)}{plain_cell(r.instructions, best)}</tr>\n",
+			)
+		}
+	}
+	out.push_str(table_end())
+	return out
+}
+
+// The newest day's rows of suite `vcf` (#4145): each program's counts and
+// its instructions over the Rust control's and over bcftools', nikaia-vcf's
+// ratios marked; empty when the day holds none.
+fn vcf_table(rows: Vec[Row], newest: String) -> String {
+	let mut rust = 0
+	let mut bcftools = 0
+	let mut shown = 0
+	for r in rows {
+		if r.date != newest || !is_vcf(r.suite) { continue }
+		shown += 1
+		if r.variant == "rust" {
+			rust = r.instructions
+		} else if r.variant == "bcftools" {
+			bcftools = r.instructions
+		}
+	}
+	if shown == 0 { return String() }
+	let mut out = table_head(
+		["program", "instructions (M)", "mispredicted (M)", "vs. Rust", "vs. bcftools"],
+		1,
+	)
+	for variant in ["nikaia", "rust", "bcftools"] {
+		for r in rows {
+			if r.date != newest || !is_vcf(r.suite) || r.variant != variant { continue }
+			let mut ratios = f"{plain_cell(r.instructions, rust)}{plain_cell(r.instructions, bcftools)}"
+			if variant == "nikaia" {
+				ratios = f"{marked_cell(r.instructions, rust)}{marked_cell(r.instructions, bcftools)}"
+			}
+			out.push_str(
+				f"<tr>{word_cell(line_label(vcf_line(r.variant)))}{count_cells(r)}{ratios}</tr>\n",
+			)
+		}
+	}
+	out.push_str(table_end())
+	return out
+}
+
+// The rows of a 1BRC run of the history: `.github/workflows/bench-history.yml`
+// runs `benches/brc/brc.nika -- 1000000 --tsv` (#3559; 200 000 before, whose
+// days the tables' ratios still compare: both sides of a ratio count the
+// same run; the chart's counts step there).
+fn brc_rows() -> i64 {
+	return 1000000
+}
+
+// `n` per row of the run, to `places` decimals (1 or 2), rounded.
+fn per_row(n: i64, places: i64) -> String {
+	let rows = brc_rows()
+	let scale = if places == 1 { 10 } else { 100 }
+	let v = (n * scale + rows / 2) / rows
+	let frac = v % scale
+	let pad = if places == 2 && frac < 10 { "0" } else { "" }
+	return f"{v / scale}.{pad}{frac}"
+}
+
+// The first cell of a 1BRC program's row: its name, the link to its source,
+// who wrote it (`*` where this project patched it) and which build the row
+// counts.
+fn brc_program_cell(p: BrcProgram) -> String {
+	let name = if p.code { f"<code>{escaped(p.name)}</code>" } else { escaped(p.name) }
+	let mut out = f"<td>{name}"
+	if !p.link.is_empty() {
+		out.push_str(f" · <a href=\"{p.link}\">code</a>")
+	}
+	if !p.author.is_empty() {
+		let star = if p.patched { "*" } else { "" }
+		out.push_str(f"<br>by {escaped(p.author)}{star}")
+	}
+	return f"{out}</td>"
+}
+
+// A program's instructions and mispredicted branches per row at `case` of
+// the newest day, in bold where a Nikaia program runs fewer instructions
+// than every Rust program there; `–` where it is not counted.
+fn brc_level_cells(rows: Vec[Row], newest: String, program: String, case: String) -> String {
+	for r in rows {
+		if r.date != newest || !is_brc(r.suite) || r.case != case || r.variant != program {
+			continue
+		}
+		let best = fastest_rust(rows, newest, "brc", case)
+		let instructions = per_row(r.instructions, 1)
+		let mispredicted = per_row(r.mispredicted, 2)
+		if is_nikaia(program) && best > 0 && r.instructions < best {
+			return f"{number_cell(f"<strong>{instructions}</strong>")}{number_cell(f"<strong>{mispredicted}</strong>")}"
+		}
+		return f"{number_cell(instructions)}{number_cell(mispredicted)}"
+	}
+	return f"{number_cell("–")}{number_cell("–")}"
+}
+
+// The tokens of `program`, from its size row of the newest day; `at most`
+// where they are a bound.
+fn brc_tokens_cell(rows: Vec[Row], newest: String, program: String, at_most: bool) -> String {
+	for r in rows {
+		if r.date == newest && is_brc(r.suite) && r.variant == f"size:{program}" {
+			let bound = if at_most { "at most " } else { "" }
+			return number_cell(f"{bound}{r.instructions}")
+		}
+	}
+	return number_cell("–")
+}
+
+// The newest day's 1BRC rows as the website's table of 1BRC (#3544): per
+// program, in the order the run gave them, its name, author and link, style,
+// language and mode, what it checks as UTF-8, instructions and mispredicted
+// branches per row at 16 codegen units at `x86-64` and at `x86-64-v3`, and
+// its tokens, then the note on the programs this project patched, in
+// Markdown or, for the 1BRC study (`html`, #3559), in HTML; empty when the
+// day holds none. The counts at 1 codegen unit are the chart's.
+fn brc_table(rows: Vec[Row], newest: String, html: bool) -> String {
+	let mut programs: Vec[String] = []
+	for r in rows {
+		if r.date == newest && is_brc(r.suite) && !is_size(r.variant)
+			&& !programs.contains(r.variant)
+		{
+			programs.push(r.variant.clone())
+		}
+	}
+	if programs.len() == 0 { return String() }
+	let mut out = table_head(
+		[
+			"Program",
+			"Style",
+			"Language, mode",
+			"UTF-8 checked",
+			"Instructions, x86-64",
+			"Mispredicted, x86-64",
+			"Instructions, x86-64-v3",
+			"Mispredicted, x86-64-v3",
+			"Tokens",
+		],
+		4,
+	)
+	let mut patched = false
+	for program in programs {
+		let p = brc_program(program)
+		if p.patched {
+			patched = true
+		}
+		let mut line = f"<tr>{brc_program_cell(p)}{word_cell(p.style)}{word_cell(p.mode)}{word_cell(p.utf8)}"
+		if p.x86_64 {
+			line.push_str(brc_level_cells(rows, newest, program, "16"))
+		} else {
+			line.push_str(f"{NOT_BUILT_CELL}{DASH_CELL}")
+		}
+		line.push_str(brc_level_cells(rows, newest, program, "16-v3"))
+		line.push_str(brc_tokens_cell(rows, newest, program, p.at_most))
+		out.push_str(f"{line}</tr>\n")
+	}
+	out.push_str(table_end())
+	if patched && html {
+		out.push_str("<p>* Changed by this project: <code>v12_pairs</code> is written for aarch64 macOS, and a patch builds its NEON functions on aarch64 only so that it builds on x86-64; <code>v16_flat_table</code> is corrected by a patch so that it keeps the 1BRC rules. The <a href=\"https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/brc\">README</a> lists both patches.</p>\n")
+	} else if patched {
+		out.push_str("\nChanged by this project, marked `*`: `v12_pairs` is written for aarch64 macOS, and a patch builds its NEON functions on aarch64 only so that it builds on x86-64; `v16_flat_table` is corrected by a patch so that it keeps the 1BRC rules. [`benches/brc/README.md`](https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/brc) lists both patches.\n")
+	}
+	return out
+}
+
+// The settings of a 1BRC comparison's rows: the case of the run and its name.
+fn brc_settings() -> Vec[(String, String)] {
+	return [
+		("1", "1 codegen unit, x86-64"),
+		("16", "16 codegen units, x86-64"),
+		("16-v3", "16 codegen units, x86-64-v3"),
+	]
+}
+
+// The newest day's table of the comparison `c` (#3545): per setting its
+// opponent, the instructions per row of its Nikaia program and of the
+// opponent, and the first over the second; for the unsafe comparison the C++
+// program beside them. Empty where the day holds no count of the program.
+fn brc_comparison_table(rows: Vec[Row], newest: String, c: Comparison) -> String {
+	let name = brc_program(c.program).name
+	let cpp = brc_program("human-lehuyduc")
+	let beside = c.against == "unsafe"
+	let mut heads = [
+		"Setting",
+		"Opponent",
+		f"{name}, instructions per row",
+		"Opponent, instructions per row",
+		f"{name} vs. {c.opponent}",
+	]
+	if beside {
+		heads.push(f"{cpp.name} (C++), instructions per row")
+	}
+	let mut body = String()
+	for (case, setting) in brc_settings() {
+		let ours = count_of(rows, newest, "brc", case, c.program)
+		if ours <= 0 { continue }
+		let (theirs_name, theirs) = opponent(rows, newest, c.against, case)
+		let mut cells = word_cell(setting)
+		if theirs > 0 {
+			cells.push_str(brc_program_cell(brc_program(theirs_name)))
+		} else {
+			cells.push_str(NONE_WORD_CELL)
+		}
+		cells.push_str(number_cell(per_row(ours, 1)))
+		cells.push_str(number_cell(if theirs > 0 { per_row(theirs, 1) } else { "–" }))
+		cells.push_str(marked_cell(ours, theirs))
+		if beside {
+			let n = count_of(rows, newest, "brc", case, "human-lehuyduc")
+			if !cpp.x86_64 && level_of("brc", case) == "x86-64" {
+				cells.push_str(NOT_BUILT_CELL)
+			} else if n > 0 {
+				cells.push_str(number_cell(per_row(n, 1)))
+			} else {
+				cells.push_str(DASH_CELL)
+			}
+		}
+		body.push_str(f"<tr>{cells}</tr>\n")
+	}
+	if body.is_empty() { return String() }
+	return f"{table_head(heads, 2)}{body}{table_end()}"
+}
+
+// Table 1 of the 1BRC study (`website/fast/against-tuned-rust.html`, #3559):
+// when, at which commit and with which compilers the newest day was counted,
+// and its 1BRC table, in HTML, which `scripts/site-build.sh` puts in place of
+// the study's marked table; empty when the day holds no 1BRC row.
+fn brc_study(rows: Vec[Row], newest: String, rustc: String) -> String {
+	let brc = brc_table(rows, newest, true)
+	if brc.is_empty() { return String() }
+	let mut commit = String()
+	let mut version = String()
+	for r in rows {
+		if r.date == newest && is_brc(r.suite) {
+			commit = r.commit.clone()
+			version = r.version.clone()
+		}
+	}
+	let compiler = if !rustc.is_empty() { f" and {escaped(rustc)}" } else { "" }
+	let mut out = f"<p>Counted on {newest} at commit <code>{escaped(commit)}</code> with Nikaia {escaped(version)}{compiler}, by <code>benches/brc/brc.nika -- 1000000 --tsv</code>: the instructions and mispredicted branches of a run of 1 000 000 rows divided by its rows, so the start-up cost is in them, at 16 codegen units. The Nikaia programs run on one core, the human-written ones on every core, whose count is the work of all of them. In bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.</p>\n"
+	out.push_str(f"<div style=\"overflow-x:auto\">\n{brc}</div>\n")
+	return out
+}
+
+// --- the home page's bars (#3658) -------------------------------------------
+
+// The suites of the counts the home page shows as bars: the checks the
+// compiler proves in its own code, the benchmarks Nikaia leads and the
+// compiler's lines in Nikaia. Their rows are no program's run and are drawn
+// nowhere else.
+fn is_progress(suite: String) -> bool {
+	return suite == "proved" || suite == "leading" || suite == "self-hosted"
+}
+
+// `proved --summary S`: the rows of bar 1 from S, what `scripts/proved.nika`
+// printed on a `lower-std --bounds --asserts` report of the compiler package
+// (the package `logic` is not in it): `proved compiler indexes P N` and
+// `proved compiler operations P N`, the sites proved and all of them.
+fn proved(words: Vec[String]) throws {
+	let summary = needed(words, "--summary")
+	for line in lines(fs::read_to_string(summary, here())) {
+		if !line.starts_with("proved: ") { continue }
+		let mut previous = String()
+		let mut out = String()
+		for word in line.split(" ") {
+			let kind = word.trim_end_matches(",")
+			if kind == "indexes" || kind == "operations" {
+				let (done, all) = previous.split_once("/") ?? ("", "")
+				let p = text::parse_i64(done) ?? -1
+				let n = text::parse_i64(all) ?? -1
+				if p < 0 || n <= 0 || p > n {
+					fail(f"not a figure: {previous}")
+				}
+				out.push_str(f"proved\tcompiler\t{kind}\t{p}\t{n}\n")
+			}
+			previous = word.clone()
+		}
+		if out.split("\n").count() != 3 {
+			fail(f"not the line of indexes and operations: {line}")
+		}
+		print(out)
+		return
+	}
+	fail(f"{summary} holds no `proved: ` line")
+}
+
+// The CPU level a run's `case` was counted at: the game's programs at
+// `x86-64-v3` (its Nikaia builds, the least level that holds the Rust
+// entries' `ivybridge`), 1BRC's at `x86-64` but for the case `16-v3`;
+// empty for a row of sizes.
+fn level_of(suite: String, case: String) -> String {
+	if is_game(suite) { return "x86-64-v3" }
+	if case == "size" { return String() }
+	if case.ends_with("-v3") { return "x86-64-v3" }
+	return "x86-64"
+}
+
+// A safe 1BRC Nikaia program: no `unsafe` in its source, built by default.
+fn is_safe_brc(variant: String) -> bool {
+	return variant.ends_with(".nika") && !variant.ends_with("-unsafe.nika")
+}
+
+// `leading --run R`: the rows of bar 2 from the run R: per CPU level
+// `leading LEVEL safe W N`, of the N benchmarks counted at LEVEL (a problem
+// of the Benchmarks Game, 1BRC) the W where a safe Nikaia program runs fewer
+// instructions than the fastest Rust program of the benchmark at that level.
+// The game's safe program is `speed`, its fastest Rust entry `rust`; 1BRC's
+// are the fewest of its safe Nikaia programs and of its Rust programs over
+// the cases of the level (the C++ entry is no Rust program). A run without
+// the rows of both is refused.
+fn leading(words: Vec[String]) throws {
+	let run = needed(words, "--run")
+	let mut rows: Vec[Row] = []
+	for line in lines(fs::read_to_string(run, here())) {
+		let f = fields(line)
+		if f.len() != 5 {
+			fail(f"not a row of a run: {line}")
+		}
+		rows.push(Row {
+			date: String(),
+			commit: String(),
+			version: String(),
+			suite: f[0].clone(),
+			case: f[1].clone(),
+			variant: f[2].clone(),
+			instructions: text::parse_i64(f[3]) ?? 0,
+			mispredicted: text::parse_i64(f[4]) ?? 0,
+		})
+	}
+	// A run whose 1BRC or game count failed is no count of the bar: its
+	// last figure stays, with its older date.
+	let mut suites: Vec[String] = []
+	for r in rows {
+		if (is_brc(r.suite) || is_game(r.suite)) && !suites.contains(r.suite) {
+			suites.push(r.suite.clone())
+		}
+	}
+	if suites.len() != 2 {
+		fail(f"{run} lacks the rows of the game or of 1BRC, so it gives no count of the benchmarks Nikaia leads")
+	}
+	let mut out = String()
+	for level in ["x86-64", "x86-64-v3"] {
+		let mut counted = 0
+		let mut won = 0
+		let mut cases: Vec[String] = []
+		for r in rows {
+			if is_game(r.suite) && !cases.contains(r.case) {
+				cases.push(r.case.clone())
+			}
+		}
+		if level == "x86-64-v3" {
+			for c in cases {
+				let ours = count_of(rows, String(), "game", c, "speed")
+				let theirs = count_of(rows, String(), "game", c, "rust")
+				if ours <= 0 || theirs <= 0 { continue }
+				counted += 1
+				if ours < theirs { won += 1 }
+			}
+		}
+		let mut ours = 0
+		let mut theirs = 0
+		for r in rows {
+			if !is_brc(r.suite) || r.instructions <= 0 || level_of(r.suite, r.case) != level {
+				continue
+			}
+			if is_safe_brc(r.variant) && (ours == 0 || r.instructions < ours) {
+				ours = r.instructions
+			} else if is_rust(r.suite, r.variant) && (theirs == 0 || r.instructions < theirs) {
+				theirs = r.instructions
+			}
+		}
+		if ours > 0 && theirs > 0 {
+			counted += 1
+			if ours < theirs { won += 1 }
+		}
+		if counted > 0 {
+			out.push_str(f"leading\t{level}\tsafe\t{won}\t{counted}\n")
+		}
+	}
+	if out.is_empty() {
+		fail(f"{run} holds no benchmark with a safe Nikaia program and a Rust one")
+	}
+	print(out)
+}
+
+// `n` of `total` in percent with one decimal, rounded half up: `79.9`.
+fn tenths(n: i64, total: i64) -> String {
+	if total <= 0 { return "0.0" }
+	let t = (n * 1000 + total / 2) / total
+	return f"{t / 10}.{t % 10}"
+}
+
+// One bar: its label, its value as a percent of the track and the text
+// beside it.
+fn bar_row(label: String, title: String, share: String, value: String) -> String {
+	return f"  <div class=\"bar-row\" title=\"{escaped(title)}\"><span class=\"bar-day\">{escaped(label)}</span><span class=\"bar-track\"><span class=\"bar\" style=\"--v: {share}\"></span></span><span class=\"bar-value\">{value}</span></div>\n"
+}
+
+// The rows of `suite` on the newest day that holds one, and that day.
+fn newest_of(rows: Vec[Row], suite: String) -> (Vec[Row], String) {
+	let mut day = String()
+	for r in rows {
+		if r.suite == suite && (day.is_empty() || day_number(r.date) > day_number(day)) {
+			day = r.date.clone()
+		}
+	}
+	let mut out: Vec[Row] = []
+	for r in rows {
+		if r.suite == suite && r.date == day {
+			out.push(r.clone())
+		}
+	}
+	return (out, day)
+}
+
+// A bar's figure: its caption, its rows, and the day and commit it was
+// counted on.
+fn bar_figure(id: String, title: String, what: String, counted: Row, rows: String) -> String {
+	let mut out = f"<figure class=\"bars bars-whole\" id=\"{id}\" aria-labelledby=\"{id}-title\">\n"
+	out.push_str(f"  <figcaption id=\"{id}-title\"><b>{title}</b><span>{what} Counted on {escaped(counted.date)} at commit <code>{escaped(counted.commit)}</code> (Nikaia {escaped(counted.version)}).</span></figcaption>\n")
+	out.push_str(rows)
+	out.push_str("</figure>\n")
+	return out
+}
+
+// `progress.html`, the home page's last section (#3658): a figure of bars
+// for each count, from the newest day that holds its rows, so a count that
+// failed shows its last figure with its own, older date. Empty where the
+// history holds none, and `scripts/site-build.sh` keeps the section's text.
+fn progress(rows: Vec[Row]) -> String {
+	let mut out = String()
+	let (proofs, _) = newest_of(rows, "proved")
+	if proofs.len() > 0 {
+		let mut bars = String()
+		for kind in [("indexes", "indexes"), ("operations", "arithmetic steps")] {
+			for r in proofs {
+				if r.variant != kind.0 { continue }
+				let share = tenths(r.instructions, r.mispredicted)
+				bars.push_str(bar_row(
+					kind.1,
+					f"{kind.1}: {r.instructions} of {r.mispredicted} proved, {share} %",
+					share,
+					f"{share}&nbsp;%",
+				))
+			}
+		}
+		out.push_str(bar_figure(
+			"proved",
+			"Checks the compiler proves in its own code",
+			f"Of the index accesses and the arithmetic steps in the compiler's Nikaia code, the share whose run-time check the <a href=\"/docs/specification/\">specification</a> asks for is proved never to fail, so it is left out (<a href=\"/research/prover/\">the prover</a>).",
+			proofs[0],
+			bars,
+		))
+	}
+	let (leads, _) = newest_of(rows, "leading")
+	if leads.len() > 0 {
+		let mut bars = String()
+		for level in ["x86-64", "x86-64-v3"] {
+			for r in leads {
+				if r.case != level { continue }
+				let share = tenths(r.instructions, r.mispredicted)
+				bars.push_str(bar_row(
+					r.case,
+					f"{r.case}: {r.instructions} of {r.mispredicted} benchmarks",
+					share,
+					f"{r.instructions} of {r.mispredicted}",
+				))
+			}
+		}
+		out.push_str(bar_figure(
+			"leading",
+			"Benchmarks where Nikaia leads",
+			"Of the Benchmarks Game problems and 1BRC, counted once per CPU level, those where a safe Nikaia program runs fewer instructions than the fastest Rust program of the benchmark at that level (<a href=\"/research/performance/\">performance</a>).",
+			leads[0],
+			bars,
+		))
+	}
+	let (lines_of, _) = newest_of(rows, "self-hosted")
+	if lines_of.len() > 0 {
+		let r = lines_of[0]
+		let share = tenths(r.instructions, r.mispredicted)
+		out.push_str(bar_figure(
+			"self-hosted",
+			"Compiler written in Nikaia",
+			"The lines of the compiler's code, comments and blank lines left out, written in Nikaia (<a href=\"/good/built-in-the-open.html\">built in the open</a>).",
+			r,
+			bar_row(
+				"compiler",
+				f"{r.instructions} of {r.mispredicted} lines",
+				share,
+				f"{share}&nbsp;%",
+			),
+		))
+	}
+	if out.is_empty() { return out }
+	return f"<div class=\"progress-bars\">\n{out}</div>\n"
+}
+
+fn page(words: Vec[String]) throws {
+	let history = needed(words, "--history")
+	let dir = needed(words, "--out")
+	let rustc = flag(words, "--rustc")
+	let solvers = flag(words, "--solvers")
+	// The builds of `fast.nika` and `1brc.nika` with every check kept
+	// (`NAME@safe`, #3544) are counted no more: a Nikaia program is counted
+	// as it is built by default, its safe and unsafe forms told by their
+	// source. Their old rows stay in the history and are not drawn.
+	let mut rows: Vec[Row] = []
+	let mut counts: Vec[Row] = []
+	for r in history_rows(fs::read_to_string(history, here())) {
+		if is_progress(r.suite) {
+			counts.push(r)
+		} else if !r.variant.ends_with("@safe") {
+			rows.push(r)
+		}
+	}
+	fs::write(f"{dir}/progress.html", here(), progress(counts))
+	if rows.len() == 0 {
+		fail(f"{history} holds no row")
+	}
+	let mut newest = rows[0].date.clone()
+	for r in rows {
+		if day_number(r.date) > day_number(newest) {
+			newest = r.date.clone()
+		}
+	}
+	let last = day_number(newest)
+	let start = last - (days() - 1)
+	// Only the window's rows are paired: the history keeps every day.
+	let mut window: Vec[Row] = []
+	for r in rows {
+		if day_number(r.date) >= start {
+			window.push(r.clone())
+		}
+	}
+	let shown = points(window)
+	// The x axis spans the days that hold a point, not the whole window.
+	let mut first = last
+	for p in shown {
+		if p.day < first {
+			first = p.day
+		}
+	}
+	fs::write(f"{dir}/chart.html", here(), chart(shown, first, last, rows))
+	fs::write(f"{dir}/table.md", here(), table(rows, newest, rustc, solvers))
+	fs::write(f"{dir}/brc.html", here(), brc_study(rows, newest, rustc))
+	// The sections of the libraries and the prover page (#3404), each alone,
+	// empty when the newest day holds none of its rows.
+	let stamp = newest_stamp(rows, newest)
+	let compiler = if !rustc.is_empty() { f" and {rustc}" } else { "" }
+	let counted = f"Counted on {newest} at commit `{stamp[0]}` with Nikaia {stamp[1]}{compiler}"
+	fs::write(f"{dir}/table-yaml.md", here(), yaml_part(rows, newest, counted))
+	fs::write(
+		f"{dir}/table-solver.md",
+		here(),
+		solver_part(rows, newest, stamp[0], stamp[1], solvers),
+	)
+}
+
+fn main() throws {
+	let mut words: Vec[String] = []
+	for a in cli::args() {
+		words.push(a)
+	}
+	let command = if words.len() > 1 { words[1].clone() } else { String() }
+	if command == "append" {
+		append(words)
+	} else if command == "page" {
+		page(words)
+	} else if command == "proved" {
+		proved(words)
+	} else if command == "leading" {
+		leading(words)
+	} else {
+		fail("usage: append --history H --run R --date D --commit C --version V | page --history H --out DIR [--rustc TEXT] [--solvers TEXT] | proved --summary S | leading --run R")
+	}
+}

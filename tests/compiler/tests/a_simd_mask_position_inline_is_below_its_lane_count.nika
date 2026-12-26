@@ -1,0 +1,40 @@
+// #3697 (ADR-375 D5): the positions a `simd` mask yields are each at least 0
+// and below 64 lanes, also where the mask is a call written in the `for`
+// itself (`group.eq(simd::splat(tag)).positions()`), not only a name. With
+// `pos <= mask < 1 << 40`, `pos + bit` is proved, as with `first()` and
+// `last()`; with `pos` unbounded, it keeps its check.
+use std::simd
+
+fn found(bytes: ref Vec[u8], p: i64, m: i64, tag: u8) -> i64 {
+	if bytes.len() < 16 {
+		return 0
+	}
+	let mask = m & 0xFF_FFFF_FFFF
+	let pos = p & mask
+	let group: simd::Fixed[u8, 16] = simd::load(bytes, 0)
+	let mut total = 0
+	for bit in group.eq(simd::splat(tag)).positions() {
+		total = total ^ ((pos + bit) & mask)
+	}
+	let first = group.eq(simd::splat(tag)).first() ?? 0
+	let last = group.eq(simd::splat(tag)).last() ?? 0
+	return total ^ ((pos + first) & mask) ^ ((pos + last) & mask)
+}
+
+fn unbounded(bytes: ref Vec[u8], pos: i64, tag: u8) -> i64 {
+	if bytes.len() < 16 {
+		return 0
+	}
+	let group: simd::Fixed[u8, 16] = simd::load(bytes, 0)
+	let mut total = 0
+	for bit in group.eq(simd::splat(tag)).positions() {
+		total = total ^ (pos + bit)
+	}
+	return total
+}
+
+fn main() throws {
+	let bytes: Vec[u8] = [1, 2, 3, 1, 5, 6, 7, 8, 9, 1, 2, 3, 4, 5, 6, 7]
+	println(f"{found(bytes, 3, 15, 1)}")
+	println(f"{unbounded(bytes, 3, 1)}")
+}

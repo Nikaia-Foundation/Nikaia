@@ -1,0 +1,173 @@
+// ADR-327 D18, *Built whole in the turn* (#4777): a part bound to a `let`
+// first and moved once into the returned constructor is built where the
+// constructor's own calls are, so the tree is still given back whole by the
+// turn's end. A name that may hold a part from outside the turn, that is used
+// twice, moved in a branch, or that a `return` or a failing call may leave
+// behind keeps its place and its drop. The thread's bytes in use (ADR-400 D2)
+// are the same after each loop as before it.
+use std::mem
+
+enum Tree {
+	Leaf,
+	Tip(i64),
+	Node(Tree, i64, Tree),
+}
+
+enum Short {
+	Deep,
+}
+
+impl Error for Short {
+	fn message(ref self) -> String { return "short" }
+}
+
+fn sum(tree: Tree) -> i64 sync {
+	match tree {
+		Tree::Leaf => { return 0 }
+		Tree::Tip(value) => { return value }
+		Tree::Node(left, value, right) => { return sum(left) + value + sum(right) }
+	}
+}
+
+/// Both parts bound first.
+fn by_locals(d: i64) -> Tree sync {
+	if d == 0 { return Tree::Tip(d + 1) }
+	let left = by_locals(d - 1)
+	let right = by_locals(d - 1)
+	return Tree::Node(left, d, right)
+}
+
+/// A constructor bound first, moved into a constructor inside the returned
+/// one, with statements between that hand on.
+fn by_constructor(d: i64) -> Tree sync {
+	let left = Tree::Node(Tree::Leaf, d, Tree::Tip(d))
+	let mut count = 0
+	for at in 0..<d { count = count + at }
+	return Tree::Node(Tree::Leaf, count, Tree::Node(left, 1, Tree::Leaf))
+}
+
+/// Bound to a parameter: a part from outside the turn.
+fn from_parameter(tree: Tree) -> Tree sync {
+	let part = tree
+	return Tree::Node(part, 1, Tree::Leaf)
+}
+
+/// Bound to a constructor that holds a parameter.
+fn around_parameter(tree: Tree) -> Tree sync {
+	let part = Tree::Node(tree, 1, Tree::Leaf)
+	return Tree::Node(part, 1, Tree::Leaf)
+}
+
+/// What the functions below bind: a function whose every call ends in the
+/// turn is built there, so it is not `by_locals`.
+fn part_of(d: i64) -> Tree sync {
+	if d == 0 { return Tree::Tip(1) }
+	return Tree::Node(part_of(d - 1), d, part_of(d - 1))
+}
+
+/// Assigned again.
+fn assigned(d: i64) -> Tree sync {
+	let mut part = part_of(d)
+	if d > 1 { part = part_of(1) }
+	return Tree::Node(part, d, Tree::Leaf)
+}
+
+/// Taken apart.
+fn taken_apart(d: i64) -> Tree sync {
+	let part = part_of(d)
+	match part {
+		Tree::Node(left, value, _) => { return Tree::Node(left, value, Tree::Leaf) }
+		else => { return Tree::Leaf }
+	}
+}
+
+/// Moved in one branch only.
+fn in_a_branch(d: i64) -> Tree sync {
+	let part = part_of(2)
+	if d > 1 { return Tree::Node(part, d, Tree::Leaf) }
+	return Tree::Leaf
+}
+
+/// A `return` between the `let` and the constructor.
+fn return_between(d: i64) -> Tree sync {
+	let part = part_of(2)
+	if d > 1 { return Tree::Leaf }
+	return Tree::Node(part, d, Tree::Leaf)
+}
+
+fn checked(d: i64) -> i64 sync throws {
+	if d > 1 { throw Short::Deep }
+	return d
+}
+
+/// A call that may fail between them.
+fn failing_between(d: i64) -> Tree sync throws {
+	let part = part_of(2)
+	let value = checked(d)
+	return Tree::Node(part, value, Tree::Leaf)
+}
+
+/// The name bound again between them.
+fn bound_again(tree: Tree) -> Tree sync {
+	let part = part_of(1)
+	let part = Tree::Node(tree, sum(part), Tree::Leaf)
+	return Tree::Node(part, 1, Tree::Leaf)
+}
+
+fn whole() -> (i64, i64) {
+	let before = mem::usage()
+	let mut total = 0
+	for at in 0..<40 {
+		total = total + sum(by_locals(5))
+		total = total + sum(by_constructor(at))
+	}
+	return (total, mem::usage() - before)
+}
+
+fn from_outside() -> (i64, i64) {
+	let base = Tree::Node(Tree::Tip(2), 3, Tree::Leaf)
+	let before = mem::usage()
+	let mut total = 0
+	for _ in 0..<40 {
+		total = total + sum(from_parameter(base.clone()))
+		total = total + sum(around_parameter(base.clone()))
+		total = total + sum(bound_again(base.clone()))
+	}
+	return (total, mem::usage() - before)
+}
+
+fn as_before() -> (i64, i64) {
+	let before = mem::usage()
+	let mut total = 0
+	for at in 0..<40 {
+		total = total + sum(assigned(at % 4))
+		total = total + sum(taken_apart(at % 4))
+		total = total + sum(in_a_branch(at % 4))
+		total = total + sum(return_between(at % 4))
+	}
+	return (total, mem::usage() - before)
+}
+
+fn failing() -> (i64, i64) {
+	let before = mem::usage()
+	let mut total = 0
+	for at in 0..<40 {
+		total = total + (read_failing(at % 4) catch { 100 })
+	}
+	return (total, mem::usage() - before)
+}
+
+fn read_failing(d: i64) -> i64 sync throws {
+	return sum(failing_between(d))
+}
+
+fn main() throws {
+	let (total, held) = whole()
+	println(f"whole: {total}, held after the loop: {held}")
+	let (total_outside, held_outside) = from_outside()
+	println(f"from outside: {total_outside}, held after the loop: {held_outside}")
+	let (total_before, held_before) = as_before()
+	println(f"as before: {total_before}, held after the loop: {held_before}")
+	let (total_failing, held_failing) = failing()
+	println(f"failing: {total_failing}, held after the loop: {held_failing}")
+}

@@ -1,0 +1,22 @@
+// #4876 (ADR-prover-refusals-v1 D6): the body of `month_name` may have left before the
+// index, and data from outside is asked there all the same.
+use std::io
+use std::text
+
+fn known(name: String) -> i64? {
+	return null if name.is_empty()
+	return name.bytes.len()
+}
+
+fn month_name(month: int, asked: String) -> String {
+	let names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+		"Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+	let length = known(asked) ?? return "none"
+	return f"{length} {names[month]}"
+}
+
+fn main() throws {
+	let month = text::parse_i64(io::read_to_string().trim()) ?? 1
+	return if !(month >= 0 && month <= 12)
+	println(month_name(month, "x"))
+}

@@ -1,0 +1,55 @@
+/// **A guard reads the parts through the place, and the arm then takes them
+/// out** (Part I 3.4, ADR-views-v5 D33, #5075).
+enum Kind { Text(Vec[i64], i64), None }
+struct Held { kind: Kind }
+fn longest(v: Vec[i64]) -> i64 {
+	return v.len()
+}
+
+fn f(mut kind: Kind) -> Vec[i64] {
+	match kind {
+		Kind::Text(list, n) if list.len() > 1 && n > 2 => {
+			kind = Kind::Text([1], n)
+			return list
+		},
+		else => return [],
+	}
+}
+
+fn g(mut h: Held, most: i64) -> Vec[i64] {
+	match h.kind {
+		Kind::Text(list, n) if n > most || longest(list) > 5 => {
+			h.kind = Kind::None
+			return list
+		},
+		Kind::Text(list, _) => {
+			let mine = list
+			list = [1, 2]
+			return mine
+		},
+		else => return [],
+	}
+}
+
+fn o(mut k: Vec[i64]?) -> Vec[i64] {
+	match k {
+		null => return [],
+		list if list.contains(8) => {
+			k = null
+			return list
+		},
+		list if list.is_empty() => return [0, 0, 0],
+		else => return [9],
+	}
+}
+
+fn main() throws {
+	let mut k = Kind::Text([7, 8], 3)
+	println(f"{f(k).len()} {f(k).len()}")
+	let mut h = Held { kind: Kind::Text([7, 8], 3) }
+	println(f"{g(h, 4).len()} {g(h, 2).len()} {g(h, 2).len()}")
+	let mut l: Vec[i64]? = [7, 8]
+	println(f"{o(l).len()} {o(l).len()}")
+	l = []
+	println(f"{o(l).len()}")
+}

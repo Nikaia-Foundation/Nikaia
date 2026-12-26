@@ -1,0 +1,39 @@
+// **A lambda that holds an `async { … }` pauses** (ADR-async-v7 D20, D24,
+// #3047): the group waits for its tasks, so the lambda is written as one
+// that pauses, over `iter()` as over `par_iter()`, where each element is a
+// task of its own. The language below said *`await` is only allowed inside
+// `async` functions and blocks*.
+fn sum_to(n: i64) -> i64 {
+	let mut s = 0
+	let mut i = 0
+	while i < n {
+		s += i
+		i += 1
+	}
+	return s
+}
+
+fn in_par() -> i64 throws {
+	let xs = [1000, 2000, 3000, 4000]
+	let ys: Vec[i64] = xs.par_iter().map(fn(x) { async { let a = async sum_to(x); let b = async sum_to(x + 1); a + b } }).collect()
+	let mut t = 0
+	for y in ys {
+		t += y
+	}
+	return t
+}
+
+fn in_turn() -> i64 throws {
+	let xs = [1000, 2000, 3000, 4000]
+	let ys: Vec[i64] = xs.iter().map(fn(x) { async { let a = async sum_to(x); let b = async sum_to(x + 1); a + b } }).collect()
+	let mut t = 0
+	for y in ys {
+		t += y
+	}
+	return t
+}
+
+fn main() throws {
+	println(f"in par {in_par()}")
+	println(f"in turn {in_turn()}")
+}

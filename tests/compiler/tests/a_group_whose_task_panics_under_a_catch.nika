@@ -1,0 +1,27 @@
+// #2952: a group under a `catch` whose only failure is a task's crash
+// (ADR-async-v7 D21, ADR-328 D8: a crash cancels the siblings and is thrown
+// at the group's end). No call in it can fail, so the `catch` wrote no
+// labelled block, and the group's `?` went past it: rustc refused the
+// `match` on its value (NK1343, "expected `str`, found `Result<_, _>`").
+// The task body that panics drew rustc's "Unreachable expression" for the
+// `Ok(..)` after it. Now the `catch` takes the crash, silently.
+fn run() -> String {
+    let ran = SharedMut(0)
+    let said = async {
+        async fn { ran.update fn(mut v) { v += 1 } }
+        async fn { panic("boom") }
+        "finished"
+    } catch { f"thrown: {error.message}" }
+    return said
+}
+
+fn main() throws {
+    let ran = SharedMut(0)
+    let said = async {
+        async fn { ran.update fn(mut v) { v += 1 } }
+        async fn { panic("boom") }
+        "finished"
+    } catch { f"thrown: {error.message}" }
+    println(said)
+    println(run())
+}

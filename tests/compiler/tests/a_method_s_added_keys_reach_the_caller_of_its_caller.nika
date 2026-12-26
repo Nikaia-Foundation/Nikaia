@@ -1,0 +1,70 @@
+// #4929: what a method puts into its `self`'s maps is known one call further
+// up per round of the analysis. The maps' groups are the same in every round
+// here, so a round that asked only the groups stopped before `top` had read
+// `middle`'s keys and wrote `keyed` for a chain that adds none, and for
+// `add_twice`, whose only key is its own parameter.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() {
+        return exe
+    }
+    return "target/fast/nikaia"
+}
+
+comptime SOURCE = "use std::collections
+
+pub struct Held {
+    pub names: collections::HashMap[String, i64],
+    pub wide: bool,
+}
+
+impl Held {
+    pub fn top(ref self) -> i64 {
+        return self.middle()
+    }
+
+    pub fn middle(ref self) -> i64 {
+        return if self.low() { 1 } else { 0 }
+    }
+
+    pub fn low(ref self) -> bool {
+        return self.wide
+    }
+
+    pub fn add_twice(ref mut self, name: String) {
+        self.add_once(name)
+    }
+
+    pub fn add_once(ref mut self, name: String) {
+        self.add(name)
+    }
+
+    pub fn add(ref mut self, name: String) {
+        self.names[name.clone()] = 1
+    }
+}
+
+fn main() {}
+"
+
+fn main() throws {
+    let tmp = fs::scratch()
+    fs::write("nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+    fs::create_dir("src", tmp)
+    fs::write("src/main.nika", tmp, SOURCE)
+    let out = process::command(toolchain(), ["build"]).dir(tmp.path().to_text()).run()
+    println(f"built: {out.code == 0}")
+    let mut entry: String = ""
+    for line in fs::read_to_string("nikaia.contracts", tmp).lines() {
+        if line.starts_with("[fn.") {
+            entry = line.clone()
+        }
+        if line.starts_with("maps") {
+            println(f"{entry} {line}")
+        }
+    }
+}

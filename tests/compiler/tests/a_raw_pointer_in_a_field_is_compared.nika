@@ -1,0 +1,20 @@
+use std::raw
+
+struct Cursor {
+	at: raw::PointerMut[i64],
+	start: raw::Pointer[i64],
+}
+
+fn main() throws {
+	unsafe {
+		let p = raw::alloc[i64](2) ?? return
+		let c = Cursor { at: p, start: p.reading() }
+		let d = Cursor { at: p.offset(1), start: p.reading() }
+		println(c.at == d.at)
+		println(c.start == d.start)
+		println(c.at == p)
+		let none: raw::PointerMut[i64]? = null
+		println(none == null)
+		raw::free(p)
+	}
+}

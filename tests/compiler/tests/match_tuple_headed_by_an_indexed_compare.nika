@@ -1,0 +1,14 @@
+// A tuple subject whose first part compares a read of a list keeps its
+// brackets in Rust: without them the `match` has two subjects.
+fn kind(xs: ref Vec[String], v: i64) -> i64 {
+	let r = match (xs[0] == "a", v) {
+		(true, 1) => 1,
+		else => 0,
+	}
+	return r
+}
+
+fn main() throws {
+	let xs: Vec[String] = ["a"]
+	println(f"{kind(xs, 1)} {kind(xs, 2)}")
+}

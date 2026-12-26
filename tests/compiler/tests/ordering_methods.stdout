@@ -1,0 +1,10 @@
+Less.then_with -> Less
+Equal.then_with -> Greater
+Greater.then_with -> Greater
+lambda ran 1 time(s)
+Less.reverse -> Greater
+Equal.reverse -> Equal
+Greater.reverse -> Less
+Less: eq false ne true lt true gt false le true ge false
+Equal: eq true ne false lt false gt false le true ge true
+Greater: eq false ne true lt false gt true le false ge true

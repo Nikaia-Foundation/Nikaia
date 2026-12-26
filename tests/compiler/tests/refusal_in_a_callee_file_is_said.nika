@@ -1,0 +1,31 @@
+// #1508: a build checks every file of a package, not up to the first refused
+// one. A method nobody declared (NK1171) makes its function read as one that
+// can pause, so a `sync` caller in another file is refused with NK2202; the
+// build used to say only that, and the callee's NK1171 it follows from was
+// never shown. Both are said now, and the tally counts both.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/app/src"]).run()
+    fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+    fs::write("app/src/inner.nika", tmp, "pub fn inner() -> i64 {\n\tlet mut a: Vec[String] = []\n\ta.frobnicate()\n\treturn a.len()\n}\n")
+    fs::write("app/src/main.nika", tmp, "fn outer() -> i64 sync {\n\treturn inner()\n}\n\nfn main() throws {\n\tprintln(outer())\n}\n")
+    let out = process::command(toolchain(), ["build"]).dir(f"{tmp.path().to_text()}/app").run()
+    let mut shown: Vec[String] = []
+    for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
+        if !line.trim().starts_with("Compiling") {
+            shown.push(line.clone())
+        }
+    }
+    println(shown.join("\n"))
+    println(f"exit {out.code}")
+}

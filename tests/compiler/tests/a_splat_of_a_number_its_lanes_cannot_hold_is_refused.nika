@@ -1,0 +1,15 @@
+// A splat is a use of the numbers in it (ADR-285 D24, #4601): a sum of
+// literals and a number bound by a `let` are measured against the lane type,
+// and one number asked for by lanes of two types is refused.
+use std::simd
+
+fn main() throws {
+	let a: simd::Fixed[i8, 16] = simd::splat(200 + 100)
+	let b: simd::Fixed[u8, 16] = simd::splat(200 + 100)
+	let n = 300
+	let c: simd::Fixed[u8, 16] = simd::splat(n)
+	let m = 5
+	let d: simd::Fixed[u8, 16] = simd::splat(m)
+	let e: simd::Fixed[u32, 4] = simd::splat(m)
+	println(f"{a.lane(0)} {b.lane(0)} {c.lane(0)} {d.lane(0)} {e.lane(0)}")
+}

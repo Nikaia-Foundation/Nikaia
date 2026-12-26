@@ -1,0 +1,28 @@
+// #1286, ADR-text-representation-v2 D14: a declared `String` that a view and text of its own both
+// flow into (`EitherText` below) goes into a sink that takes bytes
+// (`fs::write`'s data) or a path (`fs::write`, `fs::exists`) as a `String`
+// does (before: accepted, then rustc refused `AsRef<[u8]>` and `AsRef<OsStr>`).
+use std::fs
+
+fn shout(s: String, t: String) -> String {
+    return s + t
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    for i in 0..<2 {
+        let source = f"x{i}"
+        fs::write("a.txt", tmp, source.clone())
+        let z3 = if i == 0 { "unsat" } else { "sat" }
+        let kept: String = if z3 == "unknown" { source } else { shout(source, z3) }
+        fs::write("d.txt", tmp, kept)
+        println(fs::read_to_string("d.txt", tmp))
+        if i == 0 { println(source) }
+        let base = f"p{i}"
+        let path: String = if i == 0 { base } else { shout(base, ".b") }
+        fs::write(path, tmp, "hi")
+        println(fs::read_to_string(path, tmp))
+        println(fs::exists(path, tmp))
+        println(!base.is_empty())
+    }
+}

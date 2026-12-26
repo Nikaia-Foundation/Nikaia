@@ -1,0 +1,11 @@
+// A `null` in a list does not hide that its other elements disagree: a number
+// beside text, or a whole number beside a float, is `NK1154` as it is without
+// the `null`, alone and as a tuple's part (#1164).
+fn main() throws {
+	let mixed = ["x", 1, null]
+	let numbers = [2.5, 1, null]
+	let rows = [("a", "x"), ("b", 1), ("c", null)]
+	let pair: (String, i64) = ("p", 1)
+	let unwritten = [pair, ("b", null)]
+	println(mixed.len() + numbers.len() + rows.len() + unwritten.len())
+}

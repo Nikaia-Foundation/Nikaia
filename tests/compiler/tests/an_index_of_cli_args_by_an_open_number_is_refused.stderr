@@ -1,0 +1,9 @@
+error[NK1245]: `cli::Args` has no index, so `args[at]` can't be read.
+  --> tests/an_index_of_cli_args_by_an_open_number_is_refused.nika:9:12
+   |
+ 9 |         if args[at] == "--exe" { println("exe") }
+   |            ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cli::args()` hands an iterator: an argument that may be missing is read with `nth`, which answers `String?`, so the absence shows where it is read.
+   = help: Read an argument with `args.nth(i) ?? default`.
+1 type error

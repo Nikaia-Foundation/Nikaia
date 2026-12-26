@@ -1,0 +1,39 @@
+// The eager entries with a lambda that pauses, a list's `map`,
+// `sort_by_key`, `or_insert_with` and `and_modify`, are a loop the compiler
+// writes in the call's block (ADR-233 D2, #2927): each awaits the lambda
+// where the synchronous entry would have called it, on either kind of map.
+use std::time
+use std::collections
+
+fn slow(x: i64) -> i64 {
+    time::sleep(0.millis())
+    return x * 2
+}
+
+fn sorted(mut xs: Vec[i64]) {
+    xs.sort_by_key(fn(x) { slow(x) })
+}
+
+fn main() throws {
+    let xs: Vec[i64] = [3, 1, 2]
+    let doubled = xs.map(fn(x) { slow(x) })
+    println(f"1 {doubled[0]} {doubled.len()}")
+    let mut ys: Vec[i64] = [3, 1, 2, 5, 4]
+    ys.sort_by_key(fn(y) { slow(0 - y) })
+    println(f"2 {ys[0]} {ys[4]}")
+    sorted(ys)
+    println(f"3 {ys[0]} {ys[4]}")
+    let mut m: collections::HashMap[String, i64] = collections::HashMap()
+    m.entry(f"a").or_insert_with(fn() { slow(5) })
+    m.entry(f"a").or_insert_with(fn() { slow(7) })
+    m.entry(f"a").and_modify(fn(mut v) { v += slow(1) })
+    m.entry(f"b").and_modify(fn(mut v) { v += slow(1) })
+    println(f"4 {m["a"] ?? 0} {m.len()}")
+    let mut b: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+    b.entry(1).and_modify(fn(mut v) { v += slow(1) }).or_insert_with(fn() { slow(4) })
+    b.entry(1).and_modify(fn(mut v) { v += slow(1) }).or_insert_with(fn() { slow(4) })
+    println(f"5 {b[1] ?? 0}")
+    let e = m.entry(f"c")
+    e.or_insert_with(fn() { slow(9) })
+    println(f"6 {m["c"] ?? 0}")
+}

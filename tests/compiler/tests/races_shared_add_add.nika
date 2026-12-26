@@ -1,0 +1,10 @@
+// Two tasks that add to one SharedMut commute, so they are not refused
+// (ADR-races-v1 D3, #3359): the sum is the same in every order.
+fn main() throws {
+	let n = SharedMut(0)
+	async {
+		async n.update fn(mut v) { v += 2 }
+		async n.update fn(mut v) { v -= 1 }
+	}
+	println(f"{n.get()}")
+}

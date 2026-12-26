@@ -1,0 +1,21 @@
+// A pausing chain collected into a declared HashSet builds the set (#2993, ADR-collections-v4 D35).
+use std::collections
+use std::time
+
+fn p(x: i64) -> i64 {
+	time::sleep(0.millis())
+	return x * 2
+}
+
+fn pp(x: i64) -> bool {
+	time::sleep(0.millis())
+	return x % 2 == 0
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [1, 2, 3, 4, 5, 6]
+	let ys: collections::HashSet[i64] = xs.iter().map(fn(x) { p(x) }).collect()
+	println(f"{ys.len()}")
+	let evens: collections::HashSet[i64] = xs.iter().filter(fn(x) { pp(x) }).collect()
+	println(f"{evens.len()}")
+}

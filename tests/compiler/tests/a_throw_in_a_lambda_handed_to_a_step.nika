@@ -1,0 +1,114 @@
+// Known defect: a throwing lambda in a sequence's `for_each` draws NK1343 (#3846)
+// A `throw` written in the lambda itself fails the step as a failing call in
+// it does (`throws = "throws(f)"`, ADR-loop-failure-v2 D1): alone, beside
+// another error, over a step that fails too, and on every core.
+struct Boom { n: i64 }
+
+impl Error for Boom {
+    fn message(ref self) -> String {
+        return f"boom {self.n}"
+    }
+}
+
+struct Bad { why: String }
+
+impl Error for Bad {
+    fn message(ref self) -> String {
+        return f"bad {self.why}"
+    }
+}
+
+fn check(x: i64) throws {
+    if x == 2 {
+        throw Boom { n: x }
+    }
+}
+
+fn worse(x: i64) throws {
+    if x == 3 {
+        throw Bad { why: "three" }
+    }
+}
+
+fn boom(n: i64) -> Boom {
+    return Boom { n: n }
+}
+
+fn alone(xs: Vec[i64]) throws {
+    xs.iter().for_each fn(x) { if x == 2 { throw Boom { n: x } } }
+}
+
+fn walked(xs: Vec[i64]) throws {
+    for y in xs.iter().map(fn(x) {
+        if x == 2 { throw Boom { n: x } }
+        x
+    }) {
+        println(f"last {y}")
+    }
+}
+
+fn main() throws {
+    let xs = [1, 2, 3]
+    alone([1, 2, 3]) catch { println(error.message()) }
+
+    // Beside another error: printing fails too.
+    xs.iter().for_each(fn(x) {
+        println(f"at {x}")
+        if x == 2 { throw Boom { n: x } }
+    }) catch { println(error.message()) }
+
+    // The value is a local's, or a call's.
+    xs.iter().for_each(fn(x) {
+        let made = Boom { n: x }
+        if x == 3 { throw made }
+    }) catch { println(error.message()) }
+    xs.iter().for_each(fn(x) {
+        println(f"by {x}")
+        if x == 1 { throw boom(x) }
+    }) catch { println(error.message()) }
+
+    // Two of the program's own, told apart where they arrive.
+    xs.iter().for_each(fn(x) {
+        if x == 2 { throw Bad { why: "two" } }
+        if x == 3 { throw Boom { n: x } }
+    }) catch {
+        match error {
+            Bad { why } => println(f"told: {why}"),
+            Boom { n } => println(f"told: {n}"),
+        }
+    }
+
+    // In a handler, and over a step that fails already.
+    xs.iter().for_each(fn(x) {
+        check(x) catch { throw Bad { why: error.message() } }
+    }) catch { println(error.message()) }
+    xs.iter().map(fn(x) {
+        check(x)
+        x
+    }).for_each(fn(x) { if x == 1 { throw Bad { why: "one" } } }) catch { println(error.message()) }
+
+    // `map` and `filter`, a list's own `map`, and a `for` over the walk.
+    let mapped: Vec[i64] = xs.iter().map(fn(x) {
+        if x == 2 { throw Boom { n: x } }
+        x + 1
+    }).collect() catch { [7] }
+    println(mapped[0])
+    let counted = xs.iter().filter(fn(x) {
+        if x == 2 { throw Boom { n: 2 } }
+        true
+    }).count() catch { 9 }
+    println(counted)
+    let own: Vec[i64] = xs.clone().map(fn(x) {
+        if x == 2 { throw Boom { n: x } }
+        x + 1
+    }) catch { [] }
+    println(own.len())
+
+    // On every core.
+    xs.par_iter().for_each(fn(x) { if x == 2 { throw Boom { n: x } } }) catch { println(error.message()) }
+
+    worse(3) catch { println(error.message()) }
+
+    // It is raised in the function the lambda is written in.
+    walked(xs) catch { println(error.full()) }
+}

@@ -1,0 +1,2 @@
+tests/poison_update_of_a_list_still_poisons.nika:7: a task stopped: after the push
+tests/poison_update_of_a_list_still_poisons.nika:13: a task stopped: a task panicked while it held this lock, so the value may be half-changed: it is never read again

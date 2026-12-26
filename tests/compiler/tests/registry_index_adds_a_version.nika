@@ -1,0 +1,146 @@
+// #4609: `tools/registry -- add FILE ENTRY` prints an index file with the
+// entry's version in its place, and refuses one already there, one not above
+// the newest of its major line that is not yanked, and another owner list
+// (ADR-registry-1 D2, D5). The entry is an index file with one version.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The tool in a scratch package of its own, with the package `toml` it reads with.
+fn copy_tool(repo: String, tmp: ref fs::Root) throws {
+	let tool = fs::Root::Dir(f"{repo}/tools/registry")
+	fs::create_dir("src", tmp)
+	let manifest = fs::read_to_string("nikaia.toml", tool)
+	fs::write("nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
+	for name in ["src/main.nika", "src/index.nika"] {
+		fs::write(name, tmp, fs::read_to_string(name, tool))
+	}
+}
+
+/// One version's table, whose fields but the version are the same in each.
+fn version(number: String, more: String) -> String {
+	return f"\n[[version]]\nversion = \"{number}\"\nrepository = \"https://github.com/ada/base85n\"\ncommit = \"3f0c\"\nhash = \"sha256:nkpkg1:9f86\"\nnikaia = \"0.0.1800\"\nlicence = \"MIT\"\ndescription = \"Base85\"\ndependencies = []\nkey = \"SHA256:uNiV\"\n{more}"
+}
+
+/// What the tool says on standard error, without the compiler's own notes on
+/// the build and the scratch directory's path.
+fn said(stderr: String, dir: String) throws {
+	for line in stderr.lines() {
+		if !line.starts_with("note: ") {
+			println(line.replace(f"{dir}/", ""))
+		}
+	}
+}
+
+/// `add` run on a file and an entry: the versions it wrote, or its refusal.
+fn show(
+	nikaia: String,
+	dir: String,
+	tmp: ref fs::Root,
+	what: String,
+	file: String,
+	entry: String,
+) throws {
+	fs::write("index.toml", tmp, file.clone())
+	fs::write("entry.toml", tmp, entry)
+	let out = process::command(
+		nikaia,
+		["run", "--", "add", f"{dir}/index.toml", f"{dir}/entry.toml"]).dir(dir).run()
+	println(f"{what}: exit {out.code}")
+	for line in out.stdout.lines() {
+		if line.starts_with("version = ") {
+			println(line)
+		}
+	}
+	said(out.stderr, dir)
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	copy_tool(repo, tmp)
+	let dir = tmp.path().display()
+	let head = "[package]\nname = \"base85n\"\nowners = [\"ada\"]\n"
+	let yanked = "state = { yanked = \"reads past the end\" }\n"
+	let file = f"{head}{version("1.0.0", "")}{version("2.0.0", "")}{version("2.0.5", yanked)}"
+	show(nikaia, dir, tmp, "above the newest", file, f"{head}{version("2.1.0", "")}")
+	show(
+		nikaia,
+		dir,
+		tmp,
+		"above its major line's newest, below another line",
+		file,
+		f"{head}{version("1.1.0", "")}",
+	)
+	show(nikaia, dir, tmp, "a new major line", file, f"{head}{version("3.0.0", "")}")
+	show(
+		nikaia,
+		dir,
+		tmp,
+		"above the newest that is not yanked",
+		file,
+		f"{head}{version("2.0.1", "")}",
+	)
+	show(nikaia, dir, tmp, "already there", file, f"{head}{version("1.0.0", "")}")
+	show(nikaia, dir, tmp, "already there, yanked", file, f"{head}{version("2.0.5", "")}")
+	show(
+		nikaia,
+		dir,
+		tmp,
+		"already there but for the build",
+		file,
+		f"{head}{version("1.0.0+linux", "")}",
+	)
+	show(
+		nikaia,
+		dir,
+		tmp,
+		"below its major line's newest",
+		file,
+		f"{head}{version("1.0.0-rc.1", "")}",
+	)
+	show(
+		nikaia,
+		dir,
+		tmp,
+		"another owner list",
+		file,
+		f"{head.replace("\"ada\"", "\"ada\", \"eve\"")}{version("2.1.0", "")}",
+	)
+	show(
+		nikaia,
+		dir,
+		tmp,
+		"another package",
+		file,
+		f"{head.replace("base85n", "base64n")}{version("2.1.0", "")}",
+	)
+	show(
+		nikaia,
+		dir,
+		tmp,
+		"two versions at once",
+		file,
+		f"{head}{version("2.1.0", "")}{version("2.2.0", "")}",
+	)
+	// The whole text, the added version the only change.
+	fs::write("index.toml", tmp, file.clone())
+	fs::write("entry.toml", tmp, f"{head}{version("2.1.0", "")}")
+	let out = process::command(
+		nikaia,
+		["run", "--", "add", f"{dir}/index.toml", f"{dir}/entry.toml"]).dir(dir).run()
+	println(f"only the version is added: {out.stdout == f"{file}{version("2.1.0", "")}"}")
+}

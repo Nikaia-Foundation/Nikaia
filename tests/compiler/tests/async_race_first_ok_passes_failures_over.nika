@@ -1,0 +1,58 @@
+// #1237: `async(race: task::Race::FirstOk) { … }` lets the first task that
+// gives a value win; a failure is passed over. Only where every task fails
+// does the block fail, with `task::AllFailed`, which keeps each failure in
+// the order the tasks are written (ADR-async-v7 D44), not the order they
+// ended in.
+use std::task
+use std::time
+
+struct Boom {
+    n: i64,
+}
+
+impl Error for Boom {
+    fn message(ref self) -> String {
+        return f"boom {self.n}"
+    }
+}
+
+fn slow(n: i64) -> i64 {
+    time::sleep(30.millis())
+    return n
+}
+
+fn fails(n: i64) -> i64 throws {
+    throw Boom { n: n }
+}
+
+fn fails_late(n: i64) -> i64 throws {
+    time::sleep(20.millis())
+    throw Boom { n: n }
+}
+
+fn all_fail() throws {
+    let x = async(race: task::Race::FirstOk) {
+        fails_late(6)
+        fails(7)
+    }
+    println(f"never {x}")
+}
+
+fn main() throws {
+    let x = async(race: task::Race::FirstOk) {
+        fails(4)
+        slow(5)
+    }
+    println(f"first value {x}")
+    all_fail() catch {
+        println(f"all: {error.message()}")
+    }
+    let here = async(race: task::Race::FirstOk) {
+        fails(10)
+        fails_late(11)
+    } catch {
+        println(f"here: {error.message()}")
+        -2
+    }
+    println(f"handled {here}")
+}

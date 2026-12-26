@@ -1,0 +1,9 @@
+error[NK1164]: `Source` needs its `Item` to be an `Ord`, but `Mark` isn't one.
+   --> tests/an_associated_type_bound_is_checked.nika:18:1
+    |
+ 18 | impl Source for Marks {
+    | ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Source` declares `type Item: Ord`, so every type an `impl` fixes for `Item` has to be one (ADR-associated-types-v1 D2).
+    = help: Fix `Item` to a type that is an `Ord`, or implement `Ord` for `Mark`.
+1 type error

@@ -1,0 +1,13 @@
+// What the ledger lists still works (#2122): a span adds, takes and scales by a
+// `u32`, and an instant moves by a span and back.
+use std::time
+fn main() throws {
+	let s = 2.seconds()
+	let t = s + s - 500.millis() + s * 2 / 4
+	let mut u = s
+	u += s
+	u *= 3
+	let a = time::now()
+	let b = a + s
+	println(f"{t == 4500.millis()} {u == 12.seconds()} {b - s == a}")
+}

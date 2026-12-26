@@ -1,0 +1,6 @@
+TMP/missing/src is not there, so there's nothing to build.
+Put the package's source files in its `src/` folder.
+exit 1
+TMP/empty/src has no `.nika` files, so there's nothing to build.
+Put the package's source files in its `src/` folder.
+exit 1

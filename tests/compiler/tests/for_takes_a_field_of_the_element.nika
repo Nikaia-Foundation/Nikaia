@@ -1,0 +1,77 @@
+// Known defect: A `for` at a list's last use hands out a field of the element only after `.drain()` (#3811)
+// ADR-views-v5 D34: a `for` over a `let` the function owns, here a list a
+// call made whose elements view the argument, takes the elements at its last
+// use, so a field of the element is handed on as the element would be:
+// pushed, put into a literal, given to a `keep` parameter, returned.
+struct Node {
+	text: String,
+}
+
+struct Doc {
+	root: Node,
+	start: bool,
+	tags: Vec[String],
+}
+
+struct Held {
+	tags: Vec[String],
+	node: Node,
+}
+
+fn docs_of(input: String) -> Vec[Doc] sync {
+	return [
+		Doc { root: Node { text: input.trim() }, start: true, tags: [input.trim_start()] },
+		Doc { root: Node { text: input.trim_end() }, start: false, tags: [] },
+	]
+}
+
+fn roots(input: String) -> Vec[Node] sync {
+	let docs = docs_of(input)
+	let mut roots: Vec[Node] = []
+	for d in docs {
+		roots.push(d.root)
+	}
+	return roots
+}
+
+fn held(input: String) -> Vec[Held] sync {
+	let docs = docs_of(input)
+	let mut out: Vec[Held] = []
+	for d in docs {
+		out.push(Held { tags: d.tags, node: d.root })
+	}
+	return out
+}
+
+fn enrol(mut team: Vec[Node], keep n: Node) sync {
+	team.push(n)
+}
+
+fn enrolled(input: String) -> Vec[Node] sync {
+	let docs = docs_of(input)
+	let mut team: Vec[Node] = []
+	for d in docs {
+		enrol(team, d.root)
+	}
+	return team
+}
+
+fn first_started(input: String) -> Node? sync {
+	let docs = docs_of(input)
+	for d in docs {
+		if d.start {
+			return d.root
+		}
+	}
+	return null
+}
+
+fn main() throws {
+	let mut input = String()
+	input.push_str("abc")
+	println(roots(input).len())
+	let h = held(input)
+	println(f"{h.len()} {h[0].tags.len()} {h[0].node.text}")
+	println(enrolled(input).len())
+	println(first_started(input)?.text ?? "none")
+}

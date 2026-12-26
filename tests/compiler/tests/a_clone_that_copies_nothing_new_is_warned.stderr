@@ -1,0 +1,24 @@
+warning[NK1350]: `p` is a `P`, which copies by itself: `.clone()` makes nothing new.
+   --> tests/a_clone_that_copies_nothing_new_is_warned.nika:18:10
+    |
+ 18 | 	let q = p.clone()
+    |          ^^^^^^^^^
+    |
+    = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+    = help: Delete `.clone()`.
+warning[NK1350]: `s` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/a_clone_that_copies_nothing_new_is_warned.nika:21:15
+    |
+ 21 | 	println(take(s.clone()))
+    |               ^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `xs` is copied only to be walked: nothing in the loop changes it or takes it.
+   --> tests/a_clone_that_copies_nothing_new_is_warned.nika:23:11
+    |
+ 23 | 	for x in xs.clone() {
+    |           ^^^^^^^^^^
+    |
+    = note: A `for` over a place lends its elements (ADR-views-v5 D5), so the loop can walk the place itself.
+    = help: Delete `.clone()`.

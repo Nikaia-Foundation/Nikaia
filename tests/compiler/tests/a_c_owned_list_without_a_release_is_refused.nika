@@ -1,0 +1,11 @@
+// Memory a C function hands back for the caller to own says how it is given
+// back (ADR-c-boundary-v2 D16): a `Vec[T]` result without `released by` is
+// `NK1408`.
+
+extern {
+	fn calloc(count: usize, size: usize) -> Vec[u8]? len count
+}
+
+fn main() throws {
+	println("never built")
+}

@@ -1,0 +1,9 @@
+error[NK1298]: The shuffle index 8 is outside the 8 lanes of two `simd::Fixed[u32, 4]`.
+  --> tests/simd_shuffle_with_refused.nika:8:5
+   |
+ 8 |     let w = a.shuffle_with(b, simd::Fixed::from([1, 2, 3, 8]))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Each index names a lane of the two vectors written one after the other: 0 to 3 one of `self`, 4 to 7 one of the other.
+   = help: Write an index below 8.
+1 type error

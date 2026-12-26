@@ -1,0 +1,7 @@
+error: A condition can't bind a name: `match` binds the value an enum or a `T?` holds.
+  --> tests/an_if_let_binding_in_a_condition_is_refused.nika:3:8
+   |
+ 3 |     if let v = x {
+   |        ^^^
+   |
+   = help: Write `match x { ... }`, or test a `T?` with `x != null`.

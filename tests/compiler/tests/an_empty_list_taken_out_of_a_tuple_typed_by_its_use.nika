@@ -1,0 +1,11 @@
+// An empty list a `let` takes out of a tuple, typed by a later `push`, is
+// accepted: the use that types it stands after the `let` (ADR-135 D2, #3295).
+fn main() throws {
+    let (mut a, b) = ([], 1)
+    println(f"{a.len()} {b}")
+    a.push(5)
+    println(f"{a.len()} {a[0]}")
+    let ((c, mut d), e) = ((2, []), 3)
+    d.push("x")
+    println(f"{c} {d.len()} {e}")
+}

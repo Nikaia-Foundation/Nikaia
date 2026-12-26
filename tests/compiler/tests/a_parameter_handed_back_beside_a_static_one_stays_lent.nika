@@ -1,0 +1,24 @@
+// Known defect: A text parameter handed back beside one given only literals keeps the caller's local (#3717)
+// ADR-views-v5 D12: returning a parameter hands back a view of it, so the
+// caller may change `y` once `r` is no longer read (D9).
+
+fn longest(a: String, b: String) -> String {
+	if a.bytes.len() >= b.bytes.len() {
+		return a
+	}
+	return b
+}
+
+fn main() throws {
+	let x = "ab"
+	let mut y = "short"
+	let r = longest(x, y)
+	let said = f"{r}"
+	y.push_str("er")
+	println(f"{said} {y}")
+	let mut z = "s"
+	let q = longest("long one", z)
+	let told = f"{q}"
+	z.push_str("t")
+	println(f"{told} {z}")
+}

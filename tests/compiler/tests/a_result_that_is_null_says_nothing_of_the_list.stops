@@ -1,0 +1,7 @@
+warning: Value assigned to `at` is never read.
+   --> tests/a_result_that_is_null_says_nothing_of_the_list.nika:43:2
+    |
+ 43 | 	let mut at: i64? = null
+    |  ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+tests/a_result_that_is_null_says_nothing_of_the_list.nika:33: the program stopped: index out of bounds: the index is -1

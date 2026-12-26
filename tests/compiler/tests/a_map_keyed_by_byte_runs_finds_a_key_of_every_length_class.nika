@@ -1,0 +1,47 @@
+// A map keyed by byte runs (`ref Bytes`, a `&[u8]` in the emitted Rust)
+// hashes and compares each key by the words `runtime/hash.nika`'s
+// `text_words` reads, as a text key does, and its hash is the one
+// `hash_one` gives for the same bytes (`runtime::fx_slice`). The keys are
+// views into one buffer, cut at each ";" by a grammar over bytes; a key of
+// every length class is found by a view into a second buffer, and a key one
+// byte different at its first, middle or last byte, one byte shorter or one
+// byte longer is not.
+use std::collections
+
+grammar Keys {
+    rule KEY -> ref Bytes = s:bytes(until(";")) ";" -> { s }
+    entry rule all -> Vec[ref Bytes] = l:KEY* -> { l }
+}
+
+fn main() throws {
+    let keys = ["", "a", "ab", "abc", "abcd", "abcdefg", "abcdefgh", "abcdefghijklmnop", "abcdefghijklmnopq", "abcdefghijklmnopqrstuvwxyz0123"]
+    let wrong = [
+        "x", "ax", "xb", "abx", "xbc", "axc", "abcx", "xbcd", "abxd", "abcdx",
+        "abcdefx", "xbcdefg", "abcxefg", "abcdef", "abcdefgx", "xbcdefgh", "abcdxfgh", "abcdefghx",
+        "abcdefghijklmnox", "xbcdefghijklmnop", "abcdefghxjklmnop", "abcdefghijklmno",
+        "abcdefghijklmnopx", "xbcdefghijklmnopq", "abcdefghxjklmnopq", "abcdefghijklmnopqr",
+        "abcdefghijklmnopqrstuvwxyz012x", "xbcdefghijklmnopqrstuvwxyz0123",
+        "abcdefghijklmnoxqrstuvwxyz0123", "abcdefghijklmnopqrstuvwxyz012",
+        "abcdefghijklmnopqrstuvwxyz01234",
+    ]
+    let stored: Bytes = Bytes(f"{keys.join(";")};".bytes().collect())
+    let asked: Bytes = Bytes(f"{keys.join(";")};".bytes().collect())
+    let missed: Bytes = Bytes(f"{wrong.join(";")};".bytes().collect())
+    let mut names: collections::HashMap[ref Bytes, i64] = collections::HashMap()
+    let mut i = 0
+    for key in Keys::all(stored) {
+        names.insert(key, i)
+        i += 1
+    }
+    for key in Keys::all(asked) {
+        println(f"\"{key.text()}\": {names[key] ?? -1}")
+    }
+    let mut misses = 0
+    for w in Keys::all(missed) {
+        misses += 1
+        if names.get(w) != null {
+            println(f"wrongly found \"{w.text()}\"")
+        }
+    }
+    println(f"{names.len()} keys, {misses} misses")
+}

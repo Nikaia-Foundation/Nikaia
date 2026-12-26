@@ -1,0 +1,7 @@
+/// An enum declared in its own file, whose variants
+/// `variant_beside_parse.nika` builds (#3780).
+pub enum VariantBesidePattern {
+	Cut,
+	Repeat(VariantBesidePattern),
+	Bound(VariantBesidePattern, String),
+}

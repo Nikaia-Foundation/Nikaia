@@ -1,0 +1,33 @@
+// An array multiplier against its operands swapped (#4449): the algebraic
+// engine reduces both to `a·b` and its proof log is replayed by the
+// checker; one gate changed, the remainder's input refutes the miter and
+// the model holds every clause.
+
+use logic
+
+fn miter(w: u32, wrong: i64) -> logic::SvAlgAnswer {
+	let mut c = logic::sv_circuit(2 * w)
+	let mut xs: Vec[u32] = []
+	let mut ys: Vec[u32] = []
+	let mut i: u32 = 0
+	while i < w {
+		xs.push(i * 2)
+		ys.push((w + i) * 2)
+		i += 1
+	}
+	let left = logic::sv_circuit_array(c, xs, ys)
+	if wrong >= 0 {
+		c.gates[wrong].kind = 2
+	}
+	let right = logic::sv_circuit_array(c, ys, xs)
+	return logic::sv_alg_miter(c, xs, ys, left, right)
+}
+
+fn main() throws {
+	for w in [2, 4, 8] {
+		let a = miter(w, -1)
+		println(f"{w} bits: {a.verdict}, proof {logic::sv_dimacs_check(a.dimacs, a.log)}")
+	}
+	let bad = miter(8, 35)
+	println(f"8 bits, partial product 35 an OR: {bad.verdict}, model holds: {logic::sv_alg_model_holds(bad.dimacs, bad.model)}")
+}

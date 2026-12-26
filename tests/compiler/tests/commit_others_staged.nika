@@ -1,0 +1,53 @@
+// scripts/commit.nika commits only the listed files when another agent has a
+// file staged: it does not refuse, leaves that file staged and names it
+// (#1792; before, it refused and builders committed by hand with
+// `git commit --only`).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn git(dir: String, args: Vec[String]) -> String throws {
+    let mut all: Vec[String] = ["-c", "user.name=T", "-c", "user.email=t@example.com"]
+    for a in args { all.push(a.clone()) }
+    return process::command("git", all).dir(dir).run().stdout.trim().clone()
+}
+
+fn run_commit(nikaia: String, repo: String, tmp: ref fs::Root) -> String throws {
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/commit.nika", "--", f"{tmp.path().to_text()}/X.md.report.md"]).dir(tmp.path().to_text()).env("GIT_AUTHOR_NAME", "T").env("GIT_AUTHOR_EMAIL", "t@example.com").env("GIT_COMMITTER_NAME", "T").env("GIT_COMMITTER_EMAIL", "t@example.com").run()
+    return out.stdout.trim().clone()
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let repo = root()
+    let nikaia = toolchain(repo)
+    git(tmp.path().to_text(), ["init", "-q", "-b", "develop"])
+    fs::write("a.txt", tmp, "a\n")
+    fs::write("b.txt", tmp, "b\n")
+    git(tmp.path().to_text(), ["add", "a.txt", "b.txt"])
+    git(tmp.path().to_text(), ["commit", "-q", "-m", "base"])
+    // Another agent staged b.txt; this agent lists only a.txt.
+    fs::write("b.txt", tmp, "theirs\n")
+    git(tmp.path().to_text(), ["add", "b.txt"])
+    fs::write("a.txt", tmp, "mine\n")
+    fs::write("X.md.report.md", tmp, "Result: done\nFiles: a.txt\nCommit: mine only\nChangelog: none\nPushed: none\n")
+    let short = run_commit(nikaia, repo, tmp)
+    println(short.replace(git(tmp.path().to_text(), ["rev-parse", "--short=8", "HEAD"]), "SHA8"))
+    println(git(tmp.path().to_text(), ["log", "--format=%s"]))
+    println("committed:")
+    println(git(tmp.path().to_text(), ["show", "--format=", "--name-only", "HEAD"]))
+    println("still staged:")
+    println(git(tmp.path().to_text(), ["diff", "--cached", "--name-only"]))
+    println("status:")
+    println(git(tmp.path().to_text(), ["status", "--short"]))
+}

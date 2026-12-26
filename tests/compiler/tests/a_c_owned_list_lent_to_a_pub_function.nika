@@ -1,0 +1,24 @@
+// A list in a C library's place is lent to a function that doesn't keep it,
+// `pub` or not, without a copy: it stays the caller's, who gives the C memory
+// back where it ends (ADR-c-boundary-v2 D17, ADR-views-v5 D1).
+
+use std::raw
+
+extern {
+	fn free(p: raw::PointerMut[u8])
+	fn calloc(count: usize, size: usize) -> Vec[u8]? released by free len count
+}
+
+pub fn count(bytes: Vec[u8]) -> i64 {
+	return bytes.len()
+}
+
+fn first(bytes: Vec[u8]) -> i64 {
+	for byte in bytes { return byte as i64 }
+	return 7
+}
+
+fn main() throws {
+	let bytes = unsafe { calloc(4, 1) } ?? []
+	println(f"{count(bytes)} {first(bytes)}")
+}

@@ -1,0 +1,20 @@
+// A loop over `io::lines()` inside a task's lambda reads into a pool and its
+// lines view it, as one in `main`'s own body does (ADR-stream-buffers-v1 D1,
+// D9, #3016): the task prints each line, and the one it keeps as `prev`
+// across turns is held in its buffer, counted with one cursor.
+use std::io
+
+fn main() throws {
+    async(detached) fn {
+        let mut prev: String = ""
+        for line in io::lines() {
+            if line == prev {
+                println(f"again {line}")
+            } else {
+                println(line)
+            }
+            prev = line
+        }
+        println(f"the last {prev}")
+    }
+}

@@ -1,0 +1,12 @@
+// Items the place does not fit stay refused (ADR-collections-v4 D35, #1173).
+use std::collections
+
+struct Bag {
+	seen: collections::HashSet[String],
+}
+
+fn main() throws {
+	let mut b = Bag { seen: collections::HashSet() }
+	b.seen = [1, 2].iter().map(fn(x) { x + 1 }).collect()
+	println(f"{b.seen.len()}")
+}

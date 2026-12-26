@@ -1,0 +1,7 @@
+error: Each alternative of a rule ends with its own action.
+  --> tests/a_rule_alternative_without_its_action_says_to_group.nika:9:17
+   |
+ 9 | 	rule NL = "\n" | eof -> { }
+   |                 ^
+   |
+   = help: To give them one action, group them: `("\n" | eof) -> { }`.

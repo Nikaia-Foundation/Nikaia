@@ -1,0 +1,69 @@
+// #3851, ADR-pointers-v1 D10: a package's own pointer code needs no key, but
+// in an application that uses it a library's pointer code builds only where
+// the application's manifest says `unsafe-pointers = true` under
+// `[allow.packages.lib]`, or `--allow=lib:unsafe-pointers` gives it;
+// otherwise the library's first pointer operation is refused with `NK1309`,
+// whose help names the line to add. `--trust` lists each pointer operation
+// and their number per file, the application's own and the library's. The
+// key admits nothing in the application's own `[allow]` or without a
+// package's name in `--allow`.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia` (`env::current_exe`, ADR-program-path-1 D3).
+fn toolchain() -> String throws {
+    return env::current_exe()?.display() ?? "target/fast/nikaia"
+}
+
+fn library() -> String {
+    return "use std::raw\n\npub fn six() -> i64 {\n    let n: i64 = 6\n    let p = unsafe { raw::address(n) }\n    return unsafe { p.read() }\n}\n\npub fn seven() -> i64 {\n    let room = unsafe { raw::alloc[i64](1) } ?? return 0\n    unsafe {\n        room.write(7)\n    }\n    let v = unsafe { room.read() }\n    unsafe {\n        raw::free(room)\n    }\n    return v\n}\n"
+}
+
+fn said(nikaia: String, label: String, app_allow: String, flags: Vec[String]) throws {
+    let root = fs::scratch()
+    let tmp = f"{root.path().display()}"
+    process::command("mkdir", ["-p", f"{tmp}/lib/src", f"{tmp}/app/src"]).run()
+    fs::write("lib/nikaia.toml", root, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+    fs::write("lib/src/main.nika", root, library())
+    fs::write("app/nikaia.toml", root, f"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = {{ path = \"../lib\" }}\n{app_allow}")
+    fs::write("app/src/main.nika", root, "use lib\nuse std::raw\n\nfn main() throws {\n    let n: i64 = 1\n    let p = unsafe { raw::address(n) }\n    println(unsafe { p.read() } + lib::six() + lib::seven())\n}\n")
+    println(f"-- {label}")
+    let mut args: Vec[String] = ["check"]
+    for flag in flags {
+        args.push(flag.clone())
+    }
+    args.push("src/main.nika")
+    let out = process::command(nikaia, args).dir(f"{tmp}/app").env("RUST_BACKTRACE", "0").run()
+    println(f"exit {out.code}")
+    let mut listing = false
+    for line in f"{out.stdout}{out.stderr}".lines() {
+        if line.starts_with("pointer operations") {
+            listing = true
+        } else if !line.starts_with("    ") {
+            listing = false
+        }
+        if listing || line.contains("NK1309") || line.contains("help:") || line.contains(" --> ") || line.contains("note:") || line.contains("admits nothing") {
+            println(line.replace(tmp, "TMP").trim_end())
+        }
+    }
+}
+
+fn main() throws {
+    let nikaia = toolchain()
+    let none: Vec[String] = []
+    // The library's own check builds without a key.
+    let root = fs::scratch()
+    let tmp = f"{root.path().display()}"
+    process::command("mkdir", ["-p", f"{tmp}/src"]).run()
+    fs::write("nikaia.toml", root, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+    fs::write("src/main.nika", root, library())
+    let own = process::command(nikaia, ["check", "src/main.nika"]).dir(tmp).env("RUST_BACKTRACE", "0").run()
+    println(f"-- the library alone\nexit {own.code}")
+    said(nikaia, "the application admits nothing", "", none)
+    said(nikaia, "[allow.packages.lib]", "\n[allow.packages.lib]\nunsafe-pointers = true\n", none)
+    said(nikaia, "--allow=lib:unsafe-pointers", "", ["--allow=lib:unsafe-pointers"])
+    said(nikaia, "--trust, admitted", "", ["--trust", "--allow=lib:unsafe-pointers"])
+    said(nikaia, "the application's own [allow]", "\n[allow]\nunsafe-pointers = true\n", none)
+    said(nikaia, "--allow=unsafe-pointers", "", ["--allow=unsafe-pointers"])
+}

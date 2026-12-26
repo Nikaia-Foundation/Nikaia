@@ -1,0 +1,21 @@
+// A `catch` at the end of a loop that takes a stream of pairs apart sees the
+// step's failure before anything is bound (ADR-loop-failure-v2 §7, D8, #2930):
+// a line that is not UTF-8 reaches the `NotText` arm as it does where the
+// head binds one name, and the loop ends there, as that one's does: the
+// zipped walk resumes after no error (ADR-iterator-v2 D9).
+use std::io
+
+fn main() throws {
+	let xs = [1, 2, 3]
+	let mut bad = 0
+	for (l, x) in io::lines().zip(xs.iter()) {
+		println(f"{l} {x}")
+	} catch {
+		io::IoError::NotText(_) => {
+			bad += 1
+			println(f"skipped: {error}")
+		}
+		else => throw error
+	}
+	println(f"bad: {bad}")
+}

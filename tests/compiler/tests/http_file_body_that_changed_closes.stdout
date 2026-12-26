@@ -1,0 +1,7 @@
+/whole: HTTP/1.1 200 OK|content-type: text/plain; charset=utf-8|content-length: 10||0123456789HTTP/1.1 200 OK|content-type: text/plain|content-length: 4|connection: close||next
+http: short.txt gave 4 bytes where its head said 10
+/short: HTTP/1.1 200 OK|content-type: text/plain; charset=utf-8|content-length: 10||0123
+http: gone.txt could not be read after its head was sent: no such file or directory: gone.txt
+/gone: HTTP/1.1 200 OK|content-type: text/plain; charset=utf-8|content-length: 10||
+/grown: HTTP/1.1 200 OK|content-type: text/plain; charset=utf-8|content-length: 10||0123456789HTTP/1.1 200 OK|content-type: text/plain|content-length: 4|connection: close||next
+exit 0

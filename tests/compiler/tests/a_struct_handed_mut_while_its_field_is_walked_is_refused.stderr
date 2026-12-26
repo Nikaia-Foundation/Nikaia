@@ -1,0 +1,10 @@
+error[NK2305]: `w` is changed here, inside the loop that lends it.
+   --> tests/a_struct_handed_mut_while_its_field_is_walked_is_refused.nika:10:32
+    |
+  9 |     for (key, value) in w.map {
+    |                         ----- `w.map` is lent to this loop
+ 10 |         total += value + fresh(w)
+    |                                ^ `w` changes here
+    |
+    = help: Collect what the loop wants to add in a list of its own and add it after the loop with `w.map.extend(more)`, or walk `0..<n` with `let n = w.map.len()` before the loop.
+1 change to data a view still to be used may point into

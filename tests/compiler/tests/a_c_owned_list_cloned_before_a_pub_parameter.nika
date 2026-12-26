@@ -1,0 +1,21 @@
+// A list in a C library's place handed on where the compiler can't follow
+// it is cloned first (ADR-c-boundary-v2 D17): the clone is a list in this
+// language's memory, and the C memory is given back where `bytes` ends.
+
+use std::raw
+
+extern {
+	fn free(p: raw::PointerMut[u8])
+	fn calloc(count: usize, size: usize) -> Vec[u8]? released by free len count
+}
+
+pub fn store(mut all: Vec[Vec[u8]], bytes: Vec[u8]) {
+	all.push(bytes)
+}
+
+fn main() throws {
+	let bytes = unsafe { calloc(4, 1) } ?? []
+	let mut all: Vec[Vec[u8]] = []
+	store(all, bytes.clone())
+	println(f"{all.len()} {all[0].len()}")
+}

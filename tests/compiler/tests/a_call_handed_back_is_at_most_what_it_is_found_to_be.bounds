@@ -1,0 +1,9 @@
+bounds in tests/a_call_handed_back_is_at_most_what_it_is_found_to_be.nika: 2 indexes, 1 proved; 2 operations, 2 proved
+     6  depth - 1  proved
+    13  depth - 1  proved
+    24  xs[low]    proved
+    36  xs[high]   checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+  derived  climbs: 0 <= depth, proved at the calls on lines 13, 32
+  derived  down: 0 <= depth, proved at the calls on lines 6, 20
+  derived  past: 0 <= d, proved at the calls on lines 41
+  derived  read: 0 <= d, proved at the calls on lines 40

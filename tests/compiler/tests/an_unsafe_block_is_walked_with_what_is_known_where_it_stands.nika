@@ -1,0 +1,57 @@
+// **An `unsafe` block is walked with what is known where it stands**
+// (ADR-prover-walk-v1 D16, #3663): the rule claimed before `self.width()`
+// inside it reads `self.mask = 3` written before it, a claim inside it reads
+// a fact from outside, and what the block learns of a mutable whole number
+// holds past it.
+
+struct T {
+	mask: i64,
+	assert(mask >= 0),
+}
+
+impl T {
+	fn width(ref self) -> i64 {
+		return self.mask + 1
+	}
+
+	/// The probe of #3663.
+	fn put(mut self) -> i64 {
+		self.mask = 3
+		let w = unsafe { self.width() }
+		return w
+	}
+
+	fn inside(mut self) -> i64 {
+		self.mask = 4
+		unsafe {
+			assert(self.mask == 4)
+		}
+		return self.width()
+	}
+}
+
+fn learned() -> i64 {
+	let mut x = 1
+	unsafe {
+		x = 5
+	}
+	assert(x == 5)
+	return x
+}
+
+fn kept(a: i64) -> i64 {
+	assert(a > 0)
+	let b = unsafe { a + 1 }
+	unsafe {
+		assert(a > 0)
+	}
+	return b
+}
+
+fn main() throws {
+	let mut t = T { mask: 1 }
+	println(t.put())
+	println(t.inside())
+	println(learned())
+	println(kept(2))
+}

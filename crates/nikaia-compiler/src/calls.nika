@@ -1,0 +1,225 @@
+// crates/nikaia-compiler/src/calls.nika
+//
+// **What a call resolves to, by one rule for every analysis** - the compiler's
+// `contracts::sync::reached`, moved from Rust (ADR-294, #125). `sync`,
+// `throws` and `touches` each walk a body and ask this of every expression;
+// ADR-288 recorded what two answers would cost - two analyses that have to
+// agree about what `stats.add(5)` goes to, and eventually do not.
+//
+// What stays Rust is the walk that hands it each expression: it reads the
+// holes of a text literal, which only the parser can (`emit::literal_expressions`),
+// and it moves when they do.
+
+use std::collections
+
+/// Where a call goes.
+pub enum Callee {
+	/// A function this package declares, by the name the ledger records it
+	/// under.
+	Own(String),
+	/// A function in a library, and whether that library's ledger promises it
+	/// never pauses.
+	Library { key: String, never_pauses: bool },
+	/// A method call: `stats.add(5)` names `add` and says nothing about what
+	/// `stats` is. Not "unknown" but **asked elsewhere** - the type checker
+	/// resolves the receiver (ADR-288), and each analysis merges its answer.
+	Method,
+	/// A call nobody can name: a name no ledger knows (`null` where there is
+	/// no name at all), or a construct that runs something - `spawn`, a `dsl`
+	/// - which is not the pure computation Part II 12.1 describes, whatever it
+	/// turns out to do.
+	Opaque(String?),
+}
+
+/// What `expr` calls, or `null` where it is not a call at all.
+pub fn callee_of(
+	names: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+	own: ref Ledger,
+	library: ref Ledger,
+	items: ref Vec[Spanned[Item]],
+) -> Callee? {
+	let name = match expr {
+		Expr::Call { func, config, .. } => {
+			let written = called_name(names, func) ?? return Callee::Opaque(null)
+			return callee_of_call(names, written, config, own, library, items)
+		}
+		Expr::MethodCall { .. } => return Callee::Method,
+		Expr::SafeMethod { .. } => return Callee::Method,
+		Expr::Spawn { .. } => return Callee::Opaque(null),
+		Expr::Dsl { .. } => return Callee::Opaque(null),
+		else => return null,
+	}
+	return callee_named(names, name, own, library, items)
+}
+
+/// What a call by `written` with the options `config` goes to: **a
+/// `within:` reaches the entry `{name}(within)`** (ADR-external-waits-v1 D4)
+/// where a ledger holds it and the plain function takes no option of that
+/// name itself, the rule `check_core_call_within_at` gives the checker; so
+/// `io::read_line(within: d)` throws `task::TimedOut` too (#3745).
+fn callee_of_call(
+	names: ref winnow_grammar::InternerContext,
+	written: String,
+	config: ref Vec[ConfigArg],
+	own: ref Ledger,
+	library: ref Ledger,
+	items: ref Vec[Spanned[Item]],
+) -> Callee? {
+	let plain = callee_named(names, written.clone(), own, library, items)
+	if written.ends_with(")") {
+		return plain
+	}
+	let mut within = false
+	for option in config {
+		if names.resolve(option.name) == "within" {
+			within = true
+		}
+	}
+	if !within {
+		return plain
+	}
+	let entry = callee_named(names, f"{written}(within)", own, library, items) ?? return plain
+	let found = match entry {
+		Callee::Own(_) => true,
+		Callee::Library { .. } => true,
+		else => false,
+	}
+	if !found {
+		return plain
+	}
+	let resolved = plain ?? return entry
+	let contract = match resolved {
+		Callee::Own(key) => own.functions[key],
+		Callee::Library { key, .. } => library.functions[key],
+		else => null,
+	}
+	let signature = contract?.signature ?? return entry
+	for option in signature.config {
+		if option.name == "within" {
+			return resolved
+		}
+	}
+	return entry
+}
+
+/// What a call by `name` goes to, as written: `f`, or `a::b::c`. `null`
+/// where the name is a variant of a type, which builds a value and calls
+/// nothing.
+fn callee_named(
+	names: ref winnow_grammar::InternerContext,
+	written: String,
+	own: ref Ledger,
+	library: ref Ledger,
+	items: ref Vec[Spanned[Item]],
+) -> Callee? {
+	// **An alias is resolved away** (ADR-286 D12, #2612): `p::exit` after
+	// `use std::process as p` is the call `process::exit` is.
+	let name = if written.contains("::") { unaliased_in(aliases_of(items, names), written) } else {
+		written
+	}
+	// This package first: a program's own functions are what it mostly
+	// calls, and a local name shadows nothing in a library.
+	if own.functions.contains_key(name) {
+		return Callee::Own(name)
+	}
+	// `Stats(first)` is the anonymous constructor of Kap 4.2, recorded as
+	// `Stats::new`; and `std`'s types are constructed the same way (ADR-140
+	// D2), so the library is asked by both names too.
+	let constructed = f"{name}::new"
+	if own.functions.contains_key(constructed) {
+		return Callee::Own(constructed)
+	}
+	for written in [name.clone(), constructed] {
+		let contract = library.functions[written] ?? continue
+		return Callee::Library { key: written.clone(), never_pauses: contract.sync_claim.is_sync() }
+	}
+	// **A variant of a type is a constructor, not a call**:
+	// `ConfigError::NotFound(path)` builds a value and runs no body, so it can
+	// neither pause nor fail nor reach anything. The type is everything but
+	// the last segment (`io::IoError::NotFound` is `io::IoError`, ADR-313 D3),
+	// and it is one a ledger knows or this file declares - an enum of this
+	// program gets no `TypeContract`, which is what the declarations are for.
+	if names_a_variant(names, name, own, library, items) {
+		return null
+	}
+	// **A hull's call runs no body** (ADR-281 D2): `Shared(x)`, `SharedMut(x)`
+	// and `Locked(x)` are typed by the compiler, not a ledger, and only wrap
+	// the value they are handed, so they neither pause nor fail (#4173).
+	if name == "Shared" || name == "SharedMut" || name == "Locked" {
+		return null
+	}
+	return Callee::Opaque(name)
+}
+
+/// **`panic` stops; it does not pause and touches nothing outside the program**
+/// (Part I 7.2, Part II 10.2, #1108): a `sync` function - an entry point C
+/// calls among them (ADR-284 D5) - may panic, as it may fail an `assert`, and
+/// so may a build-time run. The language's own word, which no ledger
+/// describes, so `callee_named` answers it `Opaque` - unless the body binds
+/// the name to code of its own, `code` (`code_of`), which does what that code
+/// does.
+fn a_stop(name: String?, code: ref collections::BTreeMap[String, bool]) -> bool {
+	let called = name ?? return false
+	return called == "panic" && !code.contains_key(called)
+}
+
+/// The name a call's target is written as, where it is a name.
+fn called_name(names: ref winnow_grammar::InternerContext, func: ref Expr) -> String? {
+	return match func {
+		Expr::Variable(symbol, _) => names.resolve(symbol).clone(),
+		Expr::Path(segments, _) => written_path(names, segments),
+		// `f[T](…)` calls `f`, its type parameters filled (ADR-type-kinds-v1 D9).
+		Expr::Index { base, .. } => called_name(names, base),
+		else => null,
+	}
+}
+
+/// `a::b::c`, every segment.
+fn written_path(
+	names: ref winnow_grammar::InternerContext,
+	segments: ref Vec[winnow_grammar::Symbol],
+) -> String {
+	let mut written: String = ""
+	for k in 0..<segments.len() {
+		if k > 0 {
+			written = f"{written}::"
+		}
+		let segment = names.resolve(segments[k])
+		written = f"{written}{segment}"
+	}
+	return written
+}
+
+/// Whether `name` is `Type::Variant` of a type a ledger knows or this file
+/// declares, and not a function of this package.
+fn names_a_variant(
+	names: ref winnow_grammar::InternerContext,
+	name: String,
+	own: ref Ledger,
+	library: ref Ledger,
+	items: ref Vec[Spanned[Item]],
+) -> bool {
+	let mut parts: Vec[String] = []
+	for part in name.split("::") {
+		parts.push(part.clone())
+	}
+	if parts.len() < 2 || own.functions.contains_key(name) {
+		return false
+	}
+	let declared = struct_type(name)
+	if library.types.contains_key(declared) || own.types.contains_key(declared) {
+		return true
+	}
+	for item in items {
+		let symbol = match item.node {
+			Item::Enum { name, .. } => name,
+			Item::Struct { name, .. } => name,
+			else => continue,
+		}
+		if names.resolve(symbol) == declared {
+			return true
+		}
+	}
+	return false
+}

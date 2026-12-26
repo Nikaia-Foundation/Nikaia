@@ -1,0 +1,83 @@
+// #4102, ADR-prover-refusals-v1 D5: `scripts/unproved.nika` counts a
+// package's unproved checks at `unproved-checks = "error"` (indexes,
+// overflows, divisions, and the NK1316 sites resting on a `pub` field) and
+// holds them in the package's ledger `nikaia.unproved`. `--check` without a
+// ledger fails; `--refresh` writes it; a new unproved index makes `--check`
+// fail and naming the file, and `--refresh` does not raise the ledger; a
+// guard that proves a site lets the count fall, which `--refresh` writes;
+// a package that does not check is red.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// The library: a `pub` type with `pub` fields (an NK1316 site), an
+// overflow of two parameters, and MORE in the body of `at`.
+fn source(more: String) -> String {
+	return "pub struct Shelf {\n\tpub names: Vec[String],\n\tpub counts: Vec[i64],\n}\n\nimpl Shelf {\n\tpub fn count_of(self, at: i64) -> i64 sync {\n\t\tif at < 0 || at >= self.names.len() {\n\t\t\treturn 0\n\t\t}\n\t\treturn self.counts[at]\n\t}\n}\n\npub fn sum(a: i64, b: i64) -> i64 sync {\n\treturn a + b\n}\n\npub fn at(xs: Vec[i64], i: i64) -> i64 sync {\n\tMORE\n}\n".replace(
+		"MORE",
+		more,
+	)
+}
+
+fn ran(tmp: ref fs::Root, name: String, mode: String) throws {
+	let out = process::command(
+		toolchain(),
+		[
+			"run",
+			f"{root()}/scripts/unproved.nika",
+			"--",
+			mode.clone(),
+			"--package",
+			"shelf/src",
+		],
+	).dir(tmp.path().to_text()).run()
+	println(f"== {name}: {mode}")
+	for line in out.stdout.lines() { println(line) }
+	println(f"exit {out.code}")
+}
+
+fn ledger(tmp: ref fs::Root) throws {
+	if !fs::exists("shelf/src/nikaia.unproved", tmp) {
+		println("  (no ledger)")
+		return
+	}
+	let text = fs::read_to_string("shelf/src/nikaia.unproved", tmp)
+	for line in text.lines() {
+		if !line.starts_with("#") { println(f"  | {line}") }
+	}
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/shelf/src"]).run()
+	fs::write("shelf/nikaia.toml", tmp, "[package]\nname = \"shelf\"\nversion = \"0.1.0\"\n")
+	fs::write("shelf/src/shelf.nika", tmp, source("return xs[i]"))
+	ran(tmp, "no ledger", "--check")
+	ran(tmp, "no ledger", "--refresh")
+	ledger(tmp)
+	ran(tmp, "as written", "--check")
+	fs::write("shelf/src/shelf.nika", tmp, source("return xs[i] + xs[i + 1]"))
+	ran(tmp, "one more index", "--check")
+	ran(tmp, "one more index", "--refresh")
+	ledger(tmp)
+	fs::write(
+		"shelf/src/shelf.nika",
+		tmp,
+		source("if i < 0 || i >= xs.len() {\n\t\treturn 0\n\t}\n\treturn xs[i]"),
+	)
+	ran(tmp, "guarded", "--check")
+	ran(tmp, "guarded", "--refresh")
+	ledger(tmp)
+	fs::write("shelf/src/shelf.nika", tmp, source("return nope"))
+	ran(tmp, "refused", "--check")
+}

@@ -1,0 +1,85 @@
+// A `for` in a block a `catch` guards: a step that fails leaves to that
+// `catch`, as a failing call in the block does (Part I 7.1,
+// ADR-loop-failure-v2 D1), in a function with `throws` and in one without,
+// and the loop's own `catch` is asked first (D8).
+
+use std::winnow_grammar
+
+grammar Rows {
+	rule WS = "" -> { }
+
+	@stream
+	entry rule sizes -> i64 = R*
+
+	rule R -> i64 = b:bytes(until("\n")) "\n" -> { b.len() as i64 }
+}
+
+// The function can fail, and still the `catch` takes it.
+fn guarded(text: String) -> i64 throws {
+	return {
+		let mut total = 0
+		for size in Rows::sizes(text) {
+			total += size
+		}
+		total
+	} catch {
+		-1
+	}
+}
+
+// No `throws` is needed: no failure leaves the function.
+fn alone(text: String) -> i64 {
+	let mut seen = 0
+	let total = {
+		let mut total = 0
+		for size in Rows::sizes(text) {
+			seen += 1
+			total += size
+		}
+		total
+	} catch {
+		return 0 - seen - 1
+	}
+	return total
+}
+
+// In a branch, through a held walk.
+fn held(text: String, walk_it: bool) -> i64 {
+	let mut total = 0
+	{
+		if walk_it {
+			let sizes = Rows::sizes(text)
+			for size in sizes {
+				total += size
+			}
+		}
+	} catch {
+		total = -1
+	}
+	return total
+}
+
+// The loop's own `catch` takes the step; the one around takes what it throws.
+fn both(text: String) -> i64 {
+	return {
+		let mut total = 0
+		for size in Rows::sizes(text) {
+			total += size
+		} catch {
+			total += 100
+			if total > 105 {
+				throw error
+			}
+		}
+		total
+	} catch {
+		-2
+	}
+}
+
+fn main() throws {
+	println(f"{guarded("ab\nc\n")} {guarded("ab\nc")}")
+	println(f"{alone("ab\nc\n")} {alone("ab\nc")}")
+	println(f"{held("ab\nc\n", true)} {held("ab\nc", true)} {held("ab\nc", false)}")
+	println(f"{both("ab\nc\n")} {both("ab\nc")} {both("abcdefgh\nc")}")
+}

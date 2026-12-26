@@ -1,0 +1,17 @@
+// A task that writes a file with `write` beside one that appends lines to it
+// still meets it: NK2104 (ADR-races-v1 D2, #3377).
+use std::fs
+
+fn main() throws {
+	let root = fs::scratch()
+	async {
+		async fn {
+			let mut f = fs::open("log.txt", root; write: true, append: true, create: true)
+			f.line("a")
+		}
+		async fn {
+			let mut f = fs::open("log.txt", root; write: true, append: true, create: true)
+			f.write("b\n")
+		}
+	}
+}

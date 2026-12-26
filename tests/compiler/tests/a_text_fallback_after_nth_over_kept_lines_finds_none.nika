@@ -1,0 +1,7 @@
+// The same `nth` over a kept chain over lines where no second long line comes: the fallback is the answer (#2975).
+use std::io
+
+fn main() throws {
+	let u = io::lines().filter(fn(l) { l.bytes.len() > 1 })
+	println(f"{u.nth(1) ?? "none"}")
+}

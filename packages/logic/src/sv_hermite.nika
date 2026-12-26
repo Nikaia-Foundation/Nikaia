@@ -1,0 +1,346 @@
+// The Hermite normal form over ℤ (#4017, ADR-solver-reformulation-v1 D1 and
+// D3 step 2; `docs/solver-research.md` §3.1).
+//
+// Rows `a` over `n` columns are brought to lower-triangular form `h` by
+// unimodular column operations: a swap, a negation, and a column less an
+// integer multiple of another, the remainder of Euclid's step. Each column
+// operation `E` on `h` is applied as `E⁻¹` to the rows of `v`, which starts
+// as the identity, so `a = h·v` holds throughout and `v` is unimodular. Its
+// row `i` is the lattice coordinate `yᵢ = vᵢ·x`: `x` is integral exactly
+// where `y` is, and a row of `a` with a pivot fixes the coordinate of its
+// pivot through the rows above it. A coordinate the rows fix to a value
+// that is no integer is the proof of Dillig, Dillig and Aiken ("Cuts from
+// Proofs", CAV 2009): over equalities it refutes them (the GCD test of the
+// whole system, Griggio, JSAT 2012), over the rows tight at a vertex it is
+// the direction the vertex is cut along.
+//
+// The entries of the left of `h` are reduced modulo the pivot of their row
+// (Hermite's form proper), which keeps them below the pivots and makes the
+// coordinates the rows fix independent of the order of the steps.
+
+/// `a = h·v` in Hermite normal form (see above).
+pub struct SvHnf {
+	/// `a` brought to lower-triangular form.
+	h: Vec[Vec[i64]],
+	/// The unimodular `v`, its row `i` the coordinate `yᵢ`.
+	v: Vec[Vec[i64]],
+	/// Per row of `a`: its pivot column, `-1` where the rows above it give
+	/// it already.
+	pivot: Vec[i64],
+	/// The pivots: the coordinates `0..<rank` the rows fix.
+	rank: i64,
+}
+
+/// Column `j` of `h` less `q` times column `p`, and row `p` of `v` plus
+/// `q` times row `j`; `false` where a step leaves `i64`.
+fn sv_hnf_sub(mut h: Vec[Vec[i64]], mut v: Vec[Vec[i64]], j: i64, p: i64, q: i64) -> bool {
+	if q == 0 {
+		return true
+	}
+	let mut r = 0
+	while r < h.len() {
+		let hp = h[r][p]
+		if hp != 0 {
+			let t = q.checked_mul(hp) ?? return false
+			h[r][j] = h[r][j].checked_sub(t) ?? return false
+		}
+		r += 1
+	}
+	let mut c = 0
+	while c < v.len() {
+		let vj = v[j][c]
+		if vj != 0 {
+			let t = q.checked_mul(vj) ?? return false
+			v[p][c] = v[p][c].checked_add(t) ?? return false
+		}
+		c += 1
+	}
+	return true
+}
+
+/// Columns `i` and `j` of `h` swapped, and rows `i` and `j` of `v`.
+fn sv_hnf_swap(mut h: Vec[Vec[i64]], mut v: Vec[Vec[i64]], i: i64, j: i64) {
+	let mut r = 0
+	while r < h.len() {
+		let t = h[r][i]
+		h[r][i] = h[r][j]
+		h[r][j] = t
+		r += 1
+	}
+	let row = v[i].clone()
+	v[i] = v[j].clone()
+	v[j] = row
+}
+
+/// Column `p` of `h` negated, and row `p` of `v`; `false` where a step
+/// leaves `i64`.
+fn sv_hnf_negate(mut h: Vec[Vec[i64]], mut v: Vec[Vec[i64]], p: i64) -> bool {
+	let mut r = 0
+	while r < h.len() {
+		h[r][p] = h[r][p].checked_neg() ?? return false
+		r += 1
+	}
+	let mut c = 0
+	while c < v.len() {
+		v[p][c] = v[p][c].checked_neg() ?? return false
+		c += 1
+	}
+	return true
+}
+
+/// The column of the least nonzero `|h[k][j]|` for `j >= p`, `-1` where
+/// each is zero.
+fn sv_hnf_least(h: ref Vec[Vec[i64]], k: i64, p: i64) -> i64 {
+	let mut best = -1
+	let mut least: i64 = 0
+	let mut j = p
+	while j < h[k].len() {
+		let a = h[k][j].checked_abs() ?? i64::MAX
+		if a != 0 && (best < 0 || a < least) {
+			best = j
+			least = a
+		}
+		j += 1
+	}
+	return best
+}
+
+/// **The Hermite normal form** of rows `a` over `n` columns (see above);
+/// `null` where a step leaves `i64` or Euclid's steps pass `most` column
+/// operations.
+fn sv_hnf(a: Vec[Vec[i64]], n: i64, most: i64) -> SvHnf? {
+	let mut h = a
+	let mut v: Vec[Vec[i64]] = []
+	let mut i = 0
+	while i < n {
+		let mut row: Vec[i64] = []
+		let mut c = 0
+		while c < n {
+			row.push(if c == i { 1 } else { 0 })
+			c += 1
+		}
+		v.push(row)
+		i += 1
+	}
+	let mut pivot: Vec[i64] = []
+	let mut steps = 0
+	let mut p = 0
+	let mut k = 0
+	while k < h.len() {
+		// Euclid's steps along row `k` from column `p`: the least entry
+		// moved to `p`, each other one reduced by it, until only it is left.
+		while p < n {
+			let least = sv_hnf_least(h, k, p)
+			if least < 0 {
+				break
+			}
+			if least != p {
+				sv_hnf_swap(h, v, least, p)
+			}
+			let mut alone = true
+			let mut j = p + 1
+			while j < n {
+				if h[k][j] != 0 {
+					let q = sv_floor_div(h[k][j], h[k][p]) ?? return null
+					if !sv_hnf_sub(h, v, j, p, q) {
+						return null
+					}
+					steps += 1
+					if h[k][j] != 0 {
+						alone = false
+					}
+				}
+				j += 1
+			}
+			if steps > most {
+				return null
+			}
+			if alone {
+				break
+			}
+		}
+		if p >= n || h[k][p] == 0 {
+			pivot.push(-1)
+			k += 1
+			continue
+		}
+		if h[k][p] < 0 && !sv_hnf_negate(h, v, p) {
+			return null
+		}
+		// The entries left of the pivot reduced modulo it.
+		let d = h[k][p]
+		let mut j = 0
+		while j < p {
+			let q = sv_floor_div(h[k][j], d) ?? return null
+			if !sv_hnf_sub(h, v, j, p, q) {
+				return null
+			}
+			j += 1
+		}
+		pivot.push(p)
+		p += 1
+		k += 1
+	}
+	return SvHnf { h: h, v: v, pivot: pivot, rank: p }
+}
+
+/// The multipliers `λ` over the rows of `hnf` with `λ·h = eᵢ`, `i` a
+/// coordinate the rows fix: row `i` of the inverse of `h`'s triangle, at
+/// each row with a pivot up to `i`'s, `0` elsewhere. `λ·a = vᵢ`, so `λ`
+/// combines the rows of `a` to coordinate `i`. `null` where a step leaves
+/// `i64`.
+fn sv_hnf_inverse_row(hnf: ref SvHnf, i: i64) -> Vec[SvRat]? {
+	// The row of `a` whose pivot is each coordinate.
+	let mut row_at: Vec[i64] = []
+	let mut k = 0
+	while k < hnf.pivot.len() {
+		if hnf.pivot[k] >= 0 {
+			row_at.push(k)
+		}
+		k += 1
+	}
+	let mut lambda: Vec[SvRat] = []
+	k = 0
+	while k < hnf.h.len() {
+		lambda.push(SV_ZERO)
+		k += 1
+	}
+	// `λ_i = 1 / h_ii`, then `λ_j = -(Σ_{l > j} λ_l·h_lj) / h_jj` downwards.
+	let top = row_at[i]
+	lambda[top] = sv_rat(1, hnf.h[top][i]) ?? return null
+	let mut j = i - 1
+	while j >= 0 {
+		let mut sum = SV_ZERO
+		let mut l = j + 1
+		while l <= i {
+			let r = row_at[l]
+			let hl = hnf.h[r][j]
+			if hl != 0 {
+				sum = sv_rat_add(sum, sv_rat_mul(lambda[r], sv_int(hl)) ?? return null)
+					?? return null
+			}
+			l += 1
+		}
+		let r = row_at[j]
+		let d = sv_rat(-1, hnf.h[r][j]) ?? return null
+		lambda[r] = sv_rat_mul(sum, d) ?? return null
+		j -= 1
+	}
+	return lambda
+}
+
+/// The most rows, columns and column operations of one Hermite step: past
+/// them a final check splits on a column as before.
+fn sv_hermite_rows() -> i64 {
+	return 512
+}
+
+fn sv_hermite_columns() -> i64 {
+	return 128
+}
+
+fn sv_hermite_steps() -> i64 {
+	return 100000
+}
+
+// Each atom of `atoms` over `x` and `y` a unit clause and asserted, then a
+// final check under `family` within `cases` splits; where it ends in a
+// conflict, the units resolve it to the empty clause and the log, with
+// its first split changed by `broken` where that is set, is replayed by
+// `sv_check`.
+fn sv_hermite_test_run(atoms: Vec[SvAtom], family: String, cases: i64, broken: bool) -> String {
+	let mut clauses: Vec[Vec[u32]] = []
+	let mut a: u32 = 0
+	while (a as i64) < atoms.len() {
+		clauses.push([sv_lit(a, false)])
+		a += 1
+	}
+	let query = SvQuery { atoms: atoms.clone(), clauses: clauses.clone(), columns: 2, reals: [], xors: [], apps: [] }
+	let mut book = sv_book(query) ?? return "no book"
+	let mut limit = lg_budget()
+	limit.cases = cases
+	let mut theory = sv_simplex(["x", "y"])
+	// The row-wise GCD test off, and Gomory's cuts only where `family`
+	// asks for them: what is left is the rule.
+	theory.gcd_test = false
+	if family != "gomory" {
+		theory.cut_kind = "none"
+	}
+	theory.cut_family = family
+	theory.push_level()
+	a = 0
+	while (a as i64) < atoms.len() {
+		theory.assert(sv_lit(a, false), book)
+		a += 1
+	}
+	let got = theory.check(true, limit, book)
+	let counted = f"{theory.splits} splits, {theory.hermites} along the lattice, {theory.hermite_conflicts} GCD conflicts"
+	let said = sv_simplex_test_said_by(got)
+	let clause = match got {
+		SvChecked::Conflict(k) => k,
+		else => {
+			return f"{said}, {counted}"
+		},
+	}
+	let mut hints: Vec[u32] = []
+	let mut c: u32 = 0
+	while (c as i64) < clauses.len() {
+		hints.push(book.log.input(c))
+		c += 1
+	}
+	hints.push(clause.id)
+	book.log.learn([], hints)
+	let mut steps: Vec[SvStep] = []
+	let mut changed = !broken
+	for step in book.log.steps.list() {
+		match step {
+			SvStep::Split(le, ge) => {
+				if !changed {
+					// The cut's second side a unit further: it leaves out
+					// the integers between.
+					let mut wider = ge.clone()
+					wider.constant = wider.constant + 1
+					steps.push(SvStep::Split(le.clone(), wider))
+					changed = true
+				} else {
+					steps.push(step.clone())
+				}
+			},
+			else => {
+				steps.push(step.clone())
+			},
+		}
+	}
+	let v = sv_check(query, sv_steps_of(steps))
+	let verdict = if v.ok { "accepted" } else { f"rejected at step {v.step}: {v.reason}" }
+	return f"{said}, {counted}, {verdict}"
+}
+
+// `x + y = 1`, `x - y = 0`: each row's GCD test passes, the system's
+// fails (`2x = 1`): its Hermite form fixes the coordinate `x` to `1/2`,
+// and the two sides rounded meet in a Farkas lemma (#4017).
+test "the Hermite form's GCD test refutes equalities no single row refutes" {
+	let atoms = [sv_simplex_test_eq([1, 1], -1), sv_simplex_test_eq([1, -1], 0)]
+	let got = sv_hermite_test_run(atoms, "hermite", 64, false)
+	assert(got == "conflict [1, 3], 0 splits, 0 along the lattice, 1 GCD conflicts, accepted")
+}
+
+// `2 <= 4x + 8y <= 3` holds no integer point and is unbounded along
+// `(2, -1)`: splits on a column with Gomory's cuts never end it, the
+// split along the lattice's direction `x + 2y` ends it at once (#4017).
+fn sv_hermite_test_strip() -> Vec[SvAtom] {
+	return [sv_simplex_test_le([-4, -8], 2), sv_simplex_test_le([4, 8], -3)]
+}
+
+test "a split along the lattice ends a strip that Gomory cuts and column splits do not" {
+	let column = sv_hermite_test_run(sv_hermite_test_strip(), "gomory", 64, false)
+	let lattice = sv_hermite_test_run(sv_hermite_test_strip(), "hermite", 64, false)
+	assert(column == "unknown (cases), 64 splits, 0 along the lattice, 0 GCD conflicts")
+	assert(lattice == "conflict [1, 3], 1 splits, 1 along the lattice, 0 GCD conflicts, accepted")
+}
+
+test "a split along the lattice that leaves out an integer is refused by the checker" {
+	let got = sv_hermite_test_run(sv_hermite_test_strip(), "hermite", 64, true)
+	assert(got.contains("rejected at step"))
+	assert(got.contains("the split leaves out an alternative: its sides add up to 2, not 1"))
+}

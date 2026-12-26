@@ -1,0 +1,37 @@
+// #4876 (ADR-269 D8): `last([])` throws at `find` and `last_or_zero([])` returns
+// at `?? return 0`, before the read `[]` would break. Neither call is refused.
+
+enum Missing { Three }
+
+impl Error for Missing {
+	fn message(self) -> String { "no three" }
+}
+
+fn find(xs: ref Vec[i64], x: i64) -> i64 throws {
+	for i in 0..<xs.len() {
+		if xs[i] == x { return i }
+	}
+	throw Missing::Three
+}
+
+fn last(xs: ref Vec[i64]) -> i64 throws {
+	let at = find(xs, 3)
+	return at + xs[xs.len() - 1]
+}
+
+fn position(xs: ref Vec[i64], x: i64) -> i64? {
+	for i in 0..<xs.len() {
+		if xs[i] == x { return i }
+	}
+	return null
+}
+
+fn last_or_zero(xs: ref Vec[i64]) -> i64 {
+	let at = position(xs, 3) ?? return 0
+	return at + xs[xs.len() - 1]
+}
+
+fn main() throws {
+	println(last_or_zero([]))
+	println(last([]) catch { else => 7 })
+}

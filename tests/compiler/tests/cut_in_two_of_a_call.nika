@@ -1,0 +1,17 @@
+// A cut in two of a call's result keeps the result for the statement (#3937):
+// `shown(1).split_once("\n")` is two views of the `String` `shown(1)` made,
+// so the call is bound first, as for `shown(1).trim()`.
+
+fn shown(n: i64) -> String {
+	return f"line {n}\nnext"
+}
+
+fn main() throws {
+	let (first, _) = shown(1).split_once("\n") ?? ("", "")
+	println(first)
+	let pair = shown(2).split_once("\n")
+	let (_, second) = pair ?? ("", "")
+	println(second)
+	let head = shown(3).rsplit_once("\n")?.0 ?? ""
+	println(head)
+}

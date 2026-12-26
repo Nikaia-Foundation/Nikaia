@@ -1,0 +1,25 @@
+// #3162, ADR-text-representation-v2 D22, D25 (moved from the `it` test
+// `text_tiers::a_published_field_both_kinds_would_flow_into_stays_text_of_its_own`):
+// a published field the package puts a view and text of its own into is
+// mixed, so the view goes in as it is, neither refused nor copied; one that
+// may be absent too (D12).
+pub struct Person {
+    pub name: String,
+    pub nick: String?,
+}
+
+pub fn named(n: String) -> Person {
+    return Person { name: n, nick: n }
+}
+
+pub fn built(n: i64) -> Person {
+    return Person { name: f"person {n}", nick: f"p{n}" }
+}
+
+fn main() throws {
+    let base = f" ada {1} "
+    let a = named(base.trim())
+    let b = built(2)
+    println(f"{a.name} {a.nick ?? "-"}")
+    println(f"{b.name} {b.nick ?? "-"}")
+}

@@ -1,0 +1,1221 @@
+// crates/nikaia-compiler/src/check_program.nika
+//
+// **The checker's walk over a program's items** (ADR-294, #125, #558, C-7,
+// U-d5): every item of the file in turn, then the other files' calls of its
+// shape walks, then the body once per unrolled turn (ADR-304 D6, D7). Free
+// functions over the state, the world and the host.
+
+use std::collections
+
+/// **A test or a bench is code**, and nothing about it is exempt from the
+/// language's rules (Part III, 14.1 and 13.4): nothing produces these yet, so
+/// this is what stops their bodies from arriving unchecked on the day it does.
+fn check_program_body[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	body: ref Block,
+) sync {
+	let outer: Ty? = state.expected?.clone()
+	state.expected = null
+	state.scope.push([])
+	// **The names the block grows, keeps, mixes and only reads**, asked of
+	// its own body as a function's are (`check_function_fn`): a `test`
+	// block `lower-std` checks before it becomes a function holds a grown
+	// literal as text of its own too (ADR-text-representation-v2 D31, #2229).
+	let outer_grown = state.flow.grown_text.clone()
+	state.flow.grown_text = check_function_grown_text(world.here, body)
+	let outer_grown_only = state.flow.grown_only_text.clone()
+	state.flow.grown_only_text = grown_only_text_of(world.here.words, body)
+	let outer_kept = state.flow.kept_names.clone()
+	state.flow.kept_names = check_function_kept_names(world, body)
+	let outer_homes = state.flow.homes.clone()
+	let outer_home_types = state.flow.home_types.clone()
+	check_function_homes(state, world, body, null)
+	let outer_mixed = state.flow.mixed_text.clone()
+	state.flow.mixed_text = check_function_mixed_text(world.here, body, state.flow.grown_text)
+	let outer_lone = state.flow.lone_texts.clone()
+	state.flow.lone_texts = lone_texts_of(world.here.words, body)
+	check_core_block(state, world, host, body)
+	state.flow.grown_text = outer_grown
+	state.flow.grown_only_text = outer_grown_only
+	state.flow.kept_names = outer_kept
+	state.flow.homes = outer_homes
+	state.flow.home_types = outer_home_types
+	state.flow.mixed_text = outer_mixed
+	state.flow.lone_texts = outer_lone
+	state.scope.pop()
+	state.expected = outer
+}
+
+/// **`NK1227`: the convention is not written** (ADR-324 D6).
+fn check_program_extern_convention(mut state: CheckState, abi: String, span: ref Span) sync {
+	let shown = f"\"{abi}\""
+	let note: String = "`extern` is the C calling convention, the only one on every target, so it is not written."
+	state.findings.push(CheckFinding {
+		severity: CheckSeverity::Error,
+		span: span.clone(),
+		code: "NK1227",
+		message: f"`extern` takes no convention, and this names `{shown}`.",
+		notes: [note],
+		help: "Write `extern { … }`, or `extern(library: \"name\") { … }` for a block whose functions come from a system library.",
+		labels: [],
+		edit: null,
+	})
+}
+
+/// **An `impl`'s methods**, each walked with the head's parameters in scope
+/// and the head's brackets as types (ADR-295 D2, D4).
+fn check_program_impl[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	generics: ref Vec[GenericParam],
+	target: ref Type,
+	methods: ref Vec[Spanned[Item]],
+	bounds: ref Vec[GenericParam],
+	inherent: bool,
+) sync {
+	// **An `impl`'s parameters carry the bounds their slots write**
+	// (ADR-295 D20): `impl Table[K: Hash, V]` answers `K`'s members by
+	// `Hash`, as a generic function's body does (D5, D8).
+	// The impl's own brackets come first (ADR-rust-traits-v1 D4).
+	let mut names: Vec[String] = generics.iter().map(fn(g) {
+		world.words.resolve(g.name).clone()
+	}).collect()
+	for name in host.impl_parameters(target) {
+		if !names.contains(name) {
+			names.push(name)
+		}
+	}
+	let mut outer: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	for name in names.drain() {
+		let mut traits: Vec[String] = []
+		for written in bounds {
+			if world.words.resolve(written.name) == name {
+				for bound in written.bounds {
+					traits.push(world.words.resolve(bound).clone())
+				}
+			}
+		}
+		outer.insert(name, traits)
+	}
+	// **The head's own brackets, as types.** `impl Holder[T]` writes a
+	// parameter and `impl Holder[i64]` writes a type, and `type_of` needs to
+	// know nothing about which.
+	let mut arguments: Vec[Ty] = []
+	for g in target.generics {
+		arguments.push(host.type_of(g))
+	}
+	let named: String? = world.here.text(target.name)
+	for method in methods {
+		state.enclosing = outer.clone()
+		state.subject_arguments = arguments.clone()
+		check_function_function(state, world, host, method.node, method.span, named, inherent)
+	}
+	state.enclosing.clear()
+	state.subject_arguments = []
+}
+
+/// **The program's items, one by one** (after the passes that are about the
+/// declarations, and before any body).
+fn check_program_program[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+) sync {
+	// **A frame under every body, filled before any of them is walked**
+	// (ADR-287): a `comptime` at item level is in scope for the whole file, so
+	// the name has to be there before the first `fn` is entered.
+	check_defaults_item_constants(state, world, host)
+	state.types_that_contain_themselves(world)
+	// **Attributes** (ADR-331), before the bodies: they are about the
+	// declarations.
+	check_attributes_all(state, world, host)
+	// **Each parameter's `ref` or `mut`** (ADR-c-boundary-v2 D20): a word a
+	// declaration says, so with the declarations too.
+	check_literals_parameter_words(state, world)
+	check_handed_c_owned(state, world)
+	for item in world.here.items {
+		match item.node {
+			// Walked by `item_constants` above, in a frame that stays.
+			Item::Comptime { .. } => {},
+			Item::Extern { abi, .. } => {
+				if abi != null {
+					let written = abi.clone()
+					check_program_extern_convention(state, written, item.span)
+				}
+			},
+			Item::Fn { .. } => {
+				state.an_entry_point(world, item.node, item.span, false)
+				// **`main`'s parameters are the command line** (ADR-cli-v1 D2).
+				state.main_parameters(world, item.node, item.span)
+				check_function_function(state, world, host, item.node, item.span, null, false)
+			},
+			Item::Struct { fields, .. } => {
+				for field in fields {
+					check_defaults_a_field_default(state, world, host, field)
+				}
+				state.names_declared_once(world, item.node)
+				state.an_extern_struct(world, item.node, item.span)
+			},
+			// **A trait's method has options too**, and a call through a bound
+			// reads their defaults from here (#4812).
+			Item::Trait { methods, .. } => {
+				for method in methods {
+					for option in method.node.config {
+						check_defaults_an_option_default(state, world, host, option)
+					}
+				}
+			},
+			Item::Enum { .. } => {
+				state.names_declared_once(world, item.node)
+				state.an_extern_enum(world, item.node, item.span)
+			},
+			Item::Impl { target, methods, trait_name, bounds, generics, .. } => {
+				for method in methods {
+					state.an_entry_point(world, method.node, method.span, trait_name != null)
+				}
+				if trait_name != null {
+					let named = trait_name ?? continue
+					let written = world.here.text(named)
+					let owner = world.here.text(target.name)
+					if written == "Cleanup" {
+						state.a_cleanup_shaped(world, owner, methods, item.span)
+					}
+					if written == "Drop" {
+						state.a_drop_that_throws(world, owner, methods)
+						state.inside_a_drop = !world.own.traits.contains_key("Drop")
+					}
+					if written == "Fatal" {
+						state.a_fatal_type_that_is_no_error(world, owner, item.span)
+					}
+					state.a_trait_nothing_declares(world.here, world, written, item.span)
+				}
+				// **Only an `impl` of the type's own** (#3939): a trait's
+				// method answers the trait's `&self`.
+				let inherent = trait_name == null && target.generics.is_empty()
+				let head = impl_head_bounds(generics, bounds)
+				check_program_impl(state, world, host, generics, target, methods, head, inherent)
+				state.inside_a_drop = false
+			},
+			Item::Test { body, .. } => {
+				check_program_body(state, world, host, body)
+			},
+			Item::Bench { body, .. } => {
+				check_program_body(state, world, host, body)
+			},
+			// A grammar after the rest (below).
+			Item::Grammar(_) => {},
+			// **A `use` brings no name in, for `std` as for a package** (ADR-140 D5).
+			Item::Import { path, .. } => {
+				state.an_import_that_brings_a_name_in(world, path, item.span)
+			},
+			else => {},
+		}
+	}
+	// **A grammar after the bodies that enter it** (ADR-text-positions-v3 D7): its `here`
+	// and `span(p)` take the kind of the input they hand it, in this file or
+	// in another of the package.
+	check_program_grammars_beside(state, world, host)
+	for item in world.here.items {
+		match item.node {
+			Item::Grammar(gram) => check_function_grammar(state, world, host, gram),
+			else => {},
+		}
+	}
+	state.code_parameters_that_change(check_program_trait_methods(world))
+	// **Tasks may not wait on each other in a circle** (ADR-wait-order-v1).
+	wait_order_check(state, world)
+}
+
+/// **Each trait method an `impl` of this file writes, by the trait method it
+/// answers** (`S::each` to `Walk::each`): its code parameters lower alike in
+/// the trait and in each impl (ADR-views-v5 D17), or Rust refuses the impl.
+fn check_program_trait_methods(world: ref CheckWorld) -> collections::BTreeMap[String, String] sync {
+	let mut groups: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for item in world.here.items {
+		match item.node {
+			Item::Impl { target, methods, trait_name, .. } => {
+				let named = trait_name ?? continue
+				let written = world.here.text(named)
+				let owner = world.here.text(target.name)
+				for method in methods {
+					match method.node {
+						Item::Fn { name, .. } => {
+							let sym = name ?? continue
+							let own = world.here.text(sym)
+							groups.insert(f"{owner}::{own}", f"{written}::{own}")
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return groups
+}
+
+/// **The instantiations that stand in the program's other files**
+/// (ADR-304 D6): a copy is written by the unit that declares the function,
+/// and which copies there are is decided at the **call**, which may stand in
+/// any file of the package. Nothing to ask about costs nothing: a unit that
+/// declares no shape walk returns before a second file is looked at.
+fn check_program_instantiations_beside[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+) sync {
+	if state.flow.harvesting || world.beside.len() == 0 {
+		return
+	}
+	let mut writes = false
+	for item in world.here.items {
+		match item.node {
+			Item::Fn { name, .. } => {
+				let written = name ?? continue
+				let spelled = world.here.text(written)
+				if state.walks_fields.contains_key(spelled)
+					|| check_core_takes_a_field(world, spelled) {
+					writes = true
+				}
+			},
+			Item::Impl { trait_name, target, methods, .. } if trait_name == null => {
+				for method in methods {
+					match method.node {
+						Item::Fn { name, .. } => {
+							let written = name ?? continue
+							let key = f"{world.here.text(target.name)}::{world.here.text(written)}"
+							if state.walks_fields.contains_key(key) {
+								writes = true
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	if !writes {
+		return
+	}
+	// **This unit's own calls win**, because they were typed by the walk that
+	// also holds the spans: the two agree, and a harvest that disagreed would
+	// be a second answer to a question already answered. A copy of another
+	// file's walk is kept too: it may call one of this unit's (#5012).
+	for at in 0..<world.beside.len() as i64 {
+		if at == world.here_at || world.beside[at].package != world.here.package {
+			continue
+		}
+		let said = host.instantiations_beside(at, state.modules)
+		for (key, fields) in said.unrolled {
+			// A grammar entered beside is no copy of a walk (#4977).
+			if check_core_grammar_beside(world, key.0) {
+				continue
+			}
+			// **The type's kind and parts too** (ADR-type-kinds-v1 D2, #4619), which
+			// the call's own file knows: the copy's `match T::kind` is decided here.
+			for one in key.1.split(" & ") {
+				if !check_fn_is_key(one) {
+					check_core_part(state, world, parse(one), false)
+				}
+			}
+			state.facts.unrolled.entry(key.clone()).or_insert(fields.clone())
+		}
+		state.facts.copies_through.extend(said.copies_through.clone())
+		state.facts.slot_calls.extend(said.slot_calls.clone())
+	}
+}
+
+/// **What the package's other files enter this file's grammars with**
+/// (ADR-grammar-input-v1 D1, #4977): the copies of a grammar are written by
+/// the file that declares it, and which there are is decided at the call; so
+/// are the walks of its `@stream` entries (#5073).
+/// Only a file that names one of the grammars is walked for it. Two files that
+/// enter a grammar with `here` or `span(p)` with both kinds are refused at the
+/// grammar (ADR-text-positions-v3 D7), since neither call sees the other; a
+/// file that does so alone says it at its own call.
+fn check_program_grammars_beside[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+) sync {
+	if state.flow.harvesting || world.beside.len() == 0 {
+		return
+	}
+	let mut mine: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in world.here.items {
+		match item.node {
+			Item::Grammar(def) => { mine.insert(world.here.text(def.name)) },
+			else => {},
+		}
+	}
+	if mine.len() == 0 {
+		return
+	}
+	// The grammars one file enters with both kinds.
+	let mut said: collections::BTreeSet[String] = collections::BTreeSet()
+	for name in mine {
+		if state.facts.bytes_grammars.contains(name) && state.facts.text_grammars.contains(name) {
+			said.insert(name.clone())
+		}
+	}
+	for at in 0..<world.beside.len() as i64 {
+		if at == world.here_at || !check_core_names_any(world.beside[at], mine) {
+			continue
+		}
+		let mut bytes: collections::BTreeSet[String] = collections::BTreeSet()
+		let mut text: collections::BTreeSet[String] = collections::BTreeSet()
+		let entered = host.instantiations_beside(at, state.modules)
+		for ((name, kind), _) in entered.unrolled {
+			if mine.contains(name) {
+				state.facts.grammars_entered_beside.insert(name.clone())
+				if kind == "Bytes" {
+					bytes.insert(name.clone())
+				} else if kind == "String" {
+					text.insert(name.clone())
+				}
+			}
+		}
+		for name in bytes {
+			if text.contains(name) {
+				said.insert(name.clone())
+			}
+			state.facts.bytes_grammars.insert(name.clone())
+		}
+		for name in text {
+			state.facts.text_grammars.insert(name.clone())
+		}
+	}
+	for item in world.here.items {
+		match item.node {
+			Item::Grammar(def) => {
+				let name = world.here.text(def.name)
+				if state.facts.bytes_grammars.contains(name)
+					&& state.facts.text_grammars.contains(name)
+					&& !said.contains(name) {
+					match grammar_positions_over_both(world, name, name, item.span) {
+						refused => state.findings.push(refused),
+						null => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// **A call that a reflected field takes from one copied function to another**
+/// (#4690), in any file of the package; `here` where this unit makes it.
+struct CheckCopyCall {
+	caller: String,
+	callee: String,
+	here: bool,
+}
+
+/// The calls of the package's functions that take a reflected field (Part II
+/// 10.3), from a shape walk or from another function that takes one.
+fn check_program_calls_between(
+	state: ref CheckState,
+	world: ref CheckWorld,
+) -> Vec[CheckCopyCall] sync {
+	let mut out: Vec[CheckCopyCall] = []
+	for (at, file) in world.beside.iter().enumerate() {
+		if file.package != world.here.package {
+			continue
+		}
+		for item in file.items {
+			match item.node {
+				Item::Fn { name, body, .. } => {
+					let written = name ?? continue
+					let caller = file.text(written).clone()
+					if !state.walks_fields.contains_key(caller)
+						&& !check_core_takes_a_field(world, caller) {
+						continue
+					}
+					for expr in visited_in_block(body) {
+						match expr {
+							Expr::Call { func, .. } => {
+								let callee = check_function_callee(file, func)
+								if check_core_takes_a_field(world, callee) {
+									out.push(CheckCopyCall {
+										caller: caller.clone(),
+										callee: callee,
+										here: at as i64 == world.here_at,
+									})
+								}
+							},
+							else => {},
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return out
+}
+
+/// What this unit's shape walks hand on, for the other files' units.
+fn check_program_slot_calls_said(mut state: CheckState, world: ref CheckWorld) sync {
+	for item in world.here.items {
+		match item.node {
+			Item::Fn { name, .. } => {
+				let written = world.here.text(name ?? continue)
+				if !state.walks_fields.contains_key(written)
+					&& !check_core_takes_a_field(world, written) {
+					continue
+				}
+				let said = check_program_slot_calls(state, world, written)
+				if said.len() > 0 {
+					state.facts.slot_calls.insert(written.clone(), said)
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// **Where a walked function stands** (ADR-304 D7, #4711): the `impl` of a
+/// method, by its head, and nothing for a free function.
+struct CheckWalkHome {
+	target: Type?,
+	generics: Vec[GenericParam],
+	bounds: Vec[GenericParam],
+}
+
+/// One walk of a copy's body, as the program's walk does its item.
+fn check_program_walk_copy[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	home: ref CheckWalkHome,
+	item: ref Item,
+	span: ref Span,
+) sync {
+	match home.target {
+		null => check_function_function(state, world, host, item, span, null, false),
+		target => check_program_impl(
+			state,
+			world,
+			host,
+			home.generics,
+			target,
+			[Spanned::attributed(item.clone(), span.clone(), null, [])],
+			home.bounds,
+			target.generics.is_empty(),
+		),
+	}
+}
+
+/// One function's body, once per field of each type it is unrolled over.
+fn check_program_turns[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	home: ref CheckWalkHome,
+	item: ref Item,
+	span: ref Span,
+	name: ref String,
+	on: ref String,
+	fields: ref Vec[FieldContract],
+) sync {
+	// **A copy made for a function handed in** (ADR-function-reflection-v1 D1):
+	// its body is walked with that function's type, once as a whole and once
+	// per parameter.
+	let handed = check_fn_walked(state, world, name)
+	let outer_copy: String? = state.flow.fn_copy?.clone()
+	let parts = check_walk_parts(state, world, name, on, fields)
+	let mut item = item.clone()
+	if handed.len() > 0 {
+		state.flow.fn_copy = on.clone()
+		for (walker, one_type, _) in parts {
+			if handed.contains(walker) {
+				item = check_fn_copy_item(world.words, item, walker, one_type, true)
+			}
+		}
+		let before = state.findings.len()
+		check_program_walk_copy(state, world, host, home, item, span)
+		check_program_findings_since(
+			state,
+			before,
+			f"This happened in the copy of `{name}` made for `{on}`.",
+		)
+	}
+	let mut turns: Vec[CheckUnrolling] = []
+	let listing = check_functions_listed(state, name)
+	let beside = check_walk_names(state.walks_fields.get(f"$beside {name}")?.clone() ?? "")
+	for (walker, one_type, own) in parts {
+		for field in own {
+			if listing.contains(walker) && !beside.contains(walker) {
+				break
+			}
+			turns.push(CheckUnrolling {
+				walks: walker.clone(),
+				on: one_type.clone(),
+				field: field.clone(),
+				inner: null,
+			})
+		}
+		if listing.contains(walker) {
+			turns.extend(check_functions_turns(state, walker, one_type))
+		}
+	}
+	for turn in turns {
+		let (walker, one_type) = (turn.walks.clone(), turn.on.clone())
+		let field = turn.field.clone()
+		let inner: String = turn.inner?.name?.clone() ?? ""
+		let before = state.findings.len()
+		let outer: CheckUnrolling? = state.flow.unrolling?.clone()
+		state.flow.unrolling = turn.clone()
+		check_program_walk_copy(state, world, host, home, item, span)
+		state.flow.unrolling = outer
+		// **What the generic walk already said is not said again.** The same
+		// body was walked once with nothing known, and a message from that
+		// walk is about the **function**, so repeating it once per field would
+		// turn one mistake into as many as the type has fields.
+		let mut already: collections::BTreeSet[(String, u32)] = collections::BTreeSet()
+		let mut at = 0
+		while at < before {
+			already.insert((state.findings[at].code.clone(), state.findings[at].span.start))
+			at += 1
+		}
+		let isenum = state.enums.contains_key(one_type)
+		let mut member = "fields"
+		let mut one = "field"
+		if isenum {
+			member = "variants"
+			one = "variant"
+		}
+		if handed.contains(walker) {
+			member = "params"
+			one = "parameter"
+		}
+		let mut said = f"This happened while going through `{walker}::{member}` for `{one_type}`, at the {one} `{field.name}`."
+		if walker.ends_with("::functions") {
+			said = f"This happened while going through `{walker}` for `{one_type}`, at the function `{field.name}`."
+			if inner != "" {
+				said = f"This happened while going through `{walker}` for `{one_type}`, at the function `{field.name}` and its parameter `{inner}`."
+			}
+		}
+		let mut fresh: Vec[CheckFinding] = []
+		let mut next = before
+		while next < state.findings.len() {
+			let mut found = state.findings[next].clone()
+			if !already.contains((found.code.clone(), found.span.start)) {
+				found.notes.push(said.clone())
+				fresh.push(found)
+			}
+			next += 1
+		}
+		state.findings.truncate(before)
+		for found in fresh {
+			state.findings.push(found.clone())
+		}
+	}
+	state.flow.fn_copy = outer_copy
+}
+
+/// **The body, once per unrolled turn** (ADR-304 D7): `field.of(value)` has a
+/// different type in each turn, so there is no one type to check the body
+/// against, and a body that is wrong for one field is **right** for the
+/// others. After the ordinary walk, because the instantiations are what that
+/// walk found.
+fn check_program_unroll[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+) sync {
+	check_program_copies_called(state, world)
+	let mut instantiations: Vec[(String, String, Vec[FieldContract])] = []
+	for ((name, on), fields) in state.facts.unrolled {
+		instantiations.push((name.clone(), on.clone(), fields.clone()))
+	}
+	// A copy another file's call asks for brings its parameters with it.
+	for (name, on, fields) in instantiations {
+		let handed = check_fn_walked(state, world, name)
+		if handed.len() == 0 {
+			continue
+		}
+		for (walker, one, own) in check_walk_parts(state, world, name, on, fields) {
+			if handed.contains(walker) {
+				check_fn_record(state, world, host, one, own)
+			}
+		}
+	}
+	for (name, on, fields) in instantiations {
+		for item in world.here.items {
+			match item.node {
+				Item::Fn { name: written, .. } => {
+					let called = written ?? continue
+					if world.here.text(called) == name {
+						let home = CheckWalkHome { target: null, generics: [], bounds: [] }
+						check_program_turns(
+							state,
+							world,
+							host,
+							home,
+							item.node,
+							item.span,
+							name,
+							on,
+							fields,
+						)
+						break
+					}
+				},
+				Item::Impl { trait_name, target, methods, bounds, generics, .. } if trait_name
+					== null => {
+					let owner = world.here.text(target.name)
+					for method in methods {
+						let named: winnow_grammar::Symbol? = match method.node {
+							Item::Fn { name: written, .. } => written,
+							else => null,
+						}
+						let called = named ?? continue
+						if f"{owner}::{world.here.text(called)}" == name {
+							let home = CheckWalkHome {
+								target: target.clone(),
+								generics: generics.clone(),
+								bounds: impl_head_bounds(generics, bounds),
+							}
+							check_program_turns(
+								state,
+								world,
+								host,
+								home,
+								method.node,
+								method.span,
+								name,
+								on,
+								fields,
+							)
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	check_program_field_copies(state, world, host)
+	check_program_value_copies(state, world, host)
+}
+
+/// **Each copy of a function with a `comptime` parameter** (ADR-333 D3,
+/// #4105): "inside, the parameter is a constant", so the body is walked once
+/// per copy with each such parameter bound to its value, and a `comptime` that
+/// reads one is worked out there. What a copy calls with its values asks for
+/// more copies, walked in the next round. What the walk of the function as
+/// written already said is not said again.
+fn check_program_value_copies[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+) sync {
+	let mut walked: collections::BTreeSet[(String, String)] = collections::BTreeSet()
+	while true {
+		let mut pending: Vec[CheckValueCopy] = []
+		for ((name, suffix), values) in state.facts.value_copy_built {
+			if !walked.contains((name.clone(), suffix.clone())) {
+				pending.push(CheckValueCopy {
+					function: name.clone(),
+					suffix: suffix.clone(),
+					values: values.clone(),
+				})
+			}
+		}
+		if pending.len() == 0 {
+			break
+		}
+		for copy in pending {
+			walked.insert((copy.function.clone(), copy.suffix.clone()))
+			for item in world.here.items {
+				match item.node {
+					Item::Fn { name: written, .. } => {
+						let called = written ?? continue
+						if world.here.text(called) == copy.function {
+							check_program_a_value_copy(
+								state,
+								world,
+								host,
+								item.node,
+								item.span,
+								copy,
+							)
+							break
+						}
+					},
+					// **A method's copy for its `comptime? self`**
+					// (ADR-specialization-1 D1, #4115), walked as the
+					// `impl` walks it.
+					Item::Impl { target, methods, trait_name, bounds, generics, .. } => {
+						let owner = world.here.text(target.name)
+						for method in methods {
+							let named: winnow_grammar::Symbol? = match method.node {
+								Item::Fn { name: written, .. } => written,
+								else => null,
+							}
+							let called = named ?? continue
+							if f"{owner}::{world.here.text(called)}" == copy.function {
+								let inherent = trait_name == null && target.generics.is_empty()
+								check_program_a_method_copy(
+									state,
+									world,
+									host,
+									generics,
+									target,
+									method,
+									bounds,
+									inherent,
+									copy,
+								)
+							}
+						}
+					},
+					else => {},
+				}
+			}
+		}
+	}
+}
+
+/// One method copy's walk (#4115): [`check_program_a_value_copy`]'s, with
+/// the `impl`'s head in scope.
+fn check_program_a_method_copy[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	generics: ref Vec[GenericParam],
+	target: ref Type,
+	method: ref Spanned[Item],
+	bounds: ref Vec[GenericParam],
+	inherent: bool,
+	copy: ref CheckValueCopy,
+) sync {
+	let before = state.findings.len()
+	let outer: CheckValueCopy? = state.flow.value_copy?.clone()
+	state.flow.value_copy = copy.clone()
+	let head = impl_head_bounds(generics, bounds)
+	check_program_impl(state, world, host, generics, target, [method.clone()], head, inherent)
+	state.flow.value_copy = outer
+	check_program_copy_findings(state, before, copy)
+}
+
+/// One copy's walk, with what only it says noted as said there.
+fn check_program_a_value_copy[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	item: ref Item,
+	span: ref Span,
+	copy: ref CheckValueCopy,
+) sync {
+	let before = state.findings.len()
+	let outer: CheckValueCopy? = state.flow.value_copy?.clone()
+	state.flow.value_copy = copy.clone()
+	check_function_function(state, world, host, item, span, null, false)
+	state.flow.value_copy = outer
+	check_program_copy_findings(state, before, copy)
+}
+
+/// What only a copy's walk said, noted as said there: what the walk of the
+/// function as written said is not said again.
+fn check_program_copy_findings(mut state: CheckState, before: i64, copy: ref CheckValueCopy) sync {
+	let mut values: Vec[String] = []
+	for (parameter, value) in copy.values {
+		let shown = match value {
+			BuildValue::Int(n) => integer_text(n),
+			BuildValue::Bool(b) => f"{b}",
+			else => "its value",
+		}
+		values.push(f"`{parameter}` = {shown}")
+	}
+	check_program_findings_since(
+		state,
+		before,
+		f"This happened in the copy of `{copy.function}` made for {values.join(", ")}.",
+	)
+}
+
+/// The findings from `before` on that nothing before them said, each with
+/// the note `said`.
+fn check_program_findings_since(mut state: CheckState, before: i64, said: String) sync {
+	let mut already: collections::BTreeSet[(String, u32)] = collections::BTreeSet()
+	let mut at = 0
+	while at < before {
+		let found = state.findings.get(at) ?? break
+		already.insert((found.code.clone(), found.span.start))
+		at += 1
+	}
+	let mut fresh: Vec[CheckFinding] = []
+	let mut next = before
+	while next < state.findings.len() {
+		let mut found = (state.findings.get(next) ?? break).clone()
+		if !already.contains((found.code.clone(), found.span.start)) {
+			already.insert((found.code.clone(), found.span.start))
+			found.notes.push(said.clone())
+			fresh.push(found)
+		}
+		next += 1
+	}
+	state.findings.truncate(before)
+	for found in fresh {
+		state.findings.push(found.clone())
+	}
+}
+
+/// **Each copy of a function that takes a reflected field** (Part II 10.3,
+/// ADR-grammar-typed-read-v2 D4), walked at its field as a turn of the loop is; what a
+/// copy calls with its field asks for more copies, walked in the next round.
+fn check_program_field_copies[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+) sync {
+	let mut walked: collections::BTreeSet[(String, String)] = collections::BTreeSet()
+	while true {
+		let mut pending: Vec[(String, String, Vec[FieldContract])] = []
+		for ((name, on), fields) in state.facts.field_copies {
+			if !walked.contains((name.clone(), on.clone())) {
+				pending.push((name.clone(), on.clone(), fields.clone()))
+			}
+		}
+		if pending.len() == 0 {
+			break
+		}
+		for (name, on, fields) in pending {
+			walked.insert((name.clone(), on.clone()))
+			for item in world.here.items {
+				match item.node {
+					Item::Fn { name: written, .. } => {
+						let called = written ?? continue
+						if world.here.text(called) == name {
+							check_program_turns(
+								state,
+								world,
+								host,
+								CheckWalkHome { target: null, generics: [], bounds: [] },
+								item.node,
+								item.span,
+								name,
+								on,
+								fields,
+							)
+							break
+						}
+					},
+					else => {},
+				}
+			}
+		}
+	}
+}
+
+/// **The copies a copy calls** (ADR-type-kinds-v1 D1): a call in a copied body that
+/// writes a type the body holds, `schema(field.ty)` or `schema(it)`, needs a
+/// copy for each type that one may stand for, which is the copy's own type
+/// and every type it is made of, its parts and its fields' types, as far as
+/// they reach. What the walks of the other files call is asked too, since one
+/// of their copies may call one this unit writes (#5012).
+fn check_program_copies_called(mut state: CheckState, world: ref CheckWorld) sync {
+	let mut pending: Vec[(String, String)] = []
+	for (key, _) in state.facts.unrolled {
+		pending.push(key.clone())
+	}
+	// **And the copies for a reflected field** (#4690): a loop in one file may
+	// hand its field to a function of another, which hands it on.
+	let between = check_program_calls_between(state, world)
+	let mut taken: collections::BTreeSet[(String, String)] = collections::BTreeSet()
+	while pending.len() > 0 {
+		let next = pending.pop() ?? break
+		check_functions_record_for(state, world, next.0, next.1)
+		// **A copy calls the copy of the shape walk it hands its type to**
+		// (ADR-type-kinds-v1 D11).
+		let mut through: Vec[(String, String)] = []
+		for (caller, callee, open) in state.facts.copies_through {
+			if caller == next.0 {
+				through.push((callee.clone(), open.clone()))
+			}
+		}
+		let walked = state.walks_fields.get(next.0)?.clone() ?? ""
+		let held = state.facts.unrolled.get(next)?.clone() ?? []
+		for (callee, open) in through {
+			let on = check_walk_filled(open, walked, next.1)
+			let key: (String, String) = (callee.clone(), on.clone())
+			if !state.facts.unrolled.contains_key(key) {
+				let own = check_walk_parts(state, world, next.0, next.1, held)
+				let mut fields: Vec[FieldContract] = []
+				for one in on.split(" & ") {
+					fields.extend(check_program_part_fields(state, world, one, own))
+				}
+				state.facts.unrolled.insert(key.clone(), fields)
+				pending.push(key)
+			}
+		}
+		let mut reached: Vec[String] = []
+		// Those of them a loop's binding may stand at, `p.ty`.
+		let mut held_types: collections::BTreeSet[String] = collections::BTreeSet()
+		for one in next.1.split(" & ") {
+			let (types, of_fields) = check_program_reached(state, one)
+			for on in types {
+				if !reached.contains(on) {
+					reached.push(on.clone())
+				}
+			}
+			held_types.extend(of_fields)
+		}
+		let mut handed_on = check_program_slot_calls(state, world, next.0)
+		handed_on.extend(state.facts.slot_calls.get(next.0)?.clone() ?? collections::BTreeMap())
+		for (called, by_a_binding) in handed_on {
+			// One that walks several is copied for the types its call hands on
+			// together, above (#4711), never for one alone.
+			if check_walk_names(state.walks_fields.get(called)?.clone() ?? "").len() > 1 {
+				continue
+			}
+			for on in reached {
+				if by_a_binding && !held_types.contains(on) {
+					continue
+				}
+				let key = (called.clone(), on.clone())
+				if !state.facts.unrolled.contains_key(key) {
+					let fields: Vec[FieldContract] = state.shape_of(world.here, world, on) ?? []
+					state.facts.unrolled.insert(key.clone(), fields)
+					pending.push(key)
+				}
+			}
+		}
+		for call in between {
+			if call.caller != next.0 {
+				continue
+			}
+			for given in next.1.split(" & ") {
+				let key: (String, String) = (call.callee.clone(), given.clone())
+				if !taken.insert(key.clone()) {
+					continue
+				}
+				// A loop of this file asks in its own turns.
+				if !call.here && check_program_declares(world, call.callee) {
+					check_core_field_copies_on(state, world, call.callee, given.clone())
+				}
+				pending.push(key)
+			}
+		}
+	}
+}
+
+/// The fields of one type of a copy: a function's parameters, which the
+/// calling copy's `own` parts or the call that handed it hold, a declared
+/// type's own.
+fn check_program_part_fields(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	one: String,
+	own: ref Vec[(String, String, Vec[FieldContract])],
+) -> Vec[FieldContract] sync {
+	if check_fn_is_key(one) {
+		for (_, on, fields) in own {
+			if on == one {
+				return fields.clone()
+			}
+		}
+		return state.facts.type_fields.get(one)?.clone() ?? []
+	}
+	return state.shape_of(world.here, world, one) ?? []
+}
+
+/// A type and every type it is made of, as written: the parts and the
+/// fields' types the reflection facts hold, as far as they reach; and those
+/// of them a field, a parameter or a result has.
+fn check_program_reached(
+	state: ref CheckState,
+	on: String,
+) -> (Vec[String], collections::BTreeSet[String]) {
+	let mut of_fields: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut queue: Vec[String] = [on.clone()]
+	let mut out: Vec[String] = []
+	while queue.len() > 0 {
+		let next = queue.pop() ?? break
+		if next == "" || seen.contains(next) {
+			continue
+		}
+		seen.insert(next.clone())
+		// **A listed function's parameters and result are reached, the lists
+		// themselves are no types** (ADR-function-reflection-v1 D2).
+		let listed: String? = next.strip_suffix("::functions")
+		if listed != null {
+			for one in state.facts.type_fields.get(next)?.clone() ?? [] {
+				queue.push(check_functions_params(listed ?? "", one.name))
+			}
+		} else if !check_functions_is_params(next) {
+			out.push(next.clone())
+			queue.push(f"{next}::functions")
+		}
+		for part in state.facts.type_parts.get(next)?.clone() ?? [] {
+			queue.push(part)
+		}
+		for field in state.facts.type_fields.get(next)?.clone() ?? [] {
+			let written = check_reflect_written(field.ty)
+			of_fields.insert(written.clone())
+			queue.push(written)
+		}
+		for result in state.facts.type_parts.get(f"{next}::result")?.clone() ?? [] {
+			queue.push(result)
+		}
+	}
+	return (out, of_fields)
+}
+
+/// Files a call that hands a held type on to `callee`, once per function.
+fn check_program_slot_call(
+	mut out: collections::BTreeMap[String, bool],
+	callee: String,
+	binding: bool,
+) {
+	let so_far = out.get(callee) ?? true
+	out.insert(callee.clone(), so_far && binding)
+}
+
+/// The functions of the package with a type in their parameter list that the
+/// body of `name` calls with a type it holds rather than one it names; `true`
+/// where every such call hands on the type a loop's binding holds, `p.ty`.
+fn check_program_slot_calls(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	name: String,
+) -> collections::BTreeMap[String, bool] sync {
+	let mut out: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	for item in world.here.items {
+		match item.node {
+			Item::Fn { name: written, body, .. } => {
+				let called = written ?? continue
+				if world.here.text(called) != name {
+					continue
+				}
+				for expr in visited_in_block(body) {
+					match expr {
+						Expr::Call { func, args, .. } => {
+							let callee: String = match func {
+								Expr::Variable(symbol, _) => world.here.text(symbol).clone(),
+								// `read[p.ty](…)`, the type in the brackets.
+								Expr::Index { base, index, .. } => {
+									let called = match base {
+										Expr::Variable(symbol, _) => world.here
+											.text(symbol)
+											.clone(),
+										else => continue,
+									}
+									if check_core_a_held_type(world, index)
+										&& state.walks_fields.contains_key(called) {
+										check_program_slot_call(out, called, true)
+									}
+									continue
+								},
+								else => continue,
+							}
+							if !state.walks_fields.contains_key(callee)
+								&& !check_program_declares(world, callee) {
+								continue
+							}
+							for slot in check_core_slots(world, callee) {
+								if slot >= args.len() as i64 {
+									continue
+								}
+								let held = check_program_holds(state, world, world.here, args[slot])
+								if held {
+									let binding = check_core_a_held_type(world, args[slot])
+									check_program_slot_call(out, callee, binding)
+								}
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// Whether `arg`, written in `file` where a parameter list has a type, is one
+/// the body holds rather than one it names.
+fn check_program_holds(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	file: ref ParsedView,
+	arg: ref Expr,
+) -> bool sync {
+	return match arg {
+		Expr::Variable(symbol, _) => {
+			let ty = file.text(symbol)
+			!(state.structs.contains_key(ty)
+					|| state.enums.contains_key(ty)
+					|| state.shape_of(file, world, ty) != null
+					|| check_reflect_named_kind(state, ty, []) != "Opaque")
+		},
+		Expr::Field { .. } => true,
+		// `F::result`, the copy's own (ADR-function-reflection-v1 D1).
+		Expr::Path(segments, _) => segments.len() == 2 && file.text(segments[1]) == "result",
+		else => false,
+	}
+}
+
+/// Whether this unit declares a function of this name.
+fn check_program_declares(world: ref CheckWorld, name: String) -> bool {
+	for item in world.here.items {
+		match item.node {
+			Item::Fn { name: written, .. } => {
+				let called = written ?? continue
+				if world.here.text(called) == name {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// **The facts each file check of a package asks the same, worked out once**
+/// (#2685): `files` are the package's every file, and each check is handed
+/// the result (`CheckWorld::package`) instead of working it out again over
+/// the files beside it.
+pub fn check_program_package(files: ref Vec[ParsedView]) -> CheckPackage {
+	let none: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let walks_fields = check_program_walks(files, none)
+	let mut boxed_members: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	item_contain_themselves(files, boxed_members)
+	return CheckPackage {
+		names_read: check_core_names_read(files, true),
+		walks_fields: walks_fields,
+		boxed_members: boxed_members,
+		callees: check_package_callees(files),
+	}
+}
+
+/// **The shape walks of a package** (ADR-304 D4, ADR-type-kinds-v1 D1, D2 and
+/// D11) and what each walks, over its every file; `beside` holds the same of
+/// the functions other packages hand it a copy of (ADR-specialization-1 D9).
+pub fn check_program_walks(
+	files: ref Vec[ParsedView],
+	beside: ref collections::BTreeMap[String, String],
+) -> collections::BTreeMap[String, String] {
+	let mut walks_fields = beside.clone()
+	for file in files {
+		check_function_field_walks(file, walks_fields)
+	}
+	// A generic function handing its own type parameter to a shape walk is
+	// one itself (ADR-type-kinds-v1 D11).
+	let mut changed = true
+	while changed {
+		changed = false
+		for file in files {
+			changed = check_function_walks_through(file, walks_fields) || changed
+			changed = check_function_methods_through(file, walks_fields) || changed
+		}
+	}
+	return walks_fields
+}
