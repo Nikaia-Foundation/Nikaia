@@ -1,0 +1,286 @@
+The short checks (drive.nika -- --merge-check, warnings) of c82e46b3c6756ce97c3370f1eb6c9d2e2c2c6388, this lane's work merged with develop, are red: 2 steps red: nikaia test of the changed tests, scripts and areas; cargo test --test it
+
+Step lines:
+Gate: red 2 steps red: nikaia test of the changed tests, scripts and areas; cargo test --test it
+
+docs/briefs/tree/check.log (what failed in each failed job, then its last 200 lines):
+Gate: red 2 steps red: nikaia test of the changed tests, scripts and areas; cargo test --test it
+  program "a_generic_structs_field_a_mut_self_method_writes_is_followed" (tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika) ... FAILED
+  program "a_let_mut_of_a_call_is_read_through_its_fields" (tests/a_let_mut_of_a_call_is_read_through_its_fields.nika) ... FAILED
+  program "a_list_chosen_by_an_if_or_mapped_has_a_known_length" (tests/a_list_chosen_by_an_if_or_mapped_has_a_known_length.nika) ... FAILED
+  program "a_rule_claimed_before_a_call_inside_an_operand_is_proved" (tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika) ... FAILED
+  program "a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail" (tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika) ... FAILED
+  program "an_element_write_keeps_a_length_invariant" (tests/an_element_write_keeps_a_length_invariant.nika) ... FAILED
+  error[NK2105]: You're using `t.mask`, but `t` was bound to `t` by a `let`.
+  error[NK2105]: You're using `g.mask`, but `g` was bound to `g` by a `let`.
+  error[NK2105]: You're using `row.cols`, but `row` was bound to `r` by a `let`.
+  error[NK2105]: You're using `t.mask`, but `t` was bound to `t` by a `let`.
+  error[NK2105]: You're using `ring.slots`, but `ring` was bound to `r` by a `let`.
+  ---- type_rules::a_literal_in_another_file_is_checked stdout ----
+  error[NK2105]: You're using `ring.slots`, but `ring` was bound to `r` by a `let`.
+  error: test failed, to rerun pass `-p nikaia --test it`
+program "a_generic_structs_field_a_mut_self_method_writes_is_followed" (tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika) ... FAILED
+program "a_let_mut_of_a_call_is_read_through_its_fields" (tests/a_let_mut_of_a_call_is_read_through_its_fields.nika) ... FAILED
+program "a_list_chosen_by_an_if_or_mapped_has_a_known_length" (tests/a_list_chosen_by_an_if_or_mapped_has_a_known_length.nika) ... FAILED
+program "a_rule_claimed_before_a_call_inside_an_operand_is_proved" (tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika) ... FAILED
+program "a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail" (tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika) ... FAILED
+program "an_element_write_keeps_a_length_invariant" (tests/an_element_write_keeps_a_length_invariant.nika) ... FAILED
+error[NK2105]: You're using `t.mask`, but `t` was bound to `t` by a `let`.
+error[NK2105]: You're using `g.mask`, but `g` was bound to `g` by a `let`.
+error[NK2105]: You're using `row.cols`, but `row` was bound to `r` by a `let`.
+error[NK2105]: You're using `t.mask`, but `t` was bound to `t` by a `let`.
+error[NK2105]: You're using `ring.slots`, but `ring` was bound to `r` by a `let`.
+error[NK2105]: You're using `t.mask`, but `t` was bound to `t` by a `let`.
+test result: FAILED. 34 passed; 6 failed
+type_rules::a_literal_in_another_file_is_checked --- FAILED
+thread 'type_rules::a_literal_in_another_file_is_checked' (29831) panicked at crates/nikaia/tests/it/type_rules.rs:386:5:
+error[NK2105]: You're using `ring.slots`, but `ring` was bound to `r` by a `let`.
+test result: FAILED. 2816 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 330.57s
+error: test failed, to rerun pass `-p nikaia --test it`
+CHECK red
+2 steps red: nikaia test of the changed tests, scripts and areas; cargo test --test it
+
+nikaia test of the changed tests, scripts and areas
+running 40 tests
+program "a_bare_number_loop_variable_indexes_a_list_after_its_name_is_reused" (tests/a_bare_number_loop_variable_indexes_a_list_after_its_name_is_reused.nika) ... ok
+program "a_declaration_s_caret_ends_at_its_last_token" (tests/a_declaration_s_caret_ends_at_its_last_token.nika) ... ok
+program "a_field_a_mut_self_method_writes_is_followed" (tests/a_field_a_mut_self_method_writes_is_followed.nika) ... ok
+program "a_field_of_a_field_is_followed_through_literals_and_writes" (tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika) ... ok
+program "a_generic_structs_field_a_mut_self_method_writes_is_followed" (tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika) ... FAILED
+program "a_let_mut_of_a_call_is_read_through_its_fields" (tests/a_let_mut_of_a_call_is_read_through_its_fields.nika) ... FAILED
+program "a_let_mut_of_a_checked_literal_is_read_through_its_fields" (tests/a_let_mut_of_a_checked_literal_is_read_through_its_fields.nika) ... ok
+program "a_list_chosen_by_an_if_or_mapped_has_a_known_length" (tests/a_list_chosen_by_an_if_or_mapped_has_a_known_length.nika) ... FAILED
+program "a_list_made_in_an_inner_block_is_viewed_past_it" (tests/a_list_made_in_an_inner_block_is_viewed_past_it.nika) ... ok
+program "a_list_viewed_by_a_list_that_drops_entries_is_refused" (tests/a_list_viewed_by_a_list_that_drops_entries_is_refused.nika) ... ok
+program "a_list_viewed_through_a_lent_struct_is_not_changed" (tests/a_list_viewed_through_a_lent_struct_is_not_changed.nika) ... ok
+program "a_local_struct_of_views_a_method_stores_is_still_kept" (tests/a_local_struct_of_views_a_method_stores_is_still_kept.nika) ... ok
+program "a_local_struct_of_views_lent_through_a_loop_variable_is_not_kept" (tests/a_local_struct_of_views_lent_through_a_loop_variable_is_not_kept.nika) ... ok
+program "a_local_struct_of_views_lent_to_a_method_is_not_kept" (tests/a_local_struct_of_views_lent_to_a_method_is_not_kept.nika) ... ok
+program "a_method_named_push_leaves_a_lists_push_alone" (tests/a_method_named_push_leaves_a_lists_push_alone.nika) ... ok
+program "a_mut_parameter_with_two_views_calls_its_own_method" (tests/a_mut_parameter_with_two_views_calls_its_own_method.nika) ... ok
+program "a_name_lent_into_a_ref_field_is_not_moved_there" (tests/a_name_lent_into_a_ref_field_is_not_moved_there.nika) ... ok
+program "a_named_property_is_known_from_a_postcondition_and_a_rule" (tests/a_named_property_is_known_from_a_postcondition_and_a_rule.nika) ... ok
+program "a_rule_claimed_at_a_coalesce_return_is_proved" (tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika) ... ok
+program "a_rule_claimed_before_a_call_inside_an_operand_is_proved" (tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika) ... FAILED
+program "a_shadowed_receiver_that_keeps_a_struct_of_views_is_refused" (tests/a_shadowed_receiver_that_keeps_a_struct_of_views_is_refused.nika) ... ok
+program "a_statement_s_caret_ends_at_its_last_token" (tests/a_statement_s_caret_ends_at_its_last_token.nika) ... ok
+program "a_text_changed_through_a_mut_parameter_is_viewed_past_its_block" (tests/a_text_changed_through_a_mut_parameter_is_viewed_past_its_block.nika) ... ok
+program "a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail" (tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika) ... FAILED
+program "a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null" (tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika) ... ok
+program "a_value_viewed_past_its_block_lives_in_the_keep_of_its_viewer" (tests/a_value_viewed_past_its_block_lives_in_the_keep_of_its_viewer.nika) ... ok
+program "a_view_out_of_a_lent_struct_is_stored_in_a_mut_parameter" (tests/a_view_out_of_a_lent_struct_is_stored_in_a_mut_parameter.nika) ... ok
+program "a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields" (tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika) ... ok
+program "an_element_write_keeps_a_length_invariant" (tests/an_element_write_keeps_a_length_invariant.nika) ... FAILED
+program "an_option_made_in_the_call_is_bound_before_it_is_opened" (tests/an_option_made_in_the_call_is_bound_before_it_is_opened.nika) ... ok
+program "an_optional_argument_bound_before_its_call_is_lent" (tests/an_optional_argument_bound_before_its_call_is_lent.nika) ... ok
+program "an_unsafe_block_is_walked_with_what_is_known_where_it_stands" (tests/an_unsafe_block_is_walked_with_what_is_known_where_it_stands.nika) ... ok
+program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika) ... ok
+program "more_than_a_types_rule_says_is_not_known_of_a_value" (tests/more_than_a_types_rule_says_is_not_known_of_a_value.nika) ... ok
+program "text_made_by_a_coalesce_does_not_leave_its_block_as_a_view" (tests/text_made_by_a_coalesce_does_not_leave_its_block_as_a_view.nika) ... ok
+program "text_of_its_own_beside_a_view_in_a_coalesce_that_jumps" (tests/text_of_its_own_beside_a_view_in_a_coalesce_that_jumps.nika) ... ok
+program "the_type_rule_is_a_loop_invariant_in_a_mut_self_method" (tests/the_type_rule_is_a_loop_invariant_in_a_mut_self_method.nika) ... ok
+program "two_lists_built_together_are_as_long_as_each_other" (tests/two_lists_built_together_are_as_long_as_each_other.nika) ... ok
+program "type_rules_asserts_broken" (tests/type_rules_asserts_broken.nika) ... ok
+program "type_rules_asserts_found" (tests/type_rules_asserts_found.nika) ... ok
+
+failures:
+
+--- program "a_generic_structs_field_a_mut_self_method_writes_is_followed" (tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika)
+standard output (- expected, + printed):
+- 3 2 2
+error[NK2105]: You're using `t.mask`, but `t` was bound to `t` by a `let`.
+   --> tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika:32:58
+    |
+ 32 | \tlet mut t: T[String] = T { keys: [], mask: 1, items: 0 }
+    |                                                          ^
+    |
+    = note: `t` is a `T[?]`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `t.clone()`.
+
+
+--- program "a_let_mut_of_a_call_is_read_through_its_fields" (tests/a_let_mut_of_a_call_is_read_through_its_fields.nika)
+standard output (- expected, + printed):
+- grown
+error[NK2105]: You're using `g.mask`, but `g` was bound to `g` by a `let`.
+    --> tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:100:45
+     |
+ 100 | \tlet mut g: G[i64] = G { keys: [], mask: 3 }
+     |                                             ^
+     |
+     = note: `g` is a `G[?]`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `g.clone()`.
+
+
+--- program "a_list_chosen_by_an_if_or_mapped_has_a_known_length" (tests/a_list_chosen_by_an_if_or_mapped_has_a_known_length.nika)
+standard output (- expected, + printed):
+- 0 2 0
+- 2 0 2 2
+error[NK2105]: You're using `row.cols`, but `row` was bound to `r` by a `let`.
+    --> tests/a_list_chosen_by_an_if_or_mapped_has_a_known_length.nika:117:55
+     |
+ 117 | \tlet r = Row { cols: [1, 2], ks: [3, 4], constant: 4 }
+     |                                                       ^
+     |
+     = note: `row` is a `Row`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `row.clone()`.
+
+
+--- program "a_rule_claimed_before_a_call_inside_an_operand_is_proved" (tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika)
+standard output (- expected, + printed):
+- 18
+error[NK2105]: You're using `t.mask`, but `t` was bound to `t` by a `let`.
+   --> tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:39:39
+    |
+ 39 | \tlet mut t = T { slots: [7], mask: 1 }
+    |                                       ^
+    |
+    = note: `t` is a `T`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `t.clone()`.
+
+
+--- program "a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail" (tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika)
+standard output (- expected, + printed):
+- failed
+- 9
+- 4
+error[NK2105]: You're using `ring.slots`, but `ring` was bound to `r` by a `let`.
+   --> tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:49:42
+    |
+ 49 | \tlet mut r = Ring { slots: [1, 2, 3, 4] }
+    |                                          ^
+    |
+    = note: `ring` is a `Ring`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `ring.clone()`.
+
+
+--- program "an_element_write_keeps_a_length_invariant" (tests/an_element_write_keeps_a_length_invariant.nika)
+standard output (- expected, + printed):
+- 7 9 9 32
+error[NK2105]: You're using `t.mask`, but `t` was bound to `t` by a `let`.
+   --> tests/an_element_write_keeps_a_length_invariant.nika:29:49
+    |
+ 29 | \tlet mut t = T { ctrl: [0 as u8; 32], mask: 15 }
+    |                                                 ^
+    |
+    = note: `t` is a `T`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `t.clone()`.
+
+
+test result: FAILED. 34 passed; 6 failed
+
+cargo test --test it
+......i................................................................................ 1740/2829
+....................................................................................... 1827/2829
+....................................................................................... 1914/2829
+....................................................................................... 2001/2829
+....................................................................................... 2088/2829
+....................................................................................... 2175/2829
+....................................................................................... 2262/2829
+....................................................................................... 2349/2829
+....................................................................................... 2436/2829
+....................................................................................... 2523/2829
+.......................................................... 2581/2829
+type_rules::a_literal_in_another_file_is_checked --- FAILED
+....................................................................................... 2669/2829
+....................................................................................... 2756/2829
+.........................................................................
+failures:
+
+---- type_rules::a_literal_in_another_file_is_checked stdout ----
+
+thread 'type_rules::a_literal_in_another_file_is_checked' (29831) panicked at crates/nikaia/tests/it/type_rules.rs:386:5:
+warning[NK1300]: `Ring's rule slots.len() == CAP` is not proved: the rule does not read back as a claim the prover reads.
+  --> /home/user/Nikaia/target/check-tree/target/fast/nikaia-scratch/27533-18f489d49527f6a2/type-rules-file-literal-kept-1077/src/main.nika:2:13
+   |
+ 2 |     let r = Ring { slots: [1, 2, 3, 4] }
+   |             ^^^^^^
+   |
+   = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+   = note: `nikaia check --asserts` lists every claim and why it is not proved.
+   = note: `unproved-claims = "warn"` lets this build through: the claim is checked when the program runs, and a false one stops it there.
+   = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+warning[NK1300]: `assert(ring.slots.len() == CAP; message: "the rule of `Ring`: a ring has CAP slots")` is not proved: `ring` is not a whole number the prover reads.
+  --> /home/user/Nikaia/target/check-tree/target/fast/nikaia-scratch/27533-18f489d49527f6a2/type-rules-file-literal-kept-1077/src/main.nika:2:13
+   |
+ 2 |     let r = Ring { slots: [1, 2, 3, 4] }
+   |             ^^^^^^
+   |
+   = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+   = note: `nikaia check --asserts` lists every claim and why it is not proved.
+   = note: `unproved-claims = "warn"` lets this build through: the claim is checked when the program runs, and a false one stops it there.
+   = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK2105]: You're using `ring.slots`, but `ring` was bound to `r` by a `let`.
+  --> /home/user/Nikaia/target/check-tree/target/fast/nikaia-scratch/27533-18f489d49527f6a2/type-rules-file-literal-kept-1077/src/main.nika:2:41
+   |
+ 2 |     let r = Ring { slots: [1, 2, 3, 4] }
+   |                                         ^
+   |
+   = note: `ring` is a `Ring`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+   = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+   = help: If both need it, hand over a copy: `ring.clone()`.
+
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    type_rules::a_literal_in_another_file_is_checked
+
+test result: FAILED. 2816 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 330.57s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+2 steps red: nikaia test of the changed tests, scripts and areas; cargo test --test it
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+5212dd7b46 A read made before a taking at the same place is not after it (Part of #5052)
+c82e46b3c6 Merge remote-tracking branch 'origin/develop' into develop
+84bb5eea83 The inclusive ranges of two #5178 tests say that they are meant
+4ec58d835f Merge remote-tracking branch 'origin/develop' into develop
+9e608b00f3 Merge remote-tracking branch 'origin/develop' into develop
+04e65409ac Text made beside a view in a `??` that jumps is read as a view
+db01173410 The known defect of text made beside a view in a `??` chain that jumps
+c975d53e9a Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c3d63c5771 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+506e96b7d4 The list's source is filed under a guard that bounds its name
+c1422453ef Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+97d491de68 A list, a map or a struct viewed past its block lives in the keep of what views it
+8d60822241 The known defect of a list made in an inner block and viewed past it
+270e616993 known: a_bare_number_loop_variable_indexes_a_list_after_its_name_is_reused.nika passes, moved into tests/
+86bff74a82 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+74eeb9a2b7 The syntax tree says how nested names are bound, and the views count their indexes again
+66c6d84937 Merge remote-tracking branch 'origin/develop' into develop
+7152726a8b The syntax tree's nodes say the words, marks and further names written with them
+5779116f1f An option made in the call is bound before it is opened
+0279b08ffe A struct of views lent to a method of a loop variable is not kept
+44770fc803 The known defect of a struct of views lent to a method of a loop variable
+a49a0e0117 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+63cbc85374 A name lent into a `ref` field of a struct literal is not taken for a move
+703f9999ea A view out of a lent struct can be stored in a `mut` parameter
+004fc1a1dd The known defect of a view out of a lent struct stored in a `mut` parameter
+b58839c6e6 A node's place in the tree ends at its last token
+c27e12d382 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+12cccdf948 Merge origin/develop into the tree lane
+0fe9025e33 The methods that only read a struct of views are asked for at the call, not gathered up front
+7c1f33d8f3 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+38cd0d0e8d The new unproved checks of the batch are guarded where their values arrive
+a51f8b0388 A local struct of views lent to a method is not kept past the call
+76c90c6f8a The syntax tree says the words written with a node, and what a typed rule is in it
+ebb752642f A program's syntax tree as JSON: the walk and its document (ADR-check-tree-v1)
+81467bdd69 Three lowering defects a walk over the syntax tree met
+d950873ef4 The compiler's own package has its syntax tree printed too (ADR-check-tree-v1 D8)
+3083f8ddf1 Decide `check --tree`: a program's syntax tree as JSON
+
+Briefs and reports of this batch (docs/briefs/tree/unpushed.txt, untracked working files):
+docs/briefs/tree/qa/qa-task.md
+docs/briefs/tree/qa/qa-task.md.report.md
+/home/user/Nikaia/docs/briefs/tree/issue-5178.md
+/home/user/Nikaia/docs/briefs/tree/issue-5178.md.report.md
+docs/briefs/tree/qa/qa-task.md
+docs/briefs/tree/qa/qa-task.md.report.md
