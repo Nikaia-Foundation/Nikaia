@@ -332,7 +332,7 @@ fn driver(parsed: &Parsed, ask: &Ask<'_>) -> Result<String, Wall> {
         &parsed.interner,
         &parsed.aliases,
         &parsed.program,
-        crate::contracts::std_ledger(),
+        crate::build_state::std_ledger(),
         ask.result,
         ask.grammar,
         ask.rule,
@@ -353,7 +353,7 @@ struct Driver<'a> {
     others: Vec<&'a Parsed>,
     /// The package's ledger over the grammar's file and those beside it,
     /// inferred the first time a file beside it is lowered.
-    ledger: std::cell::OnceCell<std::sync::Arc<crate::contracts::Ledger>>,
+    ledger: std::cell::OnceCell<std::sync::Arc<nikaia_compiler::ty::Ledger>>,
 }
 
 impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
@@ -379,11 +379,11 @@ impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
         let ledger = self.ledger.get_or_init(|| {
             std::sync::Arc::new(crate::contracts::infer_package(
                 &all,
-                crate::contracts::std_ledger(),
+                crate::build_state::std_ledger(),
             ))
         });
         let provenance =
-            crate::trust::trust_analyse(self.parsed, crate::contracts::std_ledger()).provenance;
+            crate::trust::trust_analyse(self.parsed, crate::build_state::std_ledger()).provenance;
         let unit = &crate::comptime_run::without_foreign(&self.beside[index], ledger);
         crate::emit::emit_module_body_at(
             unit,
@@ -391,7 +391,7 @@ impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
             crate::emit::Build::default(),
             provenance,
             ledger,
-            &std::sync::Arc::new(crate::contracts::Ledger::blank()),
+            &std::sync::Arc::new(nikaia_compiler::ty::Ledger::blank()),
             false,
             // The run's own sub-program computes nothing itself (#2153).
             &crate::assets::Reads::none().building_nowhere(),
@@ -406,7 +406,7 @@ impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
     fn dependency_modules(&self) -> Option<String> {
         let packages = crate::comptime_run::by_package(&self.others);
         let provenance =
-            crate::trust::trust_analyse(self.parsed, crate::contracts::std_ledger()).provenance;
+            crate::trust::trust_analyse(self.parsed, crate::build_state::std_ledger()).provenance;
         crate::comptime_run::dependency_modules(
             &self.others,
             &packages,

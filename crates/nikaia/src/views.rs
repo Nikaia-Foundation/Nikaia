@@ -19,9 +19,9 @@ use std::collections::{HashMap, HashSet};
 use winnow_grammar::Symbol as Ident;
 
 use crate::ast::Expr;
-use crate::contracts::Ledger;
 use crate::parser::Parsed;
 use nikaia_compiler::check_state::CheckFinding as Finding;
+use nikaia_compiler::ty::Ledger;
 
 pub use nikaia_compiler::views::{Destination, Stored};
 
@@ -46,40 +46,6 @@ pub fn result_package(
     library: &Ledger,
 ) -> nikaia_compiler::views::ResultPackage {
     nikaia_compiler::views::result_package(&asked(parsed, own, library))
-}
-
-/// `result_sources` with the package's part made once by the caller.
-pub fn result_sources_in(
-    parsed: &Parsed,
-    own: &Ledger,
-    library: &Ledger,
-    package: &nikaia_compiler::views::ResultPackage,
-    lets: &LetTypes,
-) -> Vec<nikaia_compiler::views::ResultSource> {
-    nikaia_compiler::views::result_sources_in(
-        &asked(parsed, own, library),
-        package,
-        lets,
-        &parsed.program.items,
-        &mut |value: &Expr| own_buffer(parsed, value, own, library),
-    )
-}
-
-/// `places_stored` with the package's part made once by the caller.
-pub fn places_stored_in(
-    parsed: &Parsed,
-    own: &Ledger,
-    library: &Ledger,
-    package: &nikaia_compiler::views::ResultPackage,
-    lets: &LetTypes,
-) -> Vec<nikaia_compiler::views::PlacesStored> {
-    nikaia_compiler::views::places_stored_in(
-        &asked(parsed, own, library),
-        package,
-        lets,
-        &parsed.program.items,
-        &mut |value: &Expr| own_buffer(parsed, value, own, library),
-    )
 }
 
 /// The parameters the emitter writes as views of the subject's buffer, by the

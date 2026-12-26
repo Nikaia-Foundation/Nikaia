@@ -22,9 +22,9 @@ use nikaia_compiler::prover_solver::SolverAnswer;
 use nikaia_compiler::prover_state::ProverState;
 
 use crate::ast::{Expr, Item, Stmt};
-use crate::contracts::Ledger;
 use crate::parser::Parsed;
 use nikaia_compiler::check_state::CheckFinding as Finding;
+use nikaia_compiler::ty::Ledger;
 
 // **What the prover hands the rest of the compiler** is
 // `tools/prover_results.nika` (ADR-294, #436).

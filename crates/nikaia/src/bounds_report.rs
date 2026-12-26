@@ -22,11 +22,11 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // enough.
 
 use crate::bounds::{BoundsChecks, OverflowChecks};
-use crate::contracts::Ledger;
 use crate::parser::Parsed;
 use nikaia_compiler::bounds_report::{
     BoundsReportFacts, bounds_report_checked, bounds_report_trace, bounds_report_trace_rows,
 };
+use nikaia_compiler::ty::Ledger;
 
 /// **The line `--bounds-trace` asks about** (#1495), `LINE` or `FILE:LINE`,
 /// set once from the command line: a development aid, read where a report is

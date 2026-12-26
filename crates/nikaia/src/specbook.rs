@@ -226,7 +226,7 @@ fn reach_spread(
     crate::text_tiers::refine(&mut parsed);
     let place = reads.build_time_dir().place();
     let own = crate::comptime_run::defaults_compiled_in(place, || crate::contracts::infer(&parsed));
-    let library = crate::contracts::std_ledger();
+    let library = crate::build_state::std_ledger();
     let found = crate::check::check_against(
         &parsed,
         &[],

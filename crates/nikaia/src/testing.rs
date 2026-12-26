@@ -69,12 +69,14 @@ pub mod comptime_run {
 }
 
 pub mod contracts {
-    pub use crate::contracts::{
-        FnContract, INFERENCE, Ledger, Lock, Provenance, STD, Signature, Sync, TypeContract,
-        infer_package_parallel,
-    };
+    pub use crate::build_state::STD;
+    pub use crate::contracts::infer_package_parallel;
+    pub use crate::ledger_columns::LEDGER_INFERENCE as INFERENCE;
     pub use nikaia_compiler::contracts_core::{contracts_arguments, contracts_sync_from};
     pub use nikaia_compiler::ledger::signature_of;
+    pub use nikaia_compiler::ty::{
+        FnContract, Ledger, Lock, Provenance, Signature, Sync, TypeContract,
+    };
 
     pub mod order {
         pub use crate::ledger_columns::{
@@ -91,8 +93,8 @@ pub mod contracts {
         /// `threads.nika`'s `crossing`, through the two ledgers.
         pub fn crossing(
             ty: &nikaia_compiler::ty::Ty,
-            own: &crate::contracts::Ledger,
-            library: &crate::contracts::Ledger,
+            own: &nikaia_compiler::ty::Ledger,
+            library: &nikaia_compiler::ty::Ledger,
             into: Destination,
         ) -> Crossing {
             nikaia_compiler::threads::crossing(
@@ -141,8 +143,11 @@ pub mod contracts {
         pub use nikaia_compiler::ty::{Held, State};
 
         /// What the tether analysis says of a unit, against `std`'s ledger.
-        pub fn report(parsed: &crate::parser::Parsed, ledger: &crate::contracts::Ledger) -> String {
-            crate::ledger_columns::tether_report(parsed, ledger, crate::contracts::std_ledger())
+        pub fn report(
+            parsed: &crate::parser::Parsed,
+            ledger: &nikaia_compiler::ty::Ledger,
+        ) -> String {
+            crate::ledger_columns::tether_report(parsed, ledger, crate::build_state::std_ledger())
                 .as_str()
                 .to_owned()
         }

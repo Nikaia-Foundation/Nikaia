@@ -347,8 +347,8 @@ fn walked_in(
 			(callee.clone(), moved)
 		}).collect(),
 		package: ask.package?.check,
-		raw_sinks_warn: contracts::raw_sinks_are_warn(),
-		races: contracts::program_races_table(),
+		raw_sinks_warn: build_state::raw_sinks_are_warn(),
+		races: build_state::program_races_table(),
 	}
 	let mut state = hollow(ask.computes, ask.harvesting)
 	let began = proofs::walk_begins()
@@ -971,7 +971,7 @@ impl compiler::CheckWalkedPasses for Host {
 		// Kept for the emitter only where they were made against `std`
 		// alone, as it makes them (#727).
 		let mut kept: Vec[compiler::BufferPlan]? = null
-		if self.library == contracts::std_ledger() {
+		if self.library == build_state::std_ledger() {
 			kept = plans.clone()
 		}
 		return (kept, tether_refusals_of(plans))
@@ -1028,7 +1028,7 @@ impl Host {
 
 /// The loops of `parsed` that can fail, by their node.
 pub fn fallible_loops(parsed: ref Parsed) -> collections::BTreeSet[i64] sync {
-	return fallible_loops_against(parsed, contracts::infer(parsed))
+	return fallible_loops_against(parsed, infer(parsed))
 }
 
 /// `fallible_loops`, against a ledger at hand.
@@ -1114,7 +1114,7 @@ pub fn propagation_against_indexed(
 
 /// `std`'s ledger with what a program's described dependencies add.
 pub fn propagation_library(described: ref compiler::Ledger) -> compiler::Ledger sync {
-	let mut library = contracts::std_library()
+	let mut library = std_library()
 	compiler::check_walked_with_described(library, described)
 	return library
 }

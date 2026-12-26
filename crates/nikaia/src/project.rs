@@ -50,11 +50,11 @@ use orchestrator::project::{
 };
 
 use crate::check::{self};
-use crate::contracts::Ledger;
 use crate::emit::Build;
 use crate::manifest::{Dependency, Manifest};
 use crate::sysroot::{Codegen, Sysroot};
 use crate::{assets, diagnostics, modules, refuse, refused};
+use nikaia_compiler::ty::Ledger;
 
 /// The extension a Nikaia source carries, and therefore the argument the
 /// wrapper is looking for in a `rustc` command line.
@@ -191,11 +191,11 @@ impl Settings {
             // The program's own `[trust]` (ADR-trust-v1 D3): the std ledger
             // every analysis of this process reads follows it.
             settings.words.trust = manifest.file().trust.clone();
-            crate::contracts::program_trust(&settings.words.trust);
+            crate::build_state::program_trust(&settings.words.trust);
             // The program's own `[races]` (ADR-races-v1 D7): what the check
             // of every unit of this process refuses, warns of or lets pass.
             settings.words.races = manifest.file().races.clone();
-            crate::contracts::program_races(&settings.words.races);
+            crate::build_state::program_races(&settings.words.races);
             settings
         })
     }
@@ -204,14 +204,14 @@ impl Settings {
     /// target's words and the optimizations, in that order, after the words
     /// `project_settings` checked.
     fn of(words: ProjectWords) -> Result<Settings> {
-        crate::contracts::environment_untrusted(words.environment == "untrusted");
-        crate::contracts::program_trust(&words.trust);
-        crate::contracts::program_races(&words.races);
+        crate::build_state::environment_untrusted(words.environment == "untrusted");
+        crate::build_state::program_trust(&words.trust);
+        crate::build_state::program_races(&words.races);
         project_settings::symbol_prefix(&words.symbol_prefix).map_err(refusal)?;
         let mut build = Build::parse(&words.target, &words.reentrancy_check)?;
         // The build's target narrows the std ledger's `sync = true` where an
         // entry names it in `pauses-on` (ADR-blocking-calls-v1 D4).
-        crate::contracts::build_target(&build.target.name());
+        crate::build_state::build_target(&build.target.name());
         build.task_view = crate::emit::TaskView::parse(&words.task_view)
             .map_err(|thrown| refused!("{thrown}"))?;
         optimizations(&words.optimization)?;
@@ -267,7 +267,7 @@ impl Settings {
         self.words.environment =
             project_settings::project_settings_environment(&self.words, environment)
                 .map_err(refusal)?;
-        crate::contracts::environment_untrusted(self.words.environment == "untrusted");
+        crate::build_state::environment_untrusted(self.words.environment == "untrusted");
         Ok(())
     }
 
@@ -276,7 +276,7 @@ impl Settings {
     pub fn sinks(&mut self, raw_sinks: Option<&str>, allow: &[String]) -> Result<()> {
         self.words.raw_sinks = project_settings::project_settings_raw_sinks(&self.words, raw_sinks)
             .map_err(refusal)?;
-        crate::contracts::raw_sinks_warn(self.words.raw_sinks == "warn");
+        crate::build_state::raw_sinks_warn(self.words.raw_sinks == "warn");
         let flags: Vec<String> = allow.iter().map(|word| word.to_text()).collect();
         self.words.allow = project_settings::project_settings_allowed(&self.words.allow, &flags)
             .map_err(refusal)?;
@@ -3432,7 +3432,7 @@ pub fn explain_keeping(
         program,
         settings,
         reads,
-        library: crate::contracts::std_ledger(),
+        library: crate::build_state::std_ledger(),
         newly,
         kept: RefCell::new(BTreeMap::new()),
         tethers,
@@ -3494,7 +3494,7 @@ fn tethers_report(
     crate::ledger_columns::tether_report(
         &unit.parsed,
         &program.contracts,
-        crate::contracts::std_ledger(),
+        crate::build_state::std_ledger(),
     ) + &nikaia_compiler::tether::reuses_report(
         &propagation_of(program, reads, at, package).narrated,
         &unit.source,
@@ -6006,13 +6006,13 @@ pub fn build_time_tree() -> (PathBuf, String) {
         // sub-builds still get a tree of their own, for this machine. The
         // program's `[trust]` is kept: these settings are no program's
         // (ADR-trust-v1 D3).
-        let trust = crate::contracts::program_trust_table();
-        let races = crate::contracts::program_races_table();
-        let target = crate::contracts::build_target_name();
+        let trust = crate::build_state::program_trust_table();
+        let races = crate::build_state::program_races_table();
+        let target = crate::build_state::build_target_name();
         let resolved = Settings::resolve(&manifest, None);
-        crate::contracts::program_trust(&trust);
-        crate::contracts::program_races(&races);
-        crate::contracts::build_target(&target);
+        crate::build_state::program_trust(&trust);
+        crate::build_state::program_races(&races);
+        crate::build_state::build_target(&target);
         match resolved {
             Ok(settings) => {
                 let codegen = Codegen::new(

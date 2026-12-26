@@ -87,7 +87,7 @@ pub fn beneath_views<'a>(files: impl Iterator<Item = &'a Parsed>) -> BTreeMap<St
 /// One file, against the published fields of its package's files
 /// (`tier_refine`), with `std`'s ledger.
 pub fn refine_with(parsed: &mut Parsed, beside: &TierBeside) {
-    let library = crate::contracts::std_ledger();
+    let library = crate::build_state::std_ledger();
     // Built once: every proved condition is parsed and refined here, and
     // `std`'s ledger never changes, so neither does its index.
     static METHODS: std::sync::OnceLock<nikaia_compiler::ty::MethodIndex> =

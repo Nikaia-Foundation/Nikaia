@@ -32,7 +32,7 @@ pub(crate) fn evaluate(
     beside: &[&Parsed],
     reads: &Reads,
     known: impl Fn(&str) -> Option<BuildValue>,
-    outer: Option<(&crate::contracts::Ledger, &crate::contracts::Ledger)>,
+    outer: Option<(&nikaia_compiler::ty::Ledger, &nikaia_compiler::ty::Ledger)>,
 ) -> Result<BuildValue, BtRefusal> {
     let mut units: Vec<&Parsed> = vec![parsed];
     units.extend(beside.iter().copied());
@@ -51,7 +51,10 @@ struct Host<'h> {
     units: &'h [&'h Parsed],
     reads: &'h Reads,
     known: &'h dyn Fn(&str) -> Option<BuildValue>,
-    outer: Option<(&'h crate::contracts::Ledger, &'h crate::contracts::Ledger)>,
+    outer: Option<(
+        &'h nikaia_compiler::ty::Ledger,
+        &'h nikaia_compiler::ty::Ledger,
+    )>,
 }
 
 impl BtHost for Host<'_> {

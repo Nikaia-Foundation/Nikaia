@@ -85,6 +85,83 @@ touches = []
 throws = []
 signature = "() -> String"
 
+# This compiler's version, the Cargo package's, as a ledger's header records
+# it.
+[fn."build_env::package_version"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"
+
+# **What this process holds for its build, `src/build_state.rs`**
+# (ADR-platform-layer-v1 D2, #4183): the settings resolved once, one accessor
+# each, and the ledgers made once a key and kept for the process.
+
+# `std.contracts`, embedded as the library ships it.
+[fn."build_state::std_text"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"
+
+# `std`'s ledger with its described Rust, one per build's settings.
+[fn."build_state::std_ledger"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> ref compiler::Ledger"
+
+# The program's `[trust]` (ADR-trust-v1 D1-D3).
+[fn."build_state::program_trust_table"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> Vec[String]"
+
+# The program's `[races]`, as `KIND:LEVEL` (ADR-races-v1 D7).
+[fn."build_state::program_races_table"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> Vec[String]"
+
+# The build's target, empty for the host (ADR-blocking-calls-v1 D4).
+[fn."build_state::build_target_name"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"
+
+# Whether the build's environment is untrusted (ADR-397 D4).
+[fn."build_state::environment_is_untrusted"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> bool"
+
+# Whether this build is at `raw-sinks = "warn"` (ADR-raw-sinks-1 D3, D7).
+[fn."build_state::raw_sinks_are_warn"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> bool"
+
 # **The build cache, `orchestrator::cache`** (#4181 m6): a crate of its own
 # that `crates/nikaia` links, reached from its Nikaia by the crate's name,
 # reviewed against `crates/orchestrator/src/cache.rs`.
@@ -212,39 +289,6 @@ touches = []
 throws = []
 signature = "(parsed: ref Parsed, expr: ref compiler::Expr) -> Vec[compiler::Expr]"
 
-
-# Whether this build is at `raw-sinks = "warn"` (ADR-raw-sinks-1 D3, D7):
-# set once when the settings are resolved.
-[fn."contracts::raw_sinks_are_warn"]
-pub = false
-panics = false
-sync = true
-touches = []
-throws = []
-signature = "() -> bool"
-
-# This compiler's name and version, as a ledger's header records it: the
-# Cargo package's version, which only the Rust host knows
-# (ADR-platform-layer-v1).
-[fn."contracts::toolchain"]
-pub = false
-panics = false
-sync = true
-touches = []
-throws = []
-signature = "() -> String"
-
-# **The ledger's pass over a package** (`contracts/mod.rs`): the ledger, each
-# unit's check and what the `sync` inference learned. `beside` are files the
-# units see but do not publish; `proved_as` and `walked_as` name, per unit,
-# the parse its proof is handed to or taken from; `parallel` runs the units
-# on every core; `told` says the build's notes.
-[fn."contracts::infer_package_with"]
-pub = false
-sync = true
-touches = []
-throws = []
-signature = "(units: ref Vec[ref Parsed], beside: ref Vec[ref Parsed], proved_as: ref Vec[(ref Parsed)?], walked_as: ref Vec[(ref Parsed)?], library: ref compiler::Ledger, parallel: bool, told: bool) -> (compiler::Ledger, Vec[Checked], compiler::ModulesNoted)"
 
 # **What the bounds walk proved of a unit** (`bounds.rs`): the index nodes,
 # the arithmetic and the negations no check is left for, and what its calls
@@ -437,6 +481,24 @@ touches = []
 throws = []
 signature = "(ref self) -> ref grammar_run::BuildTimeDir"
 
+# These reads, building a grammar's run at `at`.
+[fn."assets::Reads::building_in"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "(self, at: ref fs::Path) -> assets::Reads"
+
+# These reads, with nowhere to build (ADR-321 D19).
+[fn."assets::Reads::building_nowhere"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "(self) -> assets::Reads"
+
 # The directory build-time code is compiled in, or none (`grammar_run.rs`).
 [type."grammar_run::BuildTimeDir"]
 pub = false
@@ -449,6 +511,15 @@ sync = true
 touches = []
 throws = []
 signature = "(ref self) -> bool"
+
+# Where this build-time directory builds, where it has a place.
+[fn."grammar_run::BuildTimeDir::place"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "(ref self) -> (ref fs::Path)?"
 
 # What a run there may spend.
 [fn."grammar_run::BuildTimeDir::bounds"]
@@ -485,6 +556,25 @@ touches = []
 throws = []
 keeps = ["bounds"]
 signature = "(files: ref Vec[ref Parsed], here: i64, bound: ref String, value: ref compiler::Expr, ty: ref compiler::Ty, known: fn(ref String) -> compiler::BuildValue? sync, typed: fn(ref String) -> compiler::Ty? sync, library: ref compiler::Ledger, build_time_dir: ref grammar_run::BuildTimeDir, bounds: comptime_run::Bounds, outer: ref compiler::Ledger, keys: ref comptime_run::ProgramKeys) -> compiler::CheckComputed"
+
+# The build-time directory defaults are compiled in now, where a build set
+# one.
+[fn."comptime_run::defaults_build_time_dir"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "() -> Shared[grammar_run::BuildTimeDir]?"
+
+# What the program's ledger recorded for option `at` of `key`, or with
+# `field` for field `at` of the struct `key`, where a run's sub-program is
+# read.
+[fn."comptime_run::known_default"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "(package: (ref String)?, key: ref String, at: i64, field: bool) -> String?"
 
 # The CPU level the build names, empty for the baseline.
 [fn."comptime_run::cpu_level"]
@@ -529,6 +619,15 @@ touches = []
 throws = []
 signature = "(parsed: ref Parsed, beside: ref Vec[ref Parsed], facts: ref compiler::CheckFacts, ledgers: ref Vec[ref compiler::Ledger]) -> compiler::BoundsFound"
 
+# Whether `text` reads back as a condition over `names`
+# (ADR-prover-stated-facts-v1 D3).
+[fn."prove::reads_back"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "(text: ref String, names: ref collections::BTreeSet[String]) -> bool"
+
 # **Every `assert` of a unit proved**: `run` computes a call a claim reads
 # where `runs` says the build can, `related` finds how results relate.
 [fn."prove::prove"]
@@ -570,39 +669,6 @@ sync = true
 touches = []
 throws = []
 signature = "(ref self, func: ref compiler::Expr, arity: i64, receiver: bool) -> (Vec[winnow_grammar::Symbol], compiler::Expr)"
-
-# A file's own ledger, inferred.
-[fn."contracts::infer"]
-pub = false
-sync = true
-touches = []
-throws = []
-signature = "(parsed: ref Parsed) -> compiler::Ledger"
-
-# `std`'s ledger with its described Rust, a copy to build on.
-[fn."contracts::std_library"]
-pub = false
-sync = true
-touches = []
-throws = []
-signature = "() -> compiler::Ledger"
-
-# `std`'s ledger with its described Rust.
-[fn."contracts::std_ledger"]
-pub = false
-panics = false
-sync = true
-touches = []
-throws = []
-signature = "() -> ref compiler::Ledger"
-
-# The program's tasks as the race reports name them, set once a build.
-[fn."contracts::program_races_table"]
-pub = false
-sync = true
-touches = []
-throws = []
-signature = "() -> Vec[String]"
 
 # What `--asserts` says of a file's derived bounds, and the rules it used.
 [fn."bounds_report::derived"]

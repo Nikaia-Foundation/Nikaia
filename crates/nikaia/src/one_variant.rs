@@ -22,7 +22,7 @@ pub(crate) fn expand(parsed: &mut Parsed) -> anyhow::Result<()> {
         &interner,
         &mut |s| interner.intern_string(s),
         &parsed.aliases,
-        crate::contracts::std_ledger(),
+        crate::build_state::std_ledger(),
         &mut parsed.program.items,
         &spans,
     );

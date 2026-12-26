@@ -108,7 +108,7 @@ pub fn proven(
     parsed: &Parsed,
     beside: &[&Parsed],
     facts: &nikaia_compiler::check_facts::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
+    ledgers: &[&nikaia_compiler::ty::Ledger],
     nonnegative: &BTreeSet<i64>,
     through_loops: bool,
 ) -> Proven {
@@ -156,7 +156,7 @@ pub fn proven_for_lowering(
     parsed: &Parsed,
     beside: &[&Parsed],
     facts: &nikaia_compiler::check_facts::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
+    ledgers: &[&nikaia_compiler::ty::Ledger],
     hashed: &Hashed,
     book_written: bool,
 ) -> Proven {
@@ -234,7 +234,7 @@ pub fn walk_as(walker: String) {
 fn viewed(
     parsed: &Parsed,
     facts: &nikaia_compiler::check_facts::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
+    ledgers: &[&nikaia_compiler::ty::Ledger],
     hashed: &Hashed,
 ) -> Option<WalkView> {
     use nikaia_compiler::walk_view;
@@ -288,8 +288,8 @@ pub use nikaia_compiler::walk_view::WalkView;
 /// Of `ledgers`, what `view` hands a walk; as they are where there is none.
 fn ledgers_seen(
     view: Option<&WalkView>,
-    ledgers: &[&crate::contracts::Ledger],
-) -> Vec<crate::contracts::Ledger> {
+    ledgers: &[&nikaia_compiler::ty::Ledger],
+) -> Vec<nikaia_compiler::ty::Ledger> {
     view.map_or_else(Vec::new, |view| {
         ledgers
             .iter()
@@ -391,8 +391,8 @@ impl Entry {
 /// in `lower-std`, which keeps what a proof read by them, and none in any other
 /// run.
 pub fn ledgers_told(
-    own: &crate::contracts::Ledger,
-    library: &crate::contracts::Ledger,
+    own: &nikaia_compiler::ty::Ledger,
+    library: &nikaia_compiler::ty::Ledger,
 ) -> Vec<String> {
     if WALKER.get().is_none() {
         return Vec::new();
@@ -407,8 +407,8 @@ pub fn ledgers_told(
 pub fn required(
     parsed: &Parsed,
     at: i64,
-    own: &crate::contracts::Ledger,
-    library: &crate::contracts::Ledger,
+    own: &nikaia_compiler::ty::Ledger,
+    library: &nikaia_compiler::ty::Ledger,
     told: &[String],
     claims: &BTreeSet<(i64, i64)>,
     comptimes: &crate::prove::Comptimes,
@@ -531,7 +531,7 @@ fn walks_root() -> std::path::PathBuf {
 fn walk_key(
     parsed: &Parsed,
     facts: &nikaia_compiler::check_facts::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
+    ledgers: &[&nikaia_compiler::ty::Ledger],
     hashed: Option<&Hashed>,
 ) -> Option<String> {
     walk_key_asked(parsed, &asked_of(facts, ledgers, hashed))
@@ -762,7 +762,7 @@ pub fn proven_taken(
     parsed: &Parsed,
     beside: &[&Parsed],
     facts: &nikaia_compiler::check_facts::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
+    ledgers: &[&nikaia_compiler::ty::Ledger],
 ) -> Proven {
     let held = LEDGER_PROOFS
         .lock()
@@ -786,7 +786,7 @@ pub fn proven_kept(
     parsed: &Parsed,
     beside: &[&Parsed],
     facts: &nikaia_compiler::check_facts::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
+    ledgers: &[&nikaia_compiler::ty::Ledger],
 ) -> Option<Proven> {
     let kept = LEDGER_PROOFS.lock().ok()?;
     let (question, proven) = kept.as_ref()?.get(&unit_of(parsed))?;
@@ -804,7 +804,7 @@ pub fn proven_kept_or_walked(
     parsed: &Parsed,
     beside: &[&Parsed],
     facts: &nikaia_compiler::check_facts::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
+    ledgers: &[&nikaia_compiler::ty::Ledger],
 ) -> Proven {
     if let Some(kept) = proven_kept(parsed, beside, facts, ledgers) {
         return kept;
@@ -874,7 +874,7 @@ pub fn found(
     parsed: &Parsed,
     beside: &[&Parsed],
     facts: &nikaia_compiler::check_facts::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
+    ledgers: &[&nikaia_compiler::ty::Ledger],
     hashed: &Hashed,
     book_written: bool,
 ) -> Found {
@@ -902,7 +902,7 @@ pub(crate) fn found_walked(
     parsed: &Parsed,
     beside: &[&Parsed],
     facts: &nikaia_compiler::check_facts::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
+    ledgers: &[&nikaia_compiler::ty::Ledger],
 ) -> Found {
     found_seen(parsed, beside, None, facts, ledgers)
 }
@@ -913,7 +913,7 @@ fn found_seen(
     beside: &[&Parsed],
     view: Option<&WalkView>,
     facts: &nikaia_compiler::check_facts::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
+    ledgers: &[&nikaia_compiler::ty::Ledger],
 ) -> Found {
     let across = across_seen(parsed, view);
     let seen = ledgers_seen(view, ledgers);
@@ -1046,7 +1046,7 @@ fn question_of(
     parsed: &Parsed,
     beside: &[&Parsed],
     facts: &nikaia_compiler::check_facts::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
+    ledgers: &[&nikaia_compiler::ty::Ledger],
 ) -> Vec<u64> {
     question_asked(
         parsed,
@@ -1088,10 +1088,10 @@ fn question_asked(parsed: &Parsed, beside: &[&Parsed], asked: &Asked, reads: u64
 /// as nothing. Where `hashed` holds a layer, the layers from it on are read
 /// once for every question that reads them (#4224), and only the keys of
 /// the layers before it again.
-fn ledger_reads(layers: &[&crate::contracts::Ledger], hashed: Option<&Hashed>) -> u64 {
+fn ledger_reads(layers: &[&nikaia_compiler::ty::Ledger], hashed: Option<&Hashed>) -> u64 {
     let key_reads = |key: &String| -> u64 {
         use std::hash::Hasher as _;
-        let entries: Vec<&crate::contracts::FnContract> =
+        let entries: Vec<&nikaia_compiler::ty::FnContract> =
             layers.iter().filter_map(|l| l.functions.get(key)).collect();
         let text = nikaia_compiler::bounds_matched::bm_key_reads(key, &entries);
         if text.is_empty() {
@@ -1162,7 +1162,7 @@ struct Asked {
 /// again (#4224).
 fn asked_of(
     facts: &nikaia_compiler::check_facts::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
+    ledgers: &[&nikaia_compiler::ty::Ledger],
     hashed: Option<&Hashed>,
 ) -> Asked {
     use nikaia_compiler::bounds_proven::bp_facts_text;
@@ -1204,13 +1204,13 @@ fn hashed_thrice(write: impl FnOnce(&mut Digest)) -> [u64; 3] {
 /// Whether the walk reads a `String` method of `ledgers` as its `str` twin:
 /// the last ledger's twins agree (`bm_text_twins_agree`; `std`'s worked out
 /// once), and no ledger before it, which would answer first, names either.
-fn text_twins_alike(ledgers: &[&crate::contracts::Ledger]) -> bool {
+fn text_twins_alike(ledgers: &[&nikaia_compiler::ty::Ledger]) -> bool {
     use nikaia_compiler::bounds_matched::{bm_names_text, bm_text_twins_agree};
     static STD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let Some((last, before)) = ledgers.split_last() else {
         return true;
     };
-    let agree = if std::ptr::eq(*last, crate::contracts::std_ledger()) {
+    let agree = if std::ptr::eq(*last, crate::build_state::std_ledger()) {
         *STD.get_or_init(|| bm_text_twins_agree(last))
     } else {
         bm_text_twins_agree(last)
@@ -1229,10 +1229,10 @@ fn text_twins_alike(ledgers: &[&crate::contracts::Ledger]) -> bool {
 /// not read again, only the functions a layer before it shadows (#4224);
 /// `std`'s, the same in every question, worked out once, and the library a
 /// package is proved against once for the package (#727).
-fn ledger_hashes(layers: &[&crate::contracts::Ledger], hashed: Option<&Hashed>) -> [u64; 3] {
+fn ledger_hashes(layers: &[&nikaia_compiler::ty::Ledger], hashed: Option<&Hashed>) -> [u64; 3] {
     static STD: std::sync::OnceLock<[u64; 3]> = std::sync::OnceLock::new();
     if let [ledger] = layers
-        && std::ptr::eq(*ledger, crate::contracts::std_ledger())
+        && std::ptr::eq(*ledger, crate::build_state::std_ledger())
     {
         return *STD.get_or_init(|| ledger_sums(ledger));
     }
@@ -1244,7 +1244,7 @@ fn ledger_hashes(layers: &[&crate::contracts::Ledger], hashed: Option<&Hashed>) 
     let mut sums = [0; 3];
     for (at, layer) in layers.iter().enumerate() {
         let before = &layers[..at];
-        let shadowed = |key: &String, layers: &[&crate::contracts::Ledger]| {
+        let shadowed = |key: &String, layers: &[&nikaia_compiler::ty::Ledger]| {
             layers.iter().any(|l| l.functions.contains_key(key))
         };
         match hashed.filter(|h| std::ptr::eq(h.ledger, *layer)) {
@@ -1278,12 +1278,12 @@ fn ledger_hashes(layers: &[&crate::contracts::Ledger], hashed: Option<&Hashed>) 
 /// again for each made the questions quadratic in the package's size.
 /// It borrows the ledger, so the ledger cannot change or go while it lives.
 pub struct Hashed<'a> {
-    ledger: &'a crate::contracts::Ledger,
+    ledger: &'a nikaia_compiler::ty::Ledger,
     sums: [u64; 3],
     /// The library the package is proved against, `std`'s ledger with what
     /// the build knows beside it, and its hashes: every unit's questions
     /// read it too, and it is no smaller than `std` (#727).
-    library: &'a crate::contracts::Ledger,
+    library: &'a nikaia_compiler::ty::Ledger,
     library_sums: std::sync::OnceLock<[u64; 3]>,
     /// What the walk reads of the layers from `ledger` on, by their
     /// addresses: each key's part and the sum ([`ledger_reads`]).
@@ -1305,8 +1305,8 @@ impl<'a> Hashed<'a> {
     /// The hashes of `ledger`, the package's of `units`, proved against
     /// `library`.
     pub fn of(
-        ledger: &'a crate::contracts::Ledger,
-        library: &'a crate::contracts::Ledger,
+        ledger: &'a nikaia_compiler::ty::Ledger,
+        library: &'a nikaia_compiler::ty::Ledger,
         units: &'a [&'a Parsed],
     ) -> Self {
         Hashed {
@@ -1333,7 +1333,7 @@ impl<'a> Hashed<'a> {
 }
 
 /// Every function of `ledger`, hashed ([`function_hashes`]) and summed.
-fn ledger_sums(ledger: &crate::contracts::Ledger) -> [u64; 3] {
+fn ledger_sums(ledger: &nikaia_compiler::ty::Ledger) -> [u64; 3] {
     let mut sums = [0; 3];
     for (key, c) in ledger.functions.iter() {
         added(&mut sums, function_hashes(key, c), false);
@@ -1355,7 +1355,7 @@ fn added(sums: &mut [u64; 3], more: [u64; 3], taken: bool) {
 /// What the walk reads of one function of a ledger (its signature,
 /// `ensures`, `ensures_each`, `requires`, `from`, `height`), by its key
 /// ([`hashed_thrice`]).
-fn function_hashes(key: &str, c: &crate::contracts::FnContract) -> [u64; 3] {
+fn function_hashes(key: &str, c: &nikaia_compiler::ty::FnContract) -> [u64; 3] {
     hashed_thrice(|out| {
         use std::fmt::Write as _;
         let _ = write!(
@@ -1390,7 +1390,7 @@ pub fn proven_traced(
     parsed: &Parsed,
     beside: &[&Parsed],
     facts: &nikaia_compiler::check_facts::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
+    ledgers: &[&nikaia_compiler::ty::Ledger],
     nonnegative: &BTreeSet<i64>,
     through_loops: bool,
     trace: &[i64],
@@ -1414,7 +1414,7 @@ pub fn proven_asked(
     parsed: &Parsed,
     beside: &[&Parsed],
     facts: &nikaia_compiler::check_facts::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
+    ledgers: &[&nikaia_compiler::ty::Ledger],
     nonnegative: &BTreeSet<i64>,
     through_loops: bool,
     trace: &[i64],
@@ -1448,7 +1448,7 @@ pub fn proven_opened(
     parsed: &Parsed,
     beside: &[&Parsed],
     facts: &nikaia_compiler::check_facts::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
+    ledgers: &[&nikaia_compiler::ty::Ledger],
 ) -> BTreeMap<i64, String> {
     let mut question = question_of(parsed, beside, facts, ledgers);
     question.push(u64::from(crate::proofs::book_open()));
@@ -1494,7 +1494,7 @@ fn proven_run(
     beside: &[&Parsed],
     view: Option<&WalkView>,
     facts: &nikaia_compiler::check_facts::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
+    ledgers: &[&nikaia_compiler::ty::Ledger],
     nonnegative: &BTreeSet<i64>,
     through_loops: bool,
     trace: &[i64],

@@ -1,0 +1,809 @@
+use std::collections
+use std::env
+use std::fs
+use std::text
+use std::time
+use compiler
+
+// **The Borrow Contract Ledger** (Part III 13.5, ADR-005 D3, ADR-020),
+// `contracts/mod.rs` before #4183: what a caller has to know about a function
+// it cannot see the body of, derived rather than written, and shipped with a
+// published package.
+//
+// What a contract holds, and the order its columns are inferred in, are
+// `nikaia-compiler`'s (`ledger_infer_package`); each column's walk is
+// `ledger_columns.nika`'s and `panics.nika`'s. What is here is `std`'s ledger
+// under this build's settings, the entries a package is inferred by, and the
+// host that hands those walks the package's units.
+
+/// **`std`'s ledger under this build's settings**, by the name it is kept
+/// under: `build_state::std_ledger` hands it out, made once each. Empty where
+/// it is the ledger as shipped. Every reader reads that one, and one that adds
+/// a package's own entries takes `std_library`, a copy.
+///
+/// Where the build's environment is untrusted (ADR-397 D4), `env::var` and
+/// `env::vars` are untrusted by whatever name they read; where the manifest
+/// has a `[trust]` (ADR-trust-v1 D1-D3), each source a key names carries that
+/// key; and the build's target narrows `sync = true` where an entry names it
+/// in `pauses-on` (ADR-blocking-calls-v1 D4).
+pub fn std_ledger_key(shipped: ref compiler::Ledger) -> String sync {
+	let untrusted = build_state::environment_is_untrusted()
+	let trust = build_state::program_trust_table()
+	let target = std_ledger_target(shipped)
+	if !untrusted && trust.is_empty() && target.is_empty() {
+		return ""
+	}
+	return f"{untrusted}\n{target}\n{trust.join("\n")}"
+}
+
+/// The ledger `std_ledger_key` names, made from the one as shipped.
+pub fn std_ledger_made(shipped: ref compiler::Ledger) -> compiler::Ledger sync {
+	return std_ledger_under(
+		shipped,
+		build_state::environment_is_untrusted(),
+		build_state::program_trust_table(),
+		std_ledger_target(shipped),
+	)
+}
+
+/// The build's target; empty where no entry names it, which reads the ledger
+/// as shipped.
+fn std_ledger_target(shipped: ref compiler::Ledger) -> String sync {
+	let named = build_state::build_target_name()
+	if named.is_empty() || compiler::ledger_pauses_on_any(shipped, named) {
+		return named
+	}
+	return ""
+}
+
+/// `std`'s ledger as it ships. It not reading is a broken compiler, not a
+/// broken program.
+pub fn std_shipped() -> compiler::Ledger sync {
+	return compiler::read(build_state::std_text()) catch {
+		panic("std ships a ledger this compiler can read")
+	}
+}
+
+/// `shipped` under a build's settings, `target` empty where none narrows it.
+fn std_ledger_under(
+	shipped: ref compiler::Ledger,
+	untrusted: bool,
+	trust: ref Vec[String],
+	target: String,
+) -> compiler::Ledger sync {
+	let mut ledger = shipped.clone()
+	if untrusted {
+		for (_, mut contract) in ledger.functions {
+			contract.provenance_by = ""
+		}
+	}
+	compiler::trust_sources(ledger, trust)
+	if !target.is_empty() {
+		compiler::ledger_paused_on(ledger, target)
+	}
+	return ledger
+}
+
+/// `std`'s ledger as a library to **build on** (ADR-100 D1), before a
+/// package's dependencies are absorbed into it: a copy.
+pub fn std_library() -> compiler::Ledger sync {
+	return build_state::std_ledger().clone()
+}
+
+/// This compiler's name and version, as a ledger's header records it.
+pub fn toolchain() -> String sync {
+	return f"nikaia {build_env::package_version()}"
+}
+
+/// The contract at `path` with the record beside it read in, where there is
+/// one: `nikaia.contracts` and `nikaia.derived`. A contract with no record
+/// beside it has no sources, the fail-closed answer (ADR-100 D3).
+pub fn read_beside(path: ref fs::Path) -> compiler::Ledger? sync {
+	let written = text_at(path) catch { return null }
+	let derived: String? = text_at(derived_path(path)) catch { null }
+	return compiler::contracts_read_beside(written, derived)
+}
+
+/// Where the derivation record of the contract at `path` is: the same
+/// directory and stem, `.derived` for `.contracts`.
+pub fn derived_path(path: ref fs::Path) -> fs::Path sync {
+	return path.with_extension("derived")
+}
+
+/// The text of the file at `path`, read with no pause: `fs::read_to_string`
+/// may pause, and the compiler's Rust asks for a contract outside any task.
+fn text_at(path: ref fs::Path) -> String sync throws {
+	let mut bytes: Vec[u8] = []
+	let mut file = fs::open(path, fs::Root::Anywhere)
+	let mut piece: Vec[u8] = [0; 65536]
+	while true {
+		let n = file.read(piece)
+		if n == 0 {
+			break
+		}
+		bytes.extend(piece.iter().take(n))
+	}
+	return text::from_utf8(bytes)
+}
+
+/// The contracts of a parsed program, against `std`'s ledger alone (ADR-100
+/// D1, D5).
+pub fn infer(parsed: ref Parsed) -> compiler::Ledger sync {
+	let (ledger, _) = infer_checked(parsed)
+	return ledger
+}
+
+/// The contracts of a **package** (ADR-100 D2): every unit of it, inferred as
+/// one graph, since a call from one of its files to a function in another is
+/// a call this compiler sees. `library` is `std`'s ledger and every
+/// dependency's, each under the name this package reaches it by; what is in
+/// neither it nor the package fails closed (ADR-288).
+pub fn infer_package(
+	units: ref Vec[ref Parsed],
+	library: ref compiler::Ledger,
+) -> compiler::Ledger sync {
+	let (ledger, _) = infer_package_checked(units, library)
+	return ledger
+}
+
+/// The contracts of one file, and its check that helped produce them.
+pub fn infer_checked(parsed: ref Parsed) -> (compiler::Ledger, Checked) sync {
+	let (ledger, mut checked) = infer_package_checked([parsed], build_state::std_ledger())
+	return (ledger, checked.remove(0))
+}
+
+/// `infer_package`, with **one `Checked` per unit, in the units' order**:
+/// what a check answers is keyed by positions in its one file.
+pub fn infer_package_checked(
+	units: ref Vec[ref Parsed],
+	library: ref compiler::Ledger,
+) -> (compiler::Ledger, Vec[Checked]) sync {
+	let (ledger, checked, _) = infer_package_with(units, [], [], [], library, false, false)
+	return (ledger, checked)
+}
+
+/// **A package's ledger, its units checked on every core** (#1277):
+/// `lower-std`'s tools package. `proved_as` names the parse each unit is
+/// proved as where its lowering lowers another (ADR-prover-loops-v1 D17).
+pub fn infer_package_parallel(
+	units: ref Vec[ref Parsed],
+	proved_as: ref Vec[(ref Parsed)?],
+	library: ref compiler::Ledger,
+) -> (compiler::Ledger, Vec[Checked]) sync {
+	let (ledger, checked, _) = infer_package_with(units, [], proved_as, [], library, true, true)
+	return (ledger, checked)
+}
+
+/// A project's package on every core (#3112), with `beside`, the
+/// dependencies' units, at hand for a default that calls into one (#2255).
+pub fn infer_package_beside(
+	units: ref Vec[ref Parsed],
+	beside: ref Vec[ref Parsed],
+	walked_as: ref Vec[(ref Parsed)?],
+	library: ref compiler::Ledger,
+) -> (compiler::Ledger, Vec[Checked], compiler::ModulesNoted) sync {
+	return infer_package_with(units, beside, [], walked_as, library, true, false)
+}
+
+/// **The ledger's pass over a package**: the ledger, each unit's check and
+/// what the `sync` inference learned for the build to say (ADR-288 D29,
+/// D32). The units run on every core where `parallel`, and each pass's time
+/// is told where `told` (`lower-std`).
+pub fn infer_package_with(
+	units: ref Vec[ref Parsed],
+	beside: ref Vec[ref Parsed],
+	proved_as: ref Vec[(ref Parsed)?],
+	walked_as: ref Vec[(ref Parsed)?],
+	library: ref compiler::Ledger,
+	parallel: bool,
+	told: bool,
+) -> (compiler::Ledger, Vec[Checked], compiler::ModulesNoted) sync {
+	let mut ledger = ledger_empty()
+	// What holds a view is computed per unit here, by name (#544): a `Symbol`
+	// is interned by the parse of one file, so a set of them means nothing to
+	// another.
+	let views: Vec[compiler::ParsedView] = units.iter().map(fn(unit) { unit.view() }).collect()
+	let package = compiler::emit_tables_package_borrowing(
+		views,
+		compiler::emit_tables_lent_elsewhere(library),
+	)
+	let borrowing: Vec[collections::BTreeSet[String]] = units.iter().map(fn(unit) {
+		unit_borrowing(unit, package)
+	}).collect()
+	let host = InferHost {
+		units: units,
+		beside: beside,
+		proved_as: proved_as,
+		walked_as: walked_as,
+		library: library,
+		found: Locked(infer_found_none()),
+		summaries: Locked(panics_kept_none()),
+		noted: Locked(compiler::modules_noted_none()),
+		parallel: parallel,
+		told: told,
+		timed: env::var("NIKAIA_LOWER_TIMES") != null,
+		spent: Locked([]),
+	}
+	compiler::ledger_infer_package(ledger, views, borrowing, library, host)
+	host.report()
+	let noted = host.noted.access(fn(noted) { noted.clone() })
+	return (ledger, host.checked_taken(), noted)
+}
+
+/// The names of what holds a view in `parsed`, beside the package's.
+fn unit_borrowing(
+	parsed: ref Parsed,
+	package: ref collections::BTreeSet[String],
+) -> collections::BTreeSet[String] sync {
+	return compiler::emit_tables_borrowing_structs_beside(
+		parsed.interner,
+		parsed.program.items,
+		package,
+	).iter().map(fn(name) { parsed.interner.resolve(name).clone() }).collect()
+}
+
+/// **What `ledger_infer_package` asks of the compiler** (#125): the units,
+/// the checker and the columns' walks; what they answer is kept for the passes
+/// after them. **A pass is worked out before its result is stored**: a write
+/// door builds in the locked value's own block, whose budget is no whole
+/// pass's.
+struct InferHost {
+	units: ref Vec[ref Parsed],
+	/// The dependencies' units, which a computed default may call into
+	/// (#2255); the package's ledger is not inferred from them.
+	beside: ref Vec[ref Parsed],
+	/// The parse a unit is proved as, where its lowering lowers another
+	/// (ADR-prover-loops-v1 D17); none for a unit not named.
+	proved_as: ref Vec[(ref Parsed)?],
+	/// The parse the walks prove in a unit's place, which hands its proof to
+	/// the unit (`nikaia test`, ADR-prover-loops-v1 D18).
+	walked_as: ref Vec[(ref Parsed)?],
+	library: ref compiler::Ledger,
+	found: Locked[InferFound],
+	/// What `requires` proved of each unit, for `panics`.
+	summaries: Locked[KeptSummaries],
+	noted: Locked[compiler::ModulesNoted],
+	/// Whether the units are walked on every core (#1277).
+	parallel: bool,
+	/// Whether each pass's end and time go to stderr (`lower-std`'s run).
+	told: bool,
+	/// Whether `NIKAIA_LOWER_TIMES` asks for the passes' times.
+	timed: bool,
+	/// The time each pass took, summed, in the order they first ran.
+	spent: Locked[Vec[(String, time::Duration)]],
+}
+
+/// What the units' check found, for the passes after it.
+struct InferFound {
+	checked: Vec[Checked],
+	/// The method calls the units' check resolved, by function.
+	resolved: collections::BTreeMap[String, compiler::CheckMethodCalls],
+	/// The code the units store, by function.
+	stored: collections::BTreeMap[String, compiler::CheckStoredCode],
+}
+
+/// Nothing found yet.
+fn infer_found_none() -> InferFound sync {
+	return InferFound {
+		checked: [],
+		resolved: collections::BTreeMap(),
+		stored: collections::BTreeMap(),
+	}
+}
+
+impl InferFound {
+	/// The units' checks, moved in, and what the passes read of them.
+	fn takes(
+		mut self,
+		mut checked: Vec[Checked],
+		stored: ref collections::BTreeMap[String, compiler::CheckStoredCode],
+	) sync {
+		self.resolved = checked
+			.iter()
+			.flat_map(fn(one) { one.methods.iter() })
+			.map(fn((key, calls)) { (key.clone(), calls.clone()) })
+			.collect()
+		self.stored = stored.clone()
+		self.checked = checked.drain().collect()
+	}
+}
+
+impl InferHost {
+	/// The units' checks, into `found`: what is worked out is worked out
+	/// before the door opens.
+	fn checked_kept(ref self, mut checked: Vec[Checked]) sync {
+		let stored = compiler::ledger_items_stored(
+			checked.iter().map(fn(one) { one.stored_code.clone() }).collect(),
+		)
+		self.found.update(fn(mut found) { found.takes(checked, stored) })
+	}
+
+	/// The units' checks, out of `found`.
+	fn checked_taken(ref self) -> Vec[Checked] sync {
+		let mut checked: Vec[Checked] = []
+		self.found.update(fn(mut found) {
+			checked = found.checked.drain().collect()
+		})
+		return checked
+	}
+
+	/// When a pass began, where the passes are timed.
+	fn begins(ref self) -> time::Instant? sync {
+		return if self.timed { time::now() } else { null }
+	}
+
+	/// The time since `started` added to `pass`.
+	fn ended(ref self, pass: String, started: time::Instant?) sync {
+		let took = (started ?? return).elapsed()
+		// The pass's end, as it happens (#1979): a mark to take a profiler's
+		// dump at, where the totals print only once the ledger is done.
+		if self.told {
+			eprintln(f"lower-std~ ledger {pass} ended ({infer_seconds(took):.3}s)") catch {}
+		}
+		self.spent.update(fn(mut spent) {
+			for (name, mut total) in spent {
+				if name == pass {
+					total += took
+					return
+				}
+			}
+			spent.push((pass.clone(), took))
+		})
+	}
+
+	/// Each pass's time, to stderr, beside `lower-std`'s phases. Only the
+	/// toolchain's own run is broken down; the inferences of `std`'s modules
+	/// beside it would only repeat it.
+	fn report(ref self) sync {
+		if !self.told {
+			return
+		}
+		for (pass, took) in self.spent.get() {
+			eprintln(f"lower-std:   ledger {pass:<14} {infer_seconds(took):>8.3}s") catch {}
+		}
+	}
+
+	/// The units at `ats` checked for the ledger, with the other files
+	/// **beside** each, so a type another file declares has its fields and
+	/// variants here as there (#125).
+	fn checked_units(
+		ref self,
+		ledger: ref compiler::Ledger,
+		ats: ref Vec[i64],
+	) -> Vec[(i64, Checked)] sync {
+		// What the units read, made once for the pass (#2685, #3110).
+		let facts = PackageFacts::of(self.units, ledger, self.library)
+		let check = fn(at: i64) {
+			let beside: Vec[ref Parsed] = self.units
+				.iter()
+				.enumerate()
+				.filter(fn((other, _)) { other != at })
+				.map(fn((_, other)) { other })
+				.collect()
+			let found = proofs::in_unit(at, fn() {
+				check_for_the_ledger(
+					self.units[at],
+					beside,
+					ledger,
+					self.library,
+					assets::Reads::none(),
+					facts,
+				)
+			})
+			(at, found)
+		}
+		if !self.parallel {
+			return ats.iter().map(fn(at) { check(at) }).collect()
+		}
+		let mut answers: Vec[(i64, Checked)] = proofs::in_parallel(
+			self.largest_first(ats),
+			fn(at) { check(at) },
+		)
+		answers.sort_by_key(fn((at, _)) { at })
+		return answers
+	}
+
+	/// The places `ats`, the largest unit first, so no core is left with a long
+	/// file at the end.
+	fn largest_first(ref self, ats: ref Vec[i64]) -> Vec[i64] sync {
+		let mut order = ats.clone()
+		order.sort_by_key(fn(at) { -self.items_of(at) })
+		return order
+	}
+
+	/// Every unit's place.
+	fn places(ref self) -> Vec[i64] sync {
+		return (0..<self.units.len()).collect()
+	}
+
+	/// What every unit's bodies keep, in the units' order; on every core where
+	/// `parallel`, as `given_up` and `buffer_plans` are.
+	fn keeps_bodies(
+		ref self,
+		ledger: ref compiler::Ledger,
+		own: ref compiler::MethodIndex,
+		theirs: ref compiler::MethodIndex,
+		resolved: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
+	) -> Vec[Vec[Vec[compiler::KeepsFound?]]] sync {
+		let ask = fn(at: i64) {
+			keeps_unit_bodies(self.units[at], ledger, self.library, own, theirs, resolved)
+		}
+		if !self.parallel {
+			return self.places().iter().map(fn(at) { ask(at) }).collect()
+		}
+		let mut answers: Vec[(i64, Vec[Vec[compiler::KeepsFound?]])] = proofs::in_parallel(
+			self.largest_first(self.places()),
+			fn(at) { (at, ask(at)) },
+		)
+		answers.sort_by_key(fn((at, _)) { at })
+		return answers.drain().map(fn((_, answer)) { answer }).collect()
+	}
+
+	/// The buffers each unit gives up.
+	fn given_up(
+		ref self,
+		ground: ref KeepGround,
+		ledger: ref compiler::Ledger,
+	) -> Vec[collections::BTreeMap[i64, String]] sync {
+		let ask = fn(at: i64) {
+			keep_unit_given_up(self.units[at], ground, ledger, self.library)
+		}
+		if !self.parallel {
+			return self.places().iter().map(fn(at) { ask(at) }).collect()
+		}
+		let mut answers: Vec[(i64, collections::BTreeMap[i64, String])] = proofs::in_parallel(
+			self.largest_first(self.places()),
+			fn(at) { (at, ask(at)) },
+		)
+		answers.sort_by_key(fn((at, _)) { at })
+		return answers.drain().map(fn((_, answer)) { answer }).collect()
+	}
+
+	/// Each unit's buffer plans.
+	fn buffer_plans(
+		ref self,
+		ground: ref KeepGround,
+		ledger: ref compiler::Ledger,
+	) -> Vec[Vec[compiler::BufferPlan]] sync {
+		let ask = fn(at: i64) {
+			keep_unit_plans(self.units[at], at, ground, ledger, self.library)
+		}
+		if !self.parallel {
+			return self.places().iter().map(fn(at) { ask(at) }).collect()
+		}
+		let mut answers: Vec[(i64, Vec[compiler::BufferPlan])] = proofs::in_parallel(
+			self.largest_first(self.places()),
+			fn(at) { (at, ask(at)) },
+		)
+		answers.sort_by_key(fn((at, _)) { at })
+		return answers.drain().map(fn((_, answer)) { answer }).collect()
+	}
+
+	/// How many items the unit at `at` declares.
+	fn items_of(ref self, at: i64) -> i64 sync {
+		let unit = self.units.get(at) ?? return 0
+		return unit.program.items.len()
+	}
+}
+
+/// A span in seconds, as the lines print it.
+fn infer_seconds(spent: time::Duration) -> f64 sync {
+	return (spent.in_nanos() as f64) / 1000000000.0
+}
+
+impl compiler::LedgerInferHost for InferHost {
+	fn check_units(ref self, ledger: ref compiler::Ledger) sync {
+		let started = self.begins()
+		let mut answers = self.checked_units(ledger, self.places())
+		let mut checked: Vec[Checked] = answers.drain().map(fn((_, one)) { one }).collect()
+		self.checked_kept(checked)
+		self.ended("check_units", started)
+	}
+
+	fn check_units_again(ref self, ledger: ref compiler::Ledger, ats: ref Vec[i64]) sync {
+		let started = self.begins()
+		let mut again = self.checked_units(ledger, ats)
+		let mut checked = self.checked_taken()
+		for (at, one) in again.drain() {
+			checked[at] = one
+		}
+		self.checked_kept(checked)
+		self.ended("check_units", started)
+	}
+
+	fn outside_results(ref self) -> collections::BTreeSet[String] sync {
+		let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+		self.found.access(fn(found) {
+			for one in found.checked {
+				names.extend(one.facts.outside.results.keys().map(fn(name) { name.clone() }))
+			}
+		})
+		return names
+	}
+
+	fn derives(ref self) -> compiler::LedgerDerives sync {
+		let mut derives = compiler::LedgerDerives {
+			compares: collections::BTreeSet(),
+			equates: collections::BTreeSet(),
+			hashes: collections::BTreeSet(),
+			copies: collections::BTreeSet(),
+			code_at_once: collections::BTreeSet(),
+			code_hands: collections::BTreeSet(),
+		}
+		self.found.access(fn(found) {
+			for one in found.checked {
+				derives.compares.extend(one.facts.compares.clone())
+				derives.equates.extend(one.facts.compares_totally.clone())
+				derives.hashes.extend(one.facts.hashes.clone())
+				derives.copies.extend(one.facts.copies.clone())
+				derives.code_at_once.extend(one.facts.code_at_once.clone())
+				derives.code_hands.extend(one.facts.code_hands.clone())
+			}
+		})
+		return derives
+	}
+
+	fn infer_sync(ref self, mut ledger: compiler::Ledger) sync {
+		let started = self.begins()
+		let noted = self.found.access(fn(found) {
+			sync_infer(ledger, self.units, self.library, found.resolved)
+		})
+		self.noted.update(fn(mut held) {
+			held.by_code = noted.by_code.clone()
+			held.why = noted.why.clone()
+		})
+		self.ended("sync", started)
+	}
+
+	fn reads_back(
+		ref self,
+		condition: String,
+		readable: ref collections::BTreeSet[String],
+	) -> bool sync {
+		return prove::reads_back(condition, readable)
+	}
+
+	fn infer_throws(ref self, mut ledger: compiler::Ledger) sync {
+		let started = self.begins()
+		self.found.access(fn(found) {
+			throws_infer(
+				ledger,
+				self.units,
+				self.library,
+				found.resolved,
+				found.stored,
+				found.checked,
+			)
+		})
+		self.ended("throws", started)
+	}
+
+	fn infer_touch(ref self, mut ledger: compiler::Ledger) sync {
+		let started = self.begins()
+		self.found.access(fn(found) {
+			touch_infer(ledger, self.units, self.library, found.resolved)
+		})
+		self.ended("touch", started)
+	}
+
+	fn result_package(ref self, own: ref compiler::Ledger) -> compiler::ResultPackage sync {
+		// The ledgers alone: any unit's interner serves, none is read.
+		let first = self.units.first() ?? return compiler::ResultPackage {
+			owned_results: collections::BTreeSet(),
+			read_by_free: collections::BTreeSet(),
+		}
+		let started = self.begins()
+		let package = compiler::result_package(self.asked(first, own))
+		self.ended("result_package", started)
+		return package
+	}
+
+	fn result_sources(
+		ref self,
+		unit: i64,
+		own: ref compiler::Ledger,
+		package: ref compiler::ResultPackage,
+	) -> Vec[compiler::ResultSource] sync {
+		let started = self.begins()
+		let parsed = self.units[unit]
+		let sources = self.found.access(fn(found) {
+			compiler::result_sources_in(
+				self.asked(parsed, own),
+				package,
+				found.checked[unit].facts.let_types,
+				parsed.program.items,
+				fn(value) { own_buffer(parsed, value, own, self.library) },
+			)
+		})
+		self.ended("result_sources", started)
+		return sources
+	}
+
+	fn places_stored(
+		ref self,
+		unit: i64,
+		own: ref compiler::Ledger,
+		package: ref compiler::ResultPackage,
+	) -> Vec[compiler::PlacesStored] sync {
+		let started = self.begins()
+		let parsed = self.units[unit]
+		let places = self.found.access(fn(found) {
+			compiler::places_stored_in(
+				self.asked(parsed, own),
+				package,
+				found.checked[unit].facts.let_types,
+				parsed.program.items,
+				fn(value) { own_buffer(parsed, value, own, self.library) },
+			)
+		})
+		self.ended("places_stored", started)
+		return places
+	}
+
+	fn infer_keeps(ref self, mut ledger: compiler::Ledger) sync {
+		let started = self.begins()
+		let column = self.found.access(fn(found) {
+			keeps_infer(
+				ledger,
+				self.units,
+				self.library,
+				found.resolved,
+				fn(ledger, own, theirs) {
+					self.keeps_bodies(ledger, own, theirs, found.resolved)
+				},
+			)
+		})
+		self.noted.update(fn(mut held) { held.column = column.clone() })
+		self.ended("keeps", started)
+	}
+
+	fn infer_sharing(ref self, mut ledger: compiler::Ledger, unit: i64) sync {
+		let started = self.begins()
+		sharing_infer(ledger, self.units[unit], self.library)
+		self.ended("sharing", started)
+	}
+
+	fn infer_maps(ref self, mut ledger: compiler::Ledger) sync {
+		let started = self.begins()
+		maps_infer(ledger, self.units)
+		self.ended("maps", started)
+	}
+
+	fn infer_locks(ref self, mut ledger: compiler::Ledger) sync {
+		let started = self.begins()
+		self.found.access(fn(found) {
+			locks_infer(ledger, self.units, self.library, found.resolved, found.stored)
+		})
+		self.ended("locks", started)
+	}
+
+	fn infer_tether(ref self, mut ledger: compiler::Ledger) sync {
+		let started = self.begins()
+		tether_infer(
+			ledger,
+			self.units,
+			self.library,
+			fn(ground, ledger) {
+				self.given_up(ground, ledger)
+			},
+			fn(ground, ledger) {
+				self.buffer_plans(ground, ledger)
+			},
+		)
+		self.ended("tether", started)
+	}
+
+	fn infer_panics(
+		ref self,
+		mut ledger: compiler::Ledger,
+		_typed: ref compiler::Ledger,
+	) sync {
+		let started = self.begins()
+		access_all(self.found, self.summaries) fn(found, summaries) {
+			panics_infer(
+				ledger,
+				self.units,
+				self.proved_as,
+				self.walked_as,
+				self.library,
+				found.resolved,
+				found.checked,
+				summaries,
+			)
+		}
+		self.ended("panics", started)
+	}
+
+	fn preconditions(
+		ref self,
+		ats: ref Vec[i64],
+		ledger: ref compiler::Ledger,
+	) -> Vec[compiler::UnitPreconditions] sync {
+		let started = self.begins()
+		let (published, mut proofs) = self.found.access(fn(found) {
+			panics_preconditions(
+				ats,
+				ledger,
+				self.units,
+				self.library,
+				found.checked,
+				self.parallel,
+			)
+		})
+		self.summaries.update(fn(mut kept) { kept.keep(ledger, proofs) })
+		self.ended("requires", started)
+		return published
+	}
+
+	fn known_default(ref self, unit: i64, key: String, at: i64, field: bool) -> String? sync {
+		return comptime_run::known_default(self.units[unit].package, key, at, field)
+	}
+
+	/// **A build-time value as the literal the ledger records**
+	/// (ADR-option-default-v1 D1-D3), `null` where it cannot be computed or
+	/// has no literal: the checker refuses it there.
+	fn computed_literal(
+		ref self,
+		unit: i64,
+		name: String,
+		expr: ref compiler::Expr,
+		ty: ref compiler::Ty,
+		known: ref compiler::Ledger,
+	) -> String? sync {
+		// **A grammar run builds only where a default may be compiled**
+		// (#5013): the parser's own sub-program holds the same default, and
+		// running it there again would never end.
+		let dir = comptime_run::defaults_build_time_dir()
+		let reads = match dir?.place() {
+			null => assets::Reads::none().building_nowhere(),
+			place => assets::Reads::none().building_in(place),
+		}
+		// **Literals alone are folded** (D1's last paragraph); the folder runs
+		// no call (D19), so anything else is compiled.
+		let folded = build_eval_host::evaluate(
+			expr,
+			self.units[unit],
+			self.units,
+			reads,
+			fn(_) { null },
+			(known, self.library),
+		) catch { null }
+		if folded != null {
+			return default_literal(folded)
+		}
+		let within = dir ?? return null
+		// **The dependencies' files too** (#2255): a default that calls into
+		// one is compiled with its module.
+		let files: Vec[ref Parsed] = self.units.iter().chain(self.beside.iter()).collect()
+		return match comptime_run::compute(
+			files,
+			unit,
+			name,
+			expr,
+			compiler::comptime_as_built(ty.clone()),
+			fn(_) { null },
+			fn(_) { null },
+			self.library,
+			within,
+			within.bounds(),
+			known,
+			comptime_run::ProgramKeys::default(),
+		) {
+			compiler::CheckComputed::Value(value) => default_literal(value),
+			else => null,
+		}
+	}
+}
+
+impl InferHost {
+	/// What the views' walks read of `parsed` and the ledgers.
+	fn asked(ref self, parsed: ref Parsed, own: ref compiler::Ledger) -> compiler::Asked sync {
+		return compiler::Asked { names: parsed.interner, own: own, library: self.library }
+	}
+}
+
+/// A value as the literal both languages spell the same way, where it has
+/// one.
+fn default_literal(value: ref compiler::BuildValue) -> String? sync {
+	return compiler::literal_of(value, fn(f) { f"{f:?}" })
+}

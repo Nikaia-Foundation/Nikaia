@@ -35,6 +35,7 @@
     clippy::unnecessary_lazy_evaluations,
     clippy::unnecessary_unwrap,
     clippy::useless_conversion,
+    unused_mut,
     unused_parens
 )]
 
@@ -49,9 +50,9 @@ pub mod bounds;
 pub mod bounds_report;
 pub mod build_env;
 pub mod build_eval_host;
+pub mod build_state;
 pub mod cexport;
 pub mod comptime_run;
-pub mod contracts;
 pub mod describe;
 pub mod diagnostics;
 pub mod emit;
