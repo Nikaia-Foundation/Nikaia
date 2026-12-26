@@ -8,6 +8,21 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1835] — 2026-12-26
+
+**A number keeps its type through an option, a tuple and a walk, and a list of views ends where it was last read**
+- A number literal is typed through what a method hands back: `let r: i64? = s.checked_add(4)`, `s.checked_add(4) ?? y` and `let (v, o) = s.overflowing_add(4)` take the type of the use, as do `widening_mul` and `narrowing_div_rem`. It was an internal compiler error. (#4986)
+- A tuple written in number literals keeps its numbers' types open through a list, a walk, `zip`, a `collect` and a pattern: `[(1, 2), (3, 4)].iter().map(fn((a, b)) { a * b }).sum()`. It was an internal compiler error. (#4950)
+- `xs.iter().map(fn(x) { 1 }).sum()` builds, also with an `if`, a `match`, `zip`, `par_iter()` or a range. A literal that does not fit the type asked for is NK1116. A literal also takes its type through a collected list and a `for` over a walk. (#4949)
+- A text may be returned, kept or changed inside an `if`, a `match` or a loop whose condition or body is the last to read a list of views into it. (#5077)
+- A method that takes `mut self` may assign the whole of it, `self = Kind::None`. A new value of `self` or of a `mut` parameter while a view of the old one is still used is NK2305 instead of an internal compiler error; a branch that then returns no longer clashes with a view read after it. (#5078)
+- A kept lambda or a detached task may read a `mut` parameter that copies, a number or a small struct, and takes its own copy. One that does not copy, and a borrowed `self` that does not, is NK1131 there. Both were internal compiler errors. (#5135, #5136)
+- A lambda handed to a `fn(mut T)` parameter may hand its own `mut` parameter on to a function, a method or other code. (#4964)
+- A view of text that came out of a `String?` can outlive the block that made the text: `let file = found(line) ?? continue`. (#5131)
+- A name that holds a view or text of its own may be read again after a call that keeps its parameter; it was refused with NK2105. (#5253) A grammar call may be a default of an option or a field; it ended the compiler's stack. (#5013)
+- `nikaia check --walk` lists the prover's passes beside the checker's, each expression and statement with the questions asked, put to the solver and proved; `nikaia lower-std --walk` does it for the compiler's own package. (#5252)
+- The driver tests a commit with the script, the compiler and the `std` of that commit, finishes a merge where one side fixed the emitter and the other declared a `std` function, and brings back no lane file it had handled. (#5319, #5253, #5320)
+
 ## [0.0.1833] — 2026-12-26
 
 **A choice stands wherever its value does: between lambdas, in a field that holds a view, beside a value made there**
