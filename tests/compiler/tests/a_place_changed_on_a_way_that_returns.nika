@@ -1,0 +1,57 @@
+// Known defect: a place changed under a view, on a way that returns before the view is read, is refused (#5078)
+// What follows the branch is not reached from its `return`, so the view is
+// not used after the change (ADR-views-v5 D9).
+
+struct Page {
+	title: String,
+	lines: Vec[i64],
+}
+
+fn page(n: i64) -> Page {
+	return Page { title: f"page {n}", lines: [n] }
+}
+
+fn renew(mut p: Page, again: bool) throws {
+	let title = p.title
+	if again {
+		p = page(2)
+		return
+	}
+	println(title)
+}
+
+fn retitle(mut p: Page, again: bool) throws {
+	let title = p.title
+	if again {
+		p.title = "none"
+		return
+	}
+	println(title)
+}
+
+impl Page {
+	fn renew(mut self, to: i64?) throws {
+		let title = self.title
+		match to {
+			n => {
+				self = page(n)
+				return
+			},
+			null => {},
+		}
+		println(title)
+	}
+}
+
+fn main() throws {
+	let mut p = page(1)
+	renew(p, false)
+	renew(p, true)
+	println(p.title)
+	retitle(p, false)
+	retitle(p, true)
+	println(p.title)
+	p.renew(null)
+	p.renew(7)
+	println(p.title)
+}

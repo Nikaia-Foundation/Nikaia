@@ -61,11 +61,11 @@ fn check(bench: ref Bench, title: String, gate: String, limit: String) throws {
 	let out = process::command(
 		toolchain(),
 		["run", f"{root()}/scripts/drive.nika", "--", "--check", "docs/briefs/lane"],
-	).dir(work).env("PATH", f"{work}/bin:{bench.path}").env("CARGO", bench.cargo).env("NIKAIA_DRIVE_FREE_MB", "90000").env("NIKAIA_DRIVE_CHECK_MEM_MB", "16000").env("NIKAIA_DRIVE_CHECK_FIT", "1").env("NIKAIA_DRIVE_CHECK_POLL", "1").env("NIKAIA_DRIVE_CHECK_LIMIT_MIN", limit).run()
+	).dir(work).env("PATH", f"{work}/bin:{bench.path}").env("CARGO", bench.cargo).env("NIKAIA_DRIVE_FREE_MB", "90000").env("NIKAIA_DRIVE_CHECK_MEM_MB", "16000").env("NIKAIA_DRIVE_CHECK_FIT", "1").env("NIKAIA_DRIVE_CHECK_POLL", "1").env("NIKAIA_DRIVE_CHECK_LIMIT_MIN", limit).env("NIKAIA_SYSROOT", sh(".", f"realpath {root()}/crates")).run()
 	for line in out.stdout.split("\n") {
 		if line.contains("CHECK ") { println("CHECK " + named(work, line.splitn(2, "CHECK ").collect()[1])) }
 	}
-	sh(work, "n=0; while [ -d target/check-run ] && [ $n -lt 200 ]; do sleep 0.2; n=$((n+1)); done")
+	sh(work, "n=0; while [ -d target/check-run ] && [ $n -lt 1500 ]; do sleep 0.2; n=$((n+1)); done")
 	println(f"exit {out.code}, result: {named(work, sh(work, "cat docs/briefs/lane/check-result.txt 2> /dev/null || echo none"))}")
 	let left = sh(work, "pgrep -f \"$(pwd -P)/target/check-run/suite.sh\" | grep -vx $$ | wc -l")
 	if left != "0" { println(f"{left} processes of the check still run") }
@@ -84,17 +84,17 @@ fn main() throws {
 	let base = tmp.path().to_text()
 	let work = f"{base}/work"
 	sh(base, "git init -q --bare origin.git; mkdir work")
-	sh(work, "mkdir -p bin target/ledger-target/fast crates scripts docs/briefs/lane")
+	sh(work, "mkdir -p bin target/ledger-target/fast crates scripts docs/briefs/lane assets/badges; echo svg > assets/badges/x.svg")
 	let real = if toolchain().starts_with("/") { toolchain() } else { sh(".", f"realpath {toolchain()}") }
 	fs::write(
 		"work/bin/nikaia",
 		tmp,
-		f"#!/bin/sh\ncase \"$*\" in\n*--check-short*) pwd -P > {work}/bin/where; echo \"$0\" > {work}/bin/by; echo \"$CARGO_BUILD_JOBS\" > {work}/bin/jobs; . {work}/bin/gate ;;\nlower-std*) exit 0 ;;\n*) exec '{real}' \"$@\" ;;\nesac\n",
+		f"#!/bin/sh\ncase \"$*\" in\n*--check-short*) pwd -P > {work}/bin/where; echo \"$0\" > {work}/bin/by; echo \"$CARGO_BUILD_JOBS\" > {work}/bin/jobs; echo \"${{NIKAIA_SYSROOT-unset}}\" > {work}/bin/sysroot; . {work}/bin/gate ;;\nlower-std*) echo \"$*\" >> {work}/bin/lowered; exit 0 ;;\n*) exec '{real}' \"$@\" ;;\nesac\n",
 	)
 	fs::write(
 		"work/bin/cargo",
 		tmp,
-		f"#!/bin/sh\nt=${{CARGO_TARGET_DIR:-target}}/fast\nmkdir -p $t && cp {work}/bin/nikaia $t/nikaia\n[ ! -f {work}/bin/slow ] || sleep 300\n",
+		f"#!/bin/sh\necho \"$(pwd -P) ${{CARGO_TARGET_DIR:-target}}\" >> {work}/bin/builds\nt=${{CARGO_TARGET_DIR:-target}}/fast\nmkdir -p $t && cp {work}/bin/nikaia $t/nikaia\n[ ! -f {work}/bin/slow ] || sleep 300\n",
 	)
 	fs::write("work/bin/gh", tmp, "#!/bin/sh\nexit 0\n")
 	let drive = if root().starts_with("/") { root() } else { sh(".", f"realpath {root()}") }
@@ -120,6 +120,7 @@ fn main() throws {
 	println(f"in {sh(work, "cat bin/where").replace(sh(work, "pwd -P"), "<work>")}")
 	println(f"by {sh(work, "cat bin/by").replace(sh(work, "pwd -P"), "<work>")}")
 	println(f"compiles at once where one fits: {sh(work, "cat bin/jobs")}")
+	println(f"the sysroot the checks inherit: {sh(work, "cat bin/sysroot")}")
 	println(f"marked commit holds HEAD: {sh(work, "git merge-base --is-ancestor HEAD origin/checked/lane && echo yes || echo no")}, develop: {sh(work, "git merge-base --is-ancestor origin/develop origin/checked/lane && echo yes || echo no")}")
 	println(f"its message: {named(work, sh(work, "git log -1 --format=%s origin/checked-at/lane"))}")
 	sh(work, f"{issue}; issue 2")
@@ -157,6 +158,16 @@ fn main() throws {
 	sh(base, "chmod +x origin.git/hooks/pre-receive")
 	check(bench, "green, the mark's push refused", green, "5")
 	sh(base, "rm origin.git/hooks/pre-receive")
+	// Both sides changed the compiler: the merge builds, in the nested tree
+	// worktree, and never into the target of the check tree. A target an
+	// earlier such build left there is built anew.
+	sh(work, "cd ../other; echo theirs > crates/c.rs; git add -A; git commit -q -m 'their source'; git push -q origin develop")
+	sh(work, f"{issue}; echo ours > crates/b.rs; issue 4")
+	sh(work, "d=target/check-tree/target/fast/build/x/fingerprint; mkdir -p $d; echo ledger-tree/crates/a.rs > $d/dep-lib-x; rm -f bin/builds bin/lowered")
+	check(bench, "both sides changed the compiler", green, "5")
+	println(sh(work, "grep '/ledger-tree ' bin/builds | sed \"s|$(pwd -P)|<work>|g\" | sort -u"))
+	println(sh(work, "sort -u bin/lowered"))
+	println(f"the poisoned target: {sh(work, "[ -e target/check-tree/target/fast/build/x ] && echo kept || echo gone")}")
 	sh(work, "cd ../other; echo theirs > notes; git commit -q -am 'their notes'; git push -q origin develop")
 	sh(work, f"{issue}; echo ours > notes; issue 3")
 	check(bench, "a conflict with develop", green, "5")

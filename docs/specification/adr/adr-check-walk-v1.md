@@ -169,3 +169,46 @@ both commands.
 A step has no `code` here. The package is large and the source of an outer
 expression repeats that of every inner one; `start` and `end` cut it from the
 file.
+
+### D9: The prover's walks stand beside the checker's
+
+After the checker the prover goes through the bodies, to show that an index is
+inside its list and that a type's rules hold. It goes through a body more than
+once: first to collect what a loop writes, then to prove with it, and again with
+more help where something stayed open. Every such pass over one body is a walk of
+its own, printed by `check --walk` and by `lower-std --walk`. It stands in the
+same `walks`, in the order it began, with `worker`, `began` and `ended` from the
+same count.
+
+Its `for` is one of two:
+
+| `for` | What the pass does |
+| :--- | :--- |
+| `gather` | collects what the body's loops may write; its proofs are not kept |
+| `prove` | asks whether each place holds; where an assumption about a loop falls, the body is proved again without it, as the next walk |
+
+and it has three fields a walk of the checker has not:
+
+| Field | What it says |
+| :--- | :--- |
+| `answers` | `kept`: only answers the program's proof file holds are taken; `searched`: an open question goes to the solver |
+| `through_loops` | whether the pass proves through loops, as the search for panics needs it |
+| `opened` | whether the `pub` fields of `pub` types count as written by anyone |
+
+A step is as in D2, with the `node`, `start`, `end` and `fn` the checker's steps
+have at the same place. A statement has no number in D4's sense: its `node` is
+`null` and `start` and `end` place it. `type` is `null` and `calc` is empty, for
+the prover works out no type. Instead a step carries three counts of its own
+questions; those of an inner step are not counted again in the outer one:
+
+| Field | What it counts |
+| :--- | :--- |
+| `asked` | the questions put at this place |
+| `solver` | those of them neither answered before in the same body nor plain from the facts at hand |
+| `proved` | those of `asked` that were answered yes |
+
+A kept result of the prover is not used in place of a walk that was asked for
+(D1), and nothing is recorded without the switch (D5). There is no switch of its
+own: on the compiler's package, the largest there is, the solver gets about four
+hundred thousand questions, and a reader that wants the checker alone skips the
+two names above.

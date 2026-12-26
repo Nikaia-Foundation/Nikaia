@@ -1,0 +1,42 @@
+// Known defect: a `mut` parameter assigned whole under a used view of it is NK1343 (#5078)
+// The caller's place holds one value, so a new value of a `mut` parameter or
+// of `mut self` changes what a view of it reads (ADR-views-v5 D3, D9).
+
+struct Page {
+	title: String,
+	lines: Vec[i64],
+}
+
+fn page(n: i64) -> Page {
+	return Page { title: f"page {n}", lines: [n] }
+}
+
+fn renew(mut p: Page) throws {
+	let title = p.title
+	p = page(2)
+	println(title)
+}
+
+fn renew_in_a_block(mut p: Page, again: bool) throws {
+	let lines = p.lines
+	if again {
+		p = page(3)
+	}
+	println(lines.len())
+}
+
+impl Page {
+	fn renew(mut self) throws {
+		let title = self.title
+		self = page(4)
+		println(title)
+	}
+}
+
+fn main() throws {
+	let mut p = page(1)
+	renew(p)
+	renew_in_a_block(p, true)
+	p.renew()
+	println(p.title)
+}
