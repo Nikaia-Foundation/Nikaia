@@ -1,0 +1,9 @@
+hello: the commit COMMIT is on no branch of file://TMP/hello.git: push it with `git push`, then publish again
+exit 1
+no SSH key is set to sign the tag with: set yours with `git config --global gpg.format ssh` and `git config --global user.signingkey ~/.ssh/id_ed25519.pub`
+exit 1
+Error: --locked: TMP/work/nikaia.proofs does not hold the prover's answers for these sources (it holds entries no question asked).
+Run `nikaia build` and commit `nikaia.proofs`.
+`nikaia build --locked` fails in TMP/work: what it says is above; put it right, commit and push, then publish again
+exit 1
+tags: 
