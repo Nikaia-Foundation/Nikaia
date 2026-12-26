@@ -1,0 +1,69 @@
+// Bytes made in a loop and lent into a field written `ref Bytes`
+// (ADR-tether-v1 D9, D27, #3911): what is pushed out of that struct, or the
+// struct itself, points into them, so they live as long as the list. The field
+// was taken for one they had moved into, and a struct handed over as a copy
+// for one that views nothing.
+
+struct Row {
+	name: ref Bytes,
+}
+
+struct Both {
+	name: ref Bytes,
+	own: String,
+}
+
+struct Names {
+	seen: Vec[ref Bytes],
+	kept: Vec[Both],
+}
+
+impl Names {
+	fn add(mut self, r: Row) {
+		self.seen.push(r.name)
+	}
+
+	fn hold(mut self, keep b: Both) {
+		self.kept.push(b)
+	}
+}
+
+fn made(n: i64) -> Bytes {
+	let mut s = String()
+	s.push_str(f"{n}")
+	return s.bytes.clone()
+}
+
+fn name_of(r: Row) -> ref Bytes {
+	return r.name
+}
+
+fn fill(mut c: Names, r: Row) {
+	c.seen.push(r.name)
+}
+
+fn main() throws {
+	let mut c = Names { seen: [], kept: [] }
+	let mut rows: Vec[Row] = []
+	for i in 0..<3 {
+		let a = made(i)
+		let pushed = Row { name: a }
+		c.seen.push(pushed.name)
+		let b = made(i)
+		let filled = Row { name: b }
+		fill(c, filled)
+		let d = made(i)
+		c.add(Row { name: d })
+		let e = made(i)
+		let viewed = Row { name: e }
+		c.seen.push(name_of(viewed))
+		let g = made(i)
+		let held = Both { name: g, own: "own" }
+		c.hold(held)
+		let name = made(i)
+		rows.push(Row { name })
+	}
+	println(f"{c.seen.len()} {c.seen[0][0]} {c.seen[5][0]} {c.seen[10][0]} {c.seen[11][0]}")
+	println(f"{c.kept.len()} {c.kept[1].name[0]} {c.kept[2].own}")
+	println(f"{rows.len()} {rows[2].name[0]}")
+}

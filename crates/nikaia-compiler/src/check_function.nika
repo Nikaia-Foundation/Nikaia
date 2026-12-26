@@ -1196,7 +1196,8 @@ fn check_function_home_path(world: ref CheckWorld, place: ref Expr) -> String? {
 }
 
 /// The type of the parameter at `at`, not counting `self`, where the callee
-/// keeps it or its result is `from` it (D8, D23).
+/// keeps it, stores a view of it into another parameter (D32) or its result is
+/// `from` it (D8, D23).
 fn check_function_held_param(world: ref CheckWorld, key: String, at: i64) -> Ty? {
 	let contract = world.own.functions.get(key) ?? return null
 	let signature = contract.signature ?? return null
@@ -1208,6 +1209,7 @@ fn check_function_held_param(world: ref CheckWorld, key: String, at: i64) -> Ty?
 		if seen == at {
 			if contract.keeps.contains(name)
 				|| contract.borrows.contains(name)
+				|| contract.stores.iter().any(fn(entry) { entry.ends_with(f":{name}") })
 				|| written_from_of(world, key).contains(name) {
 				return ty.clone()
 			}
@@ -1655,7 +1657,13 @@ fn check_function_action[H: CheckHost](
 			Ty::Nullable(inner) => a_plain_string(inner),
 			else => a_plain_string(wanted),
 		}
-		if !(state.flow.expected_either && a_plain_str_view(tail) && into_text) {
+		// A view of text dropped with the action is refused (#5467).
+		let dropped = match action.stmts[count - 1].node {
+			Stmt::Expr(value) => world.here.dropped_views.contains(node_key(value)),
+			else => false,
+		}
+		let taken = state.flow.expected_either && !dropped
+		if !(taken && a_plain_str_view(tail) && into_text) {
 			state.expect_type(
 				world,
 				tail,
@@ -1857,6 +1865,15 @@ fn check_function_frame[H: CheckHost](
 		if copy != null && (receiver?.maybe_comptime ?? false) {
 			subject.built = copy?.values?.get("self")?.clone()
 		}
+		// **`self` changes only with `mut`** (ADR-views-v5 D3, #3883), as any
+		// other parameter does. A receiver has no span of its own.
+		if !(receiver?.is_mut ?? false) {
+			subject.without_mut = CheckImmutable {
+				at: Span { start: 0, end: 0 },
+				kind: CheckKind::Receiver,
+				over: if receiver?.is_keep ?? false { "keep" } else { "" },
+			}
+		}
 		frame.push(subject)
 	}
 	let mut at = 0
@@ -1874,9 +1891,10 @@ fn check_function_frame[H: CheckHost](
 			&& !arg.ty.is_slice
 			&& !arg.mutable
 		// **And a `T?` it only reads is the option of a view** (#1256): `ref
-		// String?`, `ref T?`, as the lowering writes it.
+		// String?`, `ref T?`, as the lowering writes it. So is a `String?`
+		// both kinds of text flow into, as a `String` is above.
 		let plain_option = arg.ty.is_nullable
-			&& !arg.ty.is_view
+			&& (!arg.ty.is_view || arg.ty.either)
 			&& !arg.ty.is_slice
 			&& arg.ty.code == null
 			&& !arg.mutable
@@ -1961,7 +1979,7 @@ fn check_function_frame[H: CheckHost](
 
 /// **The tail hands back as a `return` does**: whether it lends, and whether
 /// its arms do (NK1131, #576; ADR-text-representation-v2 D13, D15, #738), read against the scope
-/// still standing. Then the body's numbers are asked for the declared type.
+/// still standing, and whether an element a list keeps was refused there. Then the body's numbers are asked for the declared type.
 fn check_function_handed_back[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -1969,11 +1987,12 @@ fn check_function_handed_back[H: CheckHost](
 	body: ref Block,
 	expected: ref Ty?,
 	tail: ref Ty,
-) -> (bool, bool) sync {
+) -> (bool, bool, bool) sync {
 	let mut tail_lent = false
 	let mut tail_view = false
+	let mut refused = false
 	if expected == null || body.stmts.len() == 0 {
-		return (false, false)
+		return (false, false, false)
 	}
 	let want = expected?.clone() ?? Ty::Unknown
 	let last = body.stmts[body.stmts.len() - 1]
@@ -1981,6 +2000,7 @@ fn check_function_handed_back[H: CheckHost](
 	match last.node {
 		Stmt::Expr(value) => {
 			if !a_body_never_ends(body) {
+				let before = state.findings.len()
 				let mut plain = false
 				match tail {
 					Ty::Named { name, args, view } => {
@@ -2022,6 +2042,18 @@ fn check_function_handed_back[H: CheckHost](
 				if !tail_lent && !tail_view {
 					check_core_lent_places_in_arms_handed_back(state, world, host, value, at)
 				}
+				// **An element a list keeps** (#3945), unless it was refused
+				// as a lent place just now.
+				if !tail_lent && !tail_view && state.findings.len() == before {
+					refused = check_core_a_kept_element_handed_back(
+						state,
+						world,
+						value,
+						tail,
+						want,
+						at,
+					)
+				}
 			}
 			// A body's numbers, typed by their uses once all of them have
 			// been seen (ADR-285 D24): the tail's included.
@@ -2029,7 +2061,7 @@ fn check_function_handed_back[H: CheckHost](
 		},
 		else => {},
 	}
-	return (tail_lent, tail_view)
+	return (tail_lent, tail_view, refused)
 }
 
 /// **A tail is a `return` written without the word** (ADR-text-representation-v2 D4, ADR-285
@@ -2547,7 +2579,7 @@ fn check_function_fn[H: CheckHost](
 	state.flow.homes = outer_homes
 	state.flow.home_types = outer_home_types
 	state.flow.mixed_text = outer_mixed
-	let (tail_lent, tail_view) = check_function_handed_back(
+	let (tail_lent, tail_view, tail_refused) = check_function_handed_back(
 		state,
 		world,
 		host,
@@ -2600,7 +2632,7 @@ fn check_function_fn[H: CheckHost](
 			check_function_hands_nothing(state, body, want, at, is_extern, ends)
 			match tail_span {
 				span => {
-					if ends {
+					if ends && !tail_refused {
 						check_function_tail_checks(
 							state,
 							world,

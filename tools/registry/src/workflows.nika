@@ -1,0 +1,51 @@
+// tools/registry/src/workflows.nika
+//
+// **The index repository's workflows, compared with the ones written here**
+// (ADR-registry-1 D3). They are kept in `tools/registry/workflows/`, where a
+// change to them is reviewed and tested, and copied to the index by hand; a
+// copy that went its own way is what this finds.
+
+use std::env
+use std::fs
+
+/// What differs between the workflows here and those of the index's checkout,
+/// one line for each file, sorted by its name; none where they are the same.
+fn workflows_differ(index: String) -> Vec[String] throws {
+	let tool = env::current_main()?.parent()?.parent()?.display() ?? "."
+	let ours = fs::Root::Dir(f"{tool}/workflows")
+	let theirs = fs::Root::Dir(f"{index}/.github/workflows")
+	let here = files_in(ours)
+	let there = if fs::exists(
+		".github/workflows",
+		fs::Root::Dir(index.clone()),
+	) { files_in(theirs) } else {
+		[]
+	}
+	let mut lines: Vec[String] = []
+	for name in here {
+		if !name.ends_with(".yml") {
+			continue
+		}
+		if !there.contains(name) {
+			lines.push(f"{name}: missing in the index")
+		} else if fs::read(name, theirs) != fs::read(name, ours) {
+			lines.push(f"{name}: differs from the one written here")
+		}
+	}
+	for name in there {
+		if !name.ends_with(".yml") || !here.contains(name) {
+			lines.push(f"{name}: in the index, and not written here")
+		}
+	}
+	lines.sort()
+	return lines
+}
+
+/// The files below a directory, by their path from it.
+fn files_in(root: ref fs::Root) -> Vec[String] throws {
+	let mut names: Vec[String] = []
+	for path in fs::walk(".", root) {
+		names.push(path.display())
+	}
+	return names
+}

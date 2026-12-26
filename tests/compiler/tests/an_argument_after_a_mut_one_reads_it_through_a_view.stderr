@@ -1,0 +1,17 @@
+error[NK2305]: `w` is read here, but `bump` changes it in the same call.
+   --> tests/an_argument_after_a_mut_one_reads_it_through_a_view.nika:17:7
+    |
+ 17 | 	bump(w[0], x[0])
+    |       ^ `w` is handed to `bump` to change, and a later argument reads `x`, a view into it
+    |
+    = note: A `mut` parameter lends `w`, or a part of it, for the whole call, so no argument after it reads it.
+    = help: Read what `bump` needs into a name before the call, with `.clone()` where its type does not copy by itself, and hand that.
+error[NK2305]: `w` is read here, but `grow` changes it in the same call.
+   --> tests/an_argument_after_a_mut_one_reads_it_through_a_view.nika:19:7
+    |
+ 19 | 	grow(w, y[0])
+    |       ^ `w` is handed to `grow` to change, and a later argument reads `y`, a view into it
+    |
+    = note: A `mut` parameter lends `w`, or a part of it, for the whole call, so no argument after it reads it.
+    = help: Read what `grow` needs into a name before the call, with `.clone()` where its type does not copy by itself, and hand that.
+2 changes to data a view still to be used may point into

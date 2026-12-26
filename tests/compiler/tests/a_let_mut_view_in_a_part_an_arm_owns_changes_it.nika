@@ -1,0 +1,65 @@
+// Known defect: a `let mut` view in a part a `match` arm owns is an internal compiler error (#5419)
+//
+// An arm over a value the body owns takes a part it changes (Part I 3.4): a
+// change through a `let mut` view of the part's field or element is one too.
+struct Inner {
+	cells: Vec[i64],
+}
+
+struct Block {
+	inner: Inner,
+	n: i64,
+}
+
+enum Item {
+	One(Block),
+	Many(Vec[Inner]),
+}
+
+fn made(many: bool) -> Item {
+	return if many {
+		Item::Many([Inner { cells: [1] }, Inner { cells: [] }])
+	} else {
+		Item::One(Block { inner: Inner { cells: [1] }, n: 1 })
+	}
+}
+
+fn grown(e: Item) -> i64 {
+	return match e {
+		Item::One(a) => {
+			let mut c = a.inner
+			c.cells.push(5)
+			a.inner.cells.len() + a.n
+		},
+		Item::Many(all) => {
+			for i in 0..<all.len() {
+				let mut c = all[i]
+				c.cells.push(5)
+			}
+			all.iter().map(fn(x) { x.cells.len() }).sum()
+		},
+		else => 0,
+	}
+}
+
+fn main() throws {
+	let own = made(false)
+	match own {
+		Item::One(a) => {
+			let mut c = a.inner
+			c.cells.push(2)
+			println(a.inner.cells.len())
+		},
+		else => {},
+	}
+	println(grown(made(false)))
+	let many = made(true)
+	match many {
+		Item::Many(all) => {
+			let mut c = all[1]
+			c.cells.push(7)
+			println(all[1].cells.len())
+		},
+		else => {},
+	}
+}

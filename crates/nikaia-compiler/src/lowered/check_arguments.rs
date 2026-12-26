@@ -502,6 +502,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             let own_number = nikaia_std::list::contains(&state.flow.open_own_types, &wide_named(&want)) && !state.open_numbers_in(world, value).is_empty();
             if !own_number { state.constant_fits(world, value, Some(&want), span); }
+            check_core_stmt_an_empty_element_typed(state, world, value, &want);
             if state.an_open_number_where_none_fits(world, &found_here, &want, value, span, "argument", &mut |found_text, want_text| { format!("`{}` expects `{}` to be `{}`, but you're passing `{}`.", key, name, want_text, found_text) }) { continue; }
             let receiver = check_arguments_literal_receiver(value);
             if receiver.is_some() {
@@ -600,7 +601,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             if !found_here.is_a_view() || found_here == text_view || nullable || run { state.facts.lent_args.insert(id_of(value) as i64); }
             if var == handed_back && (run || viewed_vars.contains(nikaia_std::index::as_text(&var)) || nullable && found_here.is_a_view()) { state.facts.viewed_text_calls.insert(span.start as i64); }
             if run && !nullable && !nullable_vars.contains(nikaia_std::index::as_text(&var)) && !check_arguments_a_cut(Some(value)) {
-                state.facts.lent_runs.insert(id_of(value) as i64);
+                state.facts.lent_var_runs.insert(id_of(value) as i64);
                 if check_arguments_a_run(&found_here, given_here) { state.facts.lent_run_views.insert(id_of(value) as i64); }
             }
             if a_text_literal_expr(value) && !state.facts.owned_texts.contains(&(id_of(value) as i64)) { state.facts.lent_literals.insert(id_of(value) as i64); }
@@ -665,7 +666,6 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         if given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             state.a_map_read_kept(world, &found_here, &want, value, span);
-            check_core_stmt_an_empty_element_typed(state, world, value, &want);
         }
         if given_here.is_some() && check_arguments_nullable(&want) && !check_arguments_nullable(&found_here) {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };

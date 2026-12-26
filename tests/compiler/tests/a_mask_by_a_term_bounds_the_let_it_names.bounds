@@ -6,4 +6,4 @@ bounds in tests/a_mask_by_a_term_bounds_the_let_it_names.nika: 1 indexes, 1 prov
     51  mask + 1              proved
     56  v[i]                  proved
   derived  give: 0 <= mask, proved at the calls on lines 63
-  derived  read: 0 <= mask, mask < 1152921504606846976, proved at the calls on lines 64
+  derived  read: 0 <= mask, mask <= v.len(), mask < v.len(), mask < 1152921504606846976, proved at the calls on lines 64

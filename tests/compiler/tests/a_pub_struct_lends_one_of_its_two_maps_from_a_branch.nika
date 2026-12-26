@@ -1,0 +1,42 @@
+// Known defect: A `pub` struct with two maps of one type, one of them lent by an `if` or a `match`, stops at NK1343 (#5416)
+//
+// A map's hasher is decided once for every map that must be one type
+// (ADR-010 D9): the arms of one `if` or `match` are one map.
+use std::collections
+
+pub struct Two {
+	pub a: collections::HashMap[String, i64],
+	pub b: collections::HashMap[String, i64],
+}
+
+impl Two {
+	pub fn known(ref self, name: String, first: bool) -> i64 {
+		let m = if first { self.a } else { self.b }
+		return m[name] ?? 0
+	}
+}
+
+/// A struct no method joins the maps of: a function says it in its signature.
+pub struct Pair {
+	pub a: collections::HashMap[String, i64],
+	pub b: collections::HashMap[String, i64],
+}
+
+pub fn known(p: ref Pair, name: String, first: i64) -> i64 {
+	let m = match first {
+		1 => p.a
+		else => p.b
+	}
+	return m[name] ?? 0
+}
+
+fn main() throws {
+	let mut t = Two { a: collections::HashMap(), b: collections::HashMap() }
+	t.a.insert("x", 1)
+	t.b.insert("x", 2)
+	println(f"{t.known("x", true)} {t.known("x", false)}")
+	let mut p = Pair { a: collections::HashMap(), b: collections::HashMap() }
+	p.a.insert("x", 3)
+	p.b.insert("x", 4)
+	println(f"{known(p, "x", 1)} {known(p, "x", 2)}")
+}

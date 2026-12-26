@@ -1,0 +1,23 @@
+// **A list an element read past a jump is put into holds a view of it**
+// (#4990): handed back or stored as a list of values it is refused, never
+// copied and never left to the language below.
+enum E { A, B(String) }
+
+struct Held { all: Vec[E] }
+
+fn back(all: ref Vec[E]) -> Vec[E] {
+	let v = all.get(0) ?? return []
+	return [v]
+}
+
+fn stored(all: ref Vec[E]) -> i64 {
+	let v = if all.len() > 1 { all.last() ?? return 0 } else { all.get(0) ?? return 0 }
+	let held = Held { all: [v] }
+	return held.all.len()
+}
+
+fn main() throws {
+	let all = [E::B(f"a{1}")]
+	println(back(all).len())
+	println(stored(all))
+}

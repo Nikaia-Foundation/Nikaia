@@ -1,0 +1,47 @@
+// `h.b.xs[i] += v` where a test proved `h.b` not `null` writes through the
+// option as `h.b.xs[i] = v` does: the check of a compound write reads its
+// target a second time, and that read forgot the write (#3815).
+
+pub struct Box {
+	pub xs: Vec[i64],
+	pub rows: Vec[Vec[i64]],
+}
+
+pub struct Holder {
+	pub b: Box?,
+	pub more: Vec[i64]?,
+}
+
+fn maybe(n: i64) -> Box? {
+	if n > 0 { Box { xs: [n, 2], rows: [[1]] } } else { null }
+}
+
+fn raise(mut h: Holder) {
+	if h.b != null {
+		for i in 0..<h.b.xs.len() {
+			h.b.xs[i] += 10
+		}
+	}
+}
+
+fn main() throws {
+	let mut h = Holder { b: maybe(1), more: [5, 6] }
+	if h.b != null {
+		h.b.xs[1] += 2
+		h.b.rows[0][0] -= 4
+		println(f"{h.b.xs[1]} {h.b.rows[0][0]}")
+	}
+	if h.more != null {
+		h.more[1] *= 3
+		println(f"{h.more[1]}")
+	}
+	raise(h)
+	if h.b != null {
+		println(f"{h.b.xs[0]} {h.b.xs[1]}")
+	}
+	let mut b = maybe(3)
+	if b != null {
+		b.xs[0] += 1
+		println(f"{b.xs[0]}")
+	}
+}

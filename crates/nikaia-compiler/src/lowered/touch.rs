@@ -178,7 +178,7 @@ pub(crate) fn touches_of_graph(graph: &TouchGraph) -> collections::BTreeMap<Stri
     touches_of(&unknown, &outside, &calls)
 }
 
-pub fn touches_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) {
+pub fn touches_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) {
     let mut graph = TouchGraph { methods: collections::BTreeMap::new(), reaches: collections::BTreeMap::new() };
     for (key, calls) in resolved.iter() {
         let called = MethodsCalled { resolved: calls.resolved.copy_owned(), unseen: calls.unresolved || calls.unchecked_pointer, fields: collections::BTreeSet::new(), swallowed: collections::BTreeMap::new() };
@@ -611,9 +611,9 @@ pub(crate) fn door_at(expr: &Expr, names: &winnow_grammar::InternerContext, hole
     }
     if check_visit_has_holes(expr) {
         let holes = holes_of(expr);
-        for hole in holes {
-            for inner in check_visit_preorder(&hole) { door_at(inner, names, &mut &mut *holes_of, doors); }
-            for block in check_visit_expr_blocks(&hole) { doors_in_block(block, names, &mut &mut *holes_of, doors); }
+        for hole in holes.iter() {
+            for inner in check_visit_preorder(hole) { door_at(inner, names, &mut &mut *holes_of, doors); }
+            for block in check_visit_expr_blocks(hole) { doors_in_block(block, names, &mut &mut *holes_of, doors); }
         }
     }
 }
