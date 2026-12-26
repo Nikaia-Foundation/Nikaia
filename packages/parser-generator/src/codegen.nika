@@ -58,7 +58,11 @@ fn empty_ws(grammar_: ref GrammarDefinition) -> bool {
 	if v.pattern.len() == 1 {
 		matches_nothing = match v.pattern[0] {
 			ModelPattern::Lit(binding, lit) => binding == null && is_empty_str(lit)
-			ModelPattern::RuleCall(binding, path, generics, args) => binding == null && args.len() == 0 && generics.len() == 0 && path_is_ident(path, "empty") && !has_rule(grammar_, "empty")
+			ModelPattern::RuleCall(binding, path, generics, args) => binding == null
+				&& args.len() == 0
+				&& generics.len() == 0
+				&& path_is_ident(path, "empty")
+				&& !has_rule(grammar_, "empty")
 			else => false
 		}
 	}
@@ -179,6 +183,8 @@ pub struct Codegen {
 	// (`analysis::consuming_rules`): a fold over one needs no zero-progress
 	// guard (`rt::fold_recording`'s `may_be_empty`).
 	pub consuming_rules: collections::HashSet[String],
+	// The rules whose cuts say that they are a `=>`'s (`Codegen::cut`).
+	pub noted_rules: collections::HashSet[String],
 	// The bytes each alternative can begin with, where that is known - the
 	// fast pass's guard on a rule's alternatives (`rt::first_byte`).
 	pub first_bytes: FirstBytes,
@@ -269,6 +275,12 @@ pub struct Codegen {
 	// `_span` would have to step over, so leaving the call out changes no
 	// parse - only what it costs.
 	pub ws_empty: bool,
+	// The rules whose tracked copy checks only failures (`covered_rules`,
+	// ADR 27 §3, *Covered rules*).
+	pub covered: collections::HashSet[String],
+	// Whether the parser being written stands in a covered rule's body,
+	// where `edge` checks only failures.
+	pub covering: bool,
 }
 
 impl Codegen {
@@ -319,7 +331,7 @@ impl Codegen {
 
 	// `f` with `plain_calls` set, where the grammar has a plain copy, and
 	// `plain_items` as `items` says.
-	pub fn with_plain_calls[T](mut self, items: bool, f: fn(mut Codegen) -> T) -> T {
+	pub fn with_plain_calls[T](mut self, items: bool, f: fn(mut Codegen) -> T sync) -> T {
 		let before = (self.plain_calls, self.plain_items)
 		self.plain_calls = self.dual
 		self.plain_items = self.dual && items
@@ -390,7 +402,10 @@ impl Codegen {
 			let emits = self.emits_bound()
 			let rule = self.current_rule
 			let shelves = self.shelves_bound(rule)
-			return q("__WgC: ::winnow_grammar::Ctx<State: ::std::fmt::Debug + Clone #bound> #emits #shelves", [("bound", bound.clone()), ("emits", emits), ("shelves", shelves)])
+			return q(
+				"__WgC: ::winnow_grammar::Ctx<State: ::std::fmt::Debug + Clone #bound> #emits #shelves",
+				[("bound", bound.clone()), ("emits", emits), ("shelves", shelves)],
+			)
 		}
 		return q("__WgS: ::std::fmt::Debug + Clone #bound", [("bound", bound.clone())])
 	}
@@ -563,9 +578,15 @@ impl Codegen {
 	pub fn state_binding(ref self, input: ref Vec[Tok]) -> Vec[Tok] {
 		let rule = self.current_rule
 		if self.rule_emit_items(rule).len() == 0 && !self.shelves(rule) {
-			return q("let _state = ::winnow_grammar::Ctx::cx_mut(&mut #input.state);", [("input", input.clone())])
+			return q(
+				"let _state = ::winnow_grammar::Ctx::cx_mut(&mut #input.state);",
+				[("input", input.clone())],
+			)
 		}
-		return q("let _state = &mut ::winnow_grammar::Act(&mut #input.state);", [("input", input.clone())])
+		return q(
+			"let _state = &mut ::winnow_grammar::Act(&mut #input.state);",
+			[("input", input.clone())],
+		)
 	}
 
 	// The bound on a rule's error type parameter `__WgEr`, for this grammar's
@@ -614,6 +635,14 @@ pub fn codegen_new(grammar_: GrammarDefinition, frames: Frames, streams: Streams
 	let consuming = consuming_rules(grammar_)
 	let fb = first_bytes_new(grammar_)
 	let ws_empty = empty_ws(grammar_)
+	let noted = noted_rules(grammar_)
+	let covered = if dual {
+		covered_rules(grammar_, tracked_rules, streams)
+	} else if all_edges && streams.any() {
+		covered_rules(grammar_, user_rules, streams)
+	} else {
+		collections::HashSet()
+	}
 	let mut cg = Codegen {
 		grammar_: grammar_,
 		user_rules: user_rules,
@@ -622,6 +651,7 @@ pub fn codegen_new(grammar_: GrammarDefinition, frames: Frames, streams: Streams
 		current_boundary: null,
 		literal_rules: literal,
 		consuming_rules: consuming,
+		noted_rules: noted,
 		first_bytes: fb,
 		cut_counter: 0,
 		streams: streams,
@@ -643,6 +673,8 @@ pub fn codegen_new(grammar_: GrammarDefinition, frames: Frames, streams: Streams
 		edge_k: edge_k,
 		reach: reach,
 		ws_empty: ws_empty,
+		covered: covered,
+		covering: false,
 	}
 	cg.emit_bounds = cg.compute_emit_bounds()
 	cg.shelve_rules = cg.compute_shelve_rules()
@@ -657,19 +689,25 @@ impl Codegen {
 		let rules_list = self.grammar_.rules.clone()
 		let mut rules: Vec[Tok] = []
 		for r in rules_list {
-			append(rules, self.generate_rule(r))
+			append(rules, self.generate_covered(r))
 		}
 		let mut tracked: Vec[Tok] = []
 		if self.dual {
 			self.streaming = true
 			for r in rules_list {
 				if self.tracked_rules.contains(r.name) {
-					append(tracked, self.generate_rule(r))
+					append(tracked, self.generate_covered(r))
 				}
 			}
 			self.streaming = false
 		}
 		return (rules, tracked)
+	}
+
+	// `rule`, with only its failures checked where it is a covered rule.
+	fn generate_covered(mut self, rule: ref Rule) -> Vec[Tok] {
+		let covered = self.covered.contains(rule.name)
+		return self.with_covering(covered, fn(mut c) { c.generate_rule(rule) })
 	}
 
 	// The whitespace skip `WS` the generated parsers call between tokens:
@@ -684,7 +722,10 @@ impl Codegen {
 		self.current_rule = "WS"
 		let ws_param = self.ctx_param([])
 
-		let class = q("#rts::class::<#wgc, __WgEr>(::winnow_grammar::ascii::AsciiClass::MULTISPACE, 0)", [("rts", rts), ("wgc", wgc)])
+		let class = q(
+			"#rts::class::<#wgc, __WgEr>(::winnow_grammar::ascii::AsciiClass::MULTISPACE, 0)",
+			[("rts", rts), ("wgc", wgc)],
+		)
 		let default_ws = self.edge(class, null)
 
 		// If user defined WS, we alias WS to parse_WS_inner so that internal usage (and wrappers) call the inner parser directly.
@@ -1490,7 +1531,11 @@ fn space_between(a: ref Tok, b: ref Tok) -> bool {
 			if open == "(" {
 				match a {
 					Tok::Ident(name) => {
-						if !reserved_word(name) || name == "fn" || name == "Self" || name == "pub" || name.starts_with("r#") {
+						if !reserved_word(name)
+							|| name == "fn"
+							|| name == "Self"
+							|| name == "pub"
+							|| name.starts_with("r#") {
 							return false
 						}
 					}
@@ -1513,7 +1558,60 @@ fn punct_tok(t: ref Tok) -> bool {
 // rustc's reserved names (`Ident::is_reserved`, edition 2021): the keywords,
 // the reserved ones and `_`.
 fn reserved_word(s: String) -> bool {
-	let words = ["_", "as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe", "use", "where", "while", "async", "await", "dyn", "abstract", "become", "box", "do", "final", "macro", "override", "priv", "typeof", "unsized", "virtual", "yield", "try"]
+	let words = [
+		"_",
+		"as",
+		"break",
+		"const",
+		"continue",
+		"crate",
+		"else",
+		"enum",
+		"extern",
+		"false",
+		"fn",
+		"for",
+		"if",
+		"impl",
+		"in",
+		"let",
+		"loop",
+		"match",
+		"mod",
+		"move",
+		"mut",
+		"pub",
+		"ref",
+		"return",
+		"self",
+		"Self",
+		"static",
+		"struct",
+		"super",
+		"trait",
+		"true",
+		"type",
+		"unsafe",
+		"use",
+		"where",
+		"while",
+		"async",
+		"await",
+		"dyn",
+		"abstract",
+		"become",
+		"box",
+		"do",
+		"final",
+		"macro",
+		"override",
+		"priv",
+		"typeof",
+		"unsized",
+		"virtual",
+		"yield",
+		"try",
+	]
 	for w in words {
 		if w == s {
 			return true

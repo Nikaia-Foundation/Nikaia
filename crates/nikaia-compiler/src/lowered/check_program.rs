@@ -790,7 +790,7 @@ pub(crate) fn check_program_slot_calls(state: &CheckState, world: &CheckWorld<'_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_program_holds(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> bool {
+pub(crate) fn check_program_holds(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> bool {
     match arg {
         Expr::Variable(symbol, _) => {
             let symbol = *symbol;
@@ -818,7 +818,7 @@ pub(crate) fn check_program_declares(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
     false
 }
 
-pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> CheckPackage {
+pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> CheckPackage {
     let none: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     let walks_fields = check_program_walks(files, &none);
     let mut boxed_members: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
@@ -826,7 +826,7 @@ pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_,
     CheckPackage { names_read: check_core_names_read(files, true), walks_fields, boxed_members, callees: check_package_callees(files) }
 }
 
-pub fn check_program_walks(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], beside: &collections::BTreeMap<String, String>) -> collections::BTreeMap<String, String> {
+pub fn check_program_walks(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], beside: &collections::BTreeMap<String, String>) -> collections::BTreeMap<String, String> {
     let mut walks_fields = beside.copy_owned();
     for file in files.iter() { check_function_field_walks(file, &mut walks_fields); }
     let mut changed = true;

@@ -19,7 +19,18 @@
 //   no clone): where that literal is true the clause is not read. Binary
 //   clauses have a list of their own per literal, the entry's blocker the
 //   other literal, walked before the long clauses and never read from the
-//   arena. `rewatch` builds both again from the arena.
+//   arena. `rewatch` builds both again from the arena. A scan borrows the
+//   scanned list, the arena and the values once (`sv_scan`): a watch that
+//   moves goes to `moved`, and into its new list after the scan, so no list
+//   grows meanwhile. The other watched literal is the XOR of the first two
+//   literals and the false one, so a visit that moves nothing writes nothing
+//   to the clause; as in kissat and Tactix (`docs/solver-research.md`, 7.11).
+// * **Variables**: level, place on the trail and reason stand together in one
+//   `SvVar` of 16 bytes; the values are bytes, two per variable.
+// * **Analysis** lends the arena and the variables to free functions
+//   (`sv_resolve`, `sv_redundant`) and copies no clause. The walk that shows
+//   a literal redundant stops at one assigned before every literal the
+//   conflict met on its level, as CaDiCaL and kissat do.
 // * **Search**: unit propagation, first-UIP conflict analysis, backjumping
 //   to the second highest level of the learned clause, VSIDS activity in a
 //   heap; a focused mode (restarts on glue, saved phases) and a stable mode
@@ -83,10 +94,44 @@ pub struct SvSatStats {
 }
 
 /// One entry of a watch list: the clause watching the literal and its
-/// blocking literal. Two `u32`, so it is `Copy` and read in one load.
+/// blocking literal. Two `u32`, so it is `Copy` and read in one load. In a
+/// binary list `clause` is the clause's tag (`sv_two_tag`) and `blocker` its
+/// other literal: the two lists it is in are all there is of it.
 struct SvWatch {
 	clause: u32,
 	blocker: u32,
+}
+
+/// How a variable was assigned, 16 bytes: its level, its place on the trail
+/// and its reason, which is the clause that implied it, `sv_two_reason` where
+/// that clause is binary, `-2 - r` where XOR row `r` did (`sv_xor.nika`), `sv_pb_reason() - k` where constraint `k` did
+/// (`sv_pb.nika`), or `-1`. Read only where the variable is assigned.
+struct SvVar {
+	level: u32,
+	place: u32,
+	reason: i64,
+}
+
+/// A watch a scan took out of its list for the list of literal `to`.
+struct SvMoved {
+	to: u32,
+	clause: u32,
+	blocker: u32,
+}
+
+/// What a scan of one list came to: the watches kept, at its front, and the
+/// conflicting clause or `-1`.
+struct SvScan {
+	kept: i64,
+	conflict: i64,
+}
+
+/// A variable a minimization walk goes back to (`sv_redundant`): the words of
+/// the arena, its reason's literals, still to look at.
+struct SvTrace {
+	v: u32,
+	at: u32,
+	end: u32,
 }
 
 /// What one conflict's analysis learned: the clause (its asserting literal
@@ -153,23 +198,26 @@ pub struct SvSat {
 	learnts: Vec[u32],
 	/// Per literal: the clauses of three or more literals watching it, each
 	/// with its blocking literal, and the binary clauses holding it, each
-	/// with its other literal.
+	/// with its tag and its other literal. A binary clause is in the arena
+	/// only until the next `rewatch`: while the inputs are read, during a
+	/// round of inprocessing (`unfold_binaries`), and where it explains an
+	/// XOR row or a constraint, watched there like a longer one.
 	watches: SvLists[SvWatch],
 	/// While the inputs are read, no clause is watched: `rewatch` then builds
 	/// every list at its size.
 	loading: bool,
 	binaries: SvLists[SvWatch],
+	/// The watches a scan moved to other lists, which get them when it ends:
+	/// no list grows while one is read. Kept for its room.
+	moved: Vec[SvMoved],
 	/// Per literal, one byte: `2` true, `0` false, `1` open, so that
 	/// `lit_value(l)` is one load less one (a `u8`: Part I has no `i8`).
 	/// Read and written only through `lit_value`, `var_value`, `is_open`,
 	/// `set_value`, `backjump` and `var_count`.
 	value: Vec[u8],
-	/// Per variable: its level; the clause that implied it, `-2 - r`
-	/// where XOR row `r` did (`sv_xor.nika`), `sv_pb_reason() - k` where
-	/// constraint `k` did (`sv_pb.nika`), or `-1`; the log entry of its
-	/// unit clause at level zero or `-1`.
-	level: Vec[i64],
-	reason: Vec[i64],
+	/// Per variable: how it was assigned; the log entry of its unit clause
+	/// at level zero or `-1`.
+	vars: Vec[SvVar],
 	unit: Vec[i64],
 	trail: Vec[u32],
 	/// Where each decision level starts on the trail.
@@ -197,10 +245,14 @@ pub struct SvSat {
 	/// Per variable: a minimization walk found its literal not implied by
 	/// the clause being learned (#4436); cleared after each analysis.
 	poison: Vec[bool],
-	/// The path of a minimization walk, and per variable on it the next
-	/// literal of its reason to look at: kept for their room.
-	path: Vec[i64],
-	next: Vec[i64],
+	/// Per level: the lowest trail place of a literal of the clause being
+	/// learned, `sv_sat_no_place()` where it has none there; cleared after
+	/// each analysis.
+	low: Vec[u32],
+	/// The variables an analysis met, in the order it bumps them, and the
+	/// path of a minimization walk: kept for their room.
+	met: Vec[u32],
+	path: Vec[SvTrace],
 	/// Per variable: on the level shrinking works on and met there
 	/// (#4487); cleared after each level.
 	block: Vec[bool],
@@ -221,6 +273,38 @@ pub struct SvSat {
 /// literal (kissat's `minimizedepth`).
 fn sv_sat_minimize_depth() -> i64 {
 	return 1000
+}
+
+/// No place on the trail: `SvSat.low` of a level the clause has no literal of.
+fn sv_sat_no_place() -> u32 {
+	return 4294967295
+}
+
+/// What a watch of a binary clause names it by: its log entry and whether it
+/// was learned.
+fn sv_two_tag(id: u32, learned: bool) -> u32 {
+	return if learned { 2 * id + 1 } else { 2 * id }
+}
+
+/// The reason of a literal implied by the binary clause tagged `tag` whose
+/// other literal is `other`: from `sv_two_base()` on, past every name of a
+/// clause in the arena.
+fn sv_two_reason(other: u32, tag: u32) -> i64 {
+	return (other as i64 + 1) * sv_two_base() + tag as i64
+}
+
+fn sv_two_base() -> i64 {
+	return 4294967296
+}
+
+/// The other literal of the binary clause that is reason `r`.
+fn sv_two_other(r: i64) -> u32 {
+	return ((r >> 32) - 1).truncating_u32()
+}
+
+/// The log entry of the binary clause that is reason `r`.
+fn sv_two_id(r: i64) -> u32 {
+	return ((r & 4294967295) >> 1) as u32
 }
 
 /// The variable of literal `l`.
@@ -312,15 +396,16 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		mode_ticks: 0,
 		mode_limit: 0,
 		next_rephase: 0,
-		arena: [],
+		// The clause at the front, marked deleted, is `spell_two`'s.
+		arena: [2, 3, 0, 0, 0],
 		wasted: 0,
 		learnts: [],
 		watches: SvLists { items: [], spans: [] },
 		loading: false,
 		binaries: SvLists { items: [], spans: [] },
 		value: [],
-		level: [],
-		reason: [],
+		vars: [],
+		moved: [],
 		unit: [],
 		trail: [],
 		limits: [],
@@ -337,8 +422,9 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		best_len: 0,
 		seen: [],
 		poison: [],
+		low: [sv_sat_no_place()],
+		met: [],
 		path: [],
-		next: [],
 		block: [],
 		next_reduce: 2000,
 		gauss: sv_gauss(),
@@ -354,8 +440,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		s.binaries.add()
 		s.value.push(1)
 		s.value.push(1)
-		s.level.push(0)
-		s.reason.push(-1)
+		s.vars.push(SvVar { level: 0, place: 0, reason: -1 })
 		s.unit.push(-1)
 		s.activity.push(0)
 		s.place.push(-1)
@@ -364,8 +449,8 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		s.best.push(false)
 		s.seen.push(false)
 		s.poison.push(false)
+		s.low.push(sv_sat_no_place())
 		s.block.push(false)
-		s.pb.pos.push(0)
 		s.heap_insert(v)
 		v += 1
 	}
@@ -384,6 +469,332 @@ fn sv_sat_of(query: ref SvQuery) -> SvSat? {
 		c += 1
 	}
 	return s
+}
+
+/// Makes `l` true at `level`, implied by clause `reason`. A trail is no
+/// longer than there are variables, whose numbers are `u32`.
+@inline(always)
+fn sv_scan_imply(
+	l: u32,
+	level: u32,
+	reason: i64,
+	mut value: Array[u8],
+	mut vars: Array[SvVar],
+	mut trail: Vec[u32],
+) {
+	value[l as i64] = 2
+	value[(l ^ 1) as i64] = 0
+	let place = trail.len().truncating_u32()
+	vars[(l >> 1) as i64] = SvVar { level: level, place: place, reason: reason }
+	trail.push(l)
+}
+
+/// The binary clauses of the false literal `f`: the conflicting one as the
+/// reason it would be, or `-1`. The other literal of each is in its watch, so
+/// the arena is never read.
+@inline(always)
+fn sv_scan_binaries(
+	f: u32,
+	level: u32,
+	list: ref Array[SvWatch],
+	mut value: Array[u8],
+	mut vars: Array[SvVar],
+	mut trail: Vec[u32],
+) -> i64 {
+	let base = sv_two_reason(f, 0)
+	for w in list {
+		let held = value[w.blocker as i64]
+		if held == 2 {
+			continue
+		}
+		if held == 0 {
+			return sv_two_reason(w.blocker, w.clause)
+		}
+		sv_scan_imply(w.blocker, level, base + w.clause as i64, value, vars, trail)
+	}
+	return -1
+}
+
+/// The clauses `list` watching `f`, which is false now: each keeps its watch,
+/// moves it to another literal not false (into `moved`), or implies its other
+/// watched literal. A visit that moves nothing writes no clause.
+@inline(always)
+fn sv_scan(
+	f: u32,
+	level: u32,
+	mut list: Array[SvWatch],
+	mut arena: Array[u32],
+	mut value: Array[u8],
+	mut vars: Array[SvVar],
+	mut trail: Vec[u32],
+	mut moved: Vec[SvMoved],
+) -> SvScan {
+	let mut i = 0
+	let mut j = 0
+	let mut conflict: i64 = -1
+	while i < list.len() {
+		let w = list[i]
+		i += 1
+		if value[w.blocker as i64] == 2 {
+			list[j] = w
+			j += 1
+			continue
+		}
+		let c = w.clause as i64
+		let size = arena[c] as i64
+		let mut lits = arena[c + 3..<c + 3 + size]
+		let other = lits[0] ^ lits[1] ^ f
+		let held = value[other as i64]
+		if held == 2 {
+			list[j] = SvWatch { clause: w.clause, blocker: other }
+			j += 1
+			continue
+		}
+		let mut k = 2
+		let mut found: u32 = 0
+		let mut truth: u8 = 0
+		while k < lits.len() {
+			found = lits[k]
+			truth = value[found as i64]
+			if truth != 0 {
+				break
+			}
+			k += 1
+		}
+		if truth == 2 {
+			// True already: a better blocker, and the watch stays.
+			list[j] = SvWatch { clause: w.clause, blocker: found }
+			j += 1
+			continue
+		}
+		if truth == 1 {
+			lits[0] = other
+			lits[1] = found
+			lits[k] = f
+			moved.push(SvMoved { to: found, clause: w.clause, blocker: other })
+			continue
+		}
+		list[j] = SvWatch { clause: w.clause, blocker: other }
+		j += 1
+		if held == 0 {
+			conflict = c
+			break
+		}
+		sv_scan_imply(other, level, c, value, vars, trail)
+	}
+	if j < i {
+		while i < list.len() {
+			list[j] = list[i]
+			i += 1
+			j += 1
+		}
+	} else {
+		j = list.len()
+	}
+	return SvScan { kept: j, conflict: conflict }
+}
+
+/// Visits the clauses watching each literal the trail makes false from place
+/// `at` on, until one conflicts or the trail ends; at level zero one literal
+/// alone. `kept` is the place it came to, `conflict` the conflicting clause (a
+/// binary one as the reason it would be), or `-1`. Every list the scans read
+/// is lent to them once for all the literals.
+@inline(never)
+fn sv_propagate(
+	at: i64,
+	level: u32,
+	two_spans: ref Array[SvSpan],
+	two: ref Array[SvWatch],
+	mut watches: SvLists[SvWatch],
+	mut arena: Array[u32],
+	mut value: Array[u8],
+	mut vars: Array[SvVar],
+	mut trail: Vec[u32],
+	mut moved: Vec[SvMoved],
+) -> SvScan {
+	let mut next = at
+	let mut conflict: i64 = -1
+	while next < trail.len() {
+		let f = trail[next] ^ 1
+		next += 1
+		let short = two_spans[f as i64]
+		if short.size > 0 {
+			let from = short.from as i64
+			conflict = sv_scan_binaries(
+				f,
+				level,
+				two[from..<from + short.size as i64],
+				value,
+				vars,
+				trail,
+			)
+			if conflict >= 0 {
+				break
+			}
+		}
+		let long = watches.spans[f as i64]
+		if long.size > 0 {
+			let from = long.from as i64
+			let done = sv_scan(
+				f,
+				level,
+				watches.items[from..<from + long.size as i64],
+				arena,
+				value,
+				vars,
+				trail,
+				moved,
+			)
+			if moved.len() > 0 {
+				watches.spans[f as i64].size = done.kept as u32
+				for m in moved {
+					watches.push(m.to as i64, SvWatch { clause: m.clause, blocker: m.blocker })
+				}
+				moved.truncate(0)
+			}
+			conflict = done.conflict
+			if conflict >= 0 {
+				break
+			}
+		}
+		if level == 0 {
+			break
+		}
+	}
+	return SvScan { kept: next, conflict: conflict }
+}
+
+/// Resolves on a clause of `lits`, whose literal `p` is the one resolved
+/// away: each variable not met before joins `met`, its literal `out` where it
+/// is below level `current`; one of level zero joins `zero` alone. How many
+/// joined at the current level.
+fn sv_resolve(
+	lits: ref Array[u32],
+	p: u32,
+	current: u32,
+	vars: ref Array[SvVar],
+	mut seen: Array[bool],
+	mut out: Vec[u32],
+	mut zero: Vec[i64],
+	mut met: Vec[u32],
+) -> i64 {
+	let mut path = 0
+	for q in lits {
+		let v = sv_sat_var(q)
+		if seen[v] || q == p {
+			continue
+		}
+		seen[v] = true
+		let level = vars[v].level
+		if level == 0 {
+			zero.push(v)
+			continue
+		}
+		met.push(q >> 1)
+		if level == current {
+			path += 1
+		} else {
+			out.push(q)
+		}
+	}
+	return path
+}
+
+/// Whether the clause's literal of variable `v`, implied by a clause, is
+/// implied by the clause's other literals (marked `seen`) and level
+/// zero alone: a depth-first walk of its reasons that meets only marked
+/// variables, level-zero ones (into `zero`, marked) and variables
+/// implied by a clause, at most `sv_sat_minimize_depth()` reasons deep. A
+/// variable that comes before the clause's first literal of its level
+/// (`low`) is not implied by the clause: its reasons lead back to that
+/// level's decision past every literal of the clause, so the walk ends there
+/// (the early abort of CaDiCaL and kissat). Each variable whose reasons the
+/// walk found all implied joins `removed`, marked `seen`; where it fails, the
+/// variables on its path are marked `poison` (into `poisoned`), and a later
+/// walk that meets one fails at once. The one literal of a binary reason is
+/// read from the arena's front clause, where it is put first.
+fn sv_redundant(
+	v: i64,
+	mut arena: Array[u32],
+	vars: ref Array[SvVar],
+	low: ref Array[u32],
+	mut seen: Array[bool],
+	mut poison: Array[bool],
+	mut path: Vec[SvTrace],
+	mut zero: Vec[i64],
+	mut removed: Vec[i64],
+	mut poisoned: Vec[i64],
+) -> bool {
+	path.truncate(0)
+	let mut u = v
+	let first = vars[v].reason
+	let mut at: i64 = 4
+	let mut end: i64 = 5
+	if first >= sv_two_base() {
+		arena[4] = sv_two_other(first)
+	} else {
+		at = first + 3
+		end = at + (arena[first] as i64)
+	}
+	while true {
+		while at < end {
+			let w = sv_sat_var(arena[at])
+			at += 1
+			if seen[w] || w == u {
+				continue
+			}
+			let how = vars[w]
+			if how.level == 0 {
+				seen[w] = true
+				zero.push(w)
+				continue
+			}
+			if how.reason < 0
+				|| how.place < low[how.level as i64]
+				|| poison[w]
+				|| path.len() + 1 >= sv_sat_minimize_depth() {
+				poison[u] = true
+				poisoned.push(u)
+				for a in path {
+					poison[a.v as i64] = true
+					poisoned.push(a.v as i64)
+				}
+				return false
+			}
+			path.push(
+				SvTrace {
+					v: u.truncating_u32(),
+					at: at.truncating_u32(),
+					end: end.truncating_u32(),
+				},
+			)
+			u = w
+			if how.reason >= sv_two_base() {
+				arena[4] = sv_two_other(how.reason)
+				at = 4
+				end = 5
+			} else {
+				at = how.reason + 3
+				end = at + (arena[how.reason] as i64)
+			}
+		}
+		let back = path.pop() ?? break
+		seen[u] = true
+		removed.push(u)
+		u = back.v as i64
+		at = back.at as i64
+		end = back.end as i64
+	}
+	return true
+}
+
+/// Takes the variables of `trail` back: no value, their phases saved.
+fn sv_unassign(trail: ref Array[u32], mut value: Array[u8], mut phase: Array[bool]) {
+	for l in trail {
+		value[l as i64] = 1
+		value[(l ^ 1) as i64] = 1
+		phase[sv_sat_var(l)] = (l & 1) == 0
+	}
 }
 
 impl SvSat {
@@ -473,7 +884,7 @@ impl SvSat {
 		let mut entry = id
 		if changed {
 			hints.push(id)
-			entry = self.book.log.learn(kept.clone(), hints)
+			entry = self.book.log.learn(kept, hints)
 			self.stats.learned += 1
 		}
 		if kept.len() == 0 {
@@ -484,7 +895,34 @@ impl SvSat {
 			self.assign_unit(kept[0], entry)
 			return
 		}
-		self.attach(kept, entry, 0, false)
+		self.add_clause(kept, entry, 0, false)
+	}
+
+	/// Puts a clause of the search among the others, a binary one into the
+	/// binary lists alone; the reason it is to its first literal.
+	fn add_clause(ref mut self, lits: Vec[u32], id: u32, glue: i64, learned: bool) -> i64 {
+		if lits.len() > 2 || self.loading {
+			return self.attach(lits, id, glue, learned) as i64
+		}
+		let tag = sv_two_tag(id, learned)
+		self.watch_two(lits[0], lits[1], tag)
+		return sv_two_reason(lits[1], tag)
+	}
+
+	/// Puts the binary clause of `a` and `b` into their lists.
+	fn watch_two(ref mut self, a: u32, b: u32, tag: u32) {
+		self.binaries.push(a as i64, SvWatch { clause: tag, blocker: b })
+		self.binaries.push(b as i64, SvWatch { clause: tag, blocker: a })
+	}
+
+	/// Writes the binary clause of `l` and reason `r` to the front of the
+	/// arena, for those who read a clause there, until the next one; its
+	/// name.
+	fn spell_two(ref mut self, l: u32, r: i64) -> i64 {
+		self.arena[2] = sv_two_id(r)
+		self.arena[3] = l
+		self.arena[4] = sv_two_other(r)
+		return 0
 	}
 
 	/// Puts a clause into the arena and watches its first two literals;
@@ -508,17 +946,11 @@ impl SvSat {
 		return c
 	}
 
-	/// Watches the first two literals of clause `c`: a binary clause in the
-	/// binary lists, each literal with the other one.
+	/// Watches the first two literals of clause `c`.
 	fn watch(ref mut self, c: u32) {
 		let at = c as i64
 		let a = self.arena[at + 3]
 		let b = self.arena[at + 4]
-		if self.arena[at] == 2 {
-			self.binaries.push(a as i64, SvWatch { clause: c, blocker: b })
-			self.binaries.push(b as i64, SvWatch { clause: c, blocker: a })
-			return
-		}
 		self.watches.push(a as i64, SvWatch { clause: c, blocker: b })
 		self.watches.push(b as i64, SvWatch { clause: c, blocker: a })
 	}
@@ -528,30 +960,44 @@ impl SvSat {
 		return self.arena[c + 2]
 	}
 
+	/// The log entry of the clause that is reason `r`.
+	fn reason_id(ref self, r: i64) -> u32 {
+		return if r >= sv_two_base() { sv_two_id(r) } else { self.arena[r + 2] }
+	}
+
 	/// Makes `l` true at the current level, implied by clause `reason` (or
 	/// `-1`). At level zero its unit clause is learned from the reason.
 	fn assign(ref mut self, l: u32, reason: i64) {
 		let v = sv_sat_var(l)
 		self.set_value(v, l % 2 == 0)
-		self.level[v] = self.decision_level()
-		self.reason[v] = reason
-		self.pb.pos[v] = self.trail.len()
+		self.vars[v] = SvVar {
+			level: self.limits.len() as u32,
+			place: self.trail.len() as u32,
+			reason: reason,
+		}
 		self.trail.push(l)
 		if self.decision_level() == 0 && reason >= 0 {
-			let mut hints: Vec[u32] = []
-			let size = self.arena[reason] as i64
-			let mut k = 0
-			while k < size {
-				let q = self.arena[reason + 3 + k]
-				if q != l {
-					hints.push(self.unit[sv_sat_var(q)] as u32)
-				}
-				k += 1
-			}
-			hints.push(self.clause_id(reason))
-			self.unit[v] = self.book.log.learn([l], hints) as i64
-			self.stats.learned += 1
+			self.learn_unit(l, reason)
 		}
+	}
+
+	/// Learns the unit clause of `l`, which clause `reason` implied at level
+	/// zero.
+	fn learn_unit(ref mut self, l: u32, reason: i64) {
+		let mut hints: Vec[u32] = []
+		let c = if reason >= sv_two_base() { self.spell_two(l, reason) } else { reason }
+		let size = self.arena[c] as i64
+		let mut k = 0
+		while k < size {
+			let q = self.arena[c + 3 + k]
+			if q != l {
+				hints.push(self.unit[sv_sat_var(q)] as u32)
+			}
+			k += 1
+		}
+		hints.push(self.clause_id(c))
+		self.unit[sv_sat_var(l)] = self.book.log.learn([l], hints) as i64
+		self.stats.learned += 1
 	}
 
 	/// Makes `l` true at level zero, its unit clause entry `id` of the log.
@@ -610,94 +1056,43 @@ impl SvSat {
 	}
 
 	/// Propagates the trail through the clauses, each literal's binary
-	/// clauses first; the conflicting clause, or `-1`.
+	/// clauses first; the conflicting clause, or `-1`. At level zero each
+	/// unit is learned as soon as its literal's scan ends.
 	fn propagate_clauses(ref mut self) -> i64 {
-		while self.head < self.trail.len() {
-			let p = self.trail[self.head]
-			self.head += 1
-			self.stats.propagations += 1
-			let f = p ^ 1
-			let fl = f as i64
-			// The binary clauses: the other literal, never the arena.
-			let mut b = self.binaries.start(fl)
-			let m = b + self.binaries.len(fl)
-			while b < m {
-				let w = self.binaries.items[b]
-				b += 1
-				let other = self.lit_value(w.blocker)
-				if other > 0 {
-					continue
+		let level = self.limits.len() as u32
+		let from = self.head
+		let mut at = from
+		let mut conflict: i64 = -1
+		while at < self.trail.len() && conflict < 0 {
+			let before = self.trail.len()
+			let done = sv_propagate(
+				at,
+				level,
+				self.binaries.spans[0..<self.binaries.spans.len()],
+				self.binaries.items[0..<self.binaries.items.len()],
+				self.watches,
+				self.arena[0..<self.arena.len()],
+				self.value[0..<self.value.len()],
+				self.vars[0..<self.vars.len()],
+				self.trail,
+				self.moved,
+			)
+			at = done.kept
+			conflict = done.conflict
+			if level == 0 {
+				for i in before..<self.trail.len() {
+					let l = self.trail[i]
+					self.learn_unit(l, self.vars[sv_sat_var(l)].reason)
 				}
-				if other < 0 {
-					self.head = self.trail.len()
-					return w.clause as i64
-				}
-				self.assign(w.blocker, w.clause as i64)
 			}
-			// The list is read and rewritten in place: a watch added below goes
-			// to the list of another literal, so this one stays where it is.
-			let start = self.watches.start(fl)
-			let n = start + self.watches.len(fl)
-			let mut i = start
-			let mut j = start
-			let mut conflict: i64 = -1
-			while i < n {
-				let w = self.watches.items[i]
-				i += 1
-				if self.lit_value(w.blocker) > 0 {
-					self.watches.items[j] = w
-					j += 1
-					continue
-				}
-				let c = w.clause as i64
-				let at = c + 3
-				if self.arena[at] == f {
-					self.arena[at] = self.arena[at + 1]
-					self.arena[at + 1] = f
-				}
-				let first = self.arena[at]
-				if first != w.blocker && self.lit_value(first) > 0 {
-					self.watches.items[j] = SvWatch { clause: w.clause, blocker: first }
-					j += 1
-					continue
-				}
-				let size = self.arena[c] as i64
-				let mut k = 2
-				let mut moved = false
-				while k < size {
-					let l = self.arena[at + k]
-					if self.lit_value(l) >= 0 {
-						self.arena[at + 1] = l
-						self.arena[at + k] = f
-						self.watches.push(l as i64, SvWatch { clause: w.clause, blocker: first })
-						moved = true
-						break
-					}
-					k += 1
-				}
-				if moved {
-					continue
-				}
-				self.watches.items[j] = SvWatch { clause: w.clause, blocker: first }
-				j += 1
-				if self.lit_value(first) < 0 {
-					conflict = c
-					break
-				}
-				self.assign(first, c)
-			}
-			while i < n {
-				self.watches.items[j] = self.watches.items[i]
-				i += 1
-				j += 1
-			}
-			self.watches.truncate(fl, j - start)
-			if conflict >= 0 {
-				self.head = self.trail.len()
-				return conflict
+			// Only now: `learn_unit` spells its reason in the same place.
+			if conflict >= sv_two_base() {
+				conflict = self.spell_two(self.trail[at - 1] ^ 1, conflict)
 			}
 		}
-		return -1
+		self.stats.propagations += at - from
+		self.head = if conflict >= 0 { self.trail.len() } else { at }
+		return conflict
 	}
 
 	/// First-UIP analysis of the conflicting clause `conflict`.
@@ -705,37 +1100,25 @@ impl SvSat {
 		let current = self.decision_level()
 		let mut lits: Vec[u32] = [0]
 		let mut zero: Vec[i64] = []
-		let mut chain: Vec[u32] = [self.clause_id(conflict)]
+		let mut chain: Vec[u32] = []
 		let mut path = 0
-		let mut p: u32 = 0
-		let mut resolving = false
+		let mut p: u32 = sv_sat_no_place()
 		let mut c = conflict
 		let mut index = self.trail.len() - 1
+		self.met.truncate(0)
 		while true {
+			chain.push(self.clause_id(c))
 			let size = self.arena[c] as i64
-			let mut k = 0
-			while k < size {
-				let q = self.arena[c + 3 + k]
-				k += 1
-				if resolving && q == p {
-					continue
-				}
-				let v = sv_sat_var(q)
-				if self.seen[v] {
-					continue
-				}
-				self.seen[v] = true
-				if self.level[v] == 0 {
-					zero.push(v)
-					continue
-				}
-				self.bump_var(v)
-				if self.level[v] == current {
-					path += 1
-				} else {
-					lits.push(q)
-				}
-			}
+			path += sv_resolve(
+				self.arena[c + 3..<c + 3 + size],
+				p,
+				current.truncating_u32(),
+				self.vars[0..<self.vars.len()],
+				self.seen[0..<self.seen.len()],
+				lits,
+				zero,
+				self.met,
+			)
 			while !self.seen[sv_sat_var(self.trail[index])] {
 				index -= 1
 			}
@@ -747,7 +1130,7 @@ impl SvSat {
 			if path == 0 {
 				break
 			}
-			c = self.reason[v]
+			c = self.vars[v].reason
 			if c <= sv_pb_reason() {
 				// Implied by a pseudo-Boolean constraint: its clause is
 				// written now.
@@ -755,11 +1138,14 @@ impl SvSat {
 			} else if c < -1 {
 				// Implied by an XOR row: its clause is written now.
 				c = self.xor_reason(v)
+			} else if c >= sv_two_base() {
+				c = self.spell_two(p, c)
 			}
-			chain.push(self.clause_id(c))
-			resolving = true
 		}
 		lits[0] = p ^ 1
+		for i in 0..<self.met.len() {
+			self.bump_var(self.met[i] as i64)
+		}
 		// Minimization (MiniSat's recursive form, #4075 r4, #4436): a literal
 		// whose reason clause has only literals of the clause, of level zero
 		// or themselves so implied leaves the clause; each such variable's
@@ -767,33 +1153,42 @@ impl SvSat {
 		// makes its literal false there as the trail did. A variable a walk
 		// found implied stays marked `seen` (removable), one it found not
 		// implied is marked `poison`: later walks stop at either at once.
-		let mut levels_seen: i64 = 0
+		let mut levels: Vec[u32] = []
 		let mut i = 1
 		while i < lits.len() {
-			levels_seen = levels_seen | (1 << (self.level[sv_sat_var(lits[i])] % 63))
+			let how = self.vars[sv_sat_var(lits[i])]
+			let low = self.low[how.level as i64]
+			if low == sv_sat_no_place() {
+				levels.push(how.level)
+			}
+			if how.place < low {
+				self.low[how.level as i64] = how.place
+			}
 			i += 1
 		}
 		let mut removed: Vec[i64] = []
 		let mut poisoned: Vec[i64] = []
-		let mut kept: Vec[u32] = [lits[0]]
-		i = 1
-		while i < lits.len() {
-			let q = lits[i]
-			i += 1
-			if !self.minimize
-				|| self.reason[sv_sat_var(q)] < 0
-				|| !self.redundant(sv_sat_var(q), levels_seen, zero, removed, poisoned) {
-				kept.push(q)
-			} else {
-				removed.push(sv_sat_var(q))
-			}
-		}
-		self.stats.minimized += lits.len() - kept.len()
-		if kept.len() < lits.len() {
-			lits = kept
-		}
 		if self.minimize {
-			lits = self.shrink(lits, levels_seen, zero, removed, poisoned)
+			let all = lits.len()
+			let mut kept = 1
+			i = 1
+			while i < all {
+				let q = lits[i]
+				i += 1
+				let v = sv_sat_var(q)
+				let how = self.vars[v]
+				if how.reason < 0
+					|| how.place == self.low[how.level as i64]
+					|| !self.redundant(v, zero, removed, poisoned) {
+					lits[kept] = q
+					kept += 1
+				} else {
+					removed.push(v)
+				}
+			}
+			lits.truncate(kept)
+			self.stats.minimized += all - kept
+			lits = self.shrink(lits, zero, removed, poisoned)
 		}
 		for v in poisoned {
 			self.poison[v] = false
@@ -808,12 +1203,12 @@ impl SvSat {
 		}
 		let mut keys: Vec[i64] = []
 		for v in removed {
-			keys.push(self.pb.pos[v] * 4294967296 + v)
+			keys.push(self.vars[v].place as i64 * 4294967296 + v)
 			self.seen[v] = false
 		}
 		keys.sort()
 		for key in keys {
-			hints.push(self.clause_id(self.reason[key % 4294967296]))
+			hints.push(self.reason_id(self.vars[key % 4294967296].reason))
 		}
 		let mut r = chain.len() - 1
 		while r >= 0 {
@@ -822,14 +1217,15 @@ impl SvSat {
 		}
 		// The backjump level and the glue; a literal of that level second.
 		let mut back: i64 = 0
-		let mut levels: Vec[i64] = [current]
+		let mut glue = 1
 		i = 1
 		while i < lits.len() {
 			let v = sv_sat_var(lits[i])
 			self.seen[v] = false
-			let lv = self.level[v]
-			if !levels.contains(lv) {
-				levels.push(lv)
+			let lv = self.vars[v].level as i64
+			if self.low[lv] != sv_sat_no_place() {
+				self.low[lv] = sv_sat_no_place()
+				glue += 1
 			}
 			if lv > back {
 				back = lv
@@ -839,81 +1235,32 @@ impl SvSat {
 			}
 			i += 1
 		}
-		return SvLearned { lits: lits, hints: hints, level: back, glue: levels.len() }
+		for lv in levels {
+			self.low[lv as i64] = sv_sat_no_place()
+		}
+		return SvLearned { lits: lits, hints: hints, level: back, glue: glue }
 	}
 
-	/// Whether the clause's literal of variable `v`, implied by a clause, is
-	/// implied by the clause's other literals (marked `seen`) and level
-	/// zero alone: a depth-first walk of its reasons that meets only marked
-	/// variables, level-zero ones (into `zero`, marked) and variables
-	/// implied by a clause at a level the clause has (`levels`, one bit per
-	/// level modulo 63) below the current one, at most
-	/// `sv_sat_minimize_depth()` reasons deep. Each variable whose reasons
-	/// the walk found all implied joins `removed`, marked `seen`; where it
-	/// fails, the variables on its path are marked `poison` (into
-	/// `poisoned`), and a later walk that meets one fails at once.
+	/// `sv_redundant` of variable `v`.
 	fn redundant(
 		ref mut self,
 		v: i64,
-		levels: i64,
 		mut zero: Vec[i64],
 		mut removed: Vec[i64],
 		mut poisoned: Vec[i64],
 	) -> bool {
-		let current = self.decision_level()
-		// The path: each variable and the next literal of its reason to look at.
-		self.path.truncate(0)
-		self.next.truncate(0)
-		self.path.push(v)
-		self.next.push(0)
-		while self.path.len() > 0 {
-			let top = self.path.len() - 1
-			let u = self.path[top]
-			let c = self.reason[u]
-			let size = self.arena[c] as i64
-			let mut k = self.next[top]
-			let mut deeper = -1
-			while k < size {
-				let w = sv_sat_var(self.arena[c + 3 + k])
-				k += 1
-				if w == u || self.seen[w] {
-					continue
-				}
-				if self.level[w] == 0 {
-					self.seen[w] = true
-					zero.push(w)
-					continue
-				}
-				if self.poison[w]
-					|| self.reason[w] < 0
-					|| self.level[w] >= current
-					|| (levels & (1 << (self.level[w] % 63))) == 0
-					|| self.path.len() >= sv_sat_minimize_depth() {
-					for a in self.path {
-						if !self.poison[a] {
-							self.poison[a] = true
-							poisoned.push(a)
-						}
-					}
-					return false
-				}
-				deeper = w
-				break
-			}
-			if deeper >= 0 {
-				self.next[top] = k
-				self.path.push(deeper)
-				self.next.push(0)
-			} else {
-				self.path.truncate(top)
-				self.next.truncate(top)
-				if u != v {
-					self.seen[u] = true
-					removed.push(u)
-				}
-			}
-		}
-		return true
+		return sv_redundant(
+			v,
+			self.arena[0..<self.arena.len()],
+			self.vars[0..<self.vars.len()],
+			self.low[0..<self.low.len()],
+			self.seen[0..<self.seen.len()],
+			self.poison[0..<self.poison.len()],
+			self.path,
+			zero,
+			removed,
+			poisoned,
+		)
 	}
 
 	/// Shrinking of the minimized clause `lits` (#4487, kissat 4.0.5's
@@ -926,7 +1273,6 @@ impl SvSat {
 	fn shrink(
 		ref mut self,
 		lits: Vec[u32],
-		levels: i64,
 		mut zero: Vec[i64],
 		mut removed: Vec[i64],
 		mut poisoned: Vec[i64],
@@ -936,7 +1282,7 @@ impl SvSat {
 		let mut keys: Vec[i64] = []
 		let mut i = 1
 		while i < lits.len() {
-			keys.push(self.level[sv_sat_var(lits[i])] * 4294967296 + (lits[i] as i64))
+			keys.push(self.vars[sv_sat_var(lits[i])].level as i64 * 4294967296 + (lits[i] as i64))
 			i += 1
 		}
 		keys.sort()
@@ -948,6 +1294,11 @@ impl SvSat {
 			while begin > 0 && keys[begin - 1] / 4294967296 == level {
 				begin -= 1
 			}
+			if begin == end - 1 {
+				out.push((keys[begin] % 4294967296) as u32)
+				end = begin
+				continue
+			}
 			let mut block: Vec[u32] = []
 			let mut k = begin
 			while k < end {
@@ -955,12 +1306,10 @@ impl SvSat {
 				k += 1
 			}
 			end = begin
-			if block.len() > 1 {
-				self.stats.shrinkable += block.len()
-				let before = block.len()
-				block = self.shrink_block(block, level, levels, zero, removed, poisoned)
-				self.stats.shrunk += before - block.len()
-			}
+			self.stats.shrinkable += block.len()
+			let before = block.len()
+			block = self.shrink_block(block, level, zero, removed, poisoned)
+			self.stats.shrunk += before - block.len()
 			for q in block {
 				out.push(q)
 			}
@@ -976,34 +1325,40 @@ impl SvSat {
 		ref mut self,
 		c: i64,
 		level: i64,
-		levels: i64,
 		mut met: Vec[i64],
 		mut zero: Vec[i64],
 		mut removed: Vec[i64],
 		mut poisoned: Vec[i64],
 	) -> i64 {
-		let size = self.arena[c] as i64
+		let mut at: i64 = 4
+		let mut end: i64 = 5
+		if c >= sv_two_base() {
+			self.arena[4] = sv_two_other(c)
+		} else {
+			at = c + 3
+			end = at + self.arena[c] as i64
+		}
 		let mut more = 0
-		let mut k = 0
-		while k < size {
-			let w = sv_sat_var(self.arena[c + 3 + k])
-			k += 1
+		while at < end {
+			let w = sv_sat_var(self.arena[at])
+			at += 1
 			if self.block[w] {
 				continue
 			}
-			if self.level[w] == level {
+			let how = self.vars[w]
+			if how.level as i64 == level {
 				self.block[w] = true
 				met.push(w)
 				more += 1
 			} else if self.seen[w] {
 				continue
-			} else if self.level[w] == 0 {
+			} else if how.level == 0 {
 				self.seen[w] = true
 				zero.push(w)
-			} else if self.poison[w]
-				|| self.reason[w] < 0
-				|| (levels & (1 << (self.level[w] % 63))) == 0
-				|| !self.redundant(w, levels, zero, removed, poisoned) {
+			} else if how.reason < 0
+				|| how.place < self.low[how.level as i64]
+				|| self.poison[w]
+				|| !self.redundant(w, zero, removed, poisoned) {
 					return -1
 				} else {
 					self.seen[w] = true
@@ -1061,7 +1416,6 @@ impl SvSat {
 		ref mut self,
 		block: Vec[u32],
 		level: i64,
-		levels: i64,
 		mut zero: Vec[i64],
 		mut removed: Vec[i64],
 		mut poisoned: Vec[i64],
@@ -1083,12 +1437,12 @@ impl SvSat {
 			}
 			let v = sv_sat_var(self.trail[t])
 			t -= 1
-			let c = self.reason[v]
+			let c = self.vars[v].reason
 			if c < 0 {
 				failed = true
 				break
 			}
-			let more = self.shrink_reason(c, level, levels, met, zero, removed, poisoned)
+			let more = self.shrink_reason(c, level, met, zero, removed, poisoned)
 			if more < 0 {
 				failed = true
 				break
@@ -1122,16 +1476,16 @@ impl SvSat {
 		let mut at = self.trail.len() - 1
 		while at >= start {
 			let l = self.trail[at]
-			let v = sv_sat_var(l)
-			self.value[v * 2] = 1
-			self.value[v * 2 + 1] = 1
-			self.reason[v] = -1
-			self.phase[v] = l % 2 == 0
-			if self.place[v] < 0 {
-				self.heap_insert(v as u32)
+			if self.place[sv_sat_var(l)] < 0 {
+				self.heap_insert(l >> 1)
 			}
 			at -= 1
 		}
+		sv_unassign(
+			self.trail[start..<self.trail.len()],
+			self.value[0..<self.value.len()],
+			self.phase[0..<self.phase.len()],
+		)
 		if start < self.undone {
 			self.undone = start
 		}
@@ -1378,14 +1732,14 @@ impl SvSat {
 		let learned = self.analyze(conflict)
 		self.average_glue(learned.glue)
 		self.backjump(learned.level)
-		let id = self.book.log.learn(learned.lits.clone(), learned.hints)
+		let id = self.book.log.learn(learned.lits, learned.hints)
 		self.stats.learned += 1
 		if learned.lits.len() == 1 {
 			self.assign_unit(learned.lits[0], id)
 		} else {
 			let first = learned.lits[0]
-			let c = self.attach(learned.lits, id, learned.glue, true)
-			self.assign(first, c as i64)
+			let c = self.add_clause(learned.lits, id, learned.glue, true)
+			self.assign(first, c)
 		}
 		self.bump = self.bump + self.bump / 19
 		if self.bump > 1152921504606846976 {
@@ -1415,7 +1769,7 @@ impl SvSat {
 
 	/// The level literal `l`'s variable is assigned at.
 	fn level_of(ref self, l: u32) -> i64 {
-		return self.level[sv_sat_var(l)]
+		return self.vars[sv_sat_var(l)].level as i64
 	}
 
 	/// Whether `l`'s variable is one of the solver's.
@@ -1480,7 +1834,11 @@ impl SvSat {
 		if open == 0 {
 			let top = self.level_of(ordered[0])
 			self.backjump(top)
-			let c = self.attach(ordered, id, 2, true) as i64
+			let first = ordered[0]
+			let mut c = self.add_clause(ordered, id, 2, true)
+			if c >= sv_two_base() {
+				c = self.spell_two(first, c)
+			}
 			if top == 0 {
 				self.refute(c)
 				return -1
@@ -1490,11 +1848,11 @@ impl SvSat {
 		if open == 1 && !holds {
 			self.backjump(self.level_of(ordered[1]))
 			let first = ordered[0]
-			let c = self.attach(ordered, id, 2, true)
-			self.assign(first, c as i64)
+			let c = self.add_clause(ordered, id, 2, true)
+			self.assign(first, c)
 			return -1
 		}
-		self.attach(ordered, id, 2, true)
+		self.add_clause(ordered, id, 2, true)
 		return -1
 	}
 
@@ -1517,6 +1875,14 @@ impl SvSat {
 				lits.push(self.arena[at + 3 + i])
 			}
 			out.push(lits)
+		}
+		for l in 0..<self.binaries.count() {
+			for i in 0..<self.binaries.len(l) {
+				let w = self.binaries.at(l, i)
+				if (w.clause & 1) == 1 && w.blocker as i64 > l {
+					out.push([l as u32, w.blocker])
+				}
+			}
 		}
 		return out
 	}
@@ -1596,9 +1962,14 @@ impl SvSat {
 	/// reasons of level zero, all there are when it runs, are not read again.
 	fn compact(ref mut self) {
 		self.stats.compactions += 1
+		self.squeeze()
+	}
+
+	/// `compact`, not counted. The clause at the front stays.
+	fn squeeze(ref mut self) {
 		self.learnts.truncate(0)
-		let mut to: i64 = 0
-		let mut c: i64 = 0
+		let mut to: i64 = 5
+		let mut c: i64 = 5
 		while c < self.arena.len() {
 			let words = self.arena[c] as i64 + 3
 			let info = self.arena[c + 1]
@@ -1618,34 +1989,85 @@ impl SvSat {
 		self.arena.truncate(to)
 		self.wasted = 0
 		let mut v = 0
-		while v < self.reason.len() {
-			self.reason[v] = -1
+		while v < self.vars.len() {
+			self.vars[v].reason = -1
 			v += 1
 		}
 	}
 
-	/// Builds every watch list again from the live clauses, each with room
-	/// for half as many again.
-	fn rewatch(ref mut self) {
-		let mut long: Vec[u32] = []
+	/// Moves the binary clauses of the arena into the binary lists, laid out
+	/// for them alone: called where these are empty.
+	fn fold_binaries(ref mut self) {
 		let mut two: Vec[u32] = []
-		for _ in 0..<self.watches.count() {
-			long.push(0)
+		for _ in 0..<self.binaries.count() {
 			two.push(0)
 		}
 		let mut c: i64 = 0
 		while c < self.arena.len() {
 			let size = self.arena[c]
-			if (self.arena[c + 1] & 2) == 0 {
-				let a = self.arena[c + 3] as i64
-				let b = self.arena[c + 4] as i64
-				if size == 2 {
-					two[a] += 1
-					two[b] += 1
-				} else {
-					long[a] += 1
-					long[b] += 1
+			if size == 2 && (self.arena[c + 1] & 2) == 0 {
+				two[self.arena[c + 3] as i64] += 1
+				two[self.arena[c + 4] as i64] += 1
+			}
+			c += size as i64 + 3
+		}
+		self.binaries.lay(two, SvWatch { clause: 0, blocker: 0 }, 0)
+		c = 0
+		while c < self.arena.len() {
+			let size = self.arena[c]
+			let info = self.arena[c + 1]
+			if size == 2 && (info & 2) == 0 {
+				let tag = sv_two_tag(self.arena[c + 2], (info & 1) == 1)
+				self.watch_two(self.arena[c + 3], self.arena[c + 4], tag)
+				self.arena[c + 1] = info | 2
+			}
+			c += size as i64 + 3
+		}
+		self.squeeze()
+	}
+
+	/// Moves the binary clauses into the arena, for a round that deletes and
+	/// resolves clauses there, and frees the watch lists, which `rewatch`
+	/// builds again.
+	fn unfold_binaries(ref mut self) {
+		self.loading = true
+		for l in 0..<self.binaries.count() {
+			for i in 0..<self.binaries.len(l) {
+				let w = self.binaries.at(l, i)
+				if w.blocker as i64 > l {
+					let learned = (w.clause & 1) == 1
+					self.attach(
+						[l as u32, w.blocker],
+						w.clause >> 1,
+						if learned { 2 } else { 0 },
+						learned,
+					)
 				}
+			}
+		}
+		self.binaries.release()
+		self.watches.release()
+	}
+
+	/// Builds the watch lists again from the live clauses, each with room
+	/// for half as many again; those of the binary clauses where these are
+	/// in the arena (`loading`). At level zero, where no XOR row or
+	/// constraint is explained.
+	fn rewatch(ref mut self) {
+		if self.loading {
+			self.fold_binaries()
+			self.loading = false
+		}
+		let mut long: Vec[u32] = []
+		for _ in 0..<self.watches.count() {
+			long.push(0)
+		}
+		let mut c: i64 = 0
+		while c < self.arena.len() {
+			let size = self.arena[c]
+			if (self.arena[c + 1] & 2) == 0 {
+				long[self.arena[c + 3] as i64] += 1
+				long[self.arena[c + 4] as i64] += 1
 			}
 			c += size as i64 + 3
 		}
@@ -1653,8 +2075,7 @@ impl SvSat {
 			long[l] += long[l] / 2
 		}
 		let none = SvWatch { clause: 0, blocker: 0 }
-		self.watches.lay(long, none)
-		self.binaries.lay(two, none)
+		self.watches.lay(long, none, 0)
 		c = 0
 		while c < self.arena.len() {
 			let words = self.arena[c] as i64 + 3
@@ -1928,6 +2349,24 @@ fn sv_sat_test_run(name: String, q: ref SvQuery, mut s: SvSat, budget: i64) -> S
 	return out
 }
 
+test "binary clauses that conflict at level zero are refuted with their units learned" {
+	// Deciding either phase of `0` fails; the unit left then makes `1` true and
+	// `2` false in one scan of binary clauses, and the next one conflicts.
+	let clauses: Vec[Vec[u32]] = [
+		[0, 2],
+		[0, 3],
+		[1, 4],
+		[1, 6],
+		[1, 5, 7],
+		[1, 5],
+	]
+	let two = sv_sat_test_query(4, clauses)
+	let mut s = sv_sat_of(two) ?? return
+	let out = sv_sat_test_run("binary", two, s, 1000)
+	assert(out.contains("binary: unsat\n"))
+	assert(out.contains("sv_check: accepted"))
+}
+
 test "pigeonhole 4-into-3 is unsat and its log is accepted" {
 	let hole = sv_sat_test_pigeons(4, 3)
 	let made = sv_sat_of(hole)
@@ -1991,7 +2430,7 @@ test "a satisfiable random 3-SAT instance's model holds on every clause" {
 	let out = sv_sat_test_run("random 3-SAT, 150 variables, 600 clauses", random, s, 100000)
 	let expected = [
 		"random 3-SAT, 150 variables, 600 clauses: sat",
-		"  work: decisions 321, propagations 7436, conflicts 243, learned 243, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0",
+		"  work: decisions 315, propagations 7726, conflicts 234, learned 234, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0",
 		"  model: 600 of 600 clauses true",
 	]
 	assert(out == expected.join("\n") + "\n")
@@ -2007,9 +2446,9 @@ test "pigeonhole 6-into-5 reduced and compacted on the way is still accepted" {
 	let out = sv_sat_test_run("pigeonhole 6-into-5, reduced and compacted", six, small, 1000000)
 	let expected = [
 		"pigeonhole 6-into-5, reduced and compacted: unsat",
-		"  work: decisions 684, propagations 3520, conflicts 217, learned 238, deleted 147, restarts 70, reductions 5, compactions 1, mode switches 0, stable restarts 0, rephases 0",
-		"  log: 466 steps, longest hint chain 27",
-		"  sv_check: accepted (466 steps)",
+		"  work: decisions 495, propagations 3274, conflicts 240, learned 262, deleted 139, restarts 37, reductions 5, compactions 3, mode switches 0, stable restarts 0, rephases 0",
+		"  log: 482 steps, longest hint chain 24",
+		"  sv_check: accepted (482 steps)",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
@@ -2052,7 +2491,7 @@ test "a search stopped by its budget answers unknown" {
 	let out = sv_sat_test_run("pigeonhole 7-into-6 within 50 conflicts", seven, s, 50)
 	let expected = [
 		"pigeonhole 7-into-6 within 50 conflicts: unknown",
-		"  work: decisions 82, propagations 563, conflicts 50, learned 50, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0",
+		"  work: decisions 82, propagations 562, conflicts 50, learned 50, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0",
 	]
 	assert(out == expected.join("\n") + "\n")
 }

@@ -171,6 +171,7 @@ impl CheckState {
             }
         }
         if self.borrowing_self && check_references_is_self(world, given_expr) && check_steps_fits(&mut *self, &unviewed_type(found), want) {
+            self.a_change_noted("self");
             self.facts.mut_args.insert(id_of(given_expr) as i64);
             self.facts.reborrowed_args.insert(id_of(given_expr) as i64);
             return true;
@@ -179,6 +180,8 @@ impl CheckState {
         let read_only = self.a_read_only_part(world, given_expr) && check_steps_fits(&mut *self, &unviewed_type(found), want);
         if !(read_only || self.fits_through_deref(world, found, want) || (viewed || self.a_part_proved_in_place(world, given_expr)) && check_steps_fits(&mut *self, &unviewed_type(found), want) || hands_a_run(found, want)) { return self.a_text_parameter_lacks_mut(world, given_expr, found, want, span); }
         if !viewed && self.a_name_that_changes(world, given_expr) {
+            let handed_on: Option<String> = self.rooted_at(world, given_expr);
+            if handed_on.is_some() { self.a_change_noted(nikaia_std::index::or(handed_on.as_deref(), || "")); }
             check_narrow_lent_on(&mut *self, given_expr);
             self.facts.relent_args.insert(id_of(given_expr) as i64);
             return true;

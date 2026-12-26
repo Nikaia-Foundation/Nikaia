@@ -1,0 +1,116 @@
+// A field or an element that is itself a view points into what the view was
+// made from, not into the local that holds it, so the local stays in the
+// function (ADR-views-v5 D8, D9, ADR-tether-v1 D23; #5433). Before, the local
+// went into the caller's keep, and rustc refused the function (NK1343).
+struct Pair {
+	a: ref Vec[i64],
+	b: ref Vec[i64],
+}
+
+// It holds a list of its own as well, so it copies only with `.clone()`.
+struct Told {
+	a: ref Vec[i64],
+	marks: Vec[i64],
+}
+
+impl Told {
+	fn again(ref self) -> ref Vec[i64] {
+		let out = self.clone()
+		return out.a
+	}
+}
+
+struct Cut {
+	a: ref Array[i64],
+	b: ref Array[i64],
+}
+
+fn one_field(x: ref Vec[i64], y: ref Vec[i64]) -> ref Vec[i64] {
+	let out = Pair { a: x, b: y }
+	return out.b
+}
+
+fn through_names(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let out = Pair { a: x, b: y }
+	let a = out.b
+	let b = out.a
+	return Pair { a, b }
+}
+
+fn twice(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let out = Pair { a: x, b: y }
+	let back = Pair { a: out.b, b: out.a }
+	return Pair { a: back.b, b: back.a }
+}
+
+fn of_a_copy(x: ref Vec[i64]) -> Pair {
+	let out = Told { a: x, marks: [1] }
+	let other = out.clone()
+	return Pair { a: other.a, b: out.a }
+}
+
+fn by_arms(x: ref Vec[i64], y: ref Vec[i64], n: i64) -> Pair {
+	let out = Pair { a: x, b: y }
+	if n > 1 {
+		Pair { a: out.b, b: out.a }
+	} else {
+		Pair { a: out.a, b: out.b }
+	}
+}
+
+fn cuts(x: ref Array[i64], y: ref Array[i64]) -> Cut {
+	let out = Cut { a: x, b: y }
+	return Cut { a: out.b, b: out.a }
+}
+
+fn an_element(x: ref Vec[i64], y: ref Vec[i64]) -> ref Vec[i64] {
+	let both = [x, y]
+	return both[1]
+}
+
+// A list the body made is what goes into the keep, not the struct viewing it.
+fn made_here(n: i64) -> Pair {
+	let one = [n]
+	let two = [n, 8, 9]
+	let out = Pair { a: one, b: two }
+	return Pair { a: out.b, b: out.a }
+}
+
+fn partly_made(x: ref Vec[i64]) -> Pair {
+	let own = [7, 8, 9]
+	let out = Pair { a: x, b: ref own }
+	return Pair { a: out.a, b: out.b }
+}
+
+// A field that is a list of its own is still a part of the local.
+struct Lists {
+	v: Vec[i64],
+	w: Vec[i64],
+}
+
+fn parts(n: i64) -> Pair {
+	let lists = Lists { v: [n], w: [n, 2, 3, 4] }
+	return Pair { a: lists.v, b: lists.w }
+}
+
+fn show(p: ref Pair) throws {
+	println(f"{p.a.len()} {p.b.len()} {p.a[0]} {p.b[0]}")
+}
+
+fn main() throws {
+	let x = [1]
+	let y = [2, 3]
+	println(one_field(x, y).len())
+	show(through_names(x, y))
+	show(twice(x, y))
+	show(of_a_copy(y))
+	show(by_arms(x, y, 2))
+	show(by_arms(x, y, 1))
+	println(cuts(x, y).a.len())
+	println(an_element(x, y).len())
+	show(made_here(4))
+	show(partly_made(x))
+	show(parts(5))
+	let told = Told { a: ref y, marks: [6] }
+	println(told.again().len() + told.marks[0])
+}

@@ -351,7 +351,16 @@ pub fn pattern_text(mut w: Writer, rule: String, p: ref parser_generator::ModelP
 		}
 		parser_generator::ModelPattern::Peek(q, b) => f"{binding(b)}peek({pattern_text(w, rule, q)})",
 		parser_generator::ModelPattern::Not(q) => f"not({pattern_text(w, rule, q)})",
-		parser_generator::ModelPattern::Until(b, q) => f"{binding(b)}until({pattern_text(w, rule, q)})",
+		parser_generator::ModelPattern::Until(b, q, limit) => {
+			let ends = pattern_text(w, rule, q)
+			match limit {
+				most => {
+					let kind = if most.keeps() { "keep" } else { "max" }
+					f"{binding(b)}until({ends}; {kind}: {parser_generator::show(most.value)})"
+				}
+				null => f"{binding(b)}until({ends})",
+			}
+		}
 		parser_generator::ModelPattern::Count(b, q) => f"{binding(b)}count({pattern_text(w, rule, q)})",
 		parser_generator::ModelPattern::Fold(_) => {
 			note(w, rule, "`fold`")

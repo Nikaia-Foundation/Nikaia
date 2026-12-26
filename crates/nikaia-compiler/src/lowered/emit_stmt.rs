@@ -516,6 +516,7 @@ impl EmitState {
         if pinned { walk.unpinned = false; }
         let outer_fills = walk.open_fills.copy_owned();
         walk.open_fills = self.emit_stmt_fills_open(world, &walk, node);
+        if !outer_fills.is_empty() { walk.open_fills.extend(outer_fills.iter().cloned()); }
         self.emit_stmt_a_stmt(world, walk, out, host, node, span, depth, &tail, flow, scope)?;
         walk.open_fills = outer_fills;
         walk.trusting = outer;

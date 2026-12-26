@@ -249,6 +249,7 @@ impl CheckState {
 		if self.borrowing_self
 			&& check_references_is_self(world, given_expr)
 			&& check_steps_fits(self, unviewed_type(found), want) {
+			self.a_change_noted("self")
 			self.facts.mut_args.insert(id_of(given_expr) as i64)
 			self.facts.reborrowed_args.insert(id_of(given_expr) as i64)
 			return true
@@ -268,16 +269,22 @@ impl CheckState {
 		// **A list, an array or a part of either goes to a `mut`
 		// `Array[T]`** (ADR-views-v5 D11, #1209): `&mut v[a..b]`.
 		if !(read_only
-			|| self.fits_through_deref(world, found, want)
-			|| ((viewed || self.a_part_proved_in_place(world, given_expr))
-				&& check_steps_fits(self, unviewed_type(found), want))
-			|| hands_a_run(found, want)) {
-			return self.a_text_parameter_lacks_mut(world, given_expr, found, want, span)
-		}
+				|| self.fits_through_deref(world, found, want)
+				|| ((viewed || self.a_part_proved_in_place(world, given_expr))
+						&& check_steps_fits(self, unviewed_type(found), want))
+				|| hands_a_run(found, want)) {
+					return self.a_text_parameter_lacks_mut(world, given_expr, found, want, span)
+				}
 		// **A reference that is already there is not written twice**; a
 		// proved read of it is still lent `mut` out of its option
 		// (ADR-382 D5, bit 16).
 		if !viewed && self.a_name_that_changes(world, given_expr) {
+			// **The place behind it is changed there all the same** (#5137),
+			// which a task may not do (ADR-async-v7 D7).
+			let handed_on: String? = self.rooted_at(world, given_expr)
+			if handed_on != null {
+				self.a_change_noted(handed_on ?? "")
+			}
 			check_narrow_lent_on(self, given_expr)
 			self.facts.relent_args.insert(id_of(given_expr) as i64)
 			return true

@@ -264,26 +264,141 @@ fn check_core_stmt_got(state: ref CheckState, world: ref CheckWorld, value: ref 
 /// of it** (#1112): `let found = m.get(k) ?? return` binds the reference a
 /// `std` list's or map's read hands back (the binding's `view_of`, #1044),
 /// and so does that `??` of a `std` `get` itself; a `get` the program
-/// declares hands back what it says. Only where the element doesn't copy:
-/// those are #947's (`copied_jump_reads`). A `String` is the `&Text` as any
-/// other element is. `ty` is the side's type.
+/// declares hands back what it says. Only where the element neither copies,
+/// which is #947's (`copied_jump_reads`), nor is text, which is compared as
+/// `str` (`check_core_ops_lent_text_item`). `ty` is the side's type.
 fn check_core_stmt_got_compared(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	side: ref Expr,
 	ty: ref Ty,
 ) -> bool sync {
-	if ty.is_open() || ty.is_a_view() || !state.takes_away(world, ty) {
+	if ty.is_open() || ty.is_a_view() || check_owned_text(ty) || !state.takes_away(world, ty) {
 		return false
 	}
 	return match side {
 		Expr::Variable(name, _) => {
 			let local = state.binding(world.words.resolve(name)) ?? return false
-			local.view_of != "" || state.flow.got_texts.contains(local.id)
+			local.view_of != "" || state.flow.got_elements.contains(local.id)
 		}
-		Expr::Coalesce { value: read, fallback, .. } => state.flow.std_gets.contains(id_of(read) as i64)
-			&& state.leaves(world, fallback),
+		else => check_core_stmt_elements_read(state, world, side) > 0,
+	}
+}
+
+/// **The type of a value put into a list or a tuple** (#4990): an element read
+/// past a jump is the reference below, so what it is put into holds a view.
+fn check_core_stmt_put_in(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	found: ref Ty,
+) -> Ty sync {
+	if check_core_stmt_got_compared(state, world, value, found) {
+		return a_view_of_type(found) ?? found.clone()
+	}
+	return found.clone()
+}
+
+/// **What such a value is handed over as** (#4990): text read so is a
+/// reference too, copied into the list, and its name is read again.
+fn check_core_stmt_lent_in(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	found: ref Ty,
+) -> Ty sync {
+	if is_text_type(found) && check_core_ops_lent_text_item(state, world, value) {
+		return view_of_type(found)
+	}
+	return found.clone()
+}
+
+/// A read of a `std` list's or map's element, which hands back a reference to
+/// what the container keeps: `get`, `first`, `last` or the brackets of a map.
+fn check_core_stmt_a_kept_read(state: ref CheckState, read: ref Expr) -> bool sync {
+	let node = id_of(read) as i64
+	if state.flow.std_gets.contains(node) || state.flow.map_read_sites.contains(node) {
+		return true
+	}
+	return match read {
+		Expr::MethodCall { receiver, .. } => {
+			let key = state.facts.method_callees.get(id_of(receiver) as i64) ?? return false
+			key == "Vec::first" || key == "Vec::last"
+		}
 		else => false,
+	}
+}
+
+/// **How many ends of a value are an element read past a jump** (#4965), a
+/// reference to what the container keeps: one `get` with a `??` that jumps, a
+/// chain of them, and a `match` or an `if` over them. An end that jumps counts
+/// none, and any other makes it `-1`, since the value is then no reference.
+fn check_core_stmt_elements_read(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> i64 sync {
+	if state.jumps(world, value) {
+		return 0
+	}
+	let mut tails: Vec[ref Expr] = []
+	match value {
+		Expr::Coalesce { value: read, fallback, .. } => {
+			if !check_core_stmt_a_kept_read(state, read) {
+				return -1
+			}
+			if state.leaves(world, fallback)
+				|| check_core_stmt_elements_read(state, world, fallback) > 0 {
+				return 1
+			}
+			return -1
+		},
+		Expr::Match { value: read, arms, .. } => {
+			if check_core_stmt_jumps_or_hands_back(state, world, arms) {
+				return if check_core_stmt_a_kept_read(state, read) { 1 } else { -1 }
+			}
+			for arm in arms {
+				tails.push(arm.body)
+			}
+		},
+		Expr::If { then_branch, else_branch, .. } => {
+			tails.extend(block_tail(then_branch))
+			tails.extend(block_tail(else_branch ?? return -1))
+		},
+		Expr::Block(block, _) => tails.extend(block_tail(block)),
+		else => return -1,
+	}
+	let mut got = 0
+	for tail in tails {
+		let found = check_core_stmt_elements_read(state, world, tail)
+		if found < 0 {
+			return -1
+		}
+		got = got.saturating_add(found)
+	}
+	return got
+}
+
+/// **Whether a `let` binds a reference to an element** (#4965): one read past
+/// a jump, or another name of such a binding. For text also the option a read
+/// hands back, whose name a test then proves set: its text is the reference.
+fn check_core_stmt_binds_an_element(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	text: bool,
+) -> bool sync {
+	return match value {
+		Expr::Variable(name, _) => {
+			let local = state.binding(world.words.resolve(name)) ?? return false
+			if text {
+				state.flow.lent_text_params.contains(local.id)
+			} else {
+				state.flow.got_elements.contains(local.id)
+			}
+		}
+		else => (text && check_core_stmt_a_kept_read(state, value))
+			|| check_core_stmt_elements_read(state, world, value) > 0,
 	}
 }
 
@@ -294,11 +409,21 @@ fn check_core_stmt_got_by_a_match(
 	world: ref CheckWorld,
 	value: ref Expr,
 ) -> bool sync {
-	let (read, arms) = match value {
-		Expr::Match { value: read, arms, .. } => (read, arms),
-		else => return false,
+	return match value {
+		Expr::Match { value: read, arms, .. } => check_core_stmt_a_lending_read(world, read)
+			&& check_core_stmt_jumps_or_hands_back(state, world, arms),
+		else => false,
 	}
-	if !check_core_stmt_a_lending_read(world, read) || arms.len() != 2 {
+}
+
+/// Whether two arms are the two ways of `??` with a jump: one leaves, the
+/// other hands back what it binds.
+fn check_core_stmt_jumps_or_hands_back(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	arms: ref Vec[MatchArm],
+) -> bool sync {
+	if arms.len() != 2 {
 		return false
 	}
 	let mut jumps = false
@@ -316,25 +441,43 @@ fn check_core_stmt_got_by_a_match(
 	return jumps && hands_back
 }
 
-/// **Or by every arm of a `match` or an `if` that hands a value back** (#4183):
-/// `match on { S::Named(args) => args.get(0) ?? return, else => return }` binds
-/// the reference the `get` hands back, as the arm's own `??` would.
+/// **And a choice whose arms all bind it** (#3399): `if c { a.get(k) ??
+/// return } else { b.get(k) ?? return }` binds the reference either arm
+/// reads. The count of such arms, a jump none, or `-1` where an
+/// arm is anything else.
 fn check_core_stmt_got_in_arms(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	value: ref Expr,
-) -> bool sync {
-	let branches = match value {
-		Expr::Match { .. } => true,
-		Expr::If { .. } => true,
-		else => false,
+) -> i64 sync {
+	let mut tails: Vec[ref Expr] = []
+	match value {
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				tails.push(arm.body)
+			}
+		}
+		Expr::If { then_branch, else_branch, .. } => {
+			tails.extend(block_tail(then_branch))
+			tails.extend(block_tail(else_branch ?? return -1))
+		}
+		Expr::Block(block, _) => tails.extend(block_tail(block)),
+		else => {
+			if check_core_stmt_got(state, world, value) {
+				return 1
+			}
+			return if state.jumps(world, value) { 0 } else { -1 }
+		},
 	}
-	if !branches {
-		return false
+	let mut got = 0
+	for tail in tails {
+		let found = check_core_stmt_got_in_arms(state, world, tail)
+		if found < 0 {
+			return -1
+		}
+		got = got.saturating_add(found)
 	}
-	let leaves = state.value_leaves(world, value)
-	return !leaves.is_empty()
-		&& leaves.iter().all(fn(leaf) { check_core_stmt_got(state, world, leaf) })
+	return got
 }
 
 /// An arm `x => x`: the value bound, handed back as it is.
@@ -2345,11 +2488,8 @@ fn check_core_stmt_let[H: CheckHost](
 	// **A value `get` hands back past a jump is a reference** (D30).
 	let got = check_core_stmt_got(state, world, value)
 	let got_by_a_match = !got
-		&& (check_core_stmt_got_by_a_match(state, world, value) || check_core_stmt_got_in_arms(
-			state,
-			world,
-			value,
-		))
+		&& (check_core_stmt_got_by_a_match(state, world, value)
+				|| check_core_stmt_got_in_arms(state, world, value) > 0)
 	for n in names {
 		let name: String = f"{world.words.resolve(n)}"
 		if got || got_by_a_match {
@@ -3591,6 +3731,25 @@ fn check_core_stmt_let[H: CheckHost](
 		&& (state.does_not_copy(world, local.ty) || viewed_past_a_jump) {
 		local.view_of = (element_read ?? "").clone()
 	}
+	// **A name bound to what a read hands back past a jump is a reference**
+	// (#4965), whichever way the read is spelled: beside a value it is read
+	// through `*`, and text as `str`, as a walk's lent text is (#688).
+	if !mutable && ty == null && names.len() == 1 && shape.len() == 0 {
+		let text = match local.ty {
+			Ty::Nullable(inner) => check_owned_text(inner),
+			else => check_owned_text(local.ty),
+		}
+		if check_core_stmt_binds_an_element(state, world, value, text) {
+			if text {
+				state.flow.lent_text_params.insert(id)
+			} else {
+				state.flow.got_elements.insert(id)
+			}
+		}
+	}
+	if names.len() == 1 && shape.len() == 0 && check_core_ops_holds_lent_text(state, world, value) {
+		state.flow.lent_text_lists.insert(id)
+	}
 	if !mutable
 		&& ty == null
 		&& names.len() == 1
@@ -3615,16 +3774,6 @@ fn check_core_stmt_let[H: CheckHost](
 		&& local.ty.is_open()
 		&& check_core_stmt_a_lambda(value) {
 		state.flow.untyped_lambdas.insert(local.id)
-	}
-	// **A text got past a jump is the `&Text` below** (#4654), though its type
-	// here is the `String`: compared with one, it is read through `*`.
-	if !mutable
-		&& ty == null
-		&& (got || got_by_a_match)
-		&& names.len() == 1
-		&& shape.len() == 0
-		&& check_owned_text(local.ty) {
-		state.flow.got_texts.insert(local.id)
 	}
 	local.constant = constant
 	// **An option a `let` binds from names bound lent is lent too** (Part I
@@ -5169,7 +5318,8 @@ fn check_core_stmt_for_a_range(
 			if open.len() > 0 && frame.len() > 0 {
 				frame[0].open_number = state.open_root(open[0])
 			}
-			// **Between two literals the binding is a number of its own** (D1, D3).
+			// **Between two literals the binding is a number of its own** (D1, D3),
+			// and the range is written with its type (D4, #4988).
 			if open.len() == 0
 				&& state.number_shaped(world, start)
 				&& state.number_shaped(world, end)
@@ -5903,6 +6053,12 @@ fn check_core_stmt_for[H: CheckHost](
 	let walked_empty = check_core_stmt_an_empty_list_walked(state, world, iter)
 	let typed_empty = check_core_stmt_an_empty_list_typed(state, world, iter)
 	let written = check_core_expr(state, world, host, iter, span)
+	// **The element a `for` walks is lent to its body** (Part I 3.3, #4924),
+	// as a variable or a field is.
+	match iter {
+		Expr::Index { .. } => state.a_walk_is_lent(iter, written),
+		else => {},
+	}
 	// A chain walked by the `for` is one loop: its steps are not kept (#3999).
 	state.a_chain_ended_in_place(iter)
 	if walked_empty.0 >= 0 {
