@@ -1430,7 +1430,7 @@ fn local_vec_handed_back(
 				Expr::Call { func, args, config, .. } => {
 					let callee = match func {
 						Expr::Variable(n, _) => asked.names.resolve(n).clone(),
-						else => "",
+						else => path_named(asked.names, func),
 					}
 					if config.len() == 0 && hands_no_view_on(asked, callee) {
 						let lent = read_by_a_free_call(
@@ -1441,6 +1441,8 @@ fn local_vec_handed_back(
 							unit.package.read_by_free,
 						)
 						allowed = allowed.checked_add(lent) ?? return -1
+						let read = read_by_a_library_call(asked, func, args, name)
+						allowed = allowed.checked_add(read) ?? return -1
 					}
 				},
 				else => {},
@@ -1843,6 +1845,7 @@ fn lent_to_methods(
 	// Few locals are handed to a method at all: those calls alone are worth
 	// the walk that knows what is in scope at each.
 	let mut handed = false
+	let mut called = 0
 	for stmt in block.stmts.iter().skip(from) {
 		for each in visited_in_stmt(stmt.node) {
 			match each {
@@ -1852,19 +1855,23 @@ fn lent_to_methods(
 				Expr::SafeMethod { args, .. } => {
 					handed = handed || an_argument_named(asked, args, name)
 				},
+				Expr::Call { func, args, .. } => {
+					let read = read_by_a_library_call(asked, func, args, name)
+					called = called.checked_add(read) ?? called
+				},
 				else => {},
 			}
 		}
 	}
 	if !handed {
-		return 0
+		return called
 	}
 	// The struct itself is in scope there, and hides what had its name.
 	let around = here.made.len()
 	here.made.push((name.clone(), Ty::Unknown))
 	let lent = lent_in_block(asked, block, from, name, here)
 	here.made.truncate(around)
-	return lent
+	return lent.checked_add(called) ?? lent
 }
 
 fn an_argument_named(asked: ref Asked, args: ref Vec[Expr], name: String) -> bool {
@@ -2018,6 +2025,50 @@ fn lent_by_a_call(
 		lent = lent.checked_add(lent_in_expr(asked, option.value, name, here)) ?? lent
 	}
 	return lent
+}
+
+// How many arguments of the call `func(args)` are the name itself, where
+// `func` is a dependency's function named by its path: 0 where one of them
+// goes to a parameter the function's ledger entry does not say it only reads.
+fn read_by_a_library_call(
+	asked: ref Asked,
+	func: ref Expr,
+	args: ref Vec[Expr],
+	name: String,
+) -> i64 {
+	let mut read = 0
+	for i in 0..<args.len() {
+		if a_variable_named(asked.names, args[i], name) {
+			if !read_by_the_library(asked, func, i) {
+				return 0
+			}
+			read += 1
+		}
+	}
+	return read
+}
+
+// Whether the dependency's function `func` names by its path does not keep
+// its argument number `at`, as its ledger entry says it.
+fn read_by_the_library(asked: ref Asked, func: ref Expr, at: i64) -> bool {
+	let callee = path_named(asked.names, func)
+	let contract = asked.own.functions[callee] ?? asked.library.functions[callee] ?? return false
+	let signature = contract.signature?.clone() ?? return false
+	if signature.takes_a_receiver() || at >= signature.params.len() {
+		return false
+	}
+	return !contract.keeps.contains(signature.params[at].0)
+}
+
+// The path a call names its function by, as the ledgers key it; empty where
+// it names none.
+fn path_named(names: ref winnow_grammar::InternerContext, func: ref Expr) -> String {
+	return match func {
+		Expr::Path(parts, _) => parts.iter().map(fn(part) {
+			names.resolve(part)
+		}).collect().join("::"),
+		else => "",
+	}
 }
 
 // Whether the method a call names only reads or changes its argument number
@@ -3141,9 +3192,9 @@ fn descend(
 					Expr::StructLit { .. } => true,
 					else => false,
 				}
-				if literal
-					&& callee != ""
-					&& unit.package.read_by_free.contains(f"{callee}#{i}") {
+				let lent = (callee != "" && unit.package.read_by_free.contains(f"{callee}#{i}"))
+					|| (literal && read_by_the_library(asked, func, i))
+				if literal && lent {
 					descend(unit, asked, args[i], span, own_buffer, here)
 				} else {
 					stores(unit, asked, args[i], span, own_buffer, here)

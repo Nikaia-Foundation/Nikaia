@@ -27,7 +27,6 @@
 //! parameter, a `mut` receiver, a `mut let` - is
 //! `tests/language/src/mut_bindings.nika`, run by `nikaia test`.
 
-use nikaia::testing::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -46,9 +45,9 @@ fn lowered(source: &str) -> String {
 /// Every finding the checker has about a source.
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
-    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
-        .expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library =
+        nikaia_compiler::ledger::read(nikaia::testing::contracts::STD).expect("std ships a ledger");
     nikaia::testing::check::check_program(
         &parsed,
         &own,
@@ -95,14 +94,14 @@ fn a_mut_parameter_is_not_also_lent() {
 fn the_word_is_in_the_signature_and_parses_back() {
     let parsed =
         parse_to_ast("pub fn fill(mut out: Vec[i64], n: i64) { out.push(n) }").expect("it parses");
-    let ledger = nikaia::testing::contracts::Ledger::infer(&parsed);
-    let rendered = ledger.render();
+    let ledger = nikaia::contracts::infer(&parsed);
+    let rendered = nikaia_compiler::ledger_text::ledger_text(&ledger);
     assert!(
         rendered.contains("(mut out: Vec[i64], n: i64)"),
         "{rendered}"
     );
 
-    let read = nikaia::testing::contracts::Ledger::parse(&rendered).expect("its own output parses");
+    let read = nikaia_compiler::ledger::read(&rendered).expect("its own output parses");
     let signature = read.functions["fill"]
         .signature
         .as_ref()
@@ -113,7 +112,7 @@ fn the_word_is_in_the_signature_and_parses_back() {
         ("out".to_text(), parse_ty("Vec[i64]")),
         "the word is the parameter's and not part of its type"
     );
-    assert_eq!(read.render(), rendered);
+    assert_eq!(nikaia_compiler::ledger_text::ledger_text(&read), rendered);
 }
 
 /// **`NK1138`: a parameter a body changes says `mut`.** The hole this closes is

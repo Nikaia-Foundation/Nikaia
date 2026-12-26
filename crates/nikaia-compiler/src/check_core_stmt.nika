@@ -90,6 +90,25 @@ fn check_core_stmt_a_map_read(state: ref CheckState, value: ref Expr) -> bool sy
 	}
 }
 
+/// Whether a value reads a map or a list as an option of a view: a `get`, an
+/// index of a map, or an end of a list.
+fn check_core_stmt_a_view_read(state: ref CheckState, value: ref Expr) -> bool sync {
+	if state.facts.map_gets.contains(id_of(value) as i64)
+		|| state.facts.flat_reads.contains(id_of(value) as i64) {
+		return true
+	}
+	return match value {
+		Expr::Index { base, .. } => state.facts.map_indices.contains(id_of(base) as i64),
+		Expr::MethodCall { receiver, .. } => [
+			"Vec::first",
+			"Vec::last",
+			"collections::BTreeSet::first",
+			"collections::BTreeSet::last",
+		].contains(state.facts.method_callees[id_of(receiver) as i64] ?? ""),
+		else => false,
+	}
+}
+
 /// Whether a value is a map's or a list's `get` reached through `?.` (#2845).
 fn check_core_stmt_a_safe_get(state: ref CheckState, value: ref Expr) -> bool sync {
 	return match value {
@@ -427,43 +446,25 @@ fn check_core_stmt_jumps_or_hands_back(
 	return jumps && hands_back
 }
 
-/// **And a choice whose arms all bind it** (#3399): `if c { a.get(k) ??
-/// return } else { b.get(k) ?? return }` binds the reference either arm
-/// reads. The count of such arms, a jump none, or `-1` where an
-/// arm is anything else.
+/// **Or by every arm of a `match` or an `if` that hands a value back** (#4183):
+/// `match on { S::Named(args) => args.get(0) ?? return, else => return }` binds
+/// the reference the `get` hands back, as the arm's own `??` would.
 fn check_core_stmt_got_in_arms(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	value: ref Expr,
-) -> i64 sync {
-	let mut tails: Vec[ref Expr] = []
-	match value {
-		Expr::Match { arms, .. } => {
-			for arm in arms {
-				tails.push(arm.body)
-			}
-		}
-		Expr::If { then_branch, else_branch, .. } => {
-			tails.extend(block_tail(then_branch))
-			tails.extend(block_tail(else_branch ?? return -1))
-		}
-		Expr::Block(block, _) => tails.extend(block_tail(block)),
-		else => {
-			if check_core_stmt_got(state, world, value) {
-				return 1
-			}
-			return if state.jumps(world, value) { 0 } else { -1 }
-		},
+) -> bool sync {
+	let branches = match value {
+		Expr::Match { .. } => true,
+		Expr::If { .. } => true,
+		else => false,
 	}
-	let mut got = 0
-	for tail in tails {
-		let found = check_core_stmt_got_in_arms(state, world, tail)
-		if found < 0 {
-			return -1
-		}
-		got = got.saturating_add(found)
+	if !branches {
+		return false
 	}
-	return got
+	let leaves = state.value_leaves(world, value)
+	return !leaves.is_empty()
+		&& leaves.iter().all(fn(leaf) { check_core_stmt_got(state, world, leaf) })
 }
 
 /// An arm `x => x`: the value bound, handed back as it is.
@@ -1348,7 +1349,7 @@ fn check_core_stmt_open_fields(
 		return opens
 	}
 	let name: String = world.here.unaliased(f"{world.words.resolve(written)}")
-	let parameters: Vec[String] = state.struct_parameters.get(name)?.clone() ?? return opens
+	let parameters: Vec[String] = state.parameters_of(world, name)
 	let declared: Vec[FieldContract] = state.fields_of(world, name) ?? return opens
 	for init in fields {
 		let item: ref Expr = init.value ?? continue
@@ -2433,8 +2434,11 @@ fn check_core_stmt_let[H: CheckHost](
 	// **A value `get` hands back past a jump is a reference** (D30).
 	let got = check_core_stmt_got(state, world, value)
 	let got_by_a_match = !got
-		&& (check_core_stmt_got_by_a_match(state, world, value)
-				|| check_core_stmt_got_in_arms(state, world, value) > 0)
+		&& (check_core_stmt_got_by_a_match(state, world, value) || check_core_stmt_got_in_arms(
+			state,
+			world,
+			value,
+		))
 	for n in names {
 		let name: String = f"{world.words.resolve(n)}"
 		if got || got_by_a_match {
@@ -3498,6 +3502,19 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	if ty == null && (read == "Vec::first" || read == "Vec::last") {
 		state.facts.held_reads.insert(id, id_of(value) as i64)
+	}
+	// **Behind `?? null` a read stays that option of a view** (Part I 3.5):
+	// `let one = v.first() ?? null` is handed on as `let one = v.first()` is.
+	if ty == null {
+		match value {
+			Expr::Coalesce { value: read, fallback, .. } => match fallback {
+				Expr::LitNull(_) => if check_core_stmt_a_view_read(state, read) {
+					state.facts.held_reads.insert(id, id_of(read) as i64)
+				},
+				else => {},
+			},
+			else => {},
+		}
 	}
 	// **A read through the brackets that jumps where nothing is there binds
 	// what the container holds**, unless it reads a number, a `bool` or a
@@ -5755,7 +5772,7 @@ fn check_core_stmt_for[H: CheckHost](
 	if walked_empty.0 >= 0 {
 		state.flow.empty_lists.insert(walked_empty.0, walked_empty.1.clone())
 	}
-	let declared = check_core_stmt_declared_walk(world, written, state.arguments_of(written))
+	let declared = check_core_stmt_declared_walk(world, written, state.arguments_of(world, written))
 	let a_declared_walk = declared != null
 	// **A `for` over a receiver waits for each value** (ADR-wait-order-v1
 	// D1, Part II 12.5): a sequence of the channel's values whose step

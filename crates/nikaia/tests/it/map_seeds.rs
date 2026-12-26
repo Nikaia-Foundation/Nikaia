@@ -847,7 +847,6 @@ fn a_function_with_a_view_and_a_result_only_map_compiles_in_both_programs() {
 /// map across the call. The description is read the way a project's is.
 #[test]
 fn a_described_crates_map_function_keys_the_callers_map() {
-    use nikaia::testing::contracts::LedgerOps;
     let dir = common::scratch_dir("map-seeds-described");
     std::fs::create_dir_all(dir.join("src")).expect("src");
     std::fs::write(
@@ -872,8 +871,7 @@ fn a_described_crates_map_function_keys_the_callers_map() {
     )
     .expect("the program reads");
     program.described = std::sync::Arc::new(
-        nikaia::testing::contracts::Ledger::read_beside(&dir.join("fremd.contracts"))
-            .expect("it reads"),
+        nikaia::contracts::read_beside(&dir.join("fremd.contracts")).expect("it reads"),
     );
     let rust = program
         .emit_reading(Default::default(), &common::reads())

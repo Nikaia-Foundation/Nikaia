@@ -15,18 +15,20 @@
 //! [ADR-023](../../../docs/specification/adr/adr-023.md) D6's worked output and
 //! in Part III 13.5's own example row.
 
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::{Ledger, STD};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 fn std_ledger() -> Ledger {
-    Ledger::parse(STD).expect("std ships a ledger")
+    nikaia_compiler::ledger::read(STD).expect("std ships a ledger")
 }
 
 fn throws_of(source: &str, of: &str) -> Vec<String> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    Ledger::infer(&parsed).functions[of].fails_with.clone()
+    nikaia::contracts::infer(&parsed).functions[of]
+        .fails_with
+        .clone()
 }
 
 /// **Nothing in `std` throws without saying what** (D1). This is the claim the
@@ -58,7 +60,10 @@ fn the_reading_and_writing_entries_name_one_type() {
         "io::read_to_string",
         "foreign::CStr::to_string",
     ] {
-        let (_, contract) = library.lookup(key).unwrap_or_else(|| panic!("{key}"));
+        let contract = library
+            .functions
+            .get(key)
+            .unwrap_or_else(|| panic!("{key}"));
         assert_eq!(contract.fails_with, vec!["io::IoError".to_text()], "{key}");
     }
 }
@@ -70,7 +75,10 @@ fn the_reading_and_writing_entries_name_one_type() {
 fn the_locks_two_keep_overtaken() {
     let library = std_ledger();
     for key in ["Locked::set(after)", "SharedMut::set(after)"] {
-        let (_, contract) = library.lookup(key).unwrap_or_else(|| panic!("{key}"));
+        let contract = library
+            .functions
+            .get(key)
+            .unwrap_or_else(|| panic!("{key}"));
         assert_eq!(contract.fails_with, vec!["Overtaken".to_text()], "{key}");
     }
 }

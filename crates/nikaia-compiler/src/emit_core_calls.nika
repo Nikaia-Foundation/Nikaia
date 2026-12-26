@@ -3120,6 +3120,8 @@ impl EmitState {
 			flow,
 			scope,
 		)
+		// **An option lent whole is the option of a view** (#4183).
+		out.push(self.facts.whole_options.get(on_node) ?? "")
 		if in_scope != "" {
 			out.push(" }")
 		}

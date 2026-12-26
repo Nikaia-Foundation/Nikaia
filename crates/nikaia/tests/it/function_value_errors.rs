@@ -3,15 +3,15 @@
 //! calls nothing (D2), and a call through the place it was stored in fails with
 //! the union of what reaches that place (D1, D3).
 
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     nikaia::testing::check::check_program(
         &parsed,
         &own,
@@ -403,7 +403,7 @@ fn a_parameter_handed_on_chains_from() {
     accepted_exactly(&format!("    twice(fail) {ONLY_BAD}"), FORWARD);
     refused_without_else(&format!("    twice(worse) {ONLY_BAD}"), FORWARD);
     let parsed = parse_to_ast(&format!("{FORWARD}fn main() {{\n}}\n")).expect("the source parses");
-    let text = Ledger::infer(&parsed).render();
+    let text = nikaia_compiler::ledger_text::ledger_text(&nikaia::contracts::infer(&parsed));
     assert!(text.contains("throws = [\"from(g)\"]"), "{text}");
     assert!(
         !text
@@ -419,8 +419,8 @@ fn a_parameter_handed_on_chains_from() {
 fn the_ledger_says_from_the_parameter() {
     let parsed = parse_to_ast("pub fn now(f: fn() throws) throws {\n    f()\n}\nfn main() {\n}\n")
         .expect("the source parses");
-    let text = Ledger::infer(&parsed).render();
+    let text = nikaia_compiler::ledger_text::ledger_text(&nikaia::contracts::infer(&parsed));
     assert!(text.contains("throws = [\"from(f)\"]"), "{text}");
-    let back = Ledger::parse(&text).expect("it reads back");
+    let back = nikaia_compiler::ledger::read(&text).expect("it reads back");
     assert_eq!(back.functions["now"].fails_with, vec!["from(f)".to_text()]);
 }

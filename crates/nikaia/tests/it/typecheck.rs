@@ -12,7 +12,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::PathBuf;
 
 use nikaia::testing::check::{self, Finding, Severity};
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::parser::parse_to_ast;
 
 fn repo_root() -> PathBuf {
@@ -21,8 +21,8 @@ fn repo_root() -> PathBuf {
 
 fn findings(source: &str) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     check::check(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -52,7 +52,7 @@ fn one(source: &str) -> (String, String) {
 /// that discipline held is to run it over every program there is.
 #[test]
 fn no_program_in_the_repository_has_a_type_error() {
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     let mut checked = 0;
     let mut reported = String::new();
 
@@ -140,7 +140,7 @@ fn a_package_file_is_checked_with_the_packages_it_uses() {
     let path = repo_root().join("examples/hello-http/src/main.nika");
     let source = std::fs::read_to_string(&path).expect("read the program");
     let parsed = parse_to_ast(&source).expect("it parses");
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     let codes = |findings: Vec<Finding>| -> Vec<String> {
         findings
             .into_iter()
@@ -150,7 +150,7 @@ fn a_package_file_is_checked_with_the_packages_it_uses() {
     };
     let with = codes(common::corpus_findings(&path, &parsed, &library));
     assert!(with.is_empty(), "with `http`: {with:?}");
-    let alone = codes(check::check(&parsed, &Ledger::infer(&parsed), &library).findings);
+    let alone = codes(check::check(&parsed, &nikaia::contracts::infer(&parsed), &library).findings);
     assert!(
         alone.iter().any(|code| code == "NK2105"),
         "alone, `http::listen` keeps `at`: {alone:?}"
@@ -995,9 +995,9 @@ fn the_checker_says_which_method_calls_can_fail() {
     let fallible = nikaia::testing::check::propagation_against(
         &parsed,
         &[],
-        &Ledger::infer(&parsed),
+        &nikaia::contracts::infer(&parsed),
         // No described crates.
-        &Ledger::empty(),
+        &nikaia::ledger_columns::ledger_empty(),
         // No allowlist: a build given none reads nothing (ADR-310 D4).
         &nikaia::testing::assets::Reads::none(),
     )

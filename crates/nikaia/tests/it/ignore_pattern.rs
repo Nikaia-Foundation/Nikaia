@@ -19,7 +19,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::PathBuf;
 use std::process::Command;
 
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 
@@ -32,8 +32,8 @@ fn lowered(source: &str) -> Result<String, String> {
 
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger");
     nikaia::testing::check::check(&parsed, &own, &library).findings
 }
 
@@ -79,7 +79,7 @@ fn the_ignore_pattern_stands_where_a_name_would_be_bound() {
 fn the_ledger_writes_an_ignored_parameter_and_never_keeps_it() {
     let parsed = parse_to_ast("pub fn handle(event: i64, _: String) -> i64 { return event }")
         .expect("it parses");
-    let ledger = Ledger::infer(&parsed);
+    let ledger = nikaia::contracts::infer(&parsed);
     let handle = ledger.functions.get("handle").expect("the entry");
     let signature = handle.signature.as_ref().expect("a signature");
     assert!(

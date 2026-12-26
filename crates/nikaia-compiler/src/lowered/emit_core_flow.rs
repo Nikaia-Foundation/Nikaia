@@ -929,6 +929,17 @@ impl EmitState {
             out.push(")");
             return Ok(());
         }
+        match self.facts.viewed_fallbacks.get(&node_key(node)).copied() {
+            None => { },
+            Some(called) => {
+                out.push(&if called { String::from("(") } else { String::from("nikaia_std::index::or(") });
+                self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+                out.push(&if called { String::from(").unwrap_or_else(|| ") } else { String::from(", || ") });
+                self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)?;
+                out.push(")");
+                return Ok(());
+            },
+        }
         out.push("nikaia_std::index::or(");
         if self.facts.lent_list_reads.contains(&node_key(node)) { out.push("&"); }
         self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
@@ -1696,8 +1707,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple120138| {
-        let (name, spelled) = __nikaia_tuple120138;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple120688| {
+        let (name, spelled) = __nikaia_tuple120688;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
     }).collect::<Vec<_>>()
 }
