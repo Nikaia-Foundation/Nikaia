@@ -1246,9 +1246,10 @@ pub(crate) async fn project_tests_prepared<H: ProjectTestsProgramHost>(host: &H,
         Ok(_) => {},
         Err(error) => { return Err(nikaia_std::error::raise(ProjectTestsRefusal::Refused(format!("copying {}: {}", nikaia_std::fs::path::display(&(source)), error)), &"project_tests_prepared")); },
     };
-    let file = host.manifest(root)?;
-    fs::write(&nikaia_std::fs::path::join(&(project), std::path::Path::new(&("nikaia.toml"))), &fs::Root::Anywhere, nikaia_std::block::Text::from(nikaia_std::concat::plus(project_tests_stands(&file, &program.name), project_tests_program_toml(root, &file))), false, true).await?;
-    project_tests_contracts_copied(root, &project).await?;
+    let stands = project_tests_stands(&file, &program.name);
+    let manifest = if reaches { nikaia_std::block::Text::from(nikaia_std::concat::plus(stands, project_tests_program_toml(root, &file))) } else { nikaia_std::block::Text::from(nikaia_std::concat::plus(stands, "[package]\nname = \"program_test\"\nversion = \"0.1.0\"\n")) };
+    fs::write(&nikaia_std::fs::path::join(&(project), std::path::Path::new(&("nikaia.toml"))), &fs::Root::Anywhere, manifest, false, true).await?;
+    if reaches { project_tests_contracts_copied(root, &project).await?; }
     Ok(entry)
 }
 
