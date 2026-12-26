@@ -829,7 +829,7 @@ pub mod sv_proof {
 }
 pub mod sv_rod_line {
     #[allow(unused_imports)]
-    pub use super::{sv_smtcomp_answer, sv_line_stats};
+    pub use super::{sv_smtcomp_answer, sv_file_line, sv_line_stats};
 }
 pub mod sv_row {
     #[allow(unused_imports)]

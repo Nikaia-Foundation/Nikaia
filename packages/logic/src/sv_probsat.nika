@@ -363,6 +363,26 @@ impl SvSat {
 			}
 			c += size + 3
 		}
+		for l in 0..<self.binaries.count() {
+			let first = self.lit_value(l as u32)
+			if first > 0 {
+				continue
+			}
+			for i in 0..<self.binaries.len(l) {
+				let w = self.binaries.at(l, i)
+				let second = self.lit_value(w.blocker)
+				if (w.clause & 1) == 1 || w.blocker as i64 < l || second > 0 {
+					continue
+				}
+				if first == 0 {
+					self.walk.lits.push(l as u32)
+				}
+				if second == 0 {
+					self.walk.lits.push(w.blocker)
+				}
+				self.walk.close()
+			}
+		}
 		let clauses = self.walk.starts.len() - 1
 		let size = if clauses > 0 { self.walk.lits.len() * 1000 / clauses } else { 0 }
 		self.walk.weights = sv_probsat_weights(if self.walk.walks % 2 == 1 {

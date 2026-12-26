@@ -20,12 +20,15 @@ pub struct SvInproc {
     pub(crate) gone: Vec<bool>,
     pub(crate) tried: Vec<bool>,
     pub(crate) occurs: SvLists<u32>,
+    pub(crate) laid: i64,
     pub(crate) marked: Vec<bool>,
     pub(crate) made: Vec<u32>,
     pub(crate) made_of: Vec<(u32, u32, i64)>,
     pub(crate) side: Vec<u32>,
+    pub(crate) held: Vec<u32>,
     pub(crate) gate: Vec<bool>,
     pub(crate) rest: SvClauses,
+    pub(crate) number: Vec<u32>,
     pub(crate) stack: Vec<u32>,
     pub(crate) stack_at: Vec<i64>,
     pub eliminated: i64,
@@ -67,9 +70,10 @@ impl SvSat {
         }
         self.xor_purge();
         self.inproc.rounds += 1;
+        self.unfold_binaries();
         self.inproc_drop_satisfied();
         if self.inproc.elim > 0 { self.inproc_eliminate(); }
-        self.inproc_settle();
+        self.rewatch();
         self.inproc.next = self.stats.conflicts + sv_inproc_interval(self.inproc.step, self.inproc.rounds);
         self.inproc.propagated = self.stats.propagations;
     }
@@ -118,6 +122,11 @@ impl SvSat {
             for v in order.iter() {
                 let v = *v;
                 if self.refuted || self.inproc.ticks > budget || self.book.log.over() { break; }
+                let holes = 4 * self.wasted > self.arena.len() as i64;
+                if holes || (unsafe { nikaia_std::proven::mul::<i64>(2, self.inproc.occurs.items.len() as i64) }) > 3 * self.inproc.laid + 4096 {
+                    if holes { self.squeeze(); }
+                    self.inproc_connect();
+                }
                 self.inproc_try(v);
             }
             if self.refuted || self.inproc.ticks > budget || self.book.log.over() { break; }
@@ -155,25 +164,19 @@ impl SvSat {
         }
         frozen
     }
+    #[inline(always)]
     pub(crate) fn inproc_connect(&mut self) {
         let mut rooms: Vec<u32> = vec![];
         for _ in 0..self.inproc.occurs.count() { rooms.push(0u32); }
-        let mut c: i64 = 0;
-        while c < self.arena.len() as i64 {
-            let size = *unsafe { nikaia_std::proven::read(&self.arena, (c) as usize) } as i64;
-            if *(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c, 1) })]) & 3u32 == 0u32 { for k in 0..size { rooms[nikaia_std::index::at(*(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(c, 3), k) })]) as i64)] += 1; } }
-            c = unsafe { nikaia_std::proven::add::<i64>(c, nikaia_std::proven::add::<i64>(size, 3)) };
+        sv_elim_rooms(nikaia_std::index::get(&self.arena, 0..), &mut rooms[0..]);
+        let mut all: i64 = 0;
+        for r in rooms.iter() {
+            let r = *r;
+            all += r as i64;
         }
-        self.inproc.occurs.lay(&rooms, &0u32);
-        c = 0;
-        while c < self.arena.len() as i64 {
-            let size = *unsafe { nikaia_std::proven::read(&self.arena, (c) as usize) } as i64;
-            if *(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c, 1) })]) & 3u32 == 0u32 {
-                self.inproc.ticks += 1;
-                for k in 0..size { self.inproc.occurs.push(*(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(c, 3), k) })]) as i64, u32::try_from(c).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); }
-            }
-            c = unsafe { nikaia_std::proven::add::<i64>(c, nikaia_std::proven::add::<i64>(size, 3)) };
-        }
+        self.inproc.occurs.lay(&rooms, &0u32, all / 2);
+        self.inproc.laid = self.inproc.occurs.items.len() as i64;
+        self.inproc.ticks += sv_elim_connect(nikaia_std::index::get(&self.arena, 0..), &mut self.inproc.occurs.spans[0..], &mut self.inproc.occurs.items[0..]);
     }
     #[inline(always)]
     pub(crate) fn inproc_candidates(&self, frozen: &[bool]) -> Vec<i64> {
@@ -190,34 +193,18 @@ impl SvSat {
         ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match keys.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |k| { k % 4294967296i64 }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
     }
     pub(crate) fn inproc_live(&mut self, l: i64) -> bool {
-        let mut short = true;
-        let mut kept: i64 = 0;
-        let mut i: i64 = 0;
-        while i < self.inproc.occurs.len(l) {
-            let at = self.inproc.occurs.at(l, i);
-            let c = at as i64;
-            i += 1;
-            if *(&self.arena[nikaia_std::index::at(c + 1)]) & 2u32 != 0u32 { continue; }
-            self.inproc.ticks += 1;
-            let mut holds = false;
-            for l in nikaia_std::index::get(&self.arena, nikaia_std::index::part(unsafe { nikaia_std::proven::add::<i64>(c, 3) }..unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(c, 3), *(&self.arena[nikaia_std::index::at(c)]) as i64) })).iter() {
-                let l = *l;
-                if self.lit_value(l) > 0 {
-                    holds = true;
-                    break;
-                }
-            }
-            if holds {
-                self.inproc_delete(c);
-                self.inproc.satisfied += 1;
-                continue;
-            }
-            if (*unsafe { nikaia_std::proven::read(&self.arena, (c) as usize) } as i64) > self.inproc.size_limit { short = false; }
-            self.inproc.occurs.set(l, kept, at);
-            kept += 1;
+        let s = *(&self.inproc.occurs.spans[nikaia_std::index::at(l)]);
+        if s.size == 0u32 { return true; }
+        let from = s.from as i64;
+        self.inproc.held.truncate(0);
+        let live = sv_elim_live(nikaia_std::index::get(&self.arena, 0..), nikaia_std::index::get(&self.value, 0..), &mut self.inproc.occurs.items[nikaia_std::index::part(from..from + s.size as i64)], self.inproc.size_limit, &mut self.inproc.held);
+        self.inproc.ticks += live.ticks;
+        self.inproc.occurs.truncate(l, live.kept);
+        for i in 0..self.inproc.held.len() as i64 {
+            self.inproc_delete(*unsafe { nikaia_std::proven::read(&self.inproc.held, (i) as usize) } as i64);
+            self.inproc.satisfied += 1;
         }
-        self.inproc.occurs.truncate(l, kept);
-        short
+        live.short
     }
     pub(crate) fn inproc_try(&mut self, v: i64) {
         if !self.is_open(v) { return; }
@@ -257,56 +244,27 @@ impl SvSat {
     #[inline(always)]
     pub(crate) fn inproc_resolve(&mut self, p: i64, limit: i64, gated: bool) -> bool {
         let split = self.inproc.occurs.len(p);
-        let mut few = true;
-        let mut i: i64 = 0;
-        while few && i < self.inproc.occurs.len(p) {
-            let c = self.inproc.occurs.at(p, i) as i64;
-            let defines = !gated || *(&self.inproc.gate[(i) as usize]);
-            i += 1;
-            self.inproc_mark(c, true);
+        let other = *(&self.inproc.occurs.spans[nikaia_std::index::at(p + 1)]);
+        let from = other.from as i64;
+        let to = from + other.size as i64;
+        for i in 0..split {
+            let c = self.inproc.occurs.at(p, i);
+            let at = c as i64 + 3;
+            let end = at + *(&self.arena[nikaia_std::index::at(c as i64)]) as i64;
             self.inproc.side.truncate(0);
-            for l in nikaia_std::index::get(&self.arena, nikaia_std::index::part(c + 3..unsafe { nikaia_std::proven::add::<i64>(c + 3, *(&self.arena[nikaia_std::index::at(c)]) as i64) })).iter() {
+            sv_elim_side(nikaia_std::index::get(&self.arena, nikaia_std::index::part(at..end)), nikaia_std::index::get(&self.value, 0..), &mut self.inproc.marked[0..], &mut self.inproc.side, u32::try_from(p).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
+            let named = gated && !*(&self.inproc.gate[(i) as usize]);
+            let lo = if named { split } else { 0 };
+            let hi = if named { split + other.size as i64 } else { 0 };
+            let pairs = sv_elim_pairs(nikaia_std::index::get(&self.arena, 0..), nikaia_std::index::get(&self.value, 0..), nikaia_std::index::get(&self.inproc.marked, 0..), nikaia_std::index::get(&self.inproc.side, 0..), nikaia_std::index::get(&self.inproc.occurs.items, nikaia_std::index::part(from..to)), nikaia_std::index::get(&self.inproc.gate, nikaia_std::index::part(lo..hi)), &SvElimLimits { most: limit, size: self.inproc.size_limit }, c, u32::try_from(p).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) + 1u32, &mut self.inproc.made, &mut self.inproc.made_of);
+            for l in nikaia_std::index::get(&self.arena, nikaia_std::index::part(at..end)).iter() {
                 let l = *l;
-                if (l as i64) != p && self.lit_value(l) == 0 { self.inproc.side.push(l); }
+                { let __nikaia_stored = false; (self.inproc.marked)[nikaia_std::index::at(l as i64)] = __nikaia_stored; }
             }
-            let mut j: i64 = 0;
-            while few && j < self.inproc.occurs.len(p + 1) {
-                let d = self.inproc.occurs.at(p + 1, j) as i64;
-                j += 1;
-                if !defines && !*(&self.inproc.gate[nikaia_std::index::at(split + j - 1)]) { continue; }
-                self.inproc.ticks += 1;
-                if self.inproc_clashes(d, u32::try_from(p).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) + 1u32) { continue; }
-                let from = self.inproc.made.len() as i64;
-                for l in self.inproc.side.iter() {
-                    let l = *l;
-                    self.inproc.made.push(l);
-                }
-                for l in nikaia_std::index::get(&self.arena, nikaia_std::index::part(d + 3..unsafe { nikaia_std::proven::add::<i64>(d + 3, *(&self.arena[nikaia_std::index::at(d)]) as i64) })).iter() {
-                    let l = *l;
-                    if (l as i64) != p + 1 && self.lit_value(l) == 0 && !*(&self.inproc.marked[nikaia_std::index::at(l as i64)]) { self.inproc.made.push(l); }
-                }
-                let to = self.inproc.made.len() as i64;
-                self.inproc.made_of.push((u32::try_from(c).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), u32::try_from(d).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), to));
-                if unsafe { nikaia_std::proven::sub::<i64>(to, from) } > self.inproc.size_limit || (self.inproc.made_of.len() as i64) > limit { few = false; }
-            }
-            self.inproc_mark(c, false);
+            self.inproc.ticks += pairs.ticks;
+            if !pairs.few { return false; }
         }
-        few
-    }
-    #[inline(always)]
-    pub(crate) fn inproc_mark(&mut self, c: i64, on: bool) {
-        for k in 0..*(&self.arena[nikaia_std::index::at(c)]) as i64 {
-            let __nikaia_held_1 = *(&self.arena[nikaia_std::index::at(c + 3 + k)]) as i64;
-            { let __nikaia_stored = on; (self.inproc.marked)[nikaia_std::index::at(__nikaia_held_1)] = __nikaia_stored; }
-        }
-    }
-    #[inline(always)]
-    pub(crate) fn inproc_clashes(&self, d: i64, n: u32) -> bool {
-        for l in nikaia_std::index::get(&self.arena, nikaia_std::index::part(d + 3..d + 3 + *(&self.arena[nikaia_std::index::at(d)]) as i64)).iter() {
-            let l = *l;
-            if l != n && *(&self.inproc.marked[nikaia_std::index::at((l ^ 1u32) as i64)]) { return true; }
-        }
-        false
+        true
     }
     #[inline(always)]
     pub(crate) fn inproc_learn_made(&mut self, p: u32) {
@@ -336,7 +294,7 @@ impl SvSat {
             }
             hints.push(self.clause_id(c as i64));
             hints.push(self.clause_id(d as i64));
-            let id = self.book.log.learn(kept.copy_owned(), hints);
+            let id = self.book.log.learn(&kept, &hints);
             self.stats.learned += 1;
             self.inproc.resolvents += 1;
             if kept.is_empty() { self.refuted = true; } else if kept.len() == 1 { self.assign_unit(*unsafe { nikaia_std::proven::read(&kept, (0) as usize) }, id); } else {
@@ -390,18 +348,6 @@ impl SvSat {
                 if names { self.inproc_delete(c); }
             }
         }
-    }
-    #[inline(always)]
-    pub(crate) fn inproc_settle(&mut self) {
-        if self.wasted * 2 > self.arena.len() as i64 { self.compact(); } else {
-            let mut kept: Vec<u32> = vec![];
-            for c in self.learnts.iter() {
-                let c = *c;
-                if *(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c as i64, 1) })]) & 2u32 == 0u32 { kept.push(c); }
-            }
-            self.learnts = kept;
-        }
-        self.rewatch();
     }
 }
 
