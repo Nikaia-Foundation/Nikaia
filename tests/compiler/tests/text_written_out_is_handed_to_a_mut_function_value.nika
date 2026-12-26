@@ -1,0 +1,64 @@
+// Known defect: A text literal handed to a function value's `mut String` reaches rustc (#5154)
+// Text written out is built there as text of its own, as at a named call, and
+// so is a list or a tuple of it, whether the code changes, keeps or reads it.
+struct Step {
+	run: fn(mut String) -> i64 sync,
+	grow: fn(mut Vec[String]) -> i64 sync,
+	keeps: fn(keep Vec[String]) -> Vec[String] sync,
+	reads: fn(Vec[String]) -> i64 sync,
+	pair: fn(mut (String, i64)) -> i64 sync,
+}
+
+fn go(run: fn(mut String) -> i64, grow: fn(mut Vec[String]) -> i64, n: i64) throws {
+	println(run("abc"))
+	println(run(if n > 1 { "a" } else { "ab" }))
+	println(grow(["a", "b"]))
+}
+
+fn main() throws {
+	let s = Step {
+		run: fn(mut t) {
+			t.push_str("!")
+			return t.bytes.len()
+		},
+		grow: fn(mut v) {
+			v.push("c")
+			return v.len()
+		},
+		keeps: fn(v) { v },
+		reads: fn(v) { v.len() },
+		pair: fn(mut p) {
+			p.0.push_str("!")
+			return p.0.bytes.len() + p.1
+		},
+	}
+	println(s.run("a"))
+	println(s.run(match s.run("ab") {
+		3 => "abcd",
+		else => "",
+	}))
+	println(s.grow(["a"]))
+	println(s.keeps(["kept"])[0])
+	println(s.reads(["a", "b", "c"]))
+	println(s.pair(("a", 10)))
+	let f: fn(mut String) -> i64 = fn(mut t) {
+		t.push_str("!!")
+		return t.bytes.len()
+	}
+	println(f("a"))
+	let mut names = ["ab"]
+	println(f(names[0].clone()))
+	println(names[0])
+	names.push("c")
+	go(
+		fn(mut t) {
+			t.push_str("!")
+			return t.bytes.len()
+		},
+		fn(mut v) {
+			v.push("c")
+			return v.len()
+		},
+		names.len(),
+	)
+}

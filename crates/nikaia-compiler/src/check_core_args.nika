@@ -776,10 +776,11 @@ fn check_core_arguments_to_code[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	args: ref Vec[Expr],
-	expected: ref Vec[Ty],
+	params: ref Vec[Ty],
 	name: String,
 	span: ref Span,
 ) -> Vec[Ty] sync {
+	let expected = unlent_each(params)
 	let mut out: Vec[Ty] = []
 	let mut at = 0
 	for arg in args {
@@ -797,7 +798,7 @@ fn check_core_arguments_to_code[H: CheckHost](
 				span,
 			))
 		} else {
-			let found = check_core_args_other(
+			let mut found = check_core_args_other(
 				state,
 				world,
 				host,
@@ -810,23 +811,56 @@ fn check_core_arguments_to_code[H: CheckHost](
 				span,
 			)
 			if at < expected.len() {
-				check_core_argument_to_code_fits(
+				found = check_core_argument_written_out(
 					state,
 					world,
-					host,
 					arg,
 					found,
 					expected[at],
-					name,
-					at + 1,
 					span,
 				)
+				// **A text parameter the code changes lacks its `mut`**
+				// (#5155): `check_core_call_lent` says so.
+				let lacks_mut = lent_mut(params[at]) != null
+					&& state.a_lent_text_parameter(world, arg, found, expected[at]) != null
+				if !lacks_mut {
+					check_core_argument_to_code_fits(
+						state,
+						world,
+						host,
+						arg,
+						found,
+						expected[at],
+						name,
+						at + 1,
+						span,
+					)
+				}
 			}
 			out.push(found)
 		}
 		at += 1
 	}
 	return out
+}
+
+/// **An argument written out is of its parameter's type** (#5154), as at a
+/// named call: a text literal, a list or a tuple of them is built there as text
+/// of its own (ADR-text-representation-v2 D4), and a list literal is the array
+/// an array parameter asks for.
+fn check_core_argument_written_out(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arg: ref Expr,
+	found: ref Ty,
+	want: ref Ty,
+	span: ref Span,
+) -> Ty sync {
+	return state.array_literal(world, found, want, arg, span)
+		?? state.text_literal(world, want, arg, true)
+		?? state.tuple_literal(world, found, want, arg)
+		?? state.tuple_list_literal(world, found, want, arg)
+		?? found.clone()
 }
 
 /// **An argument of code is of the parameter's type** (Part I 5.4 C, #1996):
@@ -1777,6 +1811,14 @@ fn check_core_list_literal[H: CheckHost](
 			let kind: String = (element_kind(item, first) ?? "a value").clone()
 			state.a_list_whose_elements_disagree(kind, first.shown(), "a value", found, span)
 		}
+		agreed = check_core_args_known_parts(agreed, found)
+	}
+	// **A part one tuple types asks the numbers at that place in the others**
+	// (ADR-285 D1, #4950), as `[n, x]` asks `n` for the type of `x`.
+	if a_tuple(agreed) && !said {
+		for item in items {
+			state.number_asked(world, item, agreed, span, true)
+		}
 	}
 	// **An integer beside a float** (Part I 2.4, #703): `[1.5, 2]`. A number
 	// takes its type among the integer types.
@@ -1894,6 +1936,18 @@ fn check_core_args_a_field_called(
 	state.methods.insert(current.clone(), calls)
 }
 
+/// Record that the function being walked calls the name of code `key`, whose
+/// type cannot fail.
+fn check_core_args_a_sure_call(
+	mut state: CheckState,
+	current: String,
+	key: String,
+) sync {
+	let mut calls: CheckMethodCalls = state.methods.remove(current) ?? CheckMethodCalls::empty()
+	calls.sure_called.insert(key.clone())
+	state.methods.insert(current.clone(), calls)
+}
+
 /// Record whether the field's code pauses or fails for the function walked.
 fn check_core_args_code_said(
 	mut state: CheckState,
@@ -1935,7 +1989,7 @@ fn check_core_a_called_field[H: CheckHost](
 				world,
 				host,
 				args,
-				unlent_each(params),
+				params,
 				world.words.resolve(method),
 				span,
 			)
@@ -1948,7 +2002,6 @@ fn check_core_a_called_field[H: CheckHost](
 				world.words.resolve(method),
 				span,
 			)
-			state.kept_arguments_are_its_own(world, args, params)
 			// **A call through a function field reaches what was stored
 			// there** (ADR-230 D1, D2).
 			match on {
@@ -2067,6 +2120,25 @@ fn check_core_args_tuple_texts(
 		p += 1
 	}
 	return Ty::Tuple(out)
+}
+
+/// The tuple two rows of a list agree on: a part the first leaves open is of
+/// the type the other gives it (#4950), `[(1, 2), (x, 4)]` holds `x`'s.
+fn check_core_args_known_parts(agreed: ref Ty, found: ref Ty) -> Ty sync {
+	let held: Vec[Ty] = match agreed {
+		Ty::Tuple(parts) => parts.clone(),
+		else => return agreed.clone(),
+	}
+	let given: Vec[Ty] = match found {
+		Ty::Tuple(parts) => parts.clone(),
+		else => return agreed.clone(),
+	}
+	if held.len() != given.len() {
+		return agreed.clone()
+	}
+	return Ty::Tuple(held.iter().zip(given.iter()).map(fn(row) {
+		if row.0.is_open() && integer_named(row.1) != null { row.1.clone() } else { row.0.clone() }
+	}).collect())
 }
 
 /// **An option a grammar's `par_fold` names after its `;`** (ADR-372 D6, Part

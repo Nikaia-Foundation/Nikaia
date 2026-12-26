@@ -2154,7 +2154,17 @@ fn check_core_stmt_let[H: CheckHost](
 		)
 	}
 	state.flow.lending_let = !mutable
+	// **Another name for a `null` nothing has typed yet** (#5237) says no type
+	// either: the two names share the question, and a use of one answers it.
+	let same_null = if ty == null && names.len() == 1 && shape.len() == 0 {
+		check_core_stmt_an_untyped_null(state, world, value)
+	} else {
+		(-1, (String(), Span { start: 0, end: 0 }))
+	}
 	let found = check_core_expr(state, world, host, value, span)
+	if same_null.0 >= 0 {
+		state.flow.empty_lists.insert(same_null.0, same_null.1.clone())
+	}
 	// **The view of a `String?` place is one of the text's slot** (#3017).
 	if mutable
 		&& ty == null
@@ -2513,12 +2523,19 @@ fn check_core_stmt_let[H: CheckHost](
 		// name is asked.
 		let mut empty_name: i64 = -1
 		if ty == null {
-			empty_name = check_core_stmt_an_empty_name(world, names.len(), shape, value, false)
+			empty_name = check_core_stmt_an_empty_name(world, names.len(), shape, value, "list")
 			// A map is asked where no list is (ADR-285 D43).
 			if empty_name < 0 {
-				empty_name = check_core_stmt_an_empty_name(world, names.len(), shape, value, true)
+				empty_name = check_core_stmt_an_empty_name(world, names.len(), shape, value, "map")
 				if empty_name >= 0 {
 					state.flow.empty_maps.insert(span.start as i64)
+				}
+			}
+			// And a `null` where neither is (#5237).
+			if empty_name < 0 {
+				empty_name = check_core_stmt_an_empty_name(world, names.len(), shape, value, "null")
+				if empty_name >= 0 {
+					state.flow.empty_nulls.insert(span.start as i64)
 				}
 			}
 			if empty_name >= 0 {
@@ -2780,6 +2797,14 @@ fn check_core_stmt_let[H: CheckHost](
 		)
 		state.open_number_given(world, span.start as i64, value, span)
 		open = span.start as i64
+	} else if ty == null
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& check_core_ops_nullable(bound)
+		&& number_option_inside(bound).is_open() {
+			// **A name of a `T?` that holds an open number holds that number**
+			// (#4986): `let c = s.checked_add(4)`.
+			open = state.open_numbers_in(world, value).first()?.clone()
 	}
 	// **A float bound in literals only is an `f64`** (Part I 2.2), and its
 	// type is written (ADR-285 D4): the language below names no method on a
@@ -3010,6 +3035,14 @@ fn check_core_stmt_let[H: CheckHost](
 						)
 						state.open_number_given(world, at, part, span)
 						any = true
+					} else {
+						// **A part that is a `T?` of an open number is that
+						// number** (#4986): `(s.checked_add(4), 1)`.
+						let number = state.open_numbers_in(world, part).first()
+						if number != null && check_core_stmt_an_open_option(bound, i) {
+							at = number ?? -1
+							any = true
+						}
 					}
 					part_opens.push(at)
 					i += 1
@@ -3018,7 +3051,19 @@ fn check_core_stmt_let[H: CheckHost](
 					part_opens = []
 				}
 			},
-			else => {},
+			// **And so has a tuple read out of another name** (#4950).
+			else => part_opens = state.open_tuple_of(world, value),
+		}
+	}
+	// **A list of tuples written in numbers has one for each part of its
+	// tuples** (ADR-285 D34, #4950), as a list of numbers has for its items.
+	let mut tuple_opens: Vec[i64] = []
+	if ty == null && names.len() == 1 && shape.len() == 0 {
+		match value {
+			Expr::ListLit { items, .. } => {
+				tuple_opens = state.open_tuples_written(world, items, name, span)
+			},
+			else => tuple_opens = state.open_tuples_of(world, value),
 		}
 	}
 	// **An empty list has no element type, and D2 says where one comes
@@ -3026,12 +3071,18 @@ fn check_core_stmt_let[H: CheckHost](
 	let mut pending: i64? = null
 	// `Vec()` is that list too, and so is the one a hull is made over,
 	// `Shared([])` (#3774).
-	let empty_hull: String? = if ty == null {
-		check_core_stmt_an_empty_made(world, value)
-	} else {
+	// So is a `null`, whichever end of an `if` or a `match` hands it over
+	// (#5237); one that `let _` ignores is dropped as it is.
+	let empty_hull: String? = if ty != null || (ignored && check_core_ops_null(value)) {
 		null
+	} else if check_core_stmt_only_null(state, world, value) {
+		""
+	} else {
+		check_core_stmt_an_empty_made(world, value)
 	}
-	if empty_hull != null {
+	if same_null.0 >= 0 {
+		pending = same_null.0
+	} else if empty_hull != null {
 		state.flow.empty_lists.insert(
 			span.start as i64,
 			(name.clone(), Span { start: span.start, end: span.end }),
@@ -3175,6 +3226,9 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	if part_opens.len() > 0 {
 		state.flow.open_parts.insert(id, part_opens)
+	}
+	if tuple_opens.len() > 0 {
+		state.flow.open_tuple_lists.insert(id, tuple_opens)
 	}
 	if field_opens.len() > 0 {
 		state.flow.open_fields.insert(id, field_opens)
@@ -3926,9 +3980,10 @@ fn check_core_stmt_an_untyped_map(ty: ref Ty) -> bool sync {
 /// (ADR-135 D2, #3774): `[]`, `Vec()` or `Vec(capacity: n)` is `""`, and one
 /// a hull is made over, `Shared([])`, is the hull's name; else `null`. A map
 /// made without its types, `collections::HashMap()`, is asked the same
-/// (ADR-285 D43).
+/// (ADR-285 D43), and so is a `null` (#5237).
 fn check_core_stmt_an_empty_made(world: ref CheckWorld, value: ref Expr) -> String? sync {
 	return match value {
+		Expr::LitNull(_) => "",
 		Expr::ListLit { items, .. } => if items.len() == 0 { "" } else { null },
 		Expr::Call { func, args, config, .. } => {
 			let made: String = match func {
@@ -3971,8 +4026,53 @@ fn check_core_stmt_a_map_made(world: ref CheckWorld, value: ref Expr) -> bool sy
 	}
 }
 
+/// Whether every value `value` can come to is the literal `null` (#5237).
+fn check_core_stmt_only_null(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	let leaves = state.value_leaves(world, value)
+	return leaves.len() > 0 && leaves.iter().all(fn(leaf) { check_core_ops_null(leaf) })
+}
+
+/// **A `null` no use has typed yet**, read by its name or as the part of a
+/// tuple (`a`, `p.0`): its mark's key and entry, or `-1` (#5237). A read
+/// that says nothing of its type (`a == null`, a hole, `let b = a`) puts the
+/// mark back.
+fn check_core_stmt_an_untyped_null(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> (i64, (String, Span)) sync {
+	let none = (-1, (String(), Span { start: 0, end: 0 }))
+	let mut part = ""
+	let name: String = match value {
+		Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+		Expr::Field { base, name, .. } => match base {
+			Expr::Variable(symbol, _) => {
+				part = f"{world.words.resolve(symbol)}.{world.words.resolve(name)}"
+				world.words.resolve(symbol).clone()
+			},
+			else => return none,
+		},
+		else => return none,
+	}
+	let at = check_core_expr_empty_list(state, name)
+	if at < 0 || !state.flow.empty_nulls.contains(at) || state.flow.empty_hulls.contains_key(at) {
+		return none
+	}
+	let held: (String, Span) = state.flow.empty_lists[at]?.clone() ?? return none
+	let whole = held.0.find(".") == null
+	if (part == "" && !whole) || (part != "" && held.0 != part) {
+		return none
+	}
+	return (at, held)
+}
+
 /// Notes what the empty `value` of the `let` at `span` is, for the type
-/// `NK1153` says to write: whether it is a map, and the hull it stands in.
+/// `NK1153` says to write: whether it is a map or a `null`, and the hull it
+/// stands in.
 fn check_core_stmt_mark_made(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -3982,9 +4082,39 @@ fn check_core_stmt_mark_made(
 	if check_core_stmt_a_map_made(world, value) {
 		state.flow.empty_maps.insert(span.start as i64)
 	}
+	if check_core_stmt_only_null(state, world, value)
+		|| check_core_stmt_a_null_in_a_hull(world, value) {
+		state.flow.empty_nulls.insert(span.start as i64)
+	}
 	let hull = check_core_stmt_an_empty_made(world, value) ?? ""
 	if hull != "" {
 		state.flow.empty_hulls.insert(span.start as i64, hull)
+	}
+}
+
+/// Whether `value` is a hull made over `null`, `Shared(null)`.
+fn check_core_stmt_a_null_in_a_hull(world: ref CheckWorld, value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Call { args, .. } => args.len() == 1
+			&& check_core_ops_null(args[0])
+			&& check_core_stmt_an_empty_made(world, value) != null,
+		else => false,
+	}
+}
+
+/// What kind of empty value `value` makes, alone or in a hull: `list`,
+/// `map` or `null`, and `""` for any other value.
+fn check_core_stmt_empty_kind(world: ref CheckWorld, value: ref Expr) -> String sync {
+	if check_core_stmt_an_empty_made(world, value) == null {
+		return ""
+	}
+	if check_core_stmt_a_map_made(world, value) {
+		return "map"
+	}
+	return if check_core_ops_null(value) || check_core_stmt_a_null_in_a_hull(world, value) {
+		"null"
+	} else {
+		"list"
 	}
 }
 
@@ -4002,7 +4132,8 @@ fn check_core_stmt_an_empty_part(world: ref CheckWorld, parts: ref Vec[Expr]) ->
 }
 
 /// The index of the first name of a tuple pattern whose part of a tuple
-/// literal is an empty list, or a map where `maps`, `-1` none (#3295).
+/// literal is an empty value of `kind`, `list`, `map` or `null`, `-1` none
+/// (#3295).
 /// `shape` is the pattern as
 /// `Stmt::Let` holds it, empty for one level of `count` names.
 fn check_core_stmt_an_empty_name(
@@ -4010,7 +4141,7 @@ fn check_core_stmt_an_empty_name(
 	count: i64,
 	shape: ref Vec[i64],
 	value: ref Expr,
-	maps: bool,
+	kind: String,
 ) -> i64 sync {
 	let mut widths: Vec[i64] = []
 	if shape.len() == 0 {
@@ -4024,7 +4155,7 @@ fn check_core_stmt_an_empty_name(
 	if widths[0] <= 0 {
 		return -1
 	}
-	let (_, _, found) = check_core_stmt_empty_in(world, widths, 0, 0, value, true, maps)
+	let (_, _, found) = check_core_stmt_empty_in(world, widths, 0, 0, value, true, kind)
 	return found
 }
 
@@ -4038,16 +4169,14 @@ fn check_core_stmt_empty_in(
 	name: i64,
 	value: ref Expr,
 	known: bool,
-	maps: bool,
+	kind: String,
 ) -> (i64, i64, i64) sync {
 	if at >= shape.len() {
 		return (at, name, -1)
 	}
 	let width = shape[at]
 	if width <= 0 {
-		let empty = known
-			&& check_core_stmt_an_empty_made(world, value) != null
-			&& check_core_stmt_a_map_made(world, value) == maps
+		let empty = known && check_core_stmt_empty_kind(world, value) == kind
 		return (at + 1, name + 1, if empty { name } else { -1 })
 	}
 	let mut next = at + 1
@@ -4063,7 +4192,7 @@ fn check_core_stmt_empty_in(
 						named,
 						part,
 						true,
-						maps,
+						kind,
 					)
 					if found >= 0 {
 						return (after, names_after, found)
@@ -4084,12 +4213,21 @@ fn check_core_stmt_empty_in(
 			named,
 			value,
 			false,
-			maps,
+			kind,
 		)
 		next = after
 		named = names_after
 	}
 	return (next, named, -1)
+}
+
+/// Whether part `i` of the tuple `ty` is a `T?` of a number no use typed.
+fn check_core_stmt_an_open_option(ty: ref Ty, i: i64) -> bool sync {
+	let part: Ty = match ty {
+		Ty::Tuple(parts) => parts.get(i)?.clone() ?? return false,
+		else => return false,
+	}
+	return check_core_ops_nullable(part) && number_option_inside(part).is_open_integer()
 }
 
 /// **The open number an assignment's target is**, its root.
@@ -4109,9 +4247,32 @@ fn check_core_stmt_open_target(
 			let at: i64 = state.open_element_of(world, target) ?? return null
 			return state.open_root(at)
 		},
+		Expr::Field { .. } => {
+			let at: i64 = state.open_part_of(world, target) ?? return null
+			return state.open_root(at)
+		},
 		else => {},
 	}
 	return null
+}
+
+/// **A list or a tuple of open numbers is given what is assigned to it**
+/// (ADR-285 D3, #4950): `ps[0] = (x, 4)` asks each part for `x`'s type or
+/// gives it a literal, and `xs = [x]` asks the items of `xs`.
+fn check_core_stmt_open_tuple_assigned(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	target: ref Expr,
+	value: ref Expr,
+	found: ref Ty,
+	span: ref Span,
+) sync {
+	let parts = state.open_tuple_of(world, target)
+	if parts.len() > 0 {
+		state.open_tuple_given(world, parts, value, found, span)
+	} else {
+		state.number_asked(world, target, found, span, true)
+	}
 }
 
 /// Whether the target is a name that holds shared mutable state.
@@ -4220,7 +4381,16 @@ fn check_core_stmt_assign[H: CheckHost](
 	if op == null {
 		state.narrowing.target = id_of(target) as i64
 	}
+	// **`a = null` says nothing of what `a` holds** (#5237).
+	let untyped_null = if op == null && check_core_stmt_only_null(state, world, value) {
+		check_core_stmt_an_untyped_null(state, world, target)
+	} else {
+		(-1, (String(), Span { start: 0, end: 0 }))
+	}
 	let mut into = check_core_expr(state, world, host, target, span)
+	if untyped_null.0 >= 0 {
+		state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone())
+	}
 	// A place written to is not a copy of it (#1031).
 	state.facts.kept_fn_copies.remove(id_of(target) as i64)
 	state.narrowing.target = saved_target
@@ -4239,6 +4409,12 @@ fn check_core_stmt_assign[H: CheckHost](
 		} else if !of_text {
 			into = unviewed_type(into)
 		}
+	}
+	// **So is the whole of `mut self`** (ADR-views-v5 D3, D33, #5078): below
+	// it is the `&mut Self`, and what it is assigned is the caller's value.
+	if state.changing_self && check_references_is_self(world, target) {
+		state.facts.view_derefs.insert(node_key(target))
+		into = unviewed_type(into)
 	}
 	// **So is a part an arm bound where it is** (Part I 6.5, #5075): below it
 	// is the `&mut` of the part.
@@ -4334,11 +4510,14 @@ fn check_core_stmt_assign[H: CheckHost](
 	if !check_core_stmt_a_shift(op) {
 		let open = check_core_stmt_open_target(state, world, target)
 		if open != null {
-			if integer_named(value_of_a_copy(found.unseen())) != null {
+			if integer_named(value_of_a_copy(number_option_inside(found.unseen()))) != null {
 				state.number_asked(world, target, found, span, true)
-			} else if state.number_shaped(world, value) {
+			} else if state.number_shaped(world, value)
+				|| state.open_numbers_in(world, value).len() > 0 {
 				state.open_number_given(world, open ?? 0, value, span)
 			}
+		} else if op == null {
+			check_core_stmt_open_tuple_assigned(state, world, target, value, found, span)
 		}
 		// **`span *= 4000000000` asks its literal for the ledger's `u32`**
 		// (#3644), as `span * 4000000000` does.
@@ -4827,7 +5006,7 @@ fn check_core_stmt_lent_walk_parts(
 		return check_core_stmt_lent_nested_parts(state, world, iter, shape)
 	}
 	if names == 1 {
-		return [check_core_stmt_a_lending_walk(state, iter)]
+		return [check_core_stmt_a_lending_walk(state, world, iter)]
 	}
 	if names != 2 {
 		return []
@@ -4836,11 +5015,11 @@ fn check_core_stmt_lent_walk_parts(
 		Expr::MethodCall { receiver, method, args, .. } => {
 			let called = f"{world.words.resolve(method)}"
 			if called == "enumerate" && args.len() == 0 {
-				[false, check_core_stmt_a_lending_walk(state, receiver)]
+				[false, check_core_stmt_a_lending_walk(state, world, receiver)]
 			} else if called == "zip" && args.len() == 1 {
 				[
-					check_core_stmt_a_lending_walk(state, receiver),
-					check_core_stmt_a_lending_walk(state, args[0]),
+					check_core_stmt_a_lending_walk(state, world, receiver),
+					check_core_stmt_a_lending_walk(state, world, args[0]),
 				]
 			} else {
 				[]
@@ -4859,7 +5038,7 @@ fn check_core_stmt_lent_nested_parts(
 	shape: ref Vec[i64],
 ) -> Vec[bool] sync {
 	let mut out: Vec[bool] = []
-	let whole = check_core_stmt_a_lending_walk(state, iter)
+	let whole = check_core_stmt_a_lending_walk(state, world, iter)
 	let tops = check_core_stmt_lent_walk_parts(state, world, iter, shape.get(0) ?? 0, [])
 	let mut top = 0
 	// The names and tuples still open in the outermost part being read.
@@ -4879,9 +5058,14 @@ fn check_core_stmt_lent_nested_parts(
 
 /// Whether an expression is a walk that lends its items (`lent_walks`). One
 /// that copies each value out (`copied_walks`) hands the values.
-fn check_core_stmt_a_lending_walk(state: ref CheckState, walk: ref Expr) -> bool sync {
-	let node = id_of(walk) as i64
-	return !is_a_place(walk)
+fn check_core_stmt_a_lending_walk(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	walk: ref Expr,
+) -> bool sync {
+	// A name bound to a walk of open numbers lends as the walk does (#4237).
+	let node = state.walk_node(world, walk)
+	return (!is_a_place(walk) || node != id_of(walk) as i64)
 		&& state.flow.lent_walks.contains(node)
 		&& !state.facts.copied_walks.contains(node)
 }
@@ -5332,7 +5516,7 @@ fn check_core_stmt_an_empty_list_walked(
 		else => return none,
 	}
 	let at = check_core_expr_empty_list(state, name)
-	if at < 0 || state.flow.empty_maps.contains(at) {
+	if at < 0 || state.flow.empty_maps.contains(at) || state.flow.empty_nulls.contains(at) {
 		return none
 	}
 	let held: (String, Span) = state.flow.empty_lists[at]?.clone() ?? return none
@@ -5724,7 +5908,7 @@ fn check_core_stmt_for[H: CheckHost](
 	let parts_of_a_lent_item = bindings.len() > 1
 		&& shape.len() == 0
 		&& lent_parts.len() == 0
-		&& check_core_stmt_a_lending_walk(state, iter)
+		&& check_core_stmt_a_lending_walk(state, world, iter)
 	// So is each name a nested head takes out of a lent part.
 	let nested_lent = if shape.len() > 0 { lent_parts.clone() } else { [] }
 	let mut frame: Vec[CheckLocal] = []
@@ -5874,7 +6058,7 @@ fn check_core_stmt_for[H: CheckHost](
 			&& (lent_by_a_call
 					|| parts_of_a_lent_item
 					|| walk_lent
-					|| check_core_stmt_a_lending_walk(state, iter))
+					|| check_core_stmt_a_lending_walk(state, world, iter))
 		let mut local = CheckLocal::free(name, bound, id)
 		local.written_mut = name_mut
 		if mut_view {
@@ -5957,6 +6141,14 @@ fn check_core_stmt_for[H: CheckHost](
 			}
 		}
 	}
+	// **A walk of an open number binds that number** (ADR-285 D34, D1): `for y
+	// in xs.iter().map(fn(x) { x + 1 }) { t += y }` types it by `t`.
+	if bindings.len() == 1 && frame.len() > 0 && frame[0].ty.is_open() && walked == null {
+		let stepped = state.flow.open_walks[state.walk_node(world, iter)]
+		if stepped != null {
+			frame[0].open_number = state.open_root(stepped ?? 0)
+		}
+	}
 	if bindings.len() == 1 && frame.len() > 0 && frame[0].ty.is_open() {
 		match iter {
 			Expr::ListLit { items, .. } => {
@@ -5980,6 +6172,36 @@ fn check_core_stmt_for[H: CheckHost](
 				}
 			},
 			else => {},
+		}
+	}
+	// **A walk over tuples written in numbers binds each part's open number**
+	// (ADR-285 D34, #4950), or, under one name, the tuple of them.
+	if shape.len() == 0 {
+		let mut tuples = state.open_pairs_of(world, iter)
+		match iter {
+			Expr::ListLit { items, .. } => {
+				tuples = state.open_tuples_written(world, items, "[…]", span)
+			},
+			else => {},
+		}
+		if bindings.len() == 1 && frame.len() == 1 && tuples.len() > 0 {
+			if a_tuple(frame[0].ty.unseen()) {
+				state.flow.open_parts.insert(frame[0].id, tuples)
+			}
+		} else if tuples.len() == frame.len() {
+			for part in 0..<tuples.len() {
+				let number: i64 = tuples.get(part) ?? continue
+				let mut local = frame.get(part) ?? continue
+				if !an_open_part(number) || !local.ty.is_open() {
+					continue
+				}
+				local.open_number = number
+				if (lent || parts_of_a_lent_item) && !mut_view && local.name != "_" {
+					state.facts.copied_loop_bindings
+						.insert((id_of(iter) as i64, local.name.clone()))
+					local.lent = false
+				}
+			}
 		}
 	}
 	// **A walk over a map written in numbers binds its open key and value**
@@ -7449,6 +7671,10 @@ fn check_core_block[H: CheckHost](
 ///   value that holds a list of text (`check_core_holds_a_list_of_text`),
 ///   whose text the lowering may make views.
 ///
+/// Where a statement before the last use, or the last use itself, holds blocks
+/// that read what the list views, the list ends on the paths through them
+/// (`view_list_ends_on_paths`, #5077).
+///
 /// Asked before the block's names go, while the bindings' types are still in
 /// scope; a name bound twice in the block is left alone. An assignment over a
 /// text that collects views of it in its own value is
@@ -7471,6 +7697,7 @@ fn check_core_view_lists_end(mut state: CheckState, world: ref CheckWorld, block
 						let mut last = at
 						let mut sources: collections::BTreeSet[String] = collections::BTreeSet()
 						names_in(value, world.words, sources)
+						check_core_viewed_through(state, world, block, at, sources)
 						let mut read_into_another = false
 						let mut later = at + 1
 						while later < count {
@@ -7509,10 +7736,21 @@ fn check_core_view_lists_end(mut state: CheckState, world: ref CheckWorld, block
 							}
 							later += 1
 						}
-						if (views
-								|| lent
-								&& !read_into_another
-								&& check_core_stmt_a_plain_one(block.stmts[last].node))
+						let ended = views && view_list_ends_on_paths(
+							state,
+							world,
+							block,
+							name,
+							sources,
+							at,
+							last,
+							needed,
+						)
+						if !ended
+							&& (views
+									|| lent
+									&& !read_into_another
+									&& check_core_stmt_a_plain_one(block.stmts[last].node))
 							&& needed
 							&& !check_core_stmt_is_a_jump(block.stmts[last].node)
 							&& !check_core_stmt_hands_on(
@@ -7564,6 +7802,38 @@ fn check_core_view_lists_end(mut state: CheckState, world: ref CheckWorld, block
 			else => {},
 		}
 		at += 1
+	}
+}
+
+/// **What a list made of another list of views views too** (#5077): in `let mut
+/// q = parts` the list `q` views the text `parts` was split from, which the
+/// `let` of `parts` reads. Adds to `sources` what the `let`s before `at` read
+/// for each list of views in it.
+fn check_core_viewed_through(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+	at: i64,
+	mut sources: collections::BTreeSet[String],
+) sync {
+	let count = block.stmts.len() as i64
+	if at < 0 || at > count {
+		return
+	}
+	let mut i = at - 1
+	while i >= 0 && i < count {
+		match block.stmts[i].node {
+			Stmt::Let { names, value, .. } => {
+				if names.len() == 1 {
+					let name = f"{world.words.resolve(names[0])}"
+					if sources.contains(name) && check_core_a_list_of_views(state, name) {
+						names_in(value, world.words, sources)
+					}
+				}
+			},
+			else => {},
+		}
+		i -= 1
 	}
 }
 

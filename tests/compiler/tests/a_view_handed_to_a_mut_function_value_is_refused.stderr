@@ -1,0 +1,60 @@
+error[NK1102]: `run` expects argument 1 to be a `String` of its own, but you're passing a view of a `String`.
+   --> tests/a_view_handed_to_a_mut_function_value_is_refused.nika:20:6
+    |
+ 20 | 	run(names[0])
+    |      ^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: `run` changes its argument 1 in place, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1102]: `run` expects argument 1 to be a `String` of its own, but you're passing a view of a `String`.
+   --> tests/a_view_handed_to_a_mut_function_value_is_refused.nika:27:8
+    |
+ 27 | 	s.run(names[0])
+    |        ^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: `run` changes its argument 1 in place, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1102]: `run` expects argument 1 to be a `String` of its own, but you're passing a view of a `String`.
+   --> tests/a_view_handed_to_a_mut_function_value_is_refused.nika:29:8
+    |
+ 29 | 	s.run(pair.0)
+    |        ^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: `run` changes its argument 1 in place, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1102]: `run` expects argument 1 to be a `String` of its own, but you're passing a view of a `String`.
+   --> tests/a_view_handed_to_a_mut_function_value_is_refused.nika:31:8
+    |
+ 31 | 	s.run(spaced.trim())
+    |        ^^^^^^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: `run` changes its argument 1 in place, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1102]: `f` expects argument 1 to be a `String` of its own, but you're passing a view of a `String`.
+   --> tests/a_view_handed_to_a_mut_function_value_is_refused.nika:33:4
+    |
+ 33 | 	f(names[1])
+    |    ^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: `f` changes its argument 1 in place, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1102]: `put` expects argument 1 to be a `Point` of its own, but you're passing a view of a `Point`.
+   --> tests/a_view_handed_to_a_mut_function_value_is_refused.nika:35:8
+    |
+ 35 | 	s.put(first(points))
+    |        ^^^^^^^^^^^^^
+    |
+    = note: This is a view: it points into a `Point` that something else owns.
+    = note: `put` changes its argument 1 in place, so it needs a `Point` of its own.
+    = help: Write `.clone()` to copy it here.
+6 type errors

@@ -204,6 +204,7 @@ throws = ["json::Error"]
 panics = true
 touches = []
 views = ["text: borrowed"]
+height = ["512"]
 signature = "(text: String) -> json::Value"
 
 [fn."json::peek"]

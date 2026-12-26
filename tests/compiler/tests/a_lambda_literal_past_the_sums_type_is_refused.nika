@@ -1,0 +1,7 @@
+// A literal a lambda comes to is measured against the type the sum of its
+// walk is asked for (ADR-285 D1, #4949).
+fn main() throws {
+	let xs = [1, 2, 3]
+	let n: u8 = xs.iter().map(fn(_) { 300 }).sum()
+	println(f"{n}")
+}

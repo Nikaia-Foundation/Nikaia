@@ -50,6 +50,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn an_empty_list_with_no_element_type(&mut self, name: &str, span: &Span) {
+        if self.flow.empty_nulls.contains(&(span.start as i64)) {
+            self.a_null_with_no_type(name, span);
+            return;
+        }
         let is_map = self.flow.empty_maps.contains(&(span.start as i64));
         let hull: String = nikaia_std::index::or(match *nikaia_std::index::get(&self.flow.empty_hulls, &(span.start as i64)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -80,6 +84,29 @@ impl CheckState {
         }
         let instead = if hull != "" { format!("give the {} a first {}", short, first) } else if is_map { String::from("write a first entry into it") } else { String::from("give it a first element") };
         self.findings.push(check_refusal("NK1153", span, format!("`{}` {} {}, and nothing says what it holds.", name, is_one, what), vec![note], Some(format!("Write the type, `let {}: {} = {}`, or {}.", name, listed, made, instead))));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_null_with_no_type(&mut self, name: &str, span: &Span) {
+        let hull: String = nikaia_std::index::or(match *nikaia_std::index::get(&self.flow.empty_hulls, &(span.start as i64)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        let is_one = if hull == "" { "is" } else { "holds" };
+        let typed = if hull == "" { String::from("String?") } else { format!("{}[String?]", hull) };
+        let made = if hull == "" { String::from("null") } else { format!("{}(null)", hull) };
+        let note: String = String::from("`null` has no type of its own. It gets one from how it's used, and nothing here says one.");
+        if self.flow.taken_apart.contains(&(span.start as i64)) {
+            let part = if name == "_" { String::from("The part `_` drops") } else { format!("`{}`", name) };
+            self.findings.push(check_refusal("NK1342", span, format!("{} {} `null`, and nothing says what type it can hold.", part, is_one), vec![note], Some(format!("Bind the tuple to one name and write its type on that `let`, such as `{}` for the `null`.", typed))));
+            return;
+        }
+        let whole: String = match nikaia_std::text::find_first(&name, &".") {
+            None => String::from(""),
+            Some(dot) => nikaia_std::block::Text::from(name.before(dot.start).to_string()),
+        };
+        let help = if whole != "" { format!("Write the type of `{}` on its `let`, such as `{}` for `{}`.", whole, typed, name) } else { format!("Write the type, such as `let {}: {} = {}`.", name, typed, made) };
+        self.findings.push(check_refusal("NK1342", span, format!("`{}` {} `null`, and nothing says what type it can hold.", name, is_one), vec![note], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
