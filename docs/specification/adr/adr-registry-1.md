@@ -1,6 +1,6 @@
 # ADR-registry-1: Nikaia Packages Have a Registry of Their Own — a Git Index Whose Versions Arrive by Pull Request, a Canonical Archive Hashed With SHA-256, and Mirrors Anyone Can Run; crates.io Carries No Nikaia Package
 
-**Status:** Accepted (owner, December 22, 2026: D5 and D13 as rewritten that day; [#1429](https://github.com/Nikaia-Foundation/Nikaia/issues/1429)); the file's format in D1 December 25, 2026 (#4609)
+**Status:** Accepted (owner, December 22, 2026: D5 and D13 as rewritten that day; [#1429](https://github.com/Nikaia-Foundation/Nikaia/issues/1429)); the file's format in D1 December 25, 2026 (#4609); how a review is given in D5 December 26, 2026 (#5525)
 **Date:** November 8, 2026
 **Answers:** whether a Nikaia package keeps being published to crates.io under
 the `nikaia_` prefix with its `.nika` sources ([ADR-286](adr-286.md) D23-D27),
@@ -293,6 +293,18 @@ wants to check them too.
 A **new package and a change of owner** need a human review and the same
 waiting period, with the current owners told. A new version of a known
 package is merged automatically when every check is green.
+
+**A review is an approving review on GitHub** (2026-12-26, #5525). The index
+repository's `reviewers.toml` names the reviewers' GitHub accounts, and the
+list on `main` counts, never the one a pull request brings. A pull request
+that needs a review is accepted when a listed account has approved exactly the
+commit that would be merged. A later commit needs a new approval; a reviewer's
+newest approval or request for changes counts, a dismissed one does not, and
+nobody approves a pull request of their own. `nikaia registry check` reads the
+reviews and decides; the workflow that merges then signs as for any other
+version, so no one merges by hand and the key stays where it is. An approval
+stands in for the human and for nothing else: every check must still be green,
+and a new package or a change of owner still waits out its 72 hours.
 
 ### D6 — Resolution takes the newest compatible version, and the result is defined, not the search.
 
