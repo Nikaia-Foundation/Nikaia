@@ -1,0 +1,86 @@
+// #5409: a view of a call's result is refused where the text would leave, not
+// left to rustc, also through a choice: an arm of an `if` or a `match`, a
+// name bound or assigned to one, `??` before the cut, `catch`, a field and a
+// list's element. Beside a real view of a parameter the result keeps its own
+// text, so the view of the temporary is refused there too.
+struct Made { name: String }
+
+fn text(n: i64) -> String { return f"a b{n}" }
+
+fn maybe(n: i64) -> String? {
+	if n > 9 { return null }
+	return f"m{n}"
+}
+
+fn thrown(n: i64) -> String throws { return f"a b{n}" }
+
+fn arm(n: i64) -> String {
+	return if n > 1 { text(n).trim() } else { "" }
+}
+
+fn matched(n: i64) -> String {
+	match n {
+		2 => text(n).trim(),
+		else => "",
+	}
+}
+
+fn bound(n: i64) -> String {
+	let word = text(n).split(" ").nth(1) ?? return ""
+	return word
+}
+
+fn cut(n: i64) -> String {
+	return (maybe(n) ?? "").trim()
+}
+
+fn caught(n: i64) -> String {
+	return (thrown(n) catch { "" }).trim()
+}
+
+fn fallback(s: String, n: i64) -> String {
+	return s.split(" ").nth(5) ?? text(n).trim()
+}
+
+fn field(n: i64) -> Made {
+	return Made { name: text(n).split(" ").nth(1) ?? "" }
+}
+
+fn pushed(n: i64) -> Vec[String] {
+	let mut words: Vec[String] = []
+	words.push(text(n).split(" ").nth(1) ?? "")
+	return words
+}
+
+fn beside(s: String, n: i64) -> String {
+	if n > 5 { return s.trim() }
+	return text(n).trim()
+}
+
+fn assigned(n: i64) -> String {
+	let mut word = ""
+	word = text(n).trim()
+	return word
+}
+
+fn assigned_in_a_loop(n: i64) -> String {
+	let mut word = ""
+	for i in 1..n {
+		word = text(i).split(" ").nth(1) ?? continue
+	}
+	return word
+}
+
+fn main() throws {
+	println(arm(2))
+	println(matched(2))
+	println(bound(2))
+	println(cut(2))
+	println(caught(2))
+	println(fallback("x", 2))
+	println(field(2).name)
+	println(pushed(2)[0])
+	println(beside(" x ", 2))
+	println(assigned(2))
+	println(assigned_in_a_loop(3))
+}

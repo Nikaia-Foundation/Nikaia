@@ -1994,10 +1994,16 @@ fn flow_value(
 			// An element a `for` walks of a name, or a field of it, read
 			// whole, stays the view it is (ADR-views-v5 D5, #2478): the name
 			// holds it past the loop.
-			if views_a_temporary(given, ask, walk)
-				|| (unkept_root(given, ask, walk) && !walked_part(given, ask, walk)) {
-					flowed = owned_kinds()
+			if views_dropped_text(given, ask, walk) {
+				flowed = owned_kinds()
+				// **What a function hands back is not both kinds then**
+				// (#5409): beside a real view, `return s.trim()`, the
+				// result would take this one as a view too.
+				match owner {
+					TextOwner::Returned(_) => result_never_both(ask, walk),
+					else => {},
 				}
+			}
 		}
 		flow_type(owner, ty, path.clone(), flowed, ask, walk)
 	}
@@ -2960,7 +2966,7 @@ fn views_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> b
 		Expr::MethodCall { receiver, method, .. } => {
 			let name = ask.names.resolve(method)
 			if views_what_it_is_called_on(name) || hands_back_an_element(name) {
-				return views_a_temporary(receiver, ask, walk)
+				return receiver_is_a_temporary(receiver, ask, walk)
 			}
 			// The text form of text is the text itself (ADR-text-representation-v2 D8), no copy.
 			owns_its_text(name) && name != "to_string"
@@ -2969,6 +2975,89 @@ fn views_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> b
 		Expr::Try(inner, _) => views_a_temporary(inner, ask, walk),
 		else => false,
 	}
+}
+
+/// Whether a value is a view of text dropped before a position it goes into
+/// is: of a temporary, itself or as a side of a choice, or of a name no keep
+/// holds that is not an element a `for` walks of a place (#1287, #5409).
+fn views_dropped_text(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
+	return views_a_temporary(value, ask, walk)
+		|| a_side_views_a_temporary(value, ask, walk)
+		|| (unkept_root(value, ask, walk) && !walked_part(value, ask, walk))
+}
+
+/// **Whether a method is called on text the statement drops**: on a
+/// temporary, or on a choice with one among its sides,
+/// `(name(n) ?? "").trim()` (#5409).
+fn receiver_is_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
+	let sides = choice_sides(value)
+	if sides.len() == 0 {
+		return views_a_temporary(value, ask, walk)
+	}
+	for side in sides {
+		if receiver_is_a_temporary(side, ask, walk) {
+			return true
+		}
+	}
+	return false
+}
+
+/// The function's result holds one kind of text, never `EitherText`: a view
+/// that cannot leave is refused there, not taken as the view beside text of
+/// its own (#5409).
+fn result_never_both(ask: ref TierAsk, mut walk: TierWalk) {
+	let key = walk.result?.clone() ?? return
+	let function = walk.declared.fns[key]?.clone() ?? return
+	let result = function.result ?? return
+	if plain_string(ask.names, result) {
+		unlinked_inside(TextOwner::Returned(key), result, [], ask, walk)
+	}
+}
+
+/// The values a choice hands on: both sides of a `??`, the call and the
+/// handler of a `catch`, a block's last value, and the arms of an `if` or a
+/// `match`. Empty for any other expression.
+fn choice_sides(value: ref Expr) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	match value {
+		Expr::Coalesce { value: first, fallback, .. } => {
+			out.push(first)
+			out.push(fallback)
+		}
+		Expr::TryCatch { expr: guarded, handler, .. } => {
+			out.push(guarded)
+			out.extend(block_tail(handler))
+		}
+		Expr::Block(block, _) => out.extend(block_tail(block)),
+		else => return tail_arms(value),
+	}
+	return out
+}
+
+/// **Whether a side of a choice views text dropped before the choice is
+/// handed on** (#5409): `text(n).split(" ").nth(1) ?? ""` views the text of
+/// `text(n)` as `text(n).trim()` does. Only a view counts: a side that is
+/// the call's own text, or an element taken out (`names(n).pop() ?? ""`),
+/// is moved on whole. False for a value that is no choice, which
+/// `views_a_temporary` answers.
+fn a_side_views_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
+	for side in choice_sides(value) {
+		let dropped = match side {
+			Expr::MethodCall { method, .. } => {
+				let name = ask.names.resolve(method)
+				(views_what_it_is_called_on(name) || hands_back_an_element(name))
+					&& name != "pop"
+					&& name != "remove"
+					&& name != "drain"
+					&& views_a_temporary(side, ask, walk)
+			}
+			else => a_side_views_a_temporary(side, ask, walk),
+		}
+		if dropped || (unkept_root(side, ask, walk) && !walked_part(side, ask, walk)) {
+			return true
+		}
+	}
+	return false
 }
 
 /// **Whether the `for` at `at` takes the text it walks** (ADR-views-v5
@@ -4569,8 +4658,11 @@ fn tier_block(block: ref Block, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 						// **A name no keep holds, as the last value** (#2182):
 						// asked here, while its `let` is still in scope, as
 						// `flow_value` asks it of a `return`.
-						if tail.view && unkept_root(last, ask, walk) {
+						if tail.view
+							&& (unkept_root(last, ask, walk)
+								|| a_side_views_a_temporary(last, ask, walk)) {
 							tail = owned_kinds()
+							result_never_both(ask, walk)
 						}
 					},
 					else => {},
@@ -4922,7 +5014,9 @@ fn tier_let(
 		// `return s.replace(")", "").trim()` does (#1287), and is refused
 		// with NK1104, not left to rustc.
 		let unkept = bound.view
-			&& (unkept_root(value, ask, walk) || views_a_temporary(value, ask, walk))
+			&& (unkept_root(value, ask, walk)
+				|| views_a_temporary(value, ask, walk)
+				|| a_side_views_a_temporary(value, ask, walk))
 		let mut inner: InnerList? = null
 		if declared == null {
 			inner = read_list(value, ask, walk)
@@ -4965,7 +5059,9 @@ fn tier_let(
 	// into a `String` is refused with NK1105, not left to rustc.
 	if !written && !(bound.owned && (bound.view || bound.still)) && !bound.either {
 		let unkept = bound.view
-			&& (unkept_root(value, ask, walk) || views_a_temporary(value, ask, walk))
+			&& (unkept_root(value, ask, walk)
+				|| views_a_temporary(value, ask, walk)
+				|| a_side_views_a_temporary(value, ask, walk))
 		for name in names {
 			let mut local = plain_local(bound)
 			local.unkept = unkept
@@ -5120,6 +5216,13 @@ fn tier_assign(
 			// Nor the list a call handed back (#1481).
 			local.called = false
 			if local.declared == null {
+				// **A view of a temporary assigned to a name leaves it as
+				// unkept as a `let` does** (#5409): the text is dropped
+				// before the name can be handed back, and the name stays
+				// one of its frame when it is assigned again.
+				if !compound && kinds.view && views_dropped_text(value, ask, walk) {
+					local.unkept = true
+				}
 				local.kinds = kinds_joined(local.kinds, kinds)
 				// Below, the name is of the type of the position it was read
 				// out of (ADR-text-representation-v2 D29).
