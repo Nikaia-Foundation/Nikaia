@@ -28,7 +28,8 @@ fn emit_read_a_counted_length(facts: ref CheckFacts, expr: ref Expr) -> bool {
 	}
 }
 
-/// Whether the expression is a call (through a `?` or not).
+/// Whether the expression makes its value for the statement: a call (through a
+/// `?` or not), or an `f"…"`.
 fn emit_read_a_call(expr: ref Expr) -> bool {
 	return match expr {
 		Expr::Try(inner, _) => emit_read_is_call(inner),
@@ -40,6 +41,10 @@ fn emit_read_a_call(expr: ref Expr) -> bool {
 fn emit_read_is_call(expr: ref Expr) -> bool {
 	return match expr {
 		Expr::Call { .. } => true,
+		// **An `f"…"` makes its text for the statement too** (#5525): `let line
+		// = f"a{n}\nb".lines().next()` views a `String` that dies at the `;` as
+		// a call's result does.
+		Expr::LitInterpolated { .. } => true,
 		else => false,
 	}
 }
