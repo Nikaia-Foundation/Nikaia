@@ -960,7 +960,7 @@ pub(crate) fn vc_taken_as(args: &[Expr], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_,
 
 pub(crate) fn vc_takes_mut(callee: Option<&str>, method: bool, taken: &[HandedAs], index: i64, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     if index >= 0 && ((index) as usize) < taken.len() { return matches!(*unsafe { nikaia_std::proven::read(&taken, (index) as usize) }, HandedAs::Changed | HandedAs::Relent); }
-    !method && vc_lent_mut((callee).as_deref(), index, ask)
+    !method && vc_lent_mut(callee, index, ask)
 }
 
 pub(crate) fn vc_takes_by_reference(callee: Option<&str>, method: bool, taken: &[HandedAs], index: i64, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
@@ -986,7 +986,7 @@ pub(crate) fn vc_lent_by(callee: Option<&str>, method: bool, args: &[Expr], take
     let mut lent = VcLent { places: vec![], at: vec![], and_read: vec![] };
     for i in 0..args.len() as i64 {
         let root = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if !vc_takes_mut((callee).as_deref(), method, taken, i, ask) { continue; }
+        if !vc_takes_mut(callee, method, taken, i, ask) { continue; }
         let path = vc_lent_path_of(unsafe { nikaia_std::proven::read(&args, (i) as usize) }, ask);
         lent.places.push((nikaia_std::block::Text::from(root.to_string()), nikaia_std::block::Text::from(path.to_string())));
         lent.at.push(i);
@@ -1266,7 +1266,7 @@ pub(crate) fn vc_block_reads_path(block: &Block, path: &str, names: &winnow_gram
 
 pub(crate) fn vc_lent_mut(callee: Option<&str>, index: i64, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     let name = match callee { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let key = vc_key(&name, ask);
+    let key = vc_key(name, ask);
     if key == "raw::address_mut" { return false; }
     let contract = match *nikaia_std::index::get(&ask.own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return false } };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };

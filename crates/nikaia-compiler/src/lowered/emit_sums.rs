@@ -82,7 +82,7 @@ impl EmitState {
     pub(crate) fn sum_members(&self, sum: &str) -> Option<Vec<String>> {
         for members in self.sums.keys() {
             let name = match self.sums.get(members) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if name == sum { return Some(members.copy_owned()); }
+            if ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&(sum)) { return Some(members.copy_owned()); }
         }
         None
     }

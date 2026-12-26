@@ -220,7 +220,7 @@ pub(crate) fn check_core_stmt_a_kept_read(state: &CheckState, read: &Expr) -> bo
         Expr::MethodCall { receiver, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
             let key = match state.facts.method_callees.get(&(id_of(receiver) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-            key == "Vec::first" || key == "Vec::last"
+            ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&("Vec::first")) || ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&("Vec::last"))
         },
         _ => false,
     }
@@ -1346,8 +1346,8 @@ pub(crate) fn check_core_stmt_element_read(state: &CheckState, world: &CheckWorl
                     let held = match dotted_path(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return None };
                     let key = match state.facts.method_callees.get(&(id_of(receiver) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return None };
                     let name = nikaia_std::block::Text::from(world.words.resolve(method).to_string());
-                    let a_list_end = (key == "Vec::first" || key == "Vec::last") && args.is_empty();
-                    let a_get = key == "Vec::get" || key == "BTreeMap::get" || key == "HashMap::get" || key == "collections::BTreeMap::get" || key == "collections::HashMap::get";
+                    let a_list_end = (::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&("Vec::first")) || ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&("Vec::last"))) && args.is_empty();
+                    let a_get = ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&("Vec::get")) || ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&("BTreeMap::get")) || ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&("HashMap::get")) || ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&("collections::BTreeMap::get")) || ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&("collections::HashMap::get"));
                     if a_list_end { Some(format!("{}.{}()", held, name)) } else if a_get && args.len() == 1 { Some(format!("{}.{}({})", held, name, check_core_stmt_key_shown(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }))) } else { None }
                 },
                 Expr::Index { base, index, .. } => {
@@ -1380,7 +1380,7 @@ pub(crate) fn check_core_stmt_an_element_read(state: &CheckState, world: &CheckW
             let receiver = nikaia_std::boxed::open(receiver);
             if dotted_path(world, receiver).is_none() { return false; }
             let key = match state.facts.method_callees.get(&(id_of(receiver) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-            (key == "Vec::first" || key == "Vec::last") && args.is_empty() || (key == "Vec::get" || key == "BTreeMap::get" || key == "HashMap::get" || key == "collections::BTreeMap::get" || key == "collections::HashMap::get") && args.len() == 1
+            (::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&("Vec::first")) || ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&("Vec::last"))) && args.is_empty() || (::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&("Vec::get")) || ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&("BTreeMap::get")) || ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&("HashMap::get")) || ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&("collections::BTreeMap::get")) || ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&("collections::HashMap::get"))) && args.len() == 1
         },
         _ => false,
     }
