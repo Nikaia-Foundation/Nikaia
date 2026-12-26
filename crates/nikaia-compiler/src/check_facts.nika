@@ -1610,7 +1610,7 @@ pub struct CheckFacts {
 	/// **A list, an array or a run lent as the run a type variable holds**
 	/// (ADR-views-v5 D12, #5288): beside a cut, `first(ref xs[0..<2], ys)`
 	/// hands `ys` over as `&&ys[..]`.
-	pub lent_runs: collections::BTreeSet[i64],
+	pub lent_slot_runs: collections::BTreeSet[i64],
 	/// Those of them that are a run already, `if c { ref xs[0..<1] } else ...`
 	/// (#5288): a view needs no keep to live in, what it views lives elsewhere.
 	pub lent_run_views: collections::BTreeSet[i64],
@@ -2437,7 +2437,7 @@ impl CheckFacts {
 			compared_parts: collections::BTreeMap(),
 			copied_results: collections::BTreeSet(),
 			lent_text_views: collections::BTreeSet(),
-			lent_runs: collections::BTreeSet(),
+			lent_slot_runs: collections::BTreeSet(),
 			lent_run_views: collections::BTreeSet(),
 			viewed_text_calls: collections::BTreeSet(),
 			copied_method_results: collections::BTreeSet(),

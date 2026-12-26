@@ -1451,7 +1451,7 @@ impl EmitState {
 		}
 		// **A list lent as the run a type variable holds** (ADR-views-v5 D12,
 		// #5288), whichever way the `&` below is written: `&&ys[..]`.
-		let lend_run = lend && self.facts.lent_runs.contains(node)
+		let lend_run = lend && self.facts.lent_slot_runs.contains(node)
 		if lend_run {
 			out.push("&")
 		}
