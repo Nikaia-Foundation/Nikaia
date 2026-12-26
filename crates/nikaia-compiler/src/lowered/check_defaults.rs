@@ -169,35 +169,6 @@ pub(crate) fn check_defaults_a_field_default<H: CheckHost>(state: &mut CheckStat
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_defaults_computed_fits(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, found: &Ty, declared: &Ty, default: &Expr, span: &Span, kind: &CheckComputing) {
-    let mut want = check_defaults_as_built(declared.clone());
-    let mut given = check_defaults_as_built(found.clone());
-    match declared {
-        Ty::Nullable(inner) => {
-            let inner = nikaia_std::boxed::open(inner);
-            want = check_defaults_as_built(inner.clone());
-            match found {
-                Ty::Nullable(held) => {
-                    let held = nikaia_std::boxed::open(held);
-                    given = check_defaults_as_built(held.clone());
-                },
-                _ => { },
-            }
-        },
-        _ => { },
-    }
-    let nothing_given = matches!(default, Expr::LitNull(_));
-    if nothing_given || check_defaults_a_text_for_string(default, &want) { return; }
-    match kind {
-        CheckComputing::Field => { state.expect_type(world, &given, &want, span, "const", &mut |was, wanted| { format!("`{}` holds `{}`, but its default is `{}`.", name, wanted, was) }); },
-        CheckComputing::Option => { state.expect_type(world, &given, &want, span, "argument", &mut |was, wanted| { format!("This default is `{}`, but the option is `{}`.", was, wanted) }); },
-        CheckComputing::Attribute => { },
-    }
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn check_defaults_computed_value<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, ty: &Ty, default: &Expr, span: &Span, kind: &CheckComputing) {
     if a_literal(default) { return; }
     let asked = match kind {
@@ -222,7 +193,7 @@ pub(crate) fn check_defaults_computed_value<H: CheckHost>(state: &mut CheckState
         return;
     }
     let walked_from = state.findings.len() as i64;
-    let found = check_core_expr(state, world, host, default, span);
+    let (found, met) = check_core_comptime_walked(state, world, host, default, span);
     let checked_here = match kind {
         CheckComputing::Attribute => false,
         _ => !check_defaults_errors_since(&state, walked_from),
@@ -246,7 +217,7 @@ pub(crate) fn check_defaults_computed_value<H: CheckHost>(state: &mut CheckState
         }
         check_defaults_a_value_typed(state, world, name, &check_defaults_as_built(given), &check_defaults_as_built(want), default, span);
     }
-    if check_defaults_errors_since(&state, walked_from) { return; }
+    if check_defaults_errors_since(&state, walked_from) || check_core_comptime_can_fail(state, world, default, &met, &format!("The default of `{}`", name), String::from("Handle the failure in the default: `… catch { … }`."), span) { return; }
     state.computing_default = true;
     let declared_ty = check_defaults_as_built(ty.clone());
     let compiled = state.compiled_build_time_value(world, host, default, &declared_ty, name, span);

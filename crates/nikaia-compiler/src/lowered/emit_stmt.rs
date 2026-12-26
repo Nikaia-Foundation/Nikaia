@@ -840,7 +840,7 @@ impl EmitState {
         }
         format!(": {}", emit_seeds_seeded(&self.seeds, walk, self.trusted_input, written))
     }
-    pub(crate) fn emit_stmt_a_run_option(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool { ty.is_nullable && self.writes_a_run(world, ty) }
+    pub(crate) fn emit_stmt_a_run_option(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool { ty.is_nullable && self.writes_a_run(world, ty) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]

@@ -820,7 +820,10 @@ impl EmitState {
             let n = *n;
             names.push_in(emit_text(world, n), nikaia_std::block::place::Block);
         }
-        out.push(&format!("nikaia_std::func::Kept(std::sync::Arc::new(move |{}| ", nikaia_std::block::Text::from(names.join(", "))));
+        let named = self.emit_kept_code_type(host, at, pauses, fails, false, &vec![]);
+        out.push("nikaia_std::func::Kept(");
+        if named.is_some() { out.push(&format!("{{ let __nikaia_code: {} = ", nikaia_std::index::or(named.as_deref(), || ""))); }
+        out.push(&format!("std::sync::Arc::new(move |{}| ", nikaia_std::block::Text::from(names.join(", "))));
         let named_at = match world.spans.get(&(u32::try_from(at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")))) {
             None => flow.statement,
             Some(place) => place.start as i64,

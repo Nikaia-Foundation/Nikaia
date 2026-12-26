@@ -300,18 +300,10 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
     let outside = state.flow.inside_a_comptime;
     state.flow.inside_a_comptime = true;
     let walked_from = state.findings.len() as i64;
-    let seen = check_core_expr(state, world, host, value, span);
+    let (seen, met) = check_core_comptime_walked(state, world, host, value, span);
     state.flow.inside_a_comptime = outside;
     let found = if state.a_view_that_copies(world, &seen) { unviewed_type(&seen) } else { seen };
-    for read in check_visit_preorder(value) {
-        match read {
-            Expr::Variable(read_name, _) => {
-                let read_name = *read_name;
-                state.facts.folded_comptimes.insert(nikaia_std::block::Text::from(world.words.resolve(read_name).to_string()));
-            },
-            _ => { },
-        }
-    }
+    check_core_comptime_reads(state, world, host, value);
     let mut said_a_name = false;
     let mut at = walked_from;
     while at < state.findings.len() as i64 {
