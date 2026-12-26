@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use logic::{SvTh as _};
 
-pub const WALK_VERSION: &str = "58.1";
+pub const WALK_VERSION: &str = "58.2";
 
 pub fn bounds_walk_recorded(recorded: &str) -> String { format!("v {}\n{}", WALK_VERSION, recorded) }
 
@@ -44,6 +44,7 @@ pub struct BoundsAllProven {
     pub derived: Vec<String>,
     pub gates: collections::BTreeMap<String, String>,
     pub across: collections::BTreeMap<String, Vec<String>>,
+    pub refused: Vec<String>,
     pub trace: Vec<String>,
     pub rules: Vec<String>,
     pub opened: collections::BTreeMap<i64, String>,
@@ -76,7 +77,7 @@ pub(crate) struct BpProvenRun {
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bp_proven_run(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, handed: bool, found: &BoundsFound, returned: &collections::BTreeMap<String, BoundsReturns>, facts: &CheckFacts, ledgers: &[&Ledger], nonnegative: &collections::BTreeSet<i64>, through_loops: bool, kani: bool, trace: &[i64], rules_asked: bool, opened: bool, file: &str, seeds: &collections::BTreeMap<String, String>, read: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, ask_in: &mut impl ::core::ops::FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> ProofsAsked, keep: &mut impl ::core::ops::FnMut(&str, i64, &[String], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), counted: &mut impl ::core::ops::FnMut(&Block, &[winnow_grammar::Symbol]), folded: &mut impl ::core::ops::FnMut(&collections::BTreeMap<String, collections::BTreeMap<String, FbGiven>>) -> collections::BTreeSet<i64>) -> BpProvenRun {
-    #[allow(unused_mut)] let mut out = BoundsAllProven { indices: collections::BTreeSet::new(), arithmetic: collections::BTreeSet::new(), nonnegative: collections::BTreeSet::new(), negations: collections::BTreeSet::new(), conversions: collections::BTreeSet::new(), appends_open: collections::BTreeSet::new(), calls: collections::BTreeMap::new(), derived: vec![], gates: collections::BTreeMap::new(), across: collections::BTreeMap::new(), trace: vec![], rules: vec![], opened: collections::BTreeMap::new(), kani_loops: collections::BTreeMap::new(), work: String::from("") };
+    #[allow(unused_mut)] let mut out = BoundsAllProven { indices: collections::BTreeSet::new(), arithmetic: collections::BTreeSet::new(), nonnegative: collections::BTreeSet::new(), negations: collections::BTreeSet::new(), conversions: collections::BTreeSet::new(), appends_open: collections::BTreeSet::new(), calls: collections::BTreeMap::new(), derived: vec![], gates: collections::BTreeMap::new(), across: collections::BTreeMap::new(), refused: vec![], trace: vec![], rules: vec![], opened: collections::BTreeMap::new(), kani_loops: collections::BTreeMap::new(), work: String::from("") };
     if opened && !rules_may_open(program, beside, words) {
         let none = BpWork { walks: 0, asks: 0, worst: String::from("-"), most: 0 };
         return BpProvenRun { out, seen: vec![], unseeded: false, work: none };
@@ -206,6 +207,7 @@ pub(crate) fn bp_proven_run(program: &Program, words: &winnow_grammar::InternerC
     for row in bounding_height_rows(program, &context, words) { out.derived.push(row); }
     out.gates = derived_gates(&context.around.derived);
     out.across = derived_across(&context.around);
+    out.refused = derived_refused(&context.around);
     if rules_asked { out.rules = rules_report(&context, program, words, &mut *ask, &mut *passes); }
     let seen = rules_seen_parts(&context); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
     let unseeded = context.around.rule_unseeded;
@@ -490,28 +492,28 @@ pub(crate) struct BpFacts {
 }
 
 pub(crate) fn bp_facts(facts: &CheckFacts, alike: bool) -> BpFacts {
-    BpFacts { std_lengths: facts.std_lengths.copy_owned(), sized_lengths: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), std_receivers: facts.std_receivers.iter().map(move |__nikaia_tuple39520| {
-        let (at, ty) = __nikaia_tuple39520; let at = nikaia_std::num::value(at);
+    BpFacts { std_lengths: facts.std_lengths.copy_owned(), sized_lengths: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), std_receivers: facts.std_receivers.iter().map(move |__nikaia_tuple39715| {
+        let (at, ty) = __nikaia_tuple39715; let at = nikaia_std::num::value(at);
         (at, if alike && ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("String")) { String::from("str") } else { nikaia_std::block::Text::from(ty.to_string()) })
-    }).collect(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), simd_lanes: facts.simd_lanes.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), handed: handed_mut(facts), conversions: facts.narrowing_casts.iter().filter(|&__nikaia_tuple39972| {
-        let (_, kind) = __nikaia_tuple39972;
+    }).collect(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), simd_lanes: facts.simd_lanes.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), handed: handed_mut(facts), conversions: facts.narrowing_casts.iter().filter(|&__nikaia_tuple40167| {
+        let (_, kind) = __nikaia_tuple40167;
         match kind {
             FactNarrowing::Integer => true,
             FactNarrowing::FromFloat => false,
             FactNarrowing::IntoLanes(_) => true,
         }
-    }).map(|__nikaia_tuple40140| {
-        let (at, kind) = __nikaia_tuple40140; let at = nikaia_std::num::value(at);
+    }).map(|__nikaia_tuple40335| {
+        let (at, kind) = __nikaia_tuple40335; let at = nikaia_std::num::value(at);
         let lanes = match kind {
             FactNarrowing::IntoLanes(lane) => nikaia_std::block::Text::from(lane.to_string()),
             _ => String::from(""),
         };
         (at, lanes)
-    }).collect(), whole_fields: facts.whole_fields.copy_owned(), whole_types: facts.whole_types.copy_owned(), whole_loops: facts.whole_loops.copy_owned(), whole_parts: facts.whole_parts.copy_owned(), whole_arms: facts.whole_arms.copy_owned(), null_calls: facts.null_calls.copy_owned(), failure_leaves: facts.failure_leaves.copy_owned(), failing_loops: facts.fallible_loops.copy_owned(), failing_lets: facts.settle_lets.iter().filter(|&__nikaia_tuple40696| {
-        let (_, fails) = __nikaia_tuple40696; let fails = nikaia_std::num::value(fails);
+    }).collect(), whole_fields: facts.whole_fields.copy_owned(), whole_types: facts.whole_types.copy_owned(), whole_loops: facts.whole_loops.copy_owned(), whole_parts: facts.whole_parts.copy_owned(), whole_arms: facts.whole_arms.copy_owned(), null_calls: facts.null_calls.copy_owned(), failure_leaves: facts.failure_leaves.copy_owned(), failing_loops: facts.fallible_loops.copy_owned(), failing_lets: facts.settle_lets.iter().filter(|&__nikaia_tuple40891| {
+        let (_, fails) = __nikaia_tuple40891; let fails = nikaia_std::num::value(fails);
         fails
-    }).map(|__nikaia_tuple40730| {
-        let (at, _) = __nikaia_tuple40730; let at = nikaia_std::num::value(at);
+    }).map(|__nikaia_tuple40925| {
+        let (at, _) = __nikaia_tuple40925; let at = nikaia_std::num::value(at);
         at
     }).collect(), array_lengths: facts.array_lengths.copy_owned(), comptimes: bp_comptimes_read(&facts.comptime_values), list_indices: facts.list_indices.copy_owned(), text_bytes: facts.text_bytes.copy_owned(), text_scalars: facts.text_scalars.copy_owned(), summaries: facts.summaries.copy_owned() }
 }
@@ -914,7 +916,7 @@ pub(crate) fn bp_given(found: &BmMatched, ranges: &collections::BTreeMap<String,
     out
 }
 
-pub(crate) fn bp_none() -> BoundsAllProven { BoundsAllProven { indices: collections::BTreeSet::new(), arithmetic: collections::BTreeSet::new(), nonnegative: collections::BTreeSet::new(), negations: collections::BTreeSet::new(), conversions: collections::BTreeSet::new(), appends_open: collections::BTreeSet::new(), calls: collections::BTreeMap::new(), derived: vec![], gates: collections::BTreeMap::new(), across: collections::BTreeMap::new(), trace: vec![], rules: vec![], opened: collections::BTreeMap::new(), kani_loops: collections::BTreeMap::new(), work: String::from("") } }
+pub(crate) fn bp_none() -> BoundsAllProven { BoundsAllProven { indices: collections::BTreeSet::new(), arithmetic: collections::BTreeSet::new(), nonnegative: collections::BTreeSet::new(), negations: collections::BTreeSet::new(), conversions: collections::BTreeSet::new(), appends_open: collections::BTreeSet::new(), calls: collections::BTreeMap::new(), derived: vec![], gates: collections::BTreeMap::new(), across: collections::BTreeMap::new(), refused: vec![], trace: vec![], rules: vec![], opened: collections::BTreeMap::new(), kani_loops: collections::BTreeMap::new(), work: String::from("") } }
 
 #[inline(always)]
 pub(crate) fn bp_merge(out: &mut BoundsAllProven, part: &BoundsAllProven) {

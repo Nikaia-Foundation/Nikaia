@@ -779,7 +779,12 @@ pub fn bounds_tools(
         library.absorb(Some(name), ledger.clone());
     }
     let units: Vec<&crate::parser::Parsed> = parsed.iter().collect();
-    let (mut own, _) = crate::contracts::Ledger::infer_package_checked(&units, &library);
+    // Each file proved in its place, as `lower-std` does: a reason names the
+    // file a call stands in (#5216).
+    let files = paths.iter().cloned().zip(texts.iter().cloned()).collect();
+    let (mut own, _) = crate::proofs::with_units(files, || {
+        crate::contracts::Ledger::infer_package_checked(&units, &library)
+    });
     for (name, ledger) in theirs {
         own.absorb(Some(&name), ledger);
     }

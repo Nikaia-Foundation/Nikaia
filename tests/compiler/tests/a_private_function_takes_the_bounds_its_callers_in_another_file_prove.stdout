@@ -1,4 +1,4 @@
 2  xs[at]  proved
-6  xs[at]  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+6  xs[at]  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): `at < xs.len()` is not proved by the call on line 9 of src/caller.nika: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)
 derived  pick: 0 <= at, at <= xs.len(), at < xs.len(), proved at the calls in the package's other files
 1 2

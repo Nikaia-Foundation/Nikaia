@@ -290,6 +290,13 @@ pub fn file_here() -> String {
     })
 }
 
+/// The file this thread proves now, its path and its text, both empty where
+/// no placement is set (ADR-platform-layer-v1, #5216).
+pub fn placed_here() -> (String, String) {
+    let source = THREAD.with(|t| t.borrow().at.source.clone());
+    (file_here(), source)
+}
+
 /// `run` with every question it asks placed in `path`, whose text is
 /// `source`.
 pub fn in_file<R>(path: &Path, source: &str, run: impl FnOnce() -> R) -> R {

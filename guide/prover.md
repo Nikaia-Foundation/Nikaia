@@ -435,7 +435,7 @@ asserts in shapes.nika: 1 - not proved 1 (refused 0, checked at run time 1, chec
   shapes.nika  derived  percent: 0 <= whole, whole != 0, proved at the calls on lines 7
 bounds in shapes.nika: 1 indexes, 1 proved; 7 operations, 5 proved - proven checks: indexes remove, operations remove
      3  part * 100 / whole  proved
-     3  part * 100          checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+     3  part * 100          checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): no claim on `part` is proposed for them
      8  depth - 1           proved
     14  i + 1               checked: a name the loop on line 14 sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)
     15  xs[i + 1]           proved

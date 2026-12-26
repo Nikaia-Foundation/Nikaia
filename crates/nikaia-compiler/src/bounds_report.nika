@@ -47,6 +47,9 @@ pub struct BoundsReportFacts {
 	/// opened to it** (ADR-prover-found-facts-v1 D3 as amended on
 	/// 2026-12-17, #4009), each with the fields its proof would rest on.
 	pub opened: collections::BTreeMap[i64, String],
+	/// **What the package's files know of their calls** (#5216), this file
+	/// first, then the others as their programs are handed.
+	pub callers: Vec[BoundsCallerFile],
 }
 
 /// **Why a fold counter proved below an input length keeps its check**
@@ -60,6 +63,10 @@ fn bounds_report_below(facts: ref BoundsReportFacts, at: i64) -> String? {
 /// One site a check stands at.
 struct BoundsReportSite {
 	line: i64,
+	/// The function it stands in, and the list an index reads (empty for an
+	/// operation), for the claim its callers did not prove (#5216).
+	function: String,
+	list: String,
 	/// The site as written, near enough (`written_expression`).
 	text: String,
 	index: bool,
@@ -86,6 +93,8 @@ struct BoundsReportWalk {
 	/// (`derived_gates`, #1863): `""` where its callers bound it (ADR-prover-found-facts-v1
 	/// D11).
 	gate: String,
+	/// The function walked, empty outside one.
+	function: String,
 	/// The statement walked, where a site has no span of its own.
 	at: Span,
 	/// What the reasons ask of the whole function ([`site_index`], #3768).
@@ -117,6 +126,11 @@ fn bounds_report_opened(
 	return f"a rule over {fields} would prove it, but another package may write them, as `pub` fields of a `pub` type (ADR-prover-found-facts-v1 D3): a guard or a handling of the case at the site, or a field narrowed from `pub`, makes it hold"
 }
 
+/// The gate of a trait's method.
+fn bounds_report_of_a_trait() -> String {
+	return "a method of a trait's `impl`, called wherever the trait is"
+}
+
 /// The gate outside a function: a grammar's action has no callers.
 fn bounds_report_no_function() -> String {
 	return "a grammar's action"
@@ -125,9 +139,11 @@ fn bounds_report_no_function() -> String {
 /// The report, for one file, over a check the caller ran. What is proved does
 /// not depend on what the build drops (ADR-prover-checks-v2 D9); the first line says
 /// whether this build writes it without its check.
+/// `programs` and `texts` are the package's files as parsed, this one first,
+/// as `facts.callers` has them.
 pub fn bounds_report_checked(
-	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	programs: ref Vec[ref Program],
+	texts: ref Vec[ref winnow_grammar::InternerContext],
 	source: String,
 	path: String,
 	facts: ref BoundsReportFacts,
@@ -135,7 +151,7 @@ pub fn bounds_report_checked(
 	overflow: OverflowChecks,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> String {
-	let sites = bounds_report_sites(program, words, source, facts, holes_of)
+	let sites = bounds_report_sites(programs, texts, source, facts, holes_of)
 	let indexes = sites.iter().filter(fn(s) { s.index }).count()
 	let operations = sites.len() - indexes
 	let proved_indexes = sites.iter().filter(fn(s) { s.index && s.proved }).count()
@@ -188,15 +204,15 @@ fn bounds_report_opened_fields(facts: ref BoundsReportFacts, key: i64, proved: b
 /// site `--bounds` reports as checked is refused as `NK1313`, with the
 /// walk's reason as a note and the guard where the value arrives as the help.
 pub fn bounds_report_unproved(
-	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	programs: ref Vec[ref Program],
+	texts: ref Vec[ref winnow_grammar::InternerContext],
 	source: String,
 	facts: ref BoundsReportFacts,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	refuses: bool,
 ) -> Vec[CheckFinding] {
 	let mut refused: Vec[CheckFinding] = []
-	for site in bounds_report_sites(program, words, source, facts, holes_of) {
+	for site in bounds_report_sites(programs, texts, source, facts, holes_of) {
 		if site.proved {
 			continue
 		}
@@ -243,8 +259,40 @@ pub fn bounds_report_unproved(
 	return refused
 }
 
-/// Every site of the file in source order, proved or not, with why not.
+/// Every site of the package's first file in source order, proved or not,
+/// with why not: where a parameter's callers do not bound it, the claim, the
+/// call that does not prove it and what that call lacks (#5216).
 fn bounds_report_sites(
+	programs: ref Vec[ref Program],
+	texts: ref Vec[ref winnow_grammar::InternerContext],
+	source: String,
+	facts: ref BoundsReportFacts,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> Vec[BoundsReportSite] {
+	let program = programs.first() ?? return []
+	let words = texts.first() ?? return []
+	let mut sites: Vec[BoundsReportSite] = []
+	for found in bounds_report_sites_in(program, words, source, facts, holes_of) {
+		let mut site = found
+		if site.blocked != null {
+			site.blocked = bounds_callers_why(
+				site.blocked ?? "",
+				site.function,
+				site.list,
+				site.text,
+				!site.text.contains(".."),
+				programs,
+				texts,
+				facts.callers,
+			)
+		}
+		sites.push(site)
+	}
+	return sites
+}
+
+/// [`bounds_report_sites`], each reason as read off its own function.
+fn bounds_report_sites_in(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	source: String,
@@ -255,6 +303,7 @@ fn bounds_report_sites(
 		seen: collections::BTreeSet(),
 		sites: [],
 		gate: bounds_report_no_function(),
+		function: "",
 		at: Span { start: 0, end: 0 },
 		index: site_index_empty(),
 		starts: emit_needs_line_starts(source),
@@ -264,20 +313,24 @@ fn bounds_report_sites(
 		match item.node {
 			Item::Fn { name, args, body, .. } => {
 				walk.gate = bounds_report_gate(facts.gates, words.resolve(name ?? continue))
+				walk.function = words.resolve(name ?? continue).clone()
 				bounds_report_function(args, body, words, source, facts, holes_of, walk)
 				walk.gate = bounds_report_no_function()
+				walk.function = ""
 			},
 			Item::Impl { trait_name, methods, .. } => {
 				for method in methods {
 					match method.node {
 						Item::Fn { name, args, body, .. } => {
 							walk.gate = if trait_name != null {
-								"a method of a trait's `impl`, called wherever the trait is"
+								bounds_report_of_a_trait()
 							} else {
 								bounds_report_gate(facts.gates, words.resolve(name ?? continue))
 							}
+							walk.function = words.resolve(name ?? continue).clone()
 							bounds_report_function(args, body, words, source, facts, holes_of, walk)
 							walk.gate = bounds_report_no_function()
+							walk.function = ""
 						},
 						else => {},
 					}
@@ -694,6 +747,8 @@ fn bounds_report_stmt(
 					)
 				}
 				walk.sites.push(BoundsReportSite {
+					function: walk.function.clone(),
+					list: "",
 					line: emit_needs_line_at(walk.starts, at),
 					text: f"{written_expression(words, target)} {bounds_report_symbol(which)}= {written_expression(words, value)}",
 					index: false,
@@ -792,6 +847,8 @@ fn bounds_report_site(
 					blocked = bounds_report_opened(facts, key, blocked)
 				}
 				walk.sites.push(BoundsReportSite {
+					function: walk.function.clone(),
+					list: written_expression(words, base),
 					line: emit_needs_line_at(walk.starts, walk.at.start as i64),
 					text: written_expression(words, expr),
 					index: true,
@@ -826,6 +883,8 @@ fn bounds_report_site(
 					blocked = bounds_report_opened(facts, key, blocked)
 				}
 				walk.sites.push(BoundsReportSite {
+					function: walk.function.clone(),
+					list: written_expression(words, given[0]),
 					line: emit_needs_line_at(walk.starts, walk.at.start as i64),
 					text: written_expression(words, expr),
 					index: true,
@@ -870,6 +929,8 @@ fn bounds_report_site(
 					blocked = bounds_report_opened(facts, key, blocked)
 				}
 				walk.sites.push(BoundsReportSite {
+					function: walk.function.clone(),
+					list: written_expression(words, receiver),
 					line: emit_needs_line_at(walk.starts, walk.at.start as i64),
 					text: written_expression(words, expr),
 					index: true,
@@ -901,6 +962,8 @@ fn bounds_report_site(
 					)
 				}
 				walk.sites.push(BoundsReportSite {
+					function: walk.function.clone(),
+					list: "",
 					line: emit_needs_line_at(walk.starts, at),
 					text: written_expression(words, expr),
 					index: false,
@@ -925,6 +988,8 @@ fn bounds_report_site(
 				}
 				let negated = written_expression(words, operand)
 				walk.sites.push(BoundsReportSite {
+					function: walk.function.clone(),
+					list: "",
 					line: emit_needs_line_at(walk.starts, walk.at.start as i64),
 					text: written_expression(words, expr),
 					index: false,

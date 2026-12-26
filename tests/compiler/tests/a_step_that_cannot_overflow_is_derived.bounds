@@ -1,7 +1,7 @@
 bounds in tests/a_step_that_cannot_overflow_is_derived.nika: 1 indexes, 1 proved; 4 operations, 3 proved
      7  from + 1  proved
     11  high - 1  proved
-    15  n + 1     checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    15  n + 1     checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): `0 <= n` is not proved by the call on line 27: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
     24  k += 1    proved
     27  xs[2]     proved
   derived  after: 0 <= from, from < xs.len(), from < 1152921504606846976, proved at the calls on lines 22

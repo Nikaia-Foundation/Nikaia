@@ -4,7 +4,7 @@ same proofs: true
 asked no question the book does not answer: yes
 --locked: 0
 bounds in p/src/main.nika: 1 indexes, 0 proved; 4 operations, 3 proved - proven checks: indexes remove, operations remove
-     2  xs[i]               checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+     2  xs[i]               checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): `i < xs.len()` is not proved by the call on line 20: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
      9  lo + (hi - lo) / 2  proved
      9  hi - lo             proved
     11  mid + 1             proved

@@ -1,0 +1,8 @@
+bounds in tests/a_chain_of_callers_is_followed_to_the_call_that_fails.nika: 4 indexes, 1 proved; 2 operations, 1 proved
+     7  items[at]  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): `at < items.len()` is not proved by the call on line 11, which hands on `row` of `middle`; `row < rows.len()` is not proved by the call on line 17: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    24  items[at]  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): `at < items.len()` is not proved by the call on line 40 (nor by 1 other): a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    26  left - 1   proved
+    30  items[at]  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): `at < items.len()` is not proved by the call on line 41 (nor by 1 other): a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    34  at + here  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): `0 <= at` is not proved by the call on line 34, which hands on `at` of `climb`: `climb` is on this path already, a recursion
+    40  marks[0]   proved
+  derived  deeper: 0 <= left, proved at the calls on lines 26, 40

@@ -1,0 +1,7 @@
+bounds in tests/a_parameter_not_bounded_names_the_call_that_fails.nika: 5 indexes, 3 proved; 0 operations, 0 proved
+     8  items[at]    checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): `at < items.len()` is not proved by the call on line 16: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    14  next[k]      proved
+    23  items[upto]  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): `upto < items.len()` is not proved by the call on line 29 (nor by 1 other): a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    29  marks[0]     proved
+    30  marks[1]     proved
+  derived  pick: 0 <= at, proved at the calls on lines 16

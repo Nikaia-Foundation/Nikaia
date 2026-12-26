@@ -1,7 +1,7 @@
 bounds in tests/prove_derived_precondition_methods_none.nika: 4 indexes, 0 proved; 3 operations, 2 proved
     19  self.arms[at] * 2  proved
     19  self.arms[at]      checked: a parameter no precondition bounds, of a name defined more than once in the file: an `assert` at the top of the function makes it one (ADR-269 D5)
-    24  self.arms[at]      checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    24  self.arms[at]      checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): `at < self.arms.len()` is not proved by the call on line 46 (nor by 1 other): no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
     30  self.arms[at] * 3  proved
     30  self.arms[at]      checked: a parameter no precondition bounds, of a name defined more than once in the file: an `assert` at the top of the function makes it one (ADR-269 D5)
     37  self.arms[at]      checked: a parameter no precondition bounds, of a method of a trait's `impl`, called wherever the trait is: an `assert` at the top of the function makes it one (ADR-269 D5)

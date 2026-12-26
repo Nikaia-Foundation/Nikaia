@@ -1,6 +1,6 @@
 bounds in tests/a_position_on_a_path_of_fields_is_derived.nika: 3 indexes, 2 proved; 2 operations, 2 proved
     12  around.order[around.walked]  proved
-    16  around.order[around.walked]  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    16  around.order[around.walked]  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): `around.walked < around.order.len()` is not proved by the call on line 27: an index held in a field, which no rule of its type bounds against the list's length: a found rule between two fields (ADR-369 D4) would
     23  w.walked += 1                proved
     26  w.order[0] - 3               proved
     26  w.order[0]                   proved

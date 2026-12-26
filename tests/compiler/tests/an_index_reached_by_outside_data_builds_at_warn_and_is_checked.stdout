@@ -23,7 +23,7 @@ warning[NK1302]: At this call, `names[month]` in `month_name` is not proved in b
 month.nika:6: the program stopped: index out of bounds: the len is 12 but the index is 12
 exit 101
 bounds in month.nika: 1 indexes, 0 proved; 0 operations, 0 proved - proven checks: indexes remove, operations remove
-     6  names[month]  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+     6  names[month]  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): `month < 12` is not proved by the call on line 12: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
   outside  12  `names[month]` in `month_name`, `month` from `io::read_to_string`: checked (unproved-claims = warn)
   derived  month_name: 0 <= month, month <= 12, proved at the calls on lines 12
 Checked month.nika

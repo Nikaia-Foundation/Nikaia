@@ -1,0 +1,554 @@
+// crates/nikaia-compiler/src/bounds_callers.nika
+//
+// **Which call does not prove a parameter's bound, and why**
+// (ADR-prover-found-facts-v1 D14, #5216): the reason `bounds_reasons.nika`
+// gives a check on a parameter, `a parameter whose callers do not prove a
+// bound`, goes on with the claim that failed, the first call that does not
+// prove it and what that call lacks. Where the call hands on a parameter of a
+// private function too, its own callers are followed to the end of the chain.
+//
+// The walk keeps only which claim failed at which call (`derived_refused`);
+// every reason here is read off the package's files when a report is written.
+
+use std::collections
+use std::text
+
+/// **What one file of the package says of its calls** (#5216): its path and
+/// text, the rows of `derived_refused`, `derived_rows` and `derived_gates`.
+pub struct BoundsCallerFile {
+	pub path: String,
+	pub source: String,
+	pub refused: Vec[String],
+	pub derived: Vec[String],
+	pub gates: collections::BTreeMap[String, String],
+}
+
+/// One side of a refused claim: the parameter it names, that one's place
+/// among the arguments (-1 for `self`), and `length`, `field` or nothing.
+struct CallersSide {
+	param: String,
+	place: i64,
+	of: String,
+}
+
+/// One row of `derived_refused`, and the file it stands in.
+struct CallersRefusal {
+	file: i64,
+	own: bool,
+	function: String,
+	claim: String,
+	left: CallersSide,
+	right: CallersSide,
+	calls: i64,
+	failed: Vec[CallersFailed],
+}
+
+/// One call that did not prove the claim: its node, the byte its statement
+/// starts at, and whether no walk answered it.
+struct CallersFailed {
+	node: i64,
+	at: i64,
+	unwalked: bool,
+}
+
+/// The call the reason names, and the file it stands in; `call` is `null`
+/// where it was not read.
+struct CallersStep {
+	file: i64,
+	claim: String,
+	at: i64,
+	unwalked: bool,
+	call: CallersCall?,
+}
+
+/// The call that failed: the function it stands in, the reason as
+/// `bounds_reasons.nika` gives it, the list handed for a length, and what
+/// the claim reads, in that function's names.
+struct CallersCall {
+	function: String,
+	reason: String,
+	list: String,
+	text: String,
+}
+
+/// **`why`, continued to the call that fails** (#5216), where it names a
+/// parameter its callers do not bound (`not_proved_by_callers`); any other
+/// reason as it is. The site stands in `function` of the first file and
+/// reads `list` (empty for an operation), at one place where `strict`, else
+/// a cut of it; `text` is the site as written.
+fn bounds_callers_why(
+	why: String,
+	function: String,
+	list: String,
+	text: String,
+	strict: bool,
+	programs: ref Vec[ref Program],
+	texts: ref Vec[ref winnow_grammar::InternerContext],
+	files: ref Vec[BoundsCallerFile],
+) -> String {
+	let (said, first) = why.split_once("\t") ?? {
+		return callers_named(why, 0, function, programs, texts, files)
+	}
+	let mut steps: Vec[String] = []
+	let mut visited: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
+	let mut file = 0
+	let mut within = function.clone()
+	let mut param = first.clone()
+	let mut read = list.clone()
+	let mut below = strict
+	let mut written = text.clone()
+	let mut end: String = ""
+	while visited.insert((file, within.clone())) {
+		let failed = callers_failed(files, file, within, param, read, below, written)
+		let refusal = failed.first() ?? {
+			end = callers_none(files, file, within, param, read, written)
+			break
+		}
+		let step = callers_step(programs, texts, files, failed, visited) ?? {
+			end = f"`{refusal.claim}` was removed while its callers' own claims settled"
+			break
+		}
+		let mut calls = 0
+		for one in failed {
+			calls = calls.saturating_add(one.calls)
+		}
+		let others = if calls == 2 { " (nor by 1 other)" } else if calls > 2 {
+			f" (nor by {calls - 1} others)"
+		} else {
+			""
+		}
+		let place = callers_place(files, step.file, step.at)
+		let unproved = f"`{step.claim}` is not proved by the call {place}{others}"
+		let call = step.call?.clone() ?? {
+			steps.push(unproved)
+			end = if step.unwalked {
+				"it stands where the walk does not go, in a lambda or a task"
+			} else {
+				"it stands outside a function's body"
+			}
+			break
+		}
+		let handed = call.reason.split_once("\t")
+		if handed == null {
+			steps.push(unproved)
+			end = callers_named(call.reason, step.file, call.function, programs, texts, files)
+			break
+		}
+		let (_, next) = handed ?? ("", "")
+		steps.push(f"{unproved}, which hands on `{next}` of `{call.function}`")
+		file = step.file
+		within = call.function.clone()
+		param = next.clone()
+		read = call.list.clone()
+		written = call.text.clone()
+		below = step.claim.contains(" < ")
+	}
+	if end == "" {
+		end = f"`{within}` is on this path already, a recursion"
+	}
+	let path = if steps.is_empty() { "" } else { f"{steps.join("; ")}: " }
+	return f"{said}: {path}{end}"
+}
+
+/// **The call the reason names**: the first that does not prove the claim
+/// and leads to no function already followed (`visited`), since a
+/// recursion's own call only fails because another did; else the first.
+fn callers_step(
+	programs: ref Vec[ref Program],
+	texts: ref Vec[ref winnow_grammar::InternerContext],
+	files: ref Vec[BoundsCallerFile],
+	failed: ref Vec[CallersRefusal],
+	visited: ref collections::BTreeSet[(i64, String)],
+) -> CallersStep? {
+	let mut first: CallersStep? = null
+	for refusal in failed {
+		for one in refusal.failed {
+			let call = if one.unwalked { null } else {
+				callers_call(programs, texts, files, refusal, one.node)
+			}
+			let step = CallersStep {
+				file: refusal.file,
+				claim: refusal.claim.clone(),
+				at: one.at,
+				unwalked: one.unwalked,
+				call: call,
+			}
+			let within = step.call?.function?.clone() ?? ""
+			let handed = (step.call?.reason?.clone() ?? "").contains("\t")
+			if !handed || !visited.contains((refusal.file, within)) {
+				return step
+			}
+			if first == null {
+				first = step
+			}
+		}
+	}
+	return first
+}
+
+/// Where a call stands: its line, and its file where that is not the site's.
+fn callers_place(files: ref Vec[BoundsCallerFile], at: i64, byte: i64) -> String {
+	let file = files.get(at) ?? return "in another file"
+	let line = bounds_report_line(file.source, byte)
+	if at == 0 {
+		return f"on line {line}"
+	}
+	return f"on line {line} of {file.path}"
+}
+
+/// **The refusals of one claim on `param` of `function`**, which file `at`
+/// declares: the claim on the length of `list` where there is one (`<`
+/// where `strict`, else `<=`, where both failed), else the first that reads
+/// what `text` reads of `param` (`callers_reads`); that file's calls first, then the others' in their order.
+fn callers_failed(
+	files: ref Vec[BoundsCallerFile],
+	at: i64,
+	function: String,
+	param: String,
+	list: String,
+	strict: bool,
+	text: String,
+) -> Vec[CallersRefusal] {
+	let mut found: Vec[CallersRefusal] = []
+	for own in [true, false] {
+		for (k, file) in files.iter().enumerate() {
+			if (k as i64 == at) != own {
+				continue
+			}
+			for row in file.refused {
+				let one = callers_row(row, k as i64) ?? continue
+				// A function of the same name another file declares is not it.
+				if one.own == own
+					&& one.function == function
+					&& (one.left.param == param || one.right.param == param)
+					&& callers_reads(one.claim, param, list, text) {
+					found.push(one)
+				}
+			}
+		}
+	}
+	let mut claim: String = ""
+	let mut best = -1
+	for one in found {
+		let sized = list != "" && one.claim.contains(f"{list}.len()")
+		let fits = if !sized { 0 } else if one.claim.contains(" < ") == strict { 2 } else { 1 }
+		if fits > best {
+			best = fits
+			claim = one.claim.clone()
+		}
+	}
+	let mut out: Vec[CallersRefusal] = []
+	for one in found {
+		if one.claim == claim {
+			out.push(one)
+		}
+	}
+	return out
+}
+
+/// A row of `derived_refused`, read back.
+fn callers_row(row: String, file: i64) -> CallersRefusal? {
+	let mut parts: Vec[String] = []
+	for part in row.split("\t") {
+		parts.push(part.clone())
+	}
+	return CallersRefusal {
+		file: file,
+		own: (parts.get(0) ?? return null) == "own",
+		function: (parts.get(1) ?? return null).clone(),
+		claim: (parts.get(2) ?? return null).clone(),
+		left: callers_side(parts, 3) ?? return null,
+		right: callers_side(parts, 6) ?? return null,
+		calls: text::parse_i64(parts.get(9) ?? return null) ?? return null,
+		failed: callers_calls(parts.get(10) ?? return null),
+	}
+}
+
+/// The calls a row names, `node@byte@how` each.
+fn callers_calls(written: String) -> Vec[CallersFailed] {
+	let mut out: Vec[CallersFailed] = []
+	for one in written.split(" ") {
+		let mut parts: Vec[String] = []
+		for part in one.split("@") {
+			parts.push(part.clone())
+		}
+		out.push(CallersFailed {
+			node: text::parse_i64(parts.get(0) ?? continue) ?? continue,
+			at: text::parse_i64(parts.get(1) ?? continue) ?? continue,
+			unwalked: (parts.get(2) ?? continue) == "unwalked",
+		})
+	}
+	return out
+}
+
+fn callers_side(parts: ref Vec[String], from: i64) -> CallersSide? {
+	return CallersSide {
+		param: (parts.get(from) ?? return null).clone(),
+		place: text::parse_i64(parts.get(from + 1) ?? return null) ?? return null,
+		of: (parts.get(from + 2) ?? return null).clone(),
+	}
+}
+
+/// **Whether `claim` bounds what a site reads of `param`** (#5216): the
+/// parameter itself, the length of `list`, or a path of fields `text` reads
+/// too: `0 < walk.trace.len()` says nothing of `walk.pass += 1`. A site
+/// that reads `param` through a `let` alone names none, and any does.
+fn callers_reads(claim: String, param: String, list: String, text: String) -> bool {
+	if list != "" && claim.contains(f"{list}.len()") {
+		return true
+	}
+	let read = callers_paths(text, param)
+	if read.is_empty() {
+		return true
+	}
+	for path in callers_paths(claim, param) {
+		if path == param || read.contains(path) {
+			return true
+		}
+	}
+	return false
+}
+
+/// The paths of fields from `param` that `text` writes, a method called on
+/// one left off: `walk.trace` of `0 < walk.trace.len()`.
+fn callers_paths(text: String, param: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	let mut word: String = ""
+	for c in f"{text} ".scalars {
+		if c.is_alphanumeric() || c == '_' || c == '.' {
+			word.push(c)
+			continue
+		}
+		let mut path = word.clone()
+		if c == '(' {
+			let (before, _) = word.rsplit_once(".") ?? ("", "")
+			path = before.clone()
+		}
+		if path != "" && path_root(path) == param && !out.contains(path) {
+			out.push(path)
+		}
+		word = String()
+	}
+	return out
+}
+
+/// **`reason` with the file that keeps the derivation from `function`**
+/// (#5216), of file `at`, where it says another file writes its name other
+/// than as a call.
+fn callers_named(
+	reason: String,
+	at: i64,
+	function: String,
+	programs: ref Vec[ref Program],
+	texts: ref Vec[ref winnow_grammar::InternerContext],
+	files: ref Vec[BoundsCallerFile],
+) -> String {
+	let gate = derived_named_beside()
+	if !reason.contains(gate) {
+		return reason.clone()
+	}
+	for (k, file) in files.iter().enumerate() {
+		if k as i64 == at {
+			continue
+		}
+		let program = programs.get(k) ?? break
+		let words = texts.get(k) ?? break
+		if derived_names_it(program, words, function) {
+			return reason.replace(gate, f"{gate}, `{function}` in {file.path}")
+		}
+	}
+	return reason.clone()
+}
+
+/// Where no claim on `param` failed: what its calls prove of it, or that
+/// nothing was asked of them.
+fn callers_none(
+	files: ref Vec[BoundsCallerFile],
+	at: i64,
+	function: String,
+	param: String,
+	list: String,
+	text: String,
+) -> String {
+	let mut held: Vec[String] = []
+	let derived = files.get(at)?.derived?.clone() ?? []
+	for row in derived {
+		let mut parts: Vec[String] = []
+		for part in row.split("\t") {
+			parts.push(part.clone())
+		}
+		if (parts.get(0) ?? continue) != function {
+			continue
+		}
+		for claim in (parts.get(1) ?? continue).split(", ") {
+			if !callers_paths(claim, param).is_empty() && callers_reads(claim, param, list, text) {
+				held.push(f"`{claim}`")
+			}
+		}
+	}
+	// The path the site reads, where it is a field of the parameter.
+	let mut read = param.clone()
+	for path in callers_paths(text, param) {
+		if read == param {
+			read = path
+		}
+	}
+	if held.is_empty() {
+		return f"no claim on `{read}` is proposed for them"
+	}
+	return f"they prove {held.join(", ")}, and no claim on `{read}` that would do here is proposed for them"
+}
+
+/// The call at `node` of `refusal`, with what it lacks; `null` where no
+/// function's body holds it.
+fn callers_call(
+	programs: ref Vec[ref Program],
+	texts: ref Vec[ref winnow_grammar::InternerContext],
+	files: ref Vec[BoundsCallerFile],
+	refusal: ref CallersRefusal,
+	node: i64,
+) -> CallersCall? {
+	let program = programs.get(refusal.file) ?? return null
+	let words = texts.get(refusal.file) ?? return null
+	let file = files.get(refusal.file) ?? return null
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, args, body, .. } => {
+				let named = words.resolve(name ?? continue).clone()
+				let gate = bounds_report_gate(file.gates, named)
+				let found = callers_call_in(
+					named,
+					gate,
+					args,
+					body,
+					words,
+					file.source,
+					refusal,
+					node,
+				)
+				if found != null {
+					return found
+				}
+			},
+			Item::Impl { trait_name, methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { name, args, body, .. } => {
+							let named = words.resolve(name ?? continue).clone()
+							let gate = if trait_name != null { bounds_report_of_a_trait() } else {
+								bounds_report_gate(file.gates, named)
+							}
+							let found = callers_call_in(
+								named,
+								gate,
+								args,
+								body,
+								words,
+								file.source,
+								refusal,
+								node,
+							)
+							if found != null {
+								return found
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+/// [`callers_call`] in the body of `function`.
+fn callers_call_in(
+	function: String,
+	gate: String,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	source: String,
+	refusal: ref CallersRefusal,
+	node: i64,
+) -> CallersCall? {
+	for call in visited_in_block(body) {
+		if node_key(call) != node {
+			continue
+		}
+		let handed = callers_handed(call)
+		let sites = site_index(body, words)
+		let mut reason: String = ""
+		let mut list: String = ""
+		let mut text: String = ""
+		let mut fixed = false
+		for side in [ref refusal.left, ref refusal.right] {
+			if side.param == "self" && reason == "" && side.of != "length" {
+				reason = reason_field_index()
+			}
+			// A side that names no argument: `0`, a number or `self`.
+			if side.place < 0 {
+				continue
+			}
+			let value = handed.get(side.place) ?? continue
+			// The path of fields the claim reads of it: `.trace`.
+			let read = callers_paths(refusal.claim, side.param).first()?.clone()
+				?? side.param.clone()
+			let path = f"{written_expression(words, value)}{read.strip_prefix(side.param) ?? ""}"
+			text = f"{text} {path}"
+			if side.of == "length" {
+				list = path
+			}
+			fixed = fixed || is_int_literal(value)
+			if reason == "" {
+				reason = blocked_argument(
+					value,
+					side.of == "length",
+					side.of == "field",
+					args,
+					body,
+					sites,
+					words,
+					source,
+					gate,
+				)
+			}
+		}
+		if reason == "" {
+			reason = if !fixed {
+				unbounded()
+			} else if refusal.left.of == "length" || refusal.right.of == "length" {
+				reason_fixed()
+			} else {
+				"the number handed there does not keep it"
+			}
+		}
+		return CallersCall { function: function.clone(), reason: reason, list: list, text: text }
+	}
+	return null
+}
+
+/// The arguments of a call, without its receiver.
+fn callers_handed(call: ref Expr) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	match call {
+		Expr::Call { args, .. } => {
+			for arg in args {
+				out.push(arg)
+			}
+		},
+		Expr::MethodCall { args, .. } => {
+			for arg in args {
+				out.push(arg)
+			}
+		},
+		Expr::SafeMethod { args, .. } => {
+			for arg in args {
+				out.push(arg)
+			}
+		},
+		else => {},
+	}
+	return out
+}

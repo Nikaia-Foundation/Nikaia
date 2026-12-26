@@ -242,6 +242,8 @@ pub fn report_checked(
         }
         false => traced,
     };
+    let (programs, words, callers) =
+        crate::bounds::callers_of(parsed, beside, source, path, &proven);
     let facts = BoundsReportFacts {
         lists: checked.facts.list_indices.clone(),
         arithmetic: checked.facts.arithmetic.clone(),
@@ -257,10 +259,11 @@ pub fn report_checked(
         outside: checked.facts.outside_indices.clone(),
         unproved_warn,
         opened,
+        callers,
     };
     let report = bounds_report_checked(
-        &parsed.program,
-        &parsed.interner,
+        &programs,
+        &words,
         source,
         path,
         &facts,
@@ -344,6 +347,7 @@ pub fn unproved(
             .collect(),
         false => std::collections::BTreeMap::new(),
     };
+    let (programs, words, callers) = crate::bounds::callers_of(parsed, beside, source, "", &proven);
     let facts = BoundsReportFacts {
         lists: facts.list_indices.clone(),
         arithmetic: facts.arithmetic.clone(),
@@ -359,10 +363,11 @@ pub fn unproved(
         outside: facts.outside_indices.clone(),
         unproved_warn: false,
         opened,
+        callers,
     };
     nikaia_compiler::bounds_report::bounds_report_unproved(
-        &parsed.program,
-        &parsed.interner,
+        &programs,
+        &words,
         source,
         &facts,
         &mut |e: &crate::ast::Expr| crate::emit::literal_expressions(parsed, e),

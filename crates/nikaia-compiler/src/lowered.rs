@@ -113,6 +113,17 @@ mod bounds_body_lowered {
 pub use bounds_body_lowered::*;
 
 #[allow(unsafe_code)]
+mod bounds_callers_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/bounds_callers.rs");
+}
+#[allow(unused_imports)]
+pub use bounds_callers_lowered::*;
+
+#[allow(unsafe_code)]
 mod bounds_derived_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3429,6 +3440,10 @@ pub mod bounds_body {
     #[allow(unused_imports)]
     pub use super::{breaks};
 }
+pub mod bounds_callers {
+    #[allow(unused_imports)]
+    pub use super::{BoundsCallerFile};
+}
 pub mod bounds_derived {
     #[allow(unused_imports)]
     pub use super::{DerivedClaim, DerivedFunction, DerivedGrowth, Derived, BoundsMentions, bounds_mentions, bounds_offered, derived_standing, derived_asks, derived_floored_params, DerivedCount, DerivedCounted};
@@ -4443,4 +4458,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "721ea6ad51b07e5832d87abfd05ee9f6f1755274ec5d1d0a510be25aff282ada";
+pub const LOWERED_DIGEST: &str = "8cb140391ca8bf26ff21e61a6912a954daa89b1d0cdbba0f127ede4bfb2ff099";

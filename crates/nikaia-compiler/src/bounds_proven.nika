@@ -48,7 +48,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "58.1"
+pub comptime WALK_VERSION: ref String = "58.2"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -148,6 +148,9 @@ pub struct BoundsAllProven {
 	/// (ADR-prover-found-facts-v1 D11, #1402), by the callee's name: the
 	/// claims every call proved, for `derived_standing`.
 	pub across: collections::BTreeMap[String, Vec[String]],
+	/// **Each claim a call did not prove, with that call** (#5216), for
+	/// `--bounds`: `derived_refused`.
+	pub refused: Vec[String],
 	/// What `--bounds-trace` shows (#1495), each goal's rows once.
 	pub trace: Vec[String],
 	/// **The rules the walk looked for**, found or not, with why (ADR-369
@@ -326,6 +329,7 @@ fn bp_proven_run(
 		derived: [],
 		gates: collections::BTreeMap(),
 		across: collections::BTreeMap(),
+		refused: [],
 		trace: [],
 		rules: [],
 		opened: collections::BTreeMap(),
@@ -571,6 +575,7 @@ fn bp_proven_run(
 	}
 	out.gates = derived_gates(context.around.derived)
 	out.across = derived_across(context.around)
+	out.refused = derived_refused(context.around)
 	// **Each type's rules, found or not, and why** (ADR-369 D5): only where
 	// `--asserts` asks, since it walks each type's methods once more.
 	if rules_asked {
@@ -1850,6 +1855,7 @@ fn bp_none() -> BoundsAllProven {
 		derived: [],
 		gates: collections::BTreeMap(),
 		across: collections::BTreeMap(),
+		refused: [],
 		trace: [],
 		rules: [],
 		opened: collections::BTreeMap(),
