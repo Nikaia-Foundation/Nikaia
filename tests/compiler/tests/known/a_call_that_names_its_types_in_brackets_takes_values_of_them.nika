@@ -1,0 +1,105 @@
+// Known defect: A value of the wrong type for a parameter whose type the brackets of a call name is an internal compiler error (#5568)
+// An argument is held to the type the brackets name for its parameter
+// (ADR-type-kinds-v1 D9), as at a parameter declared so: a plain value goes
+// inside a `T?` (Part I 2.3) and a narrower number is widened (Part I 2.2).
+
+struct User {
+	name: String,
+	age: i64?,
+}
+
+fn made[A, B](_b: B) -> Vec[A] {
+	let all: Vec[A] = []
+	return all
+}
+
+fn kept[A, B](b: B) -> Vec[B] {
+	let all: Vec[A] = []
+	let mut out: Vec[B] = []
+	if all.len() == 0 {
+		out.push(b)
+	}
+	return out
+}
+
+fn listed[A, B](b: Vec[B]) -> i64 {
+	let all: Vec[A] = []
+	return all.len() + b.len()
+}
+
+fn optional[A, B](b: B?) -> i64 {
+	let all: Vec[A] = []
+	if b == null {
+		return all.len()
+	}
+	return 1
+}
+
+fn both[A, B](_x: B, _y: B) -> i64 {
+	let all: Vec[A] = []
+	return all.len()
+}
+
+fn run[A, B](b: B, f: fn(B) -> i64) -> i64 {
+	let all: Vec[A] = []
+	return all.len() + f(b)
+}
+
+fn makes[A, B](f: fn() -> B) -> i64 {
+	let all: Vec[A] = []
+	let _x = f()
+	return all.len() + 1
+}
+
+fn same[B](b: B) -> B {
+	return b
+}
+
+fn three[B](_x: B, _y: B, _z: B) -> i64 {
+	return 3
+}
+
+fn declared(n: i64?) -> i64 {
+	return n ?? 0
+}
+
+fn grown() -> String {
+	let mut s = String()
+	s.push_str("own")
+	return s
+}
+
+fn main() throws {
+	println(f"a number {made[i64, i64?](3).len()} {kept[i64, i64?](3)[0] ?? 0}")
+	println(f"a text {made[i64, String?]("a").len()} {kept[i64, String?]("a")[0] ?? "z"}")
+	let own = grown()
+	println(f"text of its own {made[i64, String?](own).len()} {own}")
+	println(f"kept {kept[i64, String?](grown())[0] ?? "z"}")
+	let user = User { name: "u", age: 3 }
+	println(f"a struct {made[i64, User?](user).len()} {user.name} {user.age ?? 0}")
+	let users = [User { name: "u", age: null }]
+	println(f"an element {made[i64, User?](users[0]).len()} {users.len()}")
+	for each in users {
+		println(f"a view {made[i64, User?](each).len()} {made[i64, String?](each.name).len()}")
+	}
+	println(f"two {both[i64, i64?](4, 3)} {both[i64, String?]("a", grown())}")
+	let small: u8 = 7
+	println(f"widened {kept[i64, i64](small)[0]} {made[i64, i64](small).len()}")
+	println(f"in an option {kept[i64, i64?](small)[0] ?? 0} {made[i64, i64?](small).len()}")
+	println(f"at an option {optional[i64, i64](small)}")
+	println(f"a large one {made[i64, u64](18446744073709551615).len()}")
+	println(f"a byte {kept[i64, u8]('x')[0]}")
+	println(f"an array {made[i64, Array[i64, 2]]([1, 2]).len()}")
+	println(f"a list {listed[i64, i64?]([1, 2])} {made[i64, Vec[i64?]]([1, 2]).len()}")
+	let own_size = own.bytes.len()
+	println(f"a choice {kept[i64, i64?](if own_size == 3 { 1 } else { 2 })[0] ?? 0}")
+	println(f"code {run[i64, i64?](4, fn(n) { n ?? 0 })} {run[i64, i64?](null, fn(n) { n ?? 7 })}")
+	println(f"what code makes {makes[i64, i64?](fn() { 3 })} {makes[i64, String](fn() { "x" })}")
+	let shared = Shared(User { name: "s", age: null })
+	println(f"a hull {made[i64, User](shared).len()} {made[i64, Shared[User]](shared).len()}")
+	println(f"in its option {made[i64, Shared[User]?](shared).len()} {shared.name}")
+	println(f"warned {same[i64?](3) ?? 0} {same[String?]("a") ?? "z"}")
+	println(f"without brackets {three(null, "a", own)} {three(null, "a", grown())}")
+	println(f"elements {three(null, users[0], users[0])} {three(null, 1, [4, 5][0])}")
+	println(f"declared {declared(if own_size == 3 { 1 } else { 2 })}")
+}
