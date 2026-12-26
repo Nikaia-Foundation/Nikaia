@@ -2,9 +2,22 @@
 // `String` parameter.
 
 pub struct Tag {
-    pub label: String,
+	pub label: String,
 }
 
 pub fn tag(s: String) -> Tag {
-    return Tag { label: s }
+	return Tag { label: s }
+}
+
+/// What a caller's struct of views tells `counted`.
+pub trait Named {
+	fn named(ref self) -> i64
+}
+
+pub fn counted[N: Named](of: ref N, times: i64) -> i64 {
+	return of.named() * times
+}
+
+pub fn listed(names: ref Vec[ref String]) -> i64 {
+	return names.len()
 }

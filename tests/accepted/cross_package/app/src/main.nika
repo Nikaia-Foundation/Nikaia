@@ -3,14 +3,43 @@
 
 use tags
 
+// A struct of views lent to a function of the package that does not keep it
+// keeps nothing past the call, as with a function of this file (#1152).
+struct Host {
+	names: ref Vec[String],
+	by: i64,
+}
+
+impl tags::Named for Host {
+	fn named(ref self) -> i64 {
+		return self.names.len() + self.by
+	}
+}
+
+struct Ask {
+	names: ref Vec[String],
+}
+
+fn asked(ask: ref Ask, by: i64) -> i64 {
+	let host = Host { names: ask.names, by: by }
+	return tags::counted(host, 2) + tags::counted(Host { names: ask.names, by: 0 }, 1)
+}
+
+fn first(name: ref String, other: ref String) -> i64 {
+	let all = [name, other]
+	return tags::listed(all)
+}
+
 fn main() throws {
-    let t = tags::tag(f"app")
-    let mut all: Vec[tags::Tag] = []
-    for i in 0..<2 {
-        all.push(tags::tag(f"app{i}"))
-    }
-    let x = f"x{1}"
-    println(x)
-    let u = tags::tag(x)
-    println(f"{t.label} {all.len()} {all[0].label} {all[1].label} {u.label}")
+	let t = tags::tag(f"app")
+	let mut all: Vec[tags::Tag] = []
+	for i in 0..<2 {
+		all.push(tags::tag(f"app{i}"))
+	}
+	let x = f"x{1}"
+	println(x)
+	let u = tags::tag(x)
+	println(f"{t.label} {all.len()} {all[0].label} {all[1].label} {u.label}")
+	let names: Vec[String] = [f"a{1}", f"b{2}", f"c{3}"]
+	println(f"{asked(Ask { names: names }, 1)} {first(names[0], names[1])}")
 }
