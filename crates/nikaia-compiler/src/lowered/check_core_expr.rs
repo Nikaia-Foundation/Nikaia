@@ -389,7 +389,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
         },
         Expr::Path(segments, _) => {
             state.declared_path(world, expr, &world.here.unaliased(&check_core_call_joined(world, segments)));
-            nikaia_std::index::or(check_reflect_path(state, world, expr, segments, span), || check_core_expr_path(state, world, segments, span).into())
+            nikaia_std::index::or(check_reflect_path(state, world, expr, segments, span), || check_core_expr_path(state, world, expr, segments, span).into())
         },
         Expr::Block(block, _) => {
             if state.discarded.contains(&(id_of(expr) as i64)) { check_core_stmt_body_discarded(state, block); }
@@ -800,6 +800,7 @@ pub(crate) fn check_core_expr_variable<H: CheckHost>(state: &mut CheckState, wor
     let as_value: Option<Ty> = state.function_as_a_value(world, &name);
     if as_value.is_some() {
         state.declared_path(world, expr, &name);
+        state.marks_an_optioned_function(world, expr, &name);
         let mut entry: CheckStoredCode = nikaia_std::index::or(state.stored_code.remove(nikaia_std::index::as_text(&AS_VALUE)), || CheckStoredCode::empty());
         entry.free.insert(nikaia_std::block::Text::from(name.to_string()));
         state.stored_code.insert(nikaia_std::block::Text::from(AS_VALUE.to_string()), entry);
@@ -833,7 +834,7 @@ pub(crate) fn check_core_expr_a_bare_case(ledger: &Ledger, owner: &str, variant:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_expr_path(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, segments: &[winnow_grammar::Symbol], span: &Span) -> Ty {
+pub(crate) fn check_core_expr_path(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, segments: &[winnow_grammar::Symbol], span: &Span) -> Ty {
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     names.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
         let segment = *segment;
@@ -853,9 +854,10 @@ pub(crate) fn check_core_expr_path(state: &mut CheckState, world: &CheckWorld<'_
             None => None,
         });
         if constant.is_some() { return nikaia_std::index::or(constant, || Ty::Unknown); }
-        let as_value: Option<Ty> = state.function_as_a_value(world, &format!("{}::{}", ty, member));
+        let key = world.here.unaliased(&format!("{}::{}", ty, member));
+        let as_value: Option<Ty> = state.function_as_a_value(world, &key);
         if as_value.is_some() {
-            let key = format!("{}::{}", ty, member);
+            state.marks_an_optioned_function(world, expr, &key);
             let mut entry: CheckStoredCode = nikaia_std::index::or(state.stored_code.remove(nikaia_std::index::as_text(&AS_VALUE)), || CheckStoredCode::empty());
             entry.free.insert(nikaia_std::block::Text::from(key.to_string()));
             state.stored_code.insert(nikaia_std::block::Text::from(AS_VALUE.to_string()), entry);
@@ -992,8 +994,8 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
     if context.is_none() && !deferred && name != "html" {
-        let __keep_57787 = nikaia_std::tether::Keep::new();
-        let named = check_core_dsl_named(world, target, package, entry, &__keep_57787);
+        let __keep_57925 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_57925);
         if named.is_some() {
             let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);

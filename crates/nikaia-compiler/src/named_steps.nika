@@ -42,6 +42,7 @@ pub fn named_steps_expand(
 	words: ref winnow_grammar::InternerContext,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 	mut items: Vec[Spanned[Item]],
+	spans: ref collections::BTreeMap[u32, Span],
 ) sync {
 	let known = named_steps_known(words, intern, items)
 	if known.functions.len() == 0 && known.methods.len() == 0 {
@@ -53,10 +54,10 @@ pub fn named_steps_expand(
 			Item::Impl { methods, .. } => {
 				for mut method in methods {
 					let at = method.span.clone()
-					named_steps_item(words, known, method.node, at)
+					named_steps_item(words, known, spans, method.node, at)
 				}
 			},
-			else => named_steps_item(words, known, item.node, span),
+			else => named_steps_item(words, known, spans, item.node, span),
 		}
 	}
 }
@@ -155,6 +156,7 @@ fn named_steps_step(method: String) -> (i64, i64)? sync {
 fn named_steps_item(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
+	spans: ref collections::BTreeMap[u32, Span],
 	mut item: Item,
 	span: ref Span,
 ) sync {
@@ -164,10 +166,10 @@ fn named_steps_item(
 			for arg in args {
 				bound.insert(words.resolve(arg.name).clone())
 			}
-			named_steps_block(words, known, bound, body, span)
+			named_steps_block(words, known, spans, bound, body, span)
 		},
-		Item::Test { body, .. } => named_steps_block(words, known, bound, body, span),
-		Item::Bench { body, .. } => named_steps_block(words, known, bound, body, span),
+		Item::Test { body, .. } => named_steps_block(words, known, spans, bound, body, span),
+		Item::Bench { body, .. } => named_steps_block(words, known, spans, bound, body, span),
 		else => {},
 	}
 }
@@ -175,52 +177,54 @@ fn named_steps_item(
 fn named_steps_block(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
+	spans: ref collections::BTreeMap[u32, Span],
 	mut bound: collections::BTreeSet[String],
 	mut block: Block,
 	span: ref Span,
 ) sync {
 	for mut stmt in block.stmts {
 		let here = stmt.span.clone()
-		named_steps_stmt(words, known, bound, stmt.node, here)
+		named_steps_stmt(words, known, spans, bound, stmt.node, here)
 	}
 }
 
 fn named_steps_stmt(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
+	spans: ref collections::BTreeMap[u32, Span],
 	mut bound: collections::BTreeSet[String],
 	mut stmt: Stmt,
 	span: ref Span,
 ) sync {
 	match stmt {
 		Stmt::Let { names, value, .. } => {
-			named_steps_expr(words, known, bound, value, span)
+			named_steps_expr(words, known, spans, bound, value, span)
 			for name in names {
 				bound.insert(words.resolve(name).clone())
 			}
 		},
 		Stmt::Comptime { name, value, .. } => {
-			named_steps_expr(words, known, bound, value, span)
+			named_steps_expr(words, known, spans, bound, value, span)
 			bound.insert(words.resolve(name).clone())
 		},
 		Stmt::Assign { target, value, .. } => {
-			named_steps_expr(words, known, bound, target, span)
-			named_steps_expr(words, known, bound, value, span)
+			named_steps_expr(words, known, spans, bound, target, span)
+			named_steps_expr(words, known, spans, bound, value, span)
 		},
 		Stmt::For { bindings, iter, body, .. } => {
-			named_steps_expr(words, known, bound, iter, span)
+			named_steps_expr(words, known, spans, bound, iter, span)
 			for name in bindings {
 				bound.insert(words.resolve(name).clone())
 			}
-			named_steps_block(words, known, bound, body, span)
+			named_steps_block(words, known, spans, bound, body, span)
 		},
 		Stmt::While { cond, body } => {
-			named_steps_expr(words, known, bound, cond, span)
-			named_steps_block(words, known, bound, body, span)
+			named_steps_expr(words, known, spans, bound, cond, span)
+			named_steps_block(words, known, spans, bound, body, span)
 		},
-		Stmt::Return(value) => named_steps_maybe(words, known, bound, value, span),
-		Stmt::Emit(value) => named_steps_expr(words, known, bound, value, span),
-		Stmt::Expr(value) => named_steps_expr(words, known, bound, value, span),
+		Stmt::Return(value) => named_steps_maybe(words, known, spans, bound, value, span),
+		Stmt::Emit(value) => named_steps_expr(words, known, spans, bound, value, span),
+		Stmt::Expr(value) => named_steps_expr(words, known, spans, bound, value, span),
 		else => {},
 	}
 }
@@ -228,60 +232,65 @@ fn named_steps_stmt(
 fn named_steps_maybe(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
+	spans: ref collections::BTreeMap[u32, Span],
 	mut bound: collections::BTreeSet[String],
 	mut expr: Expr?,
 	span: ref Span,
 ) sync {
 	if expr != null {
-		named_steps_expr(words, known, bound, expr, span)
+		named_steps_expr(words, known, spans, bound, expr, span)
 	}
 }
 
 fn named_steps_else(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
+	spans: ref collections::BTreeMap[u32, Span],
 	mut bound: collections::BTreeSet[String],
 	mut block: Block?,
 	span: ref Span,
 ) sync {
 	if block != null {
-		named_steps_block(words, known, bound, block, span)
+		named_steps_block(words, known, spans, bound, block, span)
 	}
 }
 
 fn named_steps_all(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
+	spans: ref collections::BTreeMap[u32, Span],
 	mut bound: collections::BTreeSet[String],
 	mut all: Vec[Expr],
 	span: ref Span,
 ) sync {
 	for mut each in all {
-		named_steps_expr(words, known, bound, each, span)
+		named_steps_expr(words, known, spans, bound, each, span)
 	}
 }
 
 fn named_steps_config(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
+	spans: ref collections::BTreeMap[u32, Span],
 	mut bound: collections::BTreeSet[String],
 	mut config: Vec[ConfigArg],
 	span: ref Span,
 ) sync {
 	for mut option in config {
-		named_steps_expr(words, known, bound, option.value, span)
+		named_steps_expr(words, known, spans, bound, option.value, span)
 	}
 }
 
 fn named_steps_fields(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
+	spans: ref collections::BTreeMap[u32, Span],
 	mut bound: collections::BTreeSet[String],
 	mut fields: Vec[FieldInit],
 	span: ref Span,
 ) sync {
 	for mut field in fields {
-		named_steps_maybe(words, known, bound, field.value, span)
+		named_steps_maybe(words, known, spans, bound, field.value, span)
 	}
 }
 
@@ -328,96 +337,118 @@ fn named_steps_pattern(
 fn named_steps_expr(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
+	spans: ref collections::BTreeMap[u32, Span],
 	mut bound: collections::BTreeSet[String],
 	mut expr: Expr,
 	span: ref Span,
 ) sync {
 	match expr {
 		Expr::Call { func, args, config, .. } => {
-			named_steps_expr(words, known, bound, func, span)
-			named_steps_all(words, known, bound, args, span)
-			named_steps_config(words, known, bound, config, span)
+			named_steps_expr(words, known, spans, bound, func, span)
+			named_steps_all(words, known, spans, bound, args, span)
+			named_steps_config(words, known, spans, bound, config, span)
 		},
 		Expr::MethodCall { receiver, method, args, config, .. } => {
-			named_steps_expr(words, known, bound, receiver, span)
-			named_steps_all(words, known, bound, args, span)
-			named_steps_config(words, known, bound, config, span)
-			named_steps_handed(words, known, bound, method, args, span)
+			named_steps_expr(words, known, spans, bound, receiver, span)
+			named_steps_all(words, known, spans, bound, args, span)
+			named_steps_config(words, known, spans, bound, config, span)
+			named_steps_handed(words, known, spans, bound, method, args, span)
 		},
 		Expr::SafeMethod { receiver, method, args, config, .. } => {
-			named_steps_expr(words, known, bound, receiver, span)
-			named_steps_all(words, known, bound, args, span)
-			named_steps_config(words, known, bound, config, span)
-			named_steps_handed(words, known, bound, method, args, span)
+			named_steps_expr(words, known, spans, bound, receiver, span)
+			named_steps_all(words, known, spans, bound, args, span)
+			named_steps_config(words, known, spans, bound, config, span)
+			named_steps_handed(words, known, spans, bound, method, args, span)
 		},
 		Expr::Binary { lhs, rhs, .. } => {
-			named_steps_expr(words, known, bound, lhs, span)
-			named_steps_expr(words, known, bound, rhs, span)
+			named_steps_expr(words, known, spans, bound, lhs, span)
+			named_steps_expr(words, known, spans, bound, rhs, span)
 		},
-		Expr::Unary { expr: inner, .. } => named_steps_expr(words, known, bound, inner, span),
-		Expr::Try(inner, _) => named_steps_expr(words, known, bound, inner, span),
-		Expr::Async(inner, _, _, _, _) => named_steps_expr(words, known, bound, inner, span),
-		Expr::Throw(inner, _) => named_steps_expr(words, known, bound, inner, span),
-		Expr::Cast { expr: inner, .. } => named_steps_expr(words, known, bound, inner, span),
-		Expr::Return(value, _) => named_steps_maybe(words, known, bound, value, span),
-		Expr::Field { base, .. } => named_steps_expr(words, known, bound, base, span),
-		Expr::SafeField { base, .. } => named_steps_expr(words, known, bound, base, span),
+		Expr::Unary { expr: inner, .. } => named_steps_expr(
+			words,
+			known,
+			spans,
+			bound,
+			inner,
+			span,
+		),
+		Expr::Try(inner, _) => named_steps_expr(words, known, spans, bound, inner, span),
+		Expr::Async(inner, _, _, _, _) => named_steps_expr(words, known, spans, bound, inner, span),
+		Expr::Throw(inner, _) => named_steps_expr(words, known, spans, bound, inner, span),
+		Expr::Cast { expr: inner, .. } => named_steps_expr(words, known, spans, bound, inner, span),
+		Expr::Return(value, _) => named_steps_maybe(words, known, spans, bound, value, span),
+		Expr::Field { base, .. } => named_steps_expr(words, known, spans, bound, base, span),
+		Expr::SafeField { base, .. } => named_steps_expr(words, known, spans, bound, base, span),
 		Expr::Index { base, index, .. } => {
-			named_steps_expr(words, known, bound, base, span)
-			named_steps_expr(words, known, bound, index, span)
+			named_steps_expr(words, known, spans, bound, base, span)
+			named_steps_expr(words, known, spans, bound, index, span)
 		},
 		Expr::Range { start, end, .. } => {
-			named_steps_expr(words, known, bound, start, span)
-			named_steps_expr(words, known, bound, end, span)
+			named_steps_expr(words, known, spans, bound, start, span)
+			named_steps_expr(words, known, spans, bound, end, span)
 		},
-		Expr::Tuple(items, _) => named_steps_all(words, known, bound, items, span),
-		Expr::ListLit { items, .. } => named_steps_all(words, known, bound, items, span),
+		Expr::Tuple(items, _) => named_steps_all(words, known, spans, bound, items, span),
+		Expr::ListLit { items, .. } => named_steps_all(words, known, spans, bound, items, span),
 		Expr::ListRepeat { value, count, .. } => {
-			named_steps_expr(words, known, bound, value, span)
-			named_steps_expr(words, known, bound, count, span)
+			named_steps_expr(words, known, spans, bound, value, span)
+			named_steps_expr(words, known, spans, bound, count, span)
 		},
 		Expr::Coalesce { value, fallback, .. } => {
-			named_steps_expr(words, known, bound, value, span)
-			named_steps_expr(words, known, bound, fallback, span)
+			named_steps_expr(words, known, spans, bound, value, span)
+			named_steps_expr(words, known, spans, bound, fallback, span)
 		},
 		Expr::TryCatch { expr: inner, handler, .. } => {
-			named_steps_expr(words, known, bound, inner, span)
+			named_steps_expr(words, known, spans, bound, inner, span)
 			bound.insert("error")
-			named_steps_block(words, known, bound, handler, span)
+			named_steps_block(words, known, spans, bound, handler, span)
 		},
 		Expr::If { cond, then_branch, else_branch, .. } => {
-			named_steps_expr(words, known, bound, cond, span)
-			named_steps_block(words, known, bound, then_branch, span)
-			named_steps_else(words, known, bound, else_branch, span)
+			named_steps_expr(words, known, spans, bound, cond, span)
+			named_steps_block(words, known, spans, bound, then_branch, span)
+			named_steps_else(words, known, spans, bound, else_branch, span)
 		},
 		Expr::Match { value, arms, .. } => {
-			named_steps_expr(words, known, bound, value, span)
+			named_steps_expr(words, known, spans, bound, value, span)
 			for mut arm in arms {
 				named_steps_pattern(words, bound, arm.pattern)
-				named_steps_maybe(words, known, bound, arm.guard, span)
-				named_steps_expr(words, known, bound, arm.body, span)
+				named_steps_maybe(words, known, spans, bound, arm.guard, span)
+				named_steps_expr(words, known, spans, bound, arm.body, span)
 			}
 		},
-		Expr::StructLit { fields, .. } => named_steps_fields(words, known, bound, fields, span),
+		Expr::StructLit { fields, .. } => named_steps_fields(
+			words,
+			known,
+			spans,
+			bound,
+			fields,
+			span,
+		),
 		Expr::With { base, fields, .. } => {
-			named_steps_expr(words, known, bound, base, span)
-			named_steps_fields(words, known, bound, fields, span)
+			named_steps_expr(words, known, spans, bound, base, span)
+			named_steps_fields(words, known, spans, bound, fields, span)
 		},
-		Expr::Block(block, _) => named_steps_block(words, known, bound, block, span),
-		Expr::AsyncGroup(block, _, _, _, _) => named_steps_block(words, known, bound, block, span),
-		Expr::Unsafe(block, _) => named_steps_block(words, known, bound, block, span),
+		Expr::Block(block, _) => named_steps_block(words, known, spans, bound, block, span),
+		Expr::AsyncGroup(block, _, _, _, _) => named_steps_block(
+			words,
+			known,
+			spans,
+			bound,
+			block,
+			span,
+		),
+		Expr::Unsafe(block, _) => named_steps_block(words, known, spans, bound, block, span),
 		Expr::Closure { params, body, .. } => {
 			for name in params {
 				bound.insert(words.resolve(name).clone())
 			}
-			named_steps_block(words, known, bound, body, span)
+			named_steps_block(words, known, spans, bound, body, span)
 		},
-		Expr::Spawn { body, .. } => named_steps_expr(words, known, bound, body, span),
+		Expr::Spawn { body, .. } => named_steps_expr(words, known, spans, bound, body, span),
 		// **A hole of an `f"…"` is an expression of the tree** (ADR-309 D1,
 		// #4003): the grammar parsed it with the literal.
 		Expr::LitInterpolated { parts, .. } => {
 			for mut part in parts {
-				named_steps_part(words, known, bound, part, span)
+				named_steps_part(words, known, spans, bound, part, span)
 			}
 		},
 		else => {},
@@ -427,12 +458,13 @@ fn named_steps_expr(
 fn named_steps_part(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
+	spans: ref collections::BTreeMap[u32, Span],
 	mut bound: collections::BTreeSet[String],
 	mut part: FPart,
 	span: ref Span,
 ) sync {
 	match part {
-		FPart::Hole { expr, .. } => named_steps_expr(words, known, bound, expr, span),
+		FPart::Hole { expr, .. } => named_steps_expr(words, known, spans, bound, expr, span),
 		FPart::Text(_) => {},
 	}
 }
@@ -442,6 +474,7 @@ fn named_steps_part(
 fn named_steps_handed(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
+	spans: ref collections::BTreeMap[u32, Span],
 	bound: ref collections::BTreeSet[String],
 	method: winnow_grammar::Symbol,
 	mut args: Vec[Expr],
@@ -455,7 +488,8 @@ fn named_steps_handed(
 	if step == "fold" && named_steps_in_place(words, known, args[at]) {
 		return
 	}
-	let built: Expr = named_steps_lambda(words, known, bound, args[at], arity, span) ?? return
+	let built: Expr = named_steps_lambda(words, known, spans, bound, args[at], arity, span)
+		?? return
 	args[at] = built
 }
 
@@ -481,10 +515,13 @@ fn named_steps_in_place(
 
 /// `fn(__nikaia_arg0) { f(__nikaia_arg0) }` for `f`, and for `T::m` the call
 /// by its path, or on the first parameter where `m` takes a `self`. The
-/// lambda keeps the name's id, and so its place in the file.
+/// lambda keeps the name's id, and so its place in the file, and the call in
+/// it stands there too: that is the place `meta::here()` says as the default
+/// of an option of `f` (ADR-option-default-v1 D9).
 fn named_steps_lambda(
 	words: ref winnow_grammar::InternerContext,
 	known: ref NamedStepsKnown,
+	spans: ref collections::BTreeMap[u32, Span],
 	bound: ref collections::BTreeSet[String],
 	value: ref Expr,
 	arity: i64,
@@ -544,11 +581,22 @@ fn named_steps_lambda(
 		},
 		else => return null,
 	}
+	let place = named_steps_at(spans, id_of(value), span)
 	return Expr::Closure {
 		params: params,
 		types: [],
 		mutable: [],
-		body: Block { stmts: [Spanned(Stmt::Expr(call), span.clone())] },
+		body: Block { stmts: [Spanned(Stmt::Expr(call), place)] },
 		id: id,
 	}
+}
+
+/// Where the expression `id` stands, or `span` where the parser did not say.
+fn named_steps_at(
+	spans: ref collections::BTreeMap[u32, Span],
+	id: u32,
+	span: ref Span,
+) -> Span sync {
+	let found = spans.get(id) ?? return span.clone()
+	return found.clone()
 }
