@@ -6490,9 +6490,6 @@ fn method_origins(
 		kept_by_a_method(keeping ?? "", receiver, args, source, ask, walk)
 		add_all(source, out)
 	}
-	if !on_std {
-		stored_method_arguments(receiver, method, on_self, args, ask, holes_of, unaliased, walk)
-	}
 	// **A result that holds no view is the call's own** (#460), as a
 	// function's is (`answered_by`): where every method of this package by
 	// that name hands back such a result, `into.add(length)` points nowhere,
@@ -6512,7 +6509,7 @@ fn method_origins(
 			position += 1
 		}
 		origins_of(receiver, ask, holes_of, unaliased, walk)
-		stored_method_arguments(receiver, method, args, each, ask, walk)
+		stored_method_arguments(receiver, method, on_self, args, each, ask, unaliased, walk)
 		return out
 	}
 	// **Only what the result is from is a source** (#1390): where every
@@ -6542,7 +6539,7 @@ fn method_origins(
 		}
 		position += 1
 	}
-	stored_method_arguments(receiver, method, args, each, ask, walk)
+	stored_method_arguments(receiver, method, on_self, args, each, ask, unaliased, walk)
 	made_method_arguments(method, args, ask, unaliased, out, walk)
 	return out
 }
@@ -6596,41 +6593,38 @@ fn lent_method_roots(
 }
 
 // **An argument a method keeps a view of in another one's place, or in its
-// subject** (ADR-tether-v1 D27, #5179), as `stored_arguments` finds one in a
-// function call: `log.add(b)`, where `add` pushes `Event { names: names }`
-// into `self.all`, puts what `b` points into where `log` lives.
+// subject** (ADR-tether-v1 D27, #5129, #5179), as `stored_arguments` finds one
+// in a function call: `log.add(b)`, where `add` pushes `Event { names: names }`
+// into `self.all`, puts what `b` points into where `log` lives, and
+// `k.remember(f"a {i}")` the text made in the call. The receiver is the
+// contract's first parameter, so `each`, of the arguments, starts after it.
 fn stored_method_arguments(
 	receiver: ref Expr,
 	method: String,
+	on_self: bool,
 	args: ref Vec[Expr],
 	each: ref Vec[collections::BTreeSet[(i64, String)]],
 	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
 	mut walk: BufferWalk,
 ) {
-	let key = one_own_method(receiver, method, ask, walk) ?? return
-	let contract = ask.own.functions[key] ?? return
-	let copying: Vec[ref Ledger] = [ask.own, ask.library]
-	for entry in contract.stores {
-		let parts = entry.split(":").collect()
-		if parts.len() != 2 {
-			continue
-		}
-		let place = parameter_index(contract, parts[0])
-		let (from, _) = store_source(parts[1])
-		let k = parameter_index(contract, from)
-		if place < 0 || k < 1 || place == k || place > args.len() || k > each.len() {
-			continue
-		}
-		if !lends_in_own(contract, k, copying) {
-			continue
-		}
-		let root = if place == 0 {
-			root_of(ask.names, receiver)
-		} else {
-			root_of(ask.names, args[place - 1])
-		}
-		flow_into(root ?? continue, each[k - 1].clone(), walk)
+	let owner = if on_self { walk.target?.clone() } else {
+		receiver_written_type(receiver, ask, walk)
 	}
+	let narrowed = if owner != null { methods_of(ask.own_methods, method, owner ?? "") } else { [] }
+	let keys = if narrowed.len() > 0 { narrowed } else { method_keys(ask.own_methods, method) }
+	if keys.len() != 1 {
+		return
+	}
+	let contract = ask.own.functions[keys[0]] ?? return
+	if contract.stores.is_empty() {
+		return
+	}
+	let mut given: Vec[Expr] = [receiver.clone()]
+	given.extend(args.clone())
+	let mut from: Vec[collections::BTreeSet[(i64, String)]] = [collections::BTreeSet()]
+	from.extend(each.clone())
+	stored_arguments(contract, method, given, 1, from, ask, unaliased, walk)
 }
 
 // **What a method keeps of its own lives with what keeps it** (ADR-tether-v1
@@ -6657,42 +6651,6 @@ fn kept_by_a_method(
 			flow_into(root_of(ask.names, args[at - 1]) ?? continue, source.clone(), walk)
 		}
 	}
-}
-
-// **An argument whose view a method keeps in its subject or in another
-// argument** (ADR-tether-v1 D27, #5129), as `stored_arguments` finds one in a
-// function call: `k.remember(f"a {i}")`, whose body pushes a view of the
-// argument into `self.names`, lives in the keep of the frame that keeps `k`.
-// The receiver is the contract's first parameter.
-fn stored_method_arguments(
-	receiver: ref Expr,
-	method: String,
-	on_self: bool,
-	args: ref Vec[Expr],
-	ask: ref BufferAsk,
-	holes_of: fn(ref Expr) -> Vec[Expr] sync,
-	unaliased: fn(ref String) -> String sync,
-	mut walk: BufferWalk,
-) {
-	let owner = if on_self { walk.target?.clone() } else {
-		receiver_written_type(receiver, ask, walk)
-	}
-	let narrowed = if owner != null { methods_of(ask.own_methods, method, owner ?? "") } else { [] }
-	let keys = if narrowed.len() > 0 { narrowed } else { method_keys(ask.own_methods, method) }
-	if keys.len() != 1 {
-		return
-	}
-	let contract = ask.own.functions[keys[0]] ?? return
-	if contract.stores.is_empty() {
-		return
-	}
-	let mut given: Vec[Expr] = [receiver.clone()]
-	given.extend(args.clone())
-	let mut each: Vec[collections::BTreeSet[(i64, String)]] = [collections::BTreeSet()]
-	for arg in args {
-		each.push(lent_origins(arg, ask, holes_of, unaliased, walk))
-	}
-	stored_arguments(contract, method, given, 1, each, ask, unaliased, walk)
 }
 
 /// **An argument made in a method call** (ADR-tether-v1 D24, #3738), as
@@ -7204,6 +7162,11 @@ fn stored_arguments(
 			walk.sources.insert(id.clone(), Sourced { source: source, path: walk.path.clone() })
 		}
 		let mut origins: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
+		// What a method's argument made in the call points into goes with it
+		// (`log.add(Event { names: b })`, #5179).
+		if receivers > 0 && k < each.len() {
+			origins = each[k].clone()
+		}
 		origins.insert(id)
 		flow_into(root, origins, walk)
 	}
