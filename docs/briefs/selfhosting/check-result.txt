@@ -1,0 +1,1 @@
+conflict 9bdf251b7d82102e16cc7ab60550d0ab5f850187 merging develop conflicts in crates/nikaia-compiler/src/bounds_proven.nika crates/nikaia-compiler/src/check_core_ops.nika crates/nikaia-compiler/src/emit_core_flow.nika crates/nikaia-compiler/src/emit_function.nika
