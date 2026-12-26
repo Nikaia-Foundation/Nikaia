@@ -120,6 +120,25 @@ fn check_core_ops_null(value: ref Expr) -> bool sync {
 	}
 }
 
+/// The mark of the untyped `null` `==` or `!=` compares with `null`, `-1`
+/// none (#5237).
+fn check_core_ops_untyped_null_beside_null(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	op: BinaryOp,
+	lhs: ref Expr,
+	rhs: ref Expr,
+) -> (i64, (String, Span)) sync {
+	let compares = op == BinaryOp::Eq || op == BinaryOp::Ne
+	if compares && check_core_ops_null(rhs) {
+		return check_core_stmt_an_untyped_null(state, world, lhs)
+	}
+	if compares && check_core_ops_null(lhs) {
+		return check_core_stmt_an_untyped_null(state, world, rhs)
+	}
+	return (-1, (String(), Span { start: 0, end: 0 }))
+}
+
 /// A whole-number literal.
 fn check_core_ops_lit_int(value: ref Expr) -> bool sync {
 	return match value {
@@ -457,7 +476,8 @@ fn check_core_ops_unsettled_number(
 	side: ref Expr,
 	ty: ref Ty,
 ) -> bool sync {
-	if a_known_value(ty) {
+	// A `T?` of an open number is no plain value (#4986).
+	if a_known_value(ty) || check_core_ops_nullable(ty) {
 		return false
 	}
 	let literal: bool = match side {
@@ -760,6 +780,9 @@ fn check_core_ops_binary[H: CheckHost](
 		reach = reached
 	}
 	state.flow.reaching = reach?.clone()
+	// **`a == null` says nothing of what `a` holds** (#5237): the mark of a
+	// `null` nothing has typed yet is put back after the read.
+	let untyped_null = check_core_ops_untyped_null_beside_null(state, world, op, lhs, rhs)
 	let walked_left = check_core_expr(state, world, host, lhs, span)
 	state.flow.reaching = reach?.clone()
 	let mut walked_right: Ty = Ty::Unknown
@@ -787,6 +810,9 @@ fn check_core_ops_binary[H: CheckHost](
 		if made_right {
 			state.flow.lambda_expected = null
 		}
+	}
+	if untyped_null.0 >= 0 {
+		state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone())
 	}
 	// **A `'…'` beside a byte is a byte** (ADR-320, Part I 2.6).
 	let byte = check_core_ops_named("u8")
@@ -1474,6 +1500,23 @@ fn check_core_ops_coalesce[H: CheckHost](
 			state.constant_fits(world, fallback, check_core_ops_named(held ?? ""), span)
 		}
 	}
+	// **The two sides of `??` over an open number are one number** (ADR-285
+	// D2, #4986): a fallback of a known type asks it, and one written in
+	// literals is given to it.
+	if nullable && !leaves && !state.jumps(world, fallback) {
+		let numbers = state.open_numbers_in(world, value)
+		if inner.is_open() && numbers.len() > 0 {
+			let number: i64 = numbers.first() ?? 0
+			state.number_asked(world, value, other, span, true)
+			if other.is_open() && state.number_shaped(world, fallback) {
+				state.open_number_given(world, number, fallback, span)
+			}
+		}
+		let parts = state.open_tuple_of(world, value)
+		if parts.len() > 0 {
+			state.open_tuple_given(world, parts, fallback, other, span)
+		}
+	}
 	// **A left side that holds a type nothing can tell is refused** (#1322,
 	// `NK1342`): the fallback would be converted into a type the language
 	// below has to guess. A number or a jump as the fallback leaves the type to
@@ -1484,6 +1527,7 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& inner.is_open()
 		&& !leaves
 		&& !(inner.is_open_integer() && other.is_open_integer())
+		&& !(state.open_numbers_in(world, value).len() > 0 && check_core_ops_kind(other) != "")
 		&& !state.jumps(world, fallback)
 		&& !state.number_shaped(world, fallback) {
 		let shown = arith_shown(written_expression(world.words, value))
@@ -1947,6 +1991,16 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// a fallback of another of these is not made into the one the left side
 	// holds, `s ?? 5` on a `String?`.
 	if nullable && !from_a_map && !state.jumps(world, fallback) {
+		// An open number is of the fallback's integer type, asked above, and
+		// an `i64` beside anything else (#4986).
+		let held_open = inner.is_open() && state.open_numbers_in(world, value).len() > 0
+		let inner: Ty = if !held_open {
+			inner.clone()
+		} else if integer_named(other) != null {
+			unviewed_type(other)
+		} else {
+			check_core_ops_named("i64")
+		}
 		let held_kind = check_core_ops_kind(inner)
 		let mut given_kind = check_core_ops_kind(other)
 		if check_core_ops_a_number_written(fallback) {

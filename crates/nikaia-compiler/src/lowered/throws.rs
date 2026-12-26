@@ -21,17 +21,20 @@ pub struct ThrowsGraph {
     pub fatal_calls: collections::BTreeMap<String, collections::BTreeMap<String, collections::BTreeSet<String>>>,
     pub fatal: collections::BTreeSet<String>,
     pub joined: collections::BTreeMap<String, collections::BTreeSet<String>>,
+    pub sure: collections::BTreeMap<String, collections::BTreeSet<String>>,
 }
 
 pub fn throws_graph(own: &Ledger, library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>) -> ThrowsGraph {
     let mut methods: collections::BTreeMap<String, MethodsCalled> = collections::BTreeMap::new();
     let mut joined: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
+    let mut sure: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     for (key, calls) in resolved.iter() {
         let called = MethodsCalled { resolved: calls.resolved.copy_owned(), unseen: calls.unresolved || calls.code_fails, fields: calls.fields_called.copy_owned(), swallowed: calls.swallowed.copy_owned() };
         methods.insert(nikaia_std::block::Text::from(key.to_string()), called);
         if !calls.joined.is_empty() { joined.insert(nikaia_std::block::Text::from(key.to_string()), calls.joined.copy_owned()); }
+        if !calls.sure_called.is_empty() { sure.insert(nikaia_std::block::Text::from(key.to_string()), calls.sure_called.copy_owned()); }
     }
-    ThrowsGraph { methods, direct: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), fatal_calls: collections::BTreeMap::new(), fatal: fatal_types(own, library), joined }
+    ThrowsGraph { methods, direct: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), fatal_calls: collections::BTreeMap::new(), fatal: fatal_types(own, library), joined, sure }
 }
 
 pub(crate) fn fatal_types(own: &Ledger, library: &Ledger) -> collections::BTreeSet<String> {
@@ -117,6 +120,10 @@ pub(crate) fn with_methods(key: &str, thrown: &Thrown, own: &Ledger, library: &L
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
     }, || collections::BTreeSet::new().into());
+    let sure: collections::BTreeSet<String> = nikaia_std::index::or(match *nikaia_std::index::get(&graph.sure, key) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || collections::BTreeSet::new().into());
     for callee in thrown.calls.iter() {
         if !callee.starts_with('@') {
             called.insert(nikaia_std::block::Text::from(callee.to_string()));
@@ -124,7 +131,7 @@ pub(crate) fn with_methods(key: &str, thrown: &Thrown, own: &Ledger, library: &L
         }
         let local: String = nikaia_std::block::Text::from(nikaia_std::index::or(callee.strip_prefix('@'), || "").to_string());
         let place = format!("{}::{}", key, local);
-        if !fields.contains(nikaia_std::index::as_text(&place)) { named.insert(nikaia_std::block::Text::from(UNNAMED.to_string())); }
+        if !fields.contains(nikaia_std::index::as_text(&place)) && !sure.contains(nikaia_std::index::as_text(&place)) { named.insert(nikaia_std::block::Text::from(UNNAMED.to_string())); }
     }
     let mut fatal_calls = thrown.fatal_calls.copy_owned();
     methods_into(*nikaia_std::index::get(&graph.methods, key), own, library, &graph.fatal, &mut named, &mut called, &mut fatal_calls);

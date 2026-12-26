@@ -1,0 +1,19 @@
+// A member left out is named, though the last value's try read one character
+// past the list (#2624, ADR-grammar-typed-read-v2 D5).
+struct P { a: String, b: String, }
+grammar G {
+	rule WS = "" -> { }
+	entry rule read[T: Struct] -> T = "{" m:members[T](Key, Value[_], ",") "}" eof -> { m }
+	rule Ch -> i64 = x:any if(x != ',' && x != '=' && x != '}') -> { 1 }
+	rule Key -> String = s:text(Ch+) "=" -> { s }
+	rule Value[T] -> T = match T::kind {
+		Text => s:text(Ch+) -> { s }
+	}
+}
+fn main() throws {
+	let p: P = G::read[P]("{a=1}") catch {
+		println(f"error: {error}")
+		return
+	}
+	println(p.a)
+}

@@ -681,6 +681,16 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_arm_body_led<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, pattern: &MatchPattern, nest_count: i64, body: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope, lead: &str) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let mut taken_apart = nikaia_std::block::Text::from(lead.to_string());
+        let mut ends_lists = false;
+        match body {
+            Expr::Block(_, _) => {
+                let mut ended = EmitOut::empty();
+                self.emit_view_lists_ended_at(&mut ended, node_key(body));
+                ends_lists = !ended.buf.is_empty();
+                taken_apart.push_str(&ended.buf);
+            },
+            _ => { },
+        }
         let read_by_body = self.emit_holes_names_read(world, host, body);
         let mut allow = ""; #[allow(clippy::redundant_locals)] let read_by_body = read_by_body;
         #[allow(unused_mut)] let mut guard_only: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let read_by_body = read_by_body;
@@ -721,7 +731,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
         for one in self.facts.cloned_bindings.iter() { if one.0 == node_key(body) { cloned.push_in(escaped_name(&one.1), nikaia_std::block::place::Block); } }
         let statements = flow.arms_are_statements;
         let inside = EmitFlow { arms_are_statements: false, subject_copies: false, ..flow };
-        let plain = opened.is_empty() && copied.is_empty() && cloned.is_empty() && nest_count == 0 && lead.is_empty();
+        let plain = opened.is_empty() && copied.is_empty() && cloned.is_empty() && nest_count == 0 && lead.is_empty() && !ends_lists;
         if statements && plain {
             match body {
                 Expr::Block(block, _) => {

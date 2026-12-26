@@ -196,6 +196,14 @@ pub(crate) fn a_lent_parameter(local: &CheckLocal) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn a_place_changed_for_another(local: &CheckLocal) -> bool {
+    if local.name == "self" { return false; }
+    let element = local.written_mut && local.view_of != "" && nikaia_std::text::find_first(&local.view_of, &"(").is_none() && nikaia_std::text::find_first(&local.view_of, &"[").is_none();
+    local.changing || element
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn a_hull_type(ty: &Ty) -> bool {
     match ty {
         Ty::Named { name, .. } => a_hull_named(name),
@@ -351,19 +359,52 @@ impl CheckState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn takes_of_a_lambda(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, params: &[winnow_grammar::Symbol], body: &Block, pauses: bool, who: &str, span: &Span) {
         let named = lambda_names(world, params, body);
-        let mut owned: Vec<String> = vec![];
+        #[allow(unused_mut)] let mut owned: Vec<String> = vec![];
+        let mut copies: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut owned = owned;
         for name in named.iter() {
             let found = self.binding(name);
             if found.is_some() {
                 let local = match found { Some(__nikaia_value) => __nikaia_value, None => return };
-                let ty = if a_lent_parameter(&local) { local.ty.owned() } else { local.ty.clone() };
-                if is_a_handle(&ty) || !self.takes_away(world, &ty) { continue; }
+                let lent_self = self.a_borrowed_self(name);
+                let ty = if a_lent_parameter(&local) || lent_self { local.ty.owned() } else { local.ty.clone() };
+                let changed = a_place_changed_for_another(&local);
+                if is_a_handle(&ty) || !self.takes_away(world, &ty) {
+                    if changed && !self.a_name_of_a_hull(name) { copies.push(nikaia_std::block::Text::from(name.to_string())); }
+                    continue;
+                }
+                if changed || lent_self {
+                    self.a_lent_place_kept(&local, who, &check_span_at(world, value, span));
+                    continue;
+                }
                 owned.push(nikaia_std::block::Text::from(name.to_string()));
                 self.taken_by_a_task_in_a_loop(name, &ty, who, span);
                 self.moved_into_a_task.push((nikaia_std::block::Text::from(name.to_string()), ty, span.end as i64, nikaia_std::block::Text::from(who.to_string()), local.id));
             }
         }
         if pauses && !owned.is_empty() { self.facts.kept_owned.insert(id_of(value) as i64, owned); }
+        if !copies.is_empty() { self.facts.kept_copies.insert(id_of(value) as i64, copies); }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_borrowed_self(&self, name: &str) -> bool { name == "self" && (self.borrowing_self || self.changing_self) }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_lent_place_kept(&mut self, local: &CheckLocal, who: &str, span: &Span) {
+        let name = &local.name;
+        let shown = local.ty.owned().shown();
+        let mut what = String::from("a `mut` parameter");
+        let mut whose = format!("`mut {}` is passed as `ref mut`, so the caller's `{}` is changed in place and stays the caller's.", name, shown);
+        let mut help = format!("Make a copy before and use the copy inside: `let copy = {}.clone()`. Or, if the function is meant to use up its value, take `keep {}` and change a local of its own: `let mut own = {}`.", name, name, name);
+        if name == "self" {
+            what = String::from("it");
+            whose = format!("`self` and `mut self` borrow the value, a `{}` that stays the caller's.", shown);
+            help = String::from("Make a copy before and use the copy inside: `let copy = self.clone()`. Or take `keep self` if the method is meant to use up its value.");
+        } else if local.view_of != "" {
+            what = format!("an element of `{}`", local.view_of);
+            whose = format!("`{}` is the element of `{}` itself, a `{}` that is changed in place and stays in `{}`.", name, local.view_of, shown, local.view_of);
+            help = format!("Make a copy before and use the copy inside: `let copy = {}.clone()`.", name);
+        }
+        self.findings.push(check_refusal("NK1131", span, format!("You can't give `{}` to {} here: {} is only borrowed.", name, who, what), vec![format!("{} A function kept to be called later, or a task, takes the variables it uses with it, which would take it from its owner (Part I 5.4).", whose)], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -387,19 +428,31 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_task_takes_these(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Expr, task: i64, who: &str, span: &Span) {
         let named = task_body_names(world, body);
+        let mut copies: Vec<String> = vec![];
         for name in named.iter() {
             let found = self.binding(name);
             if found.is_some() {
                 let local = match found { Some(__nikaia_value) => __nikaia_value, None => return };
+                let changed = a_place_changed_for_another(&local);
                 if is_a_handle(&local.ty) {
                     self.facts.task_handles.insert((task, nikaia_std::block::Text::from(name.to_string())));
-                    self.a_handle_a_task_takes(name, &local.ty, task, span);
+                    if !changed { self.a_handle_a_task_takes(name, &local.ty, task, span); }
                 }
-                if !self.takes_away(world, &local.ty) { continue; }
+                let lent_self = self.a_borrowed_self(name);
+                let ty = if lent_self { local.ty.owned() } else { local.ty.clone() };
+                if !self.takes_away(world, &ty) {
+                    if changed && !self.a_name_of_a_hull(name) { copies.push(nikaia_std::block::Text::from(name.to_string())); }
+                    continue;
+                }
+                if changed || lent_self {
+                    self.a_lent_place_kept(&local, who, span);
+                    continue;
+                }
                 self.taken_by_a_task_in_a_loop(name, &local.ty, who, span);
                 self.moved_into_a_task.push((nikaia_std::block::Text::from(name.to_string()), local.ty.clone(), span.end as i64, nikaia_std::block::Text::from(who.to_string()), local.id));
             }
         }
+        if !copies.is_empty() { self.facts.kept_copies.insert(task, copies); }
     }
 }
 

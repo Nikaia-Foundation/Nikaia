@@ -883,12 +883,19 @@ fn check_core_method_resolved(
 	on: ref Ty,
 	receiver: ref Expr,
 	args: ref Vec[Expr],
+	span: ref Span,
 ) sync {
 	let last: String? = state.flow.last_resolved?.clone()
 	state.flow.last_resolved = null
 	check_core_method_text_searched(state, world, on, receiver, args, last)
 	let key: String = last ?? return
 	check_core_method_copied_receiver(state, world, key, receiver, args)
+	// **A method another package keeps private is out of reach** by its
+	// receiver as by its path (Part I 9.2, `NK1110`).
+	let contract: FnContract? = world.own.functions.get(key)?.clone()
+	if contract != null {
+		state.reachable(world, key, false, contract ?? return, span)
+	}
 	// **A copy of `std`'s is a copy whatever the receiver is** (ADR-collections-v4 D34).
 	let library = key.ends_with("::clone")
 		&& world.library.functions.contains_key(key)
@@ -1590,7 +1597,7 @@ fn check_core_method_called[H: CheckHost](
 	// and none is recorded where this call is not `std`'s.
 	state.flow.last_resolved = state.facts.method_callees.get(id_of(receiver) as i64)?.clone()
 	let resolved: String? = state.flow.last_resolved?.clone()
-	check_core_method_resolved(state, world, on, receiver, args)
+	check_core_method_resolved(state, world, on, receiver, args, span)
 	state.flow.receiver_name = outer_named
 	state.flow.at_a_write_door = outer_door
 	state.inside_a_door = outer_inside

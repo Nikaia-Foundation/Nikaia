@@ -1,0 +1,189 @@
+// Known defect: a text returned from an `if` whose condition is the last read of a list of views into it is NK1343 (#5077)
+//
+// A list of views ends at its last use (#490), on each path through an `if`, a
+// `match` or a loop: a path that hands the text on ends the list first.
+
+fn path_of(n: i64) -> String { return f"self.a{n}" }
+
+fn keeps(keep s: String, mut all: Vec[String]) { all.push(s) }
+
+fn from_a_count(n: i64) -> String {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	if parts.len() > 1 {
+		return path
+	}
+	return ""
+}
+
+fn from_a_part(n: i64) -> String {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	if n > 0 && parts[0] == "self" { return path }
+	return "x"
+}
+
+fn from_an_else(n: i64) -> String {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	if parts.len() > 5 { return "x" } else { return path }
+}
+
+fn from_an_else_if(n: i64) -> String {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	if n > 5 {
+		return "x"
+	} else if parts.len() > 5 {
+		return "y"
+	} else if parts.len() > 1 {
+		return path
+	}
+	return "z"
+}
+
+fn as_a_value(n: i64) -> String {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	return if parts.len() > 1 { path } else { "x" }
+}
+
+fn as_a_bound_value(n: i64) -> String {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	let r = if parts.len() > 1 { path } else { "x" }
+	return r
+}
+
+fn from_an_arm(n: i64) -> String {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	match parts[0] {
+		"self" => return path,
+		else => {},
+	}
+	return "x"
+}
+
+fn as_an_arm(n: i64) -> String {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	return match parts.len() {
+		2 => path,
+		else => "x",
+	}
+}
+
+fn kept_on_one_side(n: i64, mut all: Vec[String]) -> i64 {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	if parts.len() > 1 { keeps(path, all) }
+	return n
+}
+
+fn kept_on_one_side_and_left(n: i64, mut all: Vec[String]) -> String {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	if n == 3 && parts.len() > 1 {
+		keeps(path, all)
+		return "kept"
+	}
+	return path
+}
+
+fn changed_on_one_side(n: i64) -> String {
+	let mut path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	if parts.len() > 1 { path.push_str("!") }
+	return path
+}
+
+fn assigned_on_one_side(n: i64) -> String {
+	let mut path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	if parts.len() > 1 { path = f"new {n}" }
+	return path
+}
+
+fn read_in_the_branch(n: i64) -> String throws {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	if n > 0 {
+		println(f"first {parts[0]}")
+		return path
+	}
+	return "x"
+}
+
+fn before_its_last_use(n: i64) -> String throws {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	if n > 5 { return path }
+	println(f"{parts.len()} parts")
+	return path
+}
+
+fn from_a_walk(n: i64) -> String {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	for p in parts {
+		if p == "self" { return path }
+	}
+	return "x"
+}
+
+fn from_a_loop(n: i64) -> String {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	let mut i = 0
+	while i < parts.len() {
+		if parts[i] == "a1" { return path }
+		i += 1
+	}
+	return "x"
+}
+
+fn from_a_fallback(n: i64) -> String {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	let third = parts.get(2) ?? return path
+	return f"{third}"
+}
+
+fn in_a_turn(mut all: Vec[String]) {
+	for n in 0..<3 {
+		let path = path_of(n)
+		let parts: Vec[ref String] = path.split(".").collect()
+		if parts[1] == "a1" {
+			keeps(path, all)
+			continue
+		}
+		if parts.len() > 5 { break }
+		keeps("other", all)
+	}
+}
+
+fn main() throws {
+	let mut all: Vec[String] = []
+	println(from_a_count(1))
+	println(from_a_part(1))
+	println(from_an_else(1))
+	println(from_an_else_if(1))
+	println(as_a_value(1))
+	println(as_a_bound_value(1))
+	println(from_an_arm(1))
+	println(as_an_arm(1))
+	println(kept_on_one_side(2, all))
+	println(kept_on_one_side_and_left(3, all))
+	println(kept_on_one_side_and_left(4, all))
+	println(changed_on_one_side(1))
+	println(assigned_on_one_side(1))
+	println(read_in_the_branch(1))
+	println(before_its_last_use(1))
+	println(before_its_last_use(6))
+	println(from_a_walk(1))
+	println(from_a_loop(1))
+	println(from_a_fallback(1))
+	in_a_turn(all)
+	for one in all { println(f"all {one}") }
+}

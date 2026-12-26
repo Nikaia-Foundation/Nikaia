@@ -74,7 +74,11 @@ pub(crate) fn check_core_places_what_casts(from: &Ty, written_out: bool) -> Stri
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_places_given<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: Option<&Expr>, field: &str, span: &Span) -> Ty {
-    if value.is_none() { return nikaia_std::index::or(state.lookup(field), || Ty::Unknown); }
+    if value.is_none() {
+        let at = check_core_expr_empty_list(&state, field);
+        if at >= 0 { state.flow.empty_lists.remove(&at); }
+        return nikaia_std::index::or(state.lookup(field), || Ty::Unknown);
+    }
     let v: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
     check_core_expr(state, world, host, v, span)
 }

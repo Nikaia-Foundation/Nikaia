@@ -788,6 +788,8 @@ pub(crate) fn check_core_element_of(held: Option<&Ty>) -> Ty {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_holes_an_empty_element(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, hole: &Expr) -> (i64, (String, Span)) {
+    let untyped_null = check_core_stmt_an_untyped_null(state, world, hole);
+    if untyped_null.0 >= 0 { return untyped_null; }
     let none = (-1, (String::new(), Span { start: 0u32, end: 0u32 }));
     let name: String = match hole {
         Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },

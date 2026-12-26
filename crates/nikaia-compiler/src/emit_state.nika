@@ -500,6 +500,9 @@ pub struct EmitWalk {
 	/// The node of the weighed condition being written inside its weight
 	/// (ADR-370 D3), `-1` outside one.
 	pub weighing: i64,
+	/// The expression whose lists of views are ended and whose text is being
+	/// written (#5077), else -1.
+	pub ending_lists: i64,
 	/// **The chain over a named list that is not built, being written**
 	/// (#4770): `-1` where none is.
 	pub unbuilt: i64,
@@ -808,6 +811,7 @@ impl EmitWalk {
 			trusting: false,
 			unpinned: false,
 			weighing: -1,
+			ending_lists: -1,
 			unbuilt: -1,
 			choosing: -1,
 			returned_names: collections::BTreeSet(),

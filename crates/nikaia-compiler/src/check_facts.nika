@@ -169,7 +169,8 @@ pub struct CheckFacts {
 	/// **A non-`pub` name of a package reached** (`NK1110`), by the start of
 	/// the finding's span, with the package: let through by
 	/// `check_access_in_own_tests` where the program is one of that package's
-	/// own `tests/` (ADR-403 D1).
+	/// own `tests/` (ADR-403 D1). A copy of the package's own code reaches
+	/// them with no finding.
 	pub privates_reached: collections::BTreeMap[i64, String],
 	/// What a task binds and still holds at a pause (ADR-055 D6): seen by the tests.
 	pub held_across_a_pause: collections::BTreeSet[(i64, String)],
@@ -476,6 +477,10 @@ pub struct CheckFacts {
 	/// `stored_handle_fields` and `task_handles` likewise.
 	pub moved_handles: collections::BTreeSet[i64],
 	pub copied_tuple_parts: collections::BTreeSet[(i64, String)],
+	/// **A part of a lent tuple that is an open number** (#4950), by the
+	/// `let` and the name: read out with `*`, as a loop's binding is, since
+	/// `num::value` hides the number's type from the inference below.
+	pub read_tuple_parts: collections::BTreeSet[(i64, String)],
 	/// **The names that keep a value with something to end** (ADR-291 D26): a
 	/// `Drop` or a `Cleanup`, its own or one it holds. Such a name may be
 	/// there for that alone, so the lowering counts it as read. By the start
@@ -813,6 +818,14 @@ pub struct CheckFacts {
 	/// block's `List` holds what it views to its scope's end
 	/// (`check_core_view_lists_end`).
 	pub view_list_drops: collections::BTreeMap[i64, Vec[String]],
+	/// **The lists of views a path ends before a statement** (#5077), by the
+	/// statement's start: the first of a branch that reads the list no more
+	/// (`view_list_ends_on_paths`).
+	pub view_list_ends_before: collections::BTreeMap[i64, Vec[String]],
+	/// **And before an expression**, by its node: an arm's value, a `return`
+	/// in a value. By `-1 -` an `if`'s condition's node, in the `else` the `if`
+	/// is written without.
+	pub view_list_ends_at: collections::BTreeMap[i64, Vec[String]],
 	/// **The assignments whose value collects views of the place they
 	/// assign over** (#490), by the statement's start: the emitter binds the
 	/// value first, so the temporary list ends before the assignment
@@ -1149,6 +1162,10 @@ pub struct CheckFacts {
 	pub kept_results: collections::BTreeMap[i64, String],
 	pub kept_hulls: collections::BTreeMap[i64, Vec[String]],
 	pub kept_owned: collections::BTreeMap[i64, Vec[String]],
+	/// **The places changed for someone else that a kept lambda or a detached
+	/// task copies** (#5135), by the lambda: a `mut` parameter or a `for mut`
+	/// element that copies, which is a `&mut` below.
+	pub kept_copies: collections::BTreeMap[i64, Vec[String]],
 	/// **The names a task of `async e` takes** (ADR-async-v7 D2, #2653), by
 	/// the `async` node: those bound in a block inside its group, numbers and
 	/// views among them, which the lowering moves into the task, since its
@@ -2032,6 +2049,7 @@ impl CheckFacts {
 			texts_read_again: collections::BTreeSet(),
 			moved_handles: collections::BTreeSet(),
 			copied_tuple_parts: collections::BTreeSet(),
+			read_tuple_parts: collections::BTreeSet(),
 			kept_to_end: collections::BTreeSet(),
 			unread_of_main: collections::BTreeSet(),
 			std_lengths: collections::BTreeSet(),
@@ -2125,6 +2143,8 @@ impl CheckFacts {
 			owned_patterns: collections::BTreeSet(),
 			view_patterns: collections::BTreeSet(),
 			view_list_drops: collections::BTreeMap(),
+			view_list_ends_before: collections::BTreeMap(),
+			view_list_ends_at: collections::BTreeMap(),
 			view_list_assigns: collections::BTreeSet(),
 			placed_in_block: collections::BTreeSet(),
 			placed_in_turn: collections::BTreeSet(),
@@ -2213,6 +2233,7 @@ impl CheckFacts {
 			kept_results: collections::BTreeMap(),
 			kept_hulls: collections::BTreeMap(),
 			kept_owned: collections::BTreeMap(),
+			kept_copies: collections::BTreeMap(),
 			task_takes: collections::BTreeMap(),
 			field_calls: collections::BTreeMap(),
 			kept_calls: collections::BTreeMap(),
