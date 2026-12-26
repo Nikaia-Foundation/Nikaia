@@ -1007,8 +1007,8 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         None => None,
     };
     check_core_method_resolved(state, world, &on, receiver, args, span);
-    check_core_method_walks(state, world, expr, &on, receiver, args, &value, (resolved).as_deref());
     if nikaia_std::index::or(resolved.as_deref(), || "") == "lock::Once::get" { check_core_method_lent_option(state, &on, receiver); }
+    check_core_method_walks(state, world, expr, &on, receiver, args, &value, (resolved).as_deref());
     state.flow.receiver_name = outer_named;
     state.flow.at_a_write_door = outer_door;
     state.inside_a_door = outer_inside;

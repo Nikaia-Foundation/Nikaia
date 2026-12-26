@@ -23,10 +23,10 @@ error[NK1131]: You can't give away `b[0].cell` here: it is part of an element of
     = note: `b[0]` reads an element `b` keeps, and what `b` keeps is lent, whether `b` is owned here or borrowed. Giving it away by value would take it out of `b`, and Nikaia never copies behind your back.
     = help: Write `b[0].cell.clone()` for a copy.
 error[NK1131]: You can't give away `b[0][0]` here: it is an element of `b[0]`, which keeps it.
-   --> tests/an_element_of_an_element_given_away_is_refused.nika:36:2
+   --> tests/an_element_of_an_element_given_away_is_refused.nika:36:9
     |
  36 | 	return b[0][0]
-    |  ^^^^^^^^^^^^^^
+    |         ^^^^^^^
     |
     = note: `b[0][0]` reads an element `b[0]` keeps, and what `b[0]` keeps is lent, whether `b[0]` is owned here or borrowed. Giving it away by value would take it out of `b[0]`, and Nikaia never copies behind your back.
     = help: Write `b[0][0].clone()` for a copy.

@@ -1,0 +1,25 @@
+-- kept by a function
+error[NK2305]: `xlib::plain` gets `base`, but `line` still reads its text afterwards.
+= help: Use `line` first, or hand `xlib::plain` a copy: `xlib::plain(base.clone())`.
+-- kept through an alias
+error[NK2305]: `y::plain` gets `base`, but `line` still reads its text afterwards.
+= help: Use `line` first, or hand `y::plain` a copy: `y::plain(base.clone())`.
+-- kept by a type's function
+error[NK2305]: `xlib::Bag::of` gets `base`, but `line` still reads its text afterwards.
+= help: Use `line` first, or hand `xlib::Bag::of` a copy: `xlib::Bag::of(base.clone())`.
+-- kept by the program's own type's function
+error[NK2305]: `Own::of` gets `base`, but `line` still reads its text afterwards.
+= help: Use `line` first, or hand `Own::of` a copy: `Own::of(base.clone())`.
+-- changed under a view the call handed back
+error[NK2305]: `base` is changed here, but `line` may point into its data and is used later.
+= help: Use `line` before this change, or take a copy of it with `line.clone()` before the change.
+-- changed by the call while a loop walks it
+error[NK2305]: `v` is changed here, inside the loop that lends it.
+= help: Collect what the loop wants to add in a list of its own and add it after the loop with `v.extend(more)`, or walk `0..<n` with `let n = v.len()` before the loop.
+-- changed by the call that reads it
+error[NK2305]: `v` is read here, but `xlib::grow_by` changes it in the same call.
+= help: Read what you need into a name before the call, `let first = v[0]`, and hand that.
+-- the view is read first, a copy is handed, or the text is given up
+7 a b 1
+a b 1 new 2
+5

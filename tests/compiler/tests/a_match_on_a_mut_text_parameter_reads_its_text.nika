@@ -1,0 +1,73 @@
+// A `match` on a `mut` text parameter against texts reads the text behind it,
+// in the function, in a lambda in it, and where an arm assigns the parameter
+// (Part I 3.4), as one on a `let mut` text does.
+
+fn each(xs: Vec[i64], run: fn(i64)) {
+	for x in xs {
+		run(x)
+	}
+}
+
+fn f(mut s: String) {
+	match s {
+		"" => { s = "m" },
+		else => { s = "n" },
+	}
+}
+
+fn known(mut s: String) -> bool {
+	s.push_str("a")
+	return match s {
+		"a" | "b" => true,
+		else => false,
+	}
+}
+
+fn size(mut s: String) -> i64 {
+	s.push_str("a")
+	return match s {
+		"a" => 1,
+		whole => whole.bytes.len(),
+	}
+}
+
+fn lambda(mut s: String) {
+	each([1, 2], fn(x) {
+		match s {
+			"" => { s = f"{x}" },
+			else => { s.push_str("!") },
+		}
+	})
+}
+
+fn lend(run: fn(mut String)) {
+	let mut s = String()
+	run(s)
+	println(s) catch {}
+}
+
+fn main() throws {
+	let mut a = String()
+	f(a)
+	println(a)
+	f(a)
+	println(a)
+	println(known(a))
+	println(size(a))
+	lambda(a)
+	println(a)
+	lend(fn(mut t) {
+		match t {
+			"" => { t = "empty" },
+			else => {},
+		}
+	})
+	let mut all = [f"{1}", f"{2}"]
+	for mut one in all {
+		match one {
+			"1" => { one = "one" },
+			else => {},
+		}
+	}
+	println(all.join(" "))
+}

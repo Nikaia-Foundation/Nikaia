@@ -1,0 +1,14 @@
+// Known defect: A struct of views bound with `let` and taken apart into a new struct of the same type (#5433)
+struct Pair {
+	a: ref Vec[i64],
+	b: ref Vec[i64],
+}
+
+fn rebuilt(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let out = Pair { a: x, b: y }
+	return Pair { a: out.a, b: out.b }
+}
+
+fn main() throws {
+	println(rebuilt([1], [2, 3]).b.len())
+}

@@ -32,6 +32,26 @@ pub enum FactWrap {
 	MappedBytes,
 }
 
+/// **How one part of two lists, tuples or options is compared** (#4990): a
+/// list of views beside a list of owned values holds references on one side
+/// only, and the language below compares no `&T` with a `T`.
+pub enum FactCompared {
+	/// Alike on both sides.
+	Same,
+	/// Text, read as `str` whichever way each side holds it.
+	Text,
+	/// The left part is a view of what the right one is, read through it.
+	Left,
+	/// ...and the right one of what the left one is.
+	Right,
+	/// A list's elements, each compared so.
+	List(FactCompared),
+	/// What an option holds.
+	Held(FactCompared),
+	/// Each place of a tuple.
+	Tuple(Vec[FactCompared]),
+}
+
 /// How a map's key is handed over.
 pub enum FactKeyForm {
 	Handed,
@@ -1251,6 +1271,10 @@ pub struct CheckFacts {
 	/// tasks run on threads, its closure reaches each through a
 	/// `func::Lent` (`emit_arg_future`).
 	pub changed_captures: collections::BTreeMap[i64, Vec[String]],
+	/// **Those of them that are `mut` parameters read as the `&mut` they
+	/// are** (#5137), not one that copies, which is read as its value: a
+	/// lambda that pauses borrows each again where its body opens.
+	pub reborrowed_captures: collections::BTreeMap[i64, Vec[String]],
 	/// The parameters of code a run lambda runs, by the lambda's node.
 	pub lambda_runs: collections::BTreeMap[i64, Vec[String]],
 	/// **Code parameters run from tasks at once** (ADR-views-v5 D17),
@@ -1513,6 +1537,10 @@ pub struct CheckFacts {
 	pub lent_options: collections::BTreeSet[i64],
 	pub wrapped: collections::BTreeMap[i64, FactWrap],
 	pub compared_views: collections::BTreeSet[(i64, String)],
+	/// **Lists, tuples and options whose parts are views on one side and
+	/// values on the other** (#4990), by the operator's span: compared part
+	/// by part.
+	pub compared_parts: collections::BTreeMap[i64, FactCompared],
 	/// The calls whose result, a view of a parameter of a type bound to a
 	/// copied word, is read at the call (ADR-views-v5 D12, #1239).
 	pub copied_results: collections::BTreeSet[i64],
@@ -2239,6 +2267,7 @@ impl CheckFacts {
 			run_lambda_calls: collections::BTreeSet(),
 			changing_lambdas: collections::BTreeMap(),
 			changed_captures: collections::BTreeMap(),
+			reborrowed_captures: collections::BTreeMap(),
 			lambda_runs: collections::BTreeMap(),
 			code_at_once: collections::BTreeSet(),
 			code_hands: collections::BTreeSet(),
@@ -2325,6 +2354,7 @@ impl CheckFacts {
 			lent_options: collections::BTreeSet(),
 			wrapped: collections::BTreeMap(),
 			compared_views: collections::BTreeSet(),
+			compared_parts: collections::BTreeMap(),
 			copied_results: collections::BTreeSet(),
 			lent_text_views: collections::BTreeSet(),
 			viewed_text_calls: collections::BTreeSet(),

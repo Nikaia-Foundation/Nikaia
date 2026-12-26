@@ -1,0 +1,133 @@
+// #4612: `tools/registry -- workflows --index CHECKOUT` names each workflow of
+// the index that differs from the one in `tools/registry/workflows/`, is
+// missing, or is not written there. And what the workflows there have to be
+// (ADR-registry-1 D3, D5): none runs on `pull_request_target`, the check names
+// no secret, only the job `merge` names the registry's key, every action is
+// pinned to a whole commit, and both build the same toolchain.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The tool in a scratch package of its own, with the packages it uses and
+/// two workflows of its own.
+fn copy_tool(repo: String, tmp: ref fs::Root) throws {
+	let tool = fs::Root::Dir(f"{repo}/tools/registry")
+	fs::create_dir("tool/src", tmp; recursive: true)
+	let manifest = fs::read_to_string("nikaia.toml", tool)
+	fs::write("tool/nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
+	for name in [
+		"src/main.nika",
+		"src/index.nika",
+		"src/publish.nika",
+		"src/check.nika",
+		"src/workflows.nika",
+	] {
+		fs::write(f"tool/{name}", tmp, fs::read_to_string(name, tool))
+	}
+	fs::create_dir("tool/workflows", tmp)
+	fs::write("tool/workflows/check.yml", tmp, "name: check\n")
+	fs::write("tool/workflows/merge.yml", tmp, "name: merge\n")
+	fs::write("tool/workflows/README.md", tmp, "The index\n")
+}
+
+/// The command on the checkout `index`, under a heading.
+fn compared(dir: String, nikaia: String, what: String) throws {
+	let out = process::command(nikaia, ["run", "--", "workflows", "--index", f"{dir}/index"])
+		.dir(f"{dir}/tool")
+		.run()
+	println(f"{what}:")
+	print(out.stdout)
+	println(f"exit {out.code}")
+	if out.code != 0 && out.stdout.is_empty() {
+		println("refused, and no file named")
+		eprintln(out.stderr)
+	}
+}
+
+/// Whether an action is named at a whole commit: forty hexadecimal digits.
+fn pinned(uses: String) -> bool {
+	let (_, rest) = uses.split_once("@") ?? return false
+	let commit = rest.split(" ").next() ?? ""
+	return commit.bytes.len() == 40 && commit.scalars.all(fn(c) { "0123456789abcdef".contains(c) })
+}
+
+/// What the workflow `name` here is, line by line: its actions that are not
+/// pinned, the jobs that name a secret, and whether it runs on a pull request
+/// with the index's own rights.
+fn described(workflows: ref fs::Root, name: String) throws {
+	let text = fs::read_to_string(name, workflows)
+	println(f"{name} here:")
+	println(f"  pull_request_target: {text.contains("pull_request_target")}")
+	let mut job = "none"
+	let mut in_jobs = false
+	let mut uses = 0
+	for line in text.lines() {
+		if line == "jobs:" {
+			in_jobs = true
+		}
+		if in_jobs && line.starts_with("  ") && !line.starts_with("   ") && line.ends_with(":") {
+			job = line.trim().trim_end_matches(":")
+		}
+		if line.contains("secrets") && !line.trim().starts_with("#") {
+			println(f"  secret in the job {job}: {line.trim()}")
+		}
+		if line.contains("uses:") {
+			uses += 1
+			if !pinned(line) {
+				println(f"  not pinned: {line.trim()}")
+			}
+		}
+	}
+	println(f"  has actions: {uses > 0}")
+}
+
+/// The commit a workflow builds the toolchain from.
+fn toolchain_commit(workflows: ref fs::Root, name: String) -> String throws {
+	let text = fs::read_to_string(name, workflows)
+	for line in text.lines() {
+		if line.starts_with("  TOOLCHAIN: ") {
+			return line.trim().clone()
+		}
+	}
+	return f"none in {name}"
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	let dir = tmp.path().display()
+	copy_tool(repo, tmp)
+	fs::create_dir("index", tmp)
+	compared(dir, nikaia, "no workflows")
+	fs::create_dir("index/.github/workflows", tmp; recursive: true)
+	fs::write("index/.github/workflows/check.yml", tmp, "name: check\n")
+	fs::write("index/.github/workflows/merge.yml", tmp, "name: merge\n")
+	compared(dir, nikaia, "the same")
+	fs::write("index/.github/workflows/check.yml", tmp, "name: check\n\n")
+	compared(dir, nikaia, "one changed")
+	fs::remove("index/.github/workflows/merge.yml", tmp)
+	compared(dir, nikaia, "one changed, one missing")
+	fs::write("index/.github/workflows/check.yml", tmp, "name: check\n")
+	fs::write("index/.github/workflows/merge.yml", tmp, "name: merge\n")
+	fs::write("index/.github/workflows/more.yaml", tmp, "name: more\n")
+	compared(dir, nikaia, "one too many")
+
+	let workflows = fs::Root::Dir(f"{repo}/tools/registry/workflows")
+	described(workflows, "check.yml")
+	described(workflows, "merge.yml")
+	let same = toolchain_commit(workflows, "check.yml") == toolchain_commit(workflows, "merge.yml")
+	println(f"the same toolchain: {same}")
+}
