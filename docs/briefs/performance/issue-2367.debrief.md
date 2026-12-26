@@ -1,0 +1,10 @@
+1. **Most time:** two build cycles of about 10 minutes each. The first one turned up a second cause: the emitter writes a parameter's Rust type from the type written in the source, not from the ledger, so the declaration still said `Bytes`. A probe on the old binary could not have shown that before the first change, so the second cycle couldn't be avoided.
+2. **Looked up:** how a plain lent parameter gets its `&` in Rust. Three things decide it: `lends_with` (lends.nika), `emit_fn_written_as_view`, and `ty.is_view` in `emit_function.nika`. I also checked that `copy_of` on `Bytes` is a counted clone (bytes.rs `ByteCopy`). The #2214 commit message handed me the rest.
+3. **Checks run:** the probes in two files (the `keep` one apart, since a file that writes `keep` raises NK2302), the build cycle twice, the new tests on both binaries, nine filtered `nikaia test` runs, clippy and pre-push. Wasted: my first probe file, which mixed the `keep` and plain spellings and used `Bytes::from`, which doesn't exist (NK1171).
+4. **One change:** builder-facts should say that a function's parameter types in Rust come from both the ledger signature and the source's `ty.is_view`. A change to the ledger alone then needs the matching emitter change in the same cycle.
+5. **What the issue lacked:**
+   - `knowledge: Lowering and lower-std | emit_function.nika spells a parameter from the source's ty.is_view, while emit_fn_written_as_view and keeps_its_bytes read the ledger signature, so a type rewritten only in the ledger loses its & in the declaration.`
+   - `rules-gap: the issue did not say that in a file that writes keep, NK2302 then also fires for an unmarked plain b: Bytes kept through a cut, so whether that is wanted is left open.`
+6. **Traps the next builder will meet too:**
+   - `Fact: Probes | A probe file that writes keep once gets NK2302 for every unmarked parameter that is kept, so probe the keep and plain spellings in separate files.`
+   - `Fact: Probes | Bytes has no from (NK1171); make one from a literal with "text".bytes or with Bytes(vec).`

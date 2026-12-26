@@ -1,0 +1,148 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/performance/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/ledgers.nika -- --check
+examples/k-nucleotide: ledger current
+examples/n-body: ledger current
+examples/report: ledger current
+examples/sqlite: ledger current
+examples/tally: ledger current
+examples/trend: ledger current
+packages/db: ledger current
+packages/gzip: ledger current
+packages/json: ledger current
+packages/logic: ledger stale
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /tmp/nikaia-scratch-7087-0-22265612/packages/logic/src/logic_lia.nika:168:16
+     |
+ 168 | fn lg_variable(name: ref String) -> LgLin {
+     |                ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1350]: `step` is a `LgStep`, which copies by itself: `.clone()` makes nothing new.
+    --> /tmp/nikaia-scratch-7087-0-22265612/packages/logic/src/logic_search.nika:133:32
+     |
+ 133 |             else => steps.push(step.clone()),
+     |                                ^^^^^^^^^^^^
+     |
+     = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+     = help: Delete `.clone()`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /tmp/nikaia-scratch-7087-0-22265612/packages/logic/src/logic_smtlib.nika:103:14
+     |
+ 103 | fn lg_symbol(name: ref String) -> String {
+     |              ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /tmp/nikaia-scratch-7087-0-22265612/packages/logic/src/logic_smtlib.nika:123:18
+     |
+ 123 | fn lg_smt_binary(op: ref String, arena: ref TermArena, a: i64, b: i64) -> String {
+     |                  ^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /tmp/nikaia-scratch-7087-0-22265612/packages/logic/src/logic_smtlib.nika:127:16
+     |
+ 127 | fn lg_smt_list(op: ref String, arena: ref TermArena, parts: ref Vec[i64], empty: ref String) -> String {
+     |                ^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+packages/logic-sound: ledger current
+packages/logic/competition: ledger current
+packages/logic/rod: ledger current
+packages/parser-generator: ledger current
+packages/toml: ledger current
+packages/yaml: ledger current
+tests/build-time: ledger current
+tests/compiler: ledger current
+tests/language: ledger current
+tests/page-examples: ledger current
+(the work gate not run: it needs the log of a green check)
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+7e4965699f ledgers: regenerate for the tree under test
+fe3edb616f Merge origin/develop into the performance lane
+ab8c350d4a packages/logic: the proofs ledger a cold --locked build accepts
+1b69175862 bench_yaml_tsv expects the YAML bench's Nikaia row by its new name
+9ef16b9236 Static programs link with packed relative relocations (RELR)
+3687c011e4 ledgers: regenerate for the tree under test
+fe311cf47b mandelbrot: lanes backwards, so the byte is one sign-bit move
+7951b1ca41 Merge origin/develop into the performance lane
+f86ab35593 spectral-norm: the denominator worked out in f64
+c2b5c695e0 Merge origin/develop into the performance lane
+ada74dddc5 bench-history: the home page's lead bars one per family of benchmarks
+b0ca572c5c Merge origin/develop into the performance lane
+f417819000 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+43b1d0f405 unproved: a check that dies names its exit code, and drive_merge_check no longer sizes the machine's cache
+ca0c0d6df6 ledgers: regenerate for the tree under test
+708c6f5b68 Lowered output regenerated for the merge of develop 825dea4b18
+61a9db6d61 Merge origin/develop into the performance lane
+639bab3ee1 An element read by its index out of a lent list is refused in a list, tuple or struct literal
+0280f6fefe Known defect: a list literal holding an element read by its index
+2371ff867a `contains` on a list finds a value held another way than the elements
+c19b971b36 Known defect: `contains` on a list of views is asked for a value
+9fad99a773 known: a_bare_number_loop_variable_indexes_a_list_after_its_name_is_reused.nika passes, moved into tests/
+f7d49f4bfc ledgers: regenerate for the tree under test
+19e2c842b9 Lowered output and package ledgers regenerated for the merge of develop 0.0.1816
+598ce1458d Merge origin/develop (0.0.1816) into the performance lane
+afb8ee13bf A prover thread reads the question counters' setting once, not at every question, and check.gate is inside its 2 % again
+64e57463f5 ledgers: regenerate for the tree under test
+564c5e9cc4 Lowered output regenerated for the merge of develop's walk 52.0
+bc9e369293 Merge origin/develop: walk 53.0, the nearness split takes a name's number beside full places (#4803)
+56c610d72e ledgers: regenerate for the tree under test
+cdb989b0cc Lowered output regenerated for the merge of develop's line table
+4adda76427 Merge origin/develop into the performance lane: walk version 43.0 kept
+4bb84a3e40 Lowered output regenerated for the cheap tier counter's key
+bd6d53ae1c Lowered output regenerated for the merge of develop: the walk version 43.0, the tie rule of #4737 in bounding_near_reach
+47add78b7a Merge remote-tracking branch 'origin/develop' into develop
+8d8dd67d46 The proofs book's maps are cloned whole where nothing lies beneath, and a comparison's level is counted without a new check
+cac6661e70 badges: regenerate for the tree under test
+8472eb6efd Lowered output regenerated for the merge of develop at 42eb3277: the walk version 41.1
+4971a75e2f Merge remote-tracking branch 'origin/develop' into develop
+a21ba2d5a4 Lists, tuples and options are compared by what their parts are, a view or a value
+1b2a66131d Known defect: a list literal holding an element read past a jump is compared with a list of owned values
+6b7688189e Lowered output regenerated for the merge of develop at b535ed61: the walk version 40.1
+7245915244 Merge remote-tracking branch 'origin/develop' into develop
+2273ddcb7f A `for` between two literals is written with the type its number got
+03220ede4a Known defect: a `for` between two literals leaves its number's type to rustc
+a0f489f2a7 ledgers: regenerate for the tree under test
+0479ebda27 Lowered output regenerated for the merge of develop: the walk version 36.1, develop's left_open folded into the cheap map
+b25ee00926 Merge remote-tracking branch 'origin/develop' into develop
+c44c7a2fdb The proofs book keys a question asked before by its text, not its SHA-256, and the walk's one new unproved addition is gone
+0e7fc2ddbd ledgers: regenerate for the tree under test
+293a180613 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+972f619084 A text or value read past a jump is compared as what it refers to, whichever way the read is spelled
+56dc68a48f Known defect: a text or value read past a jump is compared with an owned one
+22092053c4 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+50c1650173 Lowered output regenerated for the merge of develop: lowered with develop's compiler, then to the fixed point with the merged one
+b59427dad8 Merge remote-tracking branch 'origin/develop' into develop
+66b1d9fdeb logic: the cheap tier builds no clause past the first its fast paths do not read
+42fa814b3a Bounds walk: the ways between names are made once for the questions of one point, and a package's heaviest file is proved first
+40458dc52d The proofs book: a pass's workers read what the cheap tier came to in the passes before
+dc34dcb5bb A name a choice reads past a jump is a reference, and a lent value beside a proved optional is compared as it is
+d07daa782b Lowered output regenerated for the merge of develop: lowered with develop's compiler, then to the fixed point
+bc7269b191 Merge remote-tracking branch 'origin/develop' into develop
+
+Briefs and reports of this batch (docs/briefs/performance/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/performance/issue-5105.md
+/home/user/Nikaia/docs/briefs/performance/issue-5105.md.report.md
+/home/user/Nikaia/docs/briefs/performance/issue-5106.md
+/home/user/Nikaia/docs/briefs/performance/issue-5106.md.report.md
+docs/briefs/performance/qa/qa-task.md
+docs/briefs/performance/qa/qa-task.md.report.md
+docs/briefs/performance/qa/qa-task.report.md
+docs/briefs/performance/qa/qa-task.md
+docs/briefs/performance/qa/qa-task.md.report.md
+docs/briefs/performance/qa/qa-task.report.md
+docs/briefs/performance/qa/qa-task.md
+docs/briefs/performance/qa/qa-task.md.report.md
+docs/briefs/performance/qa/qa-task.report.md
