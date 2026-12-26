@@ -1,0 +1,52 @@
+error[NK1102]: `+` is given `i64?`, which may be `null`.
+  --> tests/a_compound_assignment_of_an_unproved_optional_is_refused.nika:5:25
+   |
+ 5 | fn count(mut b: i64?) { b += 1 }
+   |                         ^^^^^^
+   |
+   = note: A `T?` is a type of its own (Part I 2.3) and has none of `T`'s operators. It is a `T` only where a test before the use proves it is not `null`, as `x != null && x > 3` does; a `match` arm's name binds the whole `T?`.
+   = help: Say what an absent value counts as first: `(x ?? 0) + 1`, or take the value out once with `let v = x ?? return`.
+error[NK1102]: `+` is given `i64?`, which may be `null`.
+  --> tests/a_compound_assignment_of_an_unproved_optional_is_refused.nika:9:2
+   |
+ 9 | 	b += 1
+   |  ^^^^^^
+   |
+   = note: A `T?` is a type of its own (Part I 2.3) and has none of `T`'s operators. It is a `T` only where a test before the use proves it is not `null`, as `x != null && x > 3` does; a `match` arm's name binds the whole `T?`.
+   = help: Say what an absent value counts as first: `(x ?? 0) + 1`, or take the value out once with `let v = x ?? return`.
+error[NK1102]: `-` is given `i64?`, which may be `null`.
+   --> tests/a_compound_assignment_of_an_unproved_optional_is_refused.nika:12:2
+    |
+ 12 | 	p.n -= 1
+    |  ^^^^^^^^
+    |
+    = note: A `T?` is a type of its own (Part I 2.3) and has none of `T`'s operators. It is a `T` only where a test before the use proves it is not `null`, as `x != null && x > 3` does; a `match` arm's name binds the whole `T?`.
+    = help: Say what an absent value counts as first: `(x ?? 0) + 1`, or take the value out once with `let v = x ?? return`.
+error[NK1102]: `+` is given `i64?`, which may be `null`.
+   --> tests/a_compound_assignment_of_an_unproved_optional_is_refused.nika:14:2
+    |
+ 14 | 	sum += b
+    |  ^^^^^^^^
+    |
+    = note: A `T?` is a type of its own (Part I 2.3) and has none of `T`'s operators. It is a `T` only where a test before the use proves it is not `null`, as `x != null && x > 3` does; a `match` arm's name binds the whole `T?`.
+    = help: Say what an absent value counts as first: `(x ?? 0) + 1`, or take the value out once with `let v = x ?? return`.
+error[NK1102]: `+` is given `String?`, which may be `null`.
+   --> tests/a_compound_assignment_of_an_unproved_optional_is_refused.nika:16:2
+    |
+ 16 | 	s += "b"
+    |  ^^^^^^^^
+    |
+    = note: A `T?` is a type of its own (Part I 2.3) and has none of `T`'s operators. It is a `T` only where a test before the use proves it is not `null`, as `x != null && x > 3` does; a `match` arm's name binds the whole `T?`.
+    = help: Say what an absent value counts as first: `(x ?? 0) + 1`, or take the value out once with `let v = x ?? return`.
+error[NK1102]: `+` is given `i64?`, which may be `null`.
+   --> tests/a_compound_assignment_of_an_unproved_optional_is_refused.nika:19:3
+    |
+ 18 | 		b += 1
+    |   - assigned here, after the test
+ 19 | 		b += 1
+    |   ^ read here, where it may be `null`
+    |
+    = note: A `T?` is a type of its own (Part I 2.3) and has none of `T`'s operators. It is a `T` only where a test before the use proves it is not `null`, as `x != null && x > 3` does; a `match` arm's name binds the whole `T?`.
+    = note: A test before proved `b` is not `null`, but `b` is assigned after the test, and from there on it is a `T?` again.
+    = help: Say what an absent value counts as first: `(x ?? 0) + 1`, or take the value out once with `let v = x ?? return`.
+6 type errors

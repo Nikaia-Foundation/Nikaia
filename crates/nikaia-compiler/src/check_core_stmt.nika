@@ -4290,6 +4290,20 @@ fn check_core_stmt_assign[H: CheckHost](
 	// A place written to is not a copy of it (#1031).
 	state.facts.kept_fn_copies.remove(id_of(target) as i64)
 	state.narrowing.target = saved_target
+	// **`b += 1` reads `b` before it writes it**, so a proved `T?` is the `T`
+	// there (ADR-382 D1), as the read in `b = b + 1` is.
+	if op != null && check_core_stmt_a_name(target) {
+		let looked = state.reading_only
+		state.reading_only = outer
+		into = check_narrow_read_as_proved(
+			state,
+			target,
+			check_core_stmt_plain_target(world, target),
+			into,
+			span,
+		)
+		state.reading_only = looked
+	}
 	// **A `let mut` view is written through** (#976): `*c = v`, `*c += 1`,
 	// and what it is assigned is the value it views. A view of text stays
 	// one: the slot holds what its tier says, and a `String` slot owned text
@@ -4307,6 +4321,9 @@ fn check_core_stmt_assign[H: CheckHost](
 		}
 	}
 	check_narrow_written_through(state, target)
+	if op != null {
+		check_narrow_changed_in_place(state, target)
+	}
 	// **A map's slot holds its `V`**, though its index reads a `V?` (D1);
 	// an element of a `Vec[T?]` holds the `T?` it reads (#1296).
 	if check_core_stmt_a_map_index(state, target) {
@@ -4480,6 +4497,15 @@ fn check_core_stmt_assign[H: CheckHost](
 	// **A compound assignment on a map slot is written out** (ADR-collections-v4 D13).
 	if op != null {
 		check_core_a_compound_write_to_a_map_slot(state, world, host, target, span)
+	}
+	// **A `T?` has no `+=`, as it has no `+`** (Part I 2.3): neither side may
+	// be one no test proved. An element is the `NK1162` above.
+	if op != null {
+		let o: ref BinaryOp = op ?? return check_core_stmt_unit()
+		let changed: Ty = if check_core_stmt_an_index(target) { Ty::Unknown } else { into.clone() }
+		let before = state.findings.len() as i64
+		state.a_maybe_in_an_operation(o.clone(), changed, found, span)
+		check_narrow_a_proof_taken_back(state, target, value, before)
 	}
 	// **`text += x` appends a text** (#760): whether `x` is a view or owned,
 	// it goes in as a `str`.

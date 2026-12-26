@@ -378,6 +378,23 @@ pub(crate) fn check_narrow_written_through(state: &mut CheckState, expr: &Expr) 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_narrow_lent_on(state: &mut CheckState, expr: &Expr) {
+    check_narrow_written_through(state, expr);
+    let node = id_of(check_peeled(expr)) as i64;
+    let bits = nikaia_std::index::or(state.facts.narrowed_reads.get(&node), || -1);
+    if bits >= 0 && bits % 2 == 1 { state.facts.narrowed_reads.insert(node, unsafe { nikaia_std::proven::sub::<i64>(bits, 1) }); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_narrow_changed_in_place(state: &mut CheckState, target: &Expr) {
+    let node = id_of(target) as i64;
+    let bits = nikaia_std::index::or(state.facts.narrowed_reads.get(&node), || -1);
+    if bits >= 0 && bits % 2 == 0 { state.facts.narrowed_reads.insert(node, bits + 1); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_narrow_turn_begins(state: &mut CheckState, frame: i64) { state.narrowing.turns.push(CheckNarrowTurn { frame, written: state.written_at.len() as i64, handed: state.narrowing.handed_at.len() as i64, reads: state.narrowing.path_reads.len() as i64 }); }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

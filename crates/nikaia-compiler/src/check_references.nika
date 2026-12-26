@@ -262,7 +262,7 @@ impl CheckState {
 		// proved read of it is still lent `mut` out of its option
 		// (ADR-382 D5, bit 16).
 		if !viewed && self.a_name_that_changes(world, given_expr) {
-			check_narrow_written_through(self, given_expr)
+			check_narrow_lent_on(self, given_expr)
 			self.facts.relent_args.insert(id_of(given_expr) as i64)
 			return true
 		}

@@ -1140,7 +1140,7 @@ impl EmitState {
         }
         let spanned: String = if op.is_some() && self.facts.span_arithmetic.contains(&at) { emit_flow_span_into(nikaia_std::index::or(op.as_ref(), || &BinaryOp::Add)) } else { String::from("") };
         if spanned != "" { out.push(&format!("nikaia_std::time::{}(&mut ", spanned)); }
-        if self.changes_in_place(world, &scope.function, target) { out.push("*"); }
+        if self.changes_in_place(world, &scope.function, target) && !self.facts.narrowed_reads.contains_key(&node_key(target)) { out.push("*"); }
         let rebound = host.given_up_rebound(at);
         if rebound.is_some() { if nikaia_std::index::or(rebound, || false) { out.push("let mut "); } else { out.push("let "); } }
         let mut reput_place: Option<i64> = None;
@@ -1602,7 +1602,7 @@ impl EmitState {
         let ty = match self.proven_arithmetic.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         let place = matches!(target, Expr::Variable(_, _) | Expr::Field { .. });
         if !place { return Ok(false); }
-        if self.changes_in_place(world, &scope.function, target) { out.push("*"); }
+        if self.changes_in_place(world, &scope.function, target) && !self.facts.narrowed_reads.contains_key(&node_key(target)) { out.push("*"); }
         self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)?;
         out.push(" = ");
         out.open_unsafe(walk.in_program_unsafe);

@@ -682,6 +682,29 @@ fn check_narrow_written_through(mut state: CheckState, expr: ref Expr) sync {
 	}
 }
 
+/// **A `mut` parameter that is a proved read, lent on** to a `mut` parameter
+/// (#5420): the `&mut` `as_mut` hands out is the argument already, so a value
+/// that copies is not copied out of it (no bit 1).
+fn check_narrow_lent_on(mut state: CheckState, expr: ref Expr) sync {
+	check_narrow_written_through(state, expr)
+	let node = id_of(check_peeled(expr)) as i64
+	let bits = state.facts.narrowed_reads.get(node) ?? -1
+	if bits >= 0 && bits % 2 == 1 {
+		state.facts.narrowed_reads.insert(node, bits - 1)
+	}
+}
+
+/// **The place a compound assignment changes** (`b += 1`), where it is a
+/// proved read: the value in the option, `(*b.as_mut().unwrap())`, whether it
+/// copies (bit 1) or is text, which `+=` appends to in place.
+fn check_narrow_changed_in_place(mut state: CheckState, target: ref Expr) sync {
+	let node = id_of(target) as i64
+	let bits = state.facts.narrowed_reads.get(node) ?? -1
+	if bits >= 0 && bits % 2 == 0 {
+		state.facts.narrowed_reads.insert(node, bits + 1)
+	}
+}
+
 /// **A loop begins** at `frame`: what is written in it from here
 /// on is weighed against the path reads in it (`check_narrow_turn_ends`).
 fn check_narrow_turn_begins(mut state: CheckState, frame: i64) sync {

@@ -166,7 +166,7 @@ impl CheckState {
         let read_only = self.a_read_only_part(world, given_expr) && check_steps_fits(&mut *self, &unviewed_type(found), want);
         if !(read_only || self.fits_through_deref(world, found, want) || viewed && check_steps_fits(&mut *self, &unviewed_type(found), want) || hands_a_run(found, want)) { return false; }
         if !viewed && self.a_name_that_changes(world, given_expr) {
-            check_narrow_written_through(&mut *self, given_expr);
+            check_narrow_lent_on(&mut *self, given_expr);
             self.facts.relent_args.insert(id_of(given_expr) as i64);
             return true;
         }

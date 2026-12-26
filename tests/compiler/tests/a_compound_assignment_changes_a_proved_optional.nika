@@ -1,0 +1,45 @@
+// A compound assignment reads its place before it writes it, so a `T?` a test
+// proved is the `T` there (ADR-382 D1): `b += 1` as `b = b + 1`. Found beside
+// #5420.
+struct P { n: i64?, s: String? }
+
+fn count(mut b: i64?) { if b != null { b += 1 } }
+
+fn add(mut p: P) {
+	if p.n != null { p.n += 10 }
+	if p.s != null { p.s += "c" }
+}
+
+fn append(mut s: String?) {
+	if s == null { return }
+	s += "!"
+}
+
+fn main() throws {
+	let mut b: i64? = 4
+	if b != null { b += 1 }
+	count(b)
+	println(b ?? 0)
+	if b != null { b *= 3 }
+	if b != null { b <<= 1 }
+	println(b ?? 0)
+	let mut none: i64? = null
+	count(none)
+	println(none ?? -1)
+	let mut f: f64? = 1.5
+	if f != null { f /= 2.0 }
+	println(f ?? 0.0)
+	let mut s: String? = "a"
+	if s != null { s += "b" }
+	append(s)
+	println(s ?? "")
+	let mut p = P { n: 1, s: "a" }
+	if p.s != null { p.s += "b" }
+	add(p)
+	println(p.n ?? 0)
+	println(p.s ?? "")
+	let more: i64? = 5
+	let mut sum = 1
+	if more != null { sum += more }
+	println(sum)
+}

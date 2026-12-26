@@ -2414,6 +2414,12 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     let mut into = check_core_expr(state, world, host, target, span);
     state.facts.kept_fn_copies.remove(&(id_of(target) as i64));
     state.narrowing.target = saved_target;
+    if op.is_some() && check_core_stmt_a_name(target) {
+        let looked = state.reading_only;
+        state.reading_only = outer;
+        into = check_narrow_read_as_proved(state, target, &check_core_stmt_plain_target(world, target), &into, span);
+        state.reading_only = looked;
+    }
     if state.a_mut_view_name(world, target) {
         state.facts.view_derefs.insert(node_key(target));
         let of_text = match into {
@@ -2423,6 +2429,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         if state.a_text_slot_name(world, target) { into = Ty::Named { name: nikaia_std::block::Text::from(TEXT.to_string()), args: vec![], view: false }; } else if !of_text { into = unviewed_type(&into); }
     }
     check_narrow_written_through(state, target);
+    if op.is_some() { check_narrow_changed_in_place(state, target); }
     if check_core_stmt_a_map_index(&state, target) {
         let slot: Ty = match into {
             Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
@@ -2507,6 +2514,13 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     let written = check_walked_written(value, world.words);
     state.a_write_that_skips_the_door(world, target, &into, &written, span);
     if op.is_some() { check_core_a_compound_write_to_a_map_slot(state, world, host, target, span); }
+    if op.is_some() {
+        let o: &BinaryOp = match op { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
+        let changed: Ty = if check_core_stmt_an_index(target) { Ty::Unknown } else { into.clone() };
+        let before = state.findings.len() as i64;
+        state.a_maybe_in_an_operation(&o.clone(), &changed, &found, span);
+        check_narrow_a_proof_taken_back(state, target, value, before);
+    }
     if op.is_some() && is_text_type(&into.unseen()) {
         let o: &BinaryOp = match op { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
         if check_core_ops_add(&o.clone()) { let added = state.facts.appended_texts.insert(span.start as i64); }
