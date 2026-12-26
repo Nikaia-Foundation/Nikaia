@@ -1,0 +1,36 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 11498
+STOP-HOOK watch 2026-12-26T07:25:49Z: emptied in /root, written 1490 s ago, container up 1517 s
+STOP-HOOK start 2026-12-26T07:25:49Z: already empty in /root
+RESUME 9e32344e from drive-backup/prover: 0 commits, 220 lane files
+BACKUP 286bc443 and docs/briefs/prover pushed to drive-backup/prover
+QUEUED-FLAG +#5216
+QUEUED-FLAG +#5396
+QUEUED-FLAG +#5217
+QUEUED-FLAG +#5218
+QUEUED-FLAG +#5219
+QUEUED-FLAG +#4985
+QUEUED-FLAG +#5220
+QUEUED-FLAG +#5221
+QUEUED-FLAG +#5222
+QUEUED-FLAG +#5223
+QUEUED-FLAG +#5226
+QUEUED-FLAG +#5224
+QUEUED-FLAG +#5225
+QUEUED-FLAG +#5227
+QUEUED-FLAG +#5194
+QUEUED-FLAG +#4400
+BINS 286bc443f66a made
+WATCH the driver 11498 runs: watched
+builder done b6a4910d report /home/user/Nikaia/docs/briefs/prover/issue-5216.md.report.md cost 6.2857876 turns 9
+COMMENT #4045 issue-5216
+BACKUP b6a4910d and docs/briefs/prover pushed to drive-backup/prover
+BACKUP b6a4910d and docs/briefs/prover pushed to drive-backup/prover
+MERGE walk version 58.2, 59.0: 60.0
+CLEANUP after the ledgers freed 1510 MB, 45697 MB free: target/ledger-target/fast/incremental 1691 MB, 0 stale sandboxes
+MERGE timing build 410s, round 1 build 1s, lower-std 318s, round 2 build 48s, lower-std 302s, badges 1s, ledgers 136s, total 1221s
+MERGE 90aeebbb re-lowered crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/bounds_proven.rs
+MERGE 90aeebbb pulled 88 commits
+RESTART drive: the merge brought scripts/drive.nika
+STOP-HOOK start 2026-12-26T10:11:22Z: already empty in /root
+RESUME b6a4910d from drive-backup/prover: 0 commits, 0 lane files
