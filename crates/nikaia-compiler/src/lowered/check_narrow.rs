@@ -390,7 +390,7 @@ pub(crate) fn check_narrow_lent_on(state: &mut CheckState, expr: &Expr) {
 pub(crate) fn check_narrow_changed_in_place(state: &mut CheckState, target: &Expr) {
     let node = id_of(target) as i64;
     let bits = nikaia_std::index::or(state.facts.narrowed_reads.get(&node), || -1);
-    if bits >= 0 && bits % 2 == 0 { state.facts.narrowed_reads.insert(node, bits + 1); }
+    if bits >= 0 && bits < 512 && bits % 2 == 0 { state.facts.narrowed_reads.insert(node, unsafe { nikaia_std::proven::add::<i64>(bits, 1) }); }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -700,7 +700,7 @@ fn check_narrow_lent_on(mut state: CheckState, expr: ref Expr) sync {
 fn check_narrow_changed_in_place(mut state: CheckState, target: ref Expr) sync {
 	let node = id_of(target) as i64
 	let bits = state.facts.narrowed_reads.get(node) ?? -1
-	if bits >= 0 && bits % 2 == 0 {
+	if bits >= 0 && bits < 512 && bits % 2 == 0 {
 		state.facts.narrowed_reads.insert(node, bits + 1)
 	}
 }
