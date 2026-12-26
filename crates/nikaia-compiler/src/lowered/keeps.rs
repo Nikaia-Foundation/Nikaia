@@ -2188,10 +2188,51 @@ pub(crate) const KEEPS_SCALARS: [&str; 15] = ["i8", "i16", "i32", "i64", "isize"
 
 pub(crate) fn no_uses() -> Uses { Uses { kept: collections::BTreeSet::new(), passed: vec![] } }
 
-pub fn keeps_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) -> KeepsColumn {
+#[inline(always)]
+pub(crate) fn hand_to_the_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, method: &Item, owner: &str, uses: &mut Uses) {
+    match method {
+        Item::Fn { name, receiver, args, .. } => {
+            let name = *name;
+            let own = view.text(match name { Some(__nikaia_value) => __nikaia_value, None => return });
+            let first: i64 = if receiver.is_some() { 1 } else { 0 };
+            let mut at: i64 = 0;
+            for arg in args.iter() {
+                if by_value(arg) { uses.passed.push(Passed { parameter: view.text(arg.name), callee: format!("{}::{}", owner, own), at: unsafe { nikaia_std::proven::add::<i64>(at, first) } }); }
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+            }
+        },
+        _ => { },
+    }
+}
+
+pub fn keeps_unit_bodies(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ledger: &Ledger, library: &Ledger, own_methods: &MethodIndex, library_methods: &MethodIndex, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<Vec<Option<KeepsFound>>> {
+    let indexes = KeepsIndexes { own: own_methods, library: library_methods };
+    let mut out: Vec<Vec<Option<KeepsFound>>> = vec![];
+    out.reserve(view.items.iter().size_hint().0); for item in view.items.iter() {
+        let mut found: Vec<Option<KeepsFound>> = vec![];
+        match &item.node {
+            Item::Fn { .. } => { found.push(keeps_uses_of(view, &item.node, None, ledger, library, &indexes, resolved, &mut *holes_of)); },
+            Item::Impl { trait_name, target, methods, .. } => {
+                let trait_name = *trait_name;
+                let target_name = view.text(target.name);
+                found.reserve(methods.iter().size_hint().0); for method in methods.iter() {
+                    let mut answer = keeps_uses_of(view, &method.node, Some(&target_name), ledger, library, &indexes, resolved, &mut *holes_of);
+                    if trait_name.is_some() && answer.is_some() { hand_to_the_trait(view, &method.node, &view.text(match trait_name { Some(__nikaia_value) => __nikaia_value, None => continue }), &mut answer.as_mut().unwrap().uses); }
+                    found.push(answer);
+                }
+            },
+            _ => { },
+        }
+        out.push(found);
+    }
+    out
+}
+
+pub fn keeps_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>, bodies_of: &mut impl ::core::ops::FnMut(&Ledger, &MethodIndex, &MethodIndex) -> Vec<Vec<Vec<Option<KeepsFound>>>>) -> KeepsColumn {
     let own_methods = method_index(&ledger);
     let library_methods = method_index(library);
     let indexes = KeepsIndexes { own: &own_methods, library: &library_methods };
+    let mut bodies = bodies_of(&ledger, &own_methods, &library_methods);
     let mut graph: collections::BTreeMap<String, Uses> = collections::BTreeMap::new();
     let mut package = PackageTypes::empty();
     for view in units.iter() { declare_unit(view.words, view.items, &mut package); }
@@ -2199,14 +2240,9 @@ pub fn keeps_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, 
     let mut impl_rows: Vec<KeepsImplRow<'_>> = vec![];
     let mut counted: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     let mut unit: i64 = 0;
-    for view in units.iter() {
-        for item in view.items.iter() {
+    for (view, items_found) in units.iter().zip(bodies.iter()) {
+        for (item, found_in) in view.items.iter().zip(items_found.iter()) {
             match &item.node {
-                Item::Fn { .. } => {
-                    let found = match keeps_uses_of(view, &item.node, None, &ledger, library, &indexes, resolved, &mut |e| { holes_of(unit, e) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    if !found.counted.is_empty() { counted.insert(nikaia_std::block::Text::from(found.key.to_string()), found.counted.copy_owned()); }
-                    graph.insert(nikaia_std::block::Text::from(found.key.to_string()), found.uses);
-                },
                 Item::Impl { trait_name, target, methods, .. } => {
                     let trait_name = *trait_name;
                     let target_name = view.text(target.name);
@@ -2214,28 +2250,21 @@ pub fn keeps_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, 
                         None => String::from(""),
                         Some(t) => view.text(t),
                     };
-                    for method in methods.iter() {
-                        let mut found = match keeps_uses_of(view, &method.node, Some(&target_name), &ledger, library, &indexes, resolved, &mut |e| { holes_of(unit, e) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    for (method, answer) in methods.iter().zip(found_in.iter()) {
+                        let found = match answer { Some(__nikaia_value) => __nikaia_value, None => continue };
                         if trait_name.is_some() {
                             match &method.node {
-                                Item::Fn { name, receiver, args, .. } => {
+                                Item::Fn { name, receiver, .. } => {
                                     let name = *name;
                                     let own = view.text(match name { Some(__nikaia_value) => __nikaia_value, None => continue });
                                     let at_trait = format!("{}::{}", owner, own);
                                     let first: i64 = if receiver.is_some() { 1 } else { 0 };
-                                    let mut at: i64 = 0;
-                                    for arg in args.iter() {
-                                        if by_value(arg) { found.uses.passed.push(Passed { parameter: view.text(arg.name), callee: nikaia_std::block::Text::from(at_trait.to_string()), at: unsafe { nikaia_std::proven::add::<i64>(at, first) } }); }
-                                        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-                                    }
                                     add_impl(&mut impls_of, &at_trait, &found.key);
                                     impl_rows.push(KeepsImplRow { unit, method, target: nikaia_std::block::Text::from(target_name.to_string()), key: nikaia_std::block::Text::from(found.key.to_string()), trait_name: nikaia_std::block::Text::from(owner.to_string()), at_trait, first });
                                 },
                                 _ => { },
                             }
                         }
-                        if !found.counted.is_empty() { counted.insert(nikaia_std::block::Text::from(found.key.to_string()), found.counted.copy_owned()); }
-                        graph.insert(nikaia_std::block::Text::from(found.key.to_string()), found.uses);
                     }
                 },
                 Item::Trait { name, methods, .. } => {
@@ -2264,6 +2293,15 @@ pub fn keeps_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, 
             }
         }
         unit += 1;
+    }
+    for mut items_found in bodies.into_iter() {
+        for mut found_in in items_found.into_iter() {
+            for answer in found_in.into_iter() {
+                let found = match answer { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if !found.counted.is_empty() { counted.insert(nikaia_std::block::Text::from(found.key.to_string()), found.counted); }
+                graph.insert(found.key, found.uses);
+            }
+        }
     }
     for view in units.iter() {
         for item in view.items.iter() {
@@ -2560,7 +2598,7 @@ pub(crate) fn keeps_a_whole_copy(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
                     Stmt::Expr(e) => match keeps_a_pushed_copy(view, e, &element, places) { Some(__nikaia_value) => __nikaia_value, None => return None },
                     _ => return None,
                 };
-                if place.is_some() && ::core::convert::AsRef::<str>::as_ref(&(place.as_ref().unwrap())) != ::core::convert::AsRef::<str>::as_ref(&(into)) { return None; }
+                if place.is_some() && ::core::convert::AsRef::<str>::as_ref(&(place.as_deref().unwrap())) != ::core::convert::AsRef::<str>::as_ref(&(into)) { return None; }
                 place = Some(into);
             }
             return Some(format!("{}:{}:{}", parameter, match place { Some(__nikaia_value) => __nikaia_value, None => return None }, element));

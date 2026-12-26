@@ -854,6 +854,14 @@ fn declare_items(
 						fields,
 						is_extern,
 					)
+					// The order a consumer binds the arguments of
+					// `Pair[i64, String]` in, where the fields do not say it.
+					let declared: Vec[String] = generics.iter().map(fn(generic) {
+						view.text(generic.name)
+					}).collect()
+					if type_params(contract) != declared {
+						contract.params = declared
+					}
 					for (at, f) in fields.iter().enumerate() {
 						// A literal is its own text; anything else is
 						// computed with the options' defaults (ADR-331 D5,
@@ -1360,6 +1368,9 @@ pub trait LedgerInferHost {
 	/// Every unit checked against the package's declarations in `ledger`,
 	/// with the other units beside it.
 	fn check_units(ref self, ledger: ref Ledger) sync
+	/// The units at `ats` checked again, against `ledger`; what the others'
+	/// check found stands.
+	fn check_units_again(ref self, ledger: ref Ledger, ats: ref Vec[i64]) sync
 	/// The functions whose result comes from outside, by the ledger's key,
 	/// as the units' check found them (#1573).
 	fn outside_results(ref self) -> collections::BTreeSet[String] sync
@@ -1430,17 +1441,15 @@ fn ledger_error_sets_named(typed: ref Ledger, ledger: ref Ledger) -> bool {
 	return typed.code_throws != ledger.code_throws
 }
 
-/// **Whether a unit of the package catches an error** (#3817): a `catch`
-/// in a function, a method, a test, a bench or a build-time value.
-fn ledger_units_catch(units: ref Vec[ParsedView]) -> bool {
-	for view in units {
-		for item in view.items {
-			if item_catches(item.node, view.words) {
-				return true
-			}
+/// The places of the units with a `catch` in them.
+fn ledger_units_catching(units: ref Vec[ParsedView]) -> Vec[i64] {
+	let mut catching: Vec[i64] = []
+	for (at, view) in units.iter().enumerate() {
+		if view.items.iter().any(fn(item) { item_catches(item.node, view.words) }) {
+			catching.push(at)
 		}
 	}
-	return false
+	return catching
 }
 
 fn item_catches(item: ref Item, words: ref winnow_grammar::InternerContext) -> bool {
@@ -1523,13 +1532,14 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	// (ADR-views-v5 D37): the walk reads `lands`, and the lowering asks with
 	// it filled, so a proof made without it is walked again there.
 	ledger_lands_first(ledger, units.len(), host)
-	// **Only where a unit catches** (#3817): a unit with no `catch` reads no
-	// caught error, and checking every unit again costs what the first
-	// check did.
+	// **Only the units that catch** (#3817): a unit with no `catch` reads no
+	// caught error, so its first check stands, and checking every unit again
+	// costs what the first check did.
 	let mut typed = ledger.clone()
 	host.infer_throws(typed)
-	if ledger_units_catch(units) && ledger_error_sets_named(typed, ledger) {
-		host.check_units(typed)
+	let catching = ledger_units_catching(units)
+	if !catching.is_empty() && ledger_error_sets_named(typed, ledger) {
+		host.check_units_again(typed, catching)
 	}
 	host.infer_panics(ledger, typed)
 	// `keeps` works `lands` out again, on the settled columns.

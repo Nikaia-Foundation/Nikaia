@@ -5,8 +5,8 @@
 // The sixth piece of the compiler moved from Rust to Nikaia (0.0.258), by
 // ADR-rust-boundary-1's route and on ADR-294's road: lowered ahead of time by
 // `nikaia lower-std` to `ledger.rs` beside it, `include!`d as
-// `nikaia_compiler::ledger`, and called from the compiler's
-// `Ledger::parse`, which is left holding what each key *means*.
+// `nikaia_compiler::ledger`, and called from the rest of
+// the compiler, which is left holding what each key *means*.
 //
 // This is the half of the reader that knows the file's shape and nothing of
 // its words: which lines are comments, which open a table and what the table
@@ -24,7 +24,7 @@
 //
 // **What each key means is read here too** (0.0.292, ADR-294 step (c)):
 // `read` fills the ledger's records, which `ty.nika` declares and this module
-// reads beside itself, and the compiler's `Ledger::parse` is a call to it.
+// reads beside itself, and the compiler's readers call it.
 
 use std::collections
 use std::text
@@ -700,6 +700,8 @@ fn function_key(
 fn type_key(mut entry: TypeContract, key: String, value: ref String, n: i64) throws {
 	if key == "pub" {
 		entry.public = value == "true"
+	} else if key == "params" {
+		entry.params = entries(value, n)
 	} else if key == "crosses" {
 		// Refused rather than guessed at: a third spelling is a claim somebody
 		// meant to make, and reading it as either would put a promise or a
@@ -2084,6 +2086,16 @@ fn replace_ref(text: String, by: String) -> String {
 	}
 	out.push_str(ref slice(c, from, c.len()))
 	return out
+}
+
+/// **A type's parameters in the order its arguments are written**
+/// (ADR-288, ADR-295 D2): `params` where the entry says it, else the order its
+/// fields first name them in.
+pub fn type_params(contract: ref TypeContract) -> Vec[String] sync {
+	if contract.params.len() > 0 {
+		return contract.params.clone()
+	}
+	return variables(contract.fields.iter().map(fn(field) { field.ty.text() }).join(" "))
 }
 
 // Every `$T` in `text`, by name, in the order each first appears.

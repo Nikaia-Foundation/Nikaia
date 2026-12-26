@@ -175,7 +175,7 @@ pub(crate) fn check_core_places_a_named_field(state: &mut CheckState, world: &Ch
         if found.name == field {
             state.field_is_reachable(ty, found, span);
             if a_field_of_static_text(&world.here, ty, field) { state.facts.static_field_reads.insert(id_of(expr) as i64); }
-            return substitute(&found.ty, &state.arguments_of(on));
+            return substitute(&found.ty, &state.arguments_of(world, on));
         }
     }
     state.no_such_field(ty, field, &fields, span);
@@ -720,9 +720,8 @@ pub(crate) fn check_core_struct_literal<H: CheckHost>(state: &mut CheckState, wo
         let o = match owner { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         return check_core_places_named(o);
     }
-    let order = state.struct_parameters.get(nikaia_std::index::as_text(&name));
-    if order.is_none() { return check_core_places_named(&name); }
-    let parameters = match order { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+    let parameters = state.parameters_of(world, &name);
+    if parameters.is_empty() { return check_core_places_named(&name); }
     let mut args: Vec<Ty> = vec![];
     args.reserve(parameters.iter().size_hint().0); for p in parameters.iter() { args.push(check_core_places_bound(&bound, p)); }
     Ty::Named { name, args, view: false }

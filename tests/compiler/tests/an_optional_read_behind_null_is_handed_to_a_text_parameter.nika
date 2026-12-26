@@ -1,0 +1,43 @@
+// #4183: a list's or a map's read behind `?? null` is the same option of a view
+// the read alone is, so it is handed to a `String?` parameter alike, inline or
+// bound to a name first.
+use std::collections
+
+fn told(word: String?) -> String {
+	return (word ?? "none").clone()
+}
+
+fn made(word: String) -> String {
+	return f"{word}"
+}
+
+fn main() throws {
+	let words: Vec[String?] = ["a", null]
+	println(told(words.first() ?? null))
+	let first = words.first() ?? null
+	println(told(first))
+	let last = words.last() ?? null
+	println(told(last))
+	let one = words.get(0) ?? null
+	println(told(one))
+	println(told(words.get(1) ?? null))
+
+	let owned = [made("b"), made("c")]
+	let head = owned.first() ?? null
+	println(told(head))
+	println(told(owned.last() ?? null))
+
+	let views = ["d"]
+	let view = views.first() ?? null
+	println(told(view))
+	println(told(views.last() ?? null))
+
+	let mut named: collections::HashMap[String, String] = collections::HashMap()
+	named["k"] = made("e")
+	let got = named.get("k") ?? null
+	println(told(got))
+	println(told(named.get("k") ?? null))
+	let at = named["k"] ?? null
+	println(told(at))
+	println(told(named["x"] ?? null))
+}

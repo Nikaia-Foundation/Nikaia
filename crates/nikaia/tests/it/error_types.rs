@@ -21,7 +21,6 @@
 //! the sets the ledger records.
 
 use crate::common;
-use nikaia::testing::contracts::{Ledger, LedgerOps};
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -36,7 +35,9 @@ fn lowered(source: &str) -> String {
 
 fn throws_of(source: &str, of: &str) -> Vec<String> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    Ledger::infer(&parsed).functions[of].fails_with.clone()
+    nikaia::contracts::infer(&parsed).functions[of]
+        .fails_with
+        .clone()
 }
 
 /// Part I 7.1's error type, with both variant shapes it writes.
@@ -241,7 +242,9 @@ fn a_variant_of_a_librarys_type_names_the_type() {
                   }\n\
                   fn main() { }\n";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let throws = Ledger::infer(&parsed).functions["boom"].fails_with.clone();
+    let throws = nikaia::contracts::infer(&parsed).functions["boom"]
+        .fails_with
+        .clone();
     assert_eq!(throws, vec!["io::IoError".to_text()], "{throws:#?}");
 }
 

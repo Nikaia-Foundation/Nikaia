@@ -15,7 +15,6 @@
 //! read stays a read does.
 
 use crate::common;
-use nikaia::testing::contracts::{Ledger, LedgerOps};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
@@ -24,7 +23,7 @@ use std::process::Command;
 /// What the ledger says one function keeps, after the inference.
 fn keeps(source: &str, name: &str) -> Vec<String> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let ledger = Ledger::infer(&parsed);
+    let ledger = nikaia::contracts::infer(&parsed);
     ledger.functions[name].keeps.clone()
 }
 
@@ -78,7 +77,7 @@ fn a_parameter_returned_as_a_view_is_not_kept() {
     assert!(keeps(source, "same").is_empty());
 
     let parsed = parse_to_ast(source).expect("the source parses");
-    let ledger = Ledger::infer(&parsed);
+    let ledger = nikaia::contracts::infer(&parsed);
     assert_eq!(
         ledger.functions["same"].borrows,
         ["text"],
@@ -365,19 +364,22 @@ fn the_column_renders_and_parses_back() {
          fn wrap(ids: Vec[i64]) -> Row { return Row { ids: ids } }",
     )
     .expect("the source parses");
-    let ledger = Ledger::infer(&parsed);
-    let rendered = ledger.render();
+    let ledger = nikaia::contracts::infer(&parsed);
+    let rendered = nikaia_compiler::ledger_text::ledger_text(&ledger);
     assert!(rendered.contains("keeps = [\"ids\"]"), "{rendered}");
 
-    let read = Ledger::parse(&rendered).expect("its own output parses");
+    let read = nikaia_compiler::ledger::read(&rendered).expect("its own output parses");
     assert_eq!(read.functions["wrap"].keeps, ["ids"]);
-    assert_eq!(read.render(), rendered);
+    assert_eq!(nikaia_compiler::ledger_text::ledger_text(&read), rendered);
 
     // And a function that keeps nothing writes no line, so no existing ledger
     // grows a column of falses.
     let plain = parse_to_ast("fn width(text: String) -> i64 { return text.len() as i64 }")
         .expect("the source parses");
-    assert!(!Ledger::infer(&plain).render().contains("keeps"));
+    assert!(
+        !nikaia_compiler::ledger_text::ledger_text(&nikaia::contracts::infer(&plain))
+            .contains("keeps")
+    );
 }
 
 // --- A field handed out of a lent parameter ---

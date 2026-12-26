@@ -1704,6 +1704,19 @@ impl EmitState {
 			out.push(")")
 			return
 		}
+		// **A name that is a view beside a view** (#4183): Rust reads through a
+		// `&&T` where it knows the `&T` asked for, never through `.into()`.
+		match self.facts.viewed_fallbacks.get(node_key(node)) {
+			null => {},
+			called => {
+				out.push(if called { "(" } else { "nikaia_std::index::or(" })
+				self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+				out.push(if called { ").unwrap_or_else(|| " } else { ", || " })
+				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
+				out.push(")")
+				return
+			},
+		}
 		out.push("nikaia_std::index::or(")
 		// **A list's optional text is lent** (#342): the read is a place, and `&` in
 		// front of it borrows the element.

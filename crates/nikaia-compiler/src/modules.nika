@@ -1616,12 +1616,12 @@ fn modules_is_file(path: ref fs::Path) -> bool {
 }
 
 /// What a package's ledger asks of the compiler (M3a): reading a ledger stays
-/// Rust (`LedgerOps`).
+/// Rust (`contracts::read_beside`).
 pub trait ModulesLedgerHost {
-	/// The ledger at `path`, where it is there and parses (`Ledger::read_beside`).
+	/// The ledger at `path`, where it is there and parses (`contracts::read_beside`).
 	fn read_beside(ref self, path: ref fs::Path) -> Ledger? sync
 	/// The header this compiler writes on a ledger it derives, and nothing
-	/// in it (`Ledger::empty`): its format version and its inference.
+	/// in it (`ledger_empty`): its format version and its inference.
 	fn this_compiler(ref self) -> Ledger sync
 }
 
@@ -1804,7 +1804,7 @@ pub struct ModulesInferred {
 /// path and text through, and infers a run of them, named by the place of
 /// its first unit and the place after its last.
 pub trait ModulesProgramHost[P: EmitHolesHost] {
-	/// A ledger with no entries (`Ledger::empty`).
+	/// A ledger with no entries (`ledger_empty`).
 	fn empty_ledger(ref self) -> Ledger sync
 	/// `std`'s ledger, with what `[package] described` names over it (#1976):
 	/// the library the inference reads.
