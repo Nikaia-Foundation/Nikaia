@@ -875,7 +875,8 @@ pub fn proven_kept(
 ) -> Option<Proven> {
     let kept = LEDGER_PROOFS.lock().ok()?;
     let (question, proven) = kept.as_ref()?.get(&unit_of(parsed))?;
-    (*question == question_of(parsed, beside, facts, ledgers, alike.map(|(a, _)| a))).then(|| proven.clone())
+    (*question == question_of(parsed, beside, facts, ledgers, alike.map(|(a, _)| a)))
+        .then(|| proven.clone())
 }
 
 /// **The report's proof, kept for the lowering after it** (#3114): the

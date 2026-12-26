@@ -488,13 +488,14 @@ fn check_core_leaves_a_deep_element_handed_back[H: CheckHost](
 		return
 	}
 	let what = written_expression(world.words, value)
-	check_core_leaves_an_element_read_given_away(
+	check_core_leaves_an_element_refused(
 		state,
-		what,
+		held,
 		written_expression(world.words, list),
 		written_expression(world.words, element),
 		what,
 		part,
+		false,
 		span,
 	)
 }

@@ -238,7 +238,7 @@ pub(crate) fn check_core_leaves_a_deep_element_handed_back<H: CheckHost>(state: 
     };
     if ty.is_a_view() || !state.does_not_copy(world, &held) { return; }
     let what = written_expression(world.words, value);
-    check_core_leaves_an_element_read_given_away(state, &what, &written_expression(world.words, list), &written_expression(world.words, element), &what, part, span);
+    check_core_leaves_an_element_refused(state, &held, &written_expression(world.words, list), &written_expression(world.words, element), &what, part, false, span);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
