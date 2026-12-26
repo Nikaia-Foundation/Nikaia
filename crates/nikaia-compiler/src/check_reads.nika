@@ -656,8 +656,8 @@ impl CheckState {
 		if (ty.is_a_view() && !copied)
 			|| a_string
 			|| self.facts.bytes_cuts.contains(id_of(given) as i64) {
-				return
-			}
+			return
+		}
 		// **So are a text's `.bytes`, a name a `let` bound to them, and a
 		// parameter the function is lent** (#3776), as in the brackets
 		// (`a_key_read_as_it_is`). A list's `contains` wants `&T` itself.
@@ -1061,7 +1061,9 @@ impl CheckState {
 fn check_reads_list_of_runs(on: ref Ty) -> bool {
 	let item: Ty = match on {
 		Ty::Named { name, args, .. } => {
-			if (name == "Vec" || name == ARRAY) && args.len() == 1 { args[0].clone() } else {
+			if (name == "Vec" && args.len() == 1) || (name == ARRAY && args.len() >= 1) {
+				args[0].clone()
+			} else {
 				return false
 			}
 		},

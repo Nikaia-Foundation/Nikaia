@@ -534,26 +534,30 @@ pub(crate) fn project_tests_running(total: i64) -> Result<(), nikaia_std::error:
     Ok(())
 }
 
-pub fn project_tests_result(total: i64, failed: i64) -> Result<i32, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
+pub fn project_tests_result(total: i64, failed: i64, taken: i64) -> Result<i32, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
     let passed = total - failed;
     let said = match failed == 0 {
         true => "ok",
         false => "FAILED",
     };
-    nikaia_std::io::println(format_args!("\ntest result: {}. {} passed; {} failed", said, passed, failed))?;
+    let kept = match taken == 0 {
+        true => String::from(""),
+        false => format!("; {} taken from their last run", taken),
+    };
+    nikaia_std::io::println(format_args!("\ntest result: {}. {} passed; {} failed{}", said, passed, failed, kept))?;
     Ok(match failed == 0 {
         true => 0,
         false => 1,
     })
 }
 
-pub async fn project_tests_finish(root: &std::path::Path, total: i64, programs: &[ProgramTest], failed: &[ProjectTestsFailed], known: bool, details: bool) -> Result<i32, std::boxed::Box<dyn std::error::Error>> {
+pub async fn project_tests_finish(root: &std::path::Path, total: i64, programs: &[ProgramTest], failed: &[ProjectTestsFailed], known: bool, details: bool, taken: i64) -> Result<i32, std::boxed::Box<dyn std::error::Error>> {
     if known {
         if details { project_tests_report_failures(failed)?; }
         return Ok(project_tests_promote_known(root, programs, failed).await?);
     }
     project_tests_report_failures(failed)?;
-    Ok(project_tests_result(total, failed.len() as i64)?)
+    Ok(project_tests_result(total, failed.len() as i64, taken)?)
 }
 
 pub(crate) fn project_tests_program_endings() -> Vec<&'static str> { vec![".nika", ".stdout", ".stderr", ".stops", ".bounds", ".asserts", ".sharing", ".stdin"] }
@@ -998,7 +1002,7 @@ pub trait ProjectTestsProgramHost {
     fn compiler(&self, verb: &str, setting: &str, project: &std::path::Path, dir: &std::path::Path, own: &std::path::Path, stdin: &[u8], within: i64, processes: i64, main: &std::path::Path, deny: bool) -> Result<ProjectTestsRan, std::boxed::Box<dyn std::error::Error>>;
     fn explained(&self, args: &[String], entry: &std::path::Path, own: &std::path::Path, main: &std::path::Path) -> Result<Bytes, std::boxed::Box<dyn std::error::Error>>;
     fn built(&self, setting: &str, project: &std::path::Path, dir: &std::path::Path, own: &std::path::Path, stdin: &[u8], within: i64, processes: i64, main: &std::path::Path) -> Result<Option<ProjectTestsRan>, std::boxed::Box<dyn std::error::Error>>;
-    fn batched(&self, setting: &str, project: &std::path::Path, own: &std::path::Path, list: &std::path::Path, within: i64, main: &std::path::Path) -> Result<ProjectTestsBatchBuilt, std::boxed::Box<dyn std::error::Error>>;
+    fn batched(&self, setting: &str, project: &std::path::Path, own: &std::path::Path, list: &std::path::Path, within: i64, main: &std::path::Path, keys: bool) -> Result<ProjectTestsBatchBuilt, std::boxed::Box<dyn std::error::Error>>;
     fn ran_batched(&self, setting: &str, binary: &std::path::Path, name: &str, dir: &std::path::Path, own: &std::path::Path, stdin: &[u8], within: i64, processes: i64, main: &std::path::Path) -> Result<ProjectTestsRan, std::boxed::Box<dyn std::error::Error>>;
 }
 
@@ -1080,58 +1084,167 @@ pub(crate) fn project_tests_batch_carrier() -> &'static str { "grammar Carrier {
 
 pub(crate) fn project_tests_pinned(program: &ProgramTest) -> bool { program.stderr.is_some() || program.stops.is_some() }
 
-pub async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, programs: &[ProgramTest], root: &std::path::Path, setting: &str, own: &std::path::Path) -> Result<collections::BTreeMap<String, ProjectTestsBatched>, std::boxed::Box<dyn std::error::Error>> {
+pub(crate) async fn project_tests_placed(file: &std::path::Path, bytes: &[u8]) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
+    match project_tests_written(file).await {
+        None => { },
+        Some(ref there) => { if there == bytes { return Ok(()); } },
+    }
+    fs::write(file, &fs::Root::Anywhere, bytes, false, true).await?;
+    Ok(())
+}
+
+pub(crate) fn project_tests_shared_entry(shared: &std::path::Path, name: &str) -> fs::Path { nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(shared), std::path::Path::new(&("programs")))), std::path::Path::new(&(name)))), std::path::Path::new(&("src")))), std::path::Path::new(&("main.nika"))) }
+
+pub(crate) async fn project_tests_carrier_at(root: &std::path::Path, project: &std::path::Path, manifest: &str) -> Result<(), __NikaiaThrows_ProjectTestsRefusal__io_IoError> {
+    fs::create_dir(&nikaia_std::fs::path::join(&(project), std::path::Path::new(&("src"))), &fs::Root::Anywhere, true)?;
+    project_tests_placed(&nikaia_std::fs::path::join(&(project), std::path::Path::new(&("nikaia.toml"))), &manifest.as_bytes().copy_of()).await?;
+    project_tests_contracts_copied(root, project).await?;
+    project_tests_placed(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(project), std::path::Path::new(&("src")))), std::path::Path::new(&("main.nika"))), &project_tests_batch_carrier().as_bytes().copy_of()).await?;
+    Ok(())
+}
+
+pub(crate) async fn project_tests_listed(programs: &[ProgramTest], root: &std::path::Path, shared: &std::path::Path, manifest: &str) -> Result<String, __NikaiaThrows_ProjectTestsRefusal__io_IoError> {
+    let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    lines.reserve_in(programs.iter().size_hint().0, nikaia_std::block::place::Block); for program in programs.iter() {
+        let entry = project_tests_shared_entry(shared, &program.name);
+        let at = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(shared), std::path::Path::new(&("programs")))), std::path::Path::new(&(program.name)));
+        fs::create_dir(&nikaia_std::fs::path::join(&(at), std::path::Path::new(&("src"))), &fs::Root::Anywhere, true)?;
+        let source = nikaia_std::fs::path::join(&(program.dir), std::path::Path::new(&(format!("{}.nika", program.name))));
+        let text = match fs::read(std::path::Path::new(&(format!("{}.nika", program.name))), &fs::Root::Dir(nikaia_std::fs::path::clone(&(program.dir)))).await {
+            Ok(value) => value,
+            Err(error) => { return Err(nikaia_std::error::throwing(ProjectTestsRefusal::Refused(format!("copying {}: {}", nikaia_std::fs::path::display(&(source)), error)), &"project_tests_listed").into()) },
+        };
+        project_tests_placed(&nikaia_std::fs::path::join(&(at), std::path::Path::new(&("nikaia.toml"))), &manifest.as_bytes().copy_of()).await?;
+        project_tests_contracts_copied(root, &at).await?;
+        match project_tests_placed(&entry, &text).await {
+            Ok(_) => {},
+            Err(error) => {
+                let (error, __nikaia_site) = error.split();
+                return Err(nikaia_std::error::throwing(ProjectTestsRefusal::Refused(format!("copying {}: {}", nikaia_std::fs::path::display(&(source)), error)), &"project_tests_listed").into());
+            },
+        };
+        lines.push_in(format!("{}\t{}\n", program.name, nikaia_std::fs::path::display(&(entry))), nikaia_std::block::place::Block);
+    }
+    Ok(nikaia_std::block::Text::from(lines.join("")))
+}
+
+pub async fn project_tests_keys<H: ProjectTestsProgramHost>(host: &H, programs: &[ProgramTest], root: &std::path::Path, shared: &std::path::Path) -> Result<collections::BTreeMap<String, String>, std::boxed::Box<dyn std::error::Error>> {
+    let mut found: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    let denying = project_check_denying();
+    let wanted: Vec<ProgramTest> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match programs.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |&program| { !denying || !project_tests_pinned(program) }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |program| { program.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    if wanted.is_empty() { return Ok(found); }
+    let manifest = project_tests_program_toml(root, &host.manifest(root)?);
+    let project = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(shared), std::path::Path::new(&("keys")))), std::path::Path::new(&("project")));
+    project_tests_carrier_at(root, &project, &nikaia_std::block::Text::from(manifest.to_string())).await?;
+    let list = nikaia_std::fs::path::join(&(shared), std::path::Path::new(&("keys.list")));
+    let keys = nikaia_std::fs::path::join(&(shared), std::path::Path::new(&("keys.keys")));
+    project_tests_placed(&list, &project_tests_listed(&wanted, root, shared, &manifest).await?.as_bytes().copy_of()).await?;
+    match fs::remove(&keys, &fs::Root::Anywhere, false) {
+        Ok(_) => {},
+        Err(_error) => { },
+    };
+    host.batched("default", &project, shared, &list, project_tests_build_time_limit(), &nikaia_std::fs::path::join(&(unsafe { nikaia_std::proven::read(&wanted, (0) as usize) }.dir), std::path::Path::new(&(format!("{}.nika", unsafe { nikaia_std::proven::read(&wanted, (0) as usize) }.name)))), true)?;
+    let said = match fs::read_to_string(&keys, &fs::Root::Anywhere).await {
+        Ok(value) => value,
+        Err(_error) => { return Ok(found); },
+    };
+    let around = project_test_runs_around(root).await;
+    for program in wanted.iter() {
+        let line = match nikaia_std::text::text_lines(&said).find(|&line| { ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(line)), ::core::convert::AsRef::<str>::as_ref(&(program.name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("\t")).is_some() }) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let (_, key) = match line.split_once("\t") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let stdin = hash::sha256_hex(&program.stdin.iter().copied().collect::<Vec<_>>());
+        found.insert(nikaia_std::block::Text::from(program.name.to_string()), hash::sha256_hex(format!("{}\n{}\n{}", key, stdin, around).as_bytes()));
+    }
+    Ok(found)
+}
+
+pub(crate) fn project_tests_run_file(runs: &std::path::Path, setting: &str, name: &str) -> fs::Path { nikaia_std::fs::path::join(&(runs), std::path::Path::new(&(format!("{}-{}.run", setting, name)))) }
+
+pub(crate) async fn project_tests_taken<H: ProjectTestsProgramHost>(host: &H, programs: &[ProgramTest], root: &std::path::Path, setting: &str, shared: &std::path::Path, runs: &std::path::Path, keys: &collections::BTreeMap<String, String>) -> Result<collections::BTreeMap<String, ProjectTestsOutcome>, std::boxed::Box<dyn std::error::Error>> {
+    let mut found: collections::BTreeMap<String, ProjectTestsOutcome> = collections::BTreeMap::new();
+    for program in programs.iter() {
+        let key = match keys.get(nikaia_std::index::as_text(&program.name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let run = match project_test_runs_kept(&project_tests_run_file(runs, setting, &program.name), &key).await { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let entry = project_tests_shared_entry(shared, &program.name);
+        let written = format!("tests/{}.nika", program.name);
+        let warned = match project_tests_written(&project_batch_warned(&entry)).await { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let outcome = project_tests_lines_outcome(host, program, &entry, shared, &nikaia_std::fs::path::join(&(root), std::path::Path::new(&(written))), run.code, run.stdout.copy_of(), project_tests_relocated(&project_tests_joined(&warned, &run.stderr), &entry, &written, root))?;
+        if outcome.passed { found.insert(nikaia_std::block::Text::from(program.name.to_string()), outcome); }
+    }
+    Ok(found)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ProjectTestsSetting {
+    pub taken: collections::BTreeMap<String, ProjectTestsOutcome>,
+    pub batched: collections::BTreeMap<String, ProjectTestsBatched>,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn project_tests_setting<H: ProjectTestsProgramHost>(host: &H, programs: &[ProgramTest], root: &std::path::Path, setting: &str, own: &std::path::Path, shared: &std::path::Path, runs: &std::path::Path, keys: &collections::BTreeMap<String, String>) -> Result<ProjectTestsSetting, std::boxed::Box<dyn std::error::Error>> {
+    let taken = project_tests_taken(host, programs, root, setting, shared, runs, keys).await?;
+    let left: Vec<ProgramTest> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match programs.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&program| { !taken.contains_key(nikaia_std::index::as_text(&program.name)) }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |program| { program.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let batched = project_tests_batches(host, &left, root, setting, own, shared, programs.len() as i64).await?;
+    Ok(ProjectTestsSetting { taken, batched })
+}
+
+pub fn project_tests_taken_outcome(program: &ProgramTest, outcome: &ProjectTestsOutcome, reports: &ProjectTestsReports) -> ProjectTestsOutcome { project_tests_bounds_outcome(program, outcome, &nikaia_std::block::Text::from(reports.bounds.to_string()), &nikaia_std::block::Text::from(reports.asserts.to_string()), &nikaia_std::block::Text::from(reports.sharing.to_string())) }
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ProjectTestsKeeping {
+    pub file: fs::Path,
+    pub key: String,
+    pub entry: fs::Path,
+}
+
+pub fn project_tests_keeping(name: &str, setting: &str, shared: &std::path::Path, runs: &std::path::Path, keys: &collections::BTreeMap<String, String>) -> Option<ProjectTestsKeeping> {
+    let key = match keys.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some(ProjectTestsKeeping { file: project_tests_run_file(runs, setting, name), key: nikaia_std::block::Text::from(key.to_string()), entry: project_tests_shared_entry(shared, name) })
+}
+
+pub(crate) async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, programs: &[ProgramTest], root: &std::path::Path, setting: &str, own: &std::path::Path, shared: &std::path::Path, selected: i64) -> Result<collections::BTreeMap<String, ProjectTestsBatched>, std::boxed::Box<dyn std::error::Error>> {
     let mut found: collections::BTreeMap<String, ProjectTestsBatched> = collections::BTreeMap::new();
     if env::var("NIKAIA_TEST_NO_BATCH").is_some() { return Ok(found); }
     let denying = project_check_denying();
     let wanted: Vec<ProgramTest> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match programs.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |&program| { !denying || !project_tests_pinned(program) }) { continue; } 
 let __nikaia_item = __nikaia_apply(__nikaia_item, |program| { program.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    if (wanted.len() as i64) < project_tests_batch_least() { return Ok(found); }
+    if selected < project_tests_batch_least() || wanted.len() < 2 { return Ok(found); }
     let manifest = project_tests_program_toml(root, &host.manifest(root)?);
     let mut chunks: Vec<Vec<ProgramTest>> = nikaia_std::block::List::from_array_in([wanted], nikaia_std::block::place::Block);
     let mut made: i64 = 0;
     while !chunks.is_empty() {
-        let _nikaia_turn = nikaia_std::block::Turn::start();
         let chunk = match chunks.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         if chunk.is_empty() { continue; }
         let dir = nikaia_std::fs::path::join(&(own), std::path::Path::new(&(format!("batch-{}", made))));
+        let named = format!("batch-{}-{}", setting, made);
         made = made + 1;
-        fs::create_dir(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project")))), std::path::Path::new(&("src"))), &fs::Root::Anywhere, true)?;
-        fs::write(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project")))), std::path::Path::new(&("nikaia.toml"))), &fs::Root::Anywhere, nikaia_std::block::Text::from(manifest.to_string()), false, true).await?;
-        project_tests_contracts_copied(root, &nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project")))).await?;
-        fs::write(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project")))), std::path::Path::new(&("src")))), std::path::Path::new(&("main.nika"))), &fs::Root::Anywhere, project_tests_batch_carrier(), false, true).await?;
-        let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        fs::create_dir(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("programs"))), &fs::Root::Anywhere, true)?;
-        let programs = fs::Root::Dir(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("programs"))));
-        lines.reserve_in(chunk.iter().size_hint().0, nikaia_std::block::place::Block); for program in chunk.iter() {
-            let at: fs::Path = std::path::PathBuf::from(nikaia_std::block::Text::from(program.name.to_string()));
-            fs::create_dir(&nikaia_std::fs::path::join(&(at), std::path::Path::new(&("src"))), &programs, true)?;
-            fs::write(&nikaia_std::fs::path::join(&(at), std::path::Path::new(&("nikaia.toml"))), &programs, nikaia_std::block::Text::from(manifest.to_string()), false, true).await?;
-            project_tests_contracts_copied(root, &nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("programs")))), &at)).await?;
-            let entry = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("programs")))), &at)), std::path::Path::new(&("src")))), std::path::Path::new(&("main.nika")));
-            let source = nikaia_std::fs::path::join(&(program.dir), std::path::Path::new(&(format!("{}.nika", program.name))));
-            let text = match fs::read(std::path::Path::new(&(format!("{}.nika", program.name))), &fs::Root::Dir(nikaia_std::fs::path::clone(&(program.dir)))).await {
-                Ok(value) => value,
-                Err(error) => { return Err(nikaia_std::error::raise(ProjectTestsRefusal::Refused(format!("copying {}: {}", nikaia_std::fs::path::display(&(source)), error)), &"project_tests_batches")) },
-            };
-            match fs::write(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(at), std::path::Path::new(&("src")))), std::path::Path::new(&("main.nika"))), &programs, text, false, true).await {
-                Ok(_) => {},
-                Err(error) => { return Err(nikaia_std::error::raise(ProjectTestsRefusal::Refused(format!("copying {}: {}", nikaia_std::fs::path::display(&(source)), error)), &"project_tests_batches")); },
-            };
-            lines.push_in(format!("{}\t{}\n", program.name, nikaia_std::fs::path::display(&(entry))), nikaia_std::block::place::Block);
+        project_tests_carrier_at(root, &nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project"))), &nikaia_std::block::Text::from(manifest.to_string())).await?;
+        let locked = project_tests_lock_at(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(shared), std::path::Path::new(&("keys")))), std::path::Path::new(&("project"))));
+        match project_tests_written(&locked).await {
+            None => { },
+            Some(ref lock) => {
+                let into = project_tests_lock_at(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project"))));
+                match nikaia_std::fs::path::parent(&(into)) {
+                    None => { },
+                    Some(ref parent) => { fs::create_dir(parent, &fs::Root::Anywhere, true)?; },
+                }
+                project_tests_placed(&into, &lock.copy_of()).await?;
+            },
         }
-        let list = nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("batch.list")));
-        fs::write(&list, &fs::Root::Anywhere, nikaia_std::block::Text::from(lines.join("")), false, true).await?;
+        let list = nikaia_std::fs::path::join(&(shared), std::path::Path::new(&(format!("{}.list", named))));
+        project_tests_placed(&list, &project_tests_listed(&chunk, root, shared, &nikaia_std::block::Text::from(manifest.to_string())).await?.as_bytes().copy_of()).await?;
         let main = nikaia_std::fs::path::join(&(unsafe { nikaia_std::proven::read(&chunk, (0) as usize) }.dir), std::path::Path::new(&(format!("{}.nika", unsafe { nikaia_std::proven::read(&chunk, (0) as usize) }.name))));
-        let built = host.batched(setting, &nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project"))), &dir, &list, project_tests_build_time_limit(), &main)?;
+        let built = host.batched(setting, &nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project"))), &dir, &list, project_tests_build_time_limit(), &main, false)?;
         if built.timed_out { continue; }
         match built.binary {
             None => {
-                let said = match fs::read_to_string(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("batch.said"))), &fs::Root::Anywhere).await {
+                let said = match fs::read_to_string(&nikaia_std::fs::path::join(&(shared), std::path::Path::new(&(format!("{}.said", named)))), &fs::Root::Anywhere).await {
                     Ok(value) => value,
                     Err(_error) => { String::from("") },
                 };
-                let ranges = match fs::read_to_string(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("batch.modules"))), &fs::Root::Anywhere).await {
+                let ranges = match fs::read_to_string(&nikaia_std::fs::path::join(&(shared), std::path::Path::new(&(format!("{}.modules", named)))), &fs::Root::Anywhere).await {
                     Ok(value) => value,
                     Err(_error) => { String::from("") },
                 };
@@ -1149,22 +1262,22 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |program| { program.clone() })
                 }
             },
             Some(ref binary) => {
-                let included = match fs::read_to_string(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("batch.included"))), &fs::Root::Anywhere).await {
+                let included = match fs::read_to_string(&nikaia_std::fs::path::join(&(shared), std::path::Path::new(&(format!("{}.included", named)))), &fs::Root::Anywhere).await {
                     Ok(value) => value,
                     Err(_error) => { String::from("") },
                 };
-                let said = match fs::read_to_string(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("batch.said"))), &fs::Root::Anywhere).await {
+                let said = match fs::read_to_string(&nikaia_std::fs::path::join(&(shared), std::path::Path::new(&(format!("{}.said", named)))), &fs::Root::Anywhere).await {
                     Ok(value) => value,
                     Err(_error) => { String::from("") },
                 };
-                let ranges = match fs::read_to_string(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("batch.modules"))), &fs::Root::Anywhere).await {
+                let ranges = match fs::read_to_string(&nikaia_std::fs::path::join(&(shared), std::path::Path::new(&(format!("{}.modules", named)))), &fs::Root::Anywhere).await {
                     Ok(value) => value,
                     Err(_error) => { String::from("") },
                 };
                 let warned = project_batch_cited(&said, &ranges, "program_test");
                 for name in nikaia_std::text::text_lines(&included) {
                     if nikaia_std::list::contains(&warned, &name) { continue; }
-                    let entry = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("programs")))), std::path::Path::new(&(name)))), std::path::Path::new(&("src")))), std::path::Path::new(&("main.nika")));
+                    let entry = project_tests_shared_entry(shared, name);
                     found.insert(nikaia_std::block::Text::from(name.to_string()), ProjectTestsBatched { binary: nikaia_std::fs::path::clone(&(binary)), entry });
                 }
             },
@@ -1172,6 +1285,8 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |program| { program.clone() })
     }
     Ok(found)
 }
+
+pub(crate) fn project_tests_lock_at(project: &std::path::Path) -> fs::Path { nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(project), std::path::Path::new(&("target")))), std::path::Path::new(&("nikaia")))), std::path::Path::new(&("build")))), std::path::Path::new(&("Cargo.lock"))) }
 
 pub(crate) async fn project_tests_starts_processes(program: &ProgramTest) -> bool {
     let text = match fs::read_to_string(std::path::Path::new(&(format!("{}.nika", program.name))), &fs::Root::Dir(nikaia_std::fs::path::clone(&(program.dir)))).await {
@@ -1295,13 +1410,15 @@ pub async fn project_tests_reports<H: ProjectTestsProgramHost>(host: &H, program
     Ok(found)
 }
 
-pub async fn project_tests_program_test<H: ProjectTestsProgramHost>(host: &H, program: &ProgramTest, root: &std::path::Path, setting: &str, own: &std::path::Path, batched: Option<&ProjectTestsBatched>, reports: &ProjectTestsReports) -> Result<ProjectTestsOutcome, std::boxed::Box<dyn std::error::Error>> {
-    let outcome = project_tests_program_tested(host, program, root, setting, own, batched, reports).await?;
+#[allow(clippy::too_many_arguments)]
+pub async fn project_tests_program_test<H: ProjectTestsProgramHost>(host: &H, program: &ProgramTest, root: &std::path::Path, setting: &str, own: &std::path::Path, batched: Option<&ProjectTestsBatched>, reports: &ProjectTestsReports, keeping: Option<&ProjectTestsKeeping>) -> Result<ProjectTestsOutcome, std::boxed::Box<dyn std::error::Error>> {
+    let outcome = project_tests_program_tested(host, program, root, setting, own, batched, reports, keeping).await?;
     project_tests_empty_but(own, "project")?;
     Ok(outcome)
 }
 
-pub(crate) async fn project_tests_program_tested<H: ProjectTestsProgramHost>(host: &H, program: &ProgramTest, root: &std::path::Path, setting: &str, own: &std::path::Path, batched: Option<&ProjectTestsBatched>, reports: &ProjectTestsReports) -> Result<ProjectTestsOutcome, std::boxed::Box<dyn std::error::Error>> {
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn project_tests_program_tested<H: ProjectTestsProgramHost>(host: &H, program: &ProgramTest, root: &std::path::Path, setting: &str, own: &std::path::Path, batched: Option<&ProjectTestsBatched>, reports: &ProjectTestsReports, keeping: Option<&ProjectTestsKeeping>) -> Result<ProjectTestsOutcome, std::boxed::Box<dyn std::error::Error>> {
     let project = nikaia_std::fs::path::join(&(own), std::path::Path::new(&("project")));
     let entry = project_tests_prepared(host, program, root, own).await?;
     let written = format!("tests/{}.nika", program.name);
@@ -1318,9 +1435,15 @@ pub(crate) async fn project_tests_program_tested<H: ProjectTestsProgramHost>(hos
             let out = host.ran_batched(setting, &batch.binary, &program.name, root, own, &program.stdin, limit, processes, &main)?;
             if out.capped > 0 { return Ok(project_tests_capped_outcome(out.capped, out.stdout, &project_tests_relocated(&out.stderr, &batch.entry, &written, root))); }
             if out.timed_out { return Ok(project_tests_timed_out_outcome(limit, out.stdout, &project_tests_relocated(&out.stderr, &batch.entry, &written, root))); }
-            let ran = project_tests_lines_outcome(host, program, &entry, own, &main, out.code, out.stdout, project_tests_relocated(&project_tests_joined(&warned, &out.stderr), &batch.entry, &written, root))?;
+            let ran = project_tests_lines_outcome(host, program, &entry, own, &main, out.code, out.stdout.copy_of(), project_tests_relocated(&project_tests_joined(&warned, &out.stderr), &batch.entry, &written, root))?;
             let outcome = project_tests_bounds_outcome(program, &ran, &nikaia_std::block::Text::from(reports.bounds.to_string()), &nikaia_std::block::Text::from(reports.asserts.to_string()), &nikaia_std::block::Text::from(reports.sharing.to_string()));
-            if outcome.passed && out.stderr.is_empty() { return Ok(outcome); }
+            if outcome.passed && out.stderr.is_empty() {
+                match keeping {
+                    None => { },
+                    Some(at) => { project_test_runs_keep(&at.file, &at.key, &ProjectTestRun { code: out.code, stdout: out.stdout.copy_of(), stderr: Bytes(vec![]) }).await; },
+                }
+                return Ok(outcome);
+            }
             project_tests_empty_but(own, "project")?;
         },
     }
@@ -1348,8 +1471,21 @@ pub(crate) async fn project_tests_program_tested<H: ProjectTestsProgramHost>(hos
     let (out, said) = ran;
     if out.capped > 0 { return Ok(project_tests_capped_outcome(out.capped, out.stdout, &project_tests_relocated(&said, &entry, &written, root))); }
     if out.timed_out { return Ok(project_tests_timed_out_outcome(limit, out.stdout, &project_tests_relocated(&said, &entry, &written, root))); }
-    let outcome = project_tests_lines_outcome(host, program, &entry, own, &main, out.code, out.stdout, project_tests_relocated(&said, &entry, &written, root))?;
-    Ok(project_tests_bounds_outcome(program, &outcome, &report, &asserts, &sharing))
+    let outcome = project_tests_lines_outcome(host, program, &entry, own, &main, out.code, out.stdout.copy_of(), project_tests_relocated(&said, &entry, &written, root))?;
+    let verdict = project_tests_bounds_outcome(program, &outcome, &report, &asserts, &sharing);
+    match keeping {
+        None => { },
+        Some(at) => {
+            let warned = nikaia_std::index::or(project_tests_written(&project_batch_warned(&at.entry)).await, || Bytes(vec![]).into());
+            let own_words = project_tests_relocated(&warned, &at.entry, &written, root);
+            let build_words = project_tests_relocated(&built.stderr, &entry, &written, root);
+            if verdict.passed && own_words == build_words {
+                let wrote = project_tests_relocated(&out.stderr, &entry, &written, root);
+                project_test_runs_keep(&at.file, &at.key, &ProjectTestRun { code: out.code, stdout: out.stdout.copy_of(), stderr: wrote.as_bytes().copy_of() }).await;
+            }
+        },
+    }
+    Ok(verdict)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

@@ -584,6 +584,12 @@ pub enum Command {
         /// fails, as a plain run gives it, not the one line of its reason.
         #[arg(long, requires = "known")]
         details: bool,
+        /// Build and run every test program. Without it, a program whose Rust,
+        /// packages and `std` are what they were when it last passed is not
+        /// built or run again: what it did then is compared with what it
+        /// expects now, and the last line says how many were.
+        #[arg(long, conflicts_with = "std")]
+        run_all: bool,
     },
     /// Re-lower the sysroot's `std` from its `.nika` sources (ADR-002 D4).
     ///
@@ -1018,6 +1024,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
             filters,
             known,
             details,
+            run_all,
             ..
         } => {
             return test_command(
@@ -1028,6 +1035,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
                 *bless_stderr,
                 filters,
                 known.then_some(*details),
+                *run_all,
             );
         }
         Command::LowerStd {
@@ -1173,6 +1181,7 @@ fn test_command(
     bless_stderr: bool,
     filters: &[String],
     known: Option<bool>,
+    run_all: bool,
 ) -> Result<i32> {
     // `Some(details)` under `--known`, `details` being `--details`.
     let (known, details) = (known.is_some(), known.unwrap_or(false));
@@ -1217,6 +1226,7 @@ fn test_command(
         outputs,
         program_tests,
         root: &project.root,
+        run_all,
         failed: RefCell::new(None),
     };
     let done = cli_commands::cli_commands_test(
@@ -1276,6 +1286,8 @@ struct TestHost<'a> {
     outputs: Vec<project::OutputTest>,
     program_tests: Vec<project::ProgramTest>,
     root: &'a std::path::Path,
+    /// `--run-all`.
+    run_all: bool,
     failed: RefCell<Option<anyhow::Error>>,
 }
 
@@ -1339,6 +1351,8 @@ impl cli_commands::CliTestHost for TestHost<'_> {
             bless_stderr,
             known,
             details,
+            run_all: self.run_all,
+            taken: std::cell::Cell::new(0),
         };
         held(project::run_tests(&suite), &self.failed)
     }
