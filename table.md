@@ -1,6 +1,6 @@
 ### Benchmarks Game and json: Nikaia vs. the fastest Rust, C and C++ entries
 
-Counted on 2026-12-25 at commit `ff9ffcec9` with Nikaia 0.0.1818 and rustc 1.101.0: each program's instructions at `x86-64-v3`, divided by those of the Rust entry. Each side is built as its users build it, linked statically: Nikaia by default, which keeps every check the compiler cannot prove (ADR-prover-checks-v2 D11), Rust by Cargo's release default, which has no overflow checks. A safe program has no `unsafe` in its own source; an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry. The last two columns divide by the fastest C (gcc) and C++ (g++) entry that needs no library, in both rows.
+Counted on 2026-12-26 at commit `4db56bbda` with Nikaia 0.0.1832 and rustc 1.101.0: each program's instructions at `x86-64-v3`, divided by those of the Rust entry. Each side is built as its users build it, linked statically: Nikaia by default, which keeps every check the compiler cannot prove (ADR-prover-checks-v2 D11), Rust by Cargo's release default, which has no overflow checks. A safe program has no `unsafe` in its own source; an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry. The last two columns divide by the fastest C (gcc) and C++ (g++) entry that needs no library, in both rows.
 
 <table class="bench">
 <thead><tr><th>problem</th><th>row</th><th>Nikaia program</th><th class="num">tokens</th><th class="num">unsafe</th><th class="num">Rust program</th><th class="num">tokens</th><th class="num">unsafe</th><th class="num">Nikaia vs. Rust</th><th class="num">Nikaia vs. C</th><th class="num">Nikaia vs. C++</th></tr></thead>
@@ -22,7 +22,7 @@ Counted on 2026-12-25 at commit `ff9ffcec9` with Nikaia 0.0.1818 and rustc 1.101
 <tr><td>mandelbrot</td><td>safe</td><td>speed.nika</td><td class="num">462</td><td class="num">0</td><td>fastest safe entry</td><td class="num">1311</td><td class="num">0</td><td class="num bench-even">1.00</td><td class="num bench-win">0.48</td><td class="num bench-loss">1.03</td></tr>
 <tr><td>mandelbrot</td><td>unsafe</td><td>speed.nika, no unsafe needed</td><td class="num">462</td><td class="num">0</td><td>fastest entry</td><td class="num">1311</td><td class="num">0</td><td class="num bench-even">1.00</td><td class="num bench-win">0.48</td><td class="num bench-loss">1.03</td></tr>
 <tr><td>json-small</td><td>safe</td><td>speed.nika</td><td class="num">55</td><td class="num">0</td><td>none: serde_json's own source uses unsafe</td><td class="num"></td><td class="num"></td><td class="num">none</td><td class="num">none</td><td class="num">none</td></tr>
-<tr><td>json-small</td><td>unsafe</td><td>speed.nika, no unsafe needed</td><td class="num">55</td><td class="num">0</td><td>serde_json, its own source uses unsafe</td><td class="num">148</td><td class="num">0</td><td class="num bench-even">1.01</td><td class="num">none</td><td class="num">none</td></tr>
+<tr><td>json-small</td><td>unsafe</td><td>speed.nika, no unsafe needed</td><td class="num">55</td><td class="num">0</td><td>serde_json, its own source uses unsafe</td><td class="num">148</td><td class="num">0</td><td class="num bench-even">1.00</td><td class="num">none</td><td class="num">none</td></tr>
 <tr><td>json-large</td><td>safe</td><td>speed.nika</td><td class="num">55</td><td class="num">0</td><td>none: serde_json's own source uses unsafe</td><td class="num"></td><td class="num"></td><td class="num">none</td><td class="num">none</td><td class="num">none</td></tr>
 <tr><td>json-large</td><td>unsafe</td><td>speed.nika, no unsafe needed</td><td class="num">55</td><td class="num">0</td><td>serde_json, its own source uses unsafe</td><td class="num">148</td><td class="num">0</td><td class="num bench-win">0.48</td><td class="num">none</td><td class="num">none</td></tr>
 <tr><td>json-deep</td><td>safe</td><td>speed.nika</td><td class="num">55</td><td class="num">0</td><td>none: serde_json's own source uses unsafe</td><td class="num"></td><td class="num"></td><td class="num">none</td><td class="num">none</td><td class="num">none</td></tr>
@@ -32,15 +32,15 @@ Counted on 2026-12-25 at commit `ff9ffcec9` with Nikaia 0.0.1818 and rustc 1.101
 
 ### YAML: the yaml package vs. the fastest Rust YAML library
 
-Counted on 2026-12-25 at commit `ff9ffcec9` with Nikaia 0.0.1818 and rustc 1.101.0 (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.
+Counted on 2026-12-26 at commit `4db56bbda` with Nikaia 0.0.1832 and rustc 1.101.0 (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.
 
 <table class="bench">
 <thead><tr><th>input</th><th>program</th><th>own source uses unsafe</th><th class="num">instructions (M)</th><th class="num">mispredicted (M)</th><th class="num">vs. fastest Rust</th></tr></thead>
 <tbody>
-<tr><td>small</td><td>yaml::events</td><td>no</td><td class="num">0.3</td><td class="num">0.0</td><td class="num bench-win">0.88</td></tr>
+<tr><td>small</td><td>yaml::events</td><td>no</td><td class="num">0.3</td><td class="num">0.0</td><td class="num bench-win">0.87</td></tr>
 <tr><td>small</td><td>unsafe-libyaml</td><td>yes</td><td class="num">0.4</td><td class="num">0.0</td><td class="num">1.15</td></tr>
 <tr><td>small</td><td>saphyr-parser</td><td>no</td><td class="num">0.4</td><td class="num">0.0</td><td class="num">1.00</td></tr>
-<tr><td>large</td><td>yaml::events</td><td>no</td><td class="num">202.5</td><td class="num">1.3</td><td class="num bench-win">0.67</td></tr>
+<tr><td>large</td><td>yaml::events</td><td>no</td><td class="num">202.5</td><td class="num">1.1</td><td class="num bench-win">0.67</td></tr>
 <tr><td>large</td><td>unsafe-libyaml</td><td>yes</td><td class="num">353.9</td><td class="num">2.2</td><td class="num">1.16</td></tr>
 <tr><td>large</td><td>saphyr-parser</td><td>no</td><td class="num">303.8</td><td class="num">2.1</td><td class="num">1.00</td></tr>
 <tr><td>deep</td><td>yaml::events</td><td>no</td><td class="num">6.5</td><td class="num">0.0</td><td class="num bench-win">0.74</td></tr>
@@ -50,12 +50,12 @@ Counted on 2026-12-25 at commit `ff9ffcec9` with Nikaia 0.0.1818 and rustc 1.101
 <tr><td>scalars</td><td>unsafe-libyaml</td><td>yes</td><td class="num">38.1</td><td class="num">0.0</td><td class="num">2.37</td></tr>
 <tr><td>scalars</td><td>saphyr-parser</td><td>no</td><td class="num">16.1</td><td class="num">0.0</td><td class="num">1.00</td></tr>
 <tr><td>suite</td><td>yaml::events</td><td>no</td><td class="num">4.4</td><td class="num">0.1</td><td class="num bench-win">0.88</td></tr>
-<tr><td>suite</td><td>unsafe-libyaml</td><td>yes</td><td class="num">6.3</td><td class="num">0.1</td><td class="num">1.25</td></tr>
-<tr><td>suite</td><td>saphyr-parser</td><td>no</td><td class="num">5.0</td><td class="num">0.1</td><td class="num">1.00</td></tr>
+<tr><td>suite</td><td>unsafe-libyaml</td><td>yes</td><td class="num">6.3</td><td class="num">0.1</td><td class="num">1.24</td></tr>
+<tr><td>suite</td><td>saphyr-parser</td><td>no</td><td class="num">5.1</td><td class="num">0.1</td><td class="num">1.00</td></tr>
 <tr><td>small</td><td>yaml::load</td><td>no</td><td class="num">0.4</td><td class="num">0.0</td><td class="num bench-win">0.85</td></tr>
 <tr><td>small</td><td>serde_yaml::Value</td><td>yes</td><td class="num">0.6</td><td class="num">0.0</td><td class="num">1.29</td></tr>
 <tr><td>small</td><td>saphyr::Yaml</td><td>no</td><td class="num">0.5</td><td class="num">0.0</td><td class="num">1.00</td></tr>
-<tr><td>large</td><td>yaml::load</td><td>no</td><td class="num">301.8</td><td class="num">2.0</td><td class="num bench-win">0.74</td></tr>
+<tr><td>large</td><td>yaml::load</td><td>no</td><td class="num">301.9</td><td class="num">2.1</td><td class="num bench-win">0.74</td></tr>
 <tr><td>large</td><td>serde_yaml::Value</td><td>yes</td><td class="num">576.5</td><td class="num">3.8</td><td class="num">1.42</td></tr>
 <tr><td>large</td><td>saphyr::Yaml</td><td>no</td><td class="num">405.8</td><td class="num">3.1</td><td class="num">1.00</td></tr>
 <tr><td>deep</td><td>yaml::load</td><td>no</td><td class="num">7.9</td><td class="num">0.0</td><td class="num bench-win">0.61</td></tr>
@@ -67,14 +67,14 @@ Counted on 2026-12-25 at commit `ff9ffcec9` with Nikaia 0.0.1818 and rustc 1.101
 <tr><td>suite</td><td>yaml::load</td><td>no</td><td class="num">4.5</td><td class="num">0.1</td><td class="num bench-win">0.80</td></tr>
 <tr><td>suite</td><td>serde_yaml::Value</td><td>yes</td><td class="num">8.3</td><td class="num">0.1</td><td class="num">1.47</td></tr>
 <tr><td>suite</td><td>saphyr::Yaml</td><td>no</td><td class="num">5.6</td><td class="num">0.1</td><td class="num">1.00</td></tr>
-<tr><td>large</td><td>nikaia_yaml::from_str</td><td>no</td><td class="num">322.3</td><td class="num">2.4</td><td class="num bench-win">0.79</td></tr>
+<tr><td>large</td><td>nikaia_yaml::from_str</td><td>no</td><td class="num">322.3</td><td class="num">2.5</td><td class="num bench-win">0.79</td></tr>
 <tr><td>large</td><td>serde_yaml::from_str</td><td>yes</td><td class="num">408.1</td><td class="num">2.6</td><td class="num">1.00</td></tr>
 </tbody>
 </table>
 
 ### 1BRC: each Nikaia program vs. the fastest Rust program of its kind
 
-Per row of a run of 1 000 000 rows. Counted on 2026-12-25 at commit `ff9ffcec9` with Nikaia 0.0.1818 and rustc 1.101.0 (`benches/brc/brc.nika -- 1000000 --tsv`): the instructions and mispredicted branches of the whole run divided by its rows, so the start-up cost is in them, at 16 codegen units, at the default CPU level `x86-64` and at `x86-64-v3`; the Nikaia programs on one core, the human-written ones on every core, whose count is the work of all of them. Every Nikaia program is counted as it is built by default: a check the compiler proved is left out, and every other check stays. A safe program has no `unsafe` in its own source; an unsafe one may use it, as `fast-unsafe.nika` does for its `assume`s. Each comparison divides a Nikaia program's instructions by those of its opponent, the fastest Rust program of its kind at the same setting that day. The last table lists every program, without a ratio; in bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.
+Per row of a run of 1 000 000 rows. Counted on 2026-12-26 at commit `4db56bbda` with Nikaia 0.0.1832 and rustc 1.101.0 (`benches/brc/brc.nika -- 1000000 --tsv`): the instructions and mispredicted branches of the whole run divided by its rows, so the start-up cost is in them, at 16 codegen units, at the default CPU level `x86-64` and at `x86-64-v3`; the Nikaia programs on one core, the human-written ones on every core, whose count is the work of all of them. Every Nikaia program is counted as it is built by default: a check the compiler proved is left out, and every other check stays. A safe program has no `unsafe` in its own source; an unsafe one may use it, as `fast-unsafe.nika` does for its `assume`s. Each comparison divides a Nikaia program's instructions by those of its opponent, the fastest Rust program of its kind at the same setting that day. The last table lists every program, without a ratio; in bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.
 
 #### 1BRC: Naive vs. naive
 
@@ -85,7 +85,7 @@ naive.nika vs. naive.rs, the same simple program in both languages.
 <tbody>
 <tr><td>1 codegen unit, x86-64</td><td><code>naive.rs</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/src/bin/naive.rs">code</a><br>by this project</td><td class="num">299.8</td><td class="num">628.3</td><td class="num bench-win">0.48</td></tr>
 <tr><td>16 codegen units, x86-64</td><td><code>naive.rs</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/src/bin/naive.rs">code</a><br>by this project</td><td class="num">296.9</td><td class="num">664.3</td><td class="num bench-win">0.45</td></tr>
-<tr><td>16 codegen units, x86-64-v3</td><td><code>naive.rs</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/src/bin/naive.rs">code</a><br>by this project</td><td class="num">291.0</td><td class="num">654.8</td><td class="num bench-win">0.44</td></tr>
+<tr><td>16 codegen units, x86-64-v3</td><td><code>naive.rs</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/src/bin/naive.rs">code</a><br>by this project</td><td class="num">293.0</td><td class="num">654.8</td><td class="num bench-win">0.45</td></tr>
 </tbody>
 </table>
 
@@ -136,7 +136,7 @@ Every program of the run, without a ratio.
 <thead><tr><th>Program</th><th>Style</th><th>Language, mode</th><th>UTF-8 checked</th><th class="num">Instructions, x86-64</th><th class="num">Mispredicted, x86-64</th><th class="num">Instructions, x86-64-v3</th><th class="num">Mispredicted, x86-64-v3</th><th class="num">Tokens</th></tr></thead>
 <tbody>
 <tr><td><code>examples/1brc.nika</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/examples/1brc.nika">code</a><br>by this project</td><td>normal</td><td>Safe Nikaia</td><td>names, once</td><td class="num">151.0</td><td class="num">0.75</td><td class="num">149.0</td><td class="num">0.76</td><td class="num">656</td></tr>
-<tr><td><code>naive.nika</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/naive.nika">code</a><br>by this project</td><td>naive</td><td>Safe Nikaia</td><td>the whole file</td><td class="num">296.9</td><td class="num">3.88</td><td class="num">291.0</td><td class="num">3.91</td><td class="num">375</td></tr>
+<tr><td><code>naive.nika</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/naive.nika">code</a><br>by this project</td><td>naive</td><td>Safe Nikaia</td><td>the whole file</td><td class="num">296.9</td><td class="num">3.93</td><td class="num">293.0</td><td class="num">3.88</td><td class="num">375</td></tr>
 <tr><td><code>fast.nika</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/fast.nika">code</a><br>by this project</td><td>optimized</td><td>Safe Nikaia</td><td>names, once</td><td class="num"><strong>93.8</strong></td><td class="num"><strong>0.13</strong></td><td class="num"><strong>87.8</strong></td><td class="num"><strong>0.13</strong></td><td class="num">1599</td></tr>
 <tr><td><code>fast-unsafe.nika</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/fast-unsafe.nika">code</a><br>by this project</td><td>hack</td><td>Unsafe Nikaia</td><td>names, once</td><td class="num"><strong>85.1</strong></td><td class="num"><strong>0.13</strong></td><td class="num"><strong>77.1</strong></td><td class="num"><strong>0.13</strong></td><td class="num">1966</td></tr>
 <tr><td><code>naive.rs</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/src/bin/naive.rs">code</a><br>by this project</td><td>naive</td><td>Safe Rust</td><td>the whole file</td><td class="num">664.3</td><td class="num">8.68</td><td class="num">654.8</td><td class="num">8.67</td><td class="num">557</td></tr>
@@ -154,7 +154,7 @@ Changed by this project, marked `*`: `v12_pairs` is written for aarch64 macOS, a
 
 ### VCF: nikaia-vcf vs. bcftools stats and the same algorithm in Rust
 
-Counted on 2026-12-25 at commit `ff9ffcec9` with Nikaia 0.0.1818 and rustc 1.101.0 (`benches/vcf/vcf.nika -- --tsv`): nikaia-vcf, a VCF reader written in Nikaia by Silicon Scaffolding, prints the nine summary counts of `bcftools stats` for a generated GIAB-like VCF of 100 000 records; the same algorithm in plain Rust and `bcftools stats` 1.16 (C, which computes every section of its report) read the same file, and all three print the same nine counts. Millions of instructions and of mispredicted branches of the whole run; nikaia-vcf and the Rust program at `opt-level = 3` with one codegen unit, bcftools with its own flags. Below 1× the program needs fewer instructions than the one of the column.
+Counted on 2026-12-26 at commit `4db56bbda` with Nikaia 0.0.1832 and rustc 1.101.0 (`benches/vcf/vcf.nika -- --tsv`): nikaia-vcf, a VCF reader written in Nikaia by Silicon Scaffolding, prints the nine summary counts of `bcftools stats` for a generated GIAB-like VCF of 100 000 records; the same algorithm in plain Rust and `bcftools stats` 1.16 (C, which computes every section of its report) read the same file, and all three print the same nine counts. Millions of instructions and of mispredicted branches of the whole run; nikaia-vcf and the Rust program at `opt-level = 3` with one codegen unit, bcftools with its own flags. Below 1× the program needs fewer instructions than the one of the column.
 
 <table class="bench">
 <thead><tr><th>program</th><th class="num">instructions (M)</th><th class="num">mispredicted (M)</th><th class="num">vs. Rust</th><th class="num">vs. bcftools</th></tr></thead>
@@ -167,7 +167,7 @@ Counted on 2026-12-25 at commit `ff9ffcec9` with Nikaia 0.0.1818 and rustc 1.101
 
 ### Solver: the Nikaia solver vs. z3 and cvc5
 
-Counted on 2026-12-25 at commit `ff9ffcec9` with Nikaia 0.0.1818 against z3 4.15.4 and cvc5 1.4.2 (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.
+Counted on 2026-12-26 at commit `4db56bbda` with Nikaia 0.0.1832 against z3 4.15.4 and cvc5 1.4.2 (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.
 
 <table class="bench">
 <thead><tr><th>logic</th><th class="num">Nikaia (M)</th><th class="num">z3 (M)</th><th class="num">cvc5 (M)</th><th class="num">Nikaia vs. z3</th><th class="num">Nikaia vs. cvc5</th></tr></thead>
