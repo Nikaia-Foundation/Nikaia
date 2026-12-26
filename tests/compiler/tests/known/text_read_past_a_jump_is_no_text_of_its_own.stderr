@@ -1,0 +1,50 @@
+error[NK1104]: You're returning a `Vec[String]` whose items are views, but the function is declared to return a `Vec[String]` whose items are their own.
+  --> tests/text_read_past_a_jump_is_no_text_of_its_own.nika:9:9
+   |
+ 9 | 	return [v]
+   |         ^^^
+   |
+   = help: Make it a `Vec[String]` whose items are their own.
+error[NK1103]: This value is a `Vec[String]` whose items are views, but the `let` declares a `Vec[String]` whose items are their own.
+   --> tests/text_read_past_a_jump_is_no_text_of_its_own.nika:14:23
+    |
+ 14 | 	let k: Vec[String] = [v]
+    |                       ^^^
+    |
+    = help: Make it a `Vec[String]` whose items are their own.
+error[NK1104]: You're returning a `(String, i64)` whose parts are views, but the function is declared to return `(String, i64)?`.
+   --> tests/text_read_past_a_jump_is_no_text_of_its_own.nika:20:9
+    |
+ 20 | 	return (v, 1)
+    |         ^^^^^^
+    |
+    = help: Make it a `(String, i64)?`, or change the declaration to `(String, i64)`.
+error[NK1102]: `count` expects `texts` to be a view of a `Vec[String]`, but you're passing a `Vec[String]` whose items are views.
+   --> tests/text_read_past_a_jump_is_no_text_of_its_own.nika:27:15
+    |
+ 27 | 	return count([v])
+    |               ^^^
+    |
+    = note: It's declared as `count(texts: Vec[String]) -> i64`.
+    = help: Make it a view of a `Vec[String]` that something else keeps, or change the declaration to `Vec[String]`.
+error[NK1106]: `Held.name` holds a `String` of its own, but you're giving it a view of a `String`.
+   --> tests/text_read_past_a_jump_is_no_text_of_its_own.nika:32:26
+    |
+ 32 | 	let held = Held { name: v }
+    |                          ^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: `Held` keeps its `name` after this line, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/text_read_past_a_jump_is_no_text_of_its_own.nika:38:9
+    |
+ 38 | 	return v
+    |         ^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+6 type errors

@@ -1,0 +1,49 @@
+// Known defect: a list literal of text read past a jump kept as a list of texts of their own (#5108)
+// **Kept where text of its own is declared**, text read past a jump is
+// refused, as a struct read so is: never copied behind the reader's back
+// (ADR-text-representation-v2 D7).
+struct Held { name: String }
+
+fn back(all: ref Vec[String]) -> Vec[String] {
+	let v = all.get(0) ?? return []
+	return [v]
+}
+
+fn declared(all: ref Vec[String]) -> i64 {
+	let v = all.get(0) ?? return 0
+	let k: Vec[String] = [v]
+	return k.len()
+}
+
+fn paired(all: ref Vec[String]) -> (String, i64)? {
+	let v = all.get(0) ?? return null
+	return (v, 1)
+}
+
+fn count(texts: ref Vec[String]) -> i64 { texts.len() }
+
+fn handed(all: ref Vec[String]) -> i64 {
+	let v = all.get(0) ?? return 0
+	return count([v])
+}
+
+fn stored(all: ref Vec[String]) -> i64 {
+	let v = all.get(0) ?? return 0
+	let held = Held { name: v }
+	return held.name.bytes.len()
+}
+
+fn whole(all: ref Vec[String]) -> String? {
+	let v = all.get(0) ?? return null
+	return v
+}
+
+fn main() throws {
+	let all = [f"a{1}"]
+	println(back(all).len())
+	println(declared(all))
+	println(paired(all) != null)
+	println(handed(all))
+	println(stored(all))
+	println(whole(all) ?? "")
+}
