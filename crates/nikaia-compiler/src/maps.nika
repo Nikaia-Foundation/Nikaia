@@ -97,6 +97,17 @@ struct MpPosition {
 	/// A position of the type of the `impl` a method is in: the ordinal among
 	/// that type's own parameters.
 	within: i64?,
+	/// How many lists (or other types with a type parameter) hold the map
+	/// where the way down ends: 1 for `Vec[HashMap[K, V]]`.
+	layers: i64,
+}
+
+/// **A map a value holds** (#5416): the way down to it from the value, its
+/// root, and how many lists hold it there.
+struct MpPlaced {
+	path: String,
+	id: i64,
+	layers: i64,
 }
 
 /// A field of a struct.
@@ -163,6 +174,8 @@ struct MpAt {
 	path: String,
 	/// Inside a mention of the `impl`'s own type: the counter, else -1.
 	within: i64,
+	/// `MpPosition.layers` of a map right here.
+	layers: i64,
 }
 
 fn mp_ordinal(mut g: MpGather, at: ref MpAt) -> i64? {
@@ -199,6 +212,7 @@ fn mp_of(
 			path: at.path.clone(),
 			group: f"{at.scope}|{seed}|{at.path.replace("[]", "")}",
 			within: within,
+			layers: at.layers,
 		})
 		let before = out.len()
 		// **The maps a map holds** (#3781) are positions of their own, at
@@ -209,6 +223,7 @@ fn mp_of(
 			scope: at.scope.clone(),
 			path: f"{at.path}[]",
 			within: at.within,
+			layers: 0,
 		}
 		for generic in ty.generics {
 			mp_of(g, held, structs, key, arity, unit, generic, inner, out, depth + 1)
@@ -239,13 +254,25 @@ fn mp_of(
 					scope: scope_here.clone(),
 					path: f"{at.path}.{field.name}",
 					within: within,
+					layers: 0,
 				}
 				mp_of(g, held, structs, key, arity, st.unit, field.ty, inner, out, depth + 1)
 			}
 		}
 	}
+	if ty.generics.is_empty() {
+		return
+	}
+	let element = MpAt {
+		owner: at.owner.clone(),
+		label: at.label.clone(),
+		scope: at.scope.clone(),
+		path: at.path.clone(),
+		within: at.within,
+		layers: at.layers + 1,
+	}
 	for generic in ty.generics {
-		mp_of(g, held, structs, key, arity, unit, generic, at, out, depth + 1)
+		mp_of(g, held, structs, key, arity, unit, generic, element, out, depth + 1)
 	}
 }
 
@@ -336,6 +363,12 @@ struct MpBody {
 	literals: collections::BTreeMap[String, ref Expr],
 	/// **The root of the maps a map holds**, by the map's root (#3781).
 	inner_of: collections::BTreeMap[i64, i64],
+	/// **The maps each name holds in the walk for the joins** (`joins`,
+	/// #5416): `roots`, and the names a `let`, a `for` or an arm binds to a
+	/// value made of them.
+	held: collections::BTreeMap[String, Vec[MpPlaced]],
+	/// The maps of the result, for the same walk.
+	handed: Vec[MpPlaced],
 }
 
 impl MpBody {
@@ -1551,6 +1584,515 @@ impl MpBody {
 		}
 		return out
 	}
+
+	/// **The joins a body's types make, however it writes them** (#5416).
+	/// `block` reads a few shapes and doubts any other, which settles what the
+	/// keys are; but two maps that are one value are one type whatever is
+	/// doubted, and a doubt joins only the positions of one written type. So a
+	/// second walk joins what an `if`, a `match`, a `??`, a list or an
+	/// assignment makes one value, through the names a `let` binds.
+	fn joins(ref mut self, body: ref Block, positions: ref Vec[MpPosition]) {
+		for (name, roots) in self.roots.clone() {
+			let mut placed: Vec[MpPlaced] = []
+			for (path, id) in roots {
+				let layers = positions.get(id)?.layers ?? 0
+				placed.push(MpPlaced { path: path.clone(), id: id, layers: layers })
+			}
+			self.held.insert(name, placed)
+		}
+		for (path, id) in self.result {
+			let layers = positions.get(id)?.layers ?? 0
+			self.handed.push(MpPlaced { path: path.clone(), id: id, layers: layers })
+		}
+		self.joins_block(body, true, true)
+	}
+
+	/// `own` says a `return` in here is the function's, not a lambda's;
+	/// `top` that the block's last value is the function's result.
+	fn joins_block(ref mut self, block: ref Block, own: bool, top: bool) {
+		let last = block.stmts.len() - 1
+		let mut at = 0
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Let { names, value, .. } => {
+					self.joins_expr(value, own)
+					let found = if names.len() == 1 { self.held_by(value) } else { [] }
+					for n in names {
+						self.name_holds(mp_text(self.words, n), found)
+					}
+				},
+				Stmt::Comptime { .. } => {},
+				Stmt::Assign { target, value, op } => {
+					self.joins_expr(target, own)
+					self.joins_expr(value, own)
+					if op == null {
+						let found = self.held_by(value)
+						let place = self.held_by(target)
+						match target {
+							Expr::Variable(n, _) => if place.is_empty() {
+								self.name_holds(mp_text(self.words, n), found)
+							},
+							else => {},
+						}
+						self.join_placed(place, found)
+					}
+				},
+				Stmt::For { bindings, iter, body, handler, .. } => {
+					self.joins_expr(iter, own)
+					let walked = self.held_by(iter)
+					let element = mp_element(walked)
+					// `for (key, held) in maps`: the last name is the value.
+					for i in 0..<bindings.len() {
+						let found = if i == bindings.len() - 1 { element.clone() } else { [] }
+						self.name_holds(mp_text(self.words, bindings[i]), found)
+					}
+					self.joins_block(body, own, false)
+					match handler {
+						caught => self.joins_block(caught, own, false),
+						null => {},
+					}
+				},
+				Stmt::While { cond, body } => {
+					self.joins_expr(cond, own)
+					self.joins_block(body, own, false)
+				},
+				Stmt::Return(value) => match value {
+					v => self.joins_returned(v, own),
+					null => {},
+				},
+				Stmt::Expr(e) => if top && at == last {
+					self.joins_returned(e, own)
+				} else {
+					self.joins_expr(e, own)
+				},
+				Stmt::Emit(e) => self.joins_expr(e, own),
+				Stmt::Break => {},
+				Stmt::Continue => {},
+			}
+			at += 1
+		}
+	}
+
+	fn joins_returned(ref mut self, value: ref Expr, own: bool) {
+		self.joins_expr(value, own)
+		if own {
+			let found = self.held_by(value)
+			let result = self.handed.clone()
+			self.join_placed(result, found)
+		}
+	}
+
+	/// Every expression in `e`, the ones inside first, so that the names a
+	/// branch binds are known where its value is read.
+	fn joins_expr(ref mut self, e: ref Expr, own: bool) {
+		match e {
+			Expr::Closure { params, body, .. } => {
+				// Its parameters hide the names around it.
+				let before = self.held.clone()
+				for p in params {
+					self.held.remove(mp_text(self.words, p))
+				}
+				self.joins_block(body, false, false)
+				self.held = before
+				return
+			},
+			Expr::Spawn { body, .. } => {
+				self.joins_expr(body, own)
+				return
+			},
+			Expr::Match { value, arms, .. } => {
+				self.joins_expr(value, own)
+				let found = self.held_by(value)
+				for arm in arms {
+					let before = self.arm_holds(arm, found)
+					match arm.guard {
+						guard => self.joins_expr(guard, own),
+						null => {},
+					}
+					self.joins_expr(arm.body, own)
+					self.arm_ends(arm, before)
+				}
+			},
+			Expr::LitInterpolated { parts, .. } => {
+				for p in parts {
+					match p {
+						FPart::Hole { expr, .. } => self.joins_expr(expr, own),
+						else => {},
+					}
+				}
+			},
+			else => {
+				for child in check_visit_children(e) {
+					self.joins_expr(child, own)
+				}
+				let mut blocks: Vec[ref Block] = []
+				check_visit_own_blocks_into(e, blocks)
+				for block in blocks {
+					self.joins_block(block, own, false)
+				}
+			},
+		}
+		match e {
+			Expr::Return(value, _) => match value {
+				v => if own {
+					let found = self.held_by(v)
+					let result = self.handed.clone()
+					self.join_placed(result, found)
+				},
+				null => {},
+			},
+			Expr::Binary { op, lhs, rhs, .. } => match op {
+				BinaryOp::Eq | BinaryOp::Ne => {
+					let left = self.held_by(lhs)
+					let right = self.held_by(rhs)
+					self.join_placed(left, right)
+				},
+				else => {},
+			},
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let own_maps = self.held_by(receiver)
+				if self.call_held(self.method_known(
+					mp_text(self.words, method),
+					own_maps,
+					args.len(),
+				),
+					own_maps,
+					args) == null {
+						self.joins_put_in(own_maps, mp_text(self.words, method), args)
+					}
+			},
+			Expr::If { .. } | Expr::Match { .. } | Expr::Coalesce { .. } | Expr::TryCatch { .. } | Expr::ListLit { .. } | Expr::With { .. } | Expr::Call { .. } => {
+				// What it holds is one value: asking joins it.
+				self.held_by(e)
+			},
+			else => {},
+		}
+	}
+
+	/// **What a name stands for from here on**: a name that holds no map stops
+	/// standing for one, unless `block` gave it a root of its own (a map it
+	/// makes, a call's result), which the new value then is one with.
+	fn name_holds(ref mut self, name: String, found: ref Vec[MpPlaced]) {
+		if self.roots.contains_key(name) && !self.params.contains(name) {
+			let before = self.held[name]?.clone() ?? []
+			self.join_placed(before, found)
+			return
+		}
+		if found.is_empty() {
+			self.held.remove(name)
+		} else {
+			self.held.insert(name, found.clone())
+		}
+	}
+
+	/// The name an arm binds the whole value to holds what the value does;
+	/// what it held before is handed back, for `arm_ends`.
+	fn arm_holds(ref mut self, arm: ref MatchArm, found: ref Vec[MpPlaced]) -> Vec[MpPlaced]? {
+		let name = self.arm_name(arm) ?? return null
+		let before = self.held[name]?.clone()
+		self.held.insert(name, found.clone())
+		return before
+	}
+
+	fn arm_ends(ref mut self, arm: ref MatchArm, before: Vec[MpPlaced]?) {
+		let name = self.arm_name(arm) ?? return
+		match before {
+			held => {
+				self.held.insert(name, held)
+			},
+			null => {
+				self.held.remove(name)
+			},
+		}
+	}
+
+	fn arm_name(ref self, arm: ref MatchArm) -> String? {
+		return match arm.pattern {
+			MatchPattern::Path(segments) => if segments.len() == 1 {
+				mp_text(self.words, segments[0])
+			} else { null },
+			else => null,
+		}
+	}
+
+	/// Two values of one type are one: their maps are joined, each with the
+	/// one at the same way down. A value a part of whose maps are not known
+	/// (one it makes itself) is joined in the others.
+	fn join_placed(ref mut self, one: ref Vec[MpPlaced], other: ref Vec[MpPlaced]) {
+		for (a, b) in mp_paired(one, other) {
+			self.union(a, b)
+		}
+	}
+
+	/// The values joined, and what they hold together.
+	fn join_values(ref mut self, values: ref Vec[ref Expr]) -> Vec[MpPlaced] {
+		let mut all: Vec[MpPlaced] = []
+		for value in values {
+			let found = self.held_by(value)
+			self.join_placed(all, found)
+			for p in found {
+				if !all.iter().any(fn(known) { known.path == p.path }) {
+					all.push(p.clone())
+				}
+			}
+		}
+		return all
+	}
+
+	/// **The maps a value holds**, by the way down to each, with those of its
+	/// branches joined; none for a value that holds none or is not followed.
+	fn held_by(ref mut self, e: ref Expr) -> Vec[MpPlaced] {
+		match e {
+			Expr::Variable(n, _) => return self.held[mp_text(self.words, n)]?.clone() ?? [],
+			Expr::Field { base, name, .. } => {
+				let below = self.held_by(base)
+				return mp_below(below, f".{mp_text(self.words, name)}")
+			},
+			Expr::SafeField { base, name, .. } => {
+				let below = self.held_by(base)
+				return mp_below(below, f".{mp_text(self.words, name)}")
+			},
+			Expr::Index { base, .. } => {
+				let whole = self.held_by(base)
+				return mp_element(whole)
+			},
+			Expr::Try(inner, _) => return self.held_by(inner),
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let own = self.held_by(receiver)
+				return self.method_held(own, mp_text(self.words, method), args)
+			},
+			Expr::SafeMethod { receiver, method, args, .. } => {
+				let own = self.held_by(receiver)
+				return self.method_held(own, mp_text(self.words, method), args)
+			},
+			Expr::Call { func, args, .. } => {
+				let name: String = match func {
+					Expr::Variable(n, _) => mp_text(self.words, n),
+					Expr::Path(segments, _) => if segments.len() == 0 { "" } else {
+						mp_text(self.words, segments[segments.len() - 1])
+					},
+					else => "",
+				}
+				let known = self.callees[name]?.clone()
+				let handed = self.call_held(known, [], args)
+				return handed ?? []
+			},
+			Expr::Match { value, arms, .. } => {
+				let found = self.held_by(value)
+				let mut all: Vec[MpPlaced] = []
+				for arm in arms {
+					let before = self.arm_holds(arm, found)
+					let one = self.held_by(arm.body)
+					self.arm_ends(arm, before)
+					self.join_placed(all, one)
+					if all.is_empty() {
+						all = one
+					}
+				}
+				return all
+			},
+			Expr::Unsafe(block, _) => return self.join_values(block_tail(block)),
+			Expr::ListLit { items, .. } => {
+				let mut each: Vec[ref Expr] = []
+				for item in items {
+					each.push(item)
+				}
+				let mut all = self.join_values(each)
+				for i in 0..<all.len() {
+					if all[i].path == "" {
+						all[i].layers += 1
+					}
+				}
+				return all
+			},
+			Expr::StructLit { fields, .. } => return self.fields_held(fields),
+			Expr::With { base, fields, .. } => {
+				let all = self.held_by(base)
+				let set = self.fields_held(fields)
+				self.join_placed(all, set)
+				return all
+			},
+			else => return self.join_values(emit_seeds_branches(e)),
+		}
+	}
+
+	/// What a literal's fields hold, each at its field's name.
+	fn fields_held(ref mut self, fields: ref Vec[FieldInit]) -> Vec[MpPlaced] {
+		let mut out: Vec[MpPlaced] = []
+		for f in fields {
+			let name = mp_text(self.words, f.name)
+			let found = match f.value {
+				v => self.held_by(v),
+				null => self.held[name]?.clone() ?? [],
+			}
+			for p in found {
+				out.push(MpPlaced { path: f".{name}{p.path}", id: p.id, layers: p.layers })
+			}
+		}
+		return out
+	}
+
+	/// What a method hands back of the maps `own` its receiver holds.
+	fn method_held(
+		ref mut self,
+		own: ref Vec[MpPlaced],
+		method: String,
+		args: ref Vec[Expr],
+	) -> Vec[MpPlaced] {
+		let known = self.method_known(method, own, args.len())
+		let handed = self.call_held(known, own, args)
+		if handed != null {
+			return handed ?? []
+		}
+		return match method {
+			"clone" | "iter" if args.is_empty() => own.clone(),
+			"get" if args.len() == 1 => mp_element(own),
+			else => [],
+		}
+	}
+
+	/// The one `pub` method of that name whose receiver holds as many maps and
+	/// that takes as many arguments, as `method_follows` chooses it.
+	fn method_known(ref self, method: String, own: ref Vec[MpPlaced], given: i64) -> MpFnMaps? {
+		if own.is_empty() {
+			return null
+		}
+		let suffix = f"::{method}"
+		let mut chosen: MpFnMaps? = null
+		for (key, f) in self.callees {
+			if key.ends_with(suffix) && f.shape.start == own.len() && f.counts.len() == given {
+				if chosen != null {
+					return null
+				}
+				chosen = f.clone()
+			}
+		}
+		return chosen
+	}
+
+	/// **A call of a function whose shape is known**: the maps its receiver
+	/// and arguments hold are joined as its groups say, and the ones that go
+	/// into its result are handed back. Null where the callee has no shape.
+	fn call_held(
+		ref mut self,
+		callee: MpFnMaps?,
+		own: ref Vec[MpPlaced],
+		args: ref Vec[Expr],
+	) -> Vec[MpPlaced]? {
+		let known = callee ?? return null
+		if known.counts.len() != args.len() || own.len() != known.shape.start {
+			return null
+		}
+		let mut links: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+		let mut from = 0
+		for i in 0..<args.len() + 1 {
+			let mut n = own.len()
+			let mut found = own.clone()
+			if i > 0 {
+				n = known.counts[i - 1]
+				found = self.held_by(args[i - 1])
+			}
+			if n < 0 || n > known.paths.len() - from {
+				return null
+			}
+			let mut wanted: Vec[MpPlaced] = []
+			for at in from..<from + n {
+				wanted.push(MpPlaced {
+					path: known.paths[at].clone(),
+					id: at,
+					layers: known.layers[at],
+				})
+			}
+			for (at, id) in mp_paired(wanted, found) {
+				let group = known.shape.groups[at]
+				match links[group] {
+					other => self.union(other, id),
+					null => {
+						links.insert(group, id)
+					},
+				}
+			}
+			from += n
+		}
+		let mut out: Vec[MpPlaced] = []
+		for at in from..<known.paths.len() {
+			let id = links[known.shape.groups[at]] ?? continue
+			out.push(MpPlaced { path: known.paths[at].clone(), id: id, layers: known.layers[at] })
+		}
+		return out
+	}
+
+	/// **A value put into a list or a map of values that hold maps** is one
+	/// type with what is in there; the whole of one put behind another too.
+	fn joins_put_in(ref mut self, own: ref Vec[MpPlaced], method: String, args: ref Vec[Expr]) {
+		if own.is_empty() || args.is_empty() {
+			return
+		}
+		let put = self.held_by(args[args.len() - 1])
+		match method {
+			"push" | "insert" | "push_back" | "push_front" => {
+				let element = mp_element(own)
+				self.join_placed(element, put)
+			},
+			"extend" | "append" => {
+				let element = mp_element(own)
+				let each = mp_element(put)
+				self.join_placed(element, each)
+			},
+			else => {},
+		}
+	}
+}
+
+/// Each of `one` with the one of `other` at the same way down, as roots.
+fn mp_paired(one: ref Vec[MpPlaced], other: ref Vec[MpPlaced]) -> Vec[(i64, i64)] {
+	let mut out: Vec[(i64, i64)] = []
+	let alike = one.len() == other.len()
+		&& one.iter().zip(other.iter()).all(fn(pair) { pair.0.path == pair.1.path })
+	for i in 0..<one.len() {
+		if alike {
+			out.push((one[i].id, other[i].id))
+			continue
+		}
+		for b in other {
+			if b.path == one[i].path {
+				out.push((one[i].id, b.id))
+				break
+			}
+		}
+	}
+	return out
+}
+
+/// What of `held` is in the field `field` (`.name`) of the value.
+fn mp_below(held: ref Vec[MpPlaced], field: String) -> Vec[MpPlaced] {
+	let mut out: Vec[MpPlaced] = []
+	for p in held {
+		let rest = p.path.strip_prefix(field) ?? continue
+		if rest == "" || rest.starts_with(".") || rest.starts_with("[]") {
+			out.push(MpPlaced { path: rest.clone(), id: p.id, layers: p.layers })
+		}
+	}
+	return out
+}
+
+/// **What one element of a value holds**, `v[i]`: a list of maps holds a map,
+/// a map the values below `[]`, and a list of structs what its structs do.
+fn mp_element(held: ref Vec[MpPlaced]) -> Vec[MpPlaced] {
+	let mut out: Vec[MpPlaced] = []
+	let listed = held.iter().any(fn(p) { p.path == "" && p.layers > 0 })
+	let mapped = !listed && held.iter().any(fn(p) { p.path == "" })
+	for p in held {
+		if mapped {
+			let rest = p.path.strip_prefix("[]") ?? continue
+			out.push(MpPlaced { path: rest.clone(), id: p.id, layers: p.layers })
+		} else if p.path == "" {
+			out.push(MpPlaced { path: "", id: p.id, layers: p.layers - 1 })
+		} else {
+			out.push(p.clone())
+		}
+	}
+	return out
 }
 
 fn mp_made_name(name: String) -> bool {
@@ -1611,6 +2153,8 @@ pub struct MpFnMaps {
 	pub adds: Vec[Vec[String]?],
 	/// The parameters' names in order, `self` not among them.
 	pub params: Vec[String],
+	/// How many lists hold each position's map (`MpPosition.layers`).
+	pub layers: Vec[i64],
 }
 
 /// What each class of roots adds: the parameters, or null where unknown.
@@ -1660,6 +2204,7 @@ fn mp_lines(
 			scope: "",
 			path: "",
 			within: -1,
+			layers: 0,
 		}
 		mp_of(g, held, structs, key, arity, unit, p.ty, at, positions, 0)
 		if p.name == mp_self() {
@@ -1672,7 +2217,14 @@ fn mp_lines(
 	// Where the result's positions start: after every parameter's.
 	let params_end = positions.len()
 	if ret != null {
-		let at = MpAt { owner: mp_result(), label: mp_result(), scope: "", path: "", within: -1 }
+		let at = MpAt {
+			owner: mp_result(),
+			label: mp_result(),
+			scope: "",
+			path: "",
+			within: -1,
+			layers: 0,
+		}
 		mp_of(g, held, structs, key, arity, unit, ret ?? return null, at, positions, 0)
 	}
 	if positions.is_empty() {
@@ -1696,6 +2248,8 @@ fn mp_lines(
 		pending: pending,
 		literals: collections::BTreeMap(),
 		inner_of: collections::BTreeMap(),
+		held: collections::BTreeMap(),
+		handed: [],
 	}
 	// One root per position: the ids are the positions' numbers.
 	for p in positions {
@@ -1719,6 +2273,9 @@ fn mp_lines(
 		b.literals.clear()
 		for (_, literal) in left {
 			b.expr(literal)
+		}
+		if positions.len() > 1 {
+			b.joins(body, positions)
 		}
 	} else {
 		// A signature alone (a trait's): nothing is known of what goes in.
@@ -1871,6 +2428,7 @@ fn mp_lines(
 		paths: paths,
 		adds: adds,
 		params: param_names,
+		layers: positions.iter().map(fn(p) { p.layers }).collect(),
 	}
 }
 
@@ -2043,7 +2601,12 @@ fn mp_pass(
 					for method in methods {
 						match method.node {
 							Item::Fn { name, args, ret_type, body, is_public, receiver, .. } => {
-								if !is_public || name == null {
+								// A method no caller reads the lines of (a private
+								// one, a trait's) still says of its type whether
+								// it makes two maps of it one (#5416).
+								let read = is_public && trait_name == null
+								if name == null
+									|| !is_public && (receiver == null || arity(target_name) < 2) {
 									continue
 								}
 								let fname = f"{target_name}::{held.units[u].words.resolve(name ?? continue)}"
@@ -2065,17 +2628,36 @@ fn mp_pass(
 									key,
 									arity,
 									u,
-									fname,
+									fname.clone(),
 									target,
 									params,
 									ret_type,
 									body,
-									trait_name == null,
+									read,
 									callees,
 									pending,
 								)
-								if found != null {
-									out.push(found ?? continue)
+								let mut one = found ?? continue
+								if !read && receiver != null && arity(target_name) > 1 {
+									let own = mp_lines(
+										held,
+										structs,
+										key,
+										arity,
+										u,
+										fname,
+										target,
+										params,
+										ret_type,
+										body,
+										true,
+										callees,
+										pending,
+									)
+									one.shape.conflict = own?.shape?.conflict ?? false
+								}
+								if is_public || one.shape.conflict {
+									out.push(one)
 								}
 							},
 							else => {},

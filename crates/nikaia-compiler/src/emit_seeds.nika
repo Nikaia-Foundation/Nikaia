@@ -294,9 +294,23 @@ pub fn emit_seeds_read(
 	tables.barriers.extend(described.clone())
 	// Fields of every public struct, then the count of each, until the
 	// counts stop growing (a struct holds another one that holds a map).
-	tables.reached = emit_seeds_reached(units)
-	let declared = emit_seeds_structs(units, tables.reached)
+	tables.reached = emit_seeds_reached(units, collections::BTreeSet())
+	let mut declared = emit_seeds_structs(units, tables.reached)
 	tables.count_types(declared)
+	// **A private function that takes or hands back such a struct** declares
+	// its parameters as a `pub` one does, so it is reached, and what it
+	// mentions with it (#5416): each round may add a struct that holds one.
+	for _ in 0..<4 {
+		let named = emit_seeds_mentioning(tables, units)
+		if named.is_empty() {
+			break
+		}
+		let before = tables.reached.clone()
+		tables.reached = emit_seeds_reached(units, named)
+		tables.reached.extend(before)
+		declared = emit_seeds_structs(units, tables.reached)
+		tables.count_types(declared)
+	}
 	emit_seeds_read_barriers(tables, units)
 	// **A method that hands a map of its type to a barrier**: the `impl`'s
 	// parameters are the type's and one method cannot fix them to std's
@@ -482,6 +496,33 @@ fn emit_seeds_mentions(
 	return tables.mentions_a_struct(words, ret)
 }
 
+/// The private functions not reached yet whose signature mentions a struct
+/// that declares parameters.
+fn emit_seeds_mentioning(
+	tables: ref EmitSeedsTables,
+	units: ref Vec[ParsedView],
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for unit in units {
+		for item in unit.items {
+			match item.node {
+				Item::Fn { name, args, ret_type, is_public, receiver, .. } => {
+					if is_public || receiver != null {
+						continue
+					}
+					let called = unit.text(name ?? continue)
+					if !tables.reached.contains(called)
+						&& emit_seeds_mentions(tables, unit.words, args, ret_type) {
+						out.insert(called)
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return out
+}
+
 /// Whether a private function takes the parameter: one a `pub` item reaches
 /// does where its signature holds a map position (#3752), any other where
 /// it mentions a struct that declares parameters.
@@ -502,7 +543,11 @@ fn emit_seeds_private(
 /// #3752): named in a reached struct's fields, or in a reached function's
 /// signature, its calls and its struct literals, until none is added. The
 /// methods of an `impl` of a reached type are reached.
-fn emit_seeds_reached(units: ref Vec[ParsedView]) -> collections::BTreeSet[String] {
+/// `named` are private functions that are reached whoever calls them.
+fn emit_seeds_reached(
+	units: ref Vec[ParsedView],
+	named: ref collections::BTreeSet[String],
+) -> collections::BTreeSet[String] {
 	// Each item as its name, whether it is `pub`, and the names it mentions.
 	let mut items: Vec[(String, bool, Vec[String])] = []
 	for unit in units {
@@ -564,14 +609,14 @@ fn emit_seeds_reached(units: ref Vec[ParsedView]) -> collections::BTreeSet[Strin
 	for at in 0..<items.len() {
 		let open = match items[at].0.strip_prefix("impl ") {
 			target => publics.contains(target),
-			null => items[at].1,
+			null => items[at].1 || named.contains(items[at].0),
 		}
 		if open {
 			todo.push(at as i64)
 		}
 	}
 	let mut opened: collections::BTreeSet[i64] = collections::BTreeSet()
-	let mut reached: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut reached = named.clone()
 	while !todo.is_empty() {
 		let at = todo.pop() ?? break
 		if opened.contains(at) {
@@ -1412,10 +1457,53 @@ pub fn emit_seeds_joined(
 					},
 				}
 			},
+			// **A call that makes a map in one branch beside a fixed one in
+			// another** (#5416): the branches are one value.
+			Expr::If { .. } | Expr::Match { .. } | Expr::Coalesce { .. } | Expr::TryCatch { .. } => {
+				let branches = emit_seeds_branches(e)
+				if branches.iter().any(fn(b) { emit_seeds_lends_fixed(words, b, fixed) }) {
+					for b in branches {
+						if emit_seeds_is_filled(tables, words, b) {
+							out.push(b)
+						}
+					}
+				}
+			},
 			else => {},
 		}
 	}
 	return out
+}
+
+/// Whether a value is a part of a name in `fixed`, or a copy of one.
+fn emit_seeds_lends_fixed(
+	words: ref winnow_grammar::InternerContext,
+	value: ref Expr,
+	fixed: ref collections::BTreeSet[String],
+) -> bool {
+	return match value {
+		Expr::MethodCall { receiver, method, .. } => words.resolve(method) == "clone"
+			&& emit_seeds_lends_fixed(words, receiver, fixed),
+		else => fixed.contains(emit_seeds_first_name(words, value)),
+	}
+}
+
+/// Whether a value is a call whose result has a hidden parameter no argument
+/// fixes (`EmitSeedsTables.calls`).
+fn emit_seeds_is_filled(
+	tables: ref EmitSeedsTables,
+	words: ref winnow_grammar::InternerContext,
+	value: ref Expr,
+) -> bool {
+	return match value {
+		Expr::Call { func, .. } => match func {
+			Expr::Variable(n, _) => tables.calls.contains_key(words.resolve(n)),
+			Expr::Path(segments, _) => segments.len() > 0
+				&& tables.calls.contains_key(words.resolve(segments[segments.len() - 1])),
+			else => false,
+		},
+		else => false,
+	}
 }
 
 /// The methods of a collection that put their last argument into it.
