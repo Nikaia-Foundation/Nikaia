@@ -1,7 +1,8 @@
 // A walk that cuts its view field, moves the field on and returns the cut:
 // the cut views the text the field views, not the struct (Part I 6.6,
 // ADR-views-v5 D5, #3953). The same through a `mut` parameter, a field of a
-// field and a cut a branch makes.
+// field and a cut a branch makes. Fixed by "A cut of a view field views what
+// the field views, not the struct" (#3529).
 
 struct Words {
 	rest: String,
