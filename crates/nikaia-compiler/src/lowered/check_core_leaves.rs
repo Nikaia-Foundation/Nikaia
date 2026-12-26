@@ -631,8 +631,36 @@ pub(crate) fn check_core_holes<H: CheckHost>(state: &mut CheckState, world: &Che
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_lambda_wholes(state: &mut CheckState, id: i64, frame: &[CheckLocal]) {
+    let key = lambda_wholes_key(id);
+    let mut wholes = nikaia_std::index::or(match state.facts.whole_arms.get(&key) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || collections::BTreeMap::new().into());
+    for local in frame.iter() {
+        let number = local.open_number;
+        if number.is_some() && local.ty.is_open() {
+            state.open_number_arm(nikaia_std::index::or(number, || 0), key, nikaia_std::block::Text::from(local.name.to_string()));
+            continue;
+        }
+        let of = match &local.ty {
+            Ty::Named { name, args, .. } => if args.is_empty() && is_whole_number(name) { nikaia_std::block::Text::from(name.to_string()) } else { String::from("") },
+            Ty::Unknown => continue,
+            _ => String::from(""),
+        };
+        let was = match wholes.get(nikaia_std::index::as_text(&local.name)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if was.is_some() && nikaia_std::index::or(was.as_deref(), || "") != of { wholes.insert(nikaia_std::block::Text::from(local.name.to_string()), String::from("")); } else if was.is_none() { wholes.insert(nikaia_std::block::Text::from(local.name.to_string()), of); }
+    }
+    if !wholes.is_empty() { state.facts.whole_arms.insert(key, wholes); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_lambda<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], body: &Block, given: &[Ty], promised: &CheckPromises, span: &Span) -> (Ty, bool) {
+pub(crate) fn check_core_lambda<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, id: i64, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], body: &Block, given: &[Ty], promised: &CheckPromises, span: &Span) -> (Ty, bool) {
     let mut frame: Vec<CheckLocal> = vec![];
     let mut at: i64 = 0;
     frame.reserve(params.iter().size_hint().0); for p in params.iter() {
@@ -647,6 +675,7 @@ pub(crate) fn check_core_lambda<H: CheckHost>(state: &mut CheckState, world: &Ch
         frame.push(local);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
+    check_core_lambda_wholes(state, id, &frame);
     state.flow.at_a_std_lambda = false;
     let first = if !frame.is_empty() { unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.id } else { -1 };
     let depth = state.scope.len() as i64;

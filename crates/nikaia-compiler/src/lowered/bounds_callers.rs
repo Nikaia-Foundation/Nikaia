@@ -85,7 +85,7 @@ pub(crate) fn bounds_callers_why(why: &str, function: &str, list: &str, text: &s
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => {
             steps.push(unproved);
-            end = if step.unwalked { String::from("it stands where the walk does not go, in a lambda or a task") } else { String::from("it stands outside a function's body") };
+            end = if step.unwalked { String::from("it stands where the walk does not go, in a task") } else { String::from("it stands outside a function's body") };
             break;
         } };
         let handed = call.reason.split_once("\t");

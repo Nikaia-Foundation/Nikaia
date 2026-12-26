@@ -516,6 +516,16 @@ again (a `let`, a `for`, a pattern, a lambda's parameter): a division of a
 sum or product of such values by a positive literal is then written as the
 unsigned twin's, which gives the same quotient and remainder.
 
+*Widened (#5218):* a call inside a lambda is a call site like any other. The
+walk goes through the lambda's body where the lambda is made, with the facts
+that hold there: nobody else changes a name it reads while it lives (a number
+is copied, a list lent or taken, `NK2305`, `NK2101`). What the lambda itself
+changes is forgotten first, since an earlier run may have changed it. Its
+parameter over a list or a range carries what a `for` binding over the same
+carries; without that it has only its type. Nothing found inside it is known
+past it. A task and a `select` arm are not walked, and a call in one still
+proves nothing.
+
 Decided by the supervisor as obvious under the language principles
 (`docs/supervisor.md`, *Language decisions*).
 

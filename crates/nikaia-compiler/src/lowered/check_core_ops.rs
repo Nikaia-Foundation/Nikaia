@@ -1280,6 +1280,7 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     for name in names.iter() { state.nameable(name, span, "a lambda's argument"); }
+    check_core_lambda_wholes(state, id, &frame);
     let depth = state.scope.len() as i64;
     state.repeats.push(CheckRepeats::a_lambda(depth));
     state.scope.push(frame);

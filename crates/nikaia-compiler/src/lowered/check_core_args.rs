@@ -199,7 +199,7 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                     if result.is_none() { check_core_stmt_tail_catches_unused(state, body); }
                     let outer_std = state.flow.at_a_std_lambda;
                     state.flow.at_a_std_lambda = !declared_here && callee.is_some();
-                    let (came_to, paused) = check_core_lambda(state, world, host, params, mutable, body, given, &CheckPromises { may_pause: pauses, may_fail: fails }, span);
+                    let (came_to, paused) = check_core_lambda(state, world, host, id, params, mutable, body, given, &CheckPromises { may_pause: pauses, may_fail: fails }, span);
                     state.flow.at_a_std_lambda = outer_std;
                     if runs { check_core_args_what_a_lambda_changes(state, id, changed_from, runs_from); } else {
                         let outer: Option<String> = state.an_outer_binding_changed(bound_from, floor);
@@ -586,7 +586,7 @@ pub(crate) fn check_core_args_no_door(state: &mut CheckState, writing: bool, wan
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_args_door_block<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, writing: bool, args: &[Expr], params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], body: &Block, span: &Span) -> Ty {
+pub(crate) fn check_core_args_door_block<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, writing: bool, args: &[Expr], id: i64, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], body: &Block, span: &Span) -> Ty {
     let count = unsafe { nikaia_std::proven::sub::<i64>(args.len() as i64, 1) };
     if count < 2 {
         check_core_args_no_door(state, writing, "It's for several locks, so pass at least two.", span);
@@ -626,7 +626,7 @@ pub(crate) fn check_core_args_door_block<H: CheckHost>(state: &mut CheckState, w
     state.flow.at_a_write_door = writing;
     let outer_inside = state.inside_a_door;
     state.inside_a_door = true;
-    check_core_lambda(state, world, host, params, mutable, body, &held, &CheckPromises { may_pause: true, may_fail: true }, span);
+    check_core_lambda(state, world, host, id, params, mutable, body, &held, &CheckPromises { may_pause: true, may_fail: true }, span);
     state.flow.at_a_write_door = outer_door;
     state.inside_a_door = outer_inside;
     if writing { return Ty::Tuple(vec![]); }
@@ -705,7 +705,7 @@ pub(crate) fn check_core_locks<H: CheckHost>(state: &mut CheckState, world: &Che
     }
     let last = unsafe { nikaia_std::proven::read(&args, (nikaia_std::proven::sub::<i64>(args.len() as i64, 1)) as usize) };
     match last {
-        Expr::Closure { params, mutable, body, .. } => { return check_core_args_door_block(state, world, host, writing, args, params, mutable, body, span); },
+        Expr::Closure { params, mutable, body, .. } => { return check_core_args_door_block(state, world, host, writing, args, id_of(last) as i64, params, mutable, body, span); },
         _ => { },
     }
     check_core_args_no_door(state, writing, "The block comes last: `fn(a, b) { … }`.", span);

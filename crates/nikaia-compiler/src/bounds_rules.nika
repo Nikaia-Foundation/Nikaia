@@ -5429,6 +5429,10 @@ fn rules_exit(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
+	// Control leaves a lambda, not the body.
+	if walk.lambdas > 0 {
+		return
+	}
 	// What the function is found to return (ADR-prover-found-facts-v1 D4).
 	bounding_returned(walk, facts, returned, throwing, context, program, words, ask)
 	// What a builder hands back (`rules_builder`).

@@ -383,6 +383,9 @@ pub struct BoundsChanged {
 	/// frame holds in a package that declares no other method so named that
 	/// may (`frames_settled`). Empty in every other.
 	pub rests: collections::BTreeSet[String],
+	/// **The names a lambda in the block changes** (#5218), each the name a
+	/// changed path starts from: it may run at any later moment.
+	pub lambdas: collections::BTreeSet[String],
 }
 
 struct BoundsWalk {
@@ -411,9 +414,13 @@ struct BoundsWalk {
 	/// little its elements take - only the upper bound depends on memory. Its
 	/// upper bound is its type's (`typed`, ADR-prover-walk-v1 D13).
 	floors: collections::BTreeMap[String, i64],
-	/// Names a lambda, or a task changes: they may change
-	/// whenever one runs, so no fact is kept about them anywhere.
+	/// Names a lambda changes, or a task changes or is handed: they may
+	/// change whenever one runs, so no fact is kept about them anywhere. A
+	/// name a lambda only reads or lends to a call (its frame) is none.
 	pinned: collections::BTreeSet[String],
+	/// How many lambdas the walk is inside of (`bounding_lambda`): a
+	/// `return` there leaves the lambda, not the body walked.
+	lambdas: i64,
 	/// Whole numbers that are never negative anywhere in the body.
 	nonnegative: collections::BTreeSet[String],
 	/// How many `char` codes the walk has read: each reading is a number of
@@ -959,6 +966,7 @@ fn nothing_changed() -> BoundsChanged {
 		bare_falls: collections::BTreeSet(),
 		elements: collections::BTreeSet(),
 		rests: collections::BTreeSet(),
+		lambdas: collections::BTreeSet(),
 	}
 }
 
@@ -1454,7 +1462,10 @@ fn bounding_new(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) -> BoundsWalk {
-	let mut pinned = pinned_in(body, words)
+	let mut deferred = pinned_in(body, words)
+	let steady = bounding_changed(body, context, words)
+	let mut pinned = tasked_in(body, words)
+	pinned.extend(steady.lambdas.clone())
 	// **A parameter the function only borrows does not change in the body**
 	// (ADR-prover-walk-v1 D3): a lambda that hands it, or a part of it, to a
 	// call pins it no more than the body itself does, where the body never
@@ -1463,10 +1474,11 @@ fn bounding_new(
 	for arg in args {
 		let name = words.resolve(arg.name)
 		if !arg.mutable && !arg.keep && (bound.get(name) ?? 0) <= 1 {
+			deferred.remove(name)
 			pinned.remove(name)
 		}
 	}
-	let mut shape = shape_of(args, body, pinned, context.around, words)
+	let mut shape = shape_of(args, body, deferred, context.around, words)
 	// **A `comptime` of the module, written as a number or computed by the
 	// build** (ADR-359 D7, #2161), is that number wherever the body does not
 	// bind its name again.
@@ -1501,6 +1513,7 @@ fn bounding_new(
 		unsized_names: collections::BTreeSet(),
 		floors: collections::BTreeMap(),
 		pinned: pinned,
+		lambdas: 0,
 		nonnegative: nonnegative,
 		codes: 0,
 		unnamed: collections::BTreeMap(),
@@ -1520,7 +1533,7 @@ fn bounding_new(
 		written_ends: collections::BTreeMap(),
 		negative: collections::BTreeSet(),
 		followed: collections::BTreeMap(),
-		steady: bounding_changed(body, context, words),
+		steady: steady,
 		end_roots: collections::BTreeSet(),
 		unread: collections::BTreeSet(),
 		collecting: false,
@@ -1810,6 +1823,10 @@ fn bounding_pass_walked(
 /// facts hold. Only where the walk asks what is handed back; whether it is
 /// such a value.
 fn bounding_hands_back(mut walk: BoundsWalk, value: ref Expr?) -> bool {
+	// What a lambda hands back is not the function's.
+	if walk.lambdas > 0 {
+		return false
+	}
 	let asked = walk.return_ranging || !walk.return_params.is_empty()
 		|| !walk.return_wanted.is_empty()
 		|| !walk.return_field.is_empty()
@@ -2837,6 +2854,10 @@ fn bounding_end_facts(
 		bounding_push(walk, facts, low)
 	}
 	for list in lists {
+		// The name hides the list (`for held in at`).
+		if path_within(list, name) {
+			continue
+		}
 		let len = walk.arena.var(length_of(list))
 		let high = walk.arena.lt(n, len)
 		bounding_push(walk, facts, high)
@@ -17517,89 +17538,20 @@ fn bounding_for(
 			}
 		}
 	}
-	// `for x in xs`, where what `xs` holds is bounded (ADR-prover-found-facts-v1 D1).
-	if bindings.len() == 1 && !counted {
-		let key = elements_key(walk.shape, iter, words)
-		if key != null {
-			let bound = bounding_assumed(walk, key ?? "")
-			if bound != null {
-				let only = words.resolve(bindings[0]).clone()
-				inner.ints.insert(only.clone())
-				bounding_bounded(walk, inner, only, bound ?? Range::open())
-			}
-			let only = words.resolve(bindings[0]).clone()
-			bounding_end_facts(walk, inner, only, key ?? "")
-		}
-	}
-	// **A position a search hands back lies in the buffer** (ADR-375 D5):
-	// what `std`'s ledger states of each element holds of the name bound,
-	// from the call itself or from the name the sequence was held under, while
-	// nothing it reads changes in the body.
-	if bindings.len() == 1 && !counted {
-		let only = words.resolve(bindings[0]).clone()
-		let item = walk.arena.var(only)
-		let mut stated = bounding_each(walk, iter, item, null, facts, context, program, words)
-		// An inner list of a field (`t.col[c]`, its `.clone()`) is named
-		// by its list's `t.col[]` (ADR-prover-found-facts-v1 D7).
-		// A list field by its path (`self.at`, #1688), what its rules and
-		// reads state of every element.
-		let mut held = path_of(iter, words)
-		if held == null {
-			let outer = rules_inner_of(iter, words)
-			if outer != null {
-				held = f"{outer ?? ""}[]"
-			}
-		}
-		if held != null {
-			let element = bounding_element_of(held ?? "")
-			let mut given: collections::BTreeMap[String, i64] = collections::BTreeMap()
-			given.insert(element.clone(), item)
-			let mut of_every = false
-			for fact in facts.facts {
-				if walk.arena.mentions(fact, element) {
-					stated.push(walk.arena.substitute(fact, given))
-					of_every = true
-				}
-			}
-			for (each, fact, _) in walk.rule_facts.clone() {
-				if each == element && rules_standing(walk, facts, fact) {
-					stated.push(walk.arena.substitute(fact, given))
-					of_every = true
-				}
-			}
-			// The body runs only where the sequence holds an element, so
-			// what holds of every one, guarded by its emptiness, holds of
-			// the binding (#1483).
-			if of_every {
-				stated.push(bounding_each_present(walk, held ?? ""))
-			}
-		}
-		for fact in stated {
-			if bounding_unchanged(walk, fact, changed) {
-				inner.ints.insert(only.clone())
-				bounding_push(walk, inner, fact)
-			}
-		}
-	}
 	if counted {
-		inner.ints.insert(name.clone())
-		let n = walk.arena.var(name)
-		// A bound is read once, before the first turn: it holds of the
-		// binding while nothing it reads has changed.
-		if low != null {
-			let l = low ?? 0
-			if bounding_stable(walk, l, changed, name) {
-				let fact = walk.arena.le(l, n)
-				bounding_push(walk, inner, fact)
-			}
-		}
-		if high != null {
-			let h = high ?? 0
-			if bounding_stable(walk, h, changed, name) {
-				let fact = bounding_below(walk, n, h, closed)
-				bounding_push(walk, inner, fact)
-			}
-		}
+		bounding_range_item(walk, inner, name, low, high, closed, changed)
+	} else if bindings.len() == 1 {
+		bounding_list_item(
+			walk,
+			inner,
+			words.resolve(bindings[0]).clone(),
+			iter,
+			facts,
+			changed,
+			context,
+			program,
+			words,
+		)
 	}
 	if handler != null {
 		bounding_after_change(walk, inner, moved)
@@ -17685,6 +17637,7 @@ fn bounding_for(
 		bare_falls: changed.bare_falls.clone(),
 		elements: changed.elements.clone(),
 		rests: changed.rests.clone(),
+		lambdas: changed.lambdas.clone(),
 	}
 	for list in filled {
 		outer.lengths.remove(list)
@@ -17832,6 +17785,239 @@ fn bounding_for(
 	for fact in paired {
 		bounding_push(walk, facts, fact)
 	}
+}
+
+/// **What holds of an item of `iter` as its one name `only`**, added to
+/// `inner`: a `for`'s binding, or the parameter of a lambda handed each item
+/// (#5218). `facts` are those where `iter` is reached, `changed` what the
+/// body changes.
+fn bounding_list_item(
+	mut walk: BoundsWalk,
+	mut inner: BoundsFacts,
+	only: String,
+	iter: ref Expr,
+	facts: ref BoundsFacts,
+	changed: ref BoundsChanged,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) {
+	// Where what `iter` holds is bounded (ADR-prover-found-facts-v1 D1).
+	let key = elements_key(walk.shape, iter, words)
+	if key != null {
+		let bound = bounding_assumed(walk, key ?? "")
+		if bound != null {
+			inner.ints.insert(only.clone())
+			bounding_bounded(walk, inner, only, bound ?? Range::open())
+		}
+		bounding_end_facts(walk, inner, only, key ?? "")
+	}
+	// **A position a search hands back lies in the buffer** (ADR-375 D5):
+	// what `std`'s ledger states of each element holds of the name bound,
+	// from the call itself or from the name the sequence was held under, while
+	// nothing it reads changes in the body.
+	// Under a name of its own first: a fact may read an outer name the item
+	// hides (`for n in xs`, each below the outer `n`), and says nothing of
+	// the item then.
+	let item = walk.arena.var("item#")
+	let mut stated = bounding_each(walk, iter, item, null, facts, context, program, words)
+	// An inner list of a field (`t.col[c]`, its `.clone()`) is named
+	// by its list's `t.col[]` (ADR-prover-found-facts-v1 D7).
+	// A list field by its path (`self.at`, #1688), what its rules and
+	// reads state of every element.
+	let mut held = path_of(iter, words)
+	if held == null {
+		let outer = rules_inner_of(iter, words)
+		if outer != null {
+			held = f"{outer ?? ""}[]"
+		}
+	}
+	if held != null {
+		let element = bounding_element_of(held ?? "")
+		let mut given: collections::BTreeMap[String, i64] = collections::BTreeMap()
+		given.insert(element.clone(), item)
+		let mut of_every = false
+		for fact in facts.facts {
+			if walk.arena.mentions(fact, element) {
+				stated.push(walk.arena.substitute(fact, given))
+				of_every = true
+			}
+		}
+		for (each, fact, _) in walk.rule_facts.clone() {
+			if each == element && rules_standing(walk, facts, fact) {
+				stated.push(walk.arena.substitute(fact, given))
+				of_every = true
+			}
+		}
+		// The body runs only where the sequence holds an element, so
+		// what holds of every one, guarded by its emptiness, holds of
+		// the binding (#1483).
+		if of_every {
+			stated.push(bounding_each_present(walk, held ?? ""))
+		}
+	}
+	let mut named: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	named.insert("item#", walk.arena.var(only))
+	for fact in stated {
+		if bounding_unchanged(walk, fact, changed) && !bounding_touches(walk, fact, only) {
+			inner.ints.insert(only.clone())
+			let of_item = walk.arena.substitute(fact, named)
+			bounding_push(walk, inner, of_item)
+		}
+	}
+}
+
+/// **What holds of an item of the range `low..high` as its name `name`**,
+/// added to `inner` (`bounding_list_item`). A bound is read once, before the
+/// first turn: it holds of the binding while nothing it reads has changed.
+fn bounding_range_item(
+	mut walk: BoundsWalk,
+	mut inner: BoundsFacts,
+	name: String,
+	low: i64?,
+	high: i64?,
+	closed: bool,
+	changed: ref BoundsChanged,
+) {
+	inner.ints.insert(name.clone())
+	let n = walk.arena.var(name)
+	if low != null {
+		let l = low ?? 0
+		if bounding_stable(walk, l, changed, name) {
+			let fact = walk.arena.le(l, n)
+			bounding_push(walk, inner, fact)
+		}
+	}
+	if high != null {
+		let h = high ?? 0
+		if bounding_stable(walk, h, changed, name) {
+			let fact = bounding_below(walk, n, h, closed)
+			bounding_push(walk, inner, fact)
+		}
+	}
+}
+
+/// **What a lambda handed each item runs over** (#5218): the list or the
+/// range `walked` reads, through the steps that hand its items on as they
+/// are; `null` for anything else.
+fn bounding_items_of(walked: ref Expr, words: ref winnow_grammar::InternerContext) -> ref Expr? {
+	return match walked {
+		Expr::MethodCall { receiver, method, .. } => {
+			let step = words.resolve(method)
+			if step == "iter" || step == "filter" {
+				return bounding_items_of(receiver, words)
+			}
+			null
+		},
+		Expr::Range { .. } => walked,
+		else => if path_of(walked, words) == null { null } else { walked },
+	}
+}
+
+/// **A lambda's body is walked where the lambda is made**
+/// (ADR-prover-found-facts-v1 D11, #5218), so a call in it is a call site
+/// like any other. What it reads from around it is lent to it or copied into
+/// it, and nobody changes a lent name while the lambda lives, so what holds
+/// of a name here holds whenever it runs; what the lambda changes itself is
+/// forgotten, since an earlier run may have changed it. A parameter is a
+/// name of its own: a number where the checker says so, with what a `for`
+/// binding over `over` carries where the lambda is handed each item of it.
+///
+/// Only where checks are proved: a walk that collects what is written or
+/// checks a type's rules takes a lambda for a body it does not see
+/// (`fields_unwalked`). Nothing of it is known past the lambda.
+fn bounding_lambda(
+	mut walk: BoundsWalk,
+	params: ref Vec[winnow_grammar::Symbol],
+	body: ref Block,
+	node: i64,
+	over: ref Expr?,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+) {
+	if walk.collecting || walk.checking {
+		return
+	}
+	let at = walk.at
+	let tall = walk.tall.clone()
+	let defining = walk.defining.clone()
+	let nonnegative = walk.nonnegative.clone()
+	let changed = bounding_changed(body, context, words)
+	let mut inner = facts.clone()
+	// A range's ends, read before a parameter hides a name in them.
+	let mut low: i64? = null
+	let mut high: i64? = null
+	let mut closed = false
+	let mut counted = false
+	let each = if params.len() == 1 { over } else { null }
+	match each {
+		null => {},
+		walked => match walked {
+			Expr::Range { start, end, inclusive, .. } => {
+				low = bounding_lin(walk, start, inner, context, program, words)
+				high = bounding_lin(walk, end, inner, context, program, words)
+				counted = true
+				closed = inclusive
+				bounding_settle(walk, inner)
+			},
+			else => {},
+		},
+	}
+	bounding_after_change(walk, inner, changed)
+	for param in params {
+		let name = words.resolve(param)
+		bounding_forget(walk, inner, name)
+		inner.ints.remove(name)
+		walk.tall.remove(name)
+		walk.nonnegative.remove(name)
+	}
+	let wholes = context.whole_arms.get(lambda_wholes_key(node))?.clone()
+		?? collections::BTreeMap()
+	for (name, ty) in wholes {
+		// Two readings of the lambda, two types.
+		if ty.is_empty() {
+			continue
+		}
+		inner.ints.insert(name.clone())
+		let held = Range::held_by_type(ty)
+		if held != null {
+			bounding_bounded(walk, inner, name, held ?? Range::open())
+		}
+	}
+	match each {
+		null => {},
+		walked => {
+			for param in params {
+				let only = words.resolve(param).clone()
+				if counted {
+					bounding_range_item(walk, inner, only, low, high, closed, changed)
+				} else if !(wholes.get(only)?.is_empty() ?? true) {
+					// A number: an item, not a nullable list's list.
+					bounding_list_item(
+						walk,
+						inner,
+						only,
+						walked,
+						facts,
+						changed,
+						context,
+						program,
+						words,
+					)
+				}
+			}
+		},
+	}
+	walk.lambdas += 1
+	bounding_block(walk, body, inner, context, program, words, ask)
+	walk.lambdas -= 1
+	walk.at = at
+	walk.tall = tall
+	walk.defining = defining
+	walk.nonnegative = nonnegative
 }
 
 /// **The names that follow the binding of `for name in low..<high`**
@@ -19086,8 +19272,19 @@ fn bounding_expr_walked(
 				rules_places_hold(walk, facts, path_of(expr, words) ?? "", ask)
 			}
 		},
-		// Not entered: a lambda or a task may run at any later moment.
-		Expr::Closure { .. } => {},
+		Expr::Closure { params, body, .. } => bounding_lambda(
+			walk,
+			params,
+			body,
+			node_key(expr),
+			null,
+			facts,
+			context,
+			program,
+			words,
+			ask,
+		),
+		// Not entered: a task may run at any later moment.
 		Expr::Spawn { .. } => {},
 		Expr::Select(_, _, _, _, _, _) => {},
 		Expr::MethodCall { receiver, method, args, .. } => {
@@ -19791,8 +19988,34 @@ fn bounding_method_call(
 	if on == null || typed.is_empty() || (walk.rule_roots.get(on ?? "") ?? "") != typed {
 		bounding_expr(walk, receiver, facts, context, program, words, ask)
 	}
+	let over = if fields_asks_each(method) && called_frame(call, method, context) == null {
+		bounding_items_of(receiver, words)
+	} else {
+		null
+	}
 	for arg in args {
-		bounding_expr(walk, arg, facts, context, program, words, ask)
+		match arg {
+			// **A lambda handed each item of a list or a range** (#5218).
+			Expr::Closure { params, body, .. } => {
+				let step = if walk.made.began < 0 { -1 } else { walk.made.entered(arg) }
+				bounding_lambda(
+					walk,
+					params,
+					body,
+					node_key(arg),
+					over,
+					facts,
+					context,
+					program,
+					words,
+					ask,
+				)
+				if step >= 0 {
+					walk.made.left(step)
+				}
+			},
+			else => bounding_expr(walk, arg, facts, context, program, words, ask),
+		}
 	}
 	let written = writes_a_value(method, args.len())
 	if written != null {
@@ -20632,6 +20855,7 @@ fn bounding_extend(mut changed: BoundsChanged, other: BoundsChanged) {
 	changed.bare_falls.extend(other.bare_falls.clone())
 	changed.elements.extend(other.elements.clone())
 	changed.rests.extend(other.rests.clone())
+	changed.lambdas.extend(other.lambdas.clone())
 }
 
 fn bounding_extend_maybe(
@@ -20879,9 +21103,38 @@ fn changed_in_expr(
 		Expr::Block(b, _) => changed_in_block(b, context, words, out),
 		Expr::AsyncGroup(b, _, _, _, _) => changed_in_block(b, context, words, out),
 		Expr::Unsafe(b, _) => changed_in_block(b, context, words, out),
-		Expr::Closure { body, .. } => changed_in_block(body, context, words, out),
+		Expr::Closure { body, .. } => {
+			let mut inner = nothing_changed()
+			changed_in_block(body, context, words, inner)
+			changed_by_a_lambda(inner, out.lambdas)
+			bounding_extend(out, inner)
+		},
 		else => {},
 	}
+}
+
+/// The names the paths a lambda's body changes, `inner`, start from.
+fn changed_by_a_lambda(inner: ref BoundsChanged, mut names: collections::BTreeSet[String]) {
+	for path in inner.values {
+		names.insert(changed_root(path))
+	}
+	for path in inner.lengths {
+		names.insert(changed_root(path))
+	}
+	for path in inner.parts {
+		names.insert(changed_root(path))
+	}
+	for place in inner.elements {
+		names.insert(changed_root(place))
+	}
+}
+
+/// The name a changed path or an element place (`t.slots[]|at|.sum`) starts
+/// from.
+fn changed_root(path: ref String) -> String {
+	let (place, _) = path.split_once("|") ?? (path, "")
+	let (list, _) = place.split_once("[") ?? (place, "")
+	return path_root(list)
 }
 
 fn changed_in_maybe_block(

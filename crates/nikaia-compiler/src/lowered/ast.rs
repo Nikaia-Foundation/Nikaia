@@ -176,6 +176,10 @@ pub(crate) fn node_key(expr: &Expr) -> i64 { id_of(expr) as i64 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn lambda_wholes_key(node: i64) -> i64 { -1 - node }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn field_key(literal: &Expr, fields: &[FieldInit], init: &FieldInit) -> i64 {
     if init.value.is_some() { return node_key(match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return 0 }); }
     let mut at: i64 = 0;
