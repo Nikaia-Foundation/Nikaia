@@ -1,0 +1,69 @@
+// #5403: `nikaia test` builds a test program that names neither its package
+// nor a dependency as `nikaia run` does, `rustc` called directly and `std` a
+// dynamic library, so no Cargo starts; built through Cargo before. What it
+// prints is compared as ever, and its `pub fn` draws no build note (#3584).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+/// `nikaia test --filter NAME` in the package at `at`, through a Cargo that
+/// writes a line to `at/cargo.log` for each start: what it printed, and
+/// whether Cargo was started.
+fn tested(at: String, name: String) -> (String, bool) throws {
+	let real = process::command(
+		"sh",
+		["-c", "echo ${CARGO:-$(command -v cargo)}"],
+	).run().stdout.trim().clone()
+	let env = [
+		("RUST_BACKTRACE", "0"),
+		("CARGO_TERM_COLOR", "never"),
+		("CARGO", f"{at}/cargo"),
+		("REAL_CARGO", real),
+		("SHIM_LOG", f"{at}/cargo.log"),
+	]
+	process::command("rm", ["-f", f"{at}/cargo.log"]).run()
+	let out = process::command(toolchain(), ["test", "--filter", name]).dir(at).envs(env).run()
+	let started = process::command("test", ["-e", f"{at}/cargo.log"]).run().code == 0
+	return (f"exit {out.code}\n{out.stdout.trim()}\n{out.stderr.trim()}".trim().clone(), started)
+}
+
+/// A package `lone` in `tmp` with one library function, and the Cargo that
+/// counts its starts.
+fn package(tmp: ref fs::Root) throws {
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/src", f"{at}/tests"]).run()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"lone\"\nversion = \"0.1.0\"\n")
+	fs::write("src/lib.nika", tmp, "pub fn two() -> i64 {\n\treturn 2\n}\n")
+	fs::write("cargo", tmp, SHIM)
+	process::command("chmod", ["+x", f"{at}/cargo"]).run()
+	// The dynamic `std` is built once per compiler, by Cargo: before the
+	// starts are counted.
+	fs::write("tests/warm.nika", tmp, "fn main() {\n}\n")
+	tested(at, "warm")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	package(tmp)
+	fs::write(
+		"tests/adds.nika",
+		tmp,
+		"pub fn sum(a: i64, b: i64) -> i64 {\n\treturn a + b\n}\n\nfn main() throws {\n\tprintln(f\"{sum(2, 3)}\")\n}\n",
+	)
+	fs::write("tests/adds.stdout", tmp, "5\n")
+	fs::write("tests/adds.stderr", tmp, "")
+	let (said, started) = tested(tmp.path().to_text(), "adds")
+	println(said)
+	println(f"Cargo started: {started}")
+}
+
+comptime SHIM: String = "#!/bin/sh\necho \"$1\" >> \"$SHIM_LOG\"\nexec \"$REAL_CARGO\" \"$@\"\n"
