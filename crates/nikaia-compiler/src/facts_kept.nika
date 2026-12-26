@@ -32,7 +32,7 @@ pub struct FactsAnswer {
 }
 
 /// The digest a read or a key holds of `text`.
-pub fn facts_digest(text: ref String) -> String sync {
+pub fn facts_digest(text: String) -> String sync {
 	return hash::sha256_hex(text.bytes().collect())
 }
 
@@ -206,7 +206,7 @@ fn facts_test_reads(f: String, g: String?) -> Vec[FactsRead] sync {
 }
 
 /// What `entry` answers where the reads are told `now`.
-fn facts_test_taken(entry: String, now: Vec[FactsRead]) -> String sync {
+fn facts_test_taken(entry: String, now: ref Vec[FactsRead]) -> String sync {
 	return facts_taken(entry, now) ?? "nothing"
 }
 
@@ -230,10 +230,10 @@ test "an absent name that appears takes nothing" {
 test "a foreign or broken entry is no entry" {
 	let now = facts_test_reads("1", null)
 	let entry = facts_with("", facts_test_reads("1", null), "proved")
-	assert(facts_test_taken("", now.clone()) == "nothing")
-	assert(facts_test_taken("walk 2\ni 1\n", now.clone()) == "nothing")
-	assert(facts_test_taken(entry.replace(FACTS_FORM, "facts 0"), now.clone()) == "nothing")
-	assert(facts_test_taken(entry.strip_suffix("\nend") ?? "", now.clone()) == "nothing")
+	assert(facts_test_taken("", now) == "nothing")
+	assert(facts_test_taken("walk 2\ni 1\n", now) == "nothing")
+	assert(facts_test_taken(entry.replace(FACTS_FORM, "facts 0"), now) == "nothing")
+	assert(facts_test_taken(entry.strip_suffix("\nend") ?? "", now) == "nothing")
 	assert(facts_test_taken(entry.replace("answer 2 1", "answer 2 9"), now) == "nothing")
 }
 

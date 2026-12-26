@@ -114,14 +114,16 @@ fn wv_first(key: String) -> String sync {
 /// it: `rows` of `Holder.others[].rows[]`.
 fn wv_field(path: String) -> String sync {
 	let last = path.rsplit(".").next() ?? ""
-	let mut out: String = ""
-	for c in last.scalars {
-		if c == '[' || c == '{' || c == '(' {
-			break
-		}
-		out.push(c)
-	}
-	return out
+	let unindexed = last.split("[").next() ?? ""
+	let unkeyed = unindexed.split("{").next() ?? ""
+	return (unkeyed.split("(").next() ?? "").clone()
+}
+
+test "a written path's field stands without what is taken of it" {
+	assert(wv_field("Holder.others[].rows[]") == "rows")
+	assert(wv_field("make().rows{}") == "rows")
+	assert(wv_field("Holder.make()") == "make")
+	assert(wv_field("rows") == "rows")
 }
 
 fn wv_put(

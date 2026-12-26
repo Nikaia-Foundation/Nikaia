@@ -86,15 +86,19 @@ pub(crate) fn wv_first(key: &str) -> String { nikaia_std::block::Text::from(nika
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn wv_field(path: &str) -> String {
     let last = nikaia_std::index::or(path.rsplit('.').next(), || "");
-    let mut out: String = String::from("");
-    for c in last.chars() {
-        if c == '[' || c == '{' || c == '(' { break; }
-        out.push(c);
-    }
-    out
+    let unindexed = nikaia_std::index::or(last.split('[').next(), || "");
+    let unkeyed = nikaia_std::index::or(unindexed.split('{').next(), || "");
+    nikaia_std::block::Text::from(nikaia_std::index::or(unkeyed.split('(').next(), || "").to_string())
+}
+
+pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    match (&(wv_field("Holder.others[].rows[]")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "rows") { nikaia_std::abort::assertion_failed("assert(wv_field(\"Holder.others[].rows[]\") == \"rows\")", None, &[("wv_field(\"Holder.others[].rows[]\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(wv_field("make().rows{}")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "rows") { nikaia_std::abort::assertion_failed("assert(wv_field(\"make().rows{}\") == \"rows\")", None, &[("wv_field(\"make().rows{}\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(wv_field("Holder.make()")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "make") { nikaia_std::abort::assertion_failed("assert(wv_field(\"Holder.make()\") == \"make\")", None, &[("wv_field(\"Holder.make()\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(wv_field("rows")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "rows") { nikaia_std::abort::assertion_failed("assert(wv_field(\"rows\") == \"rows\")", None, &[("wv_field(\"rows\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    Ok(())
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -417,5 +421,6 @@ pub fn walk_view_ledger(view: &WalkView, at: i64, ledger: &Ledger) -> Ledger {
 pub(crate) fn walk_view_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
         ("walk_view::the_last_name_of_a_path_ends_either_kind", __nikaia_test_0),
+        ("walk_view::a_written_path_s_field_stands_without_what_is_taken_of_it", __nikaia_test_1),
     ]
 }
