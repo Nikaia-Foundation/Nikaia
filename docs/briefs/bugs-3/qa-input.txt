@@ -1,0 +1,272 @@
+The short checks (drive.nika -- --merge-check, warnings) of ac17efe1dd3d42e938b958f8969cbfe356164b8f, this lane's work merged with develop, are red: merge-develop
+
+Step lines:
+Gate: red merge-develop
+
+docs/briefs/bugs-3/check.log (what failed in each failed job, then its last 200 lines):
+Gate: red merge-develop
+error[E0609]: no field `taking_guard_copies` on type `check_facts_lowered::CheckFacts`
+error[E0609]: no field `entry_copies` on type `check_facts_lowered::CheckFacts`
+error[E0609]: no field `lent_runs` on type `&check_facts_lowered::CheckFacts`
+error: could not compile `nikaia-compiler` (lib) due to 23 previous errors
+error[E0609]: no field `lambda_lent_code` on type `check_facts_lowered::CheckFacts`
+error[E0609]: no field `optional_puts` on type `&buffers_lowered::BufferPlan`
+error[E0063]: missing fields `base` and `by_ranges` in initializer of `prover_claims_lowered::OutsideIndex`
+error: could not compile `nikaia-compiler` (lib) due to 3 previous errors
+error[E0609]: no field `taking_guard_copies` on type `check_facts_lowered::CheckFacts`
+error[E0609]: no field `entry_copies` on type `check_facts_lowered::CheckFacts`
+error[E0609]: no field `lent_runs` on type `&check_facts_lowered::CheckFacts`
+error: could not compile `nikaia-compiler` (lib) due to 23 previous errors
+ESCALATE drive: merge left open: push rejected, merge conflicted in crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/buffers.rs crates/nikaia-compiler/src/lowered/check_facts.rs crates/nikaia-compiler/src/lowered/emit_core_calls.rs crates/nikaia-compiler/src/lowered/prover_walk.rs, re-lowering failed (the build of the re-lowered files from theirs, the build of the re-lowered files from ours, the build of the re-lowered files with their emitter), and git merge --abort did not finish (error: Entry 'crates/nikaia-compiler/src/lowered.rs' not uptodate. Cannot merge.); the shared checkout needs a hand now (drive.nika 8c5b96a1ed)
+WAKE MERGE read=- do=finish or abort the merge in the shared checkout now, then restart the driver: ESCALATE drive: merge left open: push rejected, merge conflicted in crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/buffers.rs crates/nikaia-compiler/src/lowered/check_facts.rs crates/nikaia-compiler/src/lowered/emit_core_calls.rs crates/nikaia-compiler/src/lowered/prover_walk.rs, re-lowering failed (the build of the re-lowered files from theirs, the build of the re-lowered files from ours, the build of the re-lowered files with their emitter), and git merge --abort did not finish (error: Entry 'crates/nikaia-compiler/src/lowered.rs' not uptodate. Cannot merge.); the shared checkout needs a hand now (drive.nika 8c5b96a1ed)
+warning[NK1308]: `parent` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+     --> /home/user/Nikaia/scripts/drive.nika:3331:2
+      |
+ 3331 | 	process::command("mv", [fresh.clone(), bin.clone()]).run()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `parent` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Check it where it arrives: `if !process::is_operand(parent) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + parent` or as the path of a root it is joined under (`root.join(parent).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `bin.clone()` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+     --> /home/user/Nikaia/scripts/drive.nika:3331:2
+      |
+ 3331 | 	process::command("mv", [fresh.clone(), bin.clone()]).run()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `bin.clone()` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Check it where it arrives: `if !process::is_operand(bin.clone()) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + bin.clone()` or as the path of a root it is joined under (`root.join(bin.clone()).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `parent` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+     --> /home/user/Nikaia/scripts/drive.nika:3332:2
+      |
+ 3332 | 	process::command("rm", ["-rf", fresh_dir]).run()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `parent` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Check it where it arrives: `if !process::is_operand(parent) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + parent` or as the path of a root it is joined under (`root.join(parent).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1350]: `ended` is only lent to this call: `.clone()` copies it only to lend the copy.
+     --> /home/user/Nikaia/scripts/drive.nika:6334:13
+      |
+ 6334 | 		drive_log(ended.clone())
+      |             ^^^^^^^^^^^^^
+      |
+      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+      = help: Delete `.clone()`.
+warning[NK1308]: `p.clone()` reaches the path `fs::exists` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+     --> /home/user/Nikaia/scripts/drive.nika:7010:4
+      |
+ 7010 | 			if !(fs::exists(p.clone(), fs::Root::Anywhere) catch { false }) { continue }
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `p.clone()` comes from `fs::read_dir`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(p.clone()) if !path::is_component(p.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from `file`, `untrusted-paths-read = ["file"]` under `[allow]` in the manifest builds it.
+warning[NK1308]: `p.clone()` reaches the path `fs::size` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+     --> /home/user/Nikaia/scripts/drive.nika:7011:4
+      |
+ 7011 | 			bytes += fs::size(p.clone(), fs::Root::Anywhere) catch { 0 }
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `p.clone()` comes from `fs::read_dir`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(p.clone()) if !path::is_component(p.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from `file`, `untrusted-paths-read = ["file"]` under `[allow]` in the manifest builds it.
+warning[NK1308]: `p.clone()` reaches the path `fs::remove` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+     --> /home/user/Nikaia/scripts/drive.nika:7012:4
+      |
+ 7012 | 			fs::remove(p.clone(), fs::Root::Anywhere; recursive: true) catch {}
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `p.clone()` comes from `fs::read_dir`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(p.clone()) if !path::is_component(p.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to remove paths from `file`, `untrusted-paths-remove = ["file"]` under `[allow]` in the manifest builds it.
+warning[NK1350]: `args` is only lent to this call: `.clone()` copies it only to lend the copy.
+      --> /home/user/Nikaia/scripts/drive.nika:10239:38
+       |
+ 10239 | 		for (m, sha) in drive_met_on_queue(args[2].clone(), numbers) {
+       |                                      ^^^^^^^^^^^^^^^
+       |
+       = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+       = help: Delete `.clone()`.
+warning[NK1308]: `dirs` reaches the path `fs::exists` opens under `fs::Root::Anywhere`, which may name any file, through `drive_old_deps`, and it comes from outside the program.
+      --> /home/user/Nikaia/scripts/drive.nika:10446:3
+       |
+ 10446 | 		println(f"{drive_old_deps(dirs)} old deps variants")
+       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       |
+       = note: `dirs` comes from `k`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+       = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+       = note: `raw-sinks = "warn"` lets this build through.
+       = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(dirs) if !path::is_component(dirs)` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from outside, `untrusted-paths-read = true` under `[allow]` in the manifest builds it.
+warning: Value assigned to `at` is never read.
+     --> /home/user/Nikaia/scripts/drive.nika:3823:2
+      |
+ 3823 | 	let mut at = drive_now()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Value assigned to `wt` is never read.
+     --> /home/user/Nikaia/scripts/drive.nika:3831:2
+      |
+ 3831 | 	let mut wt: String = ""
+      |  ^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Unused variable: `dir`.
+     --> /home/user/Nikaia/scripts/drive.nika:4356:1
+      |
+ 4356 | fn drive_landable(dir: String, state: String) -> bool throws {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: If this is intentional, prefix it with an underscore.
+    |                                                      ^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `kept_by_calls`, `lambda_lent_code`, `std_helpers_reached`, `privates_reached`, `held_across_a_pause` ... and 95 others
+
+error[E0609]: no field `taking_guard_copies` on type `check_facts_lowered::CheckFacts`
+   --> crates/nikaia-compiler/src/lowered/emit_core_match.rs:665:26
+    |
+665 |         match self.facts.taking_guard_copies.get(&at) {
+    |                          ^^^^^^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `kept_by_calls`, `lambda_lent_code`, `std_helpers_reached`, `privates_reached`, `held_across_a_pause` ... and 95 others
+
+error[E0609]: no field `entry_copies` on type `check_facts_lowered::CheckFacts`
+   --> crates/nikaia-compiler/src/lowered/emit_expr.rs:232:23
+    |
+232 |         if self.facts.entry_copies.contains(&at) && walk.dropped_value != at {
+    |                       ^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `kept_by_calls`, `lambda_lent_code`, `std_helpers_reached`, `privates_reached`, `held_across_a_pause` ... and 95 others
+
+error[E0609]: no field `lent_runs` on type `&check_facts_lowered::CheckFacts`
+   --> crates/nikaia-compiler/src/lowered/view_changes.rs:157:22
+    |
+157 |     ids.extend(facts.lent_runs.iter().cloned());
+    |                      ^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `kept_by_calls`, `lambda_lent_code`, `std_helpers_reached`, `privates_reached`, `held_across_a_pause` ... and 95 others
+
+For more information about this error, try `rustc --explain E0609`.
+error: could not compile `nikaia-compiler` (lib) due to 23 previous errors
+MERGE re-lowering from theirs failed (the build of the re-lowered files), trying ours
+warning: Unused rule: 'fn_arg_defs'
+warning: Unused rule: 'fn_arg_list'
+warning: Unused rule: 'ident_list'
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+error[E0609]: no field `lambda_lent_code` on type `check_facts_lowered::CheckFacts`
+    --> crates/nikaia-compiler/src/lowered/check_core_ops.rs:1085:39
+     |
+1085 |     if !lent.is_empty() { state.facts.lambda_lent_code.insert(id, lent); }
+     |                                       ^^^^^^^^^^^^^^^^ unknown field
+     |
+     = note: available fields are: `kept_by_calls`, `std_helpers_reached`, `privates_reached`, `held_across_a_pause`, `order_free` ... and 95 others
+
+error[E0609]: no field `optional_puts` on type `&buffers_lowered::BufferPlan`
+   --> crates/nikaia-compiler/src/lowered/emit_stmt.rs:700:46
+    |
+700 |         let optional = put.is_some() && plan.optional_puts.contains(&at);
+    |                                              ^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `key`, `first`, `takes_keep`, `frame_keep`, `task_keep` ... and 26 others
+
+error[E0063]: missing fields `base` and `by_ranges` in initializer of `prover_claims_lowered::OutsideIndex`
+    --> crates/nikaia-compiler/src/lowered/prover_walk.rs:4762:83
+     |
+4762 |     walk.outside.insert((at, nikaia_std::block::Text::from(written.to_string())), OutsideIndex { at, written, name: nikaia_std::bl...
+     |                                                                                   ^^^^^^^^^^^^ missing `base` and `by_ranges`
+
+Some errors have detailed explanations: E0063, E0609.
+For more information about an error, try `rustc --explain E0063`.
+error: could not compile `nikaia-compiler` (lib) due to 3 previous errors
+MERGE re-lowering from ours failed (the build of the re-lowered files), trying their emitter
+    |                                                      ^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `kept_by_calls`, `lambda_lent_code`, `std_helpers_reached`, `privates_reached`, `held_across_a_pause` ... and 95 others
+
+error[E0609]: no field `taking_guard_copies` on type `check_facts_lowered::CheckFacts`
+   --> crates/nikaia-compiler/src/lowered/emit_core_match.rs:665:26
+    |
+665 |         match self.facts.taking_guard_copies.get(&at) {
+    |                          ^^^^^^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `kept_by_calls`, `lambda_lent_code`, `std_helpers_reached`, `privates_reached`, `held_across_a_pause` ... and 95 others
+
+error[E0609]: no field `entry_copies` on type `check_facts_lowered::CheckFacts`
+   --> crates/nikaia-compiler/src/lowered/emit_expr.rs:232:23
+    |
+232 |         if self.facts.entry_copies.contains(&at) && walk.dropped_value != at {
+    |                       ^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `kept_by_calls`, `lambda_lent_code`, `std_helpers_reached`, `privates_reached`, `held_across_a_pause` ... and 95 others
+
+error[E0609]: no field `lent_runs` on type `&check_facts_lowered::CheckFacts`
+   --> crates/nikaia-compiler/src/lowered/view_changes.rs:157:22
+    |
+157 |     ids.extend(facts.lent_runs.iter().cloned());
+    |                      ^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `kept_by_calls`, `lambda_lent_code`, `std_helpers_reached`, `privates_reached`, `held_across_a_pause` ... and 95 others
+
+For more information about this error, try `rustc --explain E0609`.
+error: could not compile `nikaia-compiler` (lib) due to 23 previous errors
+MERGE timing build 92s, old lower-std 252s, round 1 build 93s, ours, build 81s, old lower-std 0s, round 1 build 78s, their emitter, their build 758s, their lower-std 253s, round 1 build 83s, total 1694s
+ESCALATE drive: merge left open: push rejected, merge conflicted in crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/buffers.rs crates/nikaia-compiler/src/lowered/check_facts.rs crates/nikaia-compiler/src/lowered/emit_core_calls.rs crates/nikaia-compiler/src/lowered/prover_walk.rs, re-lowering failed (the build of the re-lowered files from theirs, the build of the re-lowered files from ours, the build of the re-lowered files with their emitter), and git merge --abort did not finish (error: Entry 'crates/nikaia-compiler/src/lowered.rs' not uptodate. Cannot merge.); the shared checkout needs a hand now (drive.nika 8c5b96a1ed)
+WAKE MERGE read=- do=finish or abort the merge in the shared checkout now, then restart the driver: ESCALATE drive: merge left open: push rejected, merge conflicted in crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/buffers.rs crates/nikaia-compiler/src/lowered/check_facts.rs crates/nikaia-compiler/src/lowered/emit_core_calls.rs crates/nikaia-compiler/src/lowered/prover_walk.rs, re-lowering failed (the build of the re-lowered files from theirs, the build of the re-lowered files from ours, the build of the re-lowered files with their emitter), and git merge --abort did not finish (error: Entry 'crates/nikaia-compiler/src/lowered.rs' not uptodate. Cannot merge.); the shared checkout needs a hand now (drive.nika 8c5b96a1ed)
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+c9c0aa8a2f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+c896d95a58 view_changes: the captured view's index is guarded, and the unproved ratchet holds
+95210b5fcf Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+f2c1771402 An argument or an index may read the list whose element a call changes through a view of it
+3055ee5830 known: a list read through a view while its element is lent (NK1343)
+ac17efe1dd known: a_bare_number_loop_variable_indexes_a_list_after_its_name_is_reused.nika passes, moved into tests/
+5858010564 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+aa1960ffc6 Merge origin/develop into queue/bugs-3
+3ca32939ae A cut of the list `extend` changes is NK2305
+17b43ed1bf Known defect: a cut of the list a method changes reaches rustc (#4923)
+a33c08e71f Merge origin/develop into queue/bugs-3
+1cf95be4bc A walk of the list a method or a loop changes is NK2305
+617c48b760 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+cb06e8df78 Known defect: a walk of the list a method changes reaches rustc (#4924)
+c366ed60b3 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+d4174d9227 Merge origin/develop into queue/bugs-3
+a0c560f7d7 tests: the lambda test writes its range head as `0..<4`
+59e283972b A `ref` bound to a place is followed as a view of it
+a844bbda79 tests: a known defect, a list changed while a `ref` of its element is used
+3c2e05ea24 A lambda that reads the list its method changes is NK2305
+eb4ede7382 tests: a known defect, a lambda that reads the list its method changes
+0968e1634a Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+83d3da43ad A view a call makes, handed to the method that changes what it points into, is NK2305
+8d6df229a0 tests: a known defect, a view a call makes beside the list its method changes
+5dd5dc13a0 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+3a97758bf5 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+f64b209dbd Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+476aa38af4 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+b144917403 Merge origin/develop into queue/bugs-3
+f68141092e A match on a for mut element binds its parts in place, and a guarded arm takes them
+f4d7a11185 What an entry's `or_insert` hands back is a value where it copies
+e51dd1e947 An argument may read the list whose element the method changes, and `extend` changes an element in place
+3f5899b225 A let mut through ?? over an optional mut parameter is a view of what it holds
+a0bfde94ec check, emit: a container's read is lent to an optional parameter whatever its key is, and to a method's
+82de27e9d9 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+2e79c1bd1a check, emit: a name bound to a list's or map's read is lent to a `String?` or `Bytes?` parameter as the option of a view it is
+9bb4cc5a15 emit: a list's `get` by a count names its index type, so `v.get(i) ?? continue` in a `for` over a literal range builds
+b9acc036fc Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+5a7fe7f110 ledgers: regenerate for the tree under test
+d8fd86478b keeps: the tuple-element reads are proved, and the unproved ratchet holds
+d41903ee01 it: an std entry evicted whole from the shared cache is not a write
+ca53fc72ec Merge origin/develop into queue/bugs-3 (check.gate baseline, warnings census)
+233538f52b A field read of a proved optional stays the read of the value after `Some(` and `&`
+30e455c4c9 keeps: a ref parameter in a tuple that stays in the function is not kept
+302e8d38dd Merge origin/red/next into queue/bugs-3
+30542fc334 checker: an int beside a text is no view, and a change without mut is one error
+4e2c66a6e1 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+
+Briefs and reports of this batch (docs/briefs/bugs-3/unpushed.txt, untracked working files):
