@@ -52,13 +52,18 @@ fn steps(nikaia: String, work: ref fs::Root) -> String throws {
 			|| line.starts_with("derived ")
 			|| line.starts_with("run `")
 			|| line.contains("/src/") {
-				let cut = match (shown, named) {
-					(null, null) => line.clone(),
-					(null, at) => f"{line.before(at)} names another LOWERED_DIGEST than the staged set hashes to",
-					(at, _) => f"{line.before(at)}: hashes otherwise than recorded",
-				}
-				lines.push_str(f"  {cut}\n")
+			let cut = match (shown, named) {
+				(null, null) => line.clone(),
+				(null, at) => f"{line.before(at)} names another LOWERED_DIGEST than the staged set hashes to",
+				(at, _) => f"{line.before(at)}: hashes otherwise than recorded",
 			}
+			lines.push_str(f"  {cut}\n")
+		}
+	}
+	// A panic says why on standard error alone; without it a red run here
+	// shows exit 101 and no cause.
+	if out.code == 101 {
+		lines.push_str(f"{out.stderr}\n")
 	}
 	return f"{lines}  exit {out.code}"
 }

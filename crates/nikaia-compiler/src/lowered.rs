@@ -1224,6 +1224,17 @@ mod check_references_lowered {
 pub use check_references_lowered::*;
 
 #[allow(unsafe_code)]
+mod check_reflect_fn_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_reflect_fn.rs");
+}
+#[allow(unused_imports)]
+pub use check_reflect_fn_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_refusals_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3671,10 +3682,11 @@ pub mod check_pauses {
 pub mod check_places {}
 pub mod check_program {
     #[allow(unused_imports)]
-    pub use super::{check_program_package};
+    pub use super::{check_program_package, check_program_walks};
 }
 pub mod check_reads {}
 pub mod check_references {}
+pub mod check_reflect_fn {}
 pub mod check_refusals {}
 pub mod check_reports {
     #[allow(unused_imports)]
@@ -3959,7 +3971,7 @@ pub mod grammar_run {
 }
 pub mod grammar_types {
     #[allow(unused_imports)]
-    pub use super::{GrammarTypesCall, GrammarTypesRefusal, GrammarTypesExpanded, GrammarTypesStruct, GrammarTypesField, GrammarTypesShared, GrammarTypesPackage, grammar_types_package, grammar_types_needed, grammar_types_walks, grammar_types_beside, grammar_types_forwards_beside, grammar_types_read, grammar_types_forwards, grammar_types_functions, grammar_types_call, grammar_types_asked_of_package, grammar_types_copy, grammar_types_asked_words, GrammarTypesAsked};
+    pub use super::{GrammarTypesCall, GrammarTypesRefusal, GrammarTypesExpanded, GrammarTypesStruct, GrammarTypesField, GrammarTypesShared, GrammarTypesPackage, grammar_types_package, grammar_types_needed, grammar_types_beside, grammar_types_forwards_beside, grammar_types_read, grammar_types_forwards, grammar_types_functions, grammar_types_call, grammar_types_walked, grammar_types_copied_elsewhere, grammar_types_may_be_copied, grammar_types_paths_called, grammar_types_copied_beside, grammar_types_take, grammar_types_handed_on, grammar_types_asked_of_package, grammar_types_copy, grammar_types_asked_words, GrammarTypesAsked};
 }
 pub mod integers {
     #[allow(unused_imports)]
@@ -3996,7 +4008,7 @@ pub mod ledger_items {
 }
 pub mod ledger_ops {
     #[allow(unused_imports)]
-    pub use super::{published_entries, stale_units, absorb_into, described_into};
+    pub use super::{published_entries, entries_beneath, stale_units, absorb_into, described_into};
 }
 pub mod ledger_text {
     #[allow(unused_imports)]
@@ -4036,7 +4048,7 @@ pub mod migrate_views3 {
 }
 pub mod modules {
     #[allow(unused_imports)]
-    pub use super::{declared_at, a_use_refused, could_promise, SyncLost, lost_sync_all, lost_sync_against, lost_pieces_all, ModulesPause, declared_once, groups, contracts_of_today, contracts_as_promised, dependency_ledgers, shown_paths, package_names, is_single_file, test_function, test_dispatcher, modules_test_count, modules_cli_word, modules_dispatcher_as_main, modules_tests_as_functions, modules_test_wrappers, ModulesReach, modules_names_in, ModulesHost, ModulesRefusal, ModulesUnit, ModulesStanding, modules_qualify, modules_collect_with, modules_collect_program_test, modules_collect_one, modules_project_root, modules_origin, modules_stands, ModulesLedgerHost, modules_sources_of, modules_believed, ModulesNoted, modules_noted_none, ModulesInferred, ModulesProgramHost, modules_package_ledger, modules_keeper_said, ModulesProgramParts, modules_program_of, ModulesUnitEmitted, ModulesEmitted, ModulesEmitHost, modules_emit_reading};
+    pub use super::{declared_at, a_use_refused, could_promise, SyncLost, lost_sync_all, lost_sync_against, lost_pieces_all, ModulesPause, declared_once, groups, contracts_of_today, contracts_without, contracts_as_promised, dependency_ledgers, shown_paths, package_names, is_single_file, test_function, test_dispatcher, modules_test_count, modules_cli_word, modules_dispatcher_as_main, modules_tests_as_functions, modules_test_wrappers, ModulesReach, modules_names_in, ModulesHost, ModulesRefusal, ModulesUnit, ModulesStanding, modules_qualify, modules_collect_with, modules_collect_program_test, modules_collect_one, modules_project_root, modules_origin, modules_stands, ModulesLedgerHost, modules_views_beneath, modules_sources_of, modules_believed, ModulesNoted, modules_noted_none, ModulesInferred, ModulesProgramHost, modules_package_ledger, modules_keeper_said, ModulesProgramParts, modules_program_of, ModulesUnitEmitted, ModulesEmitted, ModulesEmitHost, modules_emit_reading};
 }
 pub mod named_steps {
     #[allow(unused_imports)]
@@ -4282,7 +4294,7 @@ pub mod tether {
 }
 pub mod text_tiers {
     #[allow(unused_imports)]
-    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, tier_beside_members, tier_beside_lists, tier_beside_views, tier_beside_calls, tier_code_fields, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills};
+    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, tier_beside_members, tier_beside_lists, tier_beside_views, tier_beneath_views, tier_ledger_views, tier_beside_calls, tier_code_fields, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, list_read_for_one, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills};
 }
 pub mod text_tiers_write {
     #[allow(unused_imports)]
@@ -4303,7 +4315,7 @@ pub mod toml {
 }
 pub mod touch {
     #[allow(unused_imports)]
-    pub use super::{Reached, Reach, TouchPass, TouchGraph, touches_infer, touch_kind_is_known};
+    pub use super::{Reached, Reach, TouchPass, TouchGraph, touches_infer, touch_kind_is_known, touches_change};
 }
 pub mod traits {
     #[allow(unused_imports)]
@@ -4431,4 +4443,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "6365174911945a50d22c25cbae6cb20b552fa50040ec415cb45b5e704b2d855d";
+pub const LOWERED_DIGEST: &str = "1573a72b7901fd9491d49d097fa34209eeaec00019733df06cd71f8db2eb2aa1";

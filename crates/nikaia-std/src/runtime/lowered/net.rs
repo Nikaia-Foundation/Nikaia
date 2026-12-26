@@ -98,8 +98,8 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    if !(net_address_text(net::IpAddr::V4([127, 0, 0, 1]), 80) == "127.0.0.1:80") { nikaia_std::abort::assertion_failed("assert(net_address_text(net::IpAddr::V4([127, 0, 0, 1]), 80) == \"127.0.0.1:80\")", None, &[("net_address_text(net::IpAddr::V4([127, 0, 0, 1]), 80)", (&&nikaia_std::abort::Operand(&(net_address_text(net::IpAddr::V4([127, 0, 0, 1]), 80)))).shown()), ]) };
-    if !(net_address_text(net::IpAddr::V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]), 443) == "[::1]:443") { nikaia_std::abort::assertion_failed("assert(net_address_text(net::IpAddr::V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]), 443) == \"[::1]:443\")", None, &[("net_address_text(net::IpAddr::V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]), 443)", (&&nikaia_std::abort::Operand(&(net_address_text(net::IpAddr::V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]), 443)))).shown()), ]) };
+    match (&(net_address_text(net::IpAddr::V4([127, 0, 0, 1]), 80)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "127.0.0.1:80") { nikaia_std::abort::assertion_failed("assert(net_address_text(net::IpAddr::V4([127, 0, 0, 1]), 80) == \"127.0.0.1:80\")", None, &[("net_address_text(net::IpAddr::V4([127, 0, 0, 1]), 80)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(net_address_text(net::IpAddr::V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]), 443)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "[::1]:443") { nikaia_std::abort::assertion_failed("assert(net_address_text(net::IpAddr::V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]), 443) == \"[::1]:443\")", None, &[("net_address_text(net::IpAddr::V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]), 443)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 

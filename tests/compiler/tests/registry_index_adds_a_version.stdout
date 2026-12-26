@@ -1,0 +1,35 @@
+above the newest: exit 0
+version = "1.0.0"
+version = "2.0.0"
+version = "2.0.5"
+version = "2.1.0"
+above its major line's newest, below another line: exit 0
+version = "1.0.0"
+version = "1.1.0"
+version = "2.0.0"
+version = "2.0.5"
+a new major line: exit 0
+version = "1.0.0"
+version = "2.0.0"
+version = "2.0.5"
+version = "3.0.0"
+above the newest that is not yanked: exit 0
+version = "1.0.0"
+version = "2.0.0"
+version = "2.0.1"
+version = "2.0.5"
+already there: exit 1
+entry.toml: base85n: version 1.0.0 is already there
+already there, yanked: exit 1
+entry.toml: base85n: version 2.0.5 is already there
+already there but for the build: exit 1
+entry.toml: base85n: version 1.0.0+linux is already there
+below its major line's newest: exit 1
+entry.toml: base85n: version 1.0.0-rc.1 is not above 1.0.0
+another owner list: exit 1
+entry.toml: base85n: owners is [ada, eve] in the entry and [ada] in the index, a change of owners is reviewed on its own
+another package: exit 1
+entry.toml: base85n: the entry is of the package base64n
+two versions at once: exit 1
+entry.toml: base85n: the entry holds 2 versions, one is added at a time
+only the version is added: true

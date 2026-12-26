@@ -1,0 +1,135 @@
+// #4609: what `tools/registry -- format FILE` refuses in an index file
+// (ADR-registry-1 D1). A field missing, unknown, given twice or of the wrong
+// type is the `toml` package's refusal, with its line; what concerns whole
+// versions names the package and the version instead.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The tool in a scratch package of its own, with the package `toml` it reads with.
+fn copy_tool(repo: String, tmp: ref fs::Root) throws {
+	let tool = fs::Root::Dir(f"{repo}/tools/registry")
+	fs::create_dir("src", tmp)
+	let manifest = fs::read_to_string("nikaia.toml", tool)
+	fs::write("nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
+	for name in ["src/main.nika", "src/index.nika"] {
+		fs::write(name, tmp, fs::read_to_string(name, tool))
+	}
+}
+
+/// One version's table, whose fields but the version are the same in each.
+fn version(number: String, more: String) -> String {
+	return f"\n[[version]]\nversion = \"{number}\"\nrepository = \"https://github.com/ada/base85n\"\ncommit = \"3f0c\"\nhash = \"sha256:nkpkg1:9f86\"\nnikaia = \"0.0.1800\"\nlicence = \"MIT\"\ndescription = \"Base85\"\ndependencies = []\nkey = \"SHA256:uNiV\"\n{more}"
+}
+
+/// What the tool says on standard error, without the compiler's own notes on
+/// the build and the scratch directory's path.
+fn said(stderr: String, dir: String) throws {
+	for line in stderr.lines() {
+		if !line.starts_with("note: ") {
+			println(line.replace(f"{dir}/", ""))
+		}
+	}
+}
+
+/// `format` run on a text: what it refuses, on one line without the path.
+fn show(nikaia: String, dir: String, tmp: ref fs::Root, what: String, text: String) throws {
+	fs::write("index.toml", tmp, text)
+	let out = process::command(nikaia, ["run", "--", "format", f"{dir}/index.toml"]).dir(dir).run()
+	println(f"{what}: exit {out.code}{if out.stdout.is_empty() { "" } else { ", written" }}")
+	said(out.stderr, dir)
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	copy_tool(repo, tmp)
+	let dir = tmp.path().display()
+	let head = "[package]\nname = \"base85n\"\nowners = [\"ada\"]\n"
+	show(
+		nikaia,
+		dir,
+		tmp,
+		"a field missing",
+		f"{head}{version("0.1.0", "").replace("licence = \"MIT\"\n", "")}",
+	)
+	show(nikaia, dir, tmp, "no version", head)
+	show(nikaia, dir, tmp, "an unknown field", f"{head}{version("0.1.0", "license = \"MIT\"\n")}")
+	show(nikaia, dir, tmp, "a field twice", f"{head}{version("0.1.0", "licence = \"MIT\"\n")}")
+	show(
+		nikaia,
+		dir,
+		tmp,
+		"a wrong type",
+		f"{head}{version("0.1.0", "").replace("licence = \"MIT\"", "licence = 3")}",
+	)
+	show(nikaia, dir, tmp, "out of order", f"{head}{version("0.2.0", "")}{version("0.1.0", "")}")
+	show(
+		nikaia,
+		dir,
+		tmp,
+		"out of order by number",
+		f"{head}{version("0.10.0", "")}{version("0.9.0", "")}",
+	)
+	show(
+		nikaia,
+		dir,
+		tmp,
+		"a pre-release after its release",
+		f"{head}{version("1.0.0", "")}{version("1.0.0-rc.1", "")}",
+	)
+	show(nikaia, dir, tmp, "a version twice", f"{head}{version("0.1.0", "")}{version("0.1.0", "")}")
+	show(
+		nikaia,
+		dir,
+		tmp,
+		"the same but for the build",
+		f"{head}{version("0.1.0+a", "")}{version("0.1.0+b", "")}",
+	)
+	show(nikaia, dir, tmp, "not semver", f"{head}{version("0.1", "")}")
+	show(nikaia, dir, tmp, "a zero before a number", f"{head}{version("0.01.0", "")}")
+	show(nikaia, dir, tmp, "no owner", f"{head.replace("\"ada\"", "")}{version("0.1.0", "")}")
+	show(nikaia, dir, tmp, "an empty version list", f"version = []\n{head}")
+	show(nikaia, dir, tmp, "an empty state", f"{head}{version("0.1.0", "state = {}\n")}")
+	show(
+		nikaia,
+		dir,
+		tmp,
+		"two states",
+		f"{head}{version("0.1.0", "state = { yanked = \"a\", removed = \"b\" }\n")}",
+	)
+	// Semver's own example of its order (2.0.0, 11), and numbers past an `i64`
+	// in a pre-release: nothing to refuse.
+	let mut ascending = head
+	for number in [
+		"1.0.0-alpha",
+		"1.0.0-alpha.1",
+		"1.0.0-alpha.beta",
+		"1.0.0-beta",
+		"1.0.0-beta.2",
+		"1.0.0-beta.11",
+		"1.0.0-beta.99999999999999999999",
+		"1.0.0-rc.1",
+		"1.0.0",
+		"1.0.1",
+		"1.2.0",
+		"1.10.0",
+		"2.0.0",
+	] {
+		ascending.push_str(version(number, ""))
+	}
+	show(nikaia, dir, tmp, "ascending", ascending)
+}
