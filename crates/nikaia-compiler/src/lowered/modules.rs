@@ -753,6 +753,28 @@ pub fn modules_project_root(entry: &std::path::Path) -> Option<fs::Path> {
     None
 }
 
+pub fn modules_origin(path: &std::path::Path, alone: bool) -> (String, Option<fs::Path>) {
+    let own = nikaia_std::index::or(match nikaia_std::fs::path::file_name(&(path)).as_ref() {
+        Some(__nikaia_it) => Some(nikaia_std::fs::path::text_of(&(__nikaia_it))),
+        None => None,
+    }, || nikaia_std::fs::path::display(&(path)).into());
+    if alone { return (own, None); }
+    let root = match modules_project_root(path) { Some(__nikaia_value) => __nikaia_value, None => return (own, None) };
+    let __nikaia_held_0 = nikaia_std::fs::path::display(&(path));
+    let below = match __nikaia_held_0.strip_prefix(&*nikaia_std::fs::path::display(&(root))) { Some(__nikaia_value) => __nikaia_value, None => return (own, Some(root)) };
+    (nikaia_std::block::Text::from(nikaia_std::index::or(below.strip_prefix('/'), || std::convert::AsRef::<str>::as_ref(below)).to_string()), Some(root))
+}
+
+pub(crate) const MODULES_STANDS: &str = "# stands";
+
+pub(crate) const MODULES_PROGRAM_TEST: &str = "program_test";
+
+pub fn modules_stands(manifest: &str, name: &str) -> Vec<String> {
+    if name != MODULES_PROGRAM_TEST || !::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(manifest)), ::core::convert::AsRef::<str>::as_ref(&(MODULES_STANDS)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("\n")).is_some() }) { return vec![]; }
+    let said: Vec<String> = nikaia_std::text::text_lines(&manifest).skip(1).take(3).map(|line| { nikaia_std::block::Text::from(nikaia_std::index::or(line.strip_prefix("# "), || std::convert::AsRef::<str>::as_ref(line)).to_string()) }).collect::<Vec<_>>();
+    if said.len() == 3 { said } else { vec![] }
+}
+
 pub(crate) fn modules_foreign_beside<H: ModulesHost>(entry: &std::path::Path, host: &H) -> Vec<String> {
     let root = match modules_project_root(entry) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     host.foreign_crates(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&("nikaia.toml"))))
@@ -826,6 +848,7 @@ pub trait ModulesProgramHost<P: EmitHolesHost> {
     fn unit_words(&self, at: i64) -> &winnow_grammar::InternerContext;
     fn unit_path(&self, at: i64) -> fs::Path;
     fn unit_source<'r>(&'r self, at: i64) -> &'r str;
+    fn unit_spread_left(&self, at: i64) -> bool;
     fn unit_is_copy(&self, at: i64) -> bool;
     fn trust_table(&self) -> Vec<String>;
     fn infer_group(&self, from: i64, to: i64, beside: &[i64], dependency: bool, library: &Ledger) -> ModulesInferred;
@@ -851,9 +874,13 @@ pub fn modules_package_ledger<P: EmitHolesHost, H: ModulesProgramHost<P> + Modul
             match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match dependencies.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&d| { d.name == name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) {
                 Some(found) => {
                     dependency = true;
-                    match modules_believed(found, &sources, host) {
-                        Some(believed) => { return (believed, modules_noted_none()); },
-                        None => { },
+                    let mut left = false;
+                    for at in from..to { left = left || host.unit_spread_left(at); }
+                    if !left {
+                        match modules_believed(found, &sources, host) {
+                            Some(believed) => { return (believed, modules_noted_none()); },
+                            None => { },
+                        }
                     }
                 },
                 None => { },

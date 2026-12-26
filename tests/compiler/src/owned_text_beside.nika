@@ -1,0 +1,26 @@
+/// A struct whose field holds text of its own, declared behind more names than
+/// `src/owned_text_beside_caller.nika` has (#5098).
+pub fn owned_text_beside_spread(alder: i64, birch: i64, cedar: i64, dogwood: i64, elm: i64) -> i64 {
+	let fir = alder + birch
+	let ginkgo = cedar + dogwood
+	let hazel = elm + fir
+	let juniper = ginkgo + hazel
+	let larch = juniper + 1
+	let maple = larch + 1
+	let oak = maple + 1
+	let pine = oak + 1
+	let rowan = pine + 1
+	let spruce = rowan + 1
+	let willow = spruce + 1
+	return willow
+}
+
+pub struct OwnedTextBesideCount {
+	pub many: i64,
+}
+
+pub struct OwnedTextBeside {
+	pub count: OwnedTextBesideCount,
+	pub label: String,
+	pub source: String,
+}

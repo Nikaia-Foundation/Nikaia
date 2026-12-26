@@ -1476,6 +1476,40 @@ pub fn modules_project_root(entry: ref fs::Path) -> fs::Path? {
 	return null
 }
 
+/// **What a file is called in a place in it, and the root of its package**
+/// (ADR-source-place-v1 D2): its path from the root, with `/`, and never the
+/// machine's. A file compiled `alone`, or below no manifest, has no package
+/// and is called by its own name.
+pub fn modules_origin(path: ref fs::Path, alone: bool) -> (String, fs::Path?) {
+	let own = path.file_name()?.text_of() ?? path.display()
+	if alone {
+		return (own, null)
+	}
+	let root = modules_project_root(path) ?? return (own, null)
+	let below = path.display().strip_prefix(root.display()) ?? return (own, root)
+	return ((below.strip_prefix("/") ?? below).clone(), root)
+}
+
+/// The first line of a test program's manifest: the three comment lines after
+/// it say where the program stands (`project_tests_stands`).
+comptime MODULES_STANDS: ref String = "# stands"
+
+/// The name of the package `nikaia test` builds a test program as.
+comptime MODULES_PROGRAM_TEST: ref String = "program_test"
+
+/// **Where the file of the package `name` stands**: its path, its package and
+/// the version, as the head of its `manifest` says them where the package is
+/// the copy of a test program; nothing for every other.
+pub fn modules_stands(manifest: String, name: String) -> Vec[String] {
+	if name != MODULES_PROGRAM_TEST || !manifest.starts_with(f"{MODULES_STANDS}\n") {
+		return []
+	}
+	let said: Vec[String] = manifest.lines().skip(1).take(3).map(fn(line) {
+		(line.strip_prefix("# ") ?? line).clone()
+	}).collect()
+	return if said.len() == 3 { said } else { [] }
+}
+
 /// The Rust crates the manifest of the project an entry belongs to declares,
 /// under the name a program writes them by; none outside a project.
 fn modules_foreign_beside[H: ModulesHost](entry: ref fs::Path, host: ref H) -> Vec[String] {
@@ -1633,6 +1667,9 @@ pub trait ModulesProgramHost[P: EmitHolesHost] {
 	fn unit_path(ref self, at: i64) -> fs::Path sync
 	/// The text of unit `at`.
 	fn unit_source(ref self, at: i64) -> String from self sync
+	/// Whether a spread in a call of unit `at` waits for the checker to say
+	/// how wide it is (ADR-call-spread-v1 D1).
+	fn unit_spread_left(ref self, at: i64) -> bool sync
 	/// Whether unit `at` holds the copy of another package's grammar
 	/// (ADR-specialization-1 D9), whose text is no source of this one.
 	fn unit_is_copy(ref self, at: i64) -> bool sync
@@ -1692,11 +1729,21 @@ pub fn modules_package_ledger[P: EmitHolesHost, H: ModulesProgramHost[P] + Modul
 			match dependencies.iter().find(fn(d) { d.name == name }) {
 				found => {
 					dependency = true
-					match modules_believed(found, sources, host) {
-						believed => {
-							return (believed, modules_noted_none())
-						},
-						null => {},
+					// **A spread is only as wide as the checker finds it**
+					// (ADR-call-spread-v1 D1), so a file that waits for that is
+					// checked; read again with its calls written out, its
+					// package's ledger is believed as any other's.
+					let mut left = false
+					for at in from..<to {
+						left = left || host.unit_spread_left(at)
+					}
+					if !left {
+						match modules_believed(found, sources, host) {
+							believed => {
+								return (believed, modules_noted_none())
+							},
+							null => {},
+						}
 					}
 				},
 				null => {},

@@ -5703,6 +5703,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+touches = []
 views = ["arena: borrowed", "facts: borrowed", "fm: borrowed"]
 signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, fm: ref logic::LgAnswer) -> ref String"
 

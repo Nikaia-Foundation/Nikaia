@@ -13,6 +13,7 @@ import { weights } from "./weight.js";
 import { bridges } from "./bridges.js";
 import { together, CODE } from "./async.js";
 import { gates, guards } from "./guard.js";
+import { signs } from "./signs.js";
 import { run, BOUND } from "./run.js";
 import { film } from "./film.js";
 import { stuff } from "./stuff.js";
@@ -316,7 +317,7 @@ export async function open(where, team = false) {
   section = where;
   canvas = section.querySelector("canvas");
   const closing = new AbortController(), { signal } = closing;
-  const [{ data, map, field, shape, noise }, model, proof] = await Promise.all([read(team ? "route-files.json" : "route.json").then((tree) => raise(tree, small ? 300 : 380)), fetchModel(), team ? null : read("rounds.json")]);
+  const [{ data, map, field, shape, noise }, model, proof, crab, way] = await Promise.all([read(team ? "route-files.json" : "route.json").then((tree) => raise(tree, small ? 300 : 380)), fetchModel(), team ? null : read("rounds.json"), team ? null : read("crab.json"), team ? null : import("./journey.js")]);
   section.classList.toggle("team", team);
   $("both").hidden = team;
   $("cores").textContent = team ? "One checker" : "Three checkers";
@@ -372,12 +373,12 @@ export async function open(where, team = false) {
     shared.from.value.setComponent(i, workers[i].first);
     await breath();
   }
-  // A program of one file is walked nine times, and Nik walks all nine: three
-  // times as the checker, six times as the prover, who has a way of his own.
+  // Nik walks each walk over a program of one file: first those of the checker,
+  // which the data names, then those of the prover, who has a way of his own.
   const byId = new Map(map.order.map((node) => [node.id, node]));
-  const stages = team ? [] : STAGES.map((stage) => ({ ...stage }));
+  const stages = team ? [] : [...checks(data.walks), ...PROOFS.map((stage) => ({ ...stage }))];
   for (const [i, stage] of stages.entries()) {
-    const same = stage.like !== undefined && stages[stage.like];
+    const same = stage.like !== undefined && stages.find((one) => one.walk === stage.like);
     if (same) [stage.order, stage.asks, stage.legs] = [same.order, same.asks, same.legs];
     else if (stage.walk === undefined) [stage.order, stage.legs] = [map.order, i ? stages[0].legs : workers[0].legs];
     else {
@@ -388,16 +389,18 @@ export async function open(where, team = false) {
       await breath();
     }
   }
+  const marks = team ? null : signs(THREE, map, field, shared, LIT, { functions: data.functions, trips: calls.trips, stages: [...stages], trees: spots.map(([x, , z]) => ({ x, z })) });
+  if (marks) scene.add(marks.all);
   let turnNow = 0, lapse = false;
-  const stage = () => stages[turnNow], proving = () => !team && stage().walk !== undefined;
+  const stage = () => stages[turnNow], proving = () => !team && stage().walk !== undefined, guarded = stages.at(-1);
   const wool = team ? [] : scarf(workers[0].nik, PROVER);
   // A guard post goes up in the last walk, when the prover comes to its loop.
   const posted = new Map();
   if (!team) for (const post of watch.posts) {
     const { fn, line } = post.ring.node;
-    posted.set(post, stages.at(-1).order.findIndex((node) => node.fn === fn && node.line >= line));
+    posted.set(post, guarded.order.findIndex((node) => node.fn === fn && node.line >= line));
   }
-  const stands = team ? undefined : (post) => turnNow === stages.length - 1 && workers[0].at.station >= posted.get(post);
+  const stands = team ? undefined : (post) => turnNow > stages.indexOf(guarded) || stage() === guarded && workers[0].at.station >= posted.get(post);
   // The one the camera stays with: at first the one with the most to do.
   let me = workers.reduce((a, b) => (b.size > a.size ? b : a));
 
@@ -434,10 +437,11 @@ export async function open(where, team = false) {
 
   let audio = null, music = null;
   // The prover walks through a land that the checker has lit already.
-  const reach = (one, value) => shared.reached.value.setComponent(one.i, proving() ? map.order.length : value);
+  const reach = (one, value) => shared.reached.value.setComponent(one.i, proving() || (!team && stage().lit) ? map.order.length : value);
   const nodeOf = (one) => (team ? map.order : stage().order)[Math.max(one.first, one.at.station)];
   // The panel tells about the one the camera is with.
   function panel() {
+    if (story?.on) return story.panel($);
     const node = nodeOf(me), foot = map.feet[node.fn], i = Math.max(0, me.at.station - me.first);
     const known = node.type && node.type !== "not known yet";
     $("fn").textContent = `${foot.word} ${foot.name}, line ${node.line}`;
@@ -448,12 +452,12 @@ export async function open(where, team = false) {
     $("sum").textContent = $("sum").title = sum(node);
     if (proving()) {
       const [asked, proved] = stage().asks[i];
-      $("type").textContent = asked ? `${asked} ${asked === 1 ? "question" : "questions"} to the solver, ${proved} proved` : stands && turnNow === stages.length - 1 && [...posted.values()].includes(me.at.station) ? "This loop has an end: the guard post goes up" : "Nothing to prove here";
+      $("type").textContent = asked ? `${asked} ${asked === 1 ? "question" : "questions"} to the solver, ${proved} proved` : stage() === guarded && [...posted.values()].includes(me.at.station) ? "This loop has an end: the guard post goes up" : "Nothing to prove here";
       $("sum").textContent = $("sum").title = asked > proved ? "What stays open is checked when the program runs" : "";
     }
     $("done").style.transform = `scaleX(${(i + 1) / me.size})`;
   }
-  // Which of the nine walks this is.
+  // Which of the walks this is.
   function heading() {
     if (team) return;
     $("stage").value = turnNow;
@@ -462,6 +466,7 @@ export async function open(where, team = false) {
     for (const ring of wool) ring.visible = proving();
   }
   function tell(one, node) {
+    if (story?.on) return panel();
     const asks = proving() && stage().asks[Math.max(0, one.at.station)];
     one.sign.show(lapse ? "" : asks ? (asks[0] ? `${asks[1]} of ${asks[0]} proved` : "") : node.type && node.type !== "not known yet" ? node.type : "?", tops[number.get(node)]);
     if (!asks) shared.since.value.setComponent(one.i, 0);
@@ -502,6 +507,7 @@ export async function open(where, team = false) {
   }
 
   function enter(next) {
+    const told = story.on;
     turnNow = next;
     const [one] = workers;
     Object.assign(one, { legs: stage().legs, size: stage().order.length, done: false });
@@ -509,6 +515,11 @@ export async function open(where, team = false) {
     one.sign.show("");
     reach(one, 0);
     heading();
+    story.enter(stage(), playing);
+    // After a scene the camera comes back to Nik.
+    if (told && !story.on) Object.assign(view, { distance: NEAR, wish: lapse ? FAR : NEAR, touched: -99 });
+    if (told !== story.on) label();
+    section.classList.toggle("lapse", lapse && !story.on);
     panel();
   }
 
@@ -542,7 +553,7 @@ export async function open(where, team = false) {
         // With sound he stays until the check is worked out; the others wait with him.
         if (one === me && audio?.state === "running" && !lapse && (!proving() || stage().asks[at.station][0])) hush = Math.max(0, music.play(leg.to) + 0.35 - 0.55);
         // He waits for the guard post that his check brings up.
-        if (team ? watch.posts.some((post) => post.order === at.station) : turnNow === stages.length - 1 && [...posted.values()].includes(at.station)) at.rest = Math.max(at.rest, 1.5);
+        if (team ? watch.posts.some((post) => post.order === at.station) : stage() === guarded && [...posted.values()].includes(at.station)) at.rest = Math.max(at.rest, 1.5);
       }
       at.leg = (at.leg + 1) % legs.length;
       at.gone = 0;
@@ -603,7 +614,7 @@ export async function open(where, team = false) {
       const far = camera.position.distanceTo(over);
       over.y += 0.85 + far * 0.012;
       over.project(camera);
-      const on = over.z < 1 && Math.abs(over.x) < 0.96 && Math.abs(over.y) < 0.96 && (far > 14 || workers[i] !== me);
+      const on = (!story?.on || !!chase || !!aside) && over.z < 1 && Math.abs(over.x) < 0.96 && Math.abs(over.y) < 0.96 && (far > 14 || workers[i] !== me);
       tag.style.visibility = on ? "visible" : "hidden";
       if (on) tag.style.transform = `translate(${(((over.x + 1) / 2) * w).toFixed(1)}px,${(((1 - over.y) / 2) * h).toFixed(1)}px) translate(-50%,-100%)`;
     }
@@ -616,6 +627,10 @@ export async function open(where, team = false) {
     const overview = ease((view.distance - 25) / (FAR - 60));
     if (aside) return beside(dt, now, jump);
     const being = chase && calls.where(chase.trip, chase.gone);
+    if (story?.on && !being) {
+      flakes.visible = story.look(dt, now, jump, camera, target) < 60;
+      return;
+    }
     if (being) chase.trip.fixed = chase.gone;
     if (jump || (playing && now - view.touched > 3.5 && view.wish < 30 && me.greeting <= 0)) {
       const angle = being ? 0.95 : me.legs[me.at.leg].kind === "glide" ? 1.95 : 1.15, to = being ? being.heading : me.heading;
@@ -766,7 +781,10 @@ export async function open(where, team = false) {
     if (chase && playing) chase.gone += dt;
     if (aside && playing) aside.gone = (aside.gone + dt) % camp.round;
     if (chase && chase.gone > chase.end) { follow(chase.number + 1); jump = true; }
-    if (playing && !chase && !aside) {
+    if (story?.on) {
+      if (story.step(playing && !chase && !aside && me.greeting <= 0 ? dt : 0, playing, !!(chase || aside))) { newRound(); jump = true; }
+      else if (!chase && !aside) panel();
+    } else if (playing && !chase && !aside) {
       if (hush > 0) hush = Math.max(0, hush - dt);
       else for (const one of workers) if (one.greeting <= 0) {
         // Small steps, so that no station is jumped over in the time lapse.
@@ -783,6 +801,7 @@ export async function open(where, team = false) {
     coat.pixel.value = pixel;
     calls.move(now, camera);
     watch.move(now, camera, shared.reached.value.x, jump || !playing, stands);
+    marks?.move(turnNow - story.before.length, workers[0].at.station, now, jump || !playing);
     if (aside) camp.move(aside.gone, camera);
     else shared.fire.value.w = 0;
     woods.sort(camera);
@@ -1060,6 +1079,13 @@ export async function open(where, team = false) {
     label();
     wanted = true;
   }, { signal });
+  // What comes before the first walk and after the last one (journey.js).
+  const story = team ? null : way.journey(THREE, { data: crab, map, field, scene, ground, shared, view, one: me, small, keep: [sky, ground, flakes, hemi, sun, me.nik.body], second: () => wake(model.slice(0), scene), limbs: { size: SIZE, feet: FEET, aspect: () => camera.aspect, canvas: () => canvas } });
+  if (story) {
+    stages.unshift(...story.before);
+    stages.push(...story.after);
+    story.wake = () => { wanted = true; };
+  }
   const themed = new MutationObserver(dress);
   themed.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", dress, { signal });
@@ -1080,9 +1106,10 @@ export async function open(where, team = false) {
     }
   };
   if (!team) {
-    for (const [group, name] of [["Nik the checker", "checker"], ["Nik the prover", "prover"]]) {
+    const groupOf = (one) => one.group ?? (one.walk === undefined ? "Nik the checker" : "Nik the prover");
+    for (const group of new Set(stages.map(groupOf))) {
       const box = Object.assign(document.createElement("optgroup"), { label: group });
-      for (const [i, one] of stages.entries()) if ((one.walk === undefined) === (name === "checker")) box.append(new Option(one.name, i));
+      for (const [i, one] of stages.entries()) if (groupOf(one) === group) box.append(new Option(one.name, i));
       $("stage").append(box);
     }
     $("steps").append(...stages.map(() => document.createElement("i")));
@@ -1097,7 +1124,7 @@ export async function open(where, team = false) {
   $("walks").hidden = $("fast").hidden = team;
   const hurry = (on) => {
     lapse = on;
-    section.classList.toggle("lapse", on);
+    section.classList.toggle("lapse", on && !story?.on);
     $("fast").textContent = on ? "Normal pace" : "Time lapse";
     workers[0].sign.show("");
   };
@@ -1109,6 +1136,21 @@ export async function open(where, team = false) {
     if (lapse && !playing) toggle();
     view.wish = lapse ? FAR : NEAR;
     view.touched = now;
+    label();
+    panel();
+    wanted = true;
+  }, { signal });
+  $("whole").hidden = team;
+  // From the source to the running program in a few minutes: the scenes at
+  // their own pace, the walks between them in time lapse.
+  $("whole").addEventListener("click", () => {
+    if (aside) gather(false);
+    stopFollowing();
+    names();
+    enter(0);
+    hurry(true);
+    seek(0);
+    if (!playing) toggle();
     label();
     panel();
     wanted = true;
@@ -1140,6 +1182,7 @@ export async function open(where, team = false) {
     for (const one of [seenAt, sized, themed]) one.disconnect();
     closing.abort();
     audio?.close();
+    story?.close();
     $("sound").setAttribute("aria-pressed", false);
     $("sound").textContent = "Sound on";
     hurry(false);
@@ -1157,19 +1200,27 @@ export async function open(where, team = false) {
 }
 const GLIDE_TILT = 1.05;
 
-// The nine walks over a program of one file, in the order in which the compiler
-// makes them (measured on the Json example). `walk` names the prover's own way
-// in rounds.json, `like` a stage that is the same walk.
-const STAGES = [
-  { name: "Checker, round 1 of 3", about: "Walks every expression and works out its type." },
-  { name: "Checker, round 2 of 3", about: "The whole way again, now knowing what round 1 found." },
-  { name: "Checker, round 3 of 3", about: "What each function promises is settled. This round counts." },
-  { name: "Prover, walk 1 of 6: look around", walk: 0, about: "Now as the prover: the same mountains, statement by statement." },
-  { name: "Prover, walk 2 of 6: ask", walk: 1, about: "The same way again. Three questions go to the solver." },
-  { name: "Prover, walk 3 of 6: gather facts", walk: 2, about: "Only through longest, twice, for facts the others can use." },
-  { name: "Prover, walk 4 of 6: prove", walk: 3, about: "Function by function, each from its start." },
-  { name: "Prover, walk 5 of 6: gather through loops", walk: 4, like: 5, about: "Through longest again, now looking through its loops." },
-  { name: "Prover, walk 6 of 6: prove through loops", walk: 5, like: 6, about: "The last walk. At each bounded loop a guard post goes up." },
+// The checker's walks over a program of one file. What each was for is the
+// compiler's own word (`for` of `nikaia check --walk`, `walks` in route.json).
+const CHECKS = {
+  ledger: ["Collecting promises", (i, n) => (i ? "The whole way again. " : "Nik puts up a board at every function. ") + (i + 1 < n ? "What it promises is still being worked out." : "Now it says whether the function can fail, can pause or only borrows.")],
+  check: ["The real check", () => "From house to house: a green tick where types were compared and fit."],
+};
+const checks = (walks) => walks.map((word, at) => {
+  const same = walks.filter((one) => one === word).length, i = walks.slice(0, at).filter((one) => one === word).length;
+  const [name, about] = CHECKS[word] ?? [word, () => "Walks every expression once more."];
+  return { for: word, name: same > 1 ? `${name}, round ${i + 1} of ${same}` : name, about: about(i, same) };
+});
+// The prover's walks, in the order in which the compiler makes them (measured
+// on the Json example). `walk` names his way in rounds.json, `like` one that is
+// the same way.
+const PROOFS = [
+  { for: "gather", name: "Looking around", walk: 0, about: "Now as the prover: the same mountains, statement by statement, with no question yet." },
+  { for: "gather", name: "Looking around: first questions", walk: 1, about: "A white flag goes up for each question to the solver." },
+  { for: "gather", name: "Looking around: facts from longest", walk: 2, about: "Twice through longest, for facts the others can use. More flags go up." },
+  { for: "prove", name: "Proving", walk: 3, about: "What is proved turns golden. What is not falls over, and is checked when the program runs." },
+  { for: "gather", name: "Looking around: through loops", walk: 4, like: 2, about: "Through longest again, now looking through its loops. Its questions are asked anew." },
+  { for: "prove", name: "Proving: through loops", walk: 5, like: 3, about: "The last walk settles them. At each bounded loop a guard post goes up." },
 ];
 const PROVER = 0xe0a81c, LAPSE = 70;
 

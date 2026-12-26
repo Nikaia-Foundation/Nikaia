@@ -6,6 +6,8 @@
 // `meta::Type`, which stays at build time (D6) because it carries types; this
 // carries none. `std.contracts` writes the type's entry by hand.
 
+use std::text
+
 /// How a value of a type is reached: `Shared[A]` is `Shared`, `SharedMut[A]`
 /// is `SharedMut`, every other type `Owned`.
 pub enum Access {
@@ -15,4 +17,51 @@ pub enum Access {
     Shared,
     /// The value is shared behind a lock (`SharedMut[A]`).
     SharedMut,
+}
+
+/// **A place in a program's source** (ADR-source-place-v1 D1): what
+/// `meta::here()` is. The compiler makes each while it builds, so every text
+/// is a constant of the program and a place costs no allocation.
+pub struct Place {
+    /// The file, from its package's root, with `/`: `src/net/client.nika`.
+    pub file: text::Fixed,
+    /// The line, from 1.
+    pub line: i64,
+    /// The column, from 1, in characters.
+    pub column: i64,
+    /// The named function around it, a method with its type; empty at item
+    /// level.
+    pub function: text::Fixed,
+    /// The module; empty in the package's root.
+    pub module: text::Fixed,
+    /// The package's name; empty without a manifest.
+    pub package: text::Fixed,
+}
+
+/// **A package, as its manifest names it** (ADR-source-place-v1 D4): what
+/// `meta::package()` is.
+pub struct Package {
+    /// Its name; empty without a manifest.
+    pub name: text::Fixed,
+    /// Its version; empty without a manifest.
+    pub version: text::Fixed,
+}
+
+/// A text as the compiler reads a build-time run's back, `(s "…")`
+/// (ADR-option-default-v1 D5): `src/build_time.rs` takes a place and a package
+/// apart with it.
+pub fn text_part(text: String) -> String sync {
+    let mut out = "(s \""
+    for c in text.scalars {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            else => out.push(c),
+        }
+    }
+    out.push_str("\")")
+    return out
 }

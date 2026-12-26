@@ -1,0 +1,25 @@
+error[NK1157]: This has 2 elements, but the array holds 3.
+  --> tests/a_list_literal_the_wrong_length_for_its_place_is_refused.nika:5:2
+   |
+ 5 | 	[4, 5]
+   |  ^^^^^^
+   |
+   = note: The length is part of the type, so an `Array[T, N]` holds exactly `N` elements.
+   = help: Write 3 elements, or change the array's declared length to match.
+error[NK1157]: This has 3 elements, but the array holds 2.
+   --> tests/a_list_literal_the_wrong_length_for_its_place_is_refused.nika:10:2
+    |
+ 10 | 	a = [6, 7, 8]
+    |  ^^^^^^^^^^^^^
+    |
+    = note: The length is part of the type, so an `Array[T, N]` holds exactly `N` elements.
+    = help: Write 2 elements, or change the array's declared length to match.
+error[NK1157]: This has 3 elements, but the array holds 2.
+   --> tests/a_list_literal_the_wrong_length_for_its_place_is_refused.nika:12:2
+    |
+ 12 | 	all.push([1; 3])
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: The length is part of the type, so an `Array[T, N]` holds exactly `N` elements.
+    = help: Write 2 elements, or change the array's declared length to match.
+3 type errors

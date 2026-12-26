@@ -680,6 +680,12 @@ pub enum Expr {
 		/// ([ADR-database-v2](../../../docs/specification/adr/adr-database-v2.md) D20). `None`
 		/// for a grammar the program declares, and for `html`.
 		package: winnow_grammar::Symbol?,
+		/// `dsl json::Json::value`: the entry the block runs
+		/// ([ADR-database-v2](../../../docs/specification/adr/adr-database-v2.md) D21).
+		/// A path of two names is held as `package` and `target`, whatever its
+		/// first name is: `Json::value` is told from `json::Json` where the
+		/// grammars are known (`check_core_dsl_named`).
+		entry: winnow_grammar::Symbol?,
 		context: winnow_grammar::Symbol?, // z.B. db (optional)
 		content: String, // Simplified from TokenStream
 		id: node_id::NodeId,
@@ -1543,6 +1549,9 @@ pub struct GrammarRule {
 	/// `entry rule file`: the program may call it, `Measurements::file(data)`
 	/// (ADR-grammar-syntax-v1 D6). Every other rule is the grammar's own.
 	pub is_entry: bool,
+	/// `main entry rule file`: the entry a `dsl` block runs where it names none
+	/// ([ADR-database-v2](../../../docs/specification/adr/adr-database-v2.md) D21).
+	pub is_main: bool,
 	/// `@stream entry rule events -> Event = event*`: the entry hands its
 	/// items over one at a time, a sequence walked once
 	/// ([ADR-grammar-typed-read-v2](../../../docs/specification/adr/adr-grammar-typed-read-v2.md) D7).
