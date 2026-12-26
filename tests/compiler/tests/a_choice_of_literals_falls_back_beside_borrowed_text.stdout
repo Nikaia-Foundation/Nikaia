@@ -1,0 +1,7 @@
+-u8 -i64 -
+-u8 -i64 -
+-b -wide -narrow
+-u8 -i64 -none
+-u8 -one -many
+-a -wide -narrow
+u8 i64 i32

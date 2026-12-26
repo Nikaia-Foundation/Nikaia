@@ -303,6 +303,13 @@ impl EmitState {
             out.push(").map(|v| ::core::convert::AsRef::<str>::as_ref(v))");
             return Ok(());
         }
+        if self.facts.run_option_results.contains(&node_key(node)) {
+            out.take_lend();
+            out.push("(");
+            self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
+            out.push(&format!("){}", emit_run_whole()));
+            return Ok(());
+        }
         self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
         Ok(())
     }
@@ -481,15 +488,16 @@ impl EmitState {
             },
             Expr::Path(segments, _) => {
                 if !segments.is_empty() && self.facts.reflected_names.contains(&at) {
-                    out.push(&self.type_named(world, &walk, &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) })).quoted());
+                    let named = self.type_asked(world, &walk, segments);
+                    out.push(&check_fn_shown_text(&named).quoted());
                     return Ok(());
                 }
                 if !segments.is_empty() && self.facts.reflected_docs.contains(&at) {
-                    out.push(&self.doc_text(&self.type_named(world, &walk, &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }))));
+                    out.push(&self.doc_text(&self.type_asked(world, &walk, segments)));
                     return Ok(());
                 }
                 if !segments.is_empty() && self.facts.reflected_accesses.contains(&at) {
-                    let access = emit_access_of(&self.type_named(world, &walk, &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) })));
+                    let access = emit_access_of(&self.type_asked(world, &walk, segments));
                     out.push(&format!("nikaia_std::meta::Access::{}", access));
                     return Ok(());
                 }
@@ -507,8 +515,8 @@ impl EmitState {
                     return Ok(());
                 }
                 if path.len() == 2 && world.library.functions.contains_key(nikaia_std::index::as_text(&constructor)) {
-                    let written = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
-                    let module: String = nikaia_std::block::Text::from(nikaia_std::index::or(*nikaia_std::index::get(&world.aliases, &written), || &written).to_string());
+                    let written = unsafe { nikaia_std::proven::read(&path, (0) as usize) };
+                    let module: String = nikaia_std::block::Text::from(nikaia_std::index::or(*nikaia_std::index::get(&world.aliases, written), || written).to_string());
                     let made = self.path(world, walk.trusting, walk.unpinned, &vec![nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&path, (1) as usize) }).to_string()), String::from("new")]);
                     out.push(&format!("{}::{}", module, made));
                     return Ok(());
@@ -813,7 +821,10 @@ impl EmitState {
             let n = *n;
             names.push_in(emit_text(world, n), nikaia_std::block::place::Block);
         }
-        out.push(&format!("nikaia_std::func::Kept(std::sync::Arc::new(move |{}| ", nikaia_std::block::Text::from(names.join(", "))));
+        let named = self.emit_kept_code_type(host, at, pauses, fails, false);
+        out.push("nikaia_std::func::Kept(");
+        if named.is_some() { out.push(&format!("{{ let __nikaia_code: {} = ", nikaia_std::index::or(named.as_deref(), || ""))); }
+        out.push(&format!("std::sync::Arc::new(move |{}| ", nikaia_std::block::Text::from(names.join(", "))));
         let named_at = match world.spans.get(&(u32::try_from(at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")))) {
             None => flow.statement,
             Some(place) => place.start as i64,
@@ -827,7 +838,7 @@ impl EmitState {
         walk.in_a_kept_call = outer;
         if fails { out.push(") }"); } else { out.push(" }"); }
         if pauses { out.push(&format!(") as {}<'_, _>", emit_boxed_future_in(host.overlaps_user_code()))); }
-        out.push("))");
+        out.push(&if named.is_some() { String::from("); __nikaia_code })") } else { String::from("))") });
         Ok(true)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -846,7 +857,8 @@ impl EmitState {
                 _ => String::from(""),
             };
             if folded != "" {
-                let wide = if flow.widen { "i64" } else { "" };
+                let own = self.facts.unsigned_literals.get(&node_key(operand));
+                let wide = nikaia_std::index::or(own, || if flow.widen { "i64" } else { "" });
                 out.push(&format!("-{}{}", folded, wide));
                 return Ok(());
             }

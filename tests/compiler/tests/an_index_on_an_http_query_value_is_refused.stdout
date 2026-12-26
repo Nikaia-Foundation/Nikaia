@@ -1,0 +1,10 @@
+error[NK1302]: `names[pick]` is not proved in bounds, and `pick` comes from outside the program.
+  --> TMP/app/src/main.nika:7:2
+   |
+ 7 | 	return names[pick].clone()
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `pick` comes from `http::Request::query`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+   = note: What is known here does not exclude `names.len()` can be 3, `pick` can be -1, for which `0 <= pick < names.len()` fails.
+   = help: Check it where it arrives, with a guard the program handles: `throw BadInput(pick) if !(0 <= pick && pick < names.len())`, or the early `return` that rejects it. After that line, the index is proved.
+exit 1

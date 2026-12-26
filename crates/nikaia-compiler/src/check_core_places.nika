@@ -84,7 +84,7 @@ fn check_core_places_bound(bound: ref collections::BTreeMap[String, Ty], p: Stri
 
 /// **`field.default`, its default as a `T?`** (ADR-331 D5): `?` outside an
 /// unrolling.
-fn check_core_places_unrolled_default(unrolling: ref CheckUnrolling?) -> Ty {
+fn check_core_places_unrolled_default(unrolling: CheckUnrolling?) -> Ty {
 	let u: ref CheckUnrolling = unrolling ?? return Ty::Unknown
 	return Ty::Nullable(u.field.ty.clone())
 }
@@ -269,6 +269,41 @@ fn check_core_places_a_named_field(
 		state.a_reflected_variant_has_two_members(field, span)
 		return Ty::Unknown
 	}
+	// **A function from `S::functions`** (ADR-function-reflection-v1 D2).
+	if ty == "$Function" {
+		if field == "name" {
+			return check_core_places_str_view()
+		}
+		if field == "doc" {
+			state.facts.reflected_docs.insert(id_of(expr) as i64)
+			return check_core_places_str_view()
+		}
+		if field == "changes" {
+			return check_core_places_named("bool")
+		}
+		if field == "params" {
+			return Ty::Named {
+				name: "Vec",
+				args: [Ty::Named { name: "meta::Field", args: [], view: false }],
+				view: false,
+			}
+		}
+		if field == "result" {
+			state.a_result_type_as_a_value(span)
+			return Ty::Unknown
+		}
+		if field.starts_with("result::") {
+			return check_reflect_field_type(
+				state,
+				expr,
+				check_core_base_named(world, expr),
+				field.strip_prefix("result::") ?? "",
+				span,
+			)
+		}
+		state.a_listed_function_has_no_member(field, span)
+		return Ty::Unknown
+	}
 	if ty == "meta::Field" {
 		if field == "name" {
 			return check_core_places_str_view()
@@ -281,7 +316,9 @@ fn check_core_places_a_named_field(
 		}
 		// **`field.default`, its default as a `T?`** (ADR-331 D5).
 		if field == "default" {
-			return check_core_places_unrolled_default(state.flow.unrolling)
+			return check_core_places_unrolled_default(
+				check_core_turn_of(state, check_core_base_named(world, expr)),
+			)
 		}
 		// **`field.ty` is the field's type** (ADR-type-kinds-v1 D5): asked with `::`,
 		// never a value.
@@ -290,7 +327,13 @@ fn check_core_places_a_named_field(
 			return Ty::Unknown
 		}
 		if field.starts_with("ty::") {
-			return check_reflect_field_type(state, expr, field.strip_prefix("ty::") ?? "", span)
+			return check_reflect_field_type(
+				state,
+				expr,
+				check_core_base_named(world, expr),
+				field.strip_prefix("ty::") ?? "",
+				span,
+			)
 		}
 		if field.contains("::") {
 			state.a_path_after_a_value(field, span)
@@ -405,7 +448,7 @@ fn check_core_field_walked[H: CheckHost](
 	// field's `.ty` is one.
 	if field.contains("::") && !safe {
 		let reflected = match on {
-			Ty::Named { name: held, .. } => held == "meta::Field",
+			Ty::Named { name: held, .. } => held == "meta::Field" || held == "$Function",
 			else => false,
 		}
 		if !reflected {
@@ -668,9 +711,16 @@ fn check_core_places_code_into[H: CheckHost](
 			let thrown = thrown_by(
 				body,
 				world.words,
+				world.here.aliases,
 				fn(literal) { host.literal_holes(literal) },
-				fn(_) {
-					Contribution { call: null, given: [], errors: [], fatal: [], result: null }
+				fn(expr) {
+					Contribution {
+						call: null,
+						given: [],
+						errors: [],
+						fatal: [],
+						result: state.facts.thrown_types[id_of(expr) as i64]?.clone(),
+					}
 				},
 			)
 			stored.thrown.extend(thrown.direct.clone())
@@ -859,14 +909,22 @@ fn check_core_places_a_declared_field[H: CheckHost](
 	// **A run this body owns, in a field that views one** (ADR-179 D2):
 	// inside a grammar action anything not already a view, and never inside
 	// a `comptime` (ADR-311 D1).
-	let mut owns_it = match found {
+	let held: Ty = match found {
+		Ty::Nullable(inner) => inner.clone(),
+		else => found.clone(),
+	}
+	let viewed: Ty = match want {
+		Ty::Nullable(inner) => inner.clone(),
+		else => want.clone(),
+	}
+	let mut owns_it = match held {
 		Ty::Named { name, view, .. } => !view && (name == "Vec" || name == "List"),
 		else => false,
 	}
-	if state.inside_an_action != null && !found.is_a_view() {
+	if state.inside_an_action != null && !held.is_a_view() && !check_core_places_a_null(value) {
 		owns_it = true
 	}
-	if slice_element(want) != null && owns_it && !state.flow.inside_a_comptime {
+	if slice_element(viewed) != null && owns_it && !state.flow.inside_a_comptime {
 		state.a_run_this_body_owns(name, field, found.text(), span)
 		return true
 	}
@@ -1399,6 +1457,15 @@ fn check_core_places_a_local_lent(
 		Expr::Field { base, .. } => check_core_places_a_local_lent(state, world, base),
 		Expr::Index { base, index, .. } => check_core_places_a_range(index)
 			&& check_core_places_a_local_lent(state, world, base),
+		else => false,
+	}
+}
+
+/// Whether a field is given `null`, which views nothing.
+fn check_core_places_a_null(value: ref Expr?) -> bool sync {
+	let given: ref Expr = value ?? return false
+	return match given {
+		Expr::LitNull(_) => true,
 		else => false,
 	}
 }

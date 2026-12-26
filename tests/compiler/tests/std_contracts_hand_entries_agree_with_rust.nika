@@ -1,7 +1,9 @@
 // Each hand-written `[fn."…"]` entry of std.contracts against the Rust `fn` it
 // names in crates/nikaia-std/src (#3647): a parameter the ledger lends (no
 // `keeps`) that the Rust takes whole, one the ledger hands over that the Rust
-// takes as `&T`, and a parameter count or name that differs. An entry inferred
+// takes as `&T`, code the Rust takes `&mut` (a method written in Nikaia, #3837)
+// where the entry has no `in_nikaia`, or the reverse, and a parameter count or
+// name that differs. An entry inferred
 // from a `src/*.nika` module is left to
 // `contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources`, and one
 // the emitter writes as other Rust (`Wide::*`, a `SharedMut` method) names no
@@ -26,6 +28,7 @@ struct Entry {
 	receiver: bool,
 	returns: String,
 	keeps: Vec[String],
+	in_nikaia: bool,
 }
 
 struct RustFn {
@@ -141,7 +144,7 @@ fn param(text: String) -> Param {
 
 // --- The ledger ---------------------------------------------------------
 
-fn entry(key: String, signature: String, keeps: Vec[String]) -> Entry {
+fn entry(key: String, signature: String, keeps: Vec[String], in_nikaia: bool) -> Entry {
 	let mut vars: Vec[String] = Vec()
 	let mut rest = signature.clone()
 	if signature.starts_with("[") {
@@ -173,6 +176,7 @@ fn entry(key: String, signature: String, keeps: Vec[String]) -> Entry {
 		receiver: receiver,
 		returns: returns.clone(),
 		keeps: keeps,
+		in_nikaia: in_nikaia,
 	}
 }
 
@@ -194,14 +198,16 @@ fn ledger_entries(ledger: String) -> Vec[Entry] {
 	let mut key = String()
 	let mut signature = String()
 	let mut keeps: Vec[String] = Vec()
+	let mut in_nikaia = false
 	for raw in ledger.split("\n") {
 		let line = raw.trim()
 		if line.starts_with("[") {
 			if !key.is_empty() && !signature.is_empty() {
-				out.push(entry(key.clone(), signature.clone(), keeps.clone()))
+				out.push(entry(key.clone(), signature.clone(), keeps.clone(), in_nikaia))
 			}
 			signature = String()
 			keeps = Vec()
+			in_nikaia = false
 			let rest = line.strip_prefix("[fn.\"") ?? ""
 			let (name, _) = rest.split_once("\"") ?? ("", "")
 			key = name.clone()
@@ -211,8 +217,9 @@ fn ledger_entries(ledger: String) -> Vec[Entry] {
 		if !s.is_empty() { signature = (s.strip_suffix("\"") ?? s).replace("\\\"", "\"") }
 		let k = line.strip_prefix("keeps = ") ?? ""
 		if !k.is_empty() { keeps = words(k) }
+		if line == "in_nikaia = true" { in_nikaia = true }
 	}
-	if !key.is_empty() && !signature.is_empty() { out.push(entry(key, signature, keeps)) }
+	if !key.is_empty() && !signature.is_empty() { out.push(entry(key, signature, keeps, in_nikaia)) }
 	return out
 }
 
@@ -329,7 +336,7 @@ fn lent(e: Entry, p: Param, copying: Vec[String]) -> bool {
 	let by_result = viewed(e.returns).contains(p.name)
 	let variable = !e.receiver && e.vars.contains(p.ty)
 	let large = copied_bytes(p.ty.clone()) > 16
-	return (!e.receiver || by_result)
+	return (!e.receiver || by_result || e.in_nikaia)
 		&& (moves(p.ty.clone(), e.vars) || variable || large)
 		&& !copies(p.ty, copying)
 		&& !e.keeps.contains(p.name)
@@ -589,6 +596,17 @@ fn disagreements(e: Entry, f: RustFn, copying: Vec[String]) -> Vec[String] {
 		// writes; and `impl AsRef<…>` takes a value and a reference alike.
 		if p.ty == "?" || p.mutable || p.option || r.ty.starts_with("impl AsRef<") { continue }
 		let borrowed = r.ty.starts_with("&")
+		// Code goes `&mut` to a function written in Nikaia, whole to Rust.
+		if p.ty.starts_with("fn(") && r.ty.starts_with("&mut impl ") {
+			if !e.in_nikaia {
+				out.push(f"`{e.key}` takes the code `{p.name}` as `std`'s Rust does in std.contracts, and it is Nikaia ({f.place}): add `in_nikaia = true`")
+			}
+			continue
+		}
+		if p.ty.starts_with("fn(") && e.in_nikaia {
+			out.push(f"`{e.key}` is `in_nikaia` in std.contracts, and its Rust ({f.place}) takes `{r.ty}`")
+			continue
+		}
 		let lends = lent(e, p, copying)
 		if lends && !borrowed {
 			out.push(f"`{e.key}` lends `{p.name}` in std.contracts (no `keeps`), and its Rust ({f.place}) takes `{r.ty}` whole: add `keeps = [\"{p.name}\"]`")
@@ -688,6 +706,17 @@ signature = \"(kept: String, seen: ref String, n: i64; capacity: i64 = 0) -> i64
 
 [fn.\"demo::Thing::size\"]
 signature = \"(ref self) -> i64\"
+
+[fn.\"demo::ran\"]
+signature = \"(body: fn() -> i64) -> i64\"
+
+[fn.\"demo::given\"]
+in_nikaia = true
+signature = \"(body: fn() -> i64) -> i64\"
+
+[fn.\"demo::run\"]
+in_nikaia = true
+signature = \"(body: fn() -> i64) -> i64\"
 "
 }
 
@@ -711,6 +740,18 @@ pub fn named(x: String) -> i64 {
 pub fn fine(kept: String, seen: &str, n: i64) -> i64 {
     fn inner(left: Vec<u8>) {}
     kept.len() as i64 + n
+}
+
+pub fn ran(body: &mut impl FnMut() -> i64) -> i64 {
+    body()
+}
+
+pub fn given(body: impl FnOnce() -> i64) -> i64 {
+    body()
+}
+
+pub fn run(body: &mut impl FnMut() -> i64) -> i64 {
+    body()
 }
 
 impl Thing {

@@ -134,14 +134,15 @@ pub trait CheckHost {
 	/// The type parameters an `impl` head declares, in the order it writes
 	/// them (`contracts::impl_parameters`, ADR-295 D4).
 	fn impl_parameters(ref self, target: ref Type) -> Vec[String] sync
-	/// **What the file `at` of `beside` calls the package's shape walks with**
-	/// (ADR-304 D6), keyed by (function, type), and the package's grammars
-	/// (#4977), keyed by (grammar, `Bytes` or `String`).
+	/// **What the walk of the file `at` of `beside` says of the copies it
+	/// calls** (ADR-304 D6), and of the package's grammars it enters (#4977),
+	/// keyed in `unrolled` by (grammar, `Bytes` or `String`): a walk that stops
+	/// once the calls are typed.
 	fn instantiations_beside(
 		ref self,
 		at: i64,
 		modules: ref collections::BTreeSet[String],
-	) -> Vec[((String, String), Vec[FieldContract])] sync
+	) -> CheckFacts sync
 }
 
 /// What the build worked out a local is: the whole value, or the integer the
@@ -303,6 +304,25 @@ fn host_grammar_names(
 			out.insert(named)
 		}
 	}
+}
+
+/// The names of the grammars and of the enums every file of the program
+/// declares, this one among them.
+fn host_grammars_and_enums(
+	world: ref CheckWorld,
+) -> (collections::BTreeSet[String], collections::BTreeSet[String]) sync {
+	let mut grammars: collections::BTreeSet[String] = collections::BTreeSet()
+	let package: String = world.here.package?.clone() ?? ""
+	let mut enums: collections::BTreeSet[String] = collections::BTreeSet()
+	if world.here_at < 0 {
+		host_grammar_names(world.here, package, grammars)
+		host_enum_names(world.here, enums)
+	}
+	for file in world.beside {
+		host_grammar_names(file, package, grammars)
+		host_enum_names(file, enums)
+	}
+	return (grammars, enums)
 }
 
 /// Whether an initialiser runs a grammar of the program, `Json.value(..)` or
@@ -770,17 +790,7 @@ impl CheckState {
 		}
 		// **A grammar run is its own** (ADR-grammar-build-time-v1): its parser is compiled and
 		// run by the grammar's build-time directory, and the text it reads is folded.
-		let mut grammars: collections::BTreeSet[String] = collections::BTreeSet()
-		let package: String = world.here.package?.clone() ?? ""
-		let mut enums: collections::BTreeSet[String] = collections::BTreeSet()
-		if world.here_at < 0 {
-			host_grammar_names(world.here, package, grammars)
-			host_enum_names(world.here, enums)
-		}
-		for file in world.beside {
-			host_grammar_names(file, package, grammars)
-			host_enum_names(file, enums)
-		}
+		let (grammars, enums) = host_grammars_and_enums(world)
 		if host_runs_a_grammar(world, value, grammars) {
 			return nothing
 		}

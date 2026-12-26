@@ -51,6 +51,10 @@ pub(crate) fn check_core_ops_lit_str(value: &Expr) -> bool { matches!(value, Exp
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_a_choice(value: &Expr) -> bool { matches!(value, Expr::If { .. } | Expr::Match { .. }) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_a_coalesce(value: &Expr) -> bool { matches!(value, Expr::Coalesce { .. }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -384,6 +388,8 @@ pub(crate) fn check_core_ops_outcome<H: CheckHost>(state: &mut CheckState, world
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, op: &BinaryOp, lhs: &Expr, rhs: &Expr, at: &Span, span: &Span) -> Ty {
+    let claimed = state.flow.claimed_at == at.start as i64;
+    if claimed { state.flow.claimed_at = -1; }
     let arithmetic = check_core_ops_arithmetic(&op);
     let reached: Option<String> = match state.flow.reached.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -418,6 +424,7 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
     if value_of_a_copy(&walked_right.unseen()) == byte && state.text_literal(world, &byte, lhs, false).is_some() { left = byte.clone(); }
     let mut right: Ty = walked_right;
     if value_of_a_copy(&left.unseen()) == byte && state.text_literal(world, &byte, rhs, false).is_some() { right = byte; }
+    if claimed { state.flow.claimed_words = (state.a_word_by_its_kind(world, &left.unseen()), state.a_word_by_its_kind(world, &right.unseen())); }
     if !check_simd_kind(&value_of_a_copy(&left.unseen())).is_empty() || !check_simd_kind(&value_of_a_copy(&right.unseen())).is_empty() {
         let lanes = state.a_lane_operation(&op, &value_of_a_copy(&left.unseen()), rhs, &value_of_a_copy(&right.unseen()), at);
         if lanes.is_some() {
@@ -844,6 +851,16 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
             return check_core_ops_view("str");
         }
     }
+    if nullable && check_core_ops_a_choice(fallback) && ends_in_text(fallback) {
+        let of_a_list = !from_a_map && check_core_ops_index(value);
+        let of_its_owner = inner == check_core_ops_named("String") && (from_a_map || of_a_list || state.flow.list_ends.contains(&(id_of(value) as i64)));
+        if of_its_owner {
+            state.facts.view_coalesces.insert(id_of(expr) as i64);
+            if of_a_list { state.facts.lent_list_reads.insert(id_of(expr) as i64); }
+            return check_core_ops_view("str");
+        }
+        if inner == check_core_ops_view("str") && !check_core_ops_a_kept_stream_answer(&state, world, value) { state.facts.view_coalesces.insert(id_of(expr) as i64); }
+    }
     if nullable && !from_a_map && check_core_ops_view_of_a_list(&inner) && check_core_ops_empty_list(fallback) {
         state.facts.view_fallbacks.insert(id_of(fallback) as i64);
         return inner;
@@ -1114,6 +1131,8 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
     state.flow.lambda_expected = None;
     let given: Vec<Ty> = check_core_ops_given((declared).as_ref(), params.len() as i64);
     let written: Vec<Option<Ty>> = check_core_ops_written(world, types, params.len() as i64);
+    let asked = state.flow.lambda_asked && params.is_empty();
+    state.flow.lambda_asked = false;
     check_core_ops_a_pair_split(state, world, (declared).as_ref(), params, span);
     check_core_ops_none_named(state, (declared).as_ref(), params, span);
     check_core_ops_written_against(state, world, params, types, &given, span);
@@ -1163,7 +1182,7 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
         None => None,
     };
     let promised: Option<CheckPromises> = check_core_ops_promised((declared).as_ref());
-    let by_words = declared.is_none() && check_core_ops_all_written(&written).is_some();
+    let by_words = declared.is_none() && (asked || check_core_ops_all_written(&written).is_some());
     if promised.is_none() && by_words { state.handed_over = Some(CheckHanded { pauses: false, fails: false, caught: false, promised: CheckPromises { may_pause: true, may_fail: true } }); }
     if promised.is_some() {
         let held: CheckPromises = nikaia_std::index::or(match promised.as_ref() {
@@ -1221,13 +1240,14 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
     state.scope.pop();
     state.repeats.pop();
     if check_core_ops_a_fn((declared).as_ref()) && (!given.is_empty() || params.is_empty()) { return nikaia_std::index::or(declared, || Ty::Unknown); }
-    let own: Vec<Ty> = match check_core_ops_all_written(&written) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+    let mut own: Vec<Ty> = vec![];
+    if !asked { own = match check_core_ops_all_written(&written) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown }; }
     let nothing = match tail {
         Ty::Tuple(ref parts) => parts.is_empty(),
         _ => false,
     };
     let result: Option<Ty> = if nothing { None } else { Some(tail) };
-    if !state.facts.lambda_params_by_use.contains_key(&id) { state.facts.lambda_params_by_use.insert(id, own.copy_owned()); }
+    if !asked && !state.facts.lambda_params_by_use.contains_key(&id) { state.facts.lambda_params_by_use.insert(id, own.copy_owned()); }
     if words_pause { state.facts.run_lambdas.insert(id); }
     if words_fail {
         state.facts.failing_lambdas.insert(id);

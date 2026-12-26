@@ -16,8 +16,8 @@ pub fn written_ty(names: &winnow_grammar::InternerContext, aliases: &collections
     }
     if ty.is_view && !ty.is_slice && names.resolve(ty.name) == ARRAY && ty.generics.len() == 1 {
         let item = written_ty(names, aliases, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) });
-        if ty.is_nullable { return Ty::Pointed { item: nikaia_std::block::Boxed::new(Ty::Nullable(nikaia_std::block::Boxed::new(item))), slice: true, mutable: ty.is_mut }; }
-        return Ty::Pointed { item: nikaia_std::block::Boxed::new(item), slice: true, mutable: ty.is_mut };
+        let run = Ty::Pointed { item: nikaia_std::block::Boxed::new(item), slice: true, mutable: ty.is_mut };
+        return if ty.is_nullable { Ty::Nullable(nikaia_std::block::Boxed::new(run)) } else { run };
     }
     if ty.is_mut && !ty.is_view && !ty.is_slice {
         let mut changed = ty.clone();
@@ -239,6 +239,15 @@ pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases
     if ret_type.is_some() {
         let written = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return None };
         result = Some(written_ty(names, aliases, written).parameterise(&parameters));
+    }
+    for generic in generics.iter() {
+        if !generic.bounds.is_empty() { continue; }
+        let named = nikaia_std::block::Text::from(names.resolve(generic.name).to_string());
+        let said = a_variable_in(&nikaia_std::index::or(match result.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || Ty::Unknown), &named) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |param| { a_variable_in(&param.1, &named) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        if !said { bounds.push((named, vec![])); }
     }
     let mut sync_claim = Sync::No;
     if is_sync { sync_claim = Sync::Asserted; } else if !sync_by.is_empty() {

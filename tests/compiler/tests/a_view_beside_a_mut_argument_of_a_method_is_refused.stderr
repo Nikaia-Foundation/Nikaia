@@ -34,8 +34,8 @@ error[NK2305]: `doc` is read here, but `asked` changes it in the same call.
    --> tests/a_view_beside_a_mut_argument_of_a_method_is_refused.nika:46:12
     |
  46 | 	log.asked(doc, fn() { return doc.seen })
-    |            ^^^ `doc` is handed to `asked` to change, and read by a later argument
+    |            ^^^ `asked` changes `doc`, and the lambda handed to it reads `doc`
     |
-    = note: A `mut` parameter lends `doc`, or a part of it, for the whole call, so no argument after it reads it.
-    = help: Read what you need into a name before the call, `let first = doc[0]`, and hand that.
+    = note: `asked` changes `doc` for the whole call and runs the lambda while it does, so the lambda does not read `doc`.
+    = help: Read what the lambda needs into a name before the call, and use that name in the lambda.
 5 changes to data a view still to be used may point into
