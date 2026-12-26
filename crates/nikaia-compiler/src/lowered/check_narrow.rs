@@ -33,6 +33,7 @@ pub struct CheckNarrowing {
     pub not_paths: collections::BTreeMap<i64, String>,
     pub maybe_reads: collections::BTreeSet<i64>,
     pub operand_reads: collections::BTreeSet<i64>,
+    pub compared_reads: collections::BTreeSet<i64>,
     pub handed_at: Vec<(String, i64)>,
     pub path_reads: Vec<CheckPathRead>,
     pub turns: Vec<CheckNarrowTurn>,
@@ -49,7 +50,7 @@ pub struct CheckNarrowing {
 }
 
 impl CheckNarrowing {
-    pub fn nothing() -> CheckNarrowing { CheckNarrowing { narrows: collections::BTreeMap::new(), lost_reads: collections::BTreeMap::new(), not_paths: collections::BTreeMap::new(), maybe_reads: collections::BTreeSet::new(), operand_reads: collections::BTreeSet::new(), handed_at: vec![], path_reads: vec![], turns: vec![], walls: vec![], target: -1, option_refs: collections::BTreeSet::new(), in_place_refs: collections::BTreeSet::new(), lent_part_refs: collections::BTreeSet::new(), got_refs: collections::BTreeSet::new(), in_place_arms: vec![], kinds: collections::BTreeMap::new(), tests: collections::BTreeMap::new(), kind_reads: collections::BTreeMap::new() } }
+    pub fn nothing() -> CheckNarrowing { CheckNarrowing { narrows: collections::BTreeMap::new(), lost_reads: collections::BTreeMap::new(), not_paths: collections::BTreeMap::new(), maybe_reads: collections::BTreeSet::new(), operand_reads: collections::BTreeSet::new(), compared_reads: collections::BTreeSet::new(), handed_at: vec![], path_reads: vec![], turns: vec![], walls: vec![], target: -1, option_refs: collections::BTreeSet::new(), in_place_refs: collections::BTreeSet::new(), lent_part_refs: collections::BTreeSet::new(), got_refs: collections::BTreeSet::new(), in_place_arms: vec![], kinds: collections::BTreeMap::new(), tests: collections::BTreeMap::new(), kind_reads: collections::BTreeMap::new() } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -227,6 +228,10 @@ pub(crate) fn check_narrow_a_maybe_read(state: &mut CheckState, read: &Expr) {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_narrow_compares(op: &BinaryOp) -> bool { *op == BinaryOp::Eq || *op == BinaryOp::Ne || *op == BinaryOp::Lt || *op == BinaryOp::Le || *op == BinaryOp::Gt || *op == BinaryOp::Ge }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_narrow_reads_of_the_maybe(state: &mut CheckState, expr: &Expr) {
     match expr {
         Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); check_narrow_a_maybe_read(state, value); },
@@ -243,6 +248,10 @@ pub(crate) fn check_narrow_reads_of_the_maybe(state: &mut CheckState, expr: &Exp
             } else {
                 state.narrowing.operand_reads.insert(id_of(lhs) as i64);
                 state.narrowing.operand_reads.insert(id_of(rhs) as i64);
+                if check_narrow_compares(op) {
+                    state.narrowing.compared_reads.insert(id_of(lhs) as i64);
+                    state.narrowing.compared_reads.insert(id_of(rhs) as i64);
+                }
             }
         },
         Expr::MethodCall { receiver, .. } => {
@@ -309,6 +318,7 @@ pub(crate) fn check_narrow_as_proved(state: &mut CheckState, node: i64, ty: &Ty,
     if lent && !a_view { bits = unsafe { nikaia_std::proven::add::<i64>(bits, 4) }; }
     if viewed { bits = unsafe { nikaia_std::proven::add::<i64>(bits, 32) }; }
     if text && held == 2 { bits = unsafe { nikaia_std::proven::add::<i64>(bits, 128) }; }
+    if text && state.narrowing.compared_reads.contains(&node) { bits = unsafe { nikaia_std::proven::add::<i64>(bits, 256) }; }
     state.facts.narrowed_reads.insert(node, bits);
     if viewed && !inner.is_a_view() { return view_of_type(inner); }
     inner.clone()

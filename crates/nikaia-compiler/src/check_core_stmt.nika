@@ -90,6 +90,25 @@ fn check_core_stmt_a_map_read(state: ref CheckState, value: ref Expr) -> bool sy
 	}
 }
 
+/// Whether a value reads a map or a list as an option of a view: a `get`, an
+/// index of a map, or an end of a list.
+fn check_core_stmt_a_view_read(state: ref CheckState, value: ref Expr) -> bool sync {
+	if state.facts.map_gets.contains(id_of(value) as i64)
+		|| state.facts.flat_reads.contains(id_of(value) as i64) {
+		return true
+	}
+	return match value {
+		Expr::Index { base, .. } => state.facts.map_indices.contains(id_of(base) as i64),
+		Expr::MethodCall { receiver, .. } => [
+			"Vec::first",
+			"Vec::last",
+			"collections::BTreeSet::first",
+			"collections::BTreeSet::last",
+		].contains(state.facts.method_callees[id_of(receiver) as i64] ?? ""),
+		else => false,
+	}
+}
+
 /// Whether a value is a map's or a list's `get` reached through `?.` (#2845).
 fn check_core_stmt_a_safe_get(state: ref CheckState, value: ref Expr) -> bool sync {
 	return match value {
@@ -3212,6 +3231,19 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	if ty == null && (read == "Vec::first" || read == "Vec::last") {
 		state.facts.held_reads.insert(id, id_of(value) as i64)
+	}
+	// **Behind `?? null` a read stays that option of a view** (Part I 3.5):
+	// `let one = v.first() ?? null` is handed on as `let one = v.first()` is.
+	if ty == null {
+		match value {
+			Expr::Coalesce { value: read, fallback, .. } => match fallback {
+				Expr::LitNull(_) => if check_core_stmt_a_view_read(state, read) {
+					state.facts.held_reads.insert(id, id_of(read) as i64)
+				},
+				else => {},
+			},
+			else => {},
+		}
 	}
 	// **A read through the brackets that jumps where nothing is there binds
 	// what the container holds**, unless it reads a number, a `bool` or a

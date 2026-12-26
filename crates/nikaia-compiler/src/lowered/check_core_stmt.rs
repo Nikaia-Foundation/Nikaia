@@ -51,6 +51,17 @@ pub(crate) fn check_core_stmt_a_map_read(state: &CheckState, value: &Expr) -> bo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_a_view_read(state: &CheckState, value: &Expr) -> bool {
+    if state.facts.map_gets.contains(&(id_of(value) as i64)) || state.facts.flat_reads.contains(&(id_of(value) as i64)) { return true; }
+    match value {
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); state.facts.map_indices.contains(&(id_of(base) as i64)) },
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); nikaia_std::list::contains(&vec!["Vec::first", "Vec::last", "collections::BTreeSet::first", "collections::BTreeSet::last"], &nikaia_std::index::or(*nikaia_std::index::get(&state.facts.method_callees, &(id_of(receiver) as i64)), || "")) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_a_safe_get(state: &CheckState, value: &Expr) -> bool {
     match value {
         Expr::SafeMethod { .. } => state.facts.map_gets.contains(&(id_of(value) as i64)),
@@ -1873,6 +1884,15 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         _ => String::from(""),
     };
     if ty.is_none() && (read == "Vec::first" || read == "Vec::last") { state.facts.held_reads.insert(id, id_of(value) as i64); }
+    if ty.is_none() {
+        match value {
+            Expr::Coalesce { value: read, fallback, .. } => { let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback); match fallback {
+                Expr::LitNull(_) => { if check_core_stmt_a_view_read(&state, read) { state.facts.held_reads.insert(id, id_of(read) as i64); } },
+                _ => { },
+            }; },
+            _ => { },
+        }
+    }
     let jumped = check_core_stmt_read_through_a_jump(&state, world, value);
     let copied_read = a_copy_by_value(&bound) && check_core_stmt_a_read_that_leaves(&state, world, value);
     if copied_read { check_core_stmt_copied_jump_reads(state, value); }

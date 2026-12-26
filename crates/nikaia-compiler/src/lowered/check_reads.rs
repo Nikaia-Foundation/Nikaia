@@ -232,7 +232,7 @@ impl CheckState {
         };
         let bits = match self.facts.narrowed_reads.get(&node_key(side)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return false };
         if field { return bits / 4 % 2 == 1 && bits / 8 % 2 == 0 && bits / 16 % 2 == 0 && bits / 64 % 2 == 0; }
-        bits % 2 == 0 && bits / 8 % 2 == 0 && bits / 32 % 2 == 0
+        bits % 2 == 0 && bits / 8 % 2 == 0 && bits / 32 % 2 == 0 && bits / 256 % 2 == 0
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

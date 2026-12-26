@@ -2208,7 +2208,7 @@ pub(crate) fn tails_made_here(names: &[winnow_grammar::Symbol], value: &Expr, at
             },
         };
         let ty = match inner { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if made.is_some() && *made.as_ref().unwrap() != ty { return None; }
+        if made.is_some() && made.as_deref().unwrap() != ty { return None; }
         made = Some(ty);
     }
     if cloned && nikaia_std::index::or(made.as_deref(), || "") != "String" { return None; }

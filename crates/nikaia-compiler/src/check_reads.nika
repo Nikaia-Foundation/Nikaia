@@ -414,7 +414,8 @@ impl CheckState {
 	/// `x.as_ref().unwrap()`, a `&T`, though its type here is the `T`, so
 	/// beside a value it is read through `*` (#1599: `made != ty` with
 	/// `made: String?` compared a `&Text` with a `Text`).
-	/// A field's text is `as_deref` text below, compared as it is; any other
+	/// A field's text, and a name's where it is compared (bit 256), is
+	/// `as_deref` text below, compared as it is; any other
 	/// field lent out of its option (bit 4) is the `&T` too (#1951: `e.r ==
 	/// Hold::Alone` with `r: Hold?` compared a `&Hold` with a `Hold`).
 	fn a_narrowed_read_lent(ref self, side: ref Expr) -> bool sync {
@@ -430,7 +431,10 @@ impl CheckState {
 				&& (bits / 16) % 2 == 0
 				&& (bits / 64) % 2 == 0
 		}
-		return bits % 2 == 0 && (bits / 8) % 2 == 0 && (bits / 32) % 2 == 0
+		return bits % 2 == 0
+			&& (bits / 8) % 2 == 0
+			&& (bits / 32) % 2 == 0
+			&& (bits / 256) % 2 == 0
 	}
 
 	/// A parameter the function is lent, or a `let` over a place: a view below
@@ -656,8 +660,8 @@ impl CheckState {
 		if (ty.is_a_view() && !copied)
 			|| a_string
 			|| self.facts.bytes_cuts.contains(id_of(given) as i64) {
-				return
-			}
+			return
+		}
 		// **So are a text's `.bytes`, a name a `let` bound to them, and a
 		// parameter the function is lent** (#3776), as in the brackets
 		// (`a_key_read_as_it_is`). A list's `contains` wants `&T` itself.

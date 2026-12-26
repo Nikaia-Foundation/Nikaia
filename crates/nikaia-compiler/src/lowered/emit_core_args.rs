@@ -817,6 +817,10 @@ impl EmitState {
         match arg {
             Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); self.facts.map_indices.contains(&node_key(base)) },
             Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); nikaia_std::list::contains(&vec!["Vec::first", "Vec::last", "collections::BTreeSet::first", "collections::BTreeSet::last"], &nikaia_std::index::or(*nikaia_std::index::get(&self.facts.method_callees, &(node_key(receiver))), || "")) },
+            Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); match fallback {
+                Expr::LitNull(_) => self.emit_arg_a_map_read(value) || self.facts.flat_reads.contains(&node_key(value)) || self.facts.map_gets.contains(&node_key(value)),
+                _ => false,
+            } },
             _ => false,
         }
     }
