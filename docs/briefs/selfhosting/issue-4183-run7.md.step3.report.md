@@ -1,0 +1,11 @@
+Result: done
+Files: crates/nikaia-compiler/src/check_core_method.nika crates/nikaia-compiler/src/check_core_ops.nika crates/nikaia-compiler/src/check_core_stmt.nika crates/nikaia-compiler/src/check_facts.nika crates/nikaia-compiler/src/emit_core_calls.nika crates/nikaia-compiler/src/emit_core_flow.nika crates/nikaia-compiler/src/emit_function.nika crates/nikaia-compiler/src/lib.rs crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/bounds_rules.rs crates/nikaia-compiler/src/lowered/bounds_walk.rs crates/nikaia-compiler/src/lowered/check_core_flow.rs crates/nikaia-compiler/src/lowered/check_core_method.rs crates/nikaia-compiler/src/lowered/check_core_ops.rs crates/nikaia-compiler/src/lowered/check_core_stmt.rs crates/nikaia-compiler/src/lowered/check_facts.rs crates/nikaia-compiler/src/lowered/emit_core_args.rs crates/nikaia-compiler/src/lowered/emit_core_calls.rs crates/nikaia-compiler/src/lowered/emit_core_flow.rs crates/nikaia-compiler/src/lowered/emit_function.rs crates/nikaia-compiler/src/lowered/emit_pattern.rs crates/nikaia-compiler/src/lowered/emit_stmt.rs crates/nikaia-compiler/src/lowered/prover_walk.rs crates/nikaia-compiler/src/nikaia.proofs tests/compiler/tests/an_option_a_once_keeps_is_read_by_a_match.nika tests/compiler/tests/an_option_a_once_keeps_is_read_by_a_match.stdout 
+Commit: A match over the option a `Once` keeps, and a `??` between two views, compile
+Body: The lowering of `lock::Once::get` over an option hands out the option of the view, a call's `??` between two views falls back lazily, a function that returns a list of views from two parameters gets one lifetime for both, and every arm of a `let` that reads a `get` past a jump gives a reference. The moved panic analysis (#4183) writes all four; before, each drew NK1343. Test: tests/compiler/tests/an_option_a_once_keeps_is_read_by_a_match.nika (fails on the compiler before this commit).
+Part: #4183
+Changelog: A `match` over the option a `lock::Once` keeps, a `??` between two views and a list of views from two parameters compile instead of drawing NK1343.
+Reviewed: b7feec74769aa5d30980c3a849b77b2355440931c4146a4b9020bc43c2ff4f4e
+Pushed: local bf3d0ff30597f2ef7e5479890cbcd35b6f9e3450
+Attribution:
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDtgiwyAuS2FF64javP

@@ -1,0 +1,108 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/selfhosting/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo test --test it
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+
+running 2829 tests
+i...................................................................................... 87/2829
+........................................................................test build_time_dependencies::a_grammar_action_calls_a_dependency_at_build_time has been running for over 60 seconds
+test build_time_dependencies::a_grammar_action_calls_another_file_of_its_package has been running for over 60 seconds
+test build_time_dependencies::the_build_time_program_links_no_c_library has been running for over 60 seconds
+test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+............... 174/2829
+....................................................................................... 261/2829
+....................................................................................... 348/2829
+....................................................................................... 435/2829
+....................................................................................... 522/2829
+....................................................................................... 609/2829
+....................................................................................... 696/2829
+.................................................................................iii... 783/2829
+..................................................................ii................... 870/2829
+....................................................................................... 957/2829
+....................................................................................... 1044/2829
+....................................................................................... 1131/2829
+....................................................................................... 1218/2829
+....................................................................................... 1305/2829
+test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+....................................................................................... 1392/2829
+................iii.ii................................................................. 1479/2829
+....................................................................................... 1566/2829
+....................................................................................... 1653/2829
+....i.................................................................................. 1740/2829
+....................................................................................... 1827/2829
+....................................................................................... 1914/2829
+........................................ 1954/2829
+range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning --- FAILED
+....................................................................................... 2042/2829
+....................................................................................... 2129/2829
+....................................................................................... 2216/2829
+....................................................................................... 2303/2829
+....................................................................................... 2390/2829
+....................................................................................... 2477/2829
+....................................................................................... 2564/2829
+....................................................................................... 2651/2829
+....................................................................................... 2738/2829
+....................................................................................... 2825/2829
+....
+failures:
+
+---- range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning stdout ----
+
+thread 'range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning' (18036) panicked at crates/nikaia/tests/it/range_spelling.rs:161:5:
+left on the old spelling:
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_catch_whose_every_arm_leaves_fits_an_open_number.nika:55: for i in 0..k {
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning
+
+test result: FAILED. 2816 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 411.05s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+c0cb88a5b2 Checker: a jump fits a number whose type is still open, so a catch whose every arm leaves is taken
+9d2eb41f11 tests: a catch whose every arm leaves beside a number whose type is still open, as a known defect
+914a70187e Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+d5f73fb60d Merge remote-tracking branch 'origin/develop' into develop
+1105c9be05 Merge remote-tracking branch 'origin/develop' into develop
+d4945766b6 Merge remote-tracking branch 'origin/develop' into develop
+cbbe7aba29 A type's rule is claimed before each step of a `for` that can fail, and a claim before a call is no fact by itself
+3c48d3f542 tests: a type's rule broken before a `for` whose step can fail, as a known defect
+daacd7937e Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+8571264481 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+f66443076e Merge remote-tracking branch 'origin/develop' into develop
+1687a6c8ac known: a_bare_number_loop_variable_indexes_a_list_after_its_name_is_reused.nika passes, moved into tests/
+a2127936b0 a `@stream` walk fails at its steps, not at its call, and a catch around the loop takes them
+faa668099d test: a loop's catch over a @stream walk needs no throws, as a known defect
+184c539640 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+d5b1687130 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+ec3a1aeeab A `@stream` entry's walk is collected, mapped and combined as any sequence (#5148)
+f970bf2e55 A walk of a `@stream` entry that is collected and mapped, as a known defect (#5148)
+b53a4e1f3c Merge remote-tracking branch 'origin/develop' into develop
+91a2eb6165 Merge remote-tracking branch 'origin/develop' into develop
+790ad7290d Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+e7baed104c A @stream entry of a grammar that is not pub is walked from another file of its package
+100ba117b1 A private @stream grammar of a package with its own item type builds in a build-time program
+c66ca44060 Merge remote-tracking branch 'origin/develop' into develop
+b38d229d71 A function whose parameter is named `input` is no grammar entry
+08e6d8d0f2 A known defect: a parameter named `input` makes a function a grammar entry
+37da59e192 Merge remote-tracking branch 'origin/develop' into develop
+5fbd454dc3 Merge remote-tracking branch 'origin/develop' into develop
+cb22e17909 ledgers: regenerate for the tree under test
+f2e8f2e266 A grammar entered with Bytes from another file is checked as over bytes
+a22908b343 Known defect: a grammar entered with Bytes from another file is checked as over text
+656978fa41 Specification: a `///` that nothing follows is refused, as ADR-grammar-syntax-v1 D19 says
+
+Briefs and reports of this batch (docs/briefs/selfhosting/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/selfhosting/issue-5254.md
+/home/user/Nikaia/docs/briefs/selfhosting/issue-5254.md.report.md
+/home/user/Nikaia/docs/briefs/selfhosting/issue-5255.md
+/home/user/Nikaia/docs/briefs/selfhosting/issue-5255.md.report.md
