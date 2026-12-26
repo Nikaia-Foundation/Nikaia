@@ -1,0 +1,505 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/lowering/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+2 steps red: nikaia test of the changed tests, scripts and areas; cargo clippy --all-targets
+
+nikaia test of the changed tests, scripts and areas
+program "an_element_of_a_list_of_positions_proves_a_callees_precondition" (tests/an_element_of_a_list_of_positions_proves_a_callees_precondition.nika) ... ok
+program "an_element_under_a_guard_is_proved" (tests/an_element_under_a_guard_is_proved.nika) ... ok
+program "an_extend_grows_the_length_by_what_it_appends" (tests/an_extend_grows_the_length_by_what_it_appends.nika) ... ok
+program "an_extend_of_a_fixed_count_is_followed_through_a_loop" (tests/an_extend_of_a_fixed_count_is_followed_through_a_loop.nika) ... ok
+program "an_if_that_is_a_value_keeps_what_both_branches_say" (tests/an_if_that_is_a_value_keeps_what_both_branches_say.nika) ... ok
+program "an_impl_bounds_its_parameter" (tests/an_impl_bounds_its_parameter.nika) ... ok
+program "an_index_after_a_loop_that_grew_a_list_is_proved" (tests/an_index_after_a_loop_that_grew_a_list_is_proved.nika) ... ok
+program "an_index_reached_by_outside_data_is_refused_at_the_call" (tests/an_index_reached_by_outside_data_is_refused_at_the_call.nika) ... ok
+program "an_inner_loop_that_returns_keeps_the_outer_interval" (tests/an_inner_loop_that_returns_keeps_the_outer_interval.nika) ... ok
+program "an_inner_scan_from_a_named_start_keeps_its_indexes_proved" (tests/an_inner_scan_from_a_named_start_keeps_its_indexes_proved.nika) ... ok
+program "an_is_empty_guard_proves_the_first_index" (tests/an_is_empty_guard_proves_the_first_index.nika) ... ok
+program "an_optional_part_proved_in_an_arm_is_lent_to_a_mut_parameter" (tests/an_optional_part_proved_in_an_arm_is_lent_to_a_mut_parameter.nika) ... ok
+program "an_outer_counter_set_from_an_inner_scan_keeps_its_index_proved" (tests/an_outer_counter_set_from_an_inner_scan_keeps_its_index_proved.nika) ... ok
+program "an_outside_i64_difference_after_a_guard_is_proved_by_the_prover" (tests/an_outside_i64_difference_after_a_guard_is_proved_by_the_prover.nika) ... ok
+program "an_outside_i64_product_with_no_bound_reads_not_proved" (tests/an_outside_i64_product_with_no_bound_reads_not_proved.nika) ... ok
+program "an_outside_i64_sum_after_a_guard_reads_a_goal" (tests/an_outside_i64_sum_after_a_guard_reads_a_goal.nika) ... ok
+program "an_outside_index_the_bounds_walk_proves_is_not_refused" (tests/an_outside_index_the_bounds_walk_proves_is_not_refused.nika) ... ok
+program "an_outside_let_mut_with_an_unreadable_value_reads_a_goal" (tests/an_outside_let_mut_with_an_unreadable_value_reads_a_goal.nika) ... ok
+program "an_outside_operation_reads_a_method_result_as_a_fresh_variable" (tests/an_outside_operation_reads_a_method_result_as_a_fresh_variable.nika) ... ok
+program "an_unchanged_build_starts_no_cargo" (tests/an_unchanged_build_starts_no_cargo.nika) ... ok
+program "bounds_a_loops_guess_carries_a_later_loops" (tests/bounds_a_loops_guess_carries_a_later_loops.nika) ... ok
+program "bounds_a_push_into_an_inner_list_keeps_every_inner_length_as_a_floor" (tests/bounds_a_push_into_an_inner_list_keeps_every_inner_length_as_a_floor.nika) ... ok
+program "bounds_an_inner_lists_length_is_a_length_of_the_walk" (tests/bounds_an_inner_lists_length_is_a_length_of_the_walk.nika) ... ok
+program "bounds_array_moved_items" (tests/bounds_array_moved_items.nika) ... ok
+program "bounds_capped_rules_probe" (tests/bounds_capped_rules_probe.nika) ... ok
+program "bounds_census" (tests/bounds_census.nika) ... ok
+program "bounds_counter_inner_length" (tests/bounds_counter_inner_length.nika) ... ok
+program "bounds_expectation_guards_a_proof" (tests/bounds_expectation_guards_a_proof.nika) ... ok
+program "bounds_goal_among_facts" (tests/bounds_goal_among_facts.nika) ... ok
+program "bounds_loop_exit_kept" (tests/bounds_loop_exit_kept.nika) ... ok
+program "bounds_loops_in_a_row_walk_on" (tests/bounds_loops_in_a_row_walk_on.nika) ... ok
+program "bounds_loops_in_a_row_walk_once" (tests/bounds_loops_in_a_row_walk_once.nika) ... ok
+program "bounds_reason_groups" (tests/bounds_reason_groups.nika) ... ok
+program "bounds_reason_names_the_loop_of_an_unbounded_counter" (tests/bounds_reason_names_the_loop_of_an_unbounded_counter.nika) ... ok
+program "bounds_reason_names_where_an_element_comes_from" (tests/bounds_reason_names_where_an_element_comes_from.nika) ... ok
+program "bounds_simd_lane_index" (tests/bounds_simd_lane_index.nika) ... ok
+program "bounds_sum_chain" (tests/bounds_sum_chain.nika) ... ok
+program "bounds_trace_all" (tests/bounds_trace_all.nika) ... ok
+program "bounds_trace_lists_the_asks" (tests/bounds_trace_lists_the_asks.nika) ... ok
+program "bounds_trace_shows_a_lost_rule" (tests/bounds_trace_shows_a_lost_rule.nika) ... ok
+program "bounds_trace_shows_an_operations_goal" (tests/bounds_trace_shows_an_operations_goal.nika) ... ok
+program "bounds_trace_shows_the_facts" (tests/bounds_trace_shows_the_facts.nika) ... ok
+program "bounds_trace_shows_why_a_goal_is_open" (tests/bounds_trace_shows_why_a_goal_is_open.nika) ... ok
+program "bundle_stamp_by_content" (tests/bundle_stamp_by_content.nika) ... ok
+program "check_of_a_project" (tests/check_of_a_project.nika) ... ok
+program "contains_on_an_array_of_text_takes_a_formatted_text" (tests/contains_on_an_array_of_text_takes_a_formatted_text.nika) ... ok
+program "describe_reads_a_tuple_parameter" (tests/describe_reads_a_tuple_parameter.nika) ... ok
+program "drive_actions" (tests/drive_actions.nika) ... ok
+program "drive_backup" (tests/drive_backup.nika) ... ok
+program "drive_badges_head" (tests/drive_badges_head.nika) ... ok
+program "drive_blocked_on" (tests/drive_blocked_on.nika) ... ok
+program "drive_cache_limit" (tests/drive_cache_limit.nika) ... ok
+program "drive_changed" (tests/drive_changed.nika) ... ok
+program "drive_check_branch" (tests/drive_check_branch.nika) ... ok
+program "drive_check_mark" (tests/drive_check_mark.nika) ... ok
+program "drive_check_queue" (tests/drive_check_queue.nika) ... ok
+program "drive_check_target" (tests/drive_check_target.nika) ... ok
+program "drive_check_turn" (tests/drive_check_turn.nika) ... ok
+program "drive_cleanup" (tests/drive_cleanup.nika) ... ok
+program "drive_close_fixed" (tests/drive_close_fixed.nika) ... ok
+program "drive_docs" (tests/drive_docs.nika) ... ok
+program "drive_found_cut" (tests/drive_found_cut.nika) ... ok
+program "drive_found_lane" (tests/drive_found_lane.nika) ... ok
+program "drive_improve_plan" (tests/drive_improve_plan.nika) ... ok
+program "drive_integrate" (tests/drive_integrate.nika) ... ok
+program "drive_issue" (tests/drive_issue.nika) ... ok
+program "drive_issue_check" (tests/drive_issue_check.nika) ... ok
+program "drive_known" (tests/drive_known.nika) ... ok
+program "drive_ledgers_tree" (tests/drive_ledgers_tree.nika) ... ok
+program "drive_local_tests" (tests/drive_local_tests.nika) ... ok
+program "drive_merge_check" (tests/drive_merge_check.nika) ... ok
+program "drive_merge_one_side" (tests/drive_merge_one_side.nika) ... ok
+program "drive_merge_shared_checkout" (tests/drive_merge_shared_checkout.nika) ... ok
+program "drive_named_filters" (tests/drive_named_filters.nika) ... ok
+program "drive_package" (tests/drive_package.nika) ... ok
+program "drive_package_integrate" (tests/drive_package_integrate.nika) ... ok
+program "drive_perf_lines" (tests/drive_perf_lines.nika) ... ok
+program "drive_pickup" (tests/drive_pickup.nika) ... ok
+program "drive_pin" (tests/drive_pin.nika) ... ok
+program "drive_post_body" (tests/drive_post_body.nika) ... ok
+program "drive_proved" (tests/drive_proved.nika) ... ok
+program "drive_pull" (tests/drive_pull.nika) ... ok
+program "drive_push_rounds" (tests/drive_push_rounds.nika) ... ok
+program "drive_queue_add" (tests/drive_queue_add.nika) ... ok
+program "drive_queue_fixed" (tests/drive_queue_fixed.nika) ... ok
+program "drive_queue_met" (tests/drive_queue_met.nika) ... ok
+program "drive_queue_trust" (tests/drive_queue_trust.nika) ... ok
+program "drive_queue_waits" (tests/drive_queue_waits.nika) ... ok
+program "drive_queued" (tests/drive_queued.nika) ... ok
+program "drive_rejected_push" (tests/drive_rejected_push.nika) ... ok
+program "drive_relower" (tests/drive_relower.nika) ... ok
+program "drive_repair_check" (tests/drive_repair_check.nika) ... ok
+program "drive_run_body" (tests/drive_run_body.nika) ... ok
+program "drive_scripts_only" (tests/drive_scripts_only.nika) ... ok
+program "drive_slow_lines" (tests/drive_slow_lines.nika) ... ok
+program "drive_take_shared" (tests/drive_take_shared.nika) ... ok
+program "drive_time_up" (tests/drive_time_up.nika) ... ok
+program "drive_waiter_state" (tests/drive_waiter_state.nika) ... ok
+program "drive_wake" (tests/drive_wake.nika) ... ok
+program "drive_walk_version" (tests/drive_walk_version.nika) ... ok
+program "drive_watch" (tests/drive_watch.nika) ... ok
+program "drive_wip" (tests/drive_wip.nika) ... ok
+program "for_element_struct_fields_have_lengths" (tests/for_element_struct_fields_have_lengths.nika) ... ok
+program "found_facts_through_a_nullable_result" (tests/found_facts_through_a_nullable_result.nika) ... ok
+program "grammars_of_several_files_run_side_by_side" (tests/grammars_of_several_files_run_side_by_side.nika) ... ok
+program "guide_prover_shapes_example_matches_the_compiler" (tests/guide_prover_shapes_example_matches_the_compiler.nika) ... ok
+program "kani_driver_names_a_refusal" (tests/kani_driver_names_a_refusal.nika) ... ok
+program "kani_driver_takes_an_absolute_project" (tests/kani_driver_takes_an_absolute_project.nika) ... ok
+program "length_of_zero_size_elements" (tests/length_of_zero_size_elements.nika) ... ok
+program "list_clone_copies_each_item" (tests/list_clone_copies_each_item.nika) ... ok
+program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika) ... ok
+program "many_lists_grown_together_keep_their_length_rules_through_a_recursive_method" (tests/many_lists_grown_together_keep_their_length_rules_through_a_recursive_method.nika) ... ok
+program "match_ref_map_key" (tests/match_ref_map_key.nika) ... ok
+program "mut_list_length_kept_across_call" (tests/mut_list_length_kept_across_call.nika) ... ok
+program "mut_list_length_kept_proved" (tests/mut_list_length_kept_proved.nika) ... ok
+program "narrowing_div_rem_proves_an_index_by_its_rest" (tests/narrowing_div_rem_proves_an_index_by_its_rest.nika) ... ok
+program "nikaia_test_known_moves_the_fixed_defects" (tests/nikaia_test_known_moves_the_fixed_defects.nika) ... ok
+program "nikaia_test_takes_a_blocks_last_run" (tests/nikaia_test_takes_a_blocks_last_run.nika) ... ok
+program "nikaia_test_takes_a_last_run" (tests/nikaia_test_takes_a_last_run.nika) ... ok
+program "outside_data_an_i64_operation_the_ranges_prove_is_proved" (tests/outside_data_an_i64_operation_the_ranges_prove_is_proved.nika) ... ok
+program "outside_data_reaching_a_divisor_or_an_operation_is_marked" (tests/outside_data_reaching_a_divisor_or_an_operation_is_marked.nika) ... ok
+program "overlaps_lists_every_async_task" (tests/overlaps_lists_every_async_task.nika) ... ok
+program "overlaps_names_each_par_iter_execution" (tests/overlaps_names_each_par_iter_execution.nika) ... ok
+program "prove_a_builders_lengths" (tests/prove_a_builders_lengths.nika) ... ok
+program "prove_a_checked_read_bounds_its_position" (tests/prove_a_checked_read_bounds_its_position.nika) ... ok
+program "prove_a_checked_read_of_a_typed_list" (tests/prove_a_checked_read_of_a_typed_list.nika) ... ok
+program "prove_a_counter_bounded_through_a_second_counter" (tests/prove_a_counter_bounded_through_a_second_counter.nika) ... ok
+program "prove_a_field_list_of_lists_bounds_its_values" (tests/prove_a_field_list_of_lists_bounds_its_values.nika) ... ok
+program "prove_a_flag_a_search_loop_sets_bounds_the_stretch_after" (tests/prove_a_flag_a_search_loop_sets_bounds_the_stretch_after.nika) ... ok
+program "prove_a_flag_set_in_a_branch_keeps_what_held_there" (tests/prove_a_flag_set_in_a_branch_keeps_what_held_there.nika) ... ok
+program "prove_a_found_bound_is_a_length" (tests/prove_a_found_bound_is_a_length.nika) ... ok
+program "prove_a_found_result_bounds_a_read" (tests/prove_a_found_result_bounds_a_read.nika) ... ok
+program "prove_a_list_twice_as_long" (tests/prove_a_list_twice_as_long.nika) ... ok
+program "prove_a_match_arm_keeps_the_facts" (tests/prove_a_match_arm_keeps_the_facts.nika) ... ok
+program "prove_a_position_of_a_list_grown_in_a_loop_bounds_a_read" (tests/prove_a_position_of_a_list_grown_in_a_loop_bounds_a_read.nika) ... ok
+program "prove_a_read_after_many_lists" (tests/prove_a_read_after_many_lists.nika) ... ok
+program "prove_a_remainder_set_each_turn" (tests/prove_a_remainder_set_each_turn.nika) ... ok
+program "prove_a_test_of_a_tuple_part_bounds_its_read" (tests/prove_a_test_of_a_tuple_part_bounds_its_read.nika) ... ok
+program "prove_a_text_loop_by_its_bytes" (tests/prove_a_text_loop_by_its_bytes.nika) ... ok
+program "prove_a_value_read_out_of_a_map" (tests/prove_a_value_read_out_of_a_map.nika) ... ok
+program "prove_a_value_scaled_in_a_counted_loop" (tests/prove_a_value_scaled_in_a_counted_loop.nika) ... ok
+program "prove_a_whole_number_a_for_binds_is_tested" (tests/prove_a_whole_number_a_for_binds_is_tested.nika) ... ok
+program "prove_an_early_return_on_a_comparison_bounds_what_follows" (tests/prove_an_early_return_on_a_comparison_bounds_what_follows.nika) ... ok
+program "prove_call_keeps_untouched_fields" (tests/prove_call_keeps_untouched_fields.nika) ... ok
+program "prove_check_after_loop" (tests/prove_check_after_loop.nika) ... ok
+program "prove_derived_precondition" (tests/prove_derived_precondition.nika) ... ok
+program "prove_derived_precondition_asserts" (tests/prove_derived_precondition_asserts.nika) ... ok
+program "prove_derived_precondition_beside" (tests/prove_derived_precondition_beside.nika) ... ok
+program "prove_derived_precondition_beside_stops" (tests/prove_derived_precondition_beside_stops.nika) ... ok
+program "prove_derived_precondition_call_sites" (tests/prove_derived_precondition_call_sites.nika) ... ok
+program "prove_derived_precondition_methods" (tests/prove_derived_precondition_methods.nika) ... ok
+program "prove_derived_precondition_methods_none" (tests/prove_derived_precondition_methods_none.nika) ... ok
+program "prove_derived_precondition_one_caller_over" (tests/prove_derived_precondition_one_caller_over.nika) ... ok
+program "prove_element_bound_end" (tests/prove_element_bound_end.nika) ... ok
+program "prove_element_bound_field" (tests/prove_element_bound_field.nika) ... ok
+program "prove_element_bound_field_over" (tests/prove_element_bound_field_over.nika) ... ok
+program "prove_element_bound_grows" (tests/prove_element_bound_grows.nika) ... ok
+program "prove_element_bound_one_caller_over" (tests/prove_element_bound_one_caller_over.nika) ... ok
+program "prove_element_bound_parameter" (tests/prove_element_bound_parameter.nika) ... ok
+program "prove_element_bound_popped" (tests/prove_element_bound_popped.nika) ... ok
+program "prove_element_bound_pub_field" (tests/prove_element_bound_pub_field.nika) ... ok
+program "prove_element_bound_pub_field_library" (tests/prove_element_bound_pub_field_library.nika) ... ok
+program "prove_for_counts_its_turns" (tests/prove_for_counts_its_turns.nika) ... ok
+program "prove_in_loop_assert_bounds" (tests/prove_in_loop_assert_bounds.nika) ... ok
+program "prove_loop_counter_bounds" (tests/prove_loop_counter_bounds.nika) ... ok
+program "prove_no_index_from_an_element_fact_of_an_empty_list" (tests/prove_no_index_from_an_element_fact_of_an_empty_list.nika) ... ok
+program "prove_outer_counter_over_inner_loop" (tests/prove_outer_counter_over_inner_loop.nika) ... ok
+program "prove_own_length_broken_by_a_write" (tests/prove_own_length_broken_by_a_write.nika) ... ok
+program "prove_own_length_union_find" (tests/prove_own_length_union_find.nika) ... ok
+program "prove_struct_rule_candidates" (tests/prove_struct_rule_candidates.nika) ... ok
+program "prove_struct_rule_parallel_and_arena" (tests/prove_struct_rule_parallel_and_arena.nika) ... ok
+program "prove_the_values_a_call_returns_bound_a_read" (tests/prove_the_values_a_call_returns_bound_a_read.nika) ... ok
+program "prove_while_counter_relative" (tests/prove_while_counter_relative.nika) ... ok
+program "prove_while_name_only_falls" (tests/prove_while_name_only_falls.nika) ... ok
+program "prover_fuzz_names" (tests/prover_fuzz_names.nika) ... ok
+program "prover_let_mut_literal_fields" (tests/prover_let_mut_literal_fields.nika) ... ok
+program "prover_outer_loop_past_an_inner_break" (tests/prover_outer_loop_past_an_inner_break.nika) ... ok
+program "prover_whole_number_handed_to_a_reading_method" (tests/prover_whole_number_handed_to_a_reading_method.nika) ... ok
+program "publish_refuses_a_dirty_tree" (tests/publish_refuses_a_dirty_tree.nika) ... ok
+program "publish_refuses_an_unpushed_commit" (tests/publish_refuses_an_unpushed_commit.nika) ... FAILED
+program "publish_signs_the_tag" (tests/publish_signs_the_tag.nika) ... FAILED
+program "publish_writes_the_entry" (tests/publish_writes_the_entry.nika) ... FAILED
+program "ran_vars_hold_every_read" (tests/ran_vars_hold_every_read.nika) ... ok
+program "reads_at_indexes_proved_equal_are_one_value" (tests/reads_at_indexes_proved_equal_are_one_value.nika) ... ok
+program "registry_check_accepts_a_matching_entry" (tests/registry_check_accepts_a_matching_entry.nika) ... FAILED
+program "registry_check_asks_for_review" (tests/registry_check_asks_for_review.nika) ... FAILED
+program "registry_check_refuses_a_failing_test" (tests/registry_check_refuses_a_failing_test.nika) ... FAILED
+program "registry_check_refuses_a_wrong_hash" (tests/registry_check_refuses_a_wrong_hash.nika) ... FAILED
+program "registry_check_signature_verdicts" (tests/registry_check_signature_verdicts.nika) ... FAILED
+program "registry_index_adds_a_version" (tests/registry_index_adds_a_version.nika) ... ok
+program "registry_index_reads_and_writes_back" (tests/registry_index_reads_and_writes_back.nika) ... ok
+program "registry_index_refuses_each_malformed_file" (tests/registry_index_refuses_each_malformed_file.nika) ... ok
+program "room_reserved_midway_lets_the_appends_after_it_lose_their_growth_path" (tests/room_reserved_midway_lets_the_appends_after_it_lose_their_growth_path.nika) ... ok
+program "room_through_two_ifs_on_opposite_conditions" (tests/room_through_two_ifs_on_opposite_conditions.nika) ... ok
+program "room_through_two_ifs_on_the_same_condition_is_checked" (tests/room_through_two_ifs_on_the_same_condition_is_checked.nika) ... ok
+program "self_in_an_impl_parameter_is_the_impl_type" (tests/self_in_an_impl_parameter_is_the_impl_type.nika) ... ok
+program "simd_float_lanes" (tests/simd_float_lanes.nika) ... ok
+program "simd_float_lanes_refused" (tests/simd_float_lanes_refused.nika) ... ok
+program "simd_made_in_a_method_argument" (tests/simd_made_in_a_method_argument.nika) ... ok
+program "simd_made_where_it_stands" (tests/simd_made_where_it_stands.nika) ... ok
+program "simd_store" (tests/simd_store.nika) ... ok
+program "simd_store_past_the_end_stops" (tests/simd_store_past_the_end_stops.nika) ... ok
+program "simd_store_refused" (tests/simd_store_refused.nika) ... ok
+program "solver_compare_reasons" (tests/solver_compare_reasons.nika) ... ok
+program "solver_compare_tsv" (tests/solver_compare_tsv.nika) ... ok
+program "solver_fuzz" (tests/solver_fuzz.nika) ... ok
+program "solver_judge_reports_a_wrong_model" (tests/solver_judge_reports_a_wrong_model.nika) ... ok
+program "solver_milestones_names_a_lost_file" (tests/solver_milestones_names_a_lost_file.nika) ... ok
+program "solver_reads_deep_nesting" (tests/solver_reads_deep_nesting.nika) ... ok
+program "solver_regress" (tests/solver_regress.nika) ... ok
+program "solver_run" (tests/solver_run.nika) ... ok
+program "solver_sample" (tests/solver_sample.nika) ... ok
+program "solver_split_keeps_a_family_together" (tests/solver_split_keeps_a_family_together.nika) ... ok
+program "solver_targets" (tests/solver_targets.nika) ... ok
+program "the_bounds_graph_fixes_a_place_another_package_publishes" (tests/the_bounds_graph_fixes_a_place_another_package_publishes.nika) ... ok
+program "the_bounds_graph_joins_a_field_written_in_one_file_and_read_in_another" (tests/the_bounds_graph_joins_a_field_written_in_one_file_and_read_in_another.nika) ... ok
+program "the_bounds_report_is_unchanged_by_the_query_key" (tests/the_bounds_report_is_unchanged_by_the_query_key.nika) ... ok
+program "the_bounds_report_takes_the_kept_proof" (tests/the_bounds_report_takes_the_kept_proof.nika) ... ok
+program "the_catch_of_a_loop_changes_what_the_walk_knows" (tests/the_catch_of_a_loop_changes_what_the_walk_knows.nika) ... ok
+program "the_proof_key_is_the_hash_of_the_normal_text" (tests/the_proof_key_is_the_hash_of_the_normal_text.nika) ... ok
+program "the_rules_of_a_method_its_derived_precondition_keeps_stand_in_its_caller" (tests/the_rules_of_a_method_its_derived_precondition_keeps_stand_in_its_caller.nika) ... ok
+program "two_lists_every_caller_hands_equally_long_bound_each_other" (tests/two_lists_every_caller_hands_equally_long_bound_each_other.nika) ... ok
+program "two_lists_pushed_together_in_an_inner_loop_keep_their_equal_length" (tests/two_lists_pushed_together_in_an_inner_loop_keep_their_equal_length.nika) ... ok
+program "two_lists_pushed_together_in_an_inner_loop_with_a_break_keep_their_equal_length" (tests/two_lists_pushed_together_in_an_inner_loop_with_a_break_keep_their_equal_length.nika) ... ok
+program "two_lists_that_hold_each_others_positions_are_a_found_rule" (tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika) ... ok
+program "two_types_that_hold_each_other_have_one_height" (tests/two_types_that_hold_each_other_have_one_height.nika) ... ok
+program "type_rules_asserts_broken" (tests/type_rules_asserts_broken.nika) ... ok
+program "type_rules_asserts_found" (tests/type_rules_asserts_found.nika) ... ok
+program "type_rules_found_field_handed" (tests/type_rules_found_field_handed.nika) ... ok
+program "what_a_call_ensures_holds_only_where_it_returned" (tests/what_a_call_ensures_holds_only_where_it_returned.nika) ... ok
+program "what_is_known_outside_a_match_holds_in_its_arms" (tests/what_is_known_outside_a_match_holds_in_its_arms.nika) ... ok
+program "wide_add_narrowed_keeps_the_range_of_its_sum" (tests/wide_add_narrowed_keeps_the_range_of_its_sum.nika) ... ok
+program "wide_narrow_gives_a_bounded_value" (tests/wide_narrow_gives_a_bounded_value.nika) ... ok
+program "wide_narrowed_past_its_range_stays_checked" (tests/wide_narrowed_past_its_range_stays_checked.nika) ... ok
+program "wide_of_narrowed_keeps_the_range_of_its_value" (tests/wide_of_narrowed_keeps_the_range_of_its_value.nika) ... ok
+program "wide_product_narrowed_keeps_its_interval" (tests/wide_product_narrowed_keeps_its_interval.nika) ... ok
+
+failures:
+
+--- program "publish_refuses_an_unpushed_commit" (tests/publish_refuses_an_unpushed_commit.nika)
+standard output (- expected, + printed):
+  …
+  no SSH key is set to sign the tag with: set yours with `git config --global gpg.format ssh` and `git config --global user.signingkey ~/.ssh/id_ed25519.pub`
+  exit 1
+- Error: --locked: TMP/work/nikaia.proofs does not hold the prover's answers for these sources (it holds entries no question asked).
+- Run `nikaia build` and commit `nikaia.proofs`.
+- `nikaia build --locked` fails in TMP/work: what it says is above; put it right, commit and push, then publish again
+- exit 1
+- tags: 
+Error: no such file or directory: ssh-keygen
+  (raised below Nikaia; no site recorded)
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+
+--- program "publish_signs_the_tag" (tests/publish_signs_the_tag.nika)
+standard output (- expected, + printed):
+  no SSH key is set to sign the tag with: set yours with `git config --global gpg.format ssh` and `git config --global user.signingkey ~/.ssh/id_ed25519.pub`
+  exit 1
+- the tag v0.1.0 is there and carries no SSH signature, and it is not replaced: remove it with `git tag -d v0.1.0`, or raise the version in `nikaia.toml`
+- exit 1
+- tags: v0.1.0
+- exit 0
+- signed and pushed the tag v0.1.0
+- pushed the branch hello-0.1.0
+- open the pull request from the branch hello-0.1.0 of file://TMP/fork.git
+- verify-tag: true
+- on the commit: true
+Error: no such file or directory: ssh-keygen
+  (raised below Nikaia; no site recorded)
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+
+--- program "publish_writes_the_entry" (tests/publish_writes_the_entry.nika)
+standard output (- expected, + printed):
+- exit 0
+- tags: 
+- branches: 
+- pushed: 
+- exit 0
+- signed and pushed the tag v0.1.0
+- pushed the branch hello-0.1.0
+- open the pull request at https://github.com/ada/index/pull/new/hello-0.1.0
+- the entry of the dry run: true
+- [package]
+- name = "hello"
+- owners = ["ada"]
+- 
+- [[version]]
+- version = "0.1.0"
+- repository = "file://TMP/hello.git"
+- subdir = "nikaia"
+- commit = "COMMIT"
+- hash = "sha256:nkpkg1:..."
+- nikaia = "0.0.1800"
+- licence = "MIT"
+- description = "Says hello"
+- dependencies = []
+- key = "KEY"
+- checkout: ## main
+- hello: version 0.1.0 is already there
+- exit 1
+Error: no such file or directory: ssh-keygen
+  (raised below Nikaia; no site recorded)
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+
+--- program "registry_check_accepts_a_matching_entry" (tests/registry_check_accepts_a_matching_entry.nika)
+standard output (- expected, + printed):
+- verdict: merge
+- - hello 0.2.0: signed by Ada with the key FINGERPRINT(key), which signed a version before
+- exit 0
+- written:
+- verdict: merge
+- - hello 0.2.0: signed by Ada with the key FINGERPRINT(key), which signed a version before
+Error: no such file or directory: ssh-keygen
+  (raised below Nikaia; no site recorded)
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+
+--- program "registry_check_asks_for_review" (tests/registry_check_asks_for_review.nika)
+standard output (- expected, + printed):
+- a new package:
+- verdict: review
+- - hello 0.1.0: a new package, whose name a human accepts
+- - hello: the name is one typo away from the package hallo
+- exit 0
+- another owner:
+- verdict: review
+- - hello: the owners change from [ada] to [ada, grace]
+- exit 0
+- a version yanked:
+- verdict: review
+- - hello: the state of version 0.1.0 changes
+- exit 0
+- a version rewritten:
+- verdict: refuse
+- - hello: the change rewrites version 0.1.0, whose entry stays as it was published
+- exit 1
+Error: no such file or directory: ssh-keygen
+  (raised below Nikaia; no site recorded)
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+
+--- program "registry_check_refuses_a_failing_test" (tests/registry_check_refuses_a_failing_test.nika)
+standard output (- expected, + printed):
+- verdict: review
+- - hello 0.1.0: a new package, whose name a human accepts
+- exit 0
+- verdict: refuse
+- - hello 0.1.0: `nikaia test --locked` fails
+- exit 1
+Error: no such file or directory: ssh-keygen
+  (raised below Nikaia; no site recorded)
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+
+--- program "registry_check_refuses_a_wrong_hash" (tests/registry_check_refuses_a_wrong_hash.nika)
+standard output (- expected, + printed):
+- verdict: refuse
+- - hello 0.1.0: the hash is sha256:nkpkg1:0000000000000000000000000000000000000000000000000000000000000000 in the entry, and the files of COMMIT give sha256:nkpkg1:HASH
+- exit 1
+- verdict: refuse
+- - hello 0.1.0: description is `Says more` in the entry and `Says hello` in the manifest
+- exit 1
+- verdict: refuse
+- - hello: the change touches README.md, and only he/hello.toml is the package's
+- exit 1
+Error: no such file or directory: ssh-keygen
+  (raised below Nikaia; no site recorded)
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+
+--- program "registry_check_signature_verdicts" (tests/registry_check_signature_verdicts.nika)
+standard output (- expected, + printed):
+- a new key:
+- verdict: wait
+- - hello 0.2.0: the key FINGERPRINT(other) is new for the package: it waits 72 hours, until 2100-01-04T00:00:00Z
+- exit 0
+- a new key, three days on:
+- verdict: merge
+- - hello 0.2.0: the key FINGERPRINT(other) is new for the package and has waited 72 hours
+- exit 0
+- a key that is not the author's:
+- verdict: refuse
+- - hello 0.2.0: the tag v0.2.0 is signed with the key FINGERPRINT(other), which is none of ada's
+- exit 1
+- an author who is no owner:
+- verdict: refuse
+- - hello 0.2.0: eve is no owner of the package, which are [ada]
+- exit 1
+- no signature:
+- verdict: refuse
+- - hello 0.2.0: the tag v0.2.0 carries no SSH signature that fits it
+- exit 1
+- another key than the entry's:
+- verdict: refuse
+- - hello 0.2.0: the key is FINGERPRINT(other) in the entry, and the tag v0.2.0 is signed with FINGERPRINT(key)
+- exit 1
+- a key that signed before:
+- verdict: merge
+- - hello 0.2.0: signed by ada with the key FINGERPRINT(key), which signed a version before
+- exit 0
+Error: no such file or directory: ssh-keygen
+  (raised below Nikaia; no site recorded)
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+
+test result: FAILED. 485 passed; 8 failed
+
+cargo clippy --all-targets
+warning: Unused rule: 'fn_arg_list'
+warning: Unused rule: 'ident_list'
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+error: could not compile `nikaia-compiler` (lib test)
+
+Caused by:
+  process didn't exit successfully: `/root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/clippy-driver /root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc --crate-name nikaia_compiler --edition=2024 crates/nikaia-compiler/src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --emit=dep-info,metadata -C opt-level=1 -C embed-bitcode=no -C debug-assertions=on --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values("trace"))' -C metadata=1ea725ac2e36d101 -C extra-filename=-f304e67eff0dab9c --out-dir /home/user/Nikaia/target/debug/build/nikaia-compiler/f304e67eff0dab9c/out -C incremental=/home/user/Nikaia/target/debug/incremental -C strip=debuginfo -L dependency=/home/user/Nikaia/target/debug/build/ahash/602d580db123dea0/out -L dependency=/home/user/Nikaia/target/debug/build/aho-corasick/1928c1cd14245aaa/out -L dependency=/home/user/Nikaia/target/debug/build/allocator-api2/f7cb128af229d3c8/out -L dependency=/home/user/Nikaia/target/debug/build/base85n/13db2de47a5f5ffb/out -L dependency=/home/user/Nikaia/target/debug/build/bitflags/b79a7110606d980f/out -L dependency=/home/user/Nikaia/target/debug/build/byte-blocks/cefed19a6d53bafd/out -L dependency=/home/user/Nikaia/target/debug/build/byte-window/23d9ccc023d696e4/out -L dependency=/home/user/Nikaia/target/debug/build/c-boundary/3cc3365f6e2b9711/out -L dependency=/home/user/Nikaia/target/debug/build/c-text/6025ec59c73f75b5/out -L dependency=/home/user/Nikaia/target/debug/build/cfg-if/a3a6a2ea645c128b/out -L dependency=/home/user/Nikaia/target/debug/build/checked-text/675463d835af9b46/out -L dependency=/home/user/Nikaia/target/debug/build/child-usage/033f94e0cfb6794c/out -L dependency=/home/user/Nikaia/target/debug/build/crc32c/a42799ddbd6afe4d/out -L dependency=/home/user/Nikaia/target/debug/build/crossbeam-deque/0825d242cd0077bd/out -L dependency=/home/user/Nikaia/target/debug/build/crossbeam-epoch/606f6ef4a3dd6d17/out -L dependency=/home/user/Nikaia/target/debug/build/crossbeam-utils/29466eec77a3650c/out -L dependency=/home/user/Nikaia/target/debug/build/dashmap/ae96ee89db6014cc/out -L dependency=/home/user/Nikaia/target/debug/build/either/aad3a15faf99c5fd/out -L dependency=/home/user/Nikaia/target/debug/build/file-ring/76879e27d60e095f/out -L dependency=/home/user/Nikaia/target/debug/build/float-lanes/6afdbd78dd6b9518/out -L dependency=/home/user/Nikaia/target/debug/build/getrandom/a76359c23bdb7676/out -L dependency=/home/user/Nikaia/target/debug/build/getrandom/ab793a949ed85a05/out -L dependency=/home/user/Nikaia/target/debug/build/hashbrown/129a6a78ddceb7df/out -L dependency=/home/user/Nikaia/target/debug/build/io-uring/2db58b342abf5da3/out -L dependency=/home/user/Nikaia/target/debug/build/joined-borrow/a2e0bf73451041b4/out -L dependency=/home/user/Nikaia/target/debug/build/lasso/9ef3293657f23236/out -L dependency=/home/user/Nikaia/target/debug/build/libc/7bf28be2b0553123/out -L dependency=/home/user/Nikaia/target/debug/build/linux-raw-sys/7b08f02394553d9e/out -L dependency=/home/user/Nikaia/target/debug/build/lock_api/b53dcc677a388d75/out -L dependency=/home/user/Nikaia/target/debug/build/low-bits/2b23e1eaa09ce4c9/out -L dependency=/home/user/Nikaia/target/debug/build/memchr/bd74284b3e732eb8/out -L dependency=/home/user/Nikaia/target/debug/build/memmap2/3fdc408dfe3484b5/out -L dependency=/home/user/Nikaia/target/debug/build/moved-task/a5e7d0addba27894/out -L dependency=/home/user/Nikaia/target/debug/build/once_cell/7a55af533a77bc97/out -L dependency=/home/user/Nikaia/target/debug/build/openssl-probe/7402dbe604250319/out -L dependency=/home/user/Nikaia/target/debug/build/parking_lot_core/6ce95371b1d543a9/out -L dependency=/home/user/Nikaia/target/debug/build/paste/d8c2c17acb6d0022/out -L dependency=/home/user/Nikaia/target/debug/build/polled/ace50518bdc0d1eb/out -L dependency=/home/user/Nikaia/target/debug/build/polling/7bdf928f53279a95/out -L dependency=/home/user/Nikaia/target/debug/build/privileged-start/c72df0c0f52cfb66/out -L dependency=/home/user/Nikaia/target/debug/build/proc-macro2/f7f2faafca148802/out -L dependency=/home/user/Nikaia/target/debug/build/proven-index/8b330e2839029550/out -L dependency=/home/user/Nikaia/target/debug/build/quote/4dea327cdcbf760a/out -L dependency=/home/user/Nikaia/target/debug/build/rayon-core/e1cfe4a751e5057b/out -L dependency=/home/user/Nikaia/target/debug/build/rayon/d4c6c85439572122/out -L dependency=/home/user/Nikaia/target/debug/build/ref-or-box/63c3036f515cf718/out -L dependency=/home/user/Nikaia/target/debug/build/regex-automata/816f3c326b63c6af/out -L dependency=/home/user/Nikaia/target/debug/build/regex-syntax/f7c5744464a0d71e/out -L dependency=/home/user/Nikaia/target/debug/build/register-hint/79abfb98a17ff1de/out -L dependency=/home/user/Nikaia/target/debug/build/ring/163bce62119f097b/out -L dependency=/home/user/Nikaia/target/debug/build/rustix/8abef427d9e04dbd/out -L dependency=/home/user/Nikaia/target/debug/build/rustls-native-certs/7960a70ad8ddb26c/out -L dependency=/home/user/Nikaia/target/debug/build/rustls-pki-types/e48092bf427eb75a/out -L dependency=/home/user/Nikaia/target/debug/build/rustls-webpki/af89fae99e96c65f/out -L dependency=/home/user/Nikaia/target/debug/build/rustls/52e3a1094b7f5e34/out -L dependency=/home/user/Nikaia/target/debug/build/scopeguard/f836ba586b41f1b3/out -L dependency=/home/user/Nikaia/target/debug/build/sha256-ni/4eb34d9a9567d356/out -L dependency=/home/user/Nikaia/target/debug/build/shared-bytes/82cdbf5ba2b993fb/out -L dependency=/home/user/Nikaia/target/debug/build/simdutf8/38039b27ba703da8/out -L dependency=/home/user/Nikaia/target/debug/build/single-lock/e160ec49d9684734/out -L dependency=/home/user/Nikaia/target/debug/build/smallvec/8f77966b23f017aa/out -L dependency=/home/user/Nikaia/target/debug/build/sockets/9fd02ad454dd00e9/out -L dependency=/home/user/Nikaia/target/debug/build/stand-in/ddf94b43ba933ef5/out -L dependency=/home/user/Nikaia/target/debug/build/subtle/5ec7e0e9643e2c12/out -L dependency=/home/user/Nikaia/target/debug/build/task-block/801ddca22d2801dd/out -L dependency=/home/user/Nikaia/target/debug/build/tether/7fbb856289bd0496/out -L dependency=/home/user/Nikaia/target/debug/build/text-key/3c7ad66a5149787f/out -L dependency=/home/user/Nikaia/target/debug/build/tinyvec/003d0e3c99c89505/out -L dependency=/home/user/Nikaia/target/debug/build/unicode-ident/5b7aca299fa85960/out -L dependency=/home/user/Nikaia/target/debug/build/unicode-normalization/09e514fc8f21edd6/out -L dependency=/home/user/Nikaia/target/debug/build/unicode-segmentation/ef8a902975438862/out -L dependency=/home/user/Nikaia/target/debug/build/untrusted/b679f8114355e0bd/out -L dependency=/home/user/Nikaia/target/debug/build/winnow-grammar-macros/9a5758cc9b67b4f8/out -L dependency=/home/user/Nikaia/target/debug/build/winnow-grammar-rt/0e02f964cc729127/out -L dependency=/home/user/Nikaia/target/debug/build/winnow-grammar/923279534bd0731d/out -L dependency=/home/user/Nikaia/target/debug/build/winnow/d71b849101b3cfd7/out -L dependency=/home/user/Nikaia/target/debug/build/zerocopy/6712146e150e30f2/out -L dependency=/home/user/Nikaia/target/debug/build/zeroize/363f5be1b88b9a77/out --extern nikaia_std=/home/user/Nikaia/target/debug/build/nikaia-std/ba02615608cd0884/out/libnikaia_std-ba02615608cd0884.rmeta --extern winnow=/home/user/Nikaia/target/debug/build/winnow/d71b849101b3cfd7/out/libwinnow-d71b849101b3cfd7.rmeta --extern winnow_grammar=/home/user/Nikaia/target/debug/build/winnow-grammar/923279534bd0731d/out/libwinnow_grammar-923279534bd0731d.rmeta --force-warn=unused_crate_dependencies -L native=/home/user/Nikaia/target/debug/build/ring/dbd7b877a015753a/out` (signal: 9, SIGKILL: kill)
+warning: unused dependency `hashbrown`
+  --> benches/fallible/Cargo.toml:15:1
+   |
+15 | hashbrown = { version = "0.17", default-features = false, features = ["allocator-api2", "inline-more"] }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `hashbrown`
+warning: unused dependency `crc32c`
+   --> crates/nikaia-std/Cargo.toml:120:1
+    |
+120 | crc32c = { path = "../unsafe/crc32c" }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `crc32c`
+warning: unused dependency `float-lanes`
+   --> crates/nikaia-std/Cargo.toml:114:1
+    |
+114 | float-lanes = { path = "../unsafe/float-lanes" }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: consider removing the dependency on `float-lanes`
+warning: unused dependency `low-bits`
+   --> crates/nikaia-std/Cargo.toml:111:1
+    |
+111 | low-bits = { path = "../unsafe/low-bits" }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: consider removing the dependency on `low-bits`
+warning: unused dependency `sha256-ni`
+   --> crates/nikaia-std/Cargo.toml:122:1
+    |
+122 | sha256-ni = { path = "../unsafe/sha256-ni" }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: consider removing the dependency on `sha256-ni`
+warning: unused dependency `single-lock`
+  --> crates/nikaia-std/Cargo.toml:98:1
+   |
+98 | single-lock = { path = "../unsafe/single-lock" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the dependency on `single-lock`
+warning: unused dependency `which`
+  --> crates/orchestrator/Cargo.toml:16:1
+   |
+16 | which = "6.0"
+   | ^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `which`
+
+2 steps red: nikaia test of the changed tests, scripts and areas; cargo clippy --all-targets
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+bc33931824 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c8316198b8 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+feeb2a16f4 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+2d225b2d6c Merge origin/develop into the lowering lane
+0e8779c2f4 Merge origin/develop into the lowering lane
+59f4aea17c Merge origin/develop into the lowering lane
+980dabb6c4 checker: the fitted code of a run argument is read only where a parameter is
+de7d45e688 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+9abaee7e7b known: an_if_arm_moving_what_the_other_lends.nika passes, moved into tests/
+f5d6d44585 lowering: a function value that cannot fail, or never pauses, fits a place whose type allows it
+0085db9e59 Known defects: code that does less does not fit a type that allows more, and a lambda a function ends in is not kept
+31df0d3530 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+218807dd3d A tuple handed back holds text of its own and keeps no parameter
+631a6731e4 Merge origin/develop into the lowering lane
+0e720c82f4 lowering: a call through a code field typed without `throws` cannot fail, whoever fills the field
+41dfaa4639 lowering: a lambda that can fail is refused in a `with` and in a field's list of code, as in a literal's field
+d6b3421ec2 A known defect: a call through a code field typed without `throws` is taken for one that can fail
+81a9d8055d lowering: a list or a tuple of literals handed whole to a function value holds text of its own
+3f8022f13d Two known defects: a list or a tuple of literals handed whole to a function value, and one to a generic function
+
+Briefs and reports of this batch (docs/briefs/lowering/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/lowering/issue-5157.md
+/home/user/Nikaia/docs/briefs/lowering/issue-5157.md.report.md
+/home/user/Nikaia/docs/briefs/lowering/issue-5427.md
+/home/user/Nikaia/docs/briefs/lowering/issue-5427.md.report.md
+docs/briefs/lowering/qa/qa-task.md
+docs/briefs/lowering/qa/qa-task.md.report.md
+docs/briefs/lowering/qa/qa-task.md
+docs/briefs/lowering/qa/qa-task.md.report.md
