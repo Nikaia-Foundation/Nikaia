@@ -1399,7 +1399,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     state.an_or_pattern_that_binds_unevenly(world, &arm.pattern, span);
     state.a_pattern_naming_a_member_a_type_does_not_have(world, &arm.pattern, span);
     state.a_pattern_inside_a_box(world, &arm.pattern, span);
-    state.a_struct_pattern_that_leaves_fields_out(world, &arm.pattern, typed, span);
+    state.a_struct_pattern_against_its_fields(world, &arm.pattern, typed, span);
     check_core_flow_guard_box(state, world, host, &arm.pattern, &arm.body, (arm.guard).as_ref());
     let parts = check_core_flow_parts(state, world, &arm.pattern, typed, lendable, &arm.body);
     let mut wholes: collections::BTreeMap<String, String> = collections::BTreeMap::new();
@@ -1423,9 +1423,11 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     if lent_parts { owned_text = check_core_flow_owned_texts(state, world, &arm.pattern, typed, &arm.body); }
     let mut frame = check_core_flow_frame(state, world, &arm.pattern, id_of(&arm.body) as i64, &parts, lent_parts, &owned_text);
     check_core_flow_open_names(state, world, &arm.pattern, value, &mut frame);
+    let own = !frame.is_empty() && !lent_parts && !typed.is_a_view() && check_core_call_on_all_made_here(&state, world, value);
     let made = !check_core_stmt_a_read_place(value);
     for local in frame.iter() {
         state.declared_binding(local.id, span, &local.name);
+        if own { state.flow.own_names.insert(local.id); }
         if made { state.a_name_kept_to_its_end(world, id_of(&arm.body) as i64, local); }
     }
     if typed.is_a_view() || through_the_reference {

@@ -523,7 +523,7 @@ impl EmitState {
         Ok(())
     }
     pub(crate) fn emit_stmt_fills_open(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, node: &Stmt) -> collections::BTreeSet<i64> {
-        let mut out: collections::BTreeSet<i64> = collections::BTreeSet::new();
+        let mut out = walk.open_fills.copy_owned();
         if walk.unpinned && !walk.returned_names.is_empty() { for value in emit_seeds_joined(&self.seeds, world.words, &check_visit_stmt(node), &walk.returned_names) { self.emit_stmt_open_calls(world, value, &mut out); } }
         match node {
             Stmt::Let { names, ty, value, .. } => {
@@ -575,7 +575,7 @@ impl EmitState {
                     self.emit_stmt_open_calls(world, v, out);
                 }
             },
-            _ => { },
+            _ => { for end in emit_seeds_ends(value) { self.emit_stmt_open_calls(world, end, out); } },
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -951,6 +951,10 @@ impl EmitState {
         let kept = self.emit_stmt_kept(&walk, &scope.function, at, &bound);
         walk.holding = kept.holding;
         let mut annotation = self.emit_stmt_annotation(world, walk, host, ty, at, &count, kept.put.is_some() || kept.packed);
+        if ty.is_some() && self.facts.mut_view_reads.contains_key(&node_key(value)) {
+            let lent = annotation.strip_prefix(": &");
+            if lent.is_some() && !annotation.starts_with(": &mut ") { annotation = format!(": &mut {}", nikaia_std::index::or(lent, || "")); }
+        }
         walk.holding = None;
         if ty.is_some() {
             let received = self.received_held_type(world, &walk, &scope.function, value);

@@ -1268,6 +1268,7 @@ fn walk_block(
 				// (#585): its fields are no store where the name is read only
 				// through them; where those reads go is asked on their own.
 				let handed = local_vec_handed_back(unit, asked, here, block, i, tail, names, value)
+				let ours_here = here.ours?.clone()
 				if handed == 0 && names.len() > 0 {
 					let kept = asked.names.resolve(names[0]).clone()
 					here.locals.insert(kept.clone())
@@ -1291,7 +1292,7 @@ fn walk_block(
 				} else if views_a_local_struct(
 					unit,
 					asked,
-					here.ours,
+					ours_here,
 					block,
 					i,
 					names,
