@@ -807,7 +807,7 @@ impl EmitState {
             _ => return false,
         };
         let id = match used {
-            CheckDeclared::Binding(id) => id,
+            CheckDeclared::Binding(id) => { let id = *id; id },
             _ => return false,
         };
         let read = match self.facts.held_reads.get(&id) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return false };

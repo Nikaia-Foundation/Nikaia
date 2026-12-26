@@ -206,6 +206,8 @@
     clippy::let_unit_value,
     clippy::identity_op,
     clippy::unnecessary_cast,
+    // A `??` over a call's view: `.unwrap_or_else(|| fallback)`.
+    clippy::unnecessary_lazy_evaluations,
     clippy::vec_init_then_push,
     clippy::manual_split_once,
     clippy::cmp_owned,

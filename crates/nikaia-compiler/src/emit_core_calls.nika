@@ -285,7 +285,13 @@ fn emit_call_span_function(callee: String) -> String sync {
 fn emit_call_reached_value(callee: String) -> String sync {
 	let (named, _) = callee.split_once("::") ?? return "__nikaia_it"
 	let ty = if callee.starts_with("time::Duration::") { "::core::time::Duration" } else { named }
-	if ty == named && ty != "f64" && ty != "i32" && ty != "i64" && ty != "u8" && ty != "u32" && ty != "u64" {
+	if ty == named
+		&& ty != "f64"
+		&& ty != "i32"
+		&& ty != "i64"
+		&& ty != "u8"
+		&& ty != "u32"
+		&& ty != "u64" {
 		return "__nikaia_it"
 	}
 	return f"*::core::borrow::Borrow::<{ty}>::borrow(&__nikaia_it)"
@@ -962,18 +968,24 @@ fn emit_par_chain(facts: ref CheckFacts, expr: ref Expr) -> bool {
 			if named == "Vec::par_iter" {
 				return args.len() == 0 && config.len() == 0
 			}
-			if !["Seq::map", "Seq::filter", "Seq::take", "Seq::skip", "Seq::step_by"].contains(named) {
+			if ![
+				"Seq::map",
+				"Seq::filter",
+				"Seq::take",
+				"Seq::skip",
+				"Seq::step_by",
+			].contains(named) {
 				return false
 			}
 			if (facts.failing_through_calls.get(node_key(receiver)) ?? 0) != 0
 				|| (facts.failing_through_calls.get(node_key(expr)) ?? 0) != 0 {
-					return false
-				}
+				return false
+			}
 			for arg in args {
 				if facts.failing_lambdas.contains(node_key(arg))
 					|| facts.pausing_lambdas.contains_key(node_key(arg)) {
-						return false
-					}
+					return false
+				}
 			}
 			emit_par_chain(facts, receiver)
 		},
@@ -2745,6 +2757,8 @@ impl EmitState {
 			flow,
 			scope,
 		)
+		// **An option lent whole is the option of a view** (#4183).
+		out.push(self.facts.whole_options.get(on_node) ?? "")
 		if in_scope != "" {
 			out.push(" }")
 		}
@@ -7395,8 +7409,8 @@ impl EmitState {
 		for value in values {
 			if walk.plain_variants.contains_key(node_key(value))
 				|| !emit_par_chain(self.facts, value) {
-					return false
-				}
+				return false
+			}
 		}
 		let last = values.len() - 1
 		let mut at = 0

@@ -315,6 +315,27 @@ fn check_core_stmt_got_by_a_match(
 	return jumps && hands_back
 }
 
+/// **Or by every arm of a `match` or an `if` that hands a value back** (#4183):
+/// `match on { S::Named(args) => args.get(0) ?? return, else => return }` binds
+/// the reference the `get` hands back, as the arm's own `??` would.
+fn check_core_stmt_got_in_arms(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	let branches = match value {
+		Expr::Match { .. } => true,
+		Expr::If { .. } => true,
+		else => false,
+	}
+	if !branches {
+		return false
+	}
+	let leaves = state.value_leaves(world, value)
+	return !leaves.is_empty()
+		&& leaves.iter().all(fn(leaf) { check_core_stmt_got(state, world, leaf) })
+}
+
 /// An arm `x => x`: the value bound, handed back as it is.
 fn check_core_stmt_binds_and_hands_back(
 	world: ref CheckWorld,
@@ -2233,7 +2254,12 @@ fn check_core_stmt_let[H: CheckHost](
 	let element_read = check_core_stmt_element_read(state, world, value)
 	// **A value `get` hands back past a jump is a reference** (D30).
 	let got = check_core_stmt_got(state, world, value)
-	let got_by_a_match = !got && check_core_stmt_got_by_a_match(state, world, value)
+	let got_by_a_match = !got
+		&& (check_core_stmt_got_by_a_match(state, world, value) || check_core_stmt_got_in_arms(
+			state,
+			world,
+			value,
+		))
 	for n in names {
 		let name: String = f"{world.words.resolve(n)}"
 		if got || got_by_a_match {

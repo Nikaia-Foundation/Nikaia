@@ -9247,7 +9247,7 @@ pub(crate) fn bounding_let<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
     for path in field_paths.iter() { facts.ints.insert(nikaia_std::block::Text::from(path.to_string())); }
     let read_from = bounding_read_out_of(value, words);
     if read_from.is_some() {
-        let key = elements_key(&walk.shape, nikaia_std::index::or(read_from, || value.into()), words);
+        let key = elements_key(&walk.shape, nikaia_std::index::or(read_from, || value), words);
         if key.is_some() { bounding_end_facts(walk, facts, &name, nikaia_std::index::or(key.as_deref(), || "")); }
     }
     rules_element_facts(walk, facts, &name, value, words);

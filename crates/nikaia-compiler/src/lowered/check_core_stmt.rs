@@ -217,6 +217,15 @@ pub(crate) fn check_core_stmt_got_by_a_match(state: &CheckState, world: &CheckWo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_got_in_arms(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    let branches = matches!(value, Expr::Match { .. } | Expr::If { .. });
+    if !branches { return false; }
+    let leaves = state.value_leaves(world, value);
+    !leaves.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |leaf| { check_core_stmt_got(state, world, leaf) }) { __nikaia_found = false; break; } } __nikaia_found } } })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_binds_and_hands_back(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, body: &Expr) -> bool {
     let bound = match pattern {
         MatchPattern::Path(path) => {
@@ -1425,7 +1434,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     let of_a_map = was_read && (check_core_stmt_a_map_read(&state, value) || check_core_stmt_arms_all_reads(&state, value));
     let element_read = check_core_stmt_element_read(&state, world, value);
     let got = check_core_stmt_got(&state, world, value);
-    let got_by_a_match = !got && check_core_stmt_got_by_a_match(&state, world, value);
+    let got_by_a_match = !got && (check_core_stmt_got_by_a_match(&state, world, value) || check_core_stmt_got_in_arms(&state, world, value));
     for n in names.iter() {
         let n = *n;
         let name: String = format!("{}", world.words.resolve(n));
@@ -3618,7 +3627,7 @@ pub(crate) fn check_core_stmt_catch_unused(state: &mut CheckState, value: &Expr)
         Expr::If { then_branch, else_branch, .. } => {
             check_core_stmt_tail_catches_unused(state, then_branch);
             if else_branch.is_some() {
-                let otherwise: &Block = nikaia_std::index::or(else_branch, || then_branch.into());
+                let otherwise: &Block = nikaia_std::index::or(else_branch, || then_branch);
                 check_core_stmt_tail_catches_unused(state, otherwise);
             }
         },
@@ -3639,7 +3648,7 @@ pub(crate) fn check_core_stmt_value_unused(state: &mut CheckState, value: &Expr)
         Expr::If { then_branch, else_branch, .. } => {
             check_core_stmt_tail_unused(state, then_branch);
             if else_branch.is_some() {
-                let otherwise: &Block = nikaia_std::index::or(else_branch, || then_branch.into());
+                let otherwise: &Block = nikaia_std::index::or(else_branch, || then_branch);
                 check_core_stmt_tail_unused(state, otherwise);
             }
         },

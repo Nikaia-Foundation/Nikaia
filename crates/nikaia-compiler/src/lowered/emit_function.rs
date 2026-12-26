@@ -529,7 +529,9 @@ impl EmitState {
                         let at = nikaia_std::index::or(position, || -1);
                         let mut owned_views = false;
                         if at >= 0 { owned_views = !(&args[nikaia_std::index::at(at)]).ty.is_view && !self.emit_fn_lends(world, &key, unsafe { nikaia_std::proven::add::<i64>(nikaia_std::index::or(places.get::<usize>(nikaia_std::count::of(at)).copied(), || at), recv) }) && !self.emit_fn_changes(&key, &emit_text(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name)) && self.carries_a_view(world, &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty) && unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.generics.is_empty(); }
-                        if at >= 0 && self.emit_fn_lowered_as_a_view(world, &key, recv, at, (&args[nikaia_std::index::at(at)])) && (!self.borrows(world, (&args[nikaia_std::index::at(at)]).ty.name) || owned_views) {
+                        let mut lent_views = false;
+                        if at >= 0 && (&args[nikaia_std::index::at(at)]).ty.generics.is_empty() { lent_views = !self.emit_fn_changes(&key, &emit_text(world, (&args[nikaia_std::index::at(at)]).name)) && (unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.is_view || self.emit_fn_lends(world, &key, unsafe { nikaia_std::proven::add::<i64>(nikaia_std::index::or(places.get::<usize>(nikaia_std::count::of(at)).copied(), || at), recv) })); }
+                        if at >= 0 && self.emit_fn_lowered_as_a_view(world, &key, recv, at, (&args[nikaia_std::index::at(at)])) && (!self.borrows(world, (&args[nikaia_std::index::at(at)]).ty.name) || owned_views || lent_views) {
                             let mut inside = false;
                             for g in (&args[nikaia_std::index::at(at)]).ty.generics.iter() { if self.carries_a_view(world, g) { inside = true; } }
                             let listed = inside && !self.emit_fn_changes(&key, &emit_text(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name)) && self.emit_fn_a_list_of_views(world, &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty);
