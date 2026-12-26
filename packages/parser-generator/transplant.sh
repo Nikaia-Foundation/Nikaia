@@ -29,6 +29,9 @@ mkdir -p "$out"
 (cd "$root" && git archive HEAD) | tar -x -C "$out" --exclude=nikaia
 sed -i 's/^edition = "2021"$/edition = "2024"/' "$out/Cargo.toml"
 for f in "$out"/tests/*.rs "$out"/benches/*.rs "$out"/benches/shared/*.rs "$out"/examples/*.rs; do
+	# A grammar in a `macro_rules!` (`grammar $name`) is no grammar yet: such
+	# a file keeps the macro.
+	grep -q 'grammar \$' "$f" && continue
 	(cd "$here" && "$nk" run -- transplant "$f") > "$f.new"
 	mv "$f.new" "$f"
 done

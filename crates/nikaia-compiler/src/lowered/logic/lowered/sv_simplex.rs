@@ -3016,7 +3016,7 @@ pub(crate) fn sv_real_test_split_log(query: &SvQuery) -> SvLog {
     let s = log.split(sv_real_test_row(&vec![1], 0), sv_real_test_row(&vec![-1], 1));
     let low = log.farkas(vec![sv_lit(1u32, true), sv_lit(2u32, true)], vec![SvSrc::Lit(sv_lit(1u32, false)), SvSrc::Lit(sv_lit(2u32, false))], vec![1, 2], 1);
     let high = log.farkas(vec![sv_lit(0u32, true), sv_lit(3u32, true)], vec![SvSrc::Lit(sv_lit(0u32, false)), SvSrc::Lit(sv_lit(3u32, false))], vec![1, 2], 1);
-    log.learn(vec![], vec![a, b, low, high, s]);
+    log.learn(&vec![], &vec![a, b, low, high, s]);
     log
 }
 
@@ -3029,7 +3029,7 @@ pub(crate) fn sv_real_test_round_log(query: &SvQuery) -> SvLog {
     let down = log.combine(vec![SvSrc::Lit(sv_lit(1u32, false))], vec![1]);
     let r2 = log.round(down, 2);
     let f = log.farkas(vec![sv_lit(0u32, true), sv_lit(1u32, true)], vec![SvSrc::Fact(r1), SvSrc::Fact(r2)], vec![1, 1], 1);
-    log.learn(vec![], vec![a, b, f]);
+    log.learn(&vec![], &vec![a, b, f]);
     log
 }
 
@@ -3040,7 +3040,7 @@ pub(crate) fn sv_real_test_empty_log(query: &SvQuery) -> SvLog {
     let a = log.input(0u32);
     let b = log.input(1u32);
     let f = log.farkas(vec![sv_lit(0u32, true), sv_lit(1u32, true)], vec![SvSrc::Lit(sv_lit(0u32, false)), SvSrc::Lit(sv_lit(1u32, false))], vec![1, 1], 1);
-    log.learn(vec![], vec![a, b, f]);
+    log.learn(&vec![], &vec![a, b, f]);
     log
 }
 

@@ -1,0 +1,36 @@
+// A list of structs bound after the list a call fills with views of their text
+// lives as long as those views (ADR-views-v5 D32, #3891), as one struct does:
+// a list literal, a list grown by `push`, and one bound in a loop's turn.
+
+struct Arm {
+	name: String,
+}
+
+fn arm(t: String) -> Arm {
+	return Arm { name: t + "!" }
+}
+
+fn fill(mut out: Vec[ref String], arms: Vec[Arm]) {
+	for a in arms {
+		out.push(a.name)
+	}
+}
+
+fn main() throws {
+	let mut out: Vec[ref String] = []
+	let written = [arm("a"), arm("b")]
+	fill(out, written)
+	let mut grown: Vec[Arm] = []
+	grown.push(arm("c"))
+	grown.push(arm("d"))
+	fill(out, grown)
+	for i in 0..<2 {
+		let turn = [arm(f"t{i}")]
+		fill(out, turn)
+	}
+	println(out.join(" "))
+	println(written[1].name)
+	for a in grown {
+		println(a.name)
+	}
+}

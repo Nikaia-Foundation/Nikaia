@@ -12,4 +12,4 @@ bounds in tests/prove_a_flag_set_in_a_branch_keeps_what_held_there.nika: 5 index
     74  pick([4, 5], 1, 1) + pick([4, 5], 1, 0) + find([1, 5, 7]) + scan([1, 2, 3])  checked: a call's result, which the walk knows nothing of (#382)
     74  pick([4, 5], 1, 1) + pick([4, 5], 1, 0) + find([1, 5, 7])  checked: a call's result, which the walk knows nothing of (#382)
     74  pick([4, 5], 1, 1) + pick([4, 5], 1, 0)   checked: a call's result, which the walk knows nothing of (#382)
-  derived  pick: 0 <= a0, 0 <= x, x <= a0, proved at the calls on lines 74, 74
+  derived  pick: 0 <= a0, a0 <= was.len(), a0 < was.len(), 0 <= x, x <= was.len(), x < was.len(), x <= a0, proved at the calls on lines 74, 74

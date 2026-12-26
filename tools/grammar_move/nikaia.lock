@@ -5,10 +5,10 @@
 # `[[dependencies]]` are the crates Cargo resolved, written back as its
 # `Cargo.lock` before each build (ADR-021 §5); `nikaia update` renews them.
 version = 1
-toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"
+toolchain = "rustc 1.97.0 (2d8144b78 2026-07-07)"
 
 [units."src/main.nika"]
-source = "f7d213e8093f3ab31d30ad8dd068f7cf809c903f23ef2e7bd3eb9c0be9761960"
+source = "333fdc93b50170ccf2be86d53f3d35bbdc060f4ed0d62c6f880135b1d36e0cba"
 
 [[dependencies]]
 name = "ahash"
@@ -1229,7 +1229,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=f148143#f14814397e2d84902d91bd0b4604a0616f4dbd17"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=fd0ec50#fd0ec50329c2f8259346608e6e042a162e6f9edc"
 dependencies = [
  "paste",
  "winnow-grammar-macros",
@@ -1239,7 +1239,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar-macros"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=f148143#f14814397e2d84902d91bd0b4604a0616f4dbd17"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=fd0ec50#fd0ec50329c2f8259346608e6e042a162e6f9edc"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1250,7 +1250,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar-model"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=f148143#f14814397e2d84902d91bd0b4604a0616f4dbd17"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=fd0ec50#fd0ec50329c2f8259346608e6e042a162e6f9edc"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1260,7 +1260,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar-rt"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=f148143#f14814397e2d84902d91bd0b4604a0616f4dbd17"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=fd0ec50#fd0ec50329c2f8259346608e6e042a162e6f9edc"
 dependencies = [
  "ahash",
  "lasso",

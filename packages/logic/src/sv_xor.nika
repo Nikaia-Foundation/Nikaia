@@ -540,7 +540,12 @@ fn sv_sat_xor_stream(
 	let mut s = sv_sat(vars, log)
 	let mut clause_entry: Vec[u32] = []
 	s.loading = true
-	s.arena.reserve(inputs.clauses.words.len() + 3 * inputs.clauses.len())
+	// Half as much more as the clauses take, which the first resolvents and
+	// learned clauses fill: growing holds the clauses twice.
+	let n = inputs.clauses.len()
+	let words = inputs.clauses.words.len()
+	s.arena.reserve((words + 3 * n) / 2 * 3)
+	s.book.log.stream.make_room((words + n) / 2 * 3, n + n / 4)
 	for c in 0..<inputs.clauses.len() {
 		if s.book.log.stream_due() {
 			s.book.log.stream_take(inputs)
@@ -549,7 +554,6 @@ fn sv_sat_xor_stream(
 		clause_entry.push(id)
 		s.add_input(inputs.clauses.clause(c), id)
 	}
-	s.loading = false
 	s.rewatch()
 	s.gauss.max_rows = max_rows
 	let mut xors: Vec[SvXor] = []
@@ -598,10 +602,13 @@ fn sv_xor_gather(clauses: ref SvClauses, max_len: i64) -> Vec[SvGathered] {
 		size = 2 * size
 	}
 	let mut count: Vec[u8] = []
+	count.reserve(size)
 	for _ in 0..<size {
 		count.push(0)
 	}
-	let mut hash_of: Vec[u64] = []
+	// Half of each hash is kept: a hit is compared anyway.
+	let mut hash_of: Vec[u32] = []
+	hash_of.reserve(n)
 	let mut c = 0
 	while c < n {
 		let k = clauses.size(c)
@@ -626,6 +633,7 @@ fn sv_xor_gather(clauses: ref SvClauses, max_len: i64) -> Vec[SvGathered] {
 				h = h.wrapping_add(v ^ (v >> 29))
 				i += 1
 			}
+			h = h >> 32
 			// 0 marks a clause outside the grouping.
 			if !ok {
 				h = 0
@@ -639,7 +647,7 @@ fn sv_xor_gather(clauses: ref SvClauses, max_len: i64) -> Vec[SvGathered] {
 				}
 			}
 		}
-		hash_of.push(h)
+		hash_of.push(h.truncating_u32())
 		c += 1
 	}
 	// The clauses that may share their atoms, grouped by them: `group_of`
@@ -650,7 +658,7 @@ fn sv_xor_gather(clauses: ref SvClauses, max_len: i64) -> Vec[SvGathered] {
 	let mut groups: Vec[Vec[u32]] = []
 	c = 0
 	while c < n {
-		let h = hash_of[c]
+		let h = hash_of[c] as u64
 		if h != 0 {
 			let k = clauses.size(c)
 			let need: i64 = if k == 3 { 2 } else { 1 << (k - 2) }
@@ -2106,7 +2114,7 @@ impl SvSat {
 	/// The clause of the XOR row that implied variable `v` (its reason
 	/// `-2 - r`), written to the log and the arena and made `v`'s reason.
 	fn xor_reason(ref mut self, v: i64) -> i64 {
-		let r = -2 - self.reason[v]
+		let r = -2 - self.vars[v].reason
 		let l = if self.var_value(v) > 0 { (v << 1) as u32 } else { ((v << 1) | 1) as u32 }
 		let mut lits: Vec[u32] = [l]
 		for q in self.xor_false_lits(r, v) {
@@ -2117,7 +2125,7 @@ impl SvSat {
 		self.stats.learned += 1
 		let name = self.attach(lits, id, 0, false)
 		self.gauss.reasons.push(name)
-		self.reason[v] = name as i64
+		self.vars[v].reason = name as i64
 		return name as i64
 	}
 
@@ -2170,7 +2178,7 @@ impl SvSat {
 				continue
 			}
 			let l = if self.var_value(v as i64) > 0 { (v << 1) | 1 } else { v << 1 }
-			keys.push((1073741824 - self.level[v as i64]) * 4294967296 + l as i64)
+			keys.push((1073741824 - self.vars[v as i64].level as i64) * 4294967296 + l as i64)
 		}
 		keys.sort()
 		let mut out: Vec[u32] = []

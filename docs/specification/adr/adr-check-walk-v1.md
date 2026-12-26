@@ -123,6 +123,12 @@ same in every run on the same source. Any other output of the tree names its
 nodes with these numbers, so a step finds its place by `file` and `node`. The
 numbers belong to one text: an edit may move them.
 
+A program that spreads a tuple in a call (`f(..t)`, ADR-call-spread-v1) is read
+a second time, once the checker knows how wide the tuple is, and the call
+written out has other nodes. The walks over the first reading are dropped: the
+document holds the walks over the tree the program is compiled from, which is
+also the tree `--tree` prints (ADR-check-tree-v1 D4).
+
 ### D5: Not asked, nothing recorded
 
 Without the switch the checker keeps no step and builds no text for one. What

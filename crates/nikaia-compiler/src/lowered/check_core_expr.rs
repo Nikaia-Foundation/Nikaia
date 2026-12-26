@@ -235,7 +235,7 @@ pub(crate) fn check_core_task_walked<H: CheckHost>(state: &mut CheckState, world
     }
     if found.fallible && state.facts.async_received.contains(&(id_of(expr) as i64)) {
         let function = nikaia_std::index::or(state.current.as_deref(), || "");
-        check_core_async_fails(state, span, "task::Abandoned", "This function can fail, because a task reads the pending value started here before this line does.", "Where that value fails, the task that names it first receives the failure; a later read of the value itself throws `task::Abandoned` (ADR-async-v7 D43).", &format!("Add `throws` to `{}`, or catch it where its binding is read: `… catch {{ … }}`.", function));
+        ({ let __nikaia_arg5 = &format!("Add `throws` to `{}`, or catch it where its binding is read: `… catch {{ … }}`.", function); check_core_async_fails(state, span, "task::Abandoned", "This function can fail, because a task reads the pending value started here before this line does.", "Where that value fails, the task that names it first receives the failure; a later read of the value itself throws `task::Abandoned` (ADR-async-v7 D43).", __nikaia_arg5) });
     }
     ty
 }
@@ -1029,7 +1029,7 @@ pub(crate) fn check_core_async_within<H: CheckHost>(state: &mut CheckState, worl
     if walked.is_open() && state.number_shaped(world, d) { found = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
     state.expect_type(world, &found, &want, span, "argument", &mut |found_text, wanted_text| { format!("This deadline is `{}`, but `within:` takes a `{}`.", found_text, wanted_text) });
     let function = nikaia_std::index::or(state.current.as_deref(), || "");
-    check_core_async_fails(state, span, "task::TimedOut", "This function can fail, because the deadline of `within:` can run out.", "When the deadline runs out, the task is cancelled and ends with `task::TimedOut` (ADR-async-v7 D16).", &format!("Add `throws` to `{}`, or write a fallback: `async(within: d) … catch {{ … }}`.", function));
+    ({ let __nikaia_arg5 = &format!("Add `throws` to `{}`, or write a fallback: `async(within: d) … catch {{ … }}`.", function); check_core_async_fails(state, span, "task::TimedOut", "This function can fail, because the deadline of `within:` can run out.", "When the deadline runs out, the task is cancelled and ends with `task::TimedOut` (ADR-async-v7 D16).", __nikaia_arg5) });
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1256,7 +1256,7 @@ pub(crate) fn check_core_async_crash<H: CheckHost>(state: &mut CheckState, world
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_walk_timed_out(state: &mut CheckState, span: &Span) {
     let function = nikaia_std::index::or(state.current.as_deref(), || "");
-    check_core_async_fails(state, span, "task::TimedOut", "This function can fail, because the deadline of `par_iter(within:)` can run out.", "When the deadline runs out, no element starts any more and the step that ends the walk throws `task::TimedOut` (ADR-async-v7 D27).", &format!("Add `throws` to `{}`, or handle it at the call: `… catch {{ … }}`.", function));
+    ({ let __nikaia_arg5 = &format!("Add `throws` to `{}`, or handle it at the call: `… catch {{ … }}`.", function); check_core_async_fails(state, span, "task::TimedOut", "This function can fail, because the deadline of `par_iter(within:)` can run out.", "When the deadline runs out, no element starts any more and the step that ends the walk throws `task::TimedOut` (ADR-async-v7 D27).", __nikaia_arg5) });
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

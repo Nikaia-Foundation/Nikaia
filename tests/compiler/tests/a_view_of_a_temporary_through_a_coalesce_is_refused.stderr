@@ -1,0 +1,11 @@
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+  --> tests/a_view_of_a_temporary_through_a_coalesce_is_refused.nika:8:9
+   |
+ 8 | 	return text(n).split(" ").nth(1) ?? ""
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: This is a view: it points into text that something else owns.
+   = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+   = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+   = help: Write `.clone()` to copy it here.
+1 type error

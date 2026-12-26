@@ -126,6 +126,62 @@ fn sv_cnf_euf(
 	unames: ref collections::BTreeSet[String],
 	mut why: LgWhy,
 ) -> SvCnf? {
+	return sv_cnf_of(arena, facts, goal, reals, apps, unames, why, false)
+}
+
+/// **The clauses of a query the fast paths may take** (#3399), over integer
+/// columns alone: `null` as soon as a clause is none they read
+/// (`sv_cnf_fast_so_far`), so a query with a choice or a wide row builds no
+/// clause past it.
+fn sv_cnf_units(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	mut why: LgWhy,
+) -> SvCnf? {
+	let reals: collections::BTreeSet[String] = collections::BTreeSet()
+	let apps: Vec[SvUfTerm] = []
+	let unames: collections::BTreeSet[String] = collections::BTreeSet()
+	return sv_cnf_of(arena, facts, goal, reals, apps, unames, why, true)
+}
+
+/// Whether each clause from the place `from` on is one the fast paths read
+/// (`sv_fast_choice_free`, `sv_fast_bound`): one literal of a theory atom
+/// `row <= 0` over at most two columns.
+fn sv_cnf_fast_so_far(t: ref SvTseitin, from: i64) -> bool {
+	for at in from..<t.clauses.len() {
+		let clause = t.clauses.get(at) ?? return false
+		if clause.len() != 1 {
+			return false
+		}
+		let place = (clause[0] / 2) as i64
+		if t.definition.get(place) ?? false {
+			return false
+		}
+		let atom = t.atoms.get(place) ?? return false
+		if atom.row.cols.len() > 2 {
+			return false
+		}
+		match atom.rel {
+			SvRel::Le => {},
+			else => return false,
+		}
+	}
+	return true
+}
+
+/// `sv_cnf_euf`, with `units` only where the fast paths read every clause
+/// (`sv_cnf_units`).
+fn sv_cnf_of(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	reals: ref collections::BTreeSet[String],
+	apps: ref Vec[SvUfTerm],
+	unames: ref collections::BTreeSet[String],
+	mut why: LgWhy,
+	units: bool,
+) -> SvCnf? {
 	let mut euf_names = unames.clone()
 	for app in apps {
 		euf_names.insert(app.name.clone())
@@ -148,9 +204,17 @@ fn sv_cnf_euf(
 		uninterpreted: unames.clone(),
 	}
 	for fact in facts {
+		let made = t.clauses.len()
 		t.assert(arena, fact, true, why) ?? return null
+		if units && !sv_cnf_fast_so_far(t, made) {
+			return null
+		}
 	}
+	let made = t.clauses.len()
 	t.assert(arena, goal, false, why) ?? return null
+	if units && !sv_cnf_fast_so_far(t, made) {
+		return null
+	}
 	// Each quotient read, defined, and each pair of reads of one list,
 	// congruent (`lg_definitions`).
 	let defined = lg_definitions(arena, why) ?? return null

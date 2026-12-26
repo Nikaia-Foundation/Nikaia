@@ -1648,10 +1648,10 @@ pub(crate) fn parameters_of(callee: Option<&str>, asked: &Asked<'_, '_, '_>, own
     let named = match callee { Some(__nikaia_value) => __nikaia_value, None => return None };
     if !own_keys.contains_key(nikaia_std::index::as_text(&named)) { own_keys.insert(nikaia_std::block::Text::from(named.to_string()), nikaia_std::index::or(described_key(named, asked.own), || "".into())); }
     let in_own = match *nikaia_std::index::get(&own_keys, named) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if in_own != "" { return described_by(in_own, asked.own); }
+    if ::core::convert::AsRef::<str>::as_ref(&(in_own)) != ::core::convert::AsRef::<str>::as_ref(&("")) { return described_by(in_own, asked.own); }
     if !library_keys.contains_key(nikaia_std::index::as_text(&named)) { library_keys.insert(nikaia_std::block::Text::from(named.to_string()), nikaia_std::index::or(described_key(named, asked.library), || "".into())); }
     let in_library = match *nikaia_std::index::get(&library_keys, named) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if in_library == "" { return None; }
+    if ::core::convert::AsRef::<str>::as_ref(&(in_library)) == ::core::convert::AsRef::<str>::as_ref(&("")) { return None; }
     described_by(in_library, asked.library)
 }
 

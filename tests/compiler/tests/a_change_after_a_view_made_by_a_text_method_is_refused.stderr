@@ -13,13 +13,13 @@ error[NK2305]: `s` is changed here, but `parts` may point into its data and is u
    --> tests/a_change_after_a_view_made_by_a_text_method_is_refused.nika:23:5
     |
  22 |     let parts = s.split(",")
-    |         ----- `parts` is a view into `s`
+    |         ----- `parts` walks `s.split(",")`
  23 |     s.push_str(",c")
     |     ^ `s` changes here
  24 |     for p in parts {
     |              ----- `parts` is used here, after the change
     |
-    = help: Use `parts` before this change, or take a copy of it with `parts.clone()` before the change.
+    = help: Use `parts` before this change, or add `.map(fn(x) { x.clone() }).collect()` where `parts` is bound: a walk reads what it walks while it is used, and copies of its elements do not.
 error[NK2305]: `text` is changed here, but `l` may point into its data and is used later.
    --> tests/a_change_after_a_view_made_by_a_text_method_is_refused.nika:33:5
     |

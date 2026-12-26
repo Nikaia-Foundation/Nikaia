@@ -8,4 +8,4 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 
 [sources]
 "lg_sound.nika" = "ec98067194c4236d79402ce270629376934efde03fee29d74e1654b1f26c3409"
-"main.nika" = "70d3e026b9c4fc51a146d7025583d1f3b048c60801ae4b76f98bce77f44162bc"
+"main.nika" = "6e6e8fb422f6367f730bc4ea380ce9fbfdd8a8c488fd2ffd1b69e74e61babcca"

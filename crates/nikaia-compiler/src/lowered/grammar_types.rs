@@ -453,7 +453,7 @@ pub fn grammar_types_may_be_copied(text: &str) -> bool {
     false
 }
 
-pub fn grammar_types_paths_called(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, String> {
+pub fn grammar_types_paths_called(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, String> {
     let mut out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for file in files.iter() {
         for item in file.items.iter() {
@@ -986,12 +986,12 @@ pub(crate) fn grammar_types_choose(value: &Expr, arms: &[GrammarArm], span: &Spa
             let why: String = nikaia_std::index::or(reason, || "".into());
             let mut named: String = nikaia_std::block::Text::from(case.to_string());
             if case == "" { named = String::from("else"); }
-            grammar_types_refuse(work, "NK1250", Some(span.clone()), format!("`{}` can't read a `{}`: {}", entry, spelled, why), format!("The arm `{}` of the `match` in `{}` refuses it with `refuse(…)` (ADR-grammar-typed-read-v2 D6){}.", named, rule, reached), String::from("Call it with a type the grammar reads."));
+            ({ let __nikaia_arg2 = Some(span.clone()); let __nikaia_arg3 = format!("`{}` can't read a `{}`: {}", entry, spelled, why); grammar_types_refuse(work, "NK1250", __nikaia_arg2, __nikaia_arg3, format!("The arm `{}` of the `match` in `{}` refuses it with `refuse(…)` (ADR-grammar-typed-read-v2 D6){}.", named, rule, reached), String::from("Call it with a type the grammar reads.")) });
             return none;
         }
         return grammar_types_alts(&arm.alts, &inner, rule, generic, owner, words, &mut &mut *intern, work);
     }
-    grammar_types_refuse(work, "NK1250", Some(span.clone()), format!("`{}` can't read a `{}`: no arm of the `match` in `{}` takes `{}`.", entry, spelled, rule, kind), format!("`{}` chooses its pattern by `{}` (ADR-grammar-typed-read-v2 D6){}.", rule, written, reached), format!("Add an arm for `{}` to the `match` in `{}`, or call it with a type an arm takes.", kind, rule));
+    ({ let __nikaia_arg2 = Some(span.clone()); let __nikaia_arg3 = format!("`{}` can't read a `{}`: no arm of the `match` in `{}` takes `{}`.", entry, spelled, rule, kind); grammar_types_refuse(work, "NK1250", __nikaia_arg2, __nikaia_arg3, format!("`{}` chooses its pattern by `{}` (ADR-grammar-typed-read-v2 D6){}.", rule, written, reached), format!("Add an arm for `{}` to the `match` in `{}`, or call it with a type an arm takes.", kind, rule)) });
     none
 }
 

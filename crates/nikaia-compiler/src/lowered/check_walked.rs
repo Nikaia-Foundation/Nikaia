@@ -267,7 +267,7 @@ pub(crate) fn check_walked_place_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
     CheckPlace { at: -1, function }
 }
 
-pub(crate) fn check_walked_function_at(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, byte: i64) -> Option<String> {
+pub(crate) fn check_walked_function_at(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, byte: i64) -> Option<String> {
     for item in view.items.iter() {
         match &item.node {
             Item::Fn { name, .. } => {
@@ -329,7 +329,7 @@ pub trait CheckWalkedPasses {
     fn proved(&self, facts: &CheckFacts) -> CheckWalkedProved;
     fn outside(&self, facts: &CheckFacts) -> ProverOutside;
     fn view_findings(&self, lets: &collections::BTreeMap<i64, Ty>) -> Vec<CheckFinding>;
-    fn view_change_findings(&self, lent: &collections::BTreeSet<i64>, coalesced: &collections::BTreeSet<i64>, mut_viewed: &collections::BTreeSet<i64>, receiver_views: &collections::BTreeSet<i64>, view_holders: &collections::BTreeSet<i64>, cut_gives: &collections::BTreeSet<i64>, positions: &collections::BTreeMap<i64, Vec<(String, Expr)>>, lent_fields: &collections::BTreeSet<i64>, method_callees: &collections::BTreeMap<i64, String>, lent_args: &collections::BTreeSet<i64>, read_ahead: &collections::BTreeSet<i64>, handed_as: &collections::BTreeMap<i64, HandedAs>, copied: &collections::BTreeSet<i64>) -> Vec<CheckFinding>;
+    fn view_change_findings(&self, lent: &collections::BTreeSet<i64>, coalesced: &collections::BTreeSet<i64>, mut_viewed: &collections::BTreeSet<i64>, receiver_views: &collections::BTreeSet<i64>, view_holders: &collections::BTreeSet<i64>, walks: &collections::BTreeSet<i64>, cut_gives: &collections::BTreeSet<i64>, positions: &collections::BTreeMap<i64, Vec<(String, Expr)>>, lent_fields: &collections::BTreeSet<i64>, callees: &collections::BTreeMap<i64, String>, lent_args: &collections::BTreeSet<i64>, read_ahead: &collections::BTreeSet<i64>, handed_as: &collections::BTreeMap<i64, HandedAs>, copied: &collections::BTreeSet<i64>) -> Vec<CheckFinding>;
     fn tethered(&self) -> (Option<Vec<BufferPlan>>, Vec<CheckFinding>);
     fn trait_findings(&self) -> Vec<CheckFinding>;
     fn type_findings(&self) -> Vec<CheckFinding>;
@@ -412,14 +412,14 @@ pub(crate) fn check_walked_view_changes<P: CheckWalkedPasses>(state: &CheckState
     let coalesced = vc_coalesced(&state.facts);
     let mut_viewed = vc_mut_viewed(&state.facts);
     let lent_args = vc_lent_args(&state.facts);
-    if copies.is_empty() { return passes.view_change_findings(&state.facts.lent_lets, &coalesced, &mut_viewed, &state.facts.receiver_views, &state.facts.view_holders, &state.facts.cut_gives, &state.facts.pos_views, &state.facts.lent_fields, &state.facts.method_callees, &lent_args, &state.facts.read_ahead, &state.facts.handed_as, &state.facts.copied_apart); }
+    if copies.is_empty() { return passes.view_change_findings(&state.facts.lent_lets, &coalesced, &mut_viewed, &state.facts.receiver_views, &state.facts.view_holders, &state.facts.walks, &state.facts.cut_gives, &state.facts.pos_views, &state.facts.lent_fields, &state.facts.method_callees, &lent_args, &state.facts.read_ahead, &state.facts.handed_as, &state.facts.copied_apart); }
     let mut lent = state.facts.lent_lets.copy_owned();
     let mut views = state.facts.receiver_views.copy_owned();
     for copy in copies.iter() {
         views.insert(copy.node);
         if copy.bound >= 0 { lent.insert(copy.bound); }
     }
-    passes.view_change_findings(&lent, &coalesced, &mut_viewed, &views, &state.facts.view_holders, &state.facts.cut_gives, &state.facts.pos_views, &state.facts.lent_fields, &state.facts.method_callees, &lent_args, &state.facts.read_ahead, &state.facts.handed_as, &state.facts.copied_apart)
+    passes.view_change_findings(&lent, &coalesced, &mut_viewed, &views, &state.facts.view_holders, &state.facts.walks, &state.facts.cut_gives, &state.facts.pos_views, &state.facts.lent_fields, &state.facts.method_callees, &lent_args, &state.facts.read_ahead, &state.facts.handed_as, &state.facts.copied_apart)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

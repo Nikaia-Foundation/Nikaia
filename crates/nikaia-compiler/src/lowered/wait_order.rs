@@ -598,10 +598,10 @@ pub(crate) fn wait_order_method(walk: &mut WaitOrderWalk, world: &CheckWorld<'_,
     let site = nikaia_std::block::Text::from((&walk.ends[(id) as usize]).site.to_string());
     let name = &unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) }.name;
     match unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) }.kind {
-        WaitOrderKind::Receiver => { if method == "recv" { wait_order_wait(walk, world, expr, id, &format!("data:{}", site), &format!("`{}`", name)); } },
-        WaitOrderKind::Sender => { if method == "send" { wait_order_wait(walk, world, expr, id, &format!("space:{}", site), &format!("room in `{}`", name)); } },
-        WaitOrderKind::Handle => { if method == "join" { wait_order_wait(walk, world, expr, id, &site, &format!("the end of `{}`", name)); } },
-        WaitOrderKind::Answer => { if method == "wait" { wait_order_wait(walk, world, expr, id, &format!("reply:{}", site), &format!("the answer `{}`", name)); } },
+        WaitOrderKind::Receiver => { if method == "recv" { ({ let __nikaia_arg4 = &format!("data:{}", site); let __nikaia_arg5 = &format!("`{}`", name); wait_order_wait(walk, world, expr, id, __nikaia_arg4, __nikaia_arg5) }); } },
+        WaitOrderKind::Sender => { if method == "send" { ({ let __nikaia_arg4 = &format!("space:{}", site); let __nikaia_arg5 = &format!("room in `{}`", name); wait_order_wait(walk, world, expr, id, __nikaia_arg4, __nikaia_arg5) }); } },
+        WaitOrderKind::Handle => { if method == "join" { ({ let __nikaia_arg5 = &format!("the end of `{}`", name); wait_order_wait(walk, world, expr, id, &site, __nikaia_arg5) }); } },
+        WaitOrderKind::Answer => { if method == "wait" { ({ let __nikaia_arg4 = &format!("reply:{}", site); let __nikaia_arg5 = &format!("the answer `{}`", name); wait_order_wait(walk, world, expr, id, __nikaia_arg4, __nikaia_arg5) }); } },
         _ => { },
     }
 }

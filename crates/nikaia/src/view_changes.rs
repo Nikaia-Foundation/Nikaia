@@ -22,6 +22,8 @@ pub type GiveUps = nikaia_compiler::view_changes::VcGiveUps;
 /// #2523): by the first byte of a `let` or a function, each name and text.
 pub type Positions = std::collections::BTreeMap<i64, Vec<(String, crate::ast::Expr)>>;
 
+/// The method each call goes to, by its receiver's node (`method_callees`).
+pub type Callees = std::collections::BTreeMap<i64, String>;
 /// How a call that may change an argument takes each of them (#5153), by the
 /// argument's node.
 pub type Handed = std::collections::BTreeMap<i64, nikaia_compiler::check_facts::HandedAs>;
@@ -39,10 +41,11 @@ pub fn analyse(
     mut_viewed: &BTreeSet<i64>,
     receiver_views: &BTreeSet<i64>,
     view_holders: &BTreeSet<i64>,
+    walks: &BTreeSet<i64>,
     cut_gives: &BTreeSet<i64>,
     positions: &Positions,
     lent_fields: &BTreeSet<i64>,
-    method_callees: &std::collections::BTreeMap<i64, String>,
+    callees: &Callees,
     lent_args: &BTreeSet<i64>,
     read_ahead: &BTreeSet<i64>,
     handed_as: &Handed,
@@ -51,6 +54,7 @@ pub fn analyse(
     use nikaia_compiler::view_changes::{VcAsk, vc_analyse};
     let ask = VcAsk {
         names: &parsed.interner,
+        aliases: &parsed.aliases,
         items: &parsed.program.items,
         own,
         library,
@@ -61,10 +65,11 @@ pub fn analyse(
         mut_viewed,
         receiver_views,
         view_holders,
+        walks,
         cut_gives,
         positions,
         lent_fields,
-        method_callees,
+        callees,
         lent_args,
         read_ahead,
         handed_as,

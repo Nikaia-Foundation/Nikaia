@@ -207,6 +207,17 @@ fn check_core_ops_variable(value: ref Expr) -> bool sync {
 	}
 }
 
+/// A place lent by hand: `ref name`, `ref p.name`, `ref xs[i]`.
+fn check_core_ops_lent_by_hand(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Unary { op, expr: inner, .. } => match op {
+			UnaryOp::Ref => check_core_ops_place(inner) || check_core_ops_index(inner),
+			else => false,
+		},
+		else => false,
+	}
+}
+
 /// A name or a field: a place.
 fn check_core_ops_place(value: ref Expr) -> bool sync {
 	return match value {
@@ -450,10 +461,209 @@ fn check_core_ops_lent_text_item(
 ) -> bool sync {
 	let name = check_core_flow_variable(world, side)
 	if name == "" {
-		return false
+		// **An element read past a jump in the comparison itself** (#4965).
+		return check_core_stmt_elements_read(state, world, side) > 0
 	}
 	let local: CheckLocal = state.binding(name) ?? return false
 	return state.flow.lent_text_params.contains(local.id)
+}
+
+/// **Whether `side` holds text read past a jump in a list, a tuple or an
+/// option** (#4990): written there, or a name a `let` bound to one.
+fn check_core_ops_holds_lent_text(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	side: ref Expr,
+) -> bool sync {
+	return match side {
+		Expr::ListLit { items, .. } => items.iter().any(fn(item) {
+			check_core_ops_lent_text_item(state, world, item)
+				|| check_core_ops_holds_lent_text(state, world, item)
+		}),
+		Expr::Tuple(parts, _) => parts.iter().any(fn(part) {
+			check_core_ops_lent_text_item(state, world, part)
+				|| check_core_ops_holds_lent_text(state, world, part)
+		}),
+		Expr::Variable(name, _) => {
+			let local: CheckLocal = state.binding(world.words.resolve(name)) ?? return false
+			state.flow.lent_text_lists.contains(local.id)
+				|| state.flow.lent_text_params.contains(local.id)
+		}
+		else => false,
+	}
+}
+
+/// **How two types are compared part by part** (#4990). `lent` says that text
+/// in them may be a reference the types do not say, `read` that one of them
+/// is what a container's read hands back.
+fn check_core_ops_parts(
+	left: ref Ty,
+	right: ref Ty,
+	lent: bool,
+	read: bool,
+) -> FactCompared sync {
+	let l = left.unseen()
+	let r = right.unseen()
+	if l.is_open() || r.is_open() {
+		return FactCompared::Same
+	}
+	let apart = l.is_a_view() != r.is_a_view()
+	if is_text_type(l) && is_text_type(r) {
+		return if lent || apart { FactCompared::Text } else { FactCompared::Same }
+	}
+	let on_left = check_overflow_list_item(l)
+	let on_right = check_overflow_list_item(r)
+	if on_left != null && on_right != null {
+		let inner = check_core_ops_parts(
+			on_left ?? Ty::Unknown,
+			on_right ?? Ty::Unknown,
+			lent,
+			read,
+		)
+		if !apart && check_core_ops_alike(inner) {
+			return FactCompared::Same
+		}
+		return FactCompared::List(inner)
+	}
+	match l {
+		Ty::Nullable(a) => match r {
+			Ty::Nullable(b) => {
+				let inner = check_core_ops_parts(a, b, lent, read)
+				return if check_core_ops_alike(inner) { FactCompared::Same } else {
+					FactCompared::Held(inner)
+				}
+			}
+			else => return FactCompared::Same,
+		},
+		Ty::Tuple(a) => match r {
+			Ty::Tuple(b) => return check_core_ops_places(a, b, lent, read),
+			else => return FactCompared::Same,
+		},
+		else => {},
+	}
+	// A number, a `bool` or a `char` a view is of is copied out of it, but
+	// not by every read of a container.
+	if !apart || (!read && (copies_as_a_view(l) || copies_as_a_view(r))) {
+		return FactCompared::Same
+	}
+	return if l.is_a_view() { FactCompared::Left } else { FactCompared::Right }
+}
+
+/// ...and two tuples, place by place.
+fn check_core_ops_places(
+	left: ref Vec[Ty],
+	right: ref Vec[Ty],
+	lent: bool,
+	read: bool,
+) -> FactCompared sync {
+	if left.len() != right.len() {
+		return FactCompared::Same
+	}
+	let mut places: Vec[FactCompared] = []
+	for (l, r) in left.iter().zip(right.iter()) {
+		places.push(check_core_ops_parts(l, r, lent, read))
+	}
+	if places.iter().all(fn(place) { check_core_ops_alike(place) }) {
+		return FactCompared::Same
+	}
+	return FactCompared::Tuple(places)
+}
+
+/// Whether `side` is a list of text literals.
+fn check_core_ops_written_texts(side: ref Expr) -> bool sync {
+	return match side {
+		Expr::ListLit { items, .. } => items.iter().all(fn(item) { check_core_ops_lit_str(item) }),
+		else => false,
+	}
+}
+
+/// **The type of a side with what a container's read hands back as the view it
+/// is** (#4990): `all.get(0)` is typed `T?` and is the option of a reference
+/// below, alone or written in a list or a tuple.
+fn check_core_ops_read_type(state: ref CheckState, side: ref Expr, ty: ref Ty) -> Ty sync {
+	match ty {
+		Ty::Nullable(_) => {
+			if check_core_stmt_a_kept_read(state, side) {
+				return a_view_of_type(ty) ?? ty.clone()
+			}
+		}
+		Ty::Named { name, args, view } => {
+			let items = match side {
+				Expr::ListLit { items, .. } => items,
+				else => return ty.clone(),
+			}
+			if args.len() != 1 {
+				return ty.clone()
+			}
+			for item in items {
+				let held = check_core_ops_read_type(state, item, args[0])
+				if held != args[0] {
+					return Ty::Named { name: name.clone(), args: [held], view: view }
+				}
+			}
+		}
+		Ty::Tuple(held) => {
+			let parts = match side {
+				Expr::Tuple(parts, _) => parts,
+				else => return ty.clone(),
+			}
+			let mut read: Vec[Ty] = []
+			for (part, one) in parts.iter().zip(held.iter()) {
+				read.push(check_core_ops_read_type(state, part, one))
+			}
+			return Ty::Tuple(read)
+		}
+		else => {}
+	}
+	return ty.clone()
+}
+
+/// Whether two parts are compared as they stand.
+fn check_core_ops_alike(part: ref FactCompared) -> bool {
+	return match part {
+		FactCompared::Same => true,
+		else => false,
+	}
+}
+
+/// **A list, a tuple or an option compared with one whose parts are held
+/// another way** (#4990): `[v] == [made()]` with `v` out of `all.get(0) ??
+/// return` is a list of references beside a list of values below. Two whole
+/// sides that differ only in being lent are `a_view_compared_with_a_value`'s.
+/// An order is asked of the elements of a list alone.
+fn check_core_ops_compared_parts(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	op: BinaryOp,
+	lhs: ref Expr,
+	left: ref Ty,
+	rhs: ref Expr,
+	right: ref Ty,
+	at: ref Span,
+) sync {
+	let lent = check_core_ops_holds_lent_text(state, world, lhs)
+		|| check_core_ops_holds_lent_text(state, world, rhs)
+	let l = check_core_ops_read_type(state, lhs, left)
+	let r = check_core_ops_read_type(state, rhs, right)
+	let read = l != left || r != right
+	let parts = check_core_ops_parts(l, r, lent, read)
+	let apart = match parts {
+		FactCompared::List(item) => match item {
+			FactCompared::Same => false,
+			// Texts written out are `&str`s, which text of its own equals.
+			FactCompared::Text => lent || !check_core_ops_equality(op)
+				|| !(check_core_ops_written_texts(lhs) || check_core_ops_written_texts(rhs)),
+			FactCompared::Left => true,
+			FactCompared::Right => true,
+			else => check_core_ops_equality(op),
+		},
+		FactCompared::Held(_) => check_core_ops_equality(op),
+		FactCompared::Tuple(_) => check_core_ops_equality(op),
+		else => false,
+	}
+	if apart {
+		state.facts.compared_parts.insert(at.start as i64, parts)
+	}
 }
 
 /// Whether `side` is a part of a tuple, `pair.0`, whose type `ty` is a view
@@ -555,6 +765,9 @@ fn check_core_ops_equal[H: CheckHost](
 		check_core_ops_maybe_beside_a_number(state, world, lhs, left, rhs, right, span)
 	}
 	state.a_view_compared_with_a_value(world, lhs, left, rhs, right, at)
+	if !asks_for_null {
+		check_core_ops_compared_parts(state, world, op, lhs, left, rhs, right, at)
+	}
 	// **A lambda's item compared with text** (#688): the item is a view of
 	// the walk's, `&String` or `&&str` below, so both sides are read as `str`,
 	// as text ordered against text is (#733).
@@ -647,6 +860,7 @@ fn check_core_ops_outcome[H: CheckHost](
 		check_crossings_a_type_with_no_order(state, world, symbol, left, right, at)
 		state.a_maybe_compared_with_a_value(left, right, span)
 		state.a_view_compared_with_a_value(world, lhs, left, rhs, right, at)
+		check_core_ops_compared_parts(state, world, op, lhs, left, rhs, right, at)
 		// **Text ordered against text** (#733): a view and an owned text do not
 		// order against each other below, so both are read as `str`.
 		if is_text_type(left.unseen()) && is_text_type(right.unseen()) {
@@ -1822,7 +2036,31 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& check_core_ops_variable(fallback)
 		&& other.is_a_view()
 		&& check_core_ops_text_base(other) {
-		state.facts.text_view_fallbacks.insert(id_of(expr) as i64)
+			state.facts.text_view_fallbacks.insert(id_of(expr) as i64)
+		}
+	// **A place lent by hand beside a view** (ADR-279 D7, #3941): `?? ref name`
+	// is viewed where it stands, so the answer is a view, as `?? name` beside
+	// what a map holds is. Text is read as `str`, whatever the place is below,
+	// and never `(&name).into()`, which no `From` makes.
+	let read_in_place = from_a_map || state.flow.list_ends.contains(id_of(value) as i64)
+	if nullable && other.is_a_view() && check_core_ops_lent_by_hand(fallback) {
+		let of_a_list = !from_a_map && check_core_ops_index(value)
+		let text_in_place = inner == check_core_ops_named("String") && (read_in_place || of_a_list)
+		if check_core_ops_text_base(other) {
+			if inner == check_core_ops_view("str") || text_in_place {
+				if of_a_list {
+					state.facts.lent_list_reads.insert(id_of(expr) as i64)
+				}
+				state.facts.text_view_fallbacks.insert(id_of(expr) as i64)
+				return check_core_ops_view("str")
+			}
+		} else if (read_in_place || inner.is_a_view())
+			&& other == view_of_type(inner)
+			&& moves(unviewed_type(inner))
+			&& !a_word_held {
+			state.facts.view_coalesces.insert(id_of(expr) as i64)
+			return other
+		}
 	}
 	// **A name that is a view of text beside text** (#752): the left may be
 	// `Option<String>` or a list's `Option<&String>` below, and the fallback
@@ -1841,7 +2079,7 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// **And a name of the type the map holds** (ADR-279 D7), one that is not
 	// a word by its kind, which is copied (D8, #1842).
 	if nullable
-		&& from_a_map
+		&& read_in_place
 		&& check_core_ops_variable(fallback)
 		&& !other.is_a_view()
 		&& check_core_ops_held_matches(inner, other)
@@ -1857,7 +2095,7 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// Text both sides hold, or a view of text both sides are (a map and a
 	// name of text made from literals are views): `&k` is the left's type.
 	if nullable
-		&& from_a_map
+		&& read_in_place
 		&& check_core_ops_variable(fallback)
 		&& (check_core_ops_plain_text(inner) && check_core_ops_plain_text(other) || inner == check_core_ops_view("str") && other == check_core_ops_view("str")) {
 		state.facts.lent_map_fallbacks.insert(id_of(expr) as i64)
@@ -2089,6 +2327,21 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// `(5, Some(5))`, as the same tuple returned or bound by a `let` is.
 	if nullable && !check_core_ops_nullable(other) && !state.jumps(world, fallback) {
 		check_overflow_list_into_nullables(state, fallback, other, inner)
+	}
+	// **An element of a list is not moved out through `??`** (#3883, as a
+	// part of one is not, #4597): `xs[i] ?? []` of a value that is not copied
+	// gives away what `xs` keeps. Past a jump, a `let` lends it (#819).
+	if nullable
+		&& !from_a_map
+		&& !leaves
+		&& check_core_ops_index(value)
+		&& !inner.is_a_view()
+		&& !jumps_at_the_end(fallback)
+		&& !state.facts.lent_coalesces.contains_key(id_of(expr) as i64) {
+		match state.an_element_refused(world, value, left, "moved by `??`", span) {
+			null => {},
+			refusal => state.findings.push(refusal),
+		}
 	}
 	// **`a ?? b` where `b` may be `null` too is a `T?`** (Part I 3.5).
 	if nullable && check_core_ops_nullable(other) {

@@ -1,0 +1,31 @@
+// A view kept in an element points into what it views, not into the list: it
+// and a cut of it are handed on, or bound, while another element changes (#4926).
+struct Sum { n: i64 }
+impl Sum {
+	fn grab(ref mut self, xs: ref Array[i64]) { self.n += xs[0] }
+}
+struct Parts {
+	all: Sum,
+	list: Vec[i64],
+	parts: Vec[ref Array[i64]],
+}
+fn grab(xs: ref Array[i64], mut s: Sum) { s.n += xs[0] }
+
+fn main() throws {
+	let base: Vec[i64] = [1, 2, 3]
+	let mut held: Vec[Parts] = [
+		Parts { all: Sum { n: 0 }, list: [], parts: [base[0..<2]] },
+		Parts { all: Sum { n: 0 }, list: [], parts: [base[1..]] },
+	]
+	grab(held[1].parts[0], held[0].all)
+	grab(held[1].parts[0][1..], held[0].all)
+	held[0].all.grab(held[1].parts[0][0..][1..])
+	let whole = held[1].parts[0]
+	let cut = held[1].parts[0][1..]
+	held[0].all.n += 1
+	held[0].list.extend(held[1].parts[0])
+	held[0].list.extend(cut)
+	held[0].all.grab(whole)
+	held[0].all.grab(cut)
+	println(f"{held[0].all.n} {whole[0]} {cut[0]} {held[0].list.iter().join(",")}")
+}
