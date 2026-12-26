@@ -1,0 +1,2 @@
+sha256:nkpkg1:c8520143fbf04cff78e6d0b64e6d11cb4e47ec22c814285ee33be5e3f368b5e3
+`link` in TMP is a symbolic link, which a Nikaia package does not hold (ADR-registry-1 D4).

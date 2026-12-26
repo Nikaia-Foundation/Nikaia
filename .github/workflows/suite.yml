@@ -1014,7 +1014,7 @@ jobs:
               # The soundness claims of logic's `st:` checker, built at warn
               # outside the compiler (ADR-270 D30, #4310).
               echo "::group::nikaia test --project packages/logic-sound"
-              ./target/release/nikaia test --project packages/logic-sound 2>&1 | tee -a "$RUNNER_TEMP/test.log" || status=1
+              ./target/release/nikaia test --run-all --project packages/logic-sound 2>&1 | tee -a "$RUNNER_TEMP/test.log" || status=1
               echo "::endgroup::"
             fi
             exit $status
@@ -1046,10 +1046,12 @@ jobs:
             # runs and names the proof where it fails (ADR-prover-checks-v2
             # D14). Every other run hands no words, so its programs build at
             # their own settings.
+            # `--run-all`: the suite runs every program, and takes nothing from
+            # what a program did when it last passed (#5402).
             checks=""
             [ -n "$CHECKS" ] && checks="--checks=$CHECKS"
             env -u CARGO_TARGET_DIR -u RUST_BACKTRACE -u NIKAIA_DUMP_ACCEPTED NIKAIA_CACHE_DIR="$PWD/target/nikaia-project-tests" \
-              ./target/release/nikaia test $checks --both-settings --project tests/compiler $filters 2>&1 |
+              ./target/release/nikaia test $checks --run-all --both-settings --project tests/compiler $filters 2>&1 |
               tee "$RUNNER_TEMP/test.log"
             ;;
           esac
@@ -1142,7 +1144,7 @@ jobs:
             nikaia interpret "$sample"
             echo "::endgroup::"
           done
-          (cd tests/page-examples && nikaia test)
+          (cd tests/page-examples && nikaia test --run-all)
           # A decision is only citable if its number is stable, so a dangling
           # `ADR-023 D7` is as much a defect as a dangling link.
           env -u NIKAIA_DUMP_ACCEPTED nikaia run scripts/check-adr-refs.nika

@@ -1,0 +1,52 @@
+// #5454: a `test` block and an output test of an unchanged program are not run
+// again where they last passed and reach nothing outside: `nikaia test` takes
+// what they did then. `adds`, `through` and the output test are taken; `reads`
+// reads a file through a function and `fails` did not pass, so these run every
+// time. A changed expectation is compared, a changed program is run, and so is
+// everything under `--run-all`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn tested(title: String, dir: String, args: Vec[String]) throws {
+	let out = process::command(toolchain(), args).dir(dir).run()
+	println(f"{title}: exit {out.code}")
+	for line in f"{out.stdout}{out.stderr}".lines() {
+		if line.starts_with("test ") || line.starts_with("output ") {
+			println(f"  {line}")
+		}
+	}
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	fs::create_dir("src", tmp; recursive: true)
+	fs::create_dir("tests", tmp; recursive: true)
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"kept\"\nversion = \"0.1.0\"\n")
+	let program = "use std::fs\n\nfn word() -> String {\n    return \"hello\"\n}\n\nfn note() -> String throws {\n    return fs::read_to_string(\"note.txt\", fs::Root::Anywhere)\n}\n\nfn twice() -> String throws {\n    return note() + note()\n}\n\ntest \"adds\" {\n    assert(1 + 2 == 3)\n}\n\ntest \"through\" {\n    assert(word() == \"hello\")\n}\n\ntest \"reads\" {\n    let read = twice()\n    assert(read.lines().count() == 2 && read.starts_with(\"one\"))\n}\n\ntest \"fails\" {\n    assert(word() == \"bye\")\n}\n\nfn main() throws {\n    println(word())\n}\n"
+	fs::write("src/main.nika", tmp, program.clone())
+	fs::write("note.txt", tmp, "one\n")
+	fs::write("tests/says.stdout", tmp, "hello\n")
+	tested("first", at, ["test"])
+	tested("again", at, ["test"])
+	for name in ["adds", "through", "reads", "fails", "says"] {
+		tested(f"{name} again", at, ["test", "--filter", name.clone()])
+	}
+	tested("run all", at, ["test", "--run-all"])
+	fs::write("note.txt", tmp, "two\n")
+	fs::write("tests/says.stdout", tmp, "bye\n")
+	tested("a file and an expectation changed", at, ["test"])
+	fs::write(
+		"src/main.nika",
+		tmp,
+		program.replace("return \"hello\"", "return \"bye\""),
+	)
+	tested("the program changed", at, ["test"])
+}
