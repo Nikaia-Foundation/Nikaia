@@ -64,6 +64,7 @@ fn turn(bench: ref Bench, title: String, gate: String) throws {
 	).dir(work).env("PATH", f"{work}/bin:{bench.path}").env("CARGO", bench.cargo).env("NIKAIA_DRIVE_FREE_MB", "90000").env("NIKAIA_DRIVE_CHECK_MEM_MB", bench.memory).env("NIKAIA_DRIVE_CHECK_POLL", "1").env("NIKAIA_DRIVE_CHECK_LIMIT_MIN", "5").run()
 	for line in out.stdout.split("\n") {
 		if line.contains("CHECK ") { println("CHECK " + named(work, line.splitn(2, "CHECK ").collect()[1])) }
+		if line.contains("LEFTOVER ") { println("LEFTOVER " + line.splitn(2, "LEFTOVER ").collect()[1]) }
 		if line.contains("ESCALATE ") { println("ESCALATE " + named(work, line.splitn(2, "ESCALATE ").collect()[1])) }
 	}
 	sh(work, "n=0; while [ -d target/check-run ] && [ $n -lt 1500 ]; do sleep 0.2; n=$((n+1)); done")
@@ -100,7 +101,7 @@ fn main() throws {
 	fs::write(
 		"work/bin/nikaia",
 		tmp,
-		f"#!/bin/sh\ncase \"$*\" in\n*--check-short*) . {work}/bin/gate ;;\n*scripts/agent.nika*) head -n 1 docs/briefs/lane/qa-input.txt > {work}/bin/qa; echo fixed >> repaired; git add -A; git commit -q -m \"a repair\"; echo \"done qa-task\" ;;\nlower-std*) exit 0 ;;\n*) exec '{real}' \"$@\" ;;\nesac\n",
+		f"#!/bin/sh\ncase \"$*\" in\n*--check-short*) . {work}/bin/gate ;;\n*scripts/agent.nika*) head -n 1 docs/briefs/lane/qa-input.txt > {work}/bin/qa; echo fixed >> repaired; git add -A; git commit -q -m \"a repair\"; echo \"LEFTOVER 4711 sleep 3 s\"; echo \"done qa-task\" ;;\nlower-std*) exit 0 ;;\n*) exec '{real}' \"$@\" ;;\nesac\n",
 	)
 	fs::write(
 		"work/bin/cargo",

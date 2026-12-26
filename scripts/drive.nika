@@ -7816,6 +7816,11 @@ fn drive_agent(exe: String, dry: bool, dir: String, brief: String, role: String)
 	let mut done: String = ""
 	let mut first: String = ""
 	for l in out.stdout.trim().split("\n") {
+		// What the agent left running and agent.nika ended (#5079).
+		if l.starts_with("LEFTOVER ") {
+			drive_log(l)
+			continue
+		}
 		if first == "" { first = l }
 		if l.starts_with("done ") { done = l }
 	}

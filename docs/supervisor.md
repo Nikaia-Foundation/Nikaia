@@ -744,6 +744,12 @@ What the owner expects from such a round:
   supervisor files every `partial|blocked` report's defect (issue `ready` and
   bug brief, *Reported defects are filed*) and decides obvious language gaps
   itself (*Language decisions*); a non-obvious one goes to the owner.
+* **What an agent left running ends with its run** (#5079). `agent.nika` starts
+  claude in a process session of its own, whose processes carry the run's mark
+  `<lane>/<session id>` in `NIKAIA_AGENT_RUN`; once claude has ended it ends
+  what is left of that session or carries the mark in any other. `DIR/drive.log`
+  has one line `LEFTOVER <pid> <program> <age>` for each. Nothing to do; a
+  program that comes back in many runs is a finding for the builder's rules.
 * **Every debrief is read when it lands** (owner, 2026-11-04: a retrospective
   after each run, not after a batch). `agent.nika` writes `BRIEF.debrief.md`
   after each run; the supervisor watches the driver's log for `builder done`,
