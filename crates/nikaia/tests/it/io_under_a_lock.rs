@@ -14,15 +14,15 @@
 //! fault** — a disk read with nothing in the source to hang a `touches` on,
 //! which neither suspends nor takes a lock.
 
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     nikaia::testing::check::check_program(
         &parsed,
         &own,
@@ -158,7 +158,7 @@ fn a_type_that_says_nothing_is_claimed_nothing_about() {
 /// the compiler ([ADR-281](../../../docs/specification/adr/adr-281.md) D34).
 #[test]
 fn the_claim_lives_in_the_ledger() {
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     let mapped = library
         .types
         .get("fs::Mapped")

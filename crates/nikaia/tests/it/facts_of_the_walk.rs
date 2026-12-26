@@ -6,7 +6,7 @@
 
 use crate::common;
 use nikaia::testing::bounds::{BoundsChecks, OverflowChecks};
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -14,8 +14,8 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 fn report(source: &str) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     nikaia::testing::bounds_report::report(
         &parsed,
         &[],
@@ -132,7 +132,7 @@ fn an_expression_function_publishes_what_it_returns() {
          fn square(n: i64) -> i64 sync {\n    return n * n\n}\n",
     )
     .expect("parses");
-    let ledger = Ledger::infer(&parsed);
+    let ledger = nikaia::contracts::infer(&parsed);
     assert_eq!(ledger.functions["code"].ensures, ["result == c - 48"]);
     assert_eq!(ledger.functions["twice"].ensures, ["result == n * 2"]);
     // Not linear: nothing the prover reads, nothing published.
@@ -244,8 +244,8 @@ fn main() throws {
 #[test]
 fn a_text_binding_has_its_length_and_its_class() {
     let parsed = parse_to_ast(DIGITS).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     let checked = nikaia::testing::check::check(&parsed, &own, &library);
     assert!(
         checked.findings.is_empty(),

@@ -6,7 +6,7 @@
 //! body it cannot see, and a sentence is not that. The parser still reads the
 //! prose, for whatever reaches a dependency's documentation later.
 
-use nikaia::testing::contracts::{Ledger, LedgerOps};
+use nikaia::testing::contracts::Ledger;
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
@@ -27,7 +27,7 @@ fn items(source: &str) -> Vec<(String, Option<String>)> {
 }
 
 fn ledger(source: &str) -> Ledger {
-    Ledger::infer(&parse_to_ast(source).expect("the source parses"))
+    nikaia::contracts::infer(&parse_to_ast(source).expect("the source parses"))
 }
 
 /// **A run of `///` before an item is its documentation** (D1), joined by its
@@ -107,12 +107,12 @@ fn the_ledger_carries_no_prose() {
          /// What the type is for.\n\
          pub struct Row { name: ref String }\n",
     );
-    let text = ledger.render();
+    let text = nikaia_compiler::ledger_text::ledger_text(&ledger);
     assert!(!text.contains("doc ="), "{text}");
     assert!(!text.contains("What the function is for"), "{text}");
     let old = text.replace(
         "[fn.\"f\"]\n",
         "[fn.\"f\"]\ndoc = \"What the function is for.\"\n",
     );
-    assert!(Ledger::parse(&old).is_err(), "{old}");
+    assert!(nikaia_compiler::ledger::read(&old).is_err(), "{old}");
 }

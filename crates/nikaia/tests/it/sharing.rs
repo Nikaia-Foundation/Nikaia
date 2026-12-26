@@ -25,7 +25,7 @@
 //! `tests/shared.rs`, which compiles and runs.
 
 use nikaia::testing::contracts::sharing::{self, Count, Fallback};
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD, TypeContract};
+use nikaia::testing::contracts::{Ledger, STD, TypeContract};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
@@ -33,15 +33,15 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 /// A parsed program with the two ledgers every analysis here needs.
 fn ledgers(source: &str) -> (nikaia::testing::parser::Parsed, Ledger, Ledger) {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     (parsed, own, library)
 }
 
 fn decisions(source: &str) -> Vec<sharing::Decision> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     sharing::analyse(&parsed, &own, &library)
 }
 
@@ -304,7 +304,7 @@ fn a_struct_field_is_decided_whatever_order_the_functions_are_written_in() {
 /// caught, because the putting is visible; one built inside the Rust half is not.
 #[test]
 fn a_type_whose_fields_are_rust_hides_what_it_holds() {
-    let mut own = Ledger::empty();
+    let mut own = nikaia::ledger_columns::ledger_empty();
     own.types.insert(
         "Opaque".to_text(),
         TypeContract {
@@ -316,7 +316,7 @@ fn a_type_whose_fields_are_rust_hides_what_it_holds() {
              async(detached) fn { println(f\"{o}\") }\n\
          }";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     // Nothing to decide, and nothing claimed: the analysis reports no value,
     // which is honest and is also the hole.
     assert!(
@@ -330,8 +330,8 @@ fn a_type_whose_fields_are_rust_hides_what_it_holds() {
 fn the_report_says_when_there_is_nothing_to_choose() {
     let source = "fn main() { println(\"hello\") }";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     let report = sharing::report(&parsed, &own, &library, true, None);
     assert!(report.contains("nothing to choose"), "{report}");
 }
@@ -343,8 +343,8 @@ fn the_report_names_what_it_could_not_decide() {
     let source = "pub fn zaehle(counts: Shared[Vec[i64]]) -> i64 { counts.len() }\n\
                   fn lokal(hits: Shared[i64]) -> i64 { 1 }";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     let report = sharing::report(&parsed, &own, &library, true, None);
     assert!(report.contains("could not decide:"), "{report}");
     assert!(report.contains("1 plain, 1 atomic"), "{report}");
@@ -609,7 +609,7 @@ fn the_column_round_trips_through_the_file() {
         "fn weiter(counts: Shared[Vec[i64]]) -> Shared[Vec[i64]] { counts }\n\
          fn kreuze(hits: Shared[i64]) { async(detached) fn { println(f\"{hits}\") } }",
     );
-    let rendered = own.render();
+    let rendered = nikaia_compiler::ledger_text::ledger_text(&own);
     assert!(
         rendered.contains("sharing = [\"<result> | counts: plain\"]"),
         "{rendered}"
@@ -619,7 +619,8 @@ fn the_column_round_trips_through_the_file() {
         "{rendered}"
     );
 
-    let read = Ledger::parse(&rendered).expect("a ledger this compiler wrote parses");
+    let read =
+        nikaia_compiler::ledger::read(&rendered).expect("a ledger this compiler wrote parses");
     assert_eq!(
         read.functions["weiter"].sharing,
         own.functions["weiter"].sharing
@@ -629,7 +630,7 @@ fn the_column_round_trips_through_the_file() {
         own.functions["kreuze"].sharing
     );
     assert_eq!(
-        read.render(),
+        nikaia_compiler::ledger_text::ledger_text(&read),
         rendered,
         "and rendering it again is the same bytes"
     );
@@ -647,7 +648,7 @@ fn a_sharing_line_that_says_nothing_meaningful_is_refused() {
         let text = format!(
             "version = 2\ntoolchain = \"probe\"\ninference = \"probe\"\n\n[fn.\"f\"]\n{line}\n"
         );
-        assert!(Ledger::parse(&text).is_err(), "{line}");
+        assert!(nikaia_compiler::ledger::read(&text).is_err(), "{line}");
     }
 }
 
@@ -742,7 +743,7 @@ fn the_report_has_the_shape_the_other_explanations_have() {
 /// or hands back a **handle** is the decision, and a borrow of one is not.
 #[test]
 fn a_std_entry_that_takes_a_shared_needs_a_second_look() {
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     let mut carries: Vec<String> = Vec::new();
     for (name, contract) in &library.functions {
         let Some(signature) = contract.signature.as_ref() else {
@@ -892,8 +893,8 @@ fn a_handle_taken_out_of_a_field_joins_what_it_is_handed_to() {
          fn kreuze(db: Shared[i64]) { async(detached) fn { println(f\"{db}\") } }\n\
          fn main() { let h = Halter { db: 1 }\n kreuze(h.db) }";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     let sharing = sharing::analyse_program(&parsed, &own, &library, true, None);
     assert_eq!(
         sharing.count_of("<field>", "Halter.db"),

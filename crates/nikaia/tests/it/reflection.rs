@@ -15,7 +15,7 @@
 
 use crate::common;
 use nikaia::testing::check;
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::{Ledger, STD};
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -23,8 +23,8 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 fn findings(source: &str) -> Vec<check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
         .findings
         .into_iter()
@@ -36,7 +36,13 @@ fn findings(source: &str) -> Vec<check::Finding> {
 fn unrolling_report(units: &[&nikaia::testing::parser::Parsed], own: &Ledger) -> String {
     let reads = nikaia::testing::assets::Reads::none();
     nikaia_compiler::check_walked::check_walked_unrolling_report(units.len() as i64, &mut |at| {
-        check::propagation_against(units[at as usize], units, own, &Ledger::empty(), &reads)
+        check::propagation_against(
+            units[at as usize],
+            units,
+            own,
+            &nikaia::ledger_columns::ledger_empty(),
+            &reads,
+        )
     })
 }
 
@@ -264,7 +270,7 @@ fn the_report_prints_what_was_unrolled() {
                   \x20   describe(Point { x: 1, y: 2 })\n\
                   }\n";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
+    let own = nikaia::contracts::infer(&parsed);
     let report = unrolling_report(&[&parsed], &own);
 
     assert!(
@@ -315,13 +321,19 @@ fn a_shape_walk_is_unrolled_across_the_files_of_a_package() {
     .expect("the second file parses");
 
     let beside = [&declares, &calls];
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
-    let own = Ledger::infer_package(&beside, &library);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer_package(&beside, &library);
     let reads = nikaia::testing::assets::Reads::none();
 
     // **The unit that writes the copies** knows both, although neither call
     // stands in it.
-    let there = check::propagation_against(&declares, &beside, &own, &Ledger::empty(), &reads);
+    let there = check::propagation_against(
+        &declares,
+        &beside,
+        &own,
+        &nikaia::ledger_columns::ledger_empty(),
+        &reads,
+    );
     assert!(
         there
             .unrolled
@@ -336,7 +348,13 @@ fn a_shape_walk_is_unrolled_across_the_files_of_a_package() {
     // **The unit that holds the calls** knows the name is a shape walk, so each
     // call is rewritten to the copy rather than left pointing at an original
     // nobody emits.
-    let here = check::propagation_against(&calls, &beside, &own, &Ledger::empty(), &reads);
+    let here = check::propagation_against(
+        &calls,
+        &beside,
+        &own,
+        &nikaia::ledger_columns::ledger_empty(),
+        &reads,
+    );
     assert_eq!(here.unrolled_calls.len(), 2, "{:#?}", here.unrolled_calls);
     assert!(here.walks_fields.contains_key("describe"));
 

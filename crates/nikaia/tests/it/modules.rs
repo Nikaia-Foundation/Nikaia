@@ -16,7 +16,6 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nikaia::testing::contracts::{Ledger, LedgerOps};
 use nikaia::testing::emit::Build;
 use nikaia::testing::modules::Program;
 
@@ -152,7 +151,8 @@ fn a_private_name_is_visible_across_the_files_of_its_package() {
     );
 
     let program = Program::read(&entry).expect("the program reads");
-    let library = Ledger::parse(nikaia::testing::contracts::STD).expect("std's ledger");
+    let library =
+        nikaia_compiler::ledger::read(nikaia::testing::contracts::STD).expect("std's ledger");
     let packages = program.package_names();
     for unit in &program.units {
         let findings = nikaia::testing::check::check_program(
@@ -209,7 +209,7 @@ fn the_ledger_is_one_file_with_one_namespace_in_it() {
     );
 
     let program = Program::read(&entry).expect("the program reads");
-    let rendered = program.contracts.render();
+    let rendered = nikaia_compiler::ledger_text::ledger_text(&program.contracts);
 
     for key in ["double", "answer", "secret", "main"] {
         assert!(rendered.contains(&*format!("[fn.\"{key}\"]")), "{rendered}");
@@ -221,7 +221,7 @@ fn the_ledger_is_one_file_with_one_namespace_in_it() {
 
     // …and it reads back, which is what `--locked` rests on. `pub` still says
     // what leaves the *package*, which is the boundary that is left.
-    let read = Ledger::parse(&rendered).expect("its own output parses");
+    let read = nikaia_compiler::ledger::read(&rendered).expect("its own output parses");
     assert!(read.functions["double"].public);
     assert!(!read.functions["secret"].public);
 
@@ -245,8 +245,10 @@ fn the_ledger_of_a_program_is_deterministic() {
         ],
     );
 
-    let first = Program::read(&entry).expect("reads").contracts.render();
-    let second = Program::read(&entry).expect("reads").contracts.render();
+    let first =
+        nikaia_compiler::ledger_text::ledger_text(&Program::read(&entry).expect("reads").contracts);
+    let second =
+        nikaia_compiler::ledger_text::ledger_text(&Program::read(&entry).expect("reads").contracts);
     assert_eq!(first, second);
     assert_eq!(run(&entry, Build::default()).trim(), "12");
 
@@ -534,7 +536,8 @@ fn a_foreign_type_is_still_checked() {
             ],
         );
         let program = Program::read(&entry).expect("the program reads");
-        let library = Ledger::parse(nikaia::testing::contracts::STD).expect("std's ledger parses");
+        let library = nikaia_compiler::ledger::read(nikaia::testing::contracts::STD)
+            .expect("std's ledger parses");
         let packages = program.package_names();
         let found: Vec<_> = program
             .units

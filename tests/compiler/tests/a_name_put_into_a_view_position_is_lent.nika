@@ -1,0 +1,64 @@
+// A name put into a field or a variant declared `ref T` is lent, not moved
+// (ADR-views-v5 D5, D9): a view of it that is still read, and the name read
+// again after it, do not make the position hold text of its own (#4183).
+
+struct Names {
+	all: Vec[String],
+}
+
+struct Ask {
+	names: Names,
+	n: i64,
+}
+
+struct Given {
+	ask: ref Ask,
+}
+
+struct Host {
+	ask: ref Ask,
+	by: i64,
+}
+
+enum Reach {
+	Of(ref Ask, i64),
+	Free,
+}
+
+struct World {
+	names: ref Names,
+	n: i64,
+}
+
+fn seen(host: ref Host, world: ref World) -> i64 {
+	return host.ask.n + host.by + world.names.all.len() + world.n
+}
+
+fn reached(on: ref Reach, world: ref World) -> i64 {
+	return match on {
+		Reach::Of(ask, by) => ask.n + by + world.names.all.len(),
+		Reach::Free => 0,
+	}
+}
+
+fn in_a_field(given: ref Given) -> i64 {
+	let ask = given.ask
+	let world = World { names: ask.names, n: 1 }
+	let host = Host { ask: ask, by: 2 }
+	let all = seen(host, world)
+	return all + ask.n
+}
+
+fn in_a_variant(given: ref Given) -> i64 {
+	let ask = given.ask
+	let world = World { names: ask.names, n: 1 }
+	let on = Reach::Of(ask, 2)
+	let all = reached(on, world)
+	return all + ask.n
+}
+
+fn main() throws {
+	let ask = Ask { names: Names { all: [f"a{1}"] }, n: 3 }
+	let given = Given { ask: ask }
+	println(f"{in_a_field(given)} {in_a_variant(given)}")
+}

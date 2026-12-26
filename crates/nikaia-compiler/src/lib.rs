@@ -52,6 +52,10 @@
 //! `return` that ends the function (`unreachable_code`). Both are valid
 //! Nikaia, so a move should not have to write around them.
 //!
+//! **And `unused_mut`**, for a list whose `drain()` is its last use: Nikaia
+//! asks for `let mut` there, and the lowering writes `into_iter()`, which needs
+//! none (`keeps.nika`'s `bodies`).
+//!
 //! **And `unreachable_patterns`**, for the `else` a `match` over a struct's one
 //! pattern must still write (`emit_core_below.nika`'s `SelectArm`).
 //!
@@ -147,6 +151,7 @@
     unused_parens,
     clippy::unnecessary_operation,
     unused_assignments,
+    unused_mut,
     clippy::unnecessary_unwrap,
     clippy::never_loop,
     unused_variables,
@@ -208,6 +213,8 @@
     clippy::let_unit_value,
     clippy::identity_op,
     clippy::unnecessary_cast,
+    // A `??` over a call's view: `.unwrap_or_else(|| fallback)`.
+    clippy::unnecessary_lazy_evaluations,
     clippy::vec_init_then_push,
     clippy::manual_split_once,
     clippy::cmp_owned,

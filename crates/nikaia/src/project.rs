@@ -20,7 +20,6 @@
 //! line. What is here is Nikaia's half - which file is the entry, which
 //! switches were chosen, and what the lowering does.
 
-use crate::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::cell::RefCell;
@@ -2084,7 +2083,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
     fn committed_ledger(&self) -> Option<Ledger> {
         std::fs::read_to_string(self.layout.root.join("nikaia.contracts"))
             .ok()
-            .and_then(|text| Ledger::parse(&text).ok())
+            .and_then(|text| nikaia_compiler::ledger::read(&text).ok())
     }
 
     fn sync_lost(&self) -> Vec<nikaia_compiler::modules::SyncLost> {
@@ -2507,9 +2506,9 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
                     std::sync::Mutex::new(self.before_of(*at, keep, foreign))
                 })
                 .collect();
-            let mut order: Vec<usize> = (0..own.len()).collect();
+            let mut order: Vec<i64> = (0..own.len() as i64).collect();
             order.sort_by_key(|k| {
-                std::cmp::Reverse(program.units[own[*k]].parsed.program.items.len())
+                std::cmp::Reverse(program.units[own[*k as usize]].parsed.program.items.len())
             });
             let book = self
                 .book
@@ -2517,7 +2516,8 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
                 .take()
                 .expect("the program is read first");
             let (done, book) = crate::proofs::with_book(book, || {
-                crate::proofs::in_parallel(&order, None, |k| {
+                crate::proofs::in_parallel(&order, |k| {
+                    let k = k as usize;
                     let unit = &program.units[own[k]];
                     let before = befores[k]
                         .lock()
@@ -2557,10 +2557,12 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             })
             .collect();
         // The largest first, so no core is left with a long file at the end.
-        let mut order: Vec<usize> = (0..ats.len()).collect();
-        order.sort_by_key(|k| std::cmp::Reverse(program.units[ats[*k]].parsed.program.items.len()));
-        let done = crate::proofs::in_parallel(&order, None, |k| {
-            let unit = &program.units[ats[k]];
+        let mut order: Vec<i64> = (0..ats.len() as i64).collect();
+        order.sort_by_key(|k| {
+            std::cmp::Reverse(program.units[ats[*k as usize]].parsed.program.items.len())
+        });
+        let done = crate::proofs::in_parallel(&order, |k| {
+            let unit = &program.units[ats[k as usize]];
             // Its facts only for the calls `raw-sinks = "warn"` checks
             // where they run (ADR-raw-sinks-1 D7).
             let mut facts = None;
@@ -2718,7 +2720,10 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
     }
 
     fn render(&self, ledger: &Ledger) -> (String, String) {
-        (ledger.render(), ledger.render_derived())
+        (
+            nikaia_compiler::ledger_text::ledger_text(&ledger),
+            nikaia_compiler::ledger_text::derived_text(&ledger),
+        )
     }
 
     fn unused_reads(&self) -> Vec<String> {
@@ -2741,7 +2746,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
     }
 
     fn parse_ledger(&self, text: &str) -> Option<Ledger> {
-        Ledger::parse(text).ok()
+        nikaia_compiler::ledger::read(text).ok()
     }
 }
 
@@ -2857,11 +2862,11 @@ struct ForeignHost;
 
 impl ProjectMembersForeignHost for ForeignHost {
     fn read_beside(&self, path: &Path) -> Option<Ledger> {
-        Ledger::read_beside(path)
+        crate::contracts::read_beside(path)
     }
 
     fn empty_ledger(&self) -> Ledger {
-        Ledger::empty()
+        crate::ledger_columns::ledger_empty()
     }
 
     fn crate_root(&self, root: &Path, name: &str) -> Option<PathBuf> {
@@ -3174,7 +3179,7 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
 fn newly(root: &Path, inferred: &Ledger) -> check::Newly {
     let Some(committed) = std::fs::read_to_string(root.join("nikaia.contracts"))
         .ok()
-        .and_then(|text| Ledger::parse(&text).ok())
+        .and_then(|text| nikaia_compiler::ledger::read(&text).ok())
     else {
         return check::Newly::new();
     };
@@ -3394,17 +3399,18 @@ pub fn explain_keeping(
     // wrote, so the units are walked in parallel and printed in their order.
     let tethers = match kinds.iter().any(|kind| kind == "tethers") {
         true => {
-            let mut order: Vec<usize> = (0..program.units.len()).collect();
-            order
-                .sort_by_key(|at| std::cmp::Reverse(program.units[*at].parsed.program.items.len()));
+            let mut order: Vec<i64> = (0..program.units.len() as i64).collect();
+            order.sort_by_key(|at| {
+                std::cmp::Reverse(program.units[*at as usize].parsed.program.items.len())
+            });
             // **What the units read, made once for all of them** (#2685,
             // #3110): without it each unit's walk reads every file again.
             let library = check::propagation_library(&program.described);
             let units: Vec<&crate::parser::Parsed> =
                 program.units.iter().map(|unit| &unit.parsed).collect();
             let facts = check::PackageFacts::of(&units, &program.contracts, &library);
-            crate::proofs::in_parallel(&order, None, |at| {
-                tethers_report(program, reads, at, facts.as_ref())
+            crate::proofs::in_parallel(&order, |at| {
+                tethers_report(program, reads, at as usize, facts.as_ref())
             })
         }
         false => Vec::new(),
@@ -3511,7 +3517,7 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
             beside[at as usize],
             &beside,
             &self.program.contracts,
-            &crate::contracts::Ledger::empty(),
+            &crate::ledger_columns::ledger_empty(),
             &crate::assets::Reads::none(),
         )
     }
@@ -3636,17 +3642,20 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
             // raw sinks the build allows close it (ADR-raw-sinks-1 D10).
             "trust" => {
                 nikaia_compiler::trust::render_trust(&settings.words.trust)
-                    + &crate::contracts::trust::render_with_escapes(
-                        &crate::contracts::trust::analyse_in(
-                            &unit.parsed,
-                            &program
+                    + &crate::trust::trust_render_with_escapes(
+                        &{
+                            let package = program
                                 .units
                                 .iter()
                                 .filter(|u| u.package == unit.package)
                                 .map(|u| &u.parsed)
-                                .collect::<Vec<_>>(),
-                            library,
-                        ),
+                                .collect::<Vec<_>>();
+                            let own = package
+                                .iter()
+                                .position(|p| std::ptr::eq(*p, &unit.parsed))
+                                .map_or(-1, |at| at as i64);
+                            crate::trust::trust_analyse_in(&package, own, library)
+                        },
                         &unit.parsed,
                         library,
                         &unit.path.display().to_text(),
