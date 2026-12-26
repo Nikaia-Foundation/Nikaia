@@ -2078,12 +2078,25 @@ fn check_core_stmt_let[H: CheckHost](
 	if !ignored_place {
 		check_core_a_mut_parameter_given_away(state, world, host, value, span, "bound")
 	}
+	// **An arm whose part goes to a name the body keeps takes it out of its
+	// place** (ADR-views-v5 D23, #5076), as `return` of the choice does.
+	if is_a_choice(value) && names.len() == 1 && shape.len() == 0 {
+		let name: String = f"{world.words.resolve(names[0])}"
+		if state.flow.kept_names.contains(name) {
+			state.leaves_given_out(world, value, f"bound to `{name}` by a `let`")
+		}
+	}
 	let outer_read = state.flow.read_a_map
 	state.flow.read_a_map = false
 	state.flow.reaching = check_core_stmt_reaching(world, ty)
 	if ty != null && (check_core_stmt_expects_a_lambda(value) || check_simd_a_call(world, value)) {
 		let t: ref Type = ty ?? return check_core_stmt_unit()
 		state.flow.lambda_expected = written_ty(world.words, world.here.aliases, t)
+	}
+	if ty != null && (is_a_choice(value) || check_arm_leaves_a_block(value)) {
+		let t: ref Type = ty ?? return check_core_stmt_unit()
+		let declared = written_ty(world.words, world.here.aliases, t)
+		check_core_kept_choice(state, world, declared, value, span)
 	}
 	// **A lambda bound without a type takes the one of its first use** (#997).
 	if typed_by_use {
@@ -2315,6 +2328,10 @@ fn check_core_stmt_let[H: CheckHost](
 		}
 		if element_view == 0 && state.lend_choice_beside_null(world, value, want) {
 			// The arms are lent one by one; the `let` itself is not.
+			element_view = 3
+		}
+		// **A choice of places is lent arm by arm** (#5055), as under a field.
+		if element_view == 0 && state.lent_choice_viewed(world, value, found, want) != null {
 			element_view = 3
 		}
 	}
@@ -2637,7 +2654,17 @@ fn check_core_stmt_let[H: CheckHost](
 				}
 				if found.is_open() {
 					let met = state.views_meet_owned_text(world, value)
+					let no_text = met == null
 					bound = met ?? found.clone()
+					// **An arm typed the view leaves the choice untyped beside a
+					// value** (#5076): the name is that view, as below.
+					if no_text
+						&& !mutable
+						&& !moved_out
+						&& names.len() == 1
+						&& shape.len() == 0 {
+						bound = state.a_view_beside_made_arms(world, value) ?? found.clone()
+					}
 				} else if found == a_string_type() {
 					// **Taken out, the text is the name's own** (ADR-views-v5 D23,
 					// #1994): no view of the place it came from.
@@ -2663,8 +2690,8 @@ fn check_core_stmt_let[H: CheckHost](
 				} else {
 					bound = found.clone()
 					// **A `let` over arms that are views and values made there
-					// is the view** (#4427, ADR-277 D17): the made ones are lent
-					// where they stand.
+					// is the view** (#4427, ADR-views-v5 D5, D23): the made ones
+					// are lent where they stand.
 					if !mutable
 						&& !moved_out
 						&& names.len() == 1
@@ -3517,6 +3544,9 @@ fn check_core_stmt_let[H: CheckHost](
 		|| state.facts.mixed_leaves.contains_key(node_key(check_peeled(value))) {
 		state.flow.either_bindings.insert(id)
 	}
+	if check_core_ops_in_a_slot(state, value) {
+		state.flow.slot_bindings.insert(id)
+	}
 	return check_core_stmt_unit()
 }
 
@@ -4210,6 +4240,13 @@ fn check_core_stmt_assign[H: CheckHost](
 			into = unviewed_type(into)
 		}
 	}
+	// **So is a part an arm bound where it is** (Part I 6.5, #5075): below it
+	// is the `&mut` of the part.
+	let part = state.a_part_bound_in_place(target)
+	if part >= 0 {
+		state.facts.view_derefs.insert(node_key(target))
+		state.flow.parts_assigned.push((node_key(target), part))
+	}
 	check_narrow_written_through(state, target)
 	// **A map's slot holds its `V`**, though its index reads a `V?` (D1);
 	// an element of a `Vec[T?]` holds the `T?` it reads (#1296).
@@ -4230,6 +4267,9 @@ fn check_core_stmt_assign[H: CheckHost](
 	// against `fn()`.
 	if op == null && check_core_stmt_expects_a_lambda(value) && check_core_stmt_a_fn_type(into) {
 		state.flow.lambda_expected = into.clone()
+	}
+	if op == null {
+		check_core_kept_choice(state, world, into, value, span)
 	}
 	// **A vector assigned is made of the place's type** (ADR-377 D3).
 	if op == null && check_simd_wanted(world, value, into) != null {
@@ -4546,6 +4586,10 @@ fn check_core_stmt_assign[H: CheckHost](
 			&& state.number_shaped(world, value)
 			&& state.no_integer_is(world, into) {
 			assigned = Ty::Named { name: "i64", args: [], view: false }
+		}
+		// **A view of a slot does not leave the slot's block** (#5178).
+		if check_core_ops_outlives_the_slot(state, world, value, target) {
+			assigned = check_core_ops_past_its_slot(state, value, assigned, into)
 		}
 		// **A view of a value that copies is copied out** (ADR-387 D1,
 		// ADR-294 D9.1, #2509), as at a `let` that names the type.
@@ -6192,7 +6236,7 @@ fn check_core_stmt_return[H: CheckHost](
 		state.place_clones_handed_back(world, returned)
 		state.a_held_cleanup_returned(world, returned)
 	}
-	state.a_way_out("return", "", span)
+	state.a_return_out(world, value, span)
 	return Ty::Unknown
 }
 

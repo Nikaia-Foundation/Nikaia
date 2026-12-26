@@ -4,7 +4,7 @@ asserts in tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika: 
   tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:24  assert(self.mask >= 0 && self.mask < 1000)  proved
   tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:28  assert(self.mask >= 0 && self.mask < 1000)  proved
   tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:39  assert(t.mask >= 0 && t.mask < 1000)  proved
-  tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:40  assert(t.mask >= 0 && t.mask < 1000)  proved
+  tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:39  assert(t.mask >= 0 && t.mask < 1000)  proved
   tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika  written  the rule of `T`: the mask is small: checked at 7 points
     tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:30  after a write to its fields  proved
     tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:30  after a write to its fields  proved
