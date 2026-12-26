@@ -1,0 +1,103 @@
+// Known defect: false NK2605 (NK1343 with a `catch`) when an impl of a trait puts its code parameter into a local struct and calls the field (#5650)
+//
+// A place of code whose type has no `throws` holds nothing that can fail
+// (ADR-351 D2, D3): not a trait method's parameter, a `pub` function's, one of
+// a function used as a value, a published field, or a field given a call's
+// result.
+struct Oops { n: i64 }
+
+impl Error for Oops {
+	fn message(ref self) -> String { "oops" }
+}
+
+fn small(n: i64) -> i64 throws {
+	if n > 5 { throw Oops { n: n } }
+	return n
+}
+
+trait Asks {
+	fn ask(self, keep known: fn(i64) -> i64 sync) -> i64 sync
+}
+
+struct Kept { f: fn(i64) -> i64 sync }
+
+struct A { n: i64 }
+
+struct B { n: i64 }
+
+impl Asks for A {
+	fn ask(self, keep known: fn(i64) -> i64 sync) -> i64 sync {
+		let b = Kept { f: known }
+		return b.f(self.n)
+	}
+}
+
+impl Asks for B {
+	fn ask(self, keep known: fn(i64) -> i64 sync) -> i64 sync { return known(self.n) }
+}
+
+fn go[T: Asks](h: T, keep s: String) -> i64 {
+	return h.ask(fn(x) { x + s.bytes.len() })
+}
+
+struct OfPub { f: fn(i64) -> i64 sync }
+
+pub fn of_pub(n: i64, keep known: fn(i64) -> i64 sync) -> i64 sync {
+	let b = OfPub { f: known }
+	return b.f(n)
+}
+
+struct OfValue { f: fn(i64) -> i64 sync }
+
+fn of_value(n: i64, keep known: fn(i64) -> i64 sync) -> i64 sync {
+	let b = OfValue { f: known }
+	return b.f(n)
+}
+
+pub struct Published { pub f: fn(i64) -> i64 sync }
+
+fn of_published(n: i64) -> i64 sync {
+	let b = Published { f: fn(x) { x + 5 } }
+	return b.f(n)
+}
+
+struct OfCall { f: fn(i64) -> i64 sync }
+
+fn made() -> fn(i64) -> i64 sync { return fn(x) { x + 6 } }
+
+fn of_call(n: i64) -> i64 {
+	let b = OfCall { f: made() }
+	return b.f(n)
+}
+
+// What the handler sees is `small`'s set alone, so the one arm is complete.
+fn both(n: i64) -> i64 {
+	let b = Published { f: fn(x) { x + 7 } }
+	return (b.f(n) + small(n)) catch {
+		match error {
+			Oops => -1
+		}
+	}
+}
+
+// A place whose type does say `throws` still fails with what it is given.
+struct Failing { f: fn(i64) -> i64 throws }
+
+pub fn failing(n: i64, keep known: fn(i64) -> i64 throws) -> i64 throws {
+	let b = Failing { f: known }
+	return b.f(n)
+}
+
+fn main() throws {
+	println(go(A { n: 1 }, "ab"))
+	println(go(B { n: 2 }, "ab"))
+	println(of_pub(1, fn(x) { x + 3 }))
+	let g = of_value
+	println(g(1, fn(x) { x + 4 }))
+	println(of_published(1))
+	println(of_call(1))
+	println(both(1))
+	println(both(9))
+	println(failing(1, small))
+	println(failing(9, small) catch { 0 })
+}
