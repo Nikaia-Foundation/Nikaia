@@ -7926,6 +7926,10 @@ fn bounding_lin(
 		Expr::Call { func, args, config, .. } => {
 			if config.is_empty() {
 				let callee = bounding_callee(func, words) ?? return null
+				// What a name of a body's own holds is no function of it.
+				if context.around.shadowed.contains(callee) {
+					return null
+				}
 				let mut given: Vec[i64] = []
 				let mut every = true
 				for arg in args {
@@ -23572,6 +23576,9 @@ fn bounding_call_root(
 	// **Only a call of a function found to return whole numbers** writes
 	// the root here: `collections::BTreeMap()` of an empty map is a call
 	// too, and its writes come later.
+	if context.around.shadowed.contains(callee) {
+		return
+	}
 	walk.found_read.insert(callee.clone())
 	let found = context.returns.get(callee)
 	if found == null || !(found?.each ?? false) || (found?.pending ?? false) {

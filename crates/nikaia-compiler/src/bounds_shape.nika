@@ -93,6 +93,10 @@ pub struct RulesChecked {
 }
 
 pub struct Around {
+	/// **The functions whose name a body of this file binds and calls**
+	/// (`frame_shadowed`): such a call runs what the name holds, so nothing
+	/// is known in this file of a function so named.
+	pub shadowed: collections::BTreeSet[String],
 	pub functions: collections::BTreeMap[String, Vec[bool]],
 	pub changing_methods: collections::BTreeSet[String],
 	/// Of each of `changing_methods`, which arguments it takes `mut`

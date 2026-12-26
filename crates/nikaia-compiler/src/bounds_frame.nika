@@ -100,6 +100,7 @@ fn bounds_around(
 		rule_phase: "found",
 		rule_seen: collections::BTreeMap(),
 		rule_unseeded: false,
+		shadowed: collections::BTreeSet(),
 	}
 	for (name, params) in changing_fields(program, words) {
 		around.changing_methods.insert(name.clone())
@@ -158,6 +159,12 @@ fn bounds_around(
 			changing_params_join(around.changing_params, name.clone(), params.clone())
 		}
 	}
+	let shadowed = frame_shadowed(program, around, words)
+	for name in shadowed {
+		around.functions.remove(name)
+		around.lands.remove(name)
+	}
+	around.shadowed = shadowed.clone()
 	let mut context = frame_context(around, std_receivers, simd_loads)
 	// The search starts from every function writing nothing: a call to one
 	// not found yet would write what it wrote before, and a recursion
@@ -166,6 +173,9 @@ fn bounds_around(
 		context.around.frames.insert(key.clone(), nothing_changed())
 	}
 	frames_beside(context.around.frames, beside)
+	for name in shadowed {
+		context.around.frames.remove(name)
+	}
 	// **Settled by removal** (ADR-prover-graph-v1 D4): a frame is the claim
 	// that its function writes no path outside it, assumed while it stands; a
 	// round that finds a write outside removes that claim, joining the path
@@ -174,6 +184,9 @@ fn bounds_around(
 	while true {
 		let mut next = frames_round(program, context, words)
 		frames_beside(next, beside)
+		for name in shadowed {
+			next.remove(name)
+		}
 		for (key, before) in context.around.frames {
 			frame_join(next, key.clone(), before.clone())
 		}
@@ -194,13 +207,124 @@ fn bounds_around(
 	// those of the files beside it asked at its calls, and its own taken
 	// with what their calls there proved (#1402).
 	let met = derived_met(program, beside, words)
-	context.around.derived = derived_of(program, met, foreign, taken, ledgers, words)
+	let mut derived = derived_of(program, met, foreign, taken, ledgers, words)
+	for name in shadowed {
+		let mut function = derived.functions.remove(name) ?? continue
+		function.leaves = []
+		derived.functions.insert(name.clone(), function)
+	}
+	context.around.derived = derived
 	// **The list fields whose every write the walks see** (ADR-prover-found-facts-v1 D2):
 	// their bounds are found by `bounds_fields`, before the bodies' walks.
 	let seen = fields_seen(program, beside, context.around, words)
 	context.around.fields = seen.keys
 	context.around.field_writers = seen.writers
 	return context.around
+}
+
+/// **The functions a body of the file calls a name of its own by**: in `fn
+/// run(least: fn(ref Vec[i64]) -> i64 sync)`, `least(xs)` runs what `run` was
+/// handed, not the function `least`. A call is resolved by its name alone,
+/// so nothing is known in this file of a function so named: a call of it may
+/// write everything it is handed.
+fn frame_shadowed(
+	program: ref Program,
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in program.items {
+		match item.node {
+			Item::Fn { args, config, body, .. } => {
+				frame_shadowed_in(args, config, body, around, words, out)
+			},
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { args, config, body, .. } => {
+							frame_shadowed_in(args, config, body, around, words, out)
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// [`frame_shadowed`] of one body.
+fn frame_shadowed_in(
+	args: ref Vec[FnArg],
+	config: ref Vec[ConfigParam],
+	body: ref Block,
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	let mut called: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Call { func, .. } => {
+				let name = bounding_variable(func, words) ?? continue
+				if around.functions.contains_key(name) {
+					let before = called.get(name) ?? 0
+					called.insert(name, before.saturating_add(1))
+				}
+			},
+			else => {},
+		}
+	}
+	if called.is_empty() {
+		return
+	}
+	for param in config {
+		if called.contains_key(words.resolve(param.name)) {
+			out.insert(words.resolve(param.name).clone())
+		}
+	}
+	let bound = shape_bound_counts(args, body, around, words)
+	for (name, calls) in called {
+		let binds = bound.get(name) ?? continue
+		// `let least = least(xs)` runs the function, before the name is
+		// bound; any other call beside it may run what the name holds.
+		let after = frame_named_after_call(body, name, words)
+		if binds != after || calls != after {
+			out.insert(name.clone())
+		}
+	}
+}
+
+/// How many `let`s of `block` name what they bind after the one function
+/// their value calls by that name.
+fn frame_named_after_call(
+	block: ref Block,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+) -> i64 {
+	let mut count: i64 = 0
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, .. } => {
+				let binds = names.iter().any(fn(n) { words.resolve(n) == name })
+				let calls = visited_in_stmt(stmt.node).iter().any(fn(e) {
+					match e {
+						Expr::Call { func, .. } => (bounding_variable(func, words) ?? "") == name,
+						else => false,
+					}
+				})
+				if binds && calls {
+					count = count.saturating_add(1)
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			count = count.saturating_add(frame_named_after_call(inner, name, words))
+		}
+	}
+	return count
 }
 
 /// The context the search reads a body's changes with: only what a call

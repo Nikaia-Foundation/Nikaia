@@ -21,7 +21,7 @@ pub(crate) fn changing_fields(program: &Program, words: &winnow_grammar::Interne
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounds_around(program: &Program, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, ledgers: &[&Ledger], std_receivers: &collections::BTreeMap<i64, String>, simd_loads: &collections::BTreeMap<i64, i64>, opened: bool, words: &winnow_grammar::InternerContext) -> Around {
-    let mut around = Around { functions: bm_free_functions(ledgers), changing_methods: bm_changing_methods(ledgers), changing_params: bm_changing_params(ledgers), changing_receivers: collections::BTreeSet::new(), lands: bm_lands(ledgers), frames: collections::BTreeMap::new(), rules: vec![], rules_unread: collections::BTreeSet::new(), rules_open: collections::BTreeSet::new(), rule_types: collections::BTreeMap::new(), rule_fields: collections::BTreeMap::new(), held: collections::BTreeMap::new(), held_reads: collections::BTreeMap::new(), checked: collections::BTreeMap::new(), derived: no_derived(), fields: collections::BTreeSet::new(), field_writers: collections::BTreeSet::new(), field_bounds: collections::BTreeMap::new(), returning: collections::BTreeSet::new(), rule_seeds: collections::BTreeMap::new(), rule_phase: String::from("found"), rule_seen: collections::BTreeMap::new(), rule_unseeded: false };
+    let mut around = Around { functions: bm_free_functions(ledgers), changing_methods: bm_changing_methods(ledgers), changing_params: bm_changing_params(ledgers), changing_receivers: collections::BTreeSet::new(), lands: bm_lands(ledgers), frames: collections::BTreeMap::new(), rules: vec![], rules_unread: collections::BTreeSet::new(), rules_open: collections::BTreeSet::new(), rule_types: collections::BTreeMap::new(), rule_fields: collections::BTreeMap::new(), held: collections::BTreeMap::new(), held_reads: collections::BTreeMap::new(), checked: collections::BTreeMap::new(), derived: no_derived(), fields: collections::BTreeSet::new(), field_writers: collections::BTreeSet::new(), field_bounds: collections::BTreeMap::new(), returning: collections::BTreeSet::new(), rule_seeds: collections::BTreeMap::new(), rule_phase: String::from("found"), rule_seen: collections::BTreeMap::new(), rule_unseeded: false, shadowed: collections::BTreeSet::new() };
     for (name, params) in changing_fields(program, words) {
         around.changing_methods.insert(nikaia_std::block::Text::from(name.to_string()));
         changing_params_join(&mut around.changing_params, nikaia_std::block::Text::from(name.to_string()), &params.copy_owned());
@@ -62,12 +62,20 @@ pub(crate) fn bounds_around(program: &Program, beside: &[&BoundsBeside], foreign
             changing_params_join(&mut around.changing_params, nikaia_std::block::Text::from(name.to_string()), &params.copy_owned());
         }
     }
+    let shadowed = frame_shadowed(program, &around, words);
+    for name in shadowed.iter() {
+        around.functions.remove(nikaia_std::index::as_text(&name));
+        around.lands.remove(nikaia_std::index::as_text(&name));
+    }
+    around.shadowed = shadowed.copy_owned();
     let mut context = frame_context(around, std_receivers, simd_loads);
     for (key, _) in frames_round(program, &context, words) { context.around.frames.insert(nikaia_std::block::Text::from(key.to_string()), nothing_changed()); }
     frames_beside(&mut context.around.frames, beside);
+    for name in shadowed.iter() { context.around.frames.remove(nikaia_std::index::as_text(&name)); }
     loop {
         let mut next = frames_round(program, &context, words);
         frames_beside(&mut next, beside);
+        for name in shadowed.iter() { next.remove(nikaia_std::index::as_text(&name)); }
         for (key, before) in context.around.frames.iter() { frame_join(&mut next, nikaia_std::block::Text::from(key.to_string()), &before.clone()); }
         if next == context.around.frames { break; }
         context.around.frames = next;
@@ -79,11 +87,84 @@ pub(crate) fn bounds_around(program: &Program, beside: &[&BoundsBeside], foreign
     context.around.rule_types = rules.2;
     context.around.rules_open = rules.3;
     let met = derived_met(program, beside, words);
-    context.around.derived = derived_of(program, &met, foreign, taken, ledgers, words);
+    let mut derived = derived_of(program, &met, foreign, taken, ledgers, words);
+    for name in shadowed.iter() {
+        let mut function = match derived.functions.remove(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        function.leaves = vec![];
+        derived.functions.insert(nikaia_std::block::Text::from(name.to_string()), function);
+    }
+    context.around.derived = derived;
     let seen = fields_seen(program, beside, &context.around, words);
     context.around.fields = seen.keys;
     context.around.field_writers = seen.writers;
     context.around
+}
+
+pub(crate) fn frame_shadowed(program: &Program, around: &Around, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Fn { args, config, body, .. } => { frame_shadowed_in(args, config, body, around, words, &mut out); },
+            Item::Impl { methods, .. } => {
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { args, config, body, .. } => { frame_shadowed_in(args, config, body, around, words, &mut out); },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn frame_shadowed_in(args: &[FnArg], config: &[ConfigParam], body: &Block, around: &Around, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+    let mut called: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+    for expr in visited_in_block(body) {
+        match expr {
+            Expr::Call { func, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                let name = match bounding_variable(func, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if around.functions.contains_key(nikaia_std::index::as_text(&name)) {
+                    let before = nikaia_std::index::or(called.get(nikaia_std::index::as_text(&name)), || 0);
+                    called.insert(name, before.saturating_add(1));
+                }
+            },
+            _ => { },
+        }
+    }
+    if called.is_empty() { return; }
+    for param in config.iter() { if called.contains_key(nikaia_std::index::as_text(&(words.resolve(param.name)))) { out.insert(nikaia_std::block::Text::from(words.resolve(param.name).to_string())); } }
+    let bound = shape_bound_counts(args, body, around, words);
+    for (name, calls) in called.iter() {
+        let calls = *calls;
+        let binds = match bound.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
+        let after = frame_named_after_call(body, name, words);
+        if binds != after || calls != after { out.insert(nikaia_std::block::Text::from(name.to_string())); }
+    }
+}
+
+pub(crate) fn frame_named_after_call(block: &Block, name: &str, words: &winnow_grammar::InternerContext) -> i64 {
+    let mut count: i64 = 0;
+    for stmt in block.stmts.iter() {
+        match &stmt.node {
+            Stmt::Let { names, .. } => {
+                let binds = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { words.resolve(*n) == name }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                let calls = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_stmt(&stmt.node).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |e| {
+                    match e {
+                        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); nikaia_std::index::or(bounding_variable(func, words), || "".into()) == name },
+                        _ => false,
+                    }
+                }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                if binds && calls { count = count.saturating_add(1); }
+            },
+            _ => { },
+        }
+        for inner in check_visit_stmt_blocks(&stmt.node) { count = count.saturating_add(frame_named_after_call(inner, name, words)); }
+    }
+    count
 }
 
 pub(crate) fn frame_context(around: Around, std_receivers: &collections::BTreeMap<i64, String>, simd_loads: &collections::BTreeMap<i64, i64>) -> BoundsContext { BoundsContext { lengths: collections::BTreeSet::new(), sized: collections::BTreeSet::new(), arithmetic: collections::BTreeMap::new(), nonnegative: collections::BTreeSet::new(), handed: None, char_codes: collections::BTreeSet::new(), ensured: collections::BTreeMap::new(), required: collections::BTreeMap::new(), each: collections::BTreeMap::new(), collected: collections::BTreeMap::new(), std_receivers: std_receivers.copy_owned(), wide_calls: collections::BTreeMap::new(), simd_loads: simd_loads.copy_owned(), simd_lanes: collections::BTreeMap::new(), shifts: collections::BTreeMap::new(), divisions: collections::BTreeMap::new(), given: collections::BTreeMap::new(), negations: collections::BTreeMap::new(), conversions: collections::BTreeMap::new(), classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), around, whole_fields: collections::BTreeSet::new(), whole_types: collections::BTreeMap::new(), whole_loops: collections::BTreeMap::new(), whole_parts: collections::BTreeMap::new(), whole_arms: collections::BTreeMap::new(), null_calls: collections::BTreeSet::new(), failure_leaves: collections::BTreeSet::new(), failing_loops: collections::BTreeSet::new(), failing_lets: collections::BTreeSet::new(), array_lengths: collections::BTreeMap::new(), through_loops: false, kani: false, trace: vec![], decided: collections::BTreeMap::new(), computed: collections::BTreeMap::new(), list_indices: collections::BTreeSet::new(), text_bytes: collections::BTreeSet::new(), text_scalars: collections::BTreeSet::new(), returns: collections::BTreeMap::new(), tall: no_tall_types(), owner: String::from(""), questions: vec![] } }

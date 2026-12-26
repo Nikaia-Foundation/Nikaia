@@ -4640,6 +4640,7 @@ pub(crate) fn bounding_lin<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
             let func = nikaia_std::boxed::open(func);
             if config.is_empty() {
                 let callee = match bounding_callee(func, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                if context.around.shadowed.contains(nikaia_std::index::as_text(&callee)) { return None; }
                 let mut given: Vec<i64> = vec![];
                 let mut every = true;
                 for arg in args.iter() {
@@ -13521,6 +13522,7 @@ pub(crate) fn bounding_call_root<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); nikaia_std::index::or(bounding_callee(func, words), || "".into()) },
         _ => String::from(""),
     };
+    if context.around.shadowed.contains(nikaia_std::index::as_text(&callee)) { return; }
     walk.found_read.insert(nikaia_std::block::Text::from(callee.to_string()));
     let found = context.returns.get(nikaia_std::index::as_text(&callee));
     if found.is_none() || !nikaia_std::index::or(found.as_ref().map(|__nikaia_it| __nikaia_it.each), || false) || nikaia_std::index::or(found.as_ref().map(|__nikaia_it| __nikaia_it.pending), || false) { return; }

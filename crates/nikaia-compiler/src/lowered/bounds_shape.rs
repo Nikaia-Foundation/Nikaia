@@ -30,6 +30,7 @@ pub struct RulesChecked {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Around {
+    pub shadowed: collections::BTreeSet<String>,
     pub functions: collections::BTreeMap<String, Vec<bool>>,
     pub changing_methods: collections::BTreeSet<String>,
     pub changing_params: collections::BTreeMap<String, Vec<bool>>,
