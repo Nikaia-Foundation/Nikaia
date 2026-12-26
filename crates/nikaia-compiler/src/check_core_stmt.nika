@@ -2162,6 +2162,9 @@ fn check_core_stmt_let[H: CheckHost](
 		(-1, (String(), Span { start: 0, end: 0 }))
 	}
 	let found = check_core_expr(state, world, host, value, span)
+	if names.len() == 1 {
+		state.a_field_of_views_taken(value, found)
+	}
 	if same_null.0 >= 0 {
 		state.flow.empty_lists.insert(same_null.0, same_null.1.clone())
 	}
@@ -4452,6 +4455,9 @@ fn check_core_stmt_assign[H: CheckHost](
 		state.flow.lambda_expected = into.clone()
 	}
 	let mut found = check_core_expr(state, world, host, value, span)
+	if op == null && check_core_stmt_a_name(target) && !is_text_type(found) {
+		state.holds_views_itself(value, found)
+	}
 	state.flow.lambda_expected = null
 	// **A map's read assigned to a name bound as a view of a map is a view
 	// as well**, as the `let` typed it: `found = m.get(k)` after

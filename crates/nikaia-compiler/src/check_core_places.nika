@@ -934,6 +934,69 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		state.a_run_this_body_owns(name, field, found.text(), span)
 		return true
 	}
+	found = check_core_places_lent_to(state, world, value, field, key, found, want)
+	// **A declared function that lends a parameter fits a field whose function
+	// type lends it** (ADR-views-v5 D2, D14, #1254), as a `let` and an argument do.
+	if state.lends_where_a_function_type_reads(world, value, found, want) {
+		found = want.clone()
+	}
+	let keeper = f"`{name}` keeps its `{field}` after this line"
+	// **A field keeps a `T?` of its own** (ADR-collections-v4 D26, #4586, #4807): a
+	// map's or a list's read is copied out where `T` copies, else refused.
+	if value != null {
+		let read: ref Expr = value ?? return true
+		state.a_map_read_kept(world, found, want, read, span)
+	}
+	let how: FactWrap? = check_widened_slot(state, world, host, found, want, value, span)
+	if how != null {
+		let wrap: FactWrap = how ?? return true
+		state.facts.nullable_fields.insert((id_of(expr) as i64, field.clone()), wrap)
+		// A view into a `T?` is still a view kept (ADR-text-representation-v2 D12, #4807).
+		if check_core_places_a_view_into_an_option(state, world, found, want) {
+			state.flow.field_either = either_field(world.here, name, field)
+				|| a_mixed_field_of_the_ledger(world, name, field)
+			state.expect_kept_asked(
+				world,
+				found,
+				want,
+				value,
+				keeper,
+				span,
+				"field",
+				fn(was, wanted) {
+					f"`{name}.{field}` holds `{wanted}`, but you're giving it `{was}`."
+				},
+			)
+		}
+		return true
+	}
+	state.flow.field_either = either_field(world.here, name, field)
+		|| a_mixed_field_of_the_ledger(world, name, field)
+	state.expect_kept_asked(
+		world,
+		found,
+		want,
+		value,
+		keeper,
+		span,
+		"field",
+		fn(was, wanted) { f"`{name}.{field}` holds `{wanted}`, but you're giving it `{was}`." },
+	)
+	return true
+}
+
+/// **What a field that holds a view is given, as the view it is lent as**: of
+/// a literal's field and a `with`'s. `key` is the field's in `lent_fields`.
+fn check_core_places_lent_to(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr?,
+	field: String,
+	key: i64,
+	given: ref Ty,
+	want: ref Ty,
+) -> Ty sync {
+	let mut found = given.clone()
 	// **Text lent to a `ref String` field is a view of it** (D37, #929): the
 	// field says what `String` says (NK1261), so `P { s: text }` is
 	// `P { s: ref text }`.
@@ -995,54 +1058,7 @@ fn check_core_places_a_declared_field[H: CheckHost](
 			found = want.clone()
 		}
 	}
-	// **A declared function that lends a parameter fits a field whose function
-	// type lends it** (ADR-views-v5 D2, D14, #1254), as a `let` and an argument do.
-	if state.lends_where_a_function_type_reads(world, value, found, want) {
-		found = want.clone()
-	}
-	let keeper = f"`{name}` keeps its `{field}` after this line"
-	// **A field keeps a `T?` of its own** (ADR-collections-v4 D26, #4586, #4807): a
-	// map's or a list's read is copied out where `T` copies, else refused.
-	if value != null {
-		let read: ref Expr = value ?? return true
-		state.a_map_read_kept(world, found, want, read, span)
-	}
-	let how: FactWrap? = check_widened_slot(state, world, host, found, want, value, span)
-	if how != null {
-		let wrap: FactWrap = how ?? return true
-		state.facts.nullable_fields.insert((id_of(expr) as i64, field.clone()), wrap)
-		// A view into a `T?` is still a view kept (ADR-text-representation-v2 D12, #4807).
-		if check_core_places_a_view_into_an_option(state, world, found, want) {
-			state.flow.field_either = either_field(world.here, name, field)
-				|| a_mixed_field_of_the_ledger(world, name, field)
-			state.expect_kept_asked(
-				world,
-				found,
-				want,
-				value,
-				keeper,
-				span,
-				"field",
-				fn(was, wanted) {
-					f"`{name}.{field}` holds `{wanted}`, but you're giving it `{was}`."
-				},
-			)
-		}
-		return true
-	}
-	state.flow.field_either = either_field(world.here, name, field)
-		|| a_mixed_field_of_the_ledger(world, name, field)
-	state.expect_kept_asked(
-		world,
-		found,
-		want,
-		value,
-		keeper,
-		span,
-		"field",
-		fn(was, wanted) { f"`{name}.{field}` holds `{wanted}`, but you're giving it `{was}`." },
-	)
-	return true
+	return found
 }
 
 /// **A view put into a `T?` that owns its value** (ADR-views-v5 D5, #4807):
@@ -1348,7 +1364,34 @@ fn check_core_with[H: CheckHost](
 	}
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
 	for init in fields {
-		check_core_places_a_with_field(state, world, host, expr, name, declared, init, seen, span)
+		let key = field_key(expr, fields, init)
+		check_core_places_a_with_field(
+			state,
+			world,
+			host,
+			expr,
+			name,
+			declared,
+			init,
+			key,
+			seen,
+			span,
+		)
+	}
+	// **Where every field that holds a view is named, the copy views nothing
+	// its base does** (#5208): the base's other fields are values of their own.
+	let kept_views = declared.iter().any(fn(held) {
+		!seen.contains(held.name)
+			&& (state.copy_holds_a_view(held.ty)
+					|| either_field(world.here, name, held.name)
+					|| a_mixed_field_of_the_ledger(world, name, held.name))
+	})
+	let of_views = match found {
+		Ty::Named { args, .. } => args.iter().any(fn(arg) { state.copy_holds_a_view(arg) }),
+		else => true,
+	}
+	if !kept_views && !of_views {
+		state.facts.copied_apart.insert(id_of(base) as i64)
 	}
 	// **The type, for the emitter** (ADR-grammar-lowering-v1 D2).
 	state.facts.with_types.insert(id_of(expr) as i64, name)
@@ -1367,6 +1410,7 @@ fn check_core_places_a_with_field[H: CheckHost](
 	name: String,
 	declared: ref Vec[FieldContract],
 	init: ref FieldInit,
+	key: i64,
 	mut seen: collections::BTreeSet[String],
 	span: ref Span,
 ) sync {
@@ -1423,13 +1467,28 @@ fn check_core_places_a_with_field[H: CheckHost](
 		given = check_core_literal_by_use(state, world, host, given, want, v, span) ?? given
 	}
 	// **What a `ref` field takes is lent to it** (D37), as in a literal: text
-	// of its own given to a `ref String` field is a view of it (#5180).
-	if init.value != null && check_core_places_lent_field(want, given) {
+	// of its own given to a `ref String` field is a view of it (#5180), and so
+	// is a place, or each arm of a choice of them (ADR-views-v5 D5, #5208).
+	if init.value != null {
 		let v: ref Expr = init.value ?? return
-		state.facts.lent_fields.insert(id_of(v) as i64)
-		if is_text_type(given) && is_text_type(want) {
-			given = want.clone()
-		}
+		given = state.lent_choice_viewed(world, v, given, want) ?? given
+	}
+	if check_core_places_lent_field(want, given) {
+		state.facts.lent_fields.insert(key)
+	}
+	given = check_core_places_lent_to(state, world, init.value, field, key, given, want)
+	// A place lent into a `ref T?` field is the view the option holds.
+	match want {
+		Ty::Nullable(inner) => {
+			let local = match init.value {
+				null => state.binding(field) != null,
+				v => check_core_places_a_local_lent(state, world, v),
+			}
+			if local && check_core_places_viewed_as(given, inner) {
+				given = inner.clone()
+			}
+		},
+		else => {},
 	}
 	let pushed = state.findings.len() as i64
 	let waiting = state.slots_waiting(span)

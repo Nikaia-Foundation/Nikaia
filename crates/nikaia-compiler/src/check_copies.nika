@@ -423,6 +423,23 @@ impl CheckState {
 		}
 	}
 
+	/// **A field or an element bound to a name, where it is a view or its type
+	/// holds one** (#5208): the name looks at what the part does. Text is the
+	/// tiers', and a cut is a view of what it cuts.
+	fn a_field_of_views_taken(ref mut self, given: ref Expr, ty: ref Ty) sync {
+		let a_part = match given {
+			Expr::Field { .. } => true,
+			Expr::Index { index, .. } => match index {
+				Expr::Range { .. } => false,
+				else => true,
+			},
+			else => false,
+		}
+		if a_part && !is_text_type(ty) && self.copy_holds_a_view(ty) {
+			self.facts.view_holders.insert(id_of(given) as i64)
+		}
+	}
+
 	/// [`copy_layout`] of a struct or a tuple made of `parts`.
 	fn copy_layout_of_parts(ref self, parts: ref Vec[Ty], depth: i64) -> (i64, i64)? sync {
 		let mut at: i64 = 0

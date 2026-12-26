@@ -5192,7 +5192,7 @@ pub(crate) fn untethered_let(name: String, value: &Expr, ty: Option<&Type>, span
     let owned = match value {
         Expr::ListLit { .. } => true,
         Expr::ListRepeat { .. } => true,
-        Expr::StructLit { .. } => true,
+        Expr::StructLit { .. } | Expr::With { .. } => true,
         Expr::MethodCall { method, .. } => { let method = *method; ask.names.resolve(method) == "clone" },
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); untethered_made_by(func, ask) },
         _ => false,
@@ -5397,14 +5397,28 @@ pub(crate) fn untethered_root(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '
     }
 }
 
-#[inline(always)]
 pub(crate) fn untethered_struct(value: &Expr, asked: &UntetheredAsk, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &UntetheredWalk) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    let (name, fields) = match value {
-        Expr::StructLit { name, fields, .. } => { let name = *name; (name, fields) },
+    let fields = match value {
+        Expr::StructLit { fields, .. } => fields,
+        Expr::With { base, fields, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            out = match base {
+                Expr::Variable(of, _) => { let of = *of; nikaia_std::index::or(match *nikaia_std::index::get(&walk.carrying, ask.names.resolve(of)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || vec![].into()) },
+                _ => untethered_struct(base, asked, ask, walk),
+            };
+            fields
+        },
         _ => return out,
     };
-    if asked.fields.is_empty() && asked.text_fields.is_empty() || ask.names.resolve(name) != asked.struct_name { return out; }
+    let of_another = match value {
+        Expr::StructLit { name, .. } => { let name = *name; ask.names.resolve(name) != asked.struct_name },
+        _ => false,
+    };
+    if asked.fields.is_empty() && asked.text_fields.is_empty() || of_another { return out; }
     for field in fields.iter() {
         let named = nikaia_std::block::Text::from(ask.names.resolve(field.name).to_string());
         if asked.text_fields.contains(nikaia_std::index::as_text(&named)) && field.value.is_some() {

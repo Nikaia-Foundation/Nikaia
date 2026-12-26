@@ -795,9 +795,24 @@ impl EmitState {
                 let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                 out.push(": ");
                 out.push(&before);
-                if either { self.emit_place_either(world, walk, out, host, value, depth, flow, scope)?; } else { self.emit_core_lent_value(world, walk, out, host, value, depth, flow, scope)?; }
+                let opened: String = nikaia_std::index::or(match self.facts.opened_fields.get(&node_key(value)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into());
+                if either { self.emit_place_either(world, walk, out, host, value, depth, flow, scope)?; } else if opened != "" {
+                    out.push("(");
+                    self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+                    out.push(&format!("){}", opened));
+                } else { self.emit_core_lent_value(world, walk, out, host, value, depth, flow, scope)?; }
                 out.push(&after);
-            } else if either { out.push(&format!(": {}nikaia_std::either_text::either({}){}", before, written, after)); } else if before != "" || after != "" { out.push(&format!(": {}{}{}", before, written, after)); }
+            } else if either { out.push(&format!(": {}nikaia_std::either_text::either({}){}", before, written, after)); } else {
+                let key = field_key(node, fields, field);
+                let opened: String = nikaia_std::index::or(match self.facts.opened_fields.get(&key) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into());
+                if opened != "" { out.push(&format!(": {}({}){}{}", before, written, opened, after)); } else if self.facts.lent_fields.contains(&key) { out.push(&format!(": {}&{}{}", before, written, after)); } else if before != "" || after != "" { out.push(&format!(": {}{}{}", before, written, after)); }
+            }
             out.push(", ");
         }
         if whole {

@@ -1623,16 +1623,31 @@ impl EmitState {
 				let value = field.value ?? return
 				out.push(": ")
 				out.push(before)
+				// A `T?` of its own lent inside its option, as in a literal (#4290).
+				let opened: String = self.facts.opened_fields.get(node_key(value))?.clone() ?? ""
 				if either {
 					self.emit_place_either(world, walk, out, host, value, depth, flow, scope)
+				} else if opened != "" {
+					out.push("(")
+					self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+					out.push(f"){opened}")
 				} else {
 					self.emit_core_lent_value(world, walk, out, host, value, depth, flow, scope)
 				}
 				out.push(after)
 			} else if either {
 				out.push(f": {before}nikaia_std::either_text::either({written}){after}")
-			} else if before != "" || after != "" {
-				out.push(f": {before}{written}{after}")
+			} else {
+				// **A name lent into a `ref` field** (D37), as in a literal.
+				let key = field_key(node, fields, field)
+				let opened: String = self.facts.opened_fields.get(key)?.clone() ?? ""
+				if opened != "" {
+					out.push(f": {before}({written}){opened}{after}")
+				} else if self.facts.lent_fields.contains(key) {
+					out.push(f": {before}&{written}{after}")
+				} else if before != "" || after != "" {
+					out.push(f": {before}{written}{after}")
+				}
 			}
 			out.push(", ")
 		}

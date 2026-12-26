@@ -403,7 +403,8 @@ pub struct CheckFacts {
 	pub receiver_views: collections::BTreeSet[i64],
 	/// **What a call that hands back a view is made on or handed, where its
 	/// type holds views itself** (#4921), by its own node: the result may point
-	/// into what those view.
+	/// into what those view. A part bound to a name and a value assigned to one,
+	/// where they hold views, are here too (#5208).
 	pub view_holders: collections::BTreeSet[i64],
 	/// **A `Bytes` cut by a set** (ADR-375 D3), by the receiver: written
 	/// `nikaia_std::bytes::split(&b, set)`, since a slice's own `split` takes

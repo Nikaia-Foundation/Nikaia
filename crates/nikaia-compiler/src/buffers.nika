@@ -8714,7 +8714,7 @@ fn untethered_let(
 	let owned = match value {
 		Expr::ListLit { .. } => true,
 		Expr::ListRepeat { .. } => true,
-		Expr::StructLit { .. } => true,
+		Expr::StructLit { .. } | Expr::With { .. } => true,
 		Expr::MethodCall { method, .. } => ask.names.resolve(method) == "clone",
 		Expr::Call { func, .. } => untethered_made_by(func, ask),
 		else => false,
@@ -8988,7 +8988,8 @@ fn untethered_root(expr: ref Expr, ask: ref BufferAsk, walk: ref UntetheredWalk)
 }
 
 // The owned locals a view of which a literal of the result's struct holds: of
-// each field, and of each way a field's choice comes out (#5055).
+// each field, and of each way a field's choice comes out (#5055). A copy made
+// by `with` holds what its base does, beside what it is given (#5208).
 fn untethered_struct(
 	value: ref Expr,
 	asked: ref UntetheredAsk,
@@ -8996,12 +8997,22 @@ fn untethered_struct(
 	walk: ref UntetheredWalk,
 ) -> Vec[String] {
 	let mut out: Vec[String] = []
-	let (name, fields) = match value {
-		Expr::StructLit { name, fields, .. } => (name, fields),
+	let fields = match value {
+		Expr::StructLit { fields, .. } => fields,
+		Expr::With { base, fields, .. } => {
+			out = match base {
+				Expr::Variable(of, _) => walk.carrying[ask.names.resolve(of)]?.clone() ?? [],
+				else => untethered_struct(base, asked, ask, walk),
+			}
+			fields
+		}
 		else => return out,
 	}
-	if (asked.fields.len() == 0 && asked.text_fields.len() == 0)
-		|| ask.names.resolve(name) != asked.struct_name {
+	let of_another = match value {
+		Expr::StructLit { name, .. } => ask.names.resolve(name) != asked.struct_name,
+		else => false,
+	}
+	if (asked.fields.len() == 0 && asked.text_fields.len() == 0) || of_another {
 		return out
 	}
 	for field in fields {
