@@ -4157,7 +4157,7 @@ pub mod project_settings {
 }
 pub mod project_tests {
     #[allow(unused_imports)]
-    pub use super::{ProjectTestsOutcome, OutputTest, ProgramTest, output_tests, copy_into, project_tests_is_program, project_tests_tests_of, project_tests_program_manifest, program_tests, project_tests_known, project_tests_known_dir, project_tests_stray_bounds, is_refusal, project_tests_result, project_tests_finish, project_tests_promote_known, project_tests_output_outcome, project_tests_block_outcome, ProjectTestsRefusal, ProjectTestsRan, ProjectTestsProgramHost, ProjectTestsBatchBuilt, ProjectTestsBatched, project_tests_times_file, project_tests_places, project_tests_order, project_tests_remember, project_tests_batches, project_tests_warm_up, ProjectTestsReports, project_tests_reports, project_tests_program_test, ProjectTestsBlessed, ProjectTestsFailed, ProjectTestsHost, project_tests_program_done, project_tests_report_failures, project_tests_run, project_tests_wanted};
+    pub use super::{ProjectTestsOutcome, OutputTest, ProgramTest, output_tests, copy_into, project_tests_is_program, project_tests_tests_of, project_tests_tested_var, project_tests_program_manifest, program_tests, project_tests_known, project_tests_known_dir, project_tests_stray_bounds, is_refusal, project_tests_result, project_tests_finish, project_tests_promote_known, project_tests_output_outcome, project_tests_block_outcome, ProjectTestsRefusal, ProjectTestsRan, ProjectTestsProgramHost, ProjectTestsBatchBuilt, ProjectTestsBatched, project_tests_times_file, project_tests_places, project_tests_order, project_tests_remember, project_tests_batches, project_tests_warm_up, ProjectTestsReports, project_tests_reports, project_tests_program_test, ProjectTestsBlessed, ProjectTestsFailed, ProjectTestsHost, project_tests_program_done, project_tests_report_failures, project_tests_run, project_tests_wanted};
 }
 pub mod project_write {
     #[allow(unused_imports)]
@@ -4443,4 +4443,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "92a7b73135be27c3ec178690bfe1bad5c81d20408f749d47e85213fc2827cdc7";
+pub const LOWERED_DIGEST: &str = "e7cc4a8c54509c20b2874340bed6db9825e5184c9cafd92684ef1306c33fbc00";

@@ -1,0 +1,38 @@
+// Known defect: An element of a list of literals handed to a function value's `mut String` reaches rustc (#5154)
+// A view is no value the code can change: `NK1102` through a field, a `let`
+// and a parameter of code alike, as at a named function's `mut` parameter.
+struct Point {
+	name: String,
+	n: i64,
+}
+
+struct Step {
+	run: fn(mut String) sync,
+	put: fn(mut Point) sync,
+}
+
+fn first(points: ref Vec[Point]) -> ref Point {
+	return points[0]
+}
+
+fn go(run: fn(mut String)) throws {
+	let mut names = ["ab", "cd"]
+	run(names[0])
+	println(names[0])
+}
+
+fn main() throws {
+	let s = Step { run: fn(mut t) { t.push_str("!") }, put: fn(mut p) { p.n += 1 } }
+	let mut names = ["ab", "cd"]
+	s.run(names[0])
+	let mut pair = ("ab", 1)
+	s.run(pair.0)
+	let mut spaced = " ab "
+	s.run(spaced.trim())
+	let f: fn(mut String) = fn(mut t) { t.push_str("!") }
+	f(names[1])
+	let mut points = [Point { name: "a", n: 1 }]
+	s.put(first(points))
+	println(points[0].n)
+	go(fn(mut t) { t.push_str("!") })
+}

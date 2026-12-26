@@ -131,16 +131,20 @@ impl CheckState {
 		let module = name.before(at.start).clone()
 		let item = name.after(at.end).clone()
 		let helper = of_std && self.std_modules.contains(module) && !self.modules.contains(module)
-		if module == self.flow.copied_from {
+		if contract.public || check_access_by_a_public_trait(world, name) {
 			return
 		}
-		if !(self.modules.contains(module) || helper) || contract.public {
-			return
-		}
+		// **Recorded where it is not refused too**: the lowering brings the
+		// package's private traits into scope for it (`emit_program_private_traits`),
+		// in a copy of the package's own code and where its facts are asked
+		// without the program's packages.
 		if helper {
 			self.facts.std_helpers_reached.insert(span.start as i64)
 		} else {
 			self.facts.privates_reached.insert(span.start as i64, module.clone())
+		}
+		if module == self.flow.copied_from || !(self.modules.contains(module) || helper) {
+			return
 		}
 		let help: String = if self.modules.contains(module) {
 			f"Write {check_access_made_public(world, module, item)} in `{module}`, or use something it makes public."
@@ -463,8 +467,8 @@ fn a_last_segment(
 
 /// **What makes `item` of the package `module` public**, for `NK1110`'s help
 /// (#5124): a grammar offers all its entries by `pub grammar`, since a rule is
-/// never `pub` on its own (ADR-grammar-syntax-v1 D6); a method says `pub` in
-/// its type's `impl`.
+/// never `pub` on its own (ADR-grammar-syntax-v1 D6); a trait's methods are
+/// public with it; any other method says `pub` in its type's `impl`.
 fn check_access_made_public(world: ref CheckWorld, module: String, item: String) -> String sync {
 	let at = item.find("::") ?? return f"`pub fn {item}`"
 	let owner = item.before(at.start).clone()
@@ -473,7 +477,41 @@ fn check_access_made_public(world: ref CheckWorld, module: String, item: String)
 			return f"`pub grammar {owner}`"
 		}
 	}
-	return f"`pub fn {item.after(at.end)}` in the `impl` of `{owner}`"
+	let method = item.after(at.end)
+	for (named, types) in world.own.implementations {
+		let theirs = named.strip_prefix(f"{module}::") ?? continue
+		if types.contains(f"{module}::{owner}")
+			&& (world.own.traits.get(named)?.contains(method) ?? false) {
+			return f"`pub trait {theirs}`"
+		}
+	}
+	return f"`pub fn {method}` in the `impl` of `{owner}`"
+}
+
+/// Whether `name`, `lib::Num::open`, is a method of a trait that is not kept
+/// private: an `impl`'s methods never say `pub` themselves, so the ledger holds
+/// them as private, and the trait decides (Part I 4.7). A trait none of whose
+/// methods the ledgers hold is taken for a public one.
+fn check_access_by_a_public_trait(world: ref CheckWorld, name: String) -> bool sync {
+	let (ty, method) = name.rsplit_once("::") ?? return false
+	let (package, _) = ty.split_once("::") ?? return false
+	for (named, types) in world.own.implementations {
+		// The package's own trait stands there by its path as well.
+		let by_path = f"{package}::{named}"
+		if !types.contains(ty) || world.own.implementations.contains_key(by_path) {
+			continue
+		}
+		let key = f"{named}::{method}"
+		if world.own.traits.contains_key(named) || world.library.traits.contains_key(named) {
+			let own: FnContract? = world.own.functions.get(key)?.clone()
+			let declared = own ?? world.library.functions.get(key)?.clone() ?? continue
+			if !declared.public && world.own.functions.contains_key(key) {
+				continue
+			}
+		}
+		return true
+	}
+	return false
 }
 
 /// Whether `name`, `lib::Priv::read`, is in a grammar another package keeps
