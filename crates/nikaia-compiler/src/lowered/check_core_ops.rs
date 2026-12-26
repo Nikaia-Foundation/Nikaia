@@ -384,7 +384,7 @@ pub(crate) fn check_core_ops_contained_parts(state: &mut CheckState, world: &Che
     let whole = match item.unseen() {
         Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); match asked.unseen() {
             Ty::Nullable(_) => None,
-            _ => if asked.is_open() { None } else { Some(inner.clone()) },
+            _ => if asked.is_unknown() { None } else { Some(inner.clone()) },
         } },
         _ => None,
     };

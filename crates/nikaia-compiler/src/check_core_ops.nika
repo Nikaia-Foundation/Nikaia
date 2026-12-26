@@ -679,7 +679,8 @@ fn check_core_ops_contained_parts(
 	let whole = match item.unseen() {
 		Ty::Nullable(inner) => match asked.unseen() {
 			Ty::Nullable(_) => null,
-			else => if asked.is_open() { null } else { inner.clone() },
+			// A number nothing typed yet is a plain value (#5107).
+			else => if asked.is_unknown() { null } else { inner.clone() },
 		},
 		else => null,
 	}
