@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1831] — 2026-12-26
+
+**nikaia test takes a program's last run**
+- `nikaia test` does not build and run a test program again whose Rust, packages, `std`, compiler and settings are what they were when it last passed: what it did then is compared with what it expects now. A program that may reach files, network, clock, environment or other programs always runs, and `--run-all` runs every one (#5402).
+
 ## [0.0.1830] — 2026-12-26
 
 **Test programs that need only std build without Cargo**
