@@ -1,0 +1,54 @@
+// A part of a borrowed value handed to a `mut` parameter of a function value
+// is lent to it, as one of a named function is (Part I 5.4 C, ADR-views-v5 D1).
+enum Kind {
+	One(Vec[i64]),
+	Two(String),
+}
+
+struct Blk { kind: Kind, n: i64 }
+
+struct Arm { body: Blk, at: i64 }
+
+fn add(mut b: Blk, k: i64) {
+	b.n += k
+}
+
+// A field of the element of a `for mut`.
+fn walk(mut arms: Vec[Arm], job: fn(mut Blk) sync) sync {
+	for mut arm in arms {
+		job(arm.body)
+	}
+}
+
+// The element itself.
+fn whole(mut blocks: Vec[Blk], job: fn(mut Blk) sync) sync {
+	for mut b in blocks {
+		job(b)
+	}
+}
+
+// An element read by index.
+fn at_index(mut arms: Vec[Arm], job: fn(mut Blk) sync) sync {
+	job(arms[0].body)
+}
+
+impl Arm {
+	// A field of `mut self`.
+	fn own(mut self, job: fn(mut Blk) sync) sync {
+		job(self.body)
+	}
+}
+
+fn main() throws {
+	let mut arms = [
+		Arm { body: Blk { kind: Kind::One([1]), n: 0 }, at: 1 },
+		Arm { body: Blk { kind: Kind::Two("x"), n: 0 }, at: 2 },
+	]
+	walk(arms, fn(mut b) { add(b, 3) })
+	at_index(arms, fn(mut b) { add(b, 4) })
+	arms[1].own(fn(mut b) { add(b, 5) })
+	println(f"{arms[0].body.n} {arms[1].body.n}")
+	let mut blocks = [Blk { kind: Kind::Two("y"), n: 1 }]
+	whole(blocks, fn(mut b) { add(b, 6) })
+	println(blocks[0].n)
+}
