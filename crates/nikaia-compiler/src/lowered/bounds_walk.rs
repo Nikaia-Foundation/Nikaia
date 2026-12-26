@@ -3780,7 +3780,7 @@ pub(crate) fn bounding_parts_touched<__S0: nikaia_std::hash::Seed, __S1: nikaia_
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounding_pushed<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, name: &str, method: &str, args: &[Expr], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
-    if method != "push" || args.len() != 1 || name.contains('[') || context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) || facts.ints.contains(nikaia_std::index::as_text(&name)) { return None; }
+    if method != "push" || args.len() != 1 || name.contains('[') || around_receiver(&context.around, method) || facts.ints.contains(nikaia_std::index::as_text(&name)) { return None; }
     let e = match bounding_lin(walk, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let n = walk.arena.var(&length_of(name));
     let now = ({ let __nikaia_arg0 = walk.arena.var(&bounding_version_of(name)); walk.arena.read(__nikaia_arg0, n) });
@@ -4055,7 +4055,7 @@ pub(crate) fn bounding_inner_floors<__S0: nikaia_std::hash::Seed, __S1: nikaia_s
 }
 
 pub(crate) fn bounding_grown_inner(receiver: &Expr, method: &str, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> Option<String> {
-    if !only_adds(method) || context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) { return None; }
+    if !only_adds(method) || around_receiver(&context.around, method) { return None; }
     match receiver {
         Expr::Index { base, .. } => {
             let base = nikaia_std::boxed::open(base);
@@ -10955,7 +10955,7 @@ pub(crate) fn bounding_expr_walked<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
                 let given = nikaia_std::index::or(frame, || nothing_changed().into());
                 let left = bounding_call_leaves(walk, facts, &called, &proved, args, context, program, words);
                 let key = nikaia_std::index::or(bounding_variable(func, words), || "".into());
-                bounding_by_frame(walk, facts, &given, func, args, *nikaia_std::index::get(&context.around.lands, &key), words);
+                bounding_by_frame(walk, facts, &given, func, args, (around_lands(&context.around, &key)).as_ref(), words);
                 let handed = frame_handed(args, words);
                 rules_places_given(walk, facts, &rules_whole_of(None, &handed), &frame_at_call(&given, None, &handed));
                 bounding_call_left(walk, facts, &left, &given, args, words);
@@ -11249,8 +11249,8 @@ pub(crate) fn bounding_method_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
     if walk.checking {
         let mut handed: Vec<String> = vec![];
         let mut hands: Vec<i64> = vec![];
-        if context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) { handed.push(nikaia_std::index::or(path_of(receiver, words), || nikaia_std::index::or(rules_inner_of(receiver, words), || "self".into()).into())); }
-        if context.around.changing_methods.contains(nikaia_std::index::as_text(&method)) {
+        if around_receiver(&context.around, method) { handed.push(nikaia_std::index::or(path_of(receiver, words), || nikaia_std::index::or(rules_inner_of(receiver, words), || "self".into()).into())); }
+        if around_changes(&context.around, method) {
             for at in 0..args.len() as i64 {
                 if changes_argument(&context.around, method, at) {
                     hands.push(at);
@@ -11265,7 +11265,7 @@ pub(crate) fn bounding_method_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
     if frame.is_some() {
         let known = nikaia_std::index::or(frame, || nothing_changed().into());
         let key = format!("{}::{}", nikaia_std::index::or(context.std_receivers.get(&node_key(call)), || ""), method);
-        bounding_by_frame(walk, facts, &known, receiver, args, *nikaia_std::index::get(&context.around.lands, &key), words);
+        bounding_by_frame(walk, facts, &known, receiver, args, (around_lands(&context.around, &key)).as_ref(), words);
         let written = frame_at_call(&known, (receiver_path).as_deref(), &frame_handed(args, words));
         rules_span_flush(walk, facts, &mut &mut *ask);
         rules_after_call(walk, facts, call, (path_of(receiver, words)).as_deref(), context, false, &written);
@@ -11273,7 +11273,7 @@ pub(crate) fn bounding_method_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
         return;
     }
     let grown = bounding_grown_inner(receiver, method, context, words);
-    if grown.is_some() { bounding_forget_element(walk, facts, nikaia_std::index::or(grown.as_deref(), || ""), false); } else if context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) || !keeps_length(method) { bounding_forget_aliases(walk, facts, receiver, words); }
+    if grown.is_some() { bounding_forget_element(walk, facts, nikaia_std::index::or(grown.as_deref(), || ""), false); } else if around_receiver(&context.around, method) || !keeps_length(method) { bounding_forget_aliases(walk, facts, receiver, words); }
     if receiver_path.is_some() {
         let name = nikaia_std::index::or(receiver_path, || "".into());
         let width = bytes_word_width(method);
@@ -11284,7 +11284,7 @@ pub(crate) fn bounding_method_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
         if pushed.is_some() {
             bounding_forget_pushed(&walk, facts, &name);
             bounding_push(&walk, facts, nikaia_std::index::or(pushed, || 0));
-        } else if context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) || !keeps_length(method) { bounding_forget_parts(walk, facts, &name); } else if !keeps_items(method) {
+        } else if around_receiver(&context.around, method) || !keeps_length(method) { bounding_forget_parts(walk, facts, &name); } else if !keeps_items(method) {
             bounding_forget_element(walk, facts, &format!("{}|*|", name), false);
             bounding_forget_literal_tests(&walk, facts, &name);
         }
@@ -11300,7 +11300,7 @@ pub(crate) fn bounding_method_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
         }
         rules_capped_call(walk, &name, method);
     }
-    if context.around.changing_methods.contains(nikaia_std::index::as_text(&method)) {
+    if around_changes(&context.around, method) {
         for at in 0..args.len() as i64 {
             if !changes_argument(&context.around, method, at) { continue; }
             bounding_forget_aliases(walk, facts, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, words);
@@ -11955,12 +11955,12 @@ pub(crate) fn changed_by_method(call: &Expr, receiver: &Expr, method: &str, args
         return;
     }
     let on = nikaia_std::index::or(context.std_receivers.get(&node_key(call)), || "");
-    if is_whole_number(on) && !context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) {
+    if is_whole_number(on) && !around_receiver(&context.around, method) {
         changed_by_arguments(method, args, context, words, out);
         return;
     }
     let grown = bounding_grown_inner(receiver, method, context, words);
-    if grown.is_some() { out.elements.insert(nikaia_std::index::or(grown, || "".into())); } else if context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) || !keeps_length(method) { bounding_element_changed(receiver, words, out); }
+    if grown.is_some() { out.elements.insert(nikaia_std::index::or(grown, || "".into())); } else if around_receiver(&context.around, method) || !keeps_length(method) { bounding_element_changed(receiver, words, out); }
     let receiver_path = path_of(receiver, words);
     if receiver_path.is_some() {
         let name = nikaia_std::index::or(receiver_path, || "".into());
@@ -11968,13 +11968,13 @@ pub(crate) fn changed_by_method(call: &Expr, receiver: &Expr, method: &str, args
             out.lengths.insert(nikaia_std::block::Text::from(name.to_string()));
             if !only_adds(method) { changed_falls(out, &name); }
         }
-        if context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) || !keeps_length(method) { out.parts.insert(name); } else if !keeps_items(method) { out.elements.insert(format!("{}|*|", name)); }
+        if around_receiver(&context.around, method) || !keeps_length(method) { out.parts.insert(name); } else if !keeps_items(method) { out.elements.insert(format!("{}|*|", name)); }
     }
     changed_by_arguments(method, args, context, words, out);
 }
 
 pub(crate) fn changed_by_arguments(method: &str, args: &[Expr], context: &BoundsContext, words: &winnow_grammar::InternerContext, out: &mut BoundsChanged) {
-    if !context.around.changing_methods.contains(nikaia_std::index::as_text(&method)) { return; }
+    if !around_changes(&context.around, method) { return; }
     for at in 0..args.len() as i64 {
         if !changes_argument(&context.around, method, at) { continue; }
         let arg = unsafe { nikaia_std::proven::read(&args, (at) as usize) };
@@ -11990,18 +11990,12 @@ pub(crate) fn changed_by_arguments(method: &str, args: &[Expr], context: &Bounds
 
 pub(crate) fn called_frame(call: &Expr, method: &str, context: &BoundsContext) -> Option<BoundsChanged> {
     let owner = match context.std_receivers.get(&node_key(call)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    match context.around.frames.get(nikaia_std::index::as_text(&(format!("{}::{}", owner, method)))) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }
+    around_frame(&context.around, &format!("{}::{}", owner, method))
 }
 
 pub(crate) fn called_function_frame(func: &Expr, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> Option<BoundsChanged> {
     let name = match bounding_variable(func, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    match context.around.frames.get(nikaia_std::index::as_text(&name)) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }
+    around_frame(&context.around, &name)
 }
 
 pub(crate) fn frame_handed(args: &[Expr], words: &winnow_grammar::InternerContext) -> Vec<Option<String>> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |arg| { path_of(arg, words) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }

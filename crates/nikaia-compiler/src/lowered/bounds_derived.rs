@@ -109,9 +109,15 @@ pub(crate) fn derived_defined(program: &Program, words: &winnow_grammar::Interne
     names
 }
 
-pub(crate) fn derived_met(program: &Program, beside: &[&BoundsBeside], words: &winnow_grammar::InternerContext) -> DerivedMet {
+pub(crate) fn derived_met(program: &Program, beside: &[&BoundsBeside], around: &Around, words: &winnow_grammar::InternerContext) -> DerivedMet {
     let mut met = DerivedMet { called: collections::BTreeSet::new(), valued: collections::BTreeSet::new() };
+    let at = around.shared_at;
     for name in derived_defined(program, words) {
+        if at >= 0 {
+            if shared_beside(&around.shared.called, &name, at) { met.called.insert(nikaia_std::block::Text::from(name.to_string())); }
+            if shared_beside(&around.shared.valued, &name, at) { met.valued.insert(nikaia_std::block::Text::from(name.to_string())); }
+            continue;
+        }
         for other in beside.iter() {
             let other = *other;
             if !other.names.contains(nikaia_std::index::as_text(&name)) { continue; }

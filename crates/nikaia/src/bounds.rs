@@ -36,6 +36,9 @@
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
+
+use nikaia_compiler::bounds_frame::BoundsShared;
 
 use crate::parser::Parsed;
 
@@ -126,6 +129,30 @@ pub fn proven(
     )
 }
 
+/// [`proven`] of the sites the checker asks, not through loops, handed what
+/// every walk of the package reads `alike` (#5048).
+pub fn proven_sites(
+    parsed: &Parsed,
+    beside: &[&Parsed],
+    facts: &crate::check::CheckFacts,
+    ledgers: &[&crate::contracts::Ledger],
+    alike: Option<(&Alike, i64)>,
+) -> Proven {
+    proven_run(
+        parsed,
+        beside,
+        None,
+        alike,
+        facts,
+        ledgers,
+        &BTreeSet::new(),
+        false,
+        &[],
+        false,
+        false,
+    )
+}
+
 /// The units [`proven`] walked through loops, which `NIKAIA_PROVER_COUNTS`
 /// prints: once each where the lowering takes the ledger's proof (#3091).
 static WALKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -178,6 +205,7 @@ pub fn proven_for_lowering(
                 parsed,
                 beside,
                 view.as_ref(),
+                alike_of(parsed, view.as_ref(), hashed),
                 facts,
                 ledgers,
                 &BTreeSet::new(),
@@ -885,7 +913,14 @@ pub fn found(
     if let Some(kept) = kept.and_then(|text| bounds_found_of_text(&text)) {
         return kept;
     }
-    let out = found_seen(parsed, beside, view.as_ref(), facts, ledgers);
+    let out = found_seen(
+        parsed,
+        beside,
+        view.as_ref(),
+        alike_of(parsed, view.as_ref(), hashed),
+        facts,
+        ledgers,
+    );
     let text = format!("{}recorded\n{}", bounds_found_text(&out), walk_recorded());
     if let Some(key) = key.as_deref() {
         crate::sysroot::kept_put(&walks_root(), key, &text);
@@ -903,7 +938,7 @@ pub(crate) fn found_walked(
     facts: &crate::check::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
 ) -> Found {
-    found_seen(parsed, beside, None, facts, ledgers)
+    found_seen(parsed, beside, None, None, facts, ledgers)
 }
 
 /// [`found`]'s walks, handed of the package what `view` holds.
@@ -911,16 +946,20 @@ fn found_seen(
     parsed: &Parsed,
     beside: &[&Parsed],
     view: Option<&WalkView>,
+    alike: Option<(&Alike, i64)>,
     facts: &crate::check::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
 ) -> Found {
     let across = across_seen(parsed, view);
+    let (shared, at) = alike_handed(alike);
     let seen = ledgers_seen(view, ledgers);
     let seen: Vec<_> = seen.iter().collect();
     nikaia_compiler::bounds_proven::bounds_found(
         &parsed.program,
         &parsed.interner,
         &beside_seen(parsed, beside, view),
+        shared,
+        at,
         &across.foreign.iter().collect::<Vec<_>>(),
         &across.taken,
         &across.returns,
@@ -1025,6 +1064,58 @@ fn beside_seen<'a>(
             .filter(|p| !std::ptr::eq(**p, parsed))
             .map(|p| p.bounds_beside())
             .collect(),
+    }
+}
+
+/// What every walk of a package, handed it whole, reads alike (#5048).
+pub type Alike = Arc<BoundsShared>;
+
+/// The tables of the package `units` under its ledger `own` and `library`.
+pub fn alike(
+    own: &crate::contracts::Ledger,
+    library: &crate::contracts::Ledger,
+    units: &[&Parsed],
+) -> Alike {
+    let besides: Vec<_> = units.iter().map(|unit| unit.bounds_beside()).collect();
+    Arc::new(nikaia_compiler::bounds_frame::bounds_shared(
+        &[own, library],
+        &besides,
+    ))
+}
+
+/// The tables every walk of `hashed`'s package reads alike, with
+/// `parsed`'s place in them; none where a `view` is all the walk may read.
+fn alike_of<'a>(
+    parsed: &Parsed,
+    view: Option<&WalkView>,
+    hashed: &'a Hashed,
+) -> Option<(&'a Alike, i64)> {
+    if view.is_some() {
+        return None;
+    }
+    let at = place_among(parsed, hashed.units)?;
+    let tables = hashed
+        .shared
+        .get_or_init(|| alike(hashed.ledger, hashed.library, hashed.units));
+    Some((tables, at))
+}
+
+/// Where `parsed` stands among a package's files.
+pub fn place_among(parsed: &Parsed, units: &[&Parsed]) -> Option<i64> {
+    units
+        .iter()
+        .position(|unit| std::ptr::eq(*unit, parsed))
+        .map(|at| at as i64)
+}
+
+/// The tables a walk is handed and its file's place in them, -1 for none.
+fn alike_handed(alike: Option<(&Alike, i64)>) -> (Alike, i64) {
+    match alike {
+        Some((tables, at)) => (tables.clone(), at),
+        None => (
+            Arc::new(nikaia_compiler::bounds_frame::bounds_unshared()),
+            -1,
+        ),
     }
 }
 
@@ -1295,6 +1386,9 @@ pub struct Hashed<'a> {
     index: std::sync::OnceLock<nikaia_compiler::walk_view::WalkIndex>,
     own_words: std::sync::OnceLock<nikaia_compiler::walk_view::WalkLedger>,
     library_words: std::sync::OnceLock<nikaia_compiler::walk_view::WalkLedger>,
+    /// What every walk handed the package whole reads alike, built by the
+    /// first of them ([`alike_of`], #5048).
+    shared: std::sync::OnceLock<Arc<BoundsShared>>,
 }
 
 /// The layers' addresses, each key's part of what is read, and the sum.
@@ -1320,14 +1414,13 @@ impl<'a> Hashed<'a> {
             index: std::sync::OnceLock::new(),
             own_words: std::sync::OnceLock::new(),
             library_words: std::sync::OnceLock::new(),
+            shared: std::sync::OnceLock::new(),
         }
     }
 
     /// Where `parsed` stands among the package's files.
     fn place_of(&self, parsed: &Parsed) -> Option<usize> {
-        self.units
-            .iter()
-            .position(|unit| std::ptr::eq(*unit, parsed))
+        place_among(parsed, self.units).map(|at| at as usize)
     }
 }
 
@@ -1423,6 +1516,7 @@ pub fn proven_asked(
         parsed,
         beside,
         None,
+        None,
         facts,
         ledgers,
         nonnegative,
@@ -1448,6 +1542,7 @@ pub fn proven_opened(
     beside: &[&Parsed],
     facts: &crate::check::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
+    alike: Option<(&Alike, i64)>,
 ) -> BTreeMap<i64, String> {
     let mut question = question_of(parsed, beside, facts, ledgers);
     question.push(u64::from(crate::proofs::book_open()));
@@ -1465,6 +1560,7 @@ pub fn proven_opened(
         parsed,
         beside,
         None,
+        alike,
         facts,
         ledgers,
         &BTreeSet::new(),
@@ -1492,6 +1588,7 @@ fn proven_run(
     parsed: &Parsed,
     beside: &[&Parsed],
     view: Option<&WalkView>,
+    alike: Option<(&Alike, i64)>,
     facts: &crate::check::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
     nonnegative: &BTreeSet<i64>,
@@ -1503,6 +1600,7 @@ fn proven_run(
     let counters = std::cell::RefCell::new(HashMap::new());
     let fold_below = std::cell::RefCell::new(BTreeMap::new());
     let across = across_seen(parsed, view);
+    let (shared, at) = alike_handed(alike);
     let seen = ledgers_seen(view, ledgers);
     let seen: Vec<_> = seen.iter().collect();
     let none = Found {
@@ -1518,6 +1616,8 @@ fn proven_run(
         // this file among them, and read beside itself each field it declares
         // is "declared in a file beside", no rule's candidate (#2447).
         &beside_seen(parsed, beside, view),
+        shared,
+        at,
         &across.foreign.iter().collect::<Vec<_>>(),
         &across.taken,
         across.own.is_some(),

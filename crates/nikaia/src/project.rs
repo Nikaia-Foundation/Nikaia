@@ -1656,6 +1656,10 @@ struct Checking {
     /// name, and what each promised. `modules` and `promised` are then without
     /// those, which no file the program wrote may name.
     copied: Option<(BTreeSet<String>, Ledger)>,
+    /// What the bounds walks of the program's own units read alike, built
+    /// once for the check by the first of them (#5048); `None` where the
+    /// library could not be read, which each unit's check then says.
+    alike: std::sync::OnceLock<Option<crate::bounds::Alike>>,
 }
 
 type HostResult<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -1701,6 +1705,20 @@ fn check_unit_of(
             },
         ),
         _ => (&checking.modules, &checking.promised, around),
+    };
+    // A unit `taken` is checked against a ledger of its own.
+    let around = Around {
+        alike: match taken || around.beside.len() < 2 {
+            true => None,
+            false => checking
+                .alike
+                .get_or_init(|| {
+                    let library = foreign_library(around.foreign).ok()?;
+                    Some(crate::bounds::alike(promised, &library, around.beside))
+                })
+                .as_ref(),
+        },
+        ..around
     };
     // Which ledger (issue #159) is Nikaia's (`project_check.nika`).
     let contracts = nikaia_compiler::project_check::project_check_contracts_of(
@@ -2322,6 +2340,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             promised,
             facts_reusable,
             copied,
+            alike: std::sync::OnceLock::new(),
         });
         *self.checked_facts.borrow_mut() = BTreeMap::new();
         *self.par_sites.borrow_mut() = Vec::new();
@@ -2361,6 +2380,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             reads: self.reads,
             tested: &checking.tested,
             package: None,
+            alike: None,
         };
         let lsp = diagnostics::is_collecting();
         let keep = checking.facts_reusable && unit.package.is_none();
@@ -2471,6 +2491,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             reads: self.reads,
             tested: &checking.tested,
             package: None,
+            alike: None,
         };
         let program = &*program;
         // **The package's own units**, on every core with the build's book
@@ -2948,6 +2969,9 @@ pub struct Around<'a> {
     /// them** (#2685, #3110), for an own unit checked against
     /// `checking.promised`; `None` where each check works it out itself.
     pub package: Option<&'a check::PackageFacts<'a>>,
+    /// What the bounds walks of the program's own units read alike
+    /// (`Checking::alike`), for a unit checked against `checking.promised`.
+    pub alike: Option<&'a crate::bounds::Alike>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2979,6 +3003,7 @@ pub fn check(
         reads,
         tested,
         package: package_facts,
+        alike,
     } = around;
     let host = CheckHost {
         parsed,
@@ -2994,6 +3019,7 @@ pub fn check(
         foreign,
         tested,
         package_facts,
+        alike,
         // A check made without its steps is made again (ADR-check-walk-v1 D1).
         before: std::cell::RefCell::new(before.filter(|_| !crate::proofs::walks_asked())),
         facts: std::cell::RefCell::new(None),
@@ -3040,6 +3066,8 @@ struct CheckHost<'a> {
     tested: &'a BTreeSet<String>,
     /// The package's facts made once for its own units (#2685, #3110).
     package_facts: Option<&'a check::PackageFacts<'a>>,
+    /// What the bounds walks of those units read alike (#5048).
+    alike: Option<&'a crate::bounds::Alike>,
     /// The check asked already with these inputs (#727), taken once.
     before: std::cell::RefCell<Option<check::Checked>>,
     /// The walk's facts, for the caller's `facts_out`.
@@ -3088,6 +3116,7 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
                 facts,
                 self.own,
                 &self.library,
+                self.alike,
                 refuses,
             ),
             None => Vec::new(),

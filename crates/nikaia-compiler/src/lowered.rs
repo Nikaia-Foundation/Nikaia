@@ -3479,7 +3479,7 @@ pub mod bounds_derived {
 }
 pub mod bounds_frame {
     #[allow(unused_imports)]
-    pub use super::{FieldsSeen, BoundsBeside, bounds_beside};
+    pub use super::{BoundsShared, BoundsSharedMethod, bounds_unshared, bounds_shared, FieldsSeen, BoundsBeside, bounds_beside};
 }
 pub mod bounds_height {
     #[allow(unused_imports)]
@@ -4443,6 +4443,7 @@ pub mod nkpkg {
 pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
     all.extend(ast_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(bounds_frame_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(bounds_proven_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(bounds_rules_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(check_tree_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -4511,4 +4512,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "28b8d0485cee764c6027b521e2ae1face62ad40684413f9ad8b270981f8cca6d";
+pub const LOWERED_DIGEST: &str = "28f571eb5905276ad57c1dab77199cd0265d7066d6db77b7003acff6ec056fd8";

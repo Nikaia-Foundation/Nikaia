@@ -244,14 +244,26 @@ fn derived_defined(
 	return names
 }
 
-/// [`DerivedMet`] of `program`, asked of each file in `beside`.
+/// [`DerivedMet`] of `program`, asked of each file in `beside`, or of what
+/// `around` shares of them all.
 fn derived_met(
 	program: ref Program,
 	beside: ref Vec[ref BoundsBeside],
+	around: ref Around,
 	words: ref winnow_grammar::InternerContext,
 ) -> DerivedMet {
 	let mut met = DerivedMet { called: collections::BTreeSet(), valued: collections::BTreeSet() }
+	let at = around.shared_at
 	for name in derived_defined(program, words) {
+		if at >= 0 {
+			if shared_beside(around.shared.called, name, at) {
+				met.called.insert(name.clone())
+			}
+			if shared_beside(around.shared.valued, name, at) {
+				met.valued.insert(name.clone())
+			}
+			continue
+		}
 		for other in beside {
 			if !other.names.contains(name) {
 				continue

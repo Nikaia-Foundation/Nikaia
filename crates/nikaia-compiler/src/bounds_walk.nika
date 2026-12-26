@@ -4747,7 +4747,9 @@ fn bounding_known_of(
 	// asked again never has the facts it had before.
 	let read = bounding_apart_read(walk, asked, all)
 	for (name, axiom) in walk.axioms {
-		if !walk.unsized_names.contains(name) && !bounding_apart_unread(walk, name, read) && bounding_axiom_stands(walk, facts, name) {
+		if !walk.unsized_names.contains(name)
+			&& !bounding_apart_unread(walk, name, read)
+			&& bounding_axiom_stands(walk, facts, name) {
 			for fact in axiom {
 				all.push(fact)
 			}
@@ -4854,7 +4856,8 @@ fn bounding_apart_unread(walk: ref BoundsWalk, name: String, read: ref Vec[bool]
 		return false
 	}
 	let id = walk.arena.variable_id(name) ?? return false
-	return !bounding_was_read(read, id) && (walk.apart.contains_key(id) || walk.ensuring.contains_key(id))
+	return !bounding_was_read(read, id)
+		&& (walk.apart.contains_key(id) || walk.ensuring.contains_key(id))
 }
 
 /// The axiom `held` of the number of its own `name`, which says only what
@@ -6619,7 +6622,7 @@ fn bounding_pushed(
 	if method != "push"
 		|| args.len() != 1
 		|| name.contains("[")
-		|| context.around.changing_receivers.contains(method)
+		|| around_receiver(context.around, method)
 		|| facts.ints.contains(name) {
 		return null
 	}
@@ -7059,7 +7062,7 @@ fn bounding_grown_inner(
 	context: ref BoundsContext,
 	words: ref winnow_grammar::InternerContext,
 ) -> String? {
-	if !only_adds(method) || context.around.changing_receivers.contains(method) {
+	if !only_adds(method) || around_receiver(context.around, method) {
 		return null
 	}
 	return match receiver {
@@ -19122,7 +19125,15 @@ fn bounding_expr_walked(
 					words,
 				)
 				let key = bounding_variable(func, words) ?? ""
-				bounding_by_frame(walk, facts, given, func, args, context.around.lands[key], words)
+				bounding_by_frame(
+					walk,
+					facts,
+					given,
+					func,
+					args,
+					around_lands(context.around, key),
+					words,
+				)
 				let handed = frame_handed(args, words)
 				rules_places_given(
 					walk,
@@ -19672,11 +19683,11 @@ fn bounding_method_call(
 	if walk.checking {
 		let mut handed: Vec[String] = []
 		let mut hands: Vec[i64] = []
-		if context.around.changing_receivers.contains(method) {
+		if around_receiver(context.around, method) {
 			// An inner list (`t.col[c]`) is part of its list (ADR-prover-found-facts-v1 D7).
 			handed.push(path_of(receiver, words) ?? rules_inner_of(receiver, words) ?? "self")
 		}
-		if context.around.changing_methods.contains(method) {
+		if around_changes(context.around, method) {
 			for at in 0..<args.len() {
 				if changes_argument(context.around, method, at) {
 					hands.push(at)
@@ -19704,7 +19715,15 @@ fn bounding_method_call(
 	if frame != null {
 		let known = frame ?? nothing_changed()
 		let key = f"{context.std_receivers.get(node_key(call)) ?? ""}::{method}"
-		bounding_by_frame(walk, facts, known, receiver, args, context.around.lands[key], words)
+		bounding_by_frame(
+			walk,
+			facts,
+			known,
+			receiver,
+			args,
+			around_lands(context.around, key),
+			words,
+		)
 		let written = frame_at_call(known, receiver_path, frame_handed(args, words))
 		rules_span_flush(walk, facts, ask)
 		rules_after_call(walk, facts, call, path_of(receiver, words), context, false, written)
@@ -19723,7 +19742,7 @@ fn bounding_method_call(
 	let grown = bounding_grown_inner(receiver, method, context, words)
 	if grown != null {
 		bounding_forget_element(walk, facts, grown ?? "", false)
-	} else if context.around.changing_receivers.contains(method) || !keeps_length(method) {
+	} else if around_receiver(context.around, method) || !keeps_length(method) {
 		bounding_forget_aliases(walk, facts, receiver, words)
 	}
 	if receiver_path != null {
@@ -19768,7 +19787,7 @@ fn bounding_method_call(
 		if pushed != null {
 			bounding_forget_pushed(walk, facts, name)
 			bounding_push(walk, facts, pushed ?? 0)
-		} else if context.around.changing_receivers.contains(method) || !keeps_length(method) {
+		} else if around_receiver(context.around, method) || !keeps_length(method) {
 			bounding_forget_parts(walk, facts, name)
 		} else if !keeps_items(method) {
 			// One that moves or overwrites its items (`sort`, `fill`) changes
@@ -19800,7 +19819,7 @@ fn bounding_method_call(
 	// **Only a `mut` parameter changes what it is handed** (ADR-views-v5 D3):
 	// every other argument is `ref`, or a `Bytes` or a text view that no
 	// method changes (ADR-320), and keeps its length and its values.
-	if context.around.changing_methods.contains(method) {
+	if around_changes(context.around, method) {
 		for at in 0..<args.len() {
 			if !changes_argument(context.around, method, at) {
 				continue
@@ -20841,14 +20860,14 @@ fn changed_by_method(
 	// changes nothing of the list, whichever of `std`'s methods it is; only
 	// one of the program's own may take its receiver `mut`.
 	let on = context.std_receivers.get(node_key(call)) ?? ""
-	if is_whole_number(on) && !context.around.changing_receivers.contains(method) {
+	if is_whole_number(on) && !around_receiver(context.around, method) {
 		changed_by_arguments(method, args, context, words, out)
 		return
 	}
 	let grown = bounding_grown_inner(receiver, method, context, words)
 	if grown != null {
 		out.elements.insert(grown ?? "")
-	} else if context.around.changing_receivers.contains(method) || !keeps_length(method) {
+	} else if around_receiver(context.around, method) || !keeps_length(method) {
 		bounding_element_changed(receiver, words, out)
 	}
 	let receiver_path = path_of(receiver, words)
@@ -20863,7 +20882,7 @@ fn changed_by_method(
 		// A method that may change its receiver changes the paths of fields
 		// from it (ADR-prover-walk-v1 D3); one that moves or overwrites its items,
 		// each element read by its index (D33).
-		if context.around.changing_receivers.contains(method) || !keeps_length(method) {
+		if around_receiver(context.around, method) || !keeps_length(method) {
 			out.parts.insert(name)
 		} else if !keeps_items(method) {
 			out.elements.insert(f"{name}|*|")
@@ -20881,7 +20900,7 @@ fn changed_by_arguments(
 	words: ref winnow_grammar::InternerContext,
 	mut out: BoundsChanged,
 ) {
-	if !context.around.changing_methods.contains(method) {
+	if !around_changes(context.around, method) {
 		return
 	}
 	for at in 0..<args.len() {
@@ -20907,7 +20926,7 @@ fn changed_by_arguments(
 /// frame.
 fn called_frame(call: ref Expr, method: String, context: ref BoundsContext) -> BoundsChanged? {
 	let owner = context.std_receivers.get(node_key(call)) ?? return null
-	return context.around.frames.get(f"{owner}::{method}")?.clone()
+	return around_frame(context.around, f"{owner}::{method}")
 }
 
 /// The frame of the free function a call names.
@@ -20917,7 +20936,7 @@ fn called_function_frame(
 	words: ref winnow_grammar::InternerContext,
 ) -> BoundsChanged? {
 	let name = bounding_variable(func, words) ?? return null
-	return context.around.frames.get(name)?.clone()
+	return around_frame(context.around, name)
 }
 
 /// The paths of fields a call hands its callee, by position.
