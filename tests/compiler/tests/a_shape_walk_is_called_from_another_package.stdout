@@ -1,0 +1,24 @@
+other shelf
+number count
+<shelfcount2
+<shelfcount2 <shelfcount2 2
+Books 4
+shown=on north;counted=1;
+<deep2 (<shelfcount2 <shelfcount2 2)
+<shelfcount2 <ink2
+exit 0
+running 1 test
+test "a test block calls it" (src/main.nika:23) ... ok
+
+test result: ok. 1 passed; 0 failed
+exit 0
+error[NK1110]: You can't use `secret` from here: it's private to `walks`.
+  --> TMP/app/src/other.nika:5:39
+   |
+ 5 | fn beside(_books: ref Books) -> i64 { return walks::secret(Pens { ink: 1 }) }
+   |                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Everything is private to its package unless it's declared `pub`.
+   = help: Write `pub fn secret` in `walks`, or use something it makes public.
+1 type error
+exit 1

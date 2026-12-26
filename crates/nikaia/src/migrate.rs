@@ -194,7 +194,7 @@ fn keeps_in_package(file: &Path) -> Result<Package> {
     if crate::parser::complete_package(&mut refs).is_err() {
         return Ok(Package::None);
     }
-    crate::text_tiers::refine_package(&mut refs);
+    crate::text_tiers::refine_package(&mut refs, Default::default());
     drop(refs);
     let shared: Vec<&Parsed> = units.iter().collect();
     let (ledger, checked) = Ledger::infer_package_checked(&shared, std_ledger());

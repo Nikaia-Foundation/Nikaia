@@ -515,6 +515,10 @@ impl CheckState {
 		}
 		let found = self.binding(root) ?? return false
 		let mut a_parameter = false
+		// `h` of `let h = self.headers.iter().find(…) ?? return null` is one too.
+		if self.flow.lent_elements.contains(found.id) {
+			return true
+		}
 		if found.without_mut != null {
 			let held = found.without_mut ?? return false
 			a_parameter = held.kind == CheckKind::Parameter
@@ -530,6 +534,26 @@ impl CheckState {
 			else => false,
 		}
 		return a_parameter && a_view
+	}
+
+	/// Whether a list a `for` walks, as written, is a field inside a borrowed
+	/// `self`, a lent parameter or another such element: `self.headers`,
+	/// `row.cells`. Its elements are places of what lent it. Asked where the
+	/// `for` binds, so the names in the path are the ones it reads.
+	fn a_list_inside_a_loan(ref self, list: String) -> bool sync {
+		if !list.contains(".") {
+			return false
+		}
+		let root = a_root_segment(list)
+		if root == "self" {
+			return self.borrowing_self
+		}
+		let found = self.binding(root) ?? return false
+		let held = found.without_mut ?? return false
+		if held.kind == CheckKind::Loop {
+			return self.flow.lent_elements.contains(found.id)
+		}
+		return held.kind == CheckKind::Parameter && found.ty.is_a_view()
 	}
 
 	/// A parameter written `ref` that holds a list: `ns` of `ns: ref Vec[N]`.

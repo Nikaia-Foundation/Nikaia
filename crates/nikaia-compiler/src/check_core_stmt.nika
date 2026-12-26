@@ -245,21 +245,22 @@ fn check_core_stmt_got(state: ref CheckState, world: ref CheckWorld, value: ref 
 /// of it** (#1112): `let found = m.get(k) ?? return` binds the reference a
 /// `std` list's or map's read hands back (the binding's `view_of`, #1044),
 /// and so does that `??` of a `std` `get` itself; a `get` the program
-/// declares hands back what it says. Only where the element neither copies
-/// nor is text: those are #947's (`copied_jump_reads`). `ty` is the side's type.
+/// declares hands back what it says. Only where the element doesn't copy:
+/// those are #947's (`copied_jump_reads`). A `String` is the `&Text` as any
+/// other element is. `ty` is the side's type.
 fn check_core_stmt_got_compared(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	side: ref Expr,
 	ty: ref Ty,
 ) -> bool sync {
-	if ty.is_open() || ty.is_a_view() || check_owned_text(ty) || !state.takes_away(world, ty) {
+	if ty.is_open() || ty.is_a_view() || !state.takes_away(world, ty) {
 		return false
 	}
 	return match side {
 		Expr::Variable(name, _) => {
 			let local = state.binding(world.words.resolve(name)) ?? return false
-			local.view_of != ""
+			local.view_of != "" || state.flow.got_texts.contains(local.id)
 		}
 		Expr::Coalesce { value: read, fallback, .. } => state.flow.std_gets.contains(id_of(read) as i64)
 			&& state.leaves(world, fallback),
@@ -344,6 +345,26 @@ fn check_core_stmt_a_lent_list_read(
 	return match value {
 		Expr::Coalesce { value: read, fallback, .. } => state.flow.lent_list_reads.contains(id_of(read) as i64)
 			&& state.leaves(world, fallback),
+		else => false,
+	}
+}
+
+/// An element read out of a list something lent holds, past a jump: `let h =
+/// self.headers.iter().find(…) ?? return null` (ADR-views-v5 D5).
+fn check_core_stmt_a_struct_read_off_a_loan(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	return match value {
+		Expr::Coalesce { value: read, fallback, .. } => {
+			if !state.leaves(world, fallback) {
+				return false
+			}
+			let list = list_read_for_one(read, world.words) ?? return false
+			let path = dotted_path(world, list) ?? return false
+			state.a_lent_list_parameter(path) || state.a_list_inside_a_loan(path)
+		},
 		else => false,
 	}
 }
@@ -3344,6 +3365,10 @@ fn check_core_stmt_let[H: CheckHost](
 	if ty == null {
 		literal = check_core_stmt_literal(value)
 	}
+	// An element read out of a loan's list past a jump is a place of the loan.
+	if !mutable && ty == null && check_core_stmt_a_struct_read_off_a_loan(state, world, value) {
+		state.flow.lent_elements.insert(id)
+	}
 	let mut without_mut: CheckImmutable? = null
 	if !mutable {
 		let mut kind = CheckKind::Let
@@ -3412,6 +3437,16 @@ fn check_core_stmt_let[H: CheckHost](
 		&& local.ty.is_open()
 		&& check_core_stmt_a_lambda(value) {
 		state.flow.untyped_lambdas.insert(local.id)
+	}
+	// **A text got past a jump is the `&Text` below** (#4654), though its type
+	// here is the `String`: compared with one, it is read through `*`.
+	if !mutable
+		&& ty == null
+		&& (got || got_by_a_match)
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& check_owned_text(local.ty) {
+		state.flow.got_texts.insert(local.id)
 	}
 	local.constant = constant
 	// **An option a `let` binds from names bound lent is lent too** (Part I
@@ -5897,6 +5932,10 @@ fn check_core_stmt_for[H: CheckHost](
 		if !lent {
 			state.a_name_kept_to_its_end(world, id_of(iter) as i64, local)
 		}
+		// An element of a list a field of a loan holds is a place of the loan.
+		if state.a_list_inside_a_loan(walked_list) {
+			state.flow.lent_elements.insert(id)
+		}
 		if walked_empty.0 >= 0 {
 			local.empty_list = walked_empty.0
 			if bindings.len() == 1 {
@@ -6391,21 +6430,37 @@ fn check_core_stmt[H: CheckHost](
 			assigned
 		},
 		Stmt::While { cond, body } => check_core_stmt_while(state, world, host, cond, body, span),
-		Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => check_core_stmt_for(
-			state,
-			world,
-			host,
-			bindings,
-			shape,
-			mutable,
-			mut_names,
-			iter,
-			body,
-			handler,
-			caught,
-			armed,
-			span,
-		),
+		Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => {
+			// **The loop's field is the walked parameter's** (ADR-304 D4), for
+			// a turn of another one to leave it alone (#4711).
+			let headed = check_core_walk_headed(state, world, iter)
+			let before = state.flow.turn_bindings.clone()
+			if headed != "" {
+				for name in bindings {
+					state.flow.turn_bindings.insert(
+						world.words.resolve(name).clone(),
+						headed.clone(),
+					)
+				}
+			}
+			let walked = check_core_stmt_for(
+				state,
+				world,
+				host,
+				bindings,
+				shape,
+				mutable,
+				mut_names,
+				iter,
+				body,
+				handler,
+				caught,
+				armed,
+				span,
+			)
+			state.flow.turn_bindings = before
+			walked
+		},
 		Stmt::Return(value) => check_core_stmt_return(state, world, host, value, span),
 		Stmt::Break => check_core_stmt_jump(state, "break", span),
 		Stmt::Continue => check_core_stmt_jump(state, "continue", span),

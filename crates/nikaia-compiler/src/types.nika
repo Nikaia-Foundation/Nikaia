@@ -8,8 +8,8 @@
 
 use std::collections
 
-// The bounds `T: Struct` and `T: Enum` name a shape, not a trait.
-comptime SHAPE_BOUNDS: Array[ref String, 2] = ["Struct", "Enum"]
+// The bounds `T: Struct`, `T: Enum` and `F: Fn` name a shape, not a trait.
+comptime SHAPE_BOUNDS: Array[ref String, 3] = ["Struct", "Enum", "Fn"]
 
 // The bounds `T: Eq`, `T: Ord` and `T: Clone` name what a type can do, and
 // the language answers them (ADR-traits-order-v1, Part I 4.7, #1245), as it does the two
