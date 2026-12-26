@@ -84,7 +84,7 @@ pub fn sv_sound_input(query: ref logic::SvQuery, c: u32, a: ref Vec[bigint::BigI
 pub fn sv_sound_learn(
 	atoms: ref Vec[logic::SvAtom],
 	entries: ref Vec[logic::SvEntry],
-	mut value: Vec[i64],
+	mut value: Vec[u8],
 	lits: ref Vec[u32],
 	hints: ref Vec[u32],
 	a: ref Vec[bigint::BigInt],
@@ -276,7 +276,7 @@ pub fn sv_sound_xor_clause(
 	atoms: ref Vec[logic::SvAtom],
 	entries: ref Vec[logic::SvEntry],
 	mut odd_in: Vec[bool],
-	mut value: Vec[i64],
+	mut value: Vec[u8],
 	lits: ref Vec[u32],
 	ids: ref Vec[u32],
 	a: ref Vec[bigint::BigInt],
@@ -367,7 +367,14 @@ test "the learn rule's claim holds on an accepted step" {
 	let entries = sv_sound_test_clause_entries()
 	let pos0 = logic::sv_check_test_pos(0)
 	for xs in [[0, 0], [-2, 7]] {
-		assert(sv_sound_learn(clauses.atoms, entries, [0, 0], [pos0], [0, 1], sv_sound_test_a(xs)))
+		assert(sv_sound_learn(
+			clauses.atoms,
+			entries,
+			[0, 0, 0, 0],
+			[pos0],
+			[0, 1],
+			sv_sound_test_a(xs),
+		))
 	}
 }
 
@@ -513,7 +520,7 @@ test "the xor clause rule's claim holds on an accepted step" {
 			atoms,
 			xors,
 			[false, false, false],
-			[0, 0, 0],
+			[0, 0, 0, 0, 0, 0],
 			lits,
 			[0],
 			sv_sound_test_a(xs),
