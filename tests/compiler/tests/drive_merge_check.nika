@@ -74,24 +74,32 @@ fn main() throws {
 	}
 	// A step the kernel killed beside the others (out of memory) runs again,
 	// alone, and that run is judged.
-	println("== clippy killed once")
+	println("== clippy and a check of unproved killed once")
 	fs::write("red", tmp, "")
 	let once = f"\ncase \"$*\" in clippy*) [ -e {work}/killed ] || {{ touch {work}/killed; echo '(signal: 9, SIGKILL: kill)'; exit 101; }} ;; esac\n"
 	fs::write("bin/cargo", tmp, stub.replace("WORK/", f"{work}/") + once)
+	// scripts/unproved.nika names its killed `nikaia check` by the exit alone.
+	let child = f"\ncase \"$*\" in *unproved*) [ -e {work}/child ] || {{ touch {work}/child; echo 'src: nikaia check failed, exit -1:'; exit 1; }} ;; esac\n"
+	fs::write("target/fast/nikaia", tmp, stub.replace("WORK/", f"{work}/") + child)
 	sh(work, "rm -f ran target/drive-work*")
 	let killed = process::command(
 		toolchain(),
 		["run", drive.clone(), "--", "--merge-check", "HEAD~1"],
 	).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", cargo).run()
+	// The two run beside each other: sorted here, without the seconds.
+	let mut judged: Vec[String] = []
 	for line in killed.stdout.split("\n") {
-		if line.starts_with("LOCAL ") && line.contains("clippy") {
-			println(line.split(" (").collect()[0])
+		if line.starts_with("LOCAL ") && (line.contains("clippy") || line.contains("unproved")) {
+			judged.push(line.split(" (").collect()[0].clone())
 		} else if line.starts_with("CHECK ") {
-			println(line)
+			judged.push(line.clone())
 		}
 	}
+	judged.sort()
+	println(judged.join("\n"))
 	println(f"exit {killed.code}, steps run: {sh(work, "wc -l < ran")}")
 	fs::write("bin/cargo", tmp, stub.replace("WORK/", f"{work}/"))
+	fs::write("target/fast/nikaia", tmp, stub.replace("WORK/", f"{work}/"))
 	// A step runs only where the batch changes what it reads.
 	for file in ["notes.nika", "tests/samples/a.nika", "crates/nikaia-std/a.rs"] {
 		sh(

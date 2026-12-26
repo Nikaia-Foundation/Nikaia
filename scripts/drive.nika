@@ -2824,7 +2824,8 @@ fn drive_beside_start(name: String, title: String, command: String) -> DriveBesi
 // Judges those of the steps BESIDE that have ended (drive_judged) and takes
 // them out. One in which the kernel killed a process (SIGKILL: the steps side
 // by side ran out of memory) is not judged: it goes to AGAIN, its title and
-// command, to run alone when the others have ended.
+// command, to run alone when the others have ended. A script's own child that
+// was killed shows as its exit -1 alone (scripts/unproved.nika's check).
 fn drive_beside_judged(
 	mut reds: ref Vec[(String, String)],
 	mut beside: ref Vec[DriveBeside],
@@ -2841,7 +2842,8 @@ fn drive_beside_judged(
 		// The suite and the merges build into target/fast and the tree target,
 		// never target/release (#3668).
 		if b.name == "perfgate" { drive_drop_incremental("target/release", "the perf gate") }
-		if !ok && said.contains("(signal: 9, SIGKILL") {
+		let killed = said.contains("(signal: 9, SIGKILL") || said.contains("nikaia check failed, exit -1:")
+		if !ok && killed {
 			drive_log(f"LOCAL KILLED {b.title} ({drive_now() - b.began} s): it runs again, alone")
 			again.push((b.title.clone(), b.command.clone()))
 			continue

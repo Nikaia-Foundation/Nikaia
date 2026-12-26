@@ -120,13 +120,17 @@ cargo build --profile fast -p nikaia
 build is red
 
 exit 1, steps run: 1
-== clippy killed once
-LOCAL clippy
-LOCAL KILLED cargo clippy --all-targets
-LOCAL cargo clippy --all-targets
-LOCAL GREEN cargo clippy --all-targets
+== clippy and a check of unproved killed once
 CHECK green
-exit 0, steps run: 16
+LOCAL GREEN cargo clippy --all-targets
+LOCAL GREEN nikaia run scripts/unproved.nika -- --check
+LOCAL KILLED cargo clippy --all-targets
+LOCAL KILLED nikaia run scripts/unproved.nika -- --check
+LOCAL cargo clippy --all-targets
+LOCAL clippy
+LOCAL nikaia run scripts/unproved.nika -- --check
+LOCAL unproved checks
+exit 0, steps run: 17
 == notes.nika: check-adr-refs
 == tests/samples/a.nika: check-adr-refs interpret
 == crates/nikaia-std/a.rs: check-adr-refs fmt interpret page-examples logic-sound workspace clippy wasm32
