@@ -5640,7 +5640,7 @@ fn drive_check_targets(wt: String) -> (String, String) {
 // The packages built in the check worktree WT whose list of sources names the
 // merge's tree, `ledger-tree`: a check from before #5415 left them.
 fn drive_check_mixed(wt: String) -> Vec[String] throws {
-	let listed = process::command("sh", ["-c", "grep -rlsaF --include='dep-*' ledger-tree target/fast/build"]).dir(wt).run().stdout
+	let listed = process::command("sh", ["-c", "grep -rlsaF --include='dep-*' ledger-tree target/fast/build | LC_ALL=C sort"]).dir(wt).run().stdout
 	let mut mixed: Vec[String] = []
 	for line in listed.split("\n") {
 		let name = (line.strip_prefix("target/fast/build/") ?? "").split("/").collect()[0].clone()
