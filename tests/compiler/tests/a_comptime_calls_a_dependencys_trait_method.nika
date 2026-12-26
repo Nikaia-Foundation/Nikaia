@@ -1,0 +1,58 @@
+// A `comptime` calls a method a dependency's trait gives a dependency's type
+// (ADR-321 D13): the build-time program brings the trait into scope, and a
+// trait its value does not reach is left out of it (#4691).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn package(tmp: ref fs::Root, name: String, dependencies: String, source: String) throws {
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/{name}/src"]).run()
+	let head = f"[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n"
+	fs::write(f"{name}/nikaia.toml", tmp, f"{head}\n[dependencies]\n{dependencies}")
+	fs::write(f"{name}/src/main.nika", tmp, source)
+}
+
+fn ran(tmp: ref fs::Root, name: String) throws {
+	let app = f"{tmp.path().to_text()}/{name}"
+	let out = process::command(toolchain(), ["run"]).dir(app).env("RUST_BACKTRACE", "0").run()
+	println(f"{name} (exit {out.code}):\n{out.stdout.trim()}")
+	if out.code != 0 {
+		println(out.stderr.trim())
+	}
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	package(tmp, "lib", "", LIB)
+	package(tmp, "app", "lib = { path = \"../lib\" }\n", APP)
+	ran(tmp, "app")
+}
+
+comptime LIB: ref String = "pub trait Doubled { fn twice(ref self) -> i64 sync }
+pub trait Unused { fn other(ref self) -> i64 sync }
+
+pub struct Pair { pub a: i64 }
+
+impl Doubled for Pair { fn twice(ref self) -> i64 sync { return self.a * 2 } }
+
+pub fn pair() -> Pair sync { return Pair { a: 21 } }
+"
+
+comptime APP: ref String = "use lib
+
+comptime V: i64 = lib::pair().twice()
+
+fn main() throws {
+	println(V)
+	println(lib::pair().a)
+}
+"

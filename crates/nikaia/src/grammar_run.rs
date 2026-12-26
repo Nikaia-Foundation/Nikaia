@@ -59,14 +59,7 @@ pub struct Ask<'a> {
     pub units: &'a [&'a Parsed],
 }
 
-thread_local! {
-    /// The grammars this thread is running, innermost last — a ring rather
-    /// than a depth, because the message names what it found. A worker starts
-    /// with its parent's ([`crate::comptime_run::Carried`]).
-    pub(crate) static RUNNING: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
-}
-
-/// Where a build compiles the parsers it runs.
+/// Where a build compiles the parsers it runs, and the guard against nesting.
 ///
 /// **One per build**, carried with the rest of what a build may do while it
 /// builds. A check handed none builds in the shared one, `user_cache_dir()/
@@ -162,19 +155,24 @@ impl BuildTimeDir {
         // **A grammar run inside a grammar run is refused**, because the inner
         // one would compile a compiler. The sub-project carries no item-level
         // `comptime`, so what reaches here is one inside a body.
-        // **This thread's runs only**: the units of a program are proved on
-        // every core, and two of them running a grammar at once are no nest.
-        if let Some(outer) = RUNNING.with(|held| held.borrow().first().cloned()) {
+        let place = std::ptr::from_ref(self) as usize;
+        if let Some(outer) = running()
+            .into_iter()
+            .find_map(|(of, grammar)| (of == place).then_some(grammar))
+        {
             return Err(Wall::InsideAnother { outer });
         }
-        RUNNING.with(|held| held.borrow_mut().push(ask.grammar.to_text()));
         let host = Host {
             parsed,
             ask,
             refused: RefCell::new(None),
+            building: RefCell::new(None),
         };
-        let outcome = block_on(grammar_run_compile_and_run(&host, at, ask.input));
-        RUNNING.with(|held| held.borrow_mut().pop());
+        let mut inside = running();
+        inside.push((place, ask.grammar.to_text()));
+        let outcome = running_within(inside, || {
+            block_on(grammar_run_compile_and_run(&host, at, ask.input))
+        });
         // **The driver's own refusal comes back as it was**: the lowered
         // function sees only that the driver threw, and the host kept why.
         match (host.refused.into_inner(), outcome) {
@@ -184,6 +182,39 @@ impl BuildTimeDir {
     }
 }
 
+thread_local! {
+    /// **The grammar runs this thread is inside of**, outermost first, each
+    /// with the build-time directory it runs in. **One per thread** (#5432):
+    /// the files of a program are checked side by side, and a run of another
+    /// file's grammar is beside this one, not around it. A run's own workers
+    /// take it along ([`crate::comptime_run::Carried`]).
+    static RUNNING: RefCell<Vec<(usize, String)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The grammar runs this thread is inside of.
+pub(crate) fn running() -> Vec<(usize, String)> {
+    RUNNING.with(|held| held.borrow().clone())
+}
+
+/// `run` inside the grammar runs `inside`, and what was set before put back
+/// after, where `run` panics too.
+pub(crate) fn running_within<R>(inside: Vec<(usize, String)>, run: impl FnOnce() -> R) -> R {
+    struct Before(Vec<(usize, String)>);
+    impl Drop for Before {
+        fn drop(&mut self) {
+            RUNNING.with(|held| held.replace(std::mem::take(&mut self.0)));
+        }
+    }
+    let _before = Before(RUNNING.with(|held| held.replace(inside)));
+    run()
+}
+
+/// **One parser is built and run at a time** (#5432): two files that run the
+/// same grammar share its directory and its binary. Taken once the
+/// sub-program is written, so no run waits for one that is inside it; Cargo
+/// holds its target directory for one build anyway.
+static BUILDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// What the lowered build and run (`tools/grammar_run.nika`, GR) asks of the
 /// compiler: the driver, the manifest and the two directories.
 struct Host<'a> {
@@ -191,15 +222,20 @@ struct Host<'a> {
     ask: &'a Ask<'a>,
     /// Why the driver refused, handed back after the run.
     refused: RefCell<Option<Wall>>,
+    /// [`BUILDING`], held from the driver on until the run is over.
+    building: RefCell<Option<std::sync::MutexGuard<'static, ()>>>,
 }
 
 impl GrammarRunHost for Host<'_> {
     fn driver(&self) -> Result<String, Box<dyn std::error::Error>> {
-        driver(self.parsed, self.ask).map_err(|wall| {
+        let program = driver(self.parsed, self.ask).map_err(|wall| {
             let message = wall.to_text();
             *self.refused.borrow_mut() = Some(wall);
-            message.into()
-        })
+            message
+        })?;
+        let building = BUILDING.lock().unwrap_or_else(|held| held.into_inner());
+        *self.building.borrow_mut() = Some(building);
+        Ok(program)
     }
 
     fn manifest(&self, key: &str, program: &str) -> String {
