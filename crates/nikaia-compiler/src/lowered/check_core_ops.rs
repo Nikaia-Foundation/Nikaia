@@ -43,6 +43,15 @@ pub(crate) fn check_core_ops_null(value: &Expr) -> bool { matches!(value, Expr::
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_untyped_null_beside_null(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, op: &BinaryOp, lhs: &Expr, rhs: &Expr) -> (i64, (String, Span)) {
+    let compares = *op == BinaryOp::Eq || *op == BinaryOp::Ne;
+    if compares && check_core_ops_null(rhs) { return check_core_stmt_an_untyped_null(state, world, lhs); }
+    if compares && check_core_ops_null(lhs) { return check_core_stmt_an_untyped_null(state, world, rhs); }
+    (-1, (String::new(), Span { start: 0u32, end: 0u32 }))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_lit_int(value: &Expr) -> bool { matches!(value, Expr::LitInt { .. }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -414,6 +423,7 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
+    let untyped_null = check_core_ops_untyped_null_beside_null(&state, world, &op, lhs, rhs);
     let walked_left = check_core_expr(state, world, host, lhs, span);
     state.flow.reaching = match reach.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -431,6 +441,7 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
         walked_right = check_core_expr(state, world, host, rhs, span);
         if made_right { state.flow.lambda_expected = None; }
     }
+    if untyped_null.0 >= 0 { state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone()); }
     let byte = check_core_ops_named("u8");
     let mut left: Ty = walked_left;
     if value_of_a_copy(&walked_right.unseen()) == byte && state.text_literal(world, &byte, lhs, false).is_some() { left = byte.clone(); }

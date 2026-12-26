@@ -4125,7 +4125,7 @@ pub(crate) fn method_origins(call: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_
             position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
         }
         origins_of(receiver, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
-        stored_method_arguments(receiver, &method, args, &each, ask, &mut &mut *unaliased, walk);
+        stored_method_arguments(receiver, &method, on_self, args, &each, ask, &mut &mut *unaliased, walk);
         return out;
     }
     let named = method_sources(ask, &method);
@@ -4155,7 +4155,7 @@ pub(crate) fn method_origins(call: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_
         }, || true) { add_all(&of, &mut out); }
         position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
     }
-    stored_method_arguments(receiver, &method, args, &each, ask, &mut &mut *unaliased, walk);
+    stored_method_arguments(receiver, &method, on_self, args, &each, ask, &mut &mut *unaliased, walk);
     made_method_arguments(&method, args, ask, &mut &mut *unaliased, &mut out, walk);
     out
 }
@@ -4212,9 +4212,16 @@ pub(crate) fn viewed_receiver(receiver: &Expr, method: &str, ask: &BufferAsk<'_,
     out.insert(id);
 }
 
-pub(crate) fn stored_method_arguments(receiver: &Expr, method: &str, args: &[Expr], each: &[collections::BTreeSet<(i64, String)>], ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, walk: &mut BufferWalk) {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn stored_method_arguments(receiver: &Expr, method: &str, on_self: bool, args: &[Expr], each: &[collections::BTreeSet<(i64, String)>], ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, walk: &mut BufferWalk) {
     if args.is_empty() || buffers_on_std(receiver, ask) { return; }
-    let mut keys = method_keys_of(ask.own_methods, method, (receiver_type_name(receiver, ask, &walk)).as_deref());
+    let owner = if on_self {
+        match walk.target.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }
+    } else { receiver_type_name(receiver, ask, &walk) };
+    let mut keys = method_keys_of(ask.own_methods, method, (owner).as_deref());
     if keys.is_empty() { keys = method_keys(ask.own_methods, method); }
     let mut asked: Vec<collections::BTreeSet<(i64, String)>> = vec![];
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
@@ -4575,6 +4582,7 @@ pub(crate) fn stored_arguments(contract: &FnContract, named: &str, receiver: Opt
             walk.sources.insert(id.clone(), Sourced { source, path: walk.path.copy_owned() });
         }
         let mut origins: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new();
+        if first > 0 && k < each.len() as i64 { origins = (*unsafe { nikaia_std::proven::read(&each, (k) as usize) }).copy_owned(); }
         origins.insert(id);
         flow_into(&root, &origins, walk);
     }

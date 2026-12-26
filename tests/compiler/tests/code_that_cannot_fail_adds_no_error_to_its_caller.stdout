@@ -1,0 +1,7 @@
+[fn."Holder::method"] throws = ["Broken"]
+[fn."bound"] throws = ["Broken"]
+[fn."failing"] throws = ["Broken", "from(each)"]
+[fn."feed"] throws = ["Broken"]
+[fn."in_a_lambda"] throws = ["Broken"]
+[fn."optional"] throws = ["Broken"]
+[fn."pausing"] throws = ["Broken"]

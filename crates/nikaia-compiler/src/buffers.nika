@@ -3690,7 +3690,7 @@ fn let_statement(
 		}
 	}
 	// A list built in place is a `Vec`, though no type is written (#3257),
-	// and a struct written out is of its own type.
+	// and a struct written out is of its own type (#5129).
 	let shape: String? = match names.len() == 1 && ty == null {
 		true => match value {
 			Expr::ListLit { .. } => "Vec",
@@ -6833,7 +6833,7 @@ fn method_origins(
 			position += 1
 		}
 		origins_of(receiver, ask, holes_of, unaliased, walk)
-		stored_method_arguments(receiver, method, args, each, ask, unaliased, walk)
+		stored_method_arguments(receiver, method, on_self, args, each, ask, unaliased, walk)
 		return out
 	}
 	// **Only what the result is from is a source** (#1390): where every
@@ -6864,7 +6864,7 @@ fn method_origins(
 		}
 		position += 1
 	}
-	stored_method_arguments(receiver, method, args, each, ask, unaliased, walk)
+	stored_method_arguments(receiver, method, on_self, args, each, ask, unaliased, walk)
 	made_method_arguments(method, args, ask, unaliased, out, walk)
 	return out
 }
@@ -6972,6 +6972,7 @@ fn viewed_receiver(
 fn stored_method_arguments(
 	receiver: ref Expr,
 	method: String,
+	on_self: bool,
 	args: ref Vec[Expr],
 	each: ref Vec[collections::BTreeSet[(i64, String)]],
 	ask: ref BufferAsk,
@@ -6981,7 +6982,10 @@ fn stored_method_arguments(
 	if args.is_empty() || buffers_on_std(receiver, ask) {
 		return
 	}
-	let mut keys = method_keys_of(ask.own_methods, method, receiver_type_name(receiver, ask, walk))
+	let owner = if on_self { walk.target?.clone() } else {
+		receiver_type_name(receiver, ask, walk)
+	}
+	let mut keys = method_keys_of(ask.own_methods, method, owner)
 	if keys.is_empty() {
 		keys = method_keys(ask.own_methods, method)
 	}
@@ -7553,6 +7557,11 @@ fn stored_arguments(
 			walk.sources.insert(id.clone(), Sourced { source: source, path: walk.path.clone() })
 		}
 		let mut origins: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
+		// What a method's argument made in the call points into goes with it
+		// (`log.add(Event { names: b })`, #5179).
+		if first > 0 && k < each.len() {
+			origins = each[k].clone()
+		}
 		origins.insert(id)
 		flow_into(root, origins, walk)
 	}

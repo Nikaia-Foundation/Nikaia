@@ -807,13 +807,13 @@ pub(crate) fn keeps_literal_type(place: &Expr, interner: &winnow_grammar::Intern
 pub(crate) fn through_a_view(func: &Expr, args: &[Expr], interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger, walk: &KeepsWalk) -> collections::BTreeSet<String> {
     let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
     let callee = resolved_callee(func, interner, own, library);
-    for at in 0..args.len() as i64 { if a_position_the_result_points_into((callee).as_deref(), at, own, library) { for one in reached_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, interner, context, own, library, walk, true) { if !keeps_a_plain_text_parameter(&one, context) { found.insert(one); } } } }
+    for at in 0..args.len() as i64 { if a_position_the_result_points_into((callee).as_deref(), at, own, library) { for one in reached_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, interner, context, own, library, walk, true) { if !keeps_a_plain_run_parameter(&one, context) { found.insert(one); } } } }
     found
 }
 
-pub(crate) fn keeps_a_plain_text_parameter(name: &str, context: &KeepsBody<'_, '_, '_>) -> bool {
+pub(crate) fn keeps_a_plain_run_parameter(name: &str, context: &KeepsBody<'_, '_, '_>) -> bool {
     let ty = match *nikaia_std::index::get(&context.types, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    (ty == "String" || ty == "str") && !context.options.contains(nikaia_std::index::as_text(&name))
+    (ty == "String" || ty == "str" || ty == "Bytes") && !context.options.contains(nikaia_std::index::as_text(&name))
 }
 
 pub(crate) fn a_position_the_result_points_into(callee: Option<&str>, at: i64, own: &Ledger, library: &Ledger) -> bool {
@@ -2434,7 +2434,7 @@ pub fn keeps_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, 
         }
         if !changed { continue; }
         for parameter in names.iter() { if !nikaia_std::list::contains(&contract.keeps, &parameter) { contract.keeps.push(nikaia_std::block::Text::from(parameter.to_string())); } }
-        contract.signature = Some(Signature { bounds: signature.bounds.copy_owned(), params, mutable: signature.mutable.copy_owned(), reads: signature.reads.copy_owned(), config: signature.config.copy_owned(), result: match signature.result.as_ref() {
+        contract.signature = Some(Signature { type_params: signature.type_params.copy_owned(), bounds: signature.bounds.copy_owned(), params, mutable: signature.mutable.copy_owned(), reads: signature.reads.copy_owned(), config: signature.config.copy_owned(), result: match signature.result.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, pos_from: signature.pos_from.copy_owned(), comptime_params: signature.comptime_params.copy_owned() });
@@ -3139,7 +3139,7 @@ pub(crate) fn keeps_test_node(graph: &mut collections::BTreeMap<String, Uses>, n
 
 pub(crate) fn keeps_test_contract(keeps: bool) -> FnContract {
     let mut contract = FnContract::empty();
-    contract.signature = Some(Signature { bounds: vec![], params: vec![(String::from("x"), Ty::Named { name: String::from("String"), args: vec![], view: false })], mutable: vec![], reads: vec![], config: vec![], result: None, pos_from: vec![], comptime_params: vec![] });
+    contract.signature = Some(Signature { type_params: vec![], bounds: vec![], params: vec![(String::from("x"), Ty::Named { name: String::from("String"), args: vec![], view: false })], mutable: vec![], reads: vec![], config: vec![], result: None, pos_from: vec![], comptime_params: vec![] });
     if keeps { contract.keeps = vec![String::from("x")]; }
     contract
 }
