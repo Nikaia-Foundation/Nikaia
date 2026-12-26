@@ -1313,15 +1313,15 @@ pub(crate) fn grammar_repeat_may_run_no_time(rep: &Repeat) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn grammar_element(pattern: &Pattern) -> Pattern {
+pub(crate) fn grammar_element(pattern: &Pattern) -> &Pattern {
     match pattern {
         Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_element(&pat.node) },
         Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); match &inner.node {
-            Pattern::Seq(_) => pattern.clone(),
-            Pattern::Choice(_) => pattern.clone(),
+            Pattern::Seq(_) => pattern,
+            Pattern::Choice(_) => pattern,
             _ => grammar_element(&inner.node),
         } },
-        _ => pattern.clone(),
+        _ => pattern,
     }
 }
 
@@ -1331,8 +1331,8 @@ pub(crate) fn grammar_elements(pattern: &Pattern) -> Vec<Pattern> {
     match pattern {
         Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_elements(&pat.node) },
         Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); grammar_elements(&inner.node) },
-        Pattern::Seq(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |part| { grammar_element(&part.node) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }),
-        _ => vec![grammar_element(pattern)],
+        Pattern::Seq(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |part| { grammar_element(&part.node).clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }),
+        _ => vec![grammar_element(pattern).clone()],
     }
 }
 
@@ -1342,19 +1342,19 @@ pub(crate) fn grammar_alike(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '
     let a = grammar_element(first);
     let b = grammar_element(second);
     match a {
-        Pattern::Literal(ref text) => grammar_literal_alike(text, &b),
+        Pattern::Literal(text) => grammar_literal_alike(text, b),
         Pattern::Cut => matches!(b, Pattern::Cut),
-        Pattern::Ref { name, ref generics, ref args, ref config } => generics.is_empty() && config.is_empty() && grammar_ref_alike(world, world.words.resolve(name), args, &b),
-        Pattern::Repeat { ref pat, rep } => { let pat = nikaia_std::boxed::open(pat); grammar_repeat_alike(world, &pat.node, &rep, &b) },
-        Pattern::Seq(ref parts) => match b {
-            Pattern::Seq(ref others) => grammar_all_alike(world, parts, others),
+        Pattern::Ref { name, generics, args, config } => { let name = *name; generics.is_empty() && config.is_empty() && grammar_ref_alike(world, world.words.resolve(name), args, b) },
+        Pattern::Repeat { pat, rep } => { let pat = nikaia_std::boxed::open(pat); grammar_repeat_alike(world, &pat.node, rep, b) },
+        Pattern::Seq(parts) => match b {
+            Pattern::Seq(others) => grammar_all_alike(world, parts, others),
             _ => false,
         },
-        Pattern::Choice(ref parts) => match b {
-            Pattern::Choice(ref others) => grammar_all_alike(world, parts, others),
+        Pattern::Choice(parts) => match b {
+            Pattern::Choice(others) => grammar_all_alike(world, parts, others),
             _ => false,
         },
-        Pattern::Group(ref inner) => { let inner = nikaia_std::boxed::open(inner); grammar_group_alike(world, &inner.node, &b) },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); grammar_group_alike(world, &inner.node, b) },
         _ => false,
     }
 }

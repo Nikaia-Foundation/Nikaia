@@ -830,6 +830,9 @@ pub struct CheckHandBacks {
 	pub read_only: collections::BTreeSet[i64],
 	/// The calls whose `let` was found to need its value.
 	pub taken: collections::BTreeSet[i64],
+	/// The calls, by node, whose callee is a name of the body (a lambda, a
+	/// parameter): never the program's function that name also is.
+	pub local_calls: collections::BTreeSet[i64],
 	/// The candidate being walked, `""` in any other function, and the name
 	/// of the parameter it hands back.
 	pub inside: String,
@@ -1087,6 +1090,7 @@ impl CheckFlow {
 				refused: collections::BTreeSet(),
 				read_only: collections::BTreeSet(),
 				taken: collections::BTreeSet(),
+				local_calls: collections::BTreeSet(),
 				inside: "",
 				parameter: "",
 			},

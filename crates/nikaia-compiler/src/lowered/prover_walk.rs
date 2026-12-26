@@ -4139,7 +4139,7 @@ pub(crate) fn raw_sink_option_items(walk: &mut ProverWalk, items: &[Expr], throu
     for item in items.iter() {
         let start = raw_sink_first_part_seen(&walk, item, scope, words, &mut &mut *written_of);
         let carried = match start {
-            Some(ref part) => raw_sink_element_carried(&walk, part, words),
+            Some(part) => raw_sink_element_carried(&walk, part, words),
             None => vec![],
         };
         if !carried.is_empty() {
@@ -4163,7 +4163,7 @@ pub(crate) fn raw_sink_element_carried(walk: &ProverWalk, part: &Expr, words: &w
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn raw_sink_text_param_item(walk: &ProverWalk, item: &Expr, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) -> bool {
     let first = match raw_sink_first_part_seen(walk, item, scope, words, &mut *written_of) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let from = match carried_param(&first, scope, words, library, &walk.state, &mut *holes_of) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let from = match carried_param(first, scope, words, library, &walk.state, &mut *holes_of) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let owner = match carrying_function((at.function).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let function = match free_function(program, words, &owner) { Some(__nikaia_value) => __nikaia_value, None => return false };
     nikaia_std::list::contains(&function.params, &from)
@@ -4191,7 +4191,7 @@ pub(crate) fn raw_sink_first_part<'r>(expr: &'r Expr, written_of: &mut dyn ::cor
     }
 }
 
-pub(crate) fn raw_sink_first_part_seen(walk: &ProverWalk, expr: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String) -> Option<Expr> {
+pub(crate) fn raw_sink_first_part_seen<'r>(walk: &ProverWalk, expr: &'r Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String) -> Option<&'r Expr> {
     match expr {
         Expr::LitInterpolated { parts, .. } => {
             for part in parts.iter() {
@@ -4204,12 +4204,12 @@ pub(crate) fn raw_sink_first_part_seen(walk: &ProverWalk, expr: &Expr, scope: &P
         },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
-            if *op != BinaryOp::Add { return Some(expr.clone()); }
+            if *op != BinaryOp::Add { return Some(expr); }
             if raw_sink_may_be_empty(walk, lhs, scope, words, &mut &mut *written_of, 0) { return raw_sink_first_part_seen(walk, rhs, scope, words, &mut &mut *written_of); }
             return raw_sink_first_part_seen(walk, lhs, scope, words, &mut &mut *written_of);
         },
         Expr::LitStr { .. } => return None,
-        _ => return Some(expr.clone()),
+        _ => return Some(expr),
     }
 }
 
@@ -4232,7 +4232,7 @@ pub(crate) fn raw_sink_may_be_empty(walk: &ProverWalk, expr: &Expr, scope: &Prov
 pub(crate) fn raw_sink_option_judged(walk: &mut ProverWalk, item: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) -> Option<Expr> {
     raw_sink_mut_judge(walk, words, &mut *written_of);
     let first = match raw_sink_first_part_seen(&walk, item, scope, words, &mut *written_of) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if raw_sink_name(&first, words).is_some() && raw_sink_guarded(walk, &first, "process::is_operand", scope, words, &mut *ask) { return None; }
+    if raw_sink_name(first, words).is_some() && raw_sink_guarded(walk, first, "process::is_operand", scope, words, &mut *ask) { return None; }
     raw_sink_option_start(&walk, item, scope, words, &mut *written_of)
 }
 
@@ -4575,7 +4575,10 @@ pub(crate) fn mut_start_judged(walk: &ProverWalk, scan: &MutScan, own: &str, val
 }
 
 pub(crate) fn raw_sink_option_start(walk: &ProverWalk, item: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String) -> Option<Expr> {
-    let first = match raw_sink_first_part_seen(walk, item, scope, words, &mut &mut *written_of) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let first = match match raw_sink_first_part_seen(walk, item, scope, words, &mut &mut *written_of) {
+        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return None };
     let bound = nikaia_std::index::or(raw_sink_name(&first, words), || "".into());
     if scope.starts.contains_key(nikaia_std::index::as_text(&bound)) {
         let value = nikaia_std::index::or(match *nikaia_std::index::get(&scope.starts, &bound) {

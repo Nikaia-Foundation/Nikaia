@@ -1746,9 +1746,9 @@ pub(crate) fn rsrc_none() -> collections::BTreeSet<String> {
 
 pub(crate) fn rsrc_join(into: &mut collections::BTreeSet<String>, more: &collections::BTreeSet<String>) { into.extend(more.iter().cloned()); }
 
-pub(crate) fn rsrc_param_of(entry: &str) -> String {
+pub(crate) fn rsrc_param_of(entry: &str) -> &str {
     let parts = entry.split(':').collect::<Vec<_>>();
-    nikaia_std::block::Text::from((*(&parts[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) })])).to_string())
+    *(&parts[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) })])
 }
 
 pub(crate) fn rsrc_path_of(entry: &str) -> String {
@@ -1767,7 +1767,7 @@ pub(crate) fn rsrc_out_of(name: &str, entries: &collections::BTreeSet<String>) -
     let mut out = rsrc_none();
     for entry in entries.iter() {
         let path = rsrc_path_of(entry);
-        if path.is_empty() { out.insert(nikaia_std::block::Text::from(entry.to_string())); } else if path == name { out.insert(rsrc_param_of(entry)); } else if !::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(path)), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) { out.insert(rsrc_loosened(&rsrc_param_of(entry))); } else if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(path)), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) {
+        if path.is_empty() { out.insert(nikaia_std::block::Text::from(entry.to_string())); } else if path == name { out.insert(nikaia_std::block::Text::from(rsrc_param_of(entry).to_string())); } else if !::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(path)), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) { out.insert(rsrc_loosened(rsrc_param_of(entry))); } else if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(path)), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) {
             let rest = nikaia_std::block::Text::from(nikaia_std::index::or(path.strip_prefix(&*format!("{}.", name)), || "").to_string());
             out.insert(format!("{}:{}", rest, rsrc_param_of(entry)));
         }
@@ -1777,7 +1777,7 @@ pub(crate) fn rsrc_out_of(name: &str, entries: &collections::BTreeSet<String>) -
 
 pub(crate) fn rsrc_plain(entries: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     let mut out = rsrc_none();
-    for entry in entries.iter() { out.insert(rsrc_bare(&rsrc_param_of(entry))); }
+    for entry in entries.iter() { out.insert(rsrc_bare(rsrc_param_of(entry))); }
     out
 }
 
@@ -1790,7 +1790,7 @@ pub(crate) fn rsrc_unwhole(param: &str) -> String { nikaia_std::block::Text::fro
 
 pub(crate) fn rsrc_unwhole_entry(entry: &str) -> String {
     let path = rsrc_path_of(entry);
-    let param = rsrc_unwhole(&rsrc_param_of(entry));
+    let param = rsrc_unwhole(rsrc_param_of(entry));
     if path.is_empty() { return param; }
     format!("{}:{}", path, param)
 }
@@ -1824,7 +1824,7 @@ pub(crate) fn rsrc_all_loose(entries: &collections::BTreeSet<String>) -> collect
     let mut out = rsrc_none();
     for entry in entries.iter() {
         let path = rsrc_path_of(entry);
-        let param = rsrc_loosened(&rsrc_param_of(entry));
+        let param = rsrc_loosened(rsrc_param_of(entry));
         if path.is_empty() { out.insert(param); } else { out.insert(format!("{}:{}", path, param)); }
     }
     out
@@ -1988,7 +1988,7 @@ pub(crate) fn rsrc_derived(reach: &collections::BTreeSet<String>, a_field: bool)
     let mut out = rsrc_none();
     for whole in reach.iter() {
         let entry = rsrc_unwhole_entry(whole);
-        let param = rsrc_param_of(&entry);
+        let param = nikaia_std::block::Text::from(rsrc_param_of(&entry).to_string());
         if rsrc_param_of(whole).starts_with('+') { out.insert(entry); } else if entry.starts_with('=') { out.insert(format!("!{}", nikaia_std::index::or(entry.strip_prefix('='), || ""))); } else if !a_field && param.starts_with('^') {
             let path = rsrc_path_of(&entry);
             let owned = format!("!{}", rsrc_unheld(&param));
@@ -2000,7 +2000,7 @@ pub(crate) fn rsrc_derived(reach: &collections::BTreeSet<String>, a_field: bool)
 
 pub(crate) fn rsrc_bare_held(entry: &str) -> String {
     let path = rsrc_path_of(entry);
-    let param = format!("~{}", rsrc_bare(&rsrc_param_of(entry)));
+    let param = format!("~{}", rsrc_bare(rsrc_param_of(entry)));
     if path.is_empty() { return param; }
     format!("{}:{}", path, param)
 }
@@ -2011,8 +2011,8 @@ pub(crate) fn rsrc_unheld_all(entries: &collections::BTreeSet<String>) -> collec
     for entry in entries.iter() {
         let path = rsrc_path_of(entry);
         let param = rsrc_param_of(entry);
-        let mut plain = rsrc_unheld(&param);
-        if param.starts_with("~^") { plain = format!("~{}", rsrc_bare(&param)); }
+        let mut plain = rsrc_unheld(param);
+        if param.starts_with("~^") { plain = format!("~{}", rsrc_bare(param)); }
         if path.is_empty() { out.insert(plain); } else { out.insert(format!("{}:{}", path, plain)); }
     }
     out
@@ -2793,7 +2793,7 @@ pub(crate) fn rsrc_callee(asked: &Asked<'_, '_, '_>, known: &collections::BTreeM
         for entry in found.reach.iter() {
             let written = rsrc_param_of(entry);
             if written.starts_with('=') { continue; }
-            let borrowed = rsrc_bare(&written);
+            let borrowed = rsrc_bare(written);
             let mut at: i64 = -1;
             for i in 0..found.params.len() as i64 { if at < 0 && *unsafe { nikaia_std::proven::read(&found.params, (i) as usize) } == borrowed { at = i; } }
             if at < 0 || at >= positional.len() as i64 { return everything.copy_owned(); }

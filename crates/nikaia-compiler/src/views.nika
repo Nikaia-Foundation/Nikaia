@@ -3081,7 +3081,7 @@ fn rsrc_join(mut into: collections::BTreeSet[String], more: ref collections::BTr
 // path does: `left:a` for `Pair { left: a, .. }`, `left.name:a` one further in.
 fn rsrc_param_of(entry: String) -> String {
 	let parts = entry.split(":").collect()
-	return parts[parts.len() - 1].clone()
+	return parts[parts.len() - 1]
 }
 
 fn rsrc_path_of(entry: String) -> String {
@@ -3124,7 +3124,7 @@ fn rsrc_out_of(
 		if path.is_empty() {
 			out.insert(entry.clone())
 		} else if path == name {
-			out.insert(rsrc_param_of(entry))
+			out.insert(rsrc_param_of(entry).clone())
 		} else if !path.starts_with(f"{name}.") {
 			// **Loose**: another view's source, which the lowering still ties
 			// to the whole value until a struct has a lifetime per view.
@@ -3553,7 +3553,7 @@ fn rsrc_derived(
 	let mut out = rsrc_none()
 	for whole in reach {
 		let entry = rsrc_unwhole_entry(whole)
-		let param = rsrc_param_of(entry)
+		let param = rsrc_param_of(entry).clone()
 		// **Handed back whole by the callee** (ADR-views-v5 D14, #3221): what
 		// the argument was, a held field too; nothing is cut from it here.
 		if rsrc_param_of(whole).starts_with("+") {

@@ -2407,7 +2407,10 @@ pub(crate) fn text_field_of_a_call(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_,
     for one in found.fields.iter() {
         if ::core::convert::AsRef::<str>::as_ref(&(one.name)) == ::core::convert::AsRef::<str>::as_ref(&(field)) {
             return match &one.ty {
-                Ty::Named { .. } => text_of_a_field(&one.ty),
+                Ty::Named { .. } => match text_of_a_field(&one.ty) {
+                    Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                    None => None,
+                },
                 _ => None,
             };
         }
@@ -2439,7 +2442,10 @@ pub(crate) fn text_moved_out_of_a_holder(value: &Expr, mutable: bool, ask: &Buff
         if ::core::convert::AsRef::<str>::as_ref(&(one.name)) == ::core::convert::AsRef::<str>::as_ref(&(name)) {
             let optional = matches!(one.ty, Ty::Nullable(_));
             if whole && optional { return None; }
-            return text_of_a_field(&one.ty);
+            return match text_of_a_field(&one.ty) {
+                Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                None => None,
+            };
         }
     }
     None
@@ -2454,7 +2460,10 @@ pub(crate) fn held_text_field(base: &Expr, field: &str, ask: &BufferAsk<'_, '_, 
     let found = match *nikaia_std::index::get(&ask.own.types, held) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.types, held) { Some(__nikaia_value) => __nikaia_value, None => return None } };
     for one in found.fields.iter() {
         if one.name == field {
-            return match text_of_a_field(&one.ty) {
+            return match match text_of_a_field(&one.ty) {
+                Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                None => None,
+            } {
                 None => None,
                 _ => Some(local.at),
             };
@@ -2463,13 +2472,13 @@ pub(crate) fn held_text_field(base: &Expr, field: &str, ask: &BufferAsk<'_, '_, 
     None
 }
 
-pub(crate) fn text_of_a_field(ty: &Ty) -> Option<String> {
+pub(crate) fn text_of_a_field(ty: &Ty) -> Option<&str> {
     match ty {
         Ty::Named { name, .. } => match a_viewed_buffer(name) {
-            true => Some(nikaia_std::block::Text::from(name.to_string())),
+            true => Some(name),
             false => None,
         },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); text_of_a_field(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); (text_of_a_field(inner)).map(|v| ::core::convert::AsRef::<str>::as_ref(v)) },
         _ => None,
     }
 }

@@ -11240,7 +11240,7 @@ fn raw_sink_first_part(expr: ref Expr, written_of: fn(ref Expr) -> String sync) 
 /// is the start.
 fn raw_sink_first_part_seen(
 	walk: ref ProverWalk,
-	expr: ref Expr,
+	expr: Expr,
 	scope: ref ProverScope,
 	words: ref winnow_grammar::InternerContext,
 	written_of: fn(ref Expr) -> String sync,
@@ -11265,7 +11265,7 @@ fn raw_sink_first_part_seen(
 		},
 		Expr::Binary { op, lhs, rhs, .. } => {
 			if op != BinaryOp::Add {
-				return expr.clone()
+				return expr
 			}
 			if raw_sink_may_be_empty(walk, lhs, scope, words, written_of, 0) {
 				return raw_sink_first_part_seen(walk, rhs, scope, words, written_of)
@@ -11273,7 +11273,7 @@ fn raw_sink_first_part_seen(
 			return raw_sink_first_part_seen(walk, lhs, scope, words, written_of)
 		},
 		Expr::LitStr { .. } => return null,
-		else => return expr.clone(),
+		else => return expr,
 	}
 }
 
@@ -11978,7 +11978,7 @@ fn raw_sink_option_start(
 	words: ref winnow_grammar::InternerContext,
 	written_of: fn(ref Expr) -> String sync,
 ) -> Expr? {
-	let first = raw_sink_first_part_seen(walk, item, scope, words, written_of) ?? return null
+	let first = raw_sink_first_part_seen(walk, item, scope, words, written_of)?.clone() ?? return null
 	// A name bound to a text starts as its value does (#2722).
 	let bound = raw_sink_name(first, words) ?? ""
 	if scope.starts.contains_key(bound) {

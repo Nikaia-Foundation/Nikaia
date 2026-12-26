@@ -1,0 +1,144 @@
+fix: TMP/main.nika:16: NK1350: deleted `.clone()`
+TMP/main.nika:24: NK1350: deleted `.clone()`
+TMP/main.nika:28: NK1350: deleted `.clone()`
+TMP/main.nika:32: NK1350: deleted `.clone()`
+TMP/main.nika:36: NK1350: deleted `.clone()`
+TMP/main.nika:41: NK1350: deleted `.clone()`
+TMP/main.nika:43: NK1350: deleted `.clone()`
+TMP/main.nika:48: NK1350: deleted `.clone()`
+TMP/main.nika:59: NK1350: inserted `?.clone()`
+TMP/main.nika:79: NK1350: inserted `.clone()`
+TMP/main.nika:81: NK1350: inserted `.clone()`
+TMP/main.nika:82: NK1350: inserted `.clone()`
+TMP/main.nika:83: NK1350: inserted `.clone()`
+TMP/main.nika:84: NK1350: inserted `.clone()`
+TMP/main.nika:86: NK1350: inserted `.clone()`
+TMP/main.nika:87: NK1350: inserted `.clone()`
+TMP/main.nika:94: NK1350: inserted `.clone()`
+TMP/main.nika:96: NK1350: inserted `.clone()`
+TMP/main.nika:98: NK1350: inserted `.clone()`
+TMP/main.nika:101: NK1350: inserted `.clone()`
+TMP/main.nika:105: NK1350: inserted `.clone()`
+struct Node {
+    name: String,
+    size: i64,
+}
+
+struct Holder {
+    node: Node,
+}
+
+struct Many {
+    nodes: Vec[Node],
+}
+
+impl Many {
+    fn first(ref self, from: Vec[Node]) -> Node {
+        return from[0]
+    }
+}
+
+fn unless_empty(node: Node) -> Node? {
+    if node.size == 0 {
+        return null
+    }
+    return node
+}
+
+fn itself(node: Node) -> Node {
+    return node
+}
+
+fn halfway(node: Node) -> Node {
+    return node
+}
+
+fn name_of(node: Node) -> String {
+    return node.name
+}
+
+fn larger(one: Node, other: Node) -> Node {
+    if one.size > other.size {
+        return one
+    }
+    return one
+}
+
+fn deep(node: Node, depth: i64) -> Node {
+    if depth == 0 {
+        return node
+    }
+    return deep(node, depth - 1)
+}
+
+fn renamed(mut node: Node) -> String {
+    node.name = f"z"
+    return "b"
+}
+
+fn hands_on(node: Node) -> Node? {
+    return unless_empty(node)?.clone()
+}
+
+fn size_or_none(node: Node?) -> i64 {
+    return node?.size ?? 0
+}
+
+fn boxed(keep node: Node) -> Vec[Node] {
+    return [node]
+}
+
+fn main() throws {
+    let mut node = Node { name: f"n2", size: 2 }
+    let small = Node { name: f"n1", size: 1 }
+    println(unless_empty(node)?.name ?? "none")
+    println(itself(node).name)
+    println(name_of(node))
+    println(larger(node, small).size)
+    println(deep(node, 3).name)
+    let size = halfway(node).size
+    let mut nodes: Vec[Node] = [halfway(node).clone()]
+    println(size)
+    nodes.push(itself(node).clone())
+    nodes.push(larger(itself(node), small).clone())
+    nodes.push(deep(small, 2).clone())
+    let holder = Holder { node: itself(small).clone() }
+    println(holder.node.name)
+    let mut names: Vec[String] = [name_of(node).clone()]
+    names.push(name_of(small).clone())
+    match hands_on(node) {
+        null => {},
+        found => nodes.push(found),
+    }
+    let many = Many { nodes: [] }
+    println(many.first(nodes).name)
+    let mut taken = many.first(nodes).clone()
+    taken.name = f"t"
+    println(f"{itself(node).clone().name} {renamed(node)}")
+    println(f"{taken.name} {node.name} {nodes.len()} {names.len()} {many.nodes.len()}")
+    let before = itself(node).clone()
+    node.size = 9
+    println(before.size)
+    let sizes = nodes.iter().map(fn(one) { itself(one).clone() }).collect()
+    println(sizes.len())
+    println(size_or_none(unless_empty(small)))
+    println(size_or_none(itself(small)))
+    println(boxed(itself(small).clone()).len())
+}
+check: Checked TMP/main.nika
+same output: true
+n2
+n2
+n2
+2
+n2
+2
+n1
+n2
+n2 b
+t z 5 2 0
+2
+5
+1
+1
+1

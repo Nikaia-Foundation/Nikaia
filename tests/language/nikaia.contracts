@@ -838,7 +838,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["e: borrowed"]
-signature = "(e: ref DefectsTerm) -> String?"
+signature = "(e: ref DefectsTerm) -> ref String?"
 
 [fn."defects_kind_named"]
 sync = "inferred"

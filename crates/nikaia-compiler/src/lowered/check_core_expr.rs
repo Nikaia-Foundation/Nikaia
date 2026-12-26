@@ -400,6 +400,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
             state.declared_callee_at(world, expr, func);
+            state.a_call_of_a_local(world, expr, func);
             state.a_raw_sink_checked(world, host, func, args);
             let called = check_core_call(state, world, host, func, args, config, span);
             let never = state.a_panic(world, expr) || called.is_never();
@@ -429,12 +430,15 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             let read = check_core_field(state, world, host, expr, false, base, name, span);
             if other_part.0 >= 0 { state.flow.empty_lists.insert(other_part.0, other_part.1.clone()); }
             check_core_expr_kept_copy(state, world, expr, &read);
+            state.a_number_of_a_handed_copy(world, base, &read);
             read
         },
         Expr::SafeField { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             check_core_expr_a_made_base(state, base);
-            check_core_field(state, world, host, expr, true, base, name, span)
+            let read = check_core_field(state, world, host, expr, true, base, name, span);
+            state.a_number_of_a_handed_copy(world, base, &read);
+            read
         },
         Expr::StructLit { name, fields, .. } => { let name = *name; check_core_struct_literal(state, world, host, expr, name, fields, span) },
         Expr::With { base, fields, .. } => { let base = nikaia_std::boxed::open(base); check_core_with(state, world, host, expr, base, fields, span) },

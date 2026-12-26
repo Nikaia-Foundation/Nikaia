@@ -709,8 +709,8 @@ pub(crate) fn check_core_lambda_results_agree(a: &Ty, b: &Ty) -> bool {
     let y = b.unseen();
     if !wholly_known(&x) || !wholly_known(&y) || check_core_lambda_a_unit(&x) || check_core_lambda_a_unit(&y) { return true; }
     if integer_named(&x).is_some() && integer_named(&y).is_some() { return true; }
-    let vx = view_of_type(&check_core_lambda_held(&x));
-    let vy = view_of_type(&check_core_lambda_held(&y));
+    let vx = view_of_type(check_core_lambda_held(&x));
+    let vy = view_of_type(check_core_lambda_held(&y));
     vx == vy
 }
 
@@ -756,10 +756,10 @@ pub(crate) fn check_core_a_text_option_into_a_view(found: &Ty, expected: &Ty) ->
     }
 }
 
-pub(crate) fn check_core_lambda_held(ty: &Ty) -> Ty {
+pub(crate) fn check_core_lambda_held(ty: &Ty) -> &Ty {
     match ty {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
-        _ => ty.clone(),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner },
+        _ => ty,
     }
 }
 

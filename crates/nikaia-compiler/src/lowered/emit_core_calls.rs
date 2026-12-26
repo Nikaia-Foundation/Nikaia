@@ -953,15 +953,23 @@ impl EmitState {
     }
     pub(crate) fn emit_call_checked_callee(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> Option<String> {
         match func {
-            Expr::Variable(name, _) => { let name = *name; if self.facts.entries.contains_key(nikaia_std::index::as_text(&(emit_text(world, name)))) { Some(emit_text(world, name)) } else { self.emit_call_required(&emit_text(world, name)) } },
-            Expr::Path(segments, _) => self.emit_call_required(&unaliased_in(world.aliases, &emit_arg_joined(world, segments))),
+            Expr::Variable(name, _) => { let name = *name; if self.facts.entries.contains_key(nikaia_std::index::as_text(&(emit_text(world, name)))) { Some(emit_text(world, name)) } else {
+                match self.emit_call_required(&emit_text(world, name)) {
+                    Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                    None => None,
+                }
+            } },
+            Expr::Path(segments, _) => match self.emit_call_required(&unaliased_in(world.aliases, &emit_arg_joined(world, segments))) {
+                Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                None => None,
+            },
             _ => None,
         }
     }
-    pub(crate) fn emit_call_required(&self, qualified: &str) -> Option<String> {
+    pub(crate) fn emit_call_required<'r>(&self, qualified: &'r str) -> Option<&'r str> {
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&qualified)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if contract.requires.is_empty() { return None; }
-        Some(nikaia_std::block::Text::from(qualified.to_string()))
+        Some(qualified)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -4094,8 +4102,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple305843| {
-        let (i, word) = __nikaia_tuple305843;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple305853| {
+        let (i, word) = __nikaia_tuple305853;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

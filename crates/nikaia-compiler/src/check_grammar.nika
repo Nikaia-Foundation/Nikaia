@@ -2232,15 +2232,15 @@ fn grammar_repeat_may_run_no_time(rep: ref Repeat) -> bool sync {
 
 /// **One element as Part II 10.8 compares them**: a label and a group around
 /// one element set aside.
-fn grammar_element(pattern: ref Pattern) -> Pattern sync {
+fn grammar_element(pattern: Pattern) -> Pattern sync {
 	return match pattern {
 		Pattern::Bind { pat, .. } => grammar_element(pat.node),
 		Pattern::Group(inner) => match inner.node {
-			Pattern::Seq(_) => pattern.clone(),
-			Pattern::Choice(_) => pattern.clone(),
+			Pattern::Seq(_) => pattern,
+			Pattern::Choice(_) => pattern,
 			else => grammar_element(inner.node),
 		},
-		else => pattern.clone(),
+		else => pattern,
 	}
 }
 
@@ -2250,8 +2250,8 @@ fn grammar_elements(pattern: ref Pattern) -> Vec[Pattern] sync {
 	return match pattern {
 		Pattern::Bind { pat, .. } => grammar_elements(pat.node),
 		Pattern::Group(inner) => grammar_elements(inner.node),
-		Pattern::Seq(parts) => parts.iter().map(fn(part) { grammar_element(part.node) }).collect(),
-		else => [grammar_element(pattern)],
+		Pattern::Seq(parts) => parts.iter().map(fn(part) { grammar_element(part.node).clone() }).collect(),
+		else => [grammar_element(pattern).clone()],
 	}
 }
 

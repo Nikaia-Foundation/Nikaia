@@ -599,6 +599,7 @@ fn check_core_value_of[H: CheckHost](
 		},
 		Expr::Call { func, args, config, .. } => {
 			state.declared_callee_at(world, expr, func)
+			state.a_call_of_a_local(world, expr, func)
 			state.a_raw_sink_checked(world, host, func, args)
 			let called = check_core_call(state, world, host, func, args, config, span)
 			// **`panic(…)` never comes back** (ADR-276 D27): its type is a
@@ -669,11 +670,14 @@ fn check_core_value_of[H: CheckHost](
 				state.flow.empty_lists.insert(other_part.0, other_part.1.clone())
 			}
 			check_core_expr_kept_copy(state, world, expr, read)
+			state.a_number_of_a_handed_copy(world, base, read)
 			read
 		},
 		Expr::SafeField { base, name, .. } => {
 			check_core_expr_a_made_base(state, base)
-			check_core_field(state, world, host, expr, true, base, name, span)
+			let read = check_core_field(state, world, host, expr, true, base, name, span)
+			state.a_number_of_a_handed_copy(world, base, read)
+			read
 		},
 		Expr::StructLit { name, fields, .. } => check_core_struct_literal(
 			state,
@@ -1206,8 +1210,8 @@ fn check_core_expr_variable[H: CheckHost](
 		state.a_read(expr, name, span)
 		if is_text_type(ty) && state.binding(name)?.literal != null
 			&& !(state.binding(name)?.written_mut ?? true) {
-				state.flow.literal_reads.insert(node_key(expr))
-			}
+			state.flow.literal_reads.insert(node_key(expr))
+		}
 		// **A `let mut` view of a number is the `&mut` of it** (#976): every
 		// mention reads through it.
 		if state.a_mut_view_name(world, expr) && a_copy_by_value(unviewed_type(ty)) {

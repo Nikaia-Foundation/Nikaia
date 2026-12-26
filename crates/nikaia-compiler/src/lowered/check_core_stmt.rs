@@ -645,9 +645,9 @@ pub(crate) fn check_core_stmt_overflowed_since(state: &CheckState, from: i64) ->
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_literal(value: &Expr) -> Option<String> {
+pub(crate) fn check_core_stmt_literal(value: &Expr) -> Option<&str> {
     match value {
-        Expr::LitStr { text, .. } => Some(nikaia_std::block::Text::from(text.to_string())),
+        Expr::LitStr { text, .. } => Some(text),
         _ => None,
     }
 }
@@ -1890,7 +1890,12 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     if ty.is_none() && check_core_stmt_a_path(&bound) { state.a_let_of_names_in_holes(world, id, value); }
     if bound.is_open() || state.a_drivers_row(world, value) { state.flow.unknown_bound.insert(id); }
     let mut literal: Option<String> = None;
-    if ty.is_none() { literal = check_core_stmt_literal(value); }
+    if ty.is_none() {
+        literal = match check_core_stmt_literal(value) {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        };
+    }
     let mut without_mut: Option<CheckImmutable> = None;
     if !mutable {
         let mut kind = CheckKind::Let;

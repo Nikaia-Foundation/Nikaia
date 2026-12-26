@@ -977,7 +977,7 @@ fn check_core_stmt_overflowed_since(state: ref CheckState, from: i64) -> bool sy
 /// The text of a string literal, where the value is one.
 fn check_core_stmt_literal(value: ref Expr) -> String? sync {
 	return match value {
-		Expr::LitStr { text, .. } => text.clone(),
+		Expr::LitStr { text, .. } => text,
 		else => null,
 	}
 }
@@ -3271,7 +3271,7 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	let mut literal: String? = null
 	if ty == null {
-		literal = check_core_stmt_literal(value)
+		literal = check_core_stmt_literal(value)?.clone()
 	}
 	let mut without_mut: CheckImmutable? = null
 	if !mutable {

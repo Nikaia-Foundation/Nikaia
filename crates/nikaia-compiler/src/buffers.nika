@@ -4179,7 +4179,7 @@ fn text_field_of_a_call(
 		if one.name == field {
 			// An optional field moved out is no buffer of one type.
 			return match one.ty {
-				Ty::Named { .. } => text_of_a_field(one.ty),
+				Ty::Named { .. } => text_of_a_field(one.ty)?.clone(),
 				else => null,
 			}
 		}
@@ -4224,7 +4224,7 @@ fn text_moved_out_of_a_holder(
 			if whole && optional {
 				return null
 			}
-			return text_of_a_field(one.ty)
+			return text_of_a_field(one.ty)?.clone()
 		}
 	}
 	return null
@@ -4246,7 +4246,7 @@ fn held_text_field(
 	let found = ask.own.types[held] ?? ask.library.types[held] ?? return null
 	for one in found.fields {
 		if one.name == field {
-			return match text_of_a_field(one.ty) {
+			return match text_of_a_field(one.ty)?.clone() {
 				null => null,
 				else => local.at,
 			}
@@ -4261,7 +4261,7 @@ fn held_text_field(
 fn text_of_a_field(ty: ref Ty) -> String? {
 	return match ty {
 		Ty::Named { name, .. } => match a_viewed_buffer(name) {
-			true => name.clone(),
+			true => name,
 			false => null,
 		},
 		Ty::Nullable(inner) => text_of_a_field(inner),

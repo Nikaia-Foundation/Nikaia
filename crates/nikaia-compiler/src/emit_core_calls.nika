@@ -1744,12 +1744,12 @@ impl EmitState {
 				world,
 				name,
 			)) { emit_text(world, name) } else {
-				self.emit_call_required(emit_text(world, name))
+				self.emit_call_required(emit_text(world, name))?.clone()
 			},
 			Expr::Path(segments, _) => self.emit_call_required(unaliased_in(
 				world.aliases,
 				emit_arg_joined(world, segments),
-			)),
+			))?.clone(),
 			else => null,
 		}
 	}
@@ -1759,7 +1759,7 @@ impl EmitState {
 		if contract.requires.len() == 0 {
 			return null
 		}
-		return qualified.clone()
+		return qualified
 	}
 
 	/// An `assert`: a claim checked here unless it was proved (ADR-269 D2, D4).
