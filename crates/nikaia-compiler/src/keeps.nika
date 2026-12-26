@@ -5039,16 +5039,13 @@ pub fn keeps_infer(
 						}
 					}
 				},
-				// **A trait's method keeps what its package's impls keep**
-				// (ADR-277 D17): a call through a bound (`host.go(f)` under
-				// `[H: A]`) cannot see which `impl` answers, so the column is
-				// the union of theirs, and with no impl the method runs. Its
-				// own evidence is empty (a trait method has no body); the
-				// edges to its impls are added below. **Every by-value
-				// parameter, code or data**: by value no longer means kept
-				// (D17, #1012; ADR-views-v5 D2, a plain parameter is lent).
-				// **And what its signature marks `keep`** (ADR-views-v5 D2):
-				// the mark fixes the column for every implementation, in any
+				// **A trait's method keeps what its signature marks `keep`**
+				// (ADR-277 D17, ADR-views-v5 D2), code or data: a call
+				// through a bound (`host.go(f)` under `[H: A]`) cannot see
+				// which `impl` answers, and an impl that keeps more is
+				// refused (`NK1264`). What an impl may still take whole, a
+				// copy among them, comes by the edges added below.
+				// The mark fixes the column for every implementation, in any
 				// package, so a caller through the trait in another package
 				// reads it from the ledger and hands the value over (#116:
 				// `db::Connection::run(keep text: String, ...)` with no impl
@@ -5134,9 +5131,13 @@ pub fn keeps_infer(
 		}
 	}
 
-	// **The trait keeps what an impl keeps** (D17): each by-value parameter of a
-	// trait method is handed to every impl of it in this package, at the same
-	// position. With the impls' edges back, a trait method and its impls are
+	// **The trait takes whole what an impl takes whole** (D17): an impl that
+	// keeps what its trait's signature lends is refused (`NK1264`), so what
+	// this adds to the marks is only what no caller loses: a copy, or a value
+	// an impl moves into one that stays in its body. Code has neither: its
+	// column is what the signature marks (#5580). Each other by-value parameter
+	// of a trait method is handed to every impl of it in this package, at the
+	// same position. With the impls' edges back, a trait method and its impls are
 	// one cycle and settle on one column; the least fixpoint leaves a cycle
 	// nothing stores run.
 	for view in units {
@@ -5152,7 +5153,7 @@ pub fn keeps_infer(
 						let mut edges: Vec[Passed] = []
 						let mut at = 0
 						for arg in method.node.args {
-							if by_value(arg) {
+							if by_value(arg) && arg.ty.code == null {
 								for callee in impls {
 									edges.push(Passed {
 										parameter: view.text(arg.name),

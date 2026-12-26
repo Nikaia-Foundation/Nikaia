@@ -4752,4 +4752,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "d103adbbf02cf04a3d7e5385315ae3194203ba8d0e754ecb01a632e92a4caab4";
+pub const LOWERED_DIGEST: &str = "0369249f11eb5042c7fe5ed0f4a186ad819e4779edd05b7ebd087ed869a99549";

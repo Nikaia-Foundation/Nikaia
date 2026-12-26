@@ -520,10 +520,11 @@ fn keep_marks_against_trait(
 /// D2, #5050, #5477): `self.last = e` with `e` unmarked in the trait. A
 /// caller through the trait hands a view that ends with the call, and the
 /// trait has no lifetime to say otherwise; or a value it reads again after
-/// the call. `NK1264` at the parameter, also where the view is a field of
-/// what is handed over (`held: Held`), and for a view a trait of another
-/// package lends, whose ledger entry says what it keeps. A value that copies
-/// is not asked: keeping it keeps no caller's value (#1254).
+/// the call, code as well as data (#5580). `NK1264` at the parameter, also
+/// where the view is a field of what is handed over (`held: Held`), and for a
+/// view a trait of another package lends, whose ledger entry says what it
+/// keeps. A value that copies is not asked: keeping it keeps no caller's
+/// value (#1254).
 fn keep_marks_past_trait(
 	view: ref ParsedView,
 	beside: ref Vec[ParsedView],
@@ -556,9 +557,7 @@ fn keep_marks_past_trait(
 				if here && keep_marks_trait_marks(traits, at_trait, at) {
 					continue
 				}
-				// Code a package's own impl keeps widens its trait's column
-				// (ADR-277 D17).
-				if arg.keep || arg.mutable || arg.ty.code != null {
+				if arg.keep || arg.mutable {
 					continue
 				}
 				// A trait of another package runs a value handed over by its
@@ -569,26 +568,28 @@ fn keep_marks_past_trait(
 				let ty = written_ty(view.words, view.aliases, arg.ty)
 				let parameter = view.text(arg.name)
 				let subject = target?.clone() ?? ""
+				let is_code = arg.ty.code != null
 				let holds_a_view = ty.is_a_view() || keeps_a_held_view(ty, own, library)
 				if !holds_a_view {
 					let contract = own.functions[f"{subject}::{called}"] ?? continue
 					// What goes into a `mut` parameter is its `from`'s
-					// (`keep_marks_fed_without_from`).
+					// (`keep_marks_fed_without_from`); code goes there whole.
 					if !contract.keeps.contains(parameter)
-						|| keep_marks_fed_into(view, body, args, parameter) != null
+						|| (!is_code && keep_marks_fed_into(view, body, args, parameter) != null)
 						|| keep_marks_a_copy(view, beside, own, library, ty) {
 						continue
 					}
 				}
 				// `self.last = held.e` stores a view out of `held`, which the
 				// `stores` column says. What goes into a `mut` parameter is
-				// its `from`'s (`keep_marks_fed_without_from`).
+				// its `from`'s (`keep_marks_fed_without_from`). Code the trait
+				// lends is in the column by this body alone.
 				let into = keep_marks_stored_in(own, f"{subject}::{called}", parameter)
 				if !into.is_empty() {
 					if !into.contains("self") {
 						continue
 					}
-				} else if !keep_marks_body_keeps(
+				} else if !is_code && !keep_marks_body_keeps(
 					view,
 					method,
 					target?.clone(),
@@ -609,12 +610,15 @@ fn keep_marks_past_trait(
 				} else {
 					"still has the value after the call"
 				}
+				let instead = if is_code { ", or run it here" } else {
+					", or store a copy with `.clone()`"
+				}
 				out.push(check_refusal(
 					"NK1264",
 					arg.span,
 					f"`{subject}::{called}` keeps `{parameter}`, which `{at_trait}` lends.",
 					[f"A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2): a caller through the trait {hands}."],
-					f"Write `keep {parameter}` {place}, or store a copy with `.clone()`.",
+					f"Write `keep {parameter}` {place}{instead}.",
 				))
 			}
 		},
@@ -767,7 +771,8 @@ fn keep_marks_fed_without_from(
 				let parameter = view.text(arg.name)
 				let lent = !marks[at + 1] && !arg.mutable && !arg.keep
 				at += 1
-				if !lent || !contract.keeps.contains(parameter) {
+				// Code goes into `out` whole and is no view (`keep_marks_past_trait`).
+				if !lent || arg.ty.code != null || !contract.keeps.contains(parameter) {
 					continue
 				}
 				if keep_marks_fed_into(view, body, args, parameter) == null {
