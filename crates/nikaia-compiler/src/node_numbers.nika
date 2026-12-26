@@ -354,7 +354,12 @@ fn numbers_item(item: Item, mut st: NodeNumbersState) -> Item {
 					copied_for: rule.copied_for,
 				})
 			}
-			return Item::Grammar(GrammarDef { name: def.name, rules: rules, public: def.public })
+			return Item::Grammar(GrammarDef {
+				name: def.name,
+				rules: rules,
+				public: def.public,
+				closed: def.closed,
+			})
 		},
 		Item::Comptime { name, ty, value, public, bounds } => {
 			let value2 = numbers_expr(value, st)
