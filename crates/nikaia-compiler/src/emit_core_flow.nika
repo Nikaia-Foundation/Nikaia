@@ -36,6 +36,7 @@ fn emit_flow_a_jumping_coalesce(
 ) -> bool {
 	return match node {
 		Expr::Coalesce { fallback, .. } => jumps_at_the_end(fallback)
+			|| leaves_expr(fallback, fn(e) { false }, prover_no_holes, true)
 			|| emit_flow_never_returns(world, facts, fallback),
 		else => false,
 	}
@@ -1487,14 +1488,15 @@ impl EmitState {
 		// the handler's label is refused there too. A fallback that goes into
 		// a slot (below) is in a `match` already. **And one whose fallback
 		// pauses** (#4582): its `.await` is refused inside the closure. **And
-		// one that may leave before it comes to a value** (`jumps_within`).
+		// one that jumps on some way** (#5055): the `return` of `a ?? if c { 7 }
+		// else { return 100 }` left the closure, and 100 became the value.
 		let slotted = self.facts.slot_fallbacks.contains_key(node_key(node))
 			&& walk.statements_open > 0
 			&& !flow.in_lambda
 		let fails = !slotted
 			&& (self.branch_can_fail(world, node_key(node), fallback)
 					|| self.task_pauses(world, fallback)
-					|| jumps_within(fallback))
+					|| leaves_expr(fallback, fn(e) { false }, prover_no_holes, true))
 		if jumps_at_the_end(fallback)
 			|| emit_flow_never_returns(world, self.facts, fallback)
 			|| fails {
@@ -1592,17 +1594,33 @@ impl EmitState {
 			// `get` that copies its element out hands the number itself
 			// (#947): read out again, one whose type nothing has settled
 			// yet has no type below.
-			if self.facts.copied_jump_reads.contains(node_key(node))
+			if self.facts.jump_lefts.contains_key(node_key(node)) {
+				// **Text of its own beside a view answers a view** (#5178):
+				// one made here goes into a slot, as a fallback does. In a
+				// lambda, which has no statement to declare one before, each
+				// side is an `EitherText`.
+				let made = self.facts.jump_lefts.get(node_key(node)) ?? false
+				if walk.statements_open == 0 || flow.in_lambda {
+					out.push(" { Some(__nikaia_value) => nikaia_std::either_text::either(__nikaia_value), None => ")
+				} else if made && opened_jump == "" {
+					let slot = f"__nikaia_slot_{walk.slot_count}"
+					walk.slot_count += 1
+					walk.slots.push(slot.clone())
+					out.push(f" {{ Some(__nikaia_value) => {slot}.insert(__nikaia_value).as_str(), None => ")
+				} else {
+					out.push(" { Some(__nikaia_value) => std::convert::AsRef::<str>::as_ref(__nikaia_value), None => ")
+				}
+			} else if self.facts.copied_jump_reads.contains(node_key(node))
 				&& !self.facts.copied_walks.contains(node_key(value)) {
-				out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => ")
-			} else if fails && !jumps_at_the_end(fallback) {
-				// **A value a failing fallback comes beside is read as
-				// `index::or` reads it** (#3077): a number out of a view of
-				// a map is the number, whose type the fallback's arm decides.
-				out.push(" { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => ")
-			} else {
-				out.push(" { Some(__nikaia_value) => __nikaia_value, None => ")
-			}
+					out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => ")
+				} else if fails && !jumps_at_the_end(fallback) {
+					// **A value a failing fallback comes beside is read as
+					// `index::or` reads it** (#3077): a number out of a view of
+					// a map is the number, whose type the fallback's arm decides.
+					out.push(" { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => ")
+				} else {
+					out.push(" { Some(__nikaia_value) => __nikaia_value, None => ")
+				}
 			self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
 			out.push(" }")
 			return

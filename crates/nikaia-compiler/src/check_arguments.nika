@@ -883,7 +883,7 @@ fn check_arguments[H: CheckHost](
 		// #4982): the change walk watches it as it does a `ref` field.
 		if kept && takes_a_view && given_here != null {
 			let value = given_here ?? continue
-			state.facts.lent_fields.insert(node_key(value))
+			state.facts.listed_views.insert(node_key(value))
 		}
 		if kept
 			&& !bound_view

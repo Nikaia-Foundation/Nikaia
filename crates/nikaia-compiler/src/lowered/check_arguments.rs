@@ -515,7 +515,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         }
         if kept && takes_a_view && given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
-            state.facts.lent_fields.insert(node_key(value));
+            state.facts.listed_views.insert(node_key(value));
         }
         if kept && !bound_view && !want.is_a_view() && !nikaia_std::list::contains(&signature.mutable, &name) && !state.foreign_names.contains(nikaia_std::index::as_text(&written)) && given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };

@@ -937,7 +937,7 @@ impl EmitState {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let keep = match plan.reputs.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        Some(emit_stmt_put_call(&keep, false))
+        Some(emit_stmt_put_call(&keep, plan.opaque_puts.contains(&at)))
     }
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_stmt_annotation<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, ty: Option<&Type>, at: i64, count: &Count, kept: bool) -> String {

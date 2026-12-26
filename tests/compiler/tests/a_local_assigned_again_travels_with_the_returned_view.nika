@@ -1,5 +1,5 @@
 // A local assigned again as a whole moves into the caller's keep with its last
-// value (ADR-tether-v1 D23, #4871).
+// value (ADR-tether-v1 D23, #4871); one viewed before moves there with each.
 
 struct Tree { n: i64 }
 struct V { t: ref Tree }
@@ -21,10 +21,52 @@ fn change2(on: bool) -> V {
 	if on { t = Tree { n: 5 } }
 	return V { t }
 }
+fn two() -> (V, V) {
+	let mut t = Tree { n: 1 }
+	let a = V { t }
+	t = Tree { n: 5 }
+	return (a, V { t })
+}
+fn grow(t: Tree) -> Tree { return Tree { n: t.n + 1 } }
+fn look(t: ref Tree) -> i64 { return t.n }
+fn early(on: bool) -> V {
+	let mut t = Tree { n: 1 }
+	if on { return V { t } }
+	t = Tree { n: 5 }
+	return V { t }
+}
+fn inside(k: i64) -> Vec[V] {
+	let mut out: Vec[V] = []
+	let mut t = Tree { n: 1 }
+	for i in 0..k {
+		t = Tree { n: i }
+		out.push(V { t })
+	}
+	return out
+}
+fn grown(k: i64) -> V {
+	let mut t = Tree { n: 1 }
+	for _ in 0..k { t = grow(t) }
+	return V { t }
+}
+fn looked(k: i64) -> V {
+	let mut t = Tree { n: 1 }
+	for i in 0..k { t = Tree { n: look(t) + i } }
+	return V { t }
+}
 
 fn main() throws {
 	println(make(true).t.n)
 	println(make(false).t.n)
 	println(change(true).t.n)
 	println(change2(false).t.n)
+	let (a, b) = two()
+	println(a.t.n + b.t.n * 10)
+	println(early(true).t.n)
+	println(early(false).t.n)
+	let mut sum = 0
+	for v in inside(4) { sum = sum * 10 + v.t.n }
+	println(sum)
+	println(grown(3).t.n)
+	println(looked(4).t.n)
 }

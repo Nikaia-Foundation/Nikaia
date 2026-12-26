@@ -743,9 +743,11 @@ impl EmitState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || "".into());
-            if opened != "" { out.push("("); } else if opening.is_none() && self.facts.lent_fields.contains(&node_key(value)) { out.push("&"); }
-            self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
-            if opened != "" { out.push(&format!("){}", opened)); }
+            if opening.is_none() { self.emit_core_lent_value(world, walk, out, host, value, depth, flow, scope)?; } else {
+                if opened != "" { out.push("("); }
+                self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+                if opened != "" { out.push(&format!("){}", opened)); }
+            }
             if self.ledger_either_result(world, value) && self.owned_text_field(world, owner, &plain) { out.push(".into()"); }
             if self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
             out.push(&after);
@@ -775,6 +777,21 @@ impl EmitState {
         for (field, default, ty) in self.field_defaults(world, &owner) { parts.push_in(self.emit_place_field_default(&owner, &field, &default, &ty), nikaia_std::block::place::Block); }
         parts.extend_in(self.phantom_inits(&owner), nikaia_std::block::place::Block);
         format!("{} {{ {} }}", owner, nikaia_std::block::Text::from(parts.join(", ")))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    #[inline(never)]
+    pub(crate) fn emit_core_lent_value<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let mut close: &'static str = "";
+        if self.facts.lent_fields.contains(&node_key(value)) {
+            let put = self.field_put_call(&walk, &scope.function, flow.statement, node_key(value));
+            if put.is_some() { close = ")"; }
+            out.push(nikaia_std::index::or(put.as_deref(), || "&"));
+        }
+        self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+        out.push(close);
+        Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

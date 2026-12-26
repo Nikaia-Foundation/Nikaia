@@ -683,6 +683,11 @@ pub struct CheckFacts {
 	/// slot declared before the statement, filled only on `null`; `true`
 	/// where the answer is a view of text.
 	pub slot_fallbacks: collections::BTreeMap[i64, bool],
+	/// **The `??`s of a chain that ends in a jump, whose left sides are text
+	/// of its own and views of text** (#5178, ADR-text-representation-v2
+	/// D14): each left side answers `&str`. True where it is made here and
+	/// goes into a slot, as `slot_fallbacks`' fallback does.
+	pub jump_lefts: collections::BTreeMap[i64, bool],
 	pub optional_fallbacks: collections::BTreeSet[i64],
 	pub flat_reads: collections::BTreeSet[i64],
 	/// **Where each `async e` task is waited for**, by the `async` node
@@ -1433,9 +1438,14 @@ pub struct CheckFacts {
 	/// of them, and the other repetitions of the body are plain steps.
 	pub emitting_rules: collections::BTreeSet[String],
 	/// **A value lent into a `ref` field of a struct literal** (D37), or into
-	/// a list or map of views by one of its methods (#4982), by the value: the
-	/// counterpart of `lent_args` for a call.
+	/// a variant's part that views it (#5180), by the value: the counterpart of
+	/// `lent_args` for a call. The `&` is written by it.
 	pub lent_fields: collections::BTreeSet[i64],
+	/// **A value a method puts into a list or map of views** (#4982), by the
+	/// value, whether it is lent there or a view already: the change walk
+	/// watches it like one of `lent_fields`, and `lent_args` says whether a `&`
+	/// is written.
+	pub listed_views: collections::BTreeSet[i64],
 	/// **A value that is a view already and goes into a field, or a list
 	/// literal, declared to hold views** (ADR-views-v5 D5), by the value: it
 	/// goes in as a view like one of `lent_fields`, and no `&` is written.
@@ -2073,6 +2083,7 @@ impl CheckFacts {
 			text_owned_fallbacks: collections::BTreeSet(),
 			lent_map_fallbacks: collections::BTreeSet(),
 			slot_fallbacks: collections::BTreeMap(),
+			jump_lefts: collections::BTreeMap(),
 			map_gets: collections::BTreeSet(),
 			held_reads: collections::BTreeMap(),
 			optional_fallbacks: collections::BTreeSet(),
@@ -2282,6 +2293,7 @@ impl CheckFacts {
 			emitting_entries: collections::BTreeSet(),
 			emitting_rules: collections::BTreeSet(),
 			lent_fields: collections::BTreeSet(),
+			listed_views: collections::BTreeSet(),
 			held_views: collections::BTreeSet(),
 			opened_fields: collections::BTreeMap(),
 			lookup_keys: collections::BTreeSet(),

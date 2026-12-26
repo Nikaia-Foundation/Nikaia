@@ -1759,7 +1759,7 @@ impl EmitState {
 		let key = self.keep_plan_key(walk, function) ?? return null
 		let plan = self.keep_plans.get(key) ?? return null
 		let keep = plan.reputs.get(at) ?? return null
-		return emit_stmt_put_call(keep, false)
+		return emit_stmt_put_call(keep, plan.opaque_puts.contains(at))
 	}
 
 	/// The annotation of a single-name `let`: the written type, or the type a

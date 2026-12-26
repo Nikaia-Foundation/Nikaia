@@ -1156,8 +1156,12 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 self.emit_core_arm_pattern_written(world, walk, &mut bound, host, &opened, false, -1, boxed, depth + 1, flow, scope)?;
                 let mut taken = nikaia_std::block::Text::from(bound.buf.to_string());
                 if emit_match_alternatives(&arm.pattern) { taken = format!("({})", taken); }
-                if some { taken = format!("Some({})", taken); }
-                let lead = format!("let {} = std::mem::replace({}, {}) else {{ unreachable!(\"the pattern matched it\") }}; ", taken, place_text, stand_in);
+                let mut allow = "#[allow(irrefutable_let_patterns)] ";
+                if some {
+                    taken = format!("Some({})", taken);
+                    allow = "";
+                }
+                let lead = format!("{}let {} = std::mem::replace({}, {}) else {{ unreachable!(\"the pattern matched it\") }}; ", allow, taken, place_text, stand_in);
                 self.emit_core_arm_body_led(world, walk, out, host, &arm.pattern, nests, &arm.body, depth + 1, flow, scope, &lead)?;
                 out.push(",\n");
                 continue;

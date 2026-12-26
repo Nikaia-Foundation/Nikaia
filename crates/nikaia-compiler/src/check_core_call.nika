@@ -885,6 +885,22 @@ fn check_core_call_variant_parts[H: CheckHost](
 			if a_place && check_core_places_lent_field(parts[i], found_i) {
 				state.facts.lent_reads.insert(node_key(arg))
 			}
+			// **So is text a name holds, or made there** (#5180), as to a field
+			// written `ref String`: `Tok::Word(t)`, `Tok::Word(f"{n}")`.
+			let of_its_own = match arg {
+				Expr::Variable(_, _) => true,
+				Expr::Call { .. } => true,
+				Expr::MethodCall { .. } => true,
+				Expr::LitInterpolated { .. } => true,
+				Expr::Binary { .. } => true,
+				else => false,
+			}
+			if of_its_own
+				&& is_text_type(parts[i])
+				&& is_text_type(found_i)
+				&& check_core_places_lent_field(parts[i], found_i) {
+				state.facts.lent_fields.insert(node_key(arg))
+			}
 			check_core_places_give_handle(state, world, arg, found_i, span)
 		}
 		// **A view of a value that copies is copied out into the part**

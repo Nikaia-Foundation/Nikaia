@@ -2322,6 +2322,14 @@ fn check_core_flow_arm[H: CheckHost](
 	let out_of_a_place = mut_subject != null || outer >= 0
 	if out_of_a_place {
 		state.flow.in_place_parts.extend(in_place.clone())
+		let subject = dotted_path(world, value) ?? ""
+		let around = state.binding_id(a_root_segment(subject)) ?? -1
+		for id in in_place {
+			state.flow.part_subjects.insert(id, (subject.clone(), around))
+			if outer >= 0 {
+				state.flow.part_within.insert(id, outer)
+			}
+		}
 	}
 	let reads_from = state.reads_on_paths.len() as i64
 	let gives_from = state.gives.len() as i64
@@ -2364,6 +2372,7 @@ fn check_core_flow_arm[H: CheckHost](
 		state.parts_an_arm_gives_out(
 			world,
 			dotted_path(world, value) ?? "",
+			outer,
 			arm.body,
 			ty,
 			handed_from,
@@ -2403,14 +2412,21 @@ fn check_core_flow_arm[H: CheckHost](
 	let leaves = state.exits(world, arm.body)
 	state.a_branch_that_leaves(from, leaves, span)
 	if whole != null {
+		// The place holds the `T?`, also where a `null` arm beside this one
+		// makes the arm match the `T` (#5075).
+		let held = match on {
+			Ty::Nullable(_) => on.clone(),
+			else => typed.clone(),
+		}
 		state.parts_taken_out_of_a_mut_parameter(
 			world,
 			whole ?? "",
 			arm.body,
-			typed,
-			check_core_flow_unwrapped(on, typed),
+			held,
 			parts,
+			state.boxes_bound_whole(world, arm.pattern),
 			handed_from,
+			gives_from,
 			span.start as i64,
 			if leaves { span.end as i64 } else { null },
 		)
@@ -2424,6 +2440,9 @@ fn check_core_flow_arm[H: CheckHost](
 	}
 	if mut_subject != null || state.facts.taking_arms.contains_key(id_of(arm.body) as i64) {
 		check_core_flow_parts_handed_on_in_place(state, world, arm.body, in_place)
+	}
+	if by_reference || out_of_a_place || state.a_view_name(world, value) {
+		state.views_an_arm_comes_to(world, arm.pattern, arm.body)
 	}
 	// After the taking is known: an arm that takes the parts out binds them by
 	// value, so one it changes is opened `mut` (#734).
@@ -2633,20 +2652,6 @@ fn check_core_flow_is_the_name(
 		MatchPattern::Path(one) => one.len() == 1 && world.words.resolve(one[0]) == name,
 		else => false,
 	}
-}
-
-/// Whether the arms look at the value inside a `T?`: a `match` with a `null`
-/// arm does, and the type matched is then not the subject's own.
-fn check_core_flow_unwrapped(on: ref Ty, typed: ref Ty) -> bool sync {
-	let an_option = match on {
-		Ty::Nullable(_) => true,
-		else => false,
-	}
-	let still = match typed {
-		Ty::Nullable(_) => true,
-		else => false,
-	}
-	return an_option && !still
 }
 
 /// Whether a `match` over a value of this type binds the value itself, out of
