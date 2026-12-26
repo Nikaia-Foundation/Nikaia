@@ -62,6 +62,8 @@ pub struct CheckReadOnlyView {
 	/// The value is a name bound to a view already (`let mut v = row`), or a
 	/// cut (`v[0..<2]`): the name itself may be bound to another view.
 	pub whole: bool,
+	/// The name is a part a `match` arm binds out of the place (#5419).
+	pub part: bool,
 }
 
 /// A name in scope: what it is called, the type it holds, and - where this

@@ -87,6 +87,13 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_read_only_part(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+        let root = match self.rooted_at(world, expr) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let found = match self.binding_view(&root) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        nikaia_std::index::or(self.flow.read_only_views.get(&found.id).map(|__nikaia_it| __nikaia_it.part), || false)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_mut_view_name(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
             Expr::Variable(symbol, _) => {
@@ -156,7 +163,8 @@ impl CheckState {
             return true;
         }
         let viewed = self.a_mut_view_name(world, given_expr);
-        if !(self.fits_through_deref(world, found, want) || viewed && check_steps_fits(&mut *self, &unviewed_type(found), want) || hands_a_run(found, want)) { return false; }
+        let read_only = self.a_read_only_part(world, given_expr) && check_steps_fits(&mut *self, &unviewed_type(found), want);
+        if !(read_only || self.fits_through_deref(world, found, want) || viewed && check_steps_fits(&mut *self, &unviewed_type(found), want) || hands_a_run(found, want)) { return false; }
         if !viewed && self.a_name_that_changes(world, given_expr) {
             check_narrow_written_through(&mut *self, given_expr);
             self.facts.relent_args.insert(id_of(given_expr) as i64);

@@ -255,10 +255,19 @@ impl CheckState {
 		if through != null {
 			let view: ref CheckReadOnlyView = through ?? return
 			let changed = view.name.clone()
-			let copied = f"change a copy instead: `let mut {changed} = {view.copy}`."
+			// A part keeps its name in the arm, so its copy has one of its own.
+			let copied = if view.part {
+				f"change a copy instead: `let mut {changed}_own = {changed}.clone()`."
+			} else {
+				f"change a copy instead: `let mut {changed} = {view.copy}`."
+			}
 			notes.insert(
 				0,
-				f"`{changed}` is a view of `{view.place}`, so a change through it would reach `{name}` (ADR-views-v5 D18).",
+				if view.part {
+					f"`{changed}` is a part of `{view.place}` that a `match` arm binds, so a change to it would reach `{name}` (ADR-views-v5 D3)."
+				} else {
+					f"`{changed}` is a view of `{view.place}`, so a change through it would reach `{name}` (ADR-views-v5 D18)."
+				},
 			)
 			message = f"You're changing `{name}` through `{changed}`, but `{name}` wasn't declared as mutable."
 			help = match without_mut.kind {

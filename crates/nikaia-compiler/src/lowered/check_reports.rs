@@ -163,8 +163,8 @@ impl CheckState {
         if through.is_some() {
             let view: &CheckReadOnlyView = match through { Some(__nikaia_value) => __nikaia_value, None => return };
             let changed = nikaia_std::block::Text::from(view.name.to_string());
-            let copied = format!("change a copy instead: `let mut {} = {}`.", changed, view.copy);
-            notes.insert(0, format!("`{}` is a view of `{}`, so a change through it would reach `{}` (ADR-views-v5 D18).", changed, view.place, name));
+            let copied = if view.part { format!("change a copy instead: `let mut {}_own = {}.clone()`.", changed, changed) } else { format!("change a copy instead: `let mut {} = {}`.", changed, view.copy) };
+            notes.insert(0, if view.part { format!("`{}` is a part of `{}` that a `match` arm binds, so a change to it would reach `{}` (ADR-views-v5 D3).", changed, view.place, name) } else { format!("`{}` is a view of `{}`, so a change through it would reach `{}` (ADR-views-v5 D18).", changed, view.place, name) });
             message = format!("You're changing `{}` through `{}`, but `{}` wasn't declared as mutable.", name, changed, name);
             help = match without_mut.kind {
                 CheckKind::Parameter => format!("Write `mut {}` in the parameter list. If the caller's value should stay as it was, {}", name, copied),

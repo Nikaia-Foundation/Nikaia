@@ -626,6 +626,7 @@ fn check_core_stmt_mut_view_of_an_element(
 				&& !state.flow.read_only_views.contains_key(found.id) {
 				state.facts.mut_view_reads.insert(id_of(value) as i64, "")
 				check_narrow_written_through(state, value)
+				check_core_stmt_an_arm_part_viewed(state, found.id, root)
 			}
 		},
 		// The same for a field of a `mut` place (#962) that holds a struct
@@ -639,12 +640,23 @@ fn check_core_stmt_mut_view_of_an_element(
 			let parts: Vec[ref String] = path.split(".").collect()
 			let root = parts[0]
 			let found = state.binding(root) ?? return
-			if found.without_mut == null {
+			if found.without_mut == null
+				&& !state.flow.read_only_views.contains_key(found.id) {
 				state.facts.mut_view_reads.insert(id_of(value) as i64, "")
 				check_narrow_written_through(state, value)
+				check_core_stmt_an_arm_part_viewed(state, found.id, root)
 			}
 		},
 		else => {},
+	}
+}
+
+/// **A `let mut` view in a part a `match` arm binds changes the part** (Part I
+/// 3.4, #5419), as a `for mut` over it does: the arm takes the part and opens
+/// it `mut` (#734).
+fn check_core_stmt_an_arm_part_viewed(mut state: CheckState, id: i64, name: String) sync {
+	if state.arm_bound.contains_key(id) {
+		state.a_change_noted(name)
 	}
 }
 
@@ -3592,6 +3604,7 @@ fn check_core_stmt_a_read_only_view(
 			place: place.clone(),
 			copy: f"{place}.clone()",
 			whole: whole,
+			part: false,
 		},
 	)
 }

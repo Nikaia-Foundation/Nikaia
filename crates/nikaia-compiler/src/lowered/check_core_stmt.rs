@@ -402,6 +402,7 @@ pub(crate) fn check_core_stmt_mut_view_of_an_element(state: &mut CheckState, wor
             if found.without_mut.is_none() && !state.flow.read_only_views.contains_key(&found.id) {
                 state.facts.mut_view_reads.insert(id_of(value) as i64, String::from(""));
                 check_narrow_written_through(state, value);
+                check_core_stmt_an_arm_part_viewed(state, found.id, &root);
             }
         },
         Expr::Field { .. } => {
@@ -410,14 +411,19 @@ pub(crate) fn check_core_stmt_mut_view_of_an_element(state: &mut CheckState, wor
             let parts: Vec<&str> = path.split('.').collect::<Vec<_>>();
             let root = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) };
             let found = match state.binding(root) { Some(__nikaia_value) => __nikaia_value, None => return };
-            if found.without_mut.is_none() {
+            if found.without_mut.is_none() && !state.flow.read_only_views.contains_key(&found.id) {
                 state.facts.mut_view_reads.insert(id_of(value) as i64, String::from(""));
                 check_narrow_written_through(state, value);
+                check_core_stmt_an_arm_part_viewed(state, found.id, root);
             }
         },
         _ => { },
     }
 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_an_arm_part_viewed(state: &mut CheckState, id: i64, name: &str) { if state.arm_bound.contains_key(&id) { state.a_change_noted(name); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -2038,7 +2044,7 @@ pub(crate) fn check_core_stmt_a_read_only_view(state: &mut CheckState, world: &C
             None => None,
         }, || root.into());
     }
-    state.flow.read_only_views.insert(id, CheckReadOnlyView { root: from, fixed: match fixed { Some(__nikaia_value) => __nikaia_value, None => return }, name, place: nikaia_std::block::Text::from(place.to_string()), copy: format!("{}.clone()", place), whole });
+    state.flow.read_only_views.insert(id, CheckReadOnlyView { root: from, fixed: match fixed { Some(__nikaia_value) => __nikaia_value, None => return }, name, place: nikaia_std::block::Text::from(place.to_string()), copy: format!("{}.clone()", place), whole, part: false });
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

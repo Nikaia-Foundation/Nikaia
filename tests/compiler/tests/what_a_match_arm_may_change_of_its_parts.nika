@@ -1,0 +1,82 @@
+// What a `match` arm may change (#5419): a part out of a value the body owns
+// is the arm's own (Part I 3.4), a number copied out is the arm's copy, and a
+// part of a `mut` parameter is the parameter's.
+struct Block {
+	text: String,
+	n: i64,
+}
+
+enum Item {
+	If { a: Block, b: i64 },
+	No,
+}
+
+fn add(mut b: Block, k: i64) {
+	b.n += k
+}
+
+fn made(n: i64) -> Item {
+	return if n < 0 { Item::No } else { Item::If { a: Block { text: "x", n: n }, b: 1 } }
+}
+
+fn kept(keep e: Item) -> Block? {
+	return match e {
+		Item::If { a, .. } => {
+			add(a, 2)
+			a
+		},
+		else => null,
+	}
+}
+
+fn copied(e: Item) -> i64 {
+	return match e {
+		Item::If { b, .. } => {
+			b += 4
+			b
+		},
+		else => 0,
+	}
+}
+
+fn cloned(e: Item) -> i64 {
+	return match e {
+		Item::If { a, .. } => {
+			let mut a_own = a.clone()
+			add(a_own, 5)
+			a_own.n
+		},
+		else => 0,
+	}
+}
+
+fn changed(mut e: Item) {
+	match e {
+		Item::If { a, .. } => add(a, 7),
+		else => {},
+	}
+}
+
+fn read(e: Item) -> i64 {
+	return match e {
+		Item::If { a, b } => a.n + b,
+		else => 0,
+	}
+}
+
+fn main() throws {
+	let own = made(1)
+	match own {
+		Item::If { a, .. } => {
+			add(a, 1)
+			println(a.n)
+		},
+		else => {},
+	}
+	println((kept(made(1)) ?? return).n)
+	let mut e = made(1)
+	println(copied(e))
+	println(cloned(e))
+	changed(e)
+	println(read(e))
+}

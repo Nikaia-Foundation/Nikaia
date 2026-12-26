@@ -26,6 +26,7 @@ pub struct CheckReadOnlyView {
     pub place: String,
     pub copy: String,
     pub whole: bool,
+    pub part: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

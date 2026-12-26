@@ -1160,6 +1160,47 @@ pub(crate) fn check_core_flow_frame(state: &mut CheckState, world: &CheckWorld<'
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_flow_read_only_parts(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, body: &Expr, frame: &[CheckLocal]) {
+    let read = id_of(value) as i64;
+    let rooted: Option<String> = match value {
+        Expr::MethodCall { receiver, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver);
+            if state.flow.std_gets.contains(&read) || state.flow.list_ends.contains(&read) { state.rooted_at(world, receiver) } else { None }
+        },
+        _ => state.rooted_at(world, value),
+    };
+    let root: String = match rooted { Some(__nikaia_value) => __nikaia_value, None => return };
+    let owner = match state.binding_view(&root) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let above = match state.flow.read_only_views.get(&owner.id) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    let mut fixed: Option<CheckImmutable> = match owner.without_mut.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    let mut from: String = nikaia_std::block::Text::from(root.to_string());
+    if above.is_some() {
+        fixed = match above.as_ref().map(|__nikaia_it| &__nikaia_it.fixed) {
+            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+            None => None,
+        };
+        from = nikaia_std::index::or(match above.as_ref().map(|__nikaia_it| __nikaia_it.root.as_str()) {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        }, || root.into());
+    }
+    let kept: CheckImmutable = match fixed { Some(__nikaia_value) => __nikaia_value, None => return };
+    let place: String = arith_shown(&written_expression(world.words, value));
+    for local in frame.iter() {
+        if state.facts.copied_bindings.contains(&(id_of(body) as i64, nikaia_std::block::Text::from(local.name.to_string()))) { continue; }
+        state.flow.read_only_views.insert(local.id, CheckReadOnlyView { root: nikaia_std::block::Text::from(from.to_string()), fixed: kept.clone(), name: nikaia_std::block::Text::from(local.name.to_string()), place: nikaia_std::block::Text::from(place.to_string()), copy: nikaia_std::block::Text::from(local.name.to_string()), whole: false, part: true });
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
 pub(crate) fn check_core_flow_lent_parts<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, body: &Expr, parts: &collections::BTreeMap<String, Ty>, from: i64, changed_from: i64, bound_by_reference: bool, a_list: bool) {
@@ -1375,6 +1416,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     }
     let within = check_core_flow_bound_in_place(&state, world, value);
     let out_of_a_place = mut_subject.is_some() || within >= 0;
+    if !out_of_a_place && (typed.is_a_view() || through_the_reference || listed || got_subject || read_by_reference) { check_core_flow_read_only_parts(state, world, value, &arm.body, &frame); }
     if out_of_a_place { state.flow.in_place_parts.extend(in_place.iter().cloned()); }
     let reads_from = state.reads_on_paths.len() as i64;
     let gives_from = state.gives.len() as i64;

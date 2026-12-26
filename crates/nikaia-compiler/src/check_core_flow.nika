@@ -1873,6 +1873,62 @@ fn check_core_flow_frame(
 	return frame
 }
 
+/// **A part an arm binds out of a place that may not be changed is a
+/// read-only view of it** (ADR-views-v5 D3, Part I 6.5, #5419): `match e` over
+/// a parameter without `mut` binds its parts by reference, so a change to one
+/// is a change to `e`, and is refused where it stands as one through a `let
+/// mut` view is (`a_changed_binding_says_mut`). A part copied out at the head
+/// of the arm is the arm's own.
+fn check_core_flow_read_only_parts(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	body: ref Expr,
+	frame: ref Vec[CheckLocal],
+) sync {
+	// What a list's `get`, `first` or `last` reads is a place in the list.
+	let read = id_of(value) as i64
+	let rooted: String? = match value {
+		Expr::MethodCall { receiver, .. } => {
+			if state.flow.std_gets.contains(read) || state.flow.list_ends.contains(read) {
+				state.rooted_at(world, receiver)
+			} else {
+				null
+			}
+		},
+		else => state.rooted_at(world, value),
+	}
+	let root: String = rooted ?? return
+	let owner = state.binding_view(root) ?? return
+	// A part of a part: what the outer arm may not change, this may not.
+	let above = state.flow.read_only_views.get(owner.id)?.clone()
+	let mut fixed: CheckImmutable? = owner.without_mut?.clone()
+	let mut from: String = root.clone()
+	if above != null {
+		fixed = above?.fixed?.clone()
+		from = above?.root?.clone() ?? root
+	}
+	let kept: CheckImmutable = fixed ?? return
+	let place: String = arith_shown(written_expression(world.words, value))
+	for local in frame {
+		if state.facts.copied_bindings.contains((id_of(body) as i64, local.name.clone())) {
+			continue
+		}
+		state.flow.read_only_views.insert(
+			local.id,
+			CheckReadOnlyView {
+				root: from.clone(),
+				fixed: kept.clone(),
+				name: local.name.clone(),
+				place: place.clone(),
+				copy: local.name.clone(),
+				whole: false,
+				part: true,
+			},
+		)
+	}
+}
+
 /// **A part lent where it is not kept** (ADR-291).
 fn check_core_flow_lent_parts[H: CheckHost](
 	mut state: CheckState,
@@ -2297,6 +2353,14 @@ fn check_core_flow_arm[H: CheckHost](
 	// (#4969).
 	let within = check_core_flow_bound_in_place(state, world, value)
 	let out_of_a_place = mut_subject != null || within >= 0
+	if !out_of_a_place
+		&& (typed.is_a_view()
+				|| through_the_reference
+				|| listed
+				|| got_subject
+				|| read_by_reference) {
+					check_core_flow_read_only_parts(state, world, value, arm.body, frame)
+				}
 	if out_of_a_place {
 		state.flow.in_place_parts.extend(in_place.clone())
 	}

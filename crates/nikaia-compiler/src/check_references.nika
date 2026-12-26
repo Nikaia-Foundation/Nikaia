@@ -130,6 +130,14 @@ impl CheckState {
 		return self.flow.read_only_views.get(found.id)?.whole ?? false
 	}
 
+	/// Whether the expression is a place in a part a `match` arm binds out of
+	/// what may not be changed (#5419).
+	fn a_read_only_part(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
+		let root = self.rooted_at(world, expr) ?? return false
+		let found = self.binding_view(root) ?? return false
+		return self.flow.read_only_views.get(found.id)?.part ?? false
+	}
+
 	/// Whether the expression is a name a `let mut` bound to a mutable view
 	/// of a place (#975), which is the `&mut` already.
 	fn a_mut_view_name(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
@@ -235,11 +243,17 @@ impl CheckState {
 		// typed as the view an entry's `or_insert` hands back or as the
 		// value it stands for.
 		let viewed = self.a_mut_view_name(world, given_expr)
+		// **A part an arm binds out of a place that may not be changed** is
+		// asked for the place's `mut` (#5419), whether it is typed as the part
+		// or as the view of it.
+		let read_only = self.a_read_only_part(world, given_expr)
+			&& check_steps_fits(self, unviewed_type(found), want)
 		// **The `&mut` is the compiler's, the type is still the
 		// argument's.**
 		// **A list, an array or a part of either goes to a `mut`
 		// `Array[T]`** (ADR-views-v5 D11, #1209): `&mut v[a..b]`.
-		if !(self.fits_through_deref(world, found, want)
+		if !(read_only
+			|| self.fits_through_deref(world, found, want)
 			|| (viewed && check_steps_fits(self, unviewed_type(found), want))
 			|| hands_a_run(found, want)) {
 			return false
