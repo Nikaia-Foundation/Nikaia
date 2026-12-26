@@ -169,19 +169,34 @@ pub fn proven_for_lowering(
     // pass for both (#3942).
     let asked = asked_of(facts, ledgers, Some(hashed));
     let key = walk_key_asked(parsed, &asked);
-    let own = own_key(key.as_deref(), parsed, facts, hashed);
-    let kept = kept_text(own.as_deref(), key.as_deref(), book_written);
+    let view = viewed(parsed, facts, ledgers, hashed);
+    let entry = Entry::of(parsed, "panics proof", hashed, view.as_ref());
+    let kept = kept_text(entry.as_ref(), key.as_deref(), book_written);
     let out = match kept.and_then(|text| walk_of_text(&text)) {
         Some(kept) => {
             nikaia_compiler::bounds_proven::bounds_work_again(&kept.work);
             kept
         }
         None => {
-            let out = proven(parsed, beside, facts, ledgers, &BTreeSet::new(), true);
+            WALKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let out = proven_run(
+                parsed,
+                beside,
+                view.as_ref(),
+                facts,
+                ledgers,
+                &BTreeSet::new(),
+                true,
+                &[],
+                false,
+                false,
+            );
+            let text = walk_text(&out, &walk_recorded());
             if let Some(key) = key.as_deref() {
-                let text = walk_text(&out, &walk_recorded());
                 crate::sysroot::kept_put(&walks_root(), key, &text);
-                own_put(own.as_deref(), parsed, facts, hashed, key, &text);
+            }
+            if let Some(entry) = entry {
+                entry.put(parsed, text);
             }
             out
         }
@@ -280,54 +295,272 @@ pub fn walk_as(walker: String) {
     let _ = WALKER.set(walker);
 }
 
-/// The key `lower-std` keeps a walk under for itself (`walker_own_key`,
-/// #4715), by what only the host holds: the run's settings, the package's
-/// trees and the count of the nodes numbered.
-fn own_key(
-    key: Option<&str>,
+/// **What a walk of `parsed` in this run is handed of its package**
+/// (`walk_view.nika`, ADR-100 D8): in `lower-std`, which keeps what a walk
+/// read by it, and in every run that walks afresh, so that both walk alike.
+fn viewed(
     parsed: &Parsed,
     facts: &crate::check::CheckFacts,
+    ledgers: &[&crate::contracts::Ledger],
     hashed: &Hashed,
-) -> Option<String> {
-    nikaia_compiler::walker_kept::walker_own_key(
-        WALKER.get().map(|walker| &**walker),
-        key,
-        crate::project::kani_asked(),
-        crate::proofs::locked(),
-        crate::proofs::searching_unproved(),
-        &mut || hashed.trees.get_or_init(|| trees(hashed.units)).clone(),
-        facts,
-        parsed.next_id.get(),
-    )
+) -> Option<WalkView> {
+    use nikaia_compiler::walk_view;
+    if WALKER.get().is_none() && !AFRESH.load(std::sync::atomic::Ordering::Relaxed) {
+        return None;
+    }
+    let at = hashed.place_of(parsed)?;
+    let [published, own, library] = ledgers else {
+        return None;
+    };
+    let source = crate::proofs::unit_text_here(at)?;
+    let said = hashed.said[at].get_or_init(|| {
+        let count = parsed.interner.len() as u32;
+        walk_view::walk_own(
+            &parsed.program,
+            &parsed.interner,
+            count,
+            &source,
+            parsed.walk_read(count),
+            facts,
+            &format!("{:?}", crate::proofs::rules_here()),
+        )
+    });
+    let published = walk_view::walk_ledger(published);
+    let across = across_of(parsed);
+    let found = across.own.as_ref().map(|own| format!("{own:?}"));
+    Some(walk_view::walk_view(
+        said,
+        hashed
+            .index
+            .get_or_init(|| walk_view::walk_index(&hashed.besides)),
+        &hashed.besides,
+        at as i64,
+        &[
+            &published,
+            hashed.own_words.get_or_init(|| walk_view::walk_ledger(own)),
+            hashed
+                .library_words
+                .get_or_init(|| walk_view::walk_ledger(library)),
+        ],
+        &across.foreign.iter().collect::<Vec<_>>(),
+        &across.taken,
+        &across.returns,
+        found.as_deref().unwrap_or(""),
+    ))
 }
 
-/// Keeps `text` under `own`, the key [`own_key`] gave before the walk, where
-/// `walker_keeps` says so.
-fn own_put(
-    own: Option<&str>,
-    parsed: &Parsed,
-    facts: &crate::check::CheckFacts,
-    hashed: &Hashed,
-    key: &str,
-    text: &str,
-) {
-    let after = own.and_then(|_| own_key(Some(key), parsed, facts, hashed));
-    if let Some(own) = own
-        && nikaia_compiler::walker_kept::walker_keeps(Some(own), after.as_deref())
-    {
-        crate::sysroot::kept_put(&walks_root(), own, text);
+/// What a walk is handed of its package, made by [`viewed`].
+pub use nikaia_compiler::walk_view::WalkView;
+
+/// Of `ledgers`, what `view` hands a walk; as they are where there is none.
+fn ledgers_seen(
+    view: Option<&WalkView>,
+    ledgers: &[&crate::contracts::Ledger],
+) -> Vec<crate::contracts::Ledger> {
+    view.map_or_else(Vec::new, |view| {
+        ledgers
+            .iter()
+            .enumerate()
+            .map(|(at, ledger)| {
+                nikaia_compiler::walk_view::walk_view_ledger(view, at as i64, ledger)
+            })
+            .collect()
+    })
+}
+
+/// **A file's entry in the user cache's `facts/`** (`facts_kept.nika`,
+/// ADR-100 D8): its key, what it holds, and what this walk read.
+struct Entry {
+    pass: &'static str,
+    key: String,
+    held: String,
+    reads: Vec<nikaia_compiler::facts_kept::FactsRead>,
+    numbered: u32,
+}
+
+impl Entry {
+    /// The entry of `parsed` for `pass`, `None` where this run keeps none
+    /// (`walker_facts_key`).
+    fn of(
+        parsed: &Parsed,
+        pass: &'static str,
+        hashed: &Hashed,
+        view: Option<&WalkView>,
+    ) -> Option<Entry> {
+        let source = hashed
+            .place_of(parsed)
+            .and_then(crate::proofs::unit_text_here);
+        Entry::over(parsed, pass, source, view?.reads.clone())
+    }
+
+    /// The entry of `parsed`, whose text is `source`, for a `pass` that is
+    /// handed `reads`.
+    fn over(
+        parsed: &Parsed,
+        pass: &'static str,
+        source: Option<String>,
+        mut reads: Vec<nikaia_compiler::facts_kept::FactsRead>,
+    ) -> Option<Entry> {
+        let key = nikaia_compiler::walker_kept::walker_facts_key(
+            WALKER.get().map(|walker| &**walker),
+            pass,
+            std::env::var("NIKAIA_LOWER_CACHE_SALT")
+                .unwrap_or_default()
+                .into(),
+            crate::project::kani_asked(),
+            crate::proofs::locked(),
+            crate::proofs::searching_unproved(),
+            crate::proofs::book_open(),
+            parsed.program.items.len() as i64,
+            crate::proofs::file_here(),
+            source.as_deref(),
+        )?;
+        let numbered = parsed.next_id.get();
+        reads.push(nikaia_compiler::facts_kept::FactsRead {
+            name: "numbered".to_text(),
+            told: Some(numbered.to_string().into()),
+        });
+        let held = crate::sysroot::kept_get(&facts_root(), &key).unwrap_or_default();
+        Some(Entry {
+            pass,
+            key,
+            held,
+            reads,
+            numbered,
+        })
+    }
+
+    /// The answer kept over the same reads, where it agrees with the book.
+    fn taken(&self) -> Option<String> {
+        let text = nikaia_compiler::facts_kept::facts_taken(&self.held, &self.reads)?;
+        let kept = agreed(&text, true)?;
+        PASSES.with_pass(self.pass, |_, taken| {
+            taken.insert(crate::proofs::file_here());
+        });
+        Some(kept)
+    }
+
+    /// Keeps `text`, where the walk numbered no node (`walker_keeps`).
+    fn put(self, parsed: &Parsed, text: String) {
+        use nikaia_compiler::facts_kept::{facts_with, facts_woken};
+        let woken = facts_woken(&self.held, &self.reads);
+        PASSES.with_pass(self.pass, |proved, _| {
+            proved.insert(crate::proofs::file_here(), woken);
+        });
+        if nikaia_compiler::walker_kept::walker_keeps(self.numbered, parsed.next_id.get()) {
+            let entry = facts_with(&self.held, self.reads, text);
+            crate::sysroot::kept_put(&facts_root(), &self.key, &entry);
+        }
     }
 }
 
-/// What each file of a package says to its walks (`Parsed::walk_read`), in
-/// order, each on a thread of its own.
-fn trees(units: &[&Parsed]) -> String {
-    let order: Vec<usize> = (0..units.len()).collect();
-    crate::sysroot::in_parallel(&order, None, |at| {
-        units[at].walk_read(units[at].interner.len() as u32)
-    })
-    .concat()
-    .into()
+/// The two ledgers a package's files are proved against, each by its digest:
+/// in `lower-std`, which keeps what a proof read by them, and in no other run.
+pub fn ledgers_told(ledgers: [&crate::contracts::Ledger; 2]) -> Option<[String; 2]> {
+    WALKER.get()?;
+    let told = |ledger| nikaia_compiler::facts_kept::facts_digest(&format!("{ledger:?}"));
+    Some(ledgers.map(told))
+}
+
+/// **The file at `at` proved for the ledger** (`prove_kept.nika`, ADR-100
+/// D8): as an earlier run kept it where it was handed the same, else now, and
+/// kept. `told` is [`ledgers_told`], `None` where nothing is kept.
+pub fn required(
+    parsed: &Parsed,
+    at: usize,
+    ledgers: [&crate::contracts::Ledger; 2],
+    told: Option<&[String; 2]>,
+    claims: &BTreeSet<(i64, i64)>,
+    comptimes: &crate::prove::Comptimes,
+) -> crate::prove::Proved {
+    use nikaia_compiler::prove_kept::{
+        ProveLedgered, prove_ledgered_of_text, prove_ledgered_text, prove_reads,
+    };
+    let [own, library] = ledgers;
+    let entry = told.and_then(|[own, library]| {
+        let reads = prove_reads(
+            parsed.walk_read(parsed.interner.len() as u32),
+            &format!("{claims:?}{comptimes:?}"),
+            &format!("{:?}", crate::proofs::invariants_here()),
+            &format!("{:?}", crate::proofs::rules_here()),
+            own.clone(),
+            library.clone(),
+        );
+        let source = crate::proofs::unit_text_here(at);
+        Entry::over(parsed, "requires", source, reads)
+    });
+    let kept = entry
+        .as_ref()
+        .and_then(Entry::taken)
+        .and_then(|text| prove_ledgered_of_text(&text));
+    if let Some(kept) = kept {
+        return crate::prove::Proved {
+            published: kept.published,
+            asked: kept.asked,
+            summaries: kept.summaries,
+            ..Default::default()
+        };
+    }
+    let mut proved = crate::prove::prove(
+        parsed,
+        own,
+        library,
+        claims,
+        comptimes,
+        None,
+        &BTreeMap::new,
+    );
+    if let Some(entry) = entry {
+        let found = ProveLedgered {
+            published: std::mem::take(&mut proved.published),
+            asked: std::mem::take(&mut proved.asked),
+            summaries: std::mem::take(&mut proved.summaries),
+        };
+        let text = prove_ledgered_text(&found);
+        entry.put(parsed, format!("{text}recorded\n{}", walk_recorded()));
+        proved.published = found.published;
+        proved.asked = found.asked;
+        proved.summaries = found.summaries;
+    }
+    proved
+}
+
+/// The files each pass proved, with what woke them, and those it took.
+type Pass = (BTreeMap<String, String>, BTreeSet<String>);
+struct Passes(std::sync::Mutex<BTreeMap<&'static str, Pass>>);
+static PASSES: Passes = Passes(std::sync::Mutex::new(BTreeMap::new()));
+
+impl Passes {
+    fn with_pass(
+        &self,
+        pass: &'static str,
+        said: impl FnOnce(&mut BTreeMap<String, String>, &mut BTreeSet<String>),
+    ) {
+        if let Ok(mut all) = self.0.lock() {
+            let (proved, taken) = all.entry(pass).or_default();
+            said(proved, taken);
+        }
+    }
+}
+
+/// Says with `NIKAIA_LOWER_TIMES` what each pass over a package proved and
+/// took since it was last said (`walker_facts_line`).
+pub fn passes_said() {
+    let all = PASSES.0.lock().map(|mut all| std::mem::take(&mut *all));
+    if std::env::var_os("NIKAIA_LOWER_TIMES").is_none() {
+        return;
+    }
+    for (pass, (proved, taken)) in all.unwrap_or_default() {
+        eprintln!(
+            "{}",
+            nikaia_compiler::walker_kept::walker_facts_line(pass, &proved, &taken)
+        );
+    }
+}
+
+/// Where the user cache keeps what a pass read and answered of a file.
+fn facts_root() -> std::path::PathBuf {
+    orchestrator::cache::Layout::user_cache_dir().join("facts")
 }
 
 /// Whether a kept walk may be taken (`bounds_walks_read`).
@@ -401,20 +634,22 @@ fn walk_key_asked(parsed: &Parsed, asked: &Asked) -> Option<String> {
 /// is trusted by its version (D19), whatever the book holds now; `nikaia
 /// test` walks with the test functions' checker facts, so it asks what the
 /// build's book lacks.
-fn kept_text(own: Option<&str>, key: Option<&str>, book_written: bool) -> Option<String> {
+fn kept_text(entry: Option<&Entry>, key: Option<&str>, book_written: bool) -> Option<String> {
     nikaia_compiler::walker_kept::walker_kept_text(
-        own.map(String::from),
+        entry.map(|entry| entry.key.clone()),
         key.map(String::from),
         walks_read(),
         book_written,
-        &mut |key, strict| kept_agreed(key, strict),
+        &mut |key, strict| match entry {
+            Some(entry) => entry.taken(),
+            None => agreed(&crate::sysroot::kept_get(&walks_root(), key)?, strict),
+        },
     )
 }
 
-/// What is kept under `key` where its record agrees with the open book, or
-/// need not ([`kept_text`]).
-fn kept_agreed(key: &str, book_written: bool) -> Option<String> {
-    let text = crate::sysroot::kept_get(&walks_root(), key)?;
+/// The answer of a kept walk's `text` where its record agrees with the open
+/// book, or need not ([`kept_text`]).
+fn agreed(text: &str, book_written: bool) -> Option<String> {
     let (facts, recorded) = text.split_once("\nrecorded\n")?;
     let ours = nikaia_compiler::bounds_proven::bounds_walk_record_ours(recorded);
     (ours.is_some_and(|recorded| crate::proofs::keep_recorded(&recorded))
@@ -714,41 +949,53 @@ pub fn found(
 ) -> Found {
     use nikaia_compiler::bounds_proven::{bounds_found_of_text, bounds_found_text};
     let key = walk_key(parsed, facts, ledgers, Some(hashed)).map(|key| format!("found-{key}"));
-    let own = own_key(key.as_deref(), parsed, facts, hashed);
-    let kept = kept_text(own.as_deref(), key.as_deref(), book_written);
+    let view = viewed(parsed, facts, ledgers, hashed);
+    let entry = Entry::of(parsed, "panics found", hashed, view.as_ref());
+    let kept = kept_text(entry.as_ref(), key.as_deref(), book_written);
     if let Some(kept) = kept.and_then(|text| bounds_found_of_text(&text)) {
         return kept;
     }
-    let out = found_walked(parsed, beside, facts, ledgers);
+    let out = found_seen(parsed, beside, view.as_ref(), facts, ledgers);
+    let text = format!("{}recorded\n{}", bounds_found_text(&out), walk_recorded());
     if let Some(key) = key.as_deref() {
-        let text = format!("{}recorded\n{}", bounds_found_text(&out), walk_recorded());
         crate::sysroot::kept_put(&walks_root(), key, &text);
-        own_put(own.as_deref(), parsed, facts, hashed, key, &text);
+    }
+    if let Some(entry) = entry {
+        entry.put(parsed, text.into());
     }
     out
 }
 
-/// [`found`]'s walks.
+/// [`found`]'s walks, handed the package whole.
 pub(crate) fn found_walked(
     parsed: &Parsed,
     beside: &[&Parsed],
     facts: &crate::check::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
 ) -> Found {
-    let across = across_of(parsed);
+    found_seen(parsed, beside, None, facts, ledgers)
+}
+
+/// [`found`]'s walks, handed of the package what `view` holds.
+fn found_seen(
+    parsed: &Parsed,
+    beside: &[&Parsed],
+    view: Option<&WalkView>,
+    facts: &crate::check::CheckFacts,
+    ledgers: &[&crate::contracts::Ledger],
+) -> Found {
+    let across = across_seen(parsed, view);
+    let seen = ledgers_seen(view, ledgers);
+    let seen: Vec<_> = seen.iter().collect();
     nikaia_compiler::bounds_proven::bounds_found(
         &parsed.program,
         &parsed.interner,
-        &beside
-            .iter()
-            .filter(|p| !std::ptr::eq(**p, parsed))
-            .map(|p| p.bounds_beside())
-            .collect::<Vec<_>>(),
+        &beside_seen(parsed, beside, view),
         &across.foreign.iter().collect::<Vec<_>>(),
         &across.taken,
         &across.returns,
         facts,
-        ledgers,
+        if view.is_some() { &seen } else { ledgers },
         &crate::proofs::rules_here(),
         &mut |text, names| crate::prove::condition_nodes(text, names),
         &mut |function, at, how, arena, known, goal| {
@@ -808,6 +1055,36 @@ fn across_of(parsed: &Parsed) -> Across {
         .ok()
         .and_then(|all| all.as_ref()?.get(&unit_of(parsed)).cloned())
         .unwrap_or_default()
+}
+
+/// [`across_of`], of the other files' functions only those `view` hands on.
+fn across_seen(parsed: &Parsed, view: Option<&WalkView>) -> Across {
+    let across = across_of(parsed);
+    match view {
+        Some(view) => Across {
+            foreign: view.foreign.clone(),
+            returns: view.returns.clone(),
+            ..across
+        },
+        None => across,
+    }
+}
+
+/// What the files `beside` say to a walk of `parsed`, or of it what `view`
+/// holds.
+fn beside_seen<'a>(
+    parsed: &Parsed,
+    beside: &[&'a Parsed],
+    view: Option<&'a WalkView>,
+) -> Vec<&'a nikaia_compiler::bounds_frame::BoundsBeside> {
+    match view {
+        Some(view) => view.beside.iter().collect(),
+        None => beside
+            .iter()
+            .filter(|p| !std::ptr::eq(**p, parsed))
+            .map(|p| p.bounds_beside())
+            .collect(),
+    }
 }
 
 /// The question a handed proof answers: any ([`hand_over`]).
@@ -1069,9 +1346,14 @@ pub struct Hashed<'a> {
     /// What the walk reads of the layers from `ledger` on, by their
     /// addresses: each key's part and the sum ([`ledger_reads`]).
     reads: std::sync::OnceLock<ReadsHeld>,
-    /// The package's files as its walks read them, and their [`trees`].
+    /// The package's files as its walks read them, and what each says of
+    /// itself, of the others and of the ledgers ([`viewed`]).
     units: &'a [&'a Parsed],
-    trees: std::sync::OnceLock<String>,
+    besides: Vec<&'a nikaia_compiler::bounds_frame::BoundsBeside>,
+    said: Vec<std::sync::OnceLock<nikaia_compiler::walk_view::WalkOwn>>,
+    index: std::sync::OnceLock<nikaia_compiler::walk_view::WalkIndex>,
+    own_words: std::sync::OnceLock<nikaia_compiler::walk_view::WalkLedger>,
+    library_words: std::sync::OnceLock<nikaia_compiler::walk_view::WalkLedger>,
 }
 
 /// The layers' addresses, each key's part of what is read, and the sum.
@@ -1092,8 +1374,19 @@ impl<'a> Hashed<'a> {
             library_sums: std::sync::OnceLock::new(),
             reads: std::sync::OnceLock::new(),
             units,
-            trees: std::sync::OnceLock::new(),
+            besides: units.iter().map(|unit| unit.bounds_beside()).collect(),
+            said: units.iter().map(|_| std::sync::OnceLock::new()).collect(),
+            index: std::sync::OnceLock::new(),
+            own_words: std::sync::OnceLock::new(),
+            library_words: std::sync::OnceLock::new(),
         }
+    }
+
+    /// Where `parsed` stands among the package's files.
+    fn place_of(&self, parsed: &Parsed) -> Option<usize> {
+        self.units
+            .iter()
+            .position(|unit| std::ptr::eq(*unit, parsed))
     }
 }
 
@@ -1188,6 +1481,7 @@ pub fn proven_asked(
     proven_run(
         parsed,
         beside,
+        None,
         facts,
         ledgers,
         nonnegative,
@@ -1228,6 +1522,7 @@ pub fn proven_opened(
     let opened = proven_run(
         parsed,
         beside,
+        None,
         facts,
         ledgers,
         &BTreeSet::new(),
@@ -1254,6 +1549,7 @@ static OPENED: std::sync::Mutex<Option<HashMap<usize, Opened>>> = std::sync::Mut
 fn proven_run(
     parsed: &Parsed,
     beside: &[&Parsed],
+    view: Option<&WalkView>,
     facts: &crate::check::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
     nonnegative: &BTreeSet<i64>,
@@ -1264,7 +1560,9 @@ fn proven_run(
 ) -> Proven {
     let counters = std::cell::RefCell::new(HashMap::new());
     let fold_below = std::cell::RefCell::new(BTreeMap::new());
-    let across = across_of(parsed);
+    let across = across_seen(parsed, view);
+    let seen = ledgers_seen(view, ledgers);
+    let seen: Vec<_> = seen.iter().collect();
     let none = Found {
         field_bounds: BTreeMap::new(),
         returning: BTreeSet::new(),
@@ -1277,18 +1575,14 @@ fn proven_run(
         // whole package (`modules.rs`, the emitter's `ContractsHost`) names
         // this file among them, and read beside itself each field it declares
         // is "declared in a file beside", no rule's candidate (#2447).
-        &beside
-            .iter()
-            .filter(|p| !std::ptr::eq(**p, parsed))
-            .map(|p| p.bounds_beside())
-            .collect::<Vec<_>>(),
+        &beside_seen(parsed, beside, view),
         &across.foreign.iter().collect::<Vec<_>>(),
         &across.taken,
         across.own.is_some(),
         across.own.as_ref().unwrap_or(&none),
         &across.returns,
         facts,
-        ledgers,
+        if view.is_some() { &seen } else { ledgers },
         nonnegative,
         through_loops,
         crate::project::kani_asked(),

@@ -1,0 +1,7 @@
+/// The first of `words`, or an empty text: nothing here names another file.
+pub fn alone_first(words: ref Vec[String]) -> String sync {
+	if words.len() == 0 {
+		return ""
+	}
+	return words[0].clone()
+}

@@ -1,0 +1,8 @@
+/// Twice the sum of `items`, each asked of `low_pick` once.
+pub fn high_sum(items: ref Vec[i64]) -> i64 sync {
+	let mut sum = 0
+	for k in 0..<items.len() as i64 {
+		sum = sum.wrapping_add(low_pick(items, k)).wrapping_add(items[k])
+	}
+	return sum
+}

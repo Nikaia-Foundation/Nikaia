@@ -267,6 +267,12 @@ pub fn units_digests_here() -> Vec<(PathBuf, String)> {
         .collect()
 }
 
+/// The text of the file [`with_units`] names at place `at`, a value only the
+/// host holds (ADR-platform-layer-v1 D5).
+pub fn unit_text_here(at: usize) -> Option<String> {
+    UNITS.with(|held| held.borrow().get(at).map(|unit| unit.source.clone()))
+}
+
 /// `run` in the file [`with_units`] names at place `at`, or as it is where
 /// it names none.
 pub fn in_unit<R>(at: usize, run: impl FnOnce() -> R) -> R {
