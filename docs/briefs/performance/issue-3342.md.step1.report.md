@@ -1,0 +1,11 @@
+Result: done
+Files: crates/nikaia-std/src/compiler/bounds_walk.nika crates/nikaia-std/src/compiler/check_arguments.nika crates/nikaia-std/src/compiler/check_core_call.nika crates/nikaia-std/src/compiler/check_facts.nika crates/nikaia-std/src/compiler/check_simd.nika crates/nikaia-std/src/compiler/emit_core_calls.nika crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/bounds_walk.rs crates/nikaia-std/src/compiler/lowered/check_arguments.rs crates/nikaia-std/src/compiler/lowered/check_core_call.rs crates/nikaia-std/src/compiler/lowered/check_simd.rs crates/nikaia-std/src/compiler/lowered/emit_core_calls.rs crates/nikaia-std/src/compiler/nikaia.proofs crates/nikaia-std/src/simd.rs crates/nikaia-std/std.contracts crates/unsafe/proven-index/src/lib.rs tests/compiler/tests/simd_store.nika tests/compiler/tests/simd_store.stdout tests/compiler/tests/simd_store.bounds tests/compiler/tests/simd_store_past_the_end_stops.nika tests/compiler/tests/simd_store_past_the_end_stops.stdout tests/compiler/tests/simd_store_past_the_end_stops.stops tests/compiler/tests/simd_store_refused.nika tests/compiler/tests/simd_store_refused.stderr
+Commit: simd::store and store_be write a vector into a byte buffer (ADR-377 D14)
+Body: The checker records a store in simd_loads (three arguments to a load's two), wants a mut Vec[u8] or Array[u8, M] (NK1139 otherwise), and load takes the same buffers (D14's example); the bounds walk proves the cut like a load's and a store changes the bytes, never the length; a proved store emits simd::store_proven through the new unsafe proven::array_mut, else simd::store checks the cut. Rust added under ADR-platform-layer-v1, for #557 / #125: the store primitives in simd.rs (Lane::to_le/to_be, Vector::to_bytes/to_bytes_be) and proven::array_mut.
+Part: #3342
+Changelog: simd::store and simd::store_be write a vector's bytes into a mutable Vec[u8] or Array[u8, M] (ADR-377 D14), the cut checked as load's and dropped where proved; simd::load now reads from those buffers too.
+Reviewed: d99353ed01e58f913abfb273060e0792631a7b1bef5b0b0c1bd409c51f7c718d
+Pushed: local 94192f6ec9aaf5624924c05c2043c1b6784fce41
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDukWgopUzVU2M1TjK7
