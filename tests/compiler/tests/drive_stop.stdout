@@ -1,0 +1,29 @@
+driver there, builder there, what it started there, another lane's there
+from its own agent (exit 2): refused: this is an agent of lane, which --stop would end
+driver there, builder there, what it started there, another lane's there
+== stopped (exit 0)
+stopping the driver N of lane
+ended sh true, sleep true
+STOPPED lane: N processes ended
+uncommitted changes since the run began (3):
+   D dropped
+   M tracked
+  ?? made
+uncommitted changes from before it (1):
+  ?? before
+driver gone, builder gone, what it started gone, another lane's there
+the watch, the lane's files and its log:
+DRIVER EXIT stopped by --stop
+drive.log
+driver.out
+STOPPED by --stop: N processes ended
+== nothing left to stop (exit 0)
+no driver of lane runs that --watch started
+ended sh false, sleep false
+STOPPED lane: 0 processes ended
+uncommitted changes, of a run or not (4):
+   D dropped
+   M tracked
+  ?? before
+  ?? made
+driver gone, builder gone, what it started gone, another lane's there

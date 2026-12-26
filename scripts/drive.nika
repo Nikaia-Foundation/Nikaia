@@ -13,10 +13,13 @@
 //     nikaia run scripts/drive.nika -- --integrate-package [--no-push] NAME
 //     nikaia run scripts/drive.nika -- --focus [--max N] [--ignore-ci-red] [--dry-run]
 //     nikaia run scripts/drive.nika -- --watch DIR [--focus] [the flags of a run]
+//     nikaia run scripts/drive.nika -- --stop DIR
 //
 // `--watch DIR` (#3965; owner, 2026-12-16) is what a session runs in the
 // background: it starts DIR's driver detached when none runs and watches it,
 // ending with the one line that asks for the session (drive_watch).
+// `--stop DIR` (#5079) ends that driver, its running agent and what they
+// started, and names the uncommitted changes of the run (drive_halt).
 // `--focus` (owner, 2026-11-01) rotates through the areas of
 // docs/briefs/focus.txt (`block N`, `area NAME DIR [ISSUE]` lines, ISSUE the
 // lane's issue, `current NAME COUNT`): up to `block` builder briefs of the
@@ -550,7 +553,7 @@ fn drive_wake_line(dir: String, said: String) -> String throws {
 		act = "file it as a `ready` issue, its `#N` line first in batch.txt, then restart the driver"
 	} else if body.starts_with("MERGE conflict") {
 		kind = "MERGE"
-		act = "stop the driver, merge the named ref by hand, resolve the sources, start the driver again; until then it goes on with the lane's state"
+		act = f"stop the driver (nikaia run scripts/drive.nika -- --stop {dir}), merge the named ref by hand, resolve the sources, start the driver again; until then it goes on with the lane's state"
 	} else if body.contains("merge left open") {
 		kind = "MERGE"
 		act = "finish or abort the merge in the shared checkout now, then restart the driver"
@@ -11004,6 +11007,166 @@ fn drive_watch_scan(dir: String, seen: i64) -> Vec[String] throws {
 	return [f"{whole}", ""]
 }
 
+// The processes `--stop` ends (#5079): the session SID of the lane's driver
+// ("" for none), those agent.nika marked for LANE, the lane's absolute path (in
+// NIKAIA_AGENT_RUN, `<lane>/<session id>`, one for each run around it), the
+// pids KNOWN from the round before, and all that descends from any of them;
+// none that has ended. `<pid> <program> <age in seconds> <marked>` each, the
+// driver's session first: it starts nothing new once it is gone.
+fn drive_halt_left(sid: String, lane: String, known: Vec[String]) -> Vec[String] throws {
+	let mut marked: Vec[String] = []
+	let found = process::command("sh", ["-c", "grep -Hsz '^NIKAIA_AGENT_RUN=' /proc/[0-9]*/environ | tr '\\0' '\\n'"]).run()
+	for l in found.stdout.split("\n") {
+		let (file, value) = l.split_once("/environ:NIKAIA_AGENT_RUN=") ?? ("", "")
+		if drive_halt_marks(value, lane) { marked.push((file.strip_prefix("/proc/") ?? "").clone()) }
+	}
+	let mut rows: Vec[Vec[String]] = []
+	for l in process::command("ps", ["-eo", "pid=,ppid=,sess=,stat=,etimes=,comm="]).run().stdout.split("\n") {
+		let mut row: Vec[String] = []
+		for w in l.split_whitespace() { row.push(w.clone()) }
+		if row.len() >= 6 && !row[3].starts_with("Z") { rows.push(row) }
+	}
+	let mut first: Vec[String] = []
+	let mut rest: Vec[String] = []
+	let mut taken: Vec[String] = [drive_pid()]
+	let mut more = true
+	while more {
+		more = false
+		for row in rows {
+			if taken.contains(row[0]) { continue }
+			let driver = sid != "" && row[2] == sid
+			let below = row[1] != drive_pid() && taken.contains(row[1])
+			if !driver && !below && !marked.contains(row[0]) && !known.contains(row[0]) { continue }
+			taken.push(row[0].clone())
+			more = true
+			let line = f"{row[0]} {row[5]} {row[4]} {if marked.contains(row[0]) { "marked" } else { "-" }}"
+			if driver { first.push(line) } else { rest.push(line) }
+		}
+	}
+	for l in rest { first.push(l.clone()) }
+	return first
+}
+
+// Whether VALUE, a NIKAIA_AGENT_RUN, names a run of LANE.
+fn drive_halt_marks(value: String, lane: String) -> bool {
+	for one in value.split("|") {
+		if one.starts_with(f"{lane}/") { return true }
+	}
+	return false
+}
+
+// The session of DIR's driver (driver.pid), "" when it has ended. A pid file
+// older than the process that leads the session is not that process's: the pid
+// was given again after a restart of the container.
+fn drive_halt_session(dir: String) -> String throws {
+	let sid = drive_watch_alive(dir)
+	if (text::parse_i64(sid) ?? 0) < 2 { return "" }
+	let age = text::parse_i64(process::command("ps", ["-o", "etimes=", "-p", sid.clone()]).run().stdout.trim()) ?? return sid
+	let written = text::parse_i64(process::command("stat", ["-c", "%Y", f"{dir}/driver.pid"]).run().stdout.trim()) ?? 0
+	return if drive_now() - age > written + 5 { "" } else { sid }
+}
+
+// `--stop DIR` (#5079): ends the driver of DIR that `--watch` started, its
+// running builder or QA agent and all they started, asked to first, killed when
+// still there after 10 seconds, and returns once none is left (exit 1 when some
+// still are after a minute). A `DRIVER EXIT` line in DIR/driver.out goes first, so a watch
+// ends with it instead of starting the driver again. Then it names the
+// uncommitted changes made since the agent began, and those from before.
+// The brief's `.running` and `.session` stay: the next driver resumes the run.
+// The check for the mark goes on: it runs in a worktree of its own and
+// outlives its driver on purpose (drive_check_start).
+fn drive_halt(dir: String) throws {
+	let lane = process::command("realpath", ["-m", drive_abs(dir)]).run().stdout.trim().clone()
+	if drive_halt_marks(env::var("NIKAIA_AGENT_RUN") ?? "", lane) {
+		println(f"refused: this is an agent of {dir}, which --stop would end")
+		process::exit(2)
+	}
+	if !fs::exists(dir, drive_here()) {
+		println(f"refused: there is no lane directory {dir}")
+		process::exit(2)
+	}
+	let sid = drive_halt_session(dir)
+	if sid == "" {
+		println(f"no driver of {dir} runs that --watch started")
+	} else {
+		println(f"stopping the driver {sid} of {dir}")
+		fs::write(f"{dir}/driver.out", drive_here(), "\nDRIVER EXIT stopped by --stop\n"; append: true)
+	}
+	let mut known: Vec[String] = []
+	let mut began: i64 = 0
+	let mut round: i64 = 0
+	while true {
+		let left = drive_halt_left(sid, lane, known)
+		if left.len() == 0 { break }
+		if round >= 300 {
+			println(f"still there: {left.join(", ")}")
+			process::exit(1)
+		}
+		let mut kill: Vec[String] = []
+		kill.push(if round < 50 { "-TERM" } else { "-KILL" })
+		let mut fresh = false
+		for l in left {
+			let w = l.split(" ").collect()
+			let id = text::parse_i64(w[0]) ?? 0
+			if id < 2 { continue }
+			kill.push(f"{id}")
+			if known.contains(w[0]) { continue }
+			known.push(w[0].clone())
+			fresh = true
+			println(f"ENDED {w[0]} {w[1]} {w[2]} s")
+			// Two seconds early: both times are cut to whole seconds.
+			let start = drive_now() - (text::parse_i64(w[2]) ?? 0) - 2
+			if w[3] == "marked" && (began == 0 || start < began) { began = start }
+		}
+		if fresh || round >= 50 { process::command("kill", kill).run() }
+		process::command("sleep", ["0.2"]).run()
+		round += 1
+	}
+	if sid != "" { process::command("rm", ["-f", f"{dir}/driver.pid"]).run() }
+	fs::write(f"{dir}/drive.log", drive_here(), f"STOPPED by --stop: {known.len()} processes ended\n"; append: true)
+	println(f"STOPPED {dir}: {known.len()} processes ended")
+	drive_halt_changes(dir, began)
+}
+
+// The uncommitted changes of the checkout, those since BEGAN (seconds of the
+// epoch, the start of the agent just ended; 0: that of the last run that left
+// its `.running` in DIR, all of them where there is none) apart from the older ones. A file's time is its last
+// write, a deleted one's its directory's; one whose time cannot be read counts
+// as the run's.
+fn drive_halt_changes(dir: String, began: i64) throws {
+	let mut since = began
+	if since == 0 {
+		let left = process::command("sh", ["-c", "stat -c %Y \"$1\"/*.running 2> /dev/null | sort -n | tail -n 1", "sh", drive_abs(dir)]).run().stdout
+		since = text::parse_i64(left.trim()) ?? 0
+	}
+	let listed = process::command(
+		"sh",
+		["-c", "git -c core.quotePath=false status --porcelain --no-renames -uall | while IFS= read -r l; do p=${l#???}; t=$(stat -c %Y -- \"$p\" 2> /dev/null || stat -c %Y -- \"$(dirname -- \"$p\")\" 2> /dev/null || echo 9999999999); echo \"$t $l\"; done"],
+	).run().stdout
+	let mut of_run: Vec[String] = []
+	let mut older: Vec[String] = []
+	for l in listed.split("\n") {
+		let (time, change) = l.split_once(" ") ?? continue
+		if (text::parse_i64(time) ?? since) >= since { of_run.push(change.clone()) } else { older.push(change.clone()) }
+	}
+	if since == 0 {
+		// No run to date them by.
+		println(if of_run.len() == 0 { "no uncommitted changes" } else { f"uncommitted changes, of a run or not ({of_run.len()}):" })
+		for c in of_run { println(f"  {c}") }
+		return
+	}
+	if of_run.len() == 0 {
+		println("no uncommitted changes of the run")
+	} else {
+		println(f"uncommitted changes since the run began ({of_run.len()}):")
+		for c in of_run { println(f"  {c}") }
+	}
+	if older.len() > 0 {
+		println(f"uncommitted changes from before it ({older.len()}):")
+		for c in older { println(f"  {c}") }
+	}
+}
+
 // A driver that runs attached to its caller (#3965): not started by `--watch`
 // (NIKAIA_DRIVE_DETACHED) and not leading its own process session ends with
 // the background task that runs it, so it says so once on standard output
@@ -11169,6 +11332,16 @@ fn main() throws {
 			process::exit(2)
 		}
 		drive_backup(lane)
+		return
+	}
+	// Ends the lane's driver and its agent (drive_halt): DIR the lane directory.
+	if args.len() == 3 && args[1] == "--stop" {
+		let lane = args[2].trim_end_matches("/").clone()
+		if !path::is_below(lane) || !process::is_operand(lane) {
+			println(f"refused: the lane directory {lane} is not a relative path below the working directory, or reads as an option")
+			process::exit(2)
+		}
+		drive_halt(lane)
 		return
 	}
 	// The resume from a lane's backup, alone (drive_resume): DIR the lane

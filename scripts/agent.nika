@@ -691,7 +691,7 @@ fn main() throws {
         println(f"refused: --dir {dir} is not a relative path below the working directory, or reads as an option")
         process::exit(2)
     }
-    let lane = f"{cwd}/{dir}"
+    let lane = process::command("realpath", ["-m", f"{cwd}/{dir}"]).run().stdout.trim().clone()
     let abs = fs::Root::Dir(cwd).join(given).path().to_text()
     let text = fs::read_to_string(abs, here)
     if info {

@@ -322,10 +322,10 @@ reports under *Briefs and reports*.
   rebases by hand, and nobody writes into a lane's queue ref. A conflict in a
   source does not stop the lane there: its session gets one `WAKE MERGE` line
   per set of files, the driver goes on with the state it has, and the session
-  merges by hand when it suits; only the merge before a landing stops on a
-  conflict. A merge that brings a changed `scripts/*.nika` restarts the
-  driver with it (`RESTART drive: ...`). Not for the pinned solver lane,
-  below.
+  merges by hand when it suits, after `drive.nika -- --stop DIR` (below);
+  only the merge before a landing stops on a conflict. A merge that brings a
+  changed `scripts/*.nika` restarts the driver with it (`RESTART drive: ...`).
+  Not for the pinned solver lane, below.
 * **The solver lane works against a pinned compiler** (owner, 2026-12-19).
   `packages/logic` is built and tested with a compiler binary held fixed in
   `target/pin/solver/nikaia` (its commit in `target/pin/solver/commit`), not
@@ -674,6 +674,17 @@ What the owner expects from such a round:
   other way that does not lead its own process session prints once `drive:
   attached to the caller and ends with it; start it with --watch DIR` and
   goes on.
+* **Stopping the driver** (#5079): `nikaia run scripts/drive.nika -- --stop
+  docs/briefs/LANE`, before a hand merge or a change to the driver. It ends the
+  lane's driver, its running builder or QA agent and all they started (by the
+  driver's session and the run's mark `NIKAIA_AGENT_RUN`), asks first, kills
+  after 10 seconds, prints `ENDED <pid> <program> <age>` for each and returns
+  once none is left (exit 1 when some still are after a minute). It then names
+  the checkout's uncommitted changes, those since the agent began apart from
+  the older ones: in a shared checkout another agent's count too. The running
+  `--watch` ends with `DRIVER EXIT stopped by --stop` and starts nothing;
+  `--watch` again starts the driver, which resumes the brief it was on. The
+  lane's check for the mark goes on, in its own worktree.
 * **Act only on that final line.** `cycle.nika -- DIR --done N` clears an
   OWNER line; after the owner's answer, start `drive.nika` again. A `RESTART
   drive: ...` line needs nothing: the driver runs the changed script again by
