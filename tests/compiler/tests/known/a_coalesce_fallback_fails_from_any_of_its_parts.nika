@@ -95,7 +95,7 @@ fn of_tuple(q: (i64, i64)?, n: i64) -> i64 throws {
 fn of_loops(q: i64?, n: i64) -> i64 throws {
 	return q ?? {
 		let mut t = 0
-		for i in 0..n {
+		for i in 0..n { // the end included
 			t += fail(i)
 		}
 		while t < n {
@@ -124,7 +124,7 @@ fn main() throws {
 	println(of_if(5, true) catch { else => 7 })
 	println(of_match(null, true) catch { else => 7 })
 	println(of_match(5, true) catch { else => 7 })
-	for n in 1..2 {
+	for n in 1..2 { // the end included
 		println(f"n = {n}")
 		println(of_else(null, n) catch { else => 7 })
 		println(of_condition(null, n) catch { else => 7 })
