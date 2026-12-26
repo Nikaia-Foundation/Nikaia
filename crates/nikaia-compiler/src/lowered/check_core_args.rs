@@ -894,13 +894,11 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     }
     check_core_args_lent_elements(state, world, (declared).as_ref(), items, &mut walked);
     check_core_args_copied_elements(state, world, (declared).as_ref(), items, &mut walked);
-    let mut at: i64 = 0;
-    for item in items.iter() {
-        let handed = check_core_stmt_lent_in(&state, world, item, (&walked[(at) as usize]));
+    for (item, found) in items.iter().zip(walked.iter()) {
+        let handed = check_core_stmt_lent_in(&state, world, item, found);
         state.hands_over(world, item, &handed, "put into a list", span);
-        check_core_places_store_handle(state, world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
-        if check_core_places_a_handle(unsafe { nikaia_std::proven::read(&walked, (at) as usize) }) { state.a_handle_handed_on(world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }, span); }
-        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        check_core_places_store_handle(state, world, item, found);
+        if check_core_places_a_handle(found) { state.a_handle_handed_on(world, item, found, span); }
     }
     let mut a_null = false;
     for item in items.iter() {
@@ -911,11 +909,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     }
     if a_null {
         let mut arms: Vec<CheckArm<'_>> = vec![];
-        let mut i: i64 = 0;
-        arms.reserve(items.iter().size_hint().0); for item in items.iter() {
-            arms.push(CheckArm { tail: Some(item), ty: (*(&walked[(i) as usize])).clone() });
-            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
-        }
+        for (item, found) in items.iter().zip(walked.iter()) { arms.push(CheckArm { tail: Some(item), ty: found.clone() }); }
         let met = state.arms_meet_at_null(world, &arms);
         if met.is_some() {
             let element_ty: Ty = nikaia_std::index::or(met, || Ty::Unknown);
