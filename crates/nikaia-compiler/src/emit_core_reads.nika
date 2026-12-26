@@ -890,11 +890,15 @@ impl EmitState {
 		let inside = if self.facts.changed_elements.contains(node_key(expr)) { flow.place() } else {
 			flow
 		}
+		// The arguments bound before this call are its own: a call in the
+		// receiver, `m.entry(k)` of `m.entry(k).or_insert(v)`, binds others.
+		let bound_ahead: Vec[i64]? = walk.hoisted_args?.clone()
 		if tight {
 			self.emit_core_nested(world, walk, out, host, expr, 255, depth, inside, scope)
 		} else {
 			self.emit_core_postfix_base(world, walk, out, host, expr, depth, inside, scope)
 		}
+		walk.hoisted_args = bound_ahead
 		// **A list an eager `map` takes while its lambda reads it is a
 		// copy** (#2995, `copied_receivers`).
 		if self.facts.copied_receivers.contains(node_key(expr)) {

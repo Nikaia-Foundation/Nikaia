@@ -3401,6 +3401,51 @@ impl EmitState {
 				walk.held.insert(key, name)
 				bound.push(key)
 			},
+			// The key of the entry an argument is bound ahead of (#4928).
+			Expr::MethodCall { receiver, args: keys, .. } => {
+				self.emit_core_bind_indices(
+					world,
+					walk,
+					lets,
+					host,
+					receiver,
+					lent,
+					args,
+					ahead,
+					bound,
+					depth,
+					flow,
+					scope,
+				)
+				if !ahead || !self.facts.entry_views.contains(node_key(at)) {
+					return
+				}
+				for given in keys {
+					let key = node_key(given)
+					let first = !emit_arg_is_closure(given)
+						&& !only_literals(given)
+						&& !walk.held.contains_key(key)
+						&& (made_in_the_call(given)
+								|| self.emit_holes_names_read(
+									world,
+									host,
+									given,
+								).iter().any(fn(name) {
+									args.iter().any(fn(arg) {
+										self.emit_lends_mut(world, arg, name)
+									})
+								}))
+					if !first {
+						continue
+					}
+					let name = f"__nikaia_held_{walk.held.len()}"
+					lets.push(f"let {name} = ")
+					self.emit_expr(world, walk, lets, host, given, depth, flow, scope)
+					lets.push("; ")
+					walk.held.insert(key, name)
+					bound.push(key)
+				}
+			},
 			else => {},
 		}
 	}
@@ -3408,7 +3453,18 @@ impl EmitState {
 	/// The place Rust borrows to reach the element `on`, where a method
 	/// changes it: `self.w` for `self.w[a].push(x)` and `ps` for
 	/// `ps[0].l.push(x)`; `""` where the method changes no element.
+	///
+	/// **And the map an entry holds** (#4928): `self.m` for
+	/// `self.m.entry(k).or_insert(v)`, whose argument is read before the entry
+	/// is made.
 	fn emit_place_lent(ref self, world: ref EmitWorld, on: ref Expr) -> String {
+		match vc_entry_map(on, self.facts.entry_views, world.words) {
+			null => {}
+			map => {
+				let held = vc_lent_path(map, world.words)
+				return if held.starts_with(".") { "" } else { held }
+			}
+		}
 		if !self.facts.changed_elements.contains(node_key(on)) {
 			return ""
 		}
@@ -3785,6 +3841,13 @@ impl EmitState {
 				|| self.facts.mut_receivers.contains(node_key(each))
 			if lent && (root_of(world.words, each) ?? "") == name {
 				return true
+			}
+			// `m.entry(k)` holds `m` as a changed receiver does (#4928).
+			match vc_entry_map(each, self.facts.entry_views, world.words) {
+				null => {}
+				map => if (root_of(world.words, map) ?? "") == name {
+					return true
+				},
 			}
 		}
 		return false

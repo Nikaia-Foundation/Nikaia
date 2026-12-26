@@ -623,6 +623,11 @@ pub struct CheckFacts {
 	/// `*m.entry(k).or_insert(v)`. Not where a `let mut` binds it, a view of
 	/// the entry (#974).
 	pub entry_copies: collections::BTreeSet[i64],
+	/// **The calls whose result holds a map for a change** (#4928), by their
+	/// ids: a map's `entry`, `and_modify` on it, and an `or_insert`,
+	/// `or_insert_with` or `or_default` that is not one of `entry_copies`.
+	/// While what they hand back is used, the map is neither read nor changed.
+	pub entry_views: collections::BTreeSet[i64],
 	/// The copies among them that copy text, by the receiver's id: reached
 	/// through `?.`, the receiver is a reference to the text, which may itself
 	/// be a view (ADR-text-representation-v2 D29), and only `to_string` copies both.
@@ -2056,6 +2061,7 @@ impl CheckFacts {
 			copied_doors: collections::BTreeSet(),
 			door_copies: collections::BTreeSet(),
 			entry_copies: collections::BTreeSet(),
+			entry_views: collections::BTreeSet(),
 			text_copies: collections::BTreeSet(),
 			tuple_copies: collections::BTreeMap(),
 			struct_copies: collections::BTreeMap(),

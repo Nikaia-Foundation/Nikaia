@@ -1,0 +1,111 @@
+error[NK2305]: `self` is read here, but `name` holds an entry of `self.items` and is used later.
+   --> tests/a_map_read_beside_its_entry_in_use_is_refused.nika:26:11
+    |
+ 25 | 		let name = item.name
+    |       ---- `name` is a view into `item`
+ 26 | 		let n = self.items.len()
+    |           ^^^^ `self` is read here
+ 27 | 		println(f"{name} {n}")
+    |              ---- `name` is used here, after the read
+    |
+    = note: What `or_insert` hands back points into the entry, and the entry holds `self.items` for a change.
+    = help: Use what the entry holds first, or read it afterwards with `self.items[1]`. Where it has to live on, take a copy with `.clone()`.
+error[NK2305]: `t` is changed here, but `id` may point into its data and is used later.
+   --> tests/a_map_read_beside_its_entry_in_use_is_refused.nika:33:2
+    |
+ 32 | 	let id = t.entry(1).or_insert_with fn { "one" }
+    |      -- `id` holds an entry of `t`
+ 33 | 	t.insert(2, "two")
+    |  ^ `t` changes here
+ 34 | 	println(id)
+    |          -- `id` is used here, after the change
+    |
+    = help: Use what the entry holds first, or read it afterwards with `t[1]`. Where it has to live on, take a copy with `.clone()`.
+error[NK2305]: `t` is read here, but `cut` holds one of its entries and is used later.
+   --> tests/a_map_read_beside_its_entry_in_use_is_refused.nika:37:2
+    |
+ 36 | 	let cut = trimmed(other)
+    |      --- `cut` is made here by `trimmed`
+ 37 | 	t.remove(1)
+    |  ^ `t` is read here
+ 38 | 	println(cut)
+    |          --- `cut` is used here, after the read
+    |
+    = note: What `or_insert` hands back points into the entry, and the entry holds `t` for a change.
+    = help: Use what the entry holds first, or read it afterwards with `t[1]`. Where it has to live on, take a copy with `.clone()`.
+error[NK2305]: `t` is read here, but `last` holds one of its entries and is used in the same statement.
+   --> tests/a_map_read_beside_its_entry_in_use_is_refused.nika:40:20
+    |
+ 39 | 	let last = t.entry(1).or_insert(text(3))
+    |      ---- `last` holds an entry of `t`
+ 40 | 	println(f"{last} {t.len()}")
+    |                    ^ `t` is read here
+    |
+    = note: What `or_insert` hands back points into the entry, and the entry holds `t` for a change.
+    = help: Use what the entry holds first, or read it afterwards with `t[1]`. Where it has to live on, take a copy with `.clone()`.
+error[NK2305]: `t` is read here, while the same statement uses what one of its entries holds.
+   --> tests/a_map_read_beside_its_entry_in_use_is_refused.nika:44:18
+    |
+ 44 | 	println(f"{both(t.entry(1).or_insert(text(1)), t.len())}")
+    |                  ^ `t` is read here
+    |
+    = note: What `or_insert` hands back points into the entry, and the entry holds `t` for a change.
+    = help: Use what the entry holds first, or read it afterwards with `t[1]`. Where it has to live on, take a copy with `.clone()`.
+error[NK2305]: `t` is read here, while the same statement uses what one of its entries holds.
+   --> tests/a_map_read_beside_its_entry_in_use_is_refused.nika:48:2
+    |
+ 48 | 	t.entry(1).or_insert([]).push(t.len())
+    |  ^ `t` is read here
+    |
+    = note: What `or_insert` hands back points into the entry, and the entry holds `t` for a change.
+    = help: Use what the entry holds first, or read it afterwards with `t[1]`. Where it has to live on, take a copy with `.clone()`.
+error[NK2305]: `t` is read here, but `list` holds one of its entries and is used in the same statement.
+   --> tests/a_map_read_beside_its_entry_in_use_is_refused.nika:50:12
+    |
+ 49 | 	let mut list = t.entry(2).or_insert([])
+    |          ---- `list` holds an entry of `t`
+ 50 | 	list.push(t.len())
+    |            ^ `t` is read here
+    |
+    = note: What `or_insert` hands back points into the entry, and the entry holds `t` for a change.
+    = help: Use what the entry holds first, or read it afterwards with `t[2]`. Where it has to live on, take a copy with `.clone()`.
+error[NK2305]: `t` is read here, inside the loop over what one of its entries holds.
+   --> tests/a_map_read_beside_its_entry_in_use_is_refused.nika:52:18
+    |
+ 52 | 		println(f"{n} {t.len()}")
+    |                  ^ `t` is read here
+    |
+    = note: What `or_insert` hands back points into the entry, and the entry holds `t` for a change.
+    = help: Read what the loop needs of `t` into a name before it, and change `t` after it, or walk a copy: `.clone()`.
+error[NK2305]: `t` is read here, but `s` holds one of its entries and is used later.
+   --> tests/a_map_read_beside_its_entry_in_use_is_refused.nika:59:15
+    |
+ 57 | 	match t.entry(1).or_insert(text(1)) {
+    |  - `s` holds an entry of `t`
+    ...
+ 59 | 			println(f"{t.len()}")
+    |               ^ `t` is read here
+ 60 | 			println(s)
+    |            - `s` is used here, after the read
+    |
+    = note: What `or_insert` hands back points into the entry, and the entry holds `t` for a change.
+    = help: Use what the entry holds first, or read it afterwards with `t[1]`. Where it has to live on, take a copy with `.clone()`.
+error[NK2305]: `t` is read here, but `or_insert` changes it in the same call.
+   --> tests/a_map_read_beside_its_entry_in_use_is_refused.nika:66:2
+    |
+ 66 | 	t.entry(1).or_insert(t[2] ?? "")
+    |  ^ `or_insert` puts a value into `t` and is handed a view into it
+    |
+    = note: The entry holds `t` for a change, so what goes into it does not point into `t`.
+    = help: Hand `or_insert` a copy of what it reads, with `.clone()`.
+error[NK1102]: `Entry::or_insert` expects `value` to be a `String` of its own here, but you're passing a view of a `String`.
+   --> tests/a_map_read_beside_its_entry_in_use_is_refused.nika:66:23
+    |
+ 66 | 	t.entry(1).or_insert(t[2] ?? "")
+    |                       ^^^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: `Entry::or_insert` keeps its `value` after the call returns, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+1 type error, 10 changes to data a view still to be used may point into

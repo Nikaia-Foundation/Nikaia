@@ -83,6 +83,12 @@ pub struct VcAsk {
 	/// What such a call is made on or handed whose type holds views itself, by
 	/// its own node (`view_holders`, #4921).
 	pub view_holders: ref collections::BTreeSet[i64],
+	/// The calls whose result holds a map for a change: `m.entry(k)` and what
+	/// is called on it (`entry_views`, #4928).
+	pub entries: ref collections::BTreeSet[i64],
+	/// The names of mutable views read as the number behind them, by their
+	/// nodes (`view_derefs`, #976): handed on, such a read is a copy.
+	pub read_copies: ref collections::BTreeSet[i64],
 	/// The walks that read what they are made of while they are used, and the
 	/// places those are lent, by their nodes (`walks`, #4924).
 	pub walks: ref collections::BTreeSet[i64],
@@ -144,6 +150,10 @@ struct VcView {
 	/// while it is used, a read of what it views is refused as well (Part I
 	/// 6.8, #962).
 	exclusive: bool,
+	/// Whether it points into an entry of a map, `m.entry(k).or_insert(v)`,
+	/// bound with `let mut` or not (#4928): it is exclusive, and the statement
+	/// it is last used in reads the map only once it is done with it.
+	entry: bool,
 	/// Whether it is a read of a place by `get` (`m.get(k) ?? return`, an
 	/// arm's name), watched only by a call that changes the place and is
 	/// handed it (ADR-views-v5 D11, #1300); its later uses are not followed.
@@ -2491,9 +2501,15 @@ fn vc_view_reads(
 	for node in nodes {
 		match node {
 			Expr::MethodCall { receiver, args, .. } => {
-				let path = vc_element_of(receiver, ask.names)
+				// What `or_insert` takes is read before the entry is made
+				// (#4928), as an element's argument is.
+				let map = vc_entry_map(receiver, ask.entries, ask.names)
+				let path = match map {
+					null => vc_element_of(receiver, ask.names),
+					of => vc_lent_path_of(of, ask),
+				}
 				if path != "" {
-					let root = root_of(ask.names, receiver) ?? continue
+					let root = root_of(ask.names, map ?? receiver) ?? continue
 					vc_view_indices(receiver, root, path, views, ask, holes_of, walk)
 					for arg in args {
 						vc_view_read(arg, root, path, views, ask, holes_of, walk)
@@ -2862,6 +2878,11 @@ fn vc_either_view(first: VcView?, second: VcView?) -> VcView? {
 	both.parts.extend(other.parts)
 	both.lent_only = both.lent_only && other.lent_only
 	both.reference = both.reference || other.reference
+	both.exclusive = both.exclusive || other.exclusive
+	both.entry = both.entry || other.entry
+	if both.help == null {
+		both.help = other.help
+	}
 	if both.walk == "" {
 		both.walk = other.walk
 	}
@@ -3243,6 +3264,7 @@ fn vc_view_of(
 				return vc_field_view(at, name, value, outer, ask)
 			}
 			return vc_place_view(at, name, value, outer, ask)
+				?? vc_entry_view(at, name, value, outer, ask)
 		}
 		Expr::Field { .. } => {
 			if vc_a_walk(value, ask) {
@@ -3255,6 +3277,7 @@ fn vc_view_of(
 				return null
 			}
 			return vc_place_view(at, name, value, outer, ask)
+				?? vc_entry_view(at, name, value, outer, ask)
 		}
 		// **`ref w[1]` is a view of the place it names** (#4922), and `ref`
 		// of a call's result one of what that result views.
@@ -3303,6 +3326,8 @@ fn vc_view_of(
 			let mut parts: collections::BTreeSet[String] = collections::BTreeSet()
 			let mut way_out: collections::BTreeMap[String, String] = collections::BTreeMap()
 			let mut unsure = false
+			let mut entry = false
+			let mut help: String? = null
 			for borrowed in contract.borrows {
 				let index = vc_param_index(signature, borrowed)
 				if index < 0 || index >= args.len() {
@@ -3327,6 +3352,10 @@ fn vc_view_of(
 						for root in view.roots {
 							way_out.insert(root.clone(), vc_returning(callee, borrowed, ask))
 						}
+						if view.entry {
+							entry = true
+							help = view.help
+						}
 						roots.extend(view.roots)
 						parts.extend(view.parts)
 						continue
@@ -3342,6 +3371,19 @@ fn vc_view_of(
 				// to `c.pos` leaves the view alone (#944). Any other argument
 				// under the root reads it whole.
 				let path = vc_lent_path_of(args[index], ask)
+				// A name that is itself a view, handed on: the result points into
+				// what it points into, and one into an entry holds the map on
+				// (#4928).
+				let held = vc_last_named(outer, root)
+				if held >= 0 && !outer[held].pointer && !outer[held].lent_only {
+					unsure = unsure || outer[held].unsure
+					if outer[held].entry {
+						entry = true
+						help = outer[held].help?.clone()
+					}
+					roots.extend(outer[held].roots.clone())
+					parts.extend(outer[held].parts.clone())
+				}
 				if path == "" {
 					parts.insert(root.clone())
 				} else {
@@ -3368,9 +3410,10 @@ fn vc_view_of(
 				call: f"{callee}({written})",
 				callee: callee.clone(),
 				shown: shown,
-				help: null,
+				help: help,
 				looped: false,
-				exclusive: false,
+				exclusive: entry,
+				entry: entry,
 				lent_only: false,
 				unsure: unsure,
 				pointer: false,
@@ -3399,6 +3442,9 @@ fn vc_view_of(
 		// arm's name is: watched by a call it is handed to (#2765).
 		// **A walk points into what it walks** (#4924).
 		Expr::MethodCall { receiver, method, .. } | Expr::SafeMethod { receiver, method, .. } => {
+			if ask.entries.contains(id_of(value) as i64) {
+				return vc_entry_view(at, name, value, outer, ask)
+			}
 			if vc_a_walk(value, ask) {
 				return vc_walk_view(at, name, value, outer, ask)
 			}
@@ -3486,6 +3532,393 @@ fn vc_view_of(
 	}
 }
 
+/// The map whose entry an `or_insert` called on `receiver` fills, `m` for
+/// `m.entry(k)` and `m.entry(k).and_modify(f)`; `null` where the receiver is
+/// no such entry, or the map is itself what an entry holds, made by the call.
+pub fn vc_entry_map(
+	receiver: ref Expr,
+	entries: ref collections::BTreeSet[i64],
+	names: ref winnow_grammar::InternerContext,
+) -> ref Expr? sync {
+	if !entries.contains(id_of(receiver) as i64) {
+		return null
+	}
+	return match receiver {
+		Expr::MethodCall { receiver: on, method, .. } => {
+			let step = names.resolve(method)
+			if step == "entry" && vc_is_a_place(on) {
+				on
+			} else if step == "and_modify" {
+				vc_entry_map(on, entries, names)
+			} else {
+				null
+			}
+		},
+		else => null,
+	}
+}
+
+/// What the first entry of a chain is made on: `m` for `m.entry(k)
+/// .or_insert(v)`, a field of it, and an entry of the map that holds.
+fn vc_entry_base(value: ref Expr, ask: ref VcAsk) -> ref Expr? {
+	return match value {
+		Expr::MethodCall { receiver, .. } => if ask.entries.contains(id_of(value) as i64) {
+			vc_entry_base(receiver, ask) ?? receiver
+		} else {
+			null
+		},
+		Expr::Field { base, .. } => vc_entry_base(base, ask),
+		Expr::Index { base, .. } => vc_entry_base(base, ask),
+		else => null,
+	}
+}
+
+/// **What an entry's `or_insert` hands back holds the map for a change**
+/// (#4928): `let id = m.entry(k).or_insert(v)` of a value that does not copy
+/// points into the entry, so `m` is not read while `id` is used.
+fn vc_entry_view(
+	at: ref Span,
+	name: String,
+	value: ref Expr,
+	outer: ref Vec[VcView],
+	ask: ref VcAsk,
+) -> VcView? {
+	let map = vc_entry_base(value, ask) ?? return null
+	let mut view = vc_place_view(at, name, map, outer, ask) ?? return null
+	let shown = vc_place_shown(map, ask)
+	view.from = f"`{name}` holds an entry of `{shown}`"
+	view.exclusive = true
+	view.entry = true
+	view.help = f"Use what the entry holds first, or read it afterwards with `{shown}[{vc_entry_key(value, ask)}]`. Where it has to live on, take a copy with `.clone()`."
+	return view
+}
+
+/// The key a chain names its entry by, as the help shows it: `key` where it
+/// is worked out in the call, which reading the map again would do twice.
+fn vc_entry_key(value: ref Expr, ask: ref VcAsk) -> String {
+	return match value {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if ask.names.resolve(method) != "entry" {
+				vc_entry_key(receiver, ask)
+			} else {
+				match args.first() {
+					null => "key",
+					key => if made_in_the_call(key) { "key" } else { vc_place_shown(key, ask) },
+				}
+			}
+		},
+		else => "key",
+	}
+}
+
+/// The view a `for` holds of what an entry holds, `for x in m.entry(k)
+/// .or_insert([])` or over a name bound to it: the map is held for the whole
+/// loop.
+fn vc_entry_looped(
+	iter: ref Expr,
+	at: ref Span,
+	outer: ref Vec[VcView],
+	ask: ref VcAsk,
+) -> VcView? {
+	let found = match iter {
+		Expr::Variable(_, _) => vc_place_view(at, "", iter, outer, ask),
+		Expr::Field { .. } => if root_of(ask.names, iter) == null {
+			vc_entry_view(at, "", iter, outer, ask)
+		} else {
+			vc_place_view(at, "", iter, outer, ask)
+		},
+		Expr::MethodCall { .. } => vc_sure(vc_view_of(at, "", iter, outer, ask)),
+		else => null,
+	}
+	let mut view = found ?? return null
+	if !view.entry {
+		return null
+	}
+	let root = (view.roots.iter().find(fn(root) { !vc_entry_named(root, outer) }) ?? "").clone()
+	view.name = written_expression(ask.names, iter)
+	view.used = at.clone()
+	view.looped = true
+	view.lent_only = false
+	view.from = "this loop walks what an entry of the map holds"
+	view.help = f"Read what the loop needs of `{root}` into a name before it, and change `{root}` after it, or walk a copy: `.clone()`."
+	return view
+}
+
+/// Whether `root` is a name bound to what an entry holds: a part of that,
+/// `e.name`, is lent beside `e`, and only the map waits for both.
+fn vc_entry_named(root: String, views: ref Vec[VcView]) -> bool {
+	let held = vc_last_named(views, root)
+	return held >= 0 && views[held].entry
+}
+
+/// The map among what `view` points into that `expr` reads, by its root.
+fn vc_reads_map(
+	expr: ref Expr,
+	view: ref VcView,
+	views: ref Vec[VcView],
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> String? {
+	for part in view.parts {
+		let root = match part.find(".") {
+			null => part,
+			dot => part.before(dot.start),
+		}
+		if !vc_entry_named(root, views) && vc_reads_path(expr, part, ask.names, holes_of) {
+			return root.clone()
+		}
+	}
+	return null
+}
+
+/// The view into an entry that a part of an expression still holds when the
+/// next one is worked out: a name, what a call hands back of it, a field lent
+/// to the call. A number read off it is a copy, but in the hole of a text,
+/// which lends every part (`holes`).
+fn vc_entry_held(
+	part: ref Expr,
+	holes: bool,
+	at: ref Span,
+	views: ref Vec[VcView],
+	ask: ref VcAsk,
+) -> VcView? {
+	let node = id_of(part) as i64
+	let found = match part {
+		Expr::Variable(_, _) => {
+			if !holes && ask.read_copies.contains(node) {
+				return null
+			}
+			vc_named_view(root_of(ask.names, part) ?? "", views)
+		},
+		Expr::Field { .. } | Expr::Index { .. } => {
+			if !holes && !ask.lent_args.contains(node) {
+				return null
+			}
+			vc_named_view(root_of(ask.names, part) ?? "", views)
+				?? vc_entry_view(at, "", part, views, ask)
+		},
+		else => vc_sure(vc_view_of(at, "", part, views, ask)),
+	}
+	let view = found ?? return null
+	return if view.entry { view } else { null }
+}
+
+/// **The view into an entry that is in use while the same expression reads
+/// its map** (#4928), its parts taken in the order they are worked out:
+/// `f"{id} {m.len()}"`, `m.entry(k).or_insert([]).push(m.len())`. What
+/// `or_insert` itself takes is read before the entry is made.
+fn vc_entry_beside(
+	expr: ref Expr,
+	at: ref Span,
+	views: ref Vec[VcView],
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> (VcView, String)? {
+	let holes = check_visit_has_holes(expr)
+	let made: Vec[Expr] = if holes { holes_of(expr) } else { [] }
+	let mut parts: Vec[ref Expr] = made.iter().collect()
+	let mut ahead = false
+	match expr {
+		Expr::MethodCall { receiver, .. } => {
+			ahead = vc_entry_map(receiver, ask.entries, ask.names) != null
+				|| vc_element_of(receiver, ask.names) != ""
+			check_visit_children_into(expr, parts)
+		}
+		// Its arms are walked as blocks of their own.
+		Expr::Match { value, .. } => parts.push(value),
+		else => check_visit_children_into(expr, parts),
+	}
+	for j in 0..<parts.len() {
+		for i in 0..<j {
+			if ahead && i == 0 {
+				continue
+			}
+			let held = vc_entry_held(parts[i], holes, at, views, ask)
+			if held != null {
+				let view = held ?? continue
+				match vc_reads_map(parts[j], view, views, ask, holes_of) {
+					null => {}
+					root => return (view, root),
+				}
+			}
+			for k in 0..<views.len() {
+				let view = views[k]
+				if !view.entry
+					|| view.looped
+					|| vc_last_named(views, view.name) != k
+					|| !expr_names_name(parts[j], view.name, ask.names, holes_of) {
+					continue
+				}
+				match vc_reads_map(parts[i], view, views, ask, holes_of) {
+					null => {}
+					root => return (view.clone(), root),
+				}
+			}
+		}
+	}
+	for part in parts {
+		let inner = vc_entry_beside(part, at, views, ask, holes_of)
+		if inner != null {
+			return inner
+		}
+	}
+	return null
+}
+
+/// An argument of `or_insert` that is a view into the map it fills, with the
+/// map's root.
+fn vc_entry_given(
+	nodes: ref Vec[ref Expr],
+	at: ref Span,
+	views: ref Vec[VcView],
+	ask: ref VcAsk,
+) -> (String, String)? {
+	for node in nodes {
+		// A value that copies, a view the map holds too, is copied in.
+		if !ask.entries.contains(id_of(node) as i64) {
+			continue
+		}
+		match node {
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let map = vc_entry_map(receiver, ask.entries, ask.names) ?? continue
+				let root = root_of(ask.names, map) ?? continue
+				for arg in args {
+					if emit_arg_is_closure(arg) {
+						continue
+					}
+					let view = vc_sure(vc_view_of(at, "", arg, views, ask)) ?? continue
+					if vc_reads_into(view, root, vc_lent_path_of(map, ask)) {
+						return (root, ask.names.resolve(method).clone())
+					}
+				}
+			}
+			else => {}
+		}
+	}
+	return null
+}
+
+/// The reads of a map beside what one of its entries holds in one statement
+/// (#4928), refused at the statement, once.
+fn vc_entry_reads(
+	stmt: ref Stmt,
+	at: ref Span,
+	views: ref Vec[VcView],
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut walk: VcWalk,
+) {
+	if ask.entries.is_empty() {
+		return
+	}
+	let mut nodes: Vec[ref Expr] = []
+	check_visit_stmt_into(stmt, nodes)
+	match vc_entry_given(nodes, at, views, ask) {
+		null => {}
+		given => {
+			let (root, method) = given
+			let labels: Vec[CheckLabel] = [vc_label(
+				at.clone(),
+				root,
+				f"`{method}` puts a value into `{root}` and is handed a view into it",
+				true,
+			)]
+			walk.findings.push(Finding {
+				code: "NK2305",
+				span: at.clone(),
+				message: f"`{root}` is read here, but `{method}` changes it in the same call.",
+				notes: [f"The entry holds `{root}` for a change, so what goes into it does not point into `{root}`."],
+				help: f"Hand `{method}` a copy of what it reads, with `.clone()`.",
+				warning: false,
+				labels: labels,
+			})
+			return
+		},
+	}
+	let mut parts: Vec[ref Expr] = []
+	match stmt {
+		Stmt::Let { value, .. } => parts.push(value),
+		Stmt::Comptime { value, .. } => parts.push(value),
+		Stmt::Assign { target, value, .. } => {
+			// The value is worked out first, and then written through the name.
+			let name = root_of(ask.names, target) ?? ""
+			let k = vc_last_named(views, name)
+			if k >= 0 && k < views.len() {
+				let view = views[k]
+				if view.entry {
+					match vc_reads_map(value, view, views, ask, holes_of) {
+						null => {}
+						root => {
+							vc_refuse_entry_read(root, at, view, walk)
+							return
+						}
+					}
+				}
+			}
+			parts.push(value)
+			parts.push(target)
+		}
+		Stmt::For { iter, .. } => parts.push(iter),
+		Stmt::While { cond, .. } => parts.push(cond),
+		Stmt::Return(value) => parts.push(value ?? return),
+		Stmt::Expr(expr) => parts.push(expr),
+		else => {},
+	}
+	for part in parts {
+		match vc_entry_beside(part, at, views, ask, holes_of) {
+			null => {}
+			found => {
+				vc_refuse_entry_read(found.1, at, found.0, walk)
+				return
+			},
+		}
+	}
+}
+
+/// A read of `root` while a view into one of its entries is used (#4928).
+fn vc_refuse_entry_read(root: String, at: ref Span, view: ref VcView, mut walk: VcWalk) {
+	let name = view.name
+	// Which map it is, where the root holds it in a field.
+	let mut held = "one of its entries"
+	let mut of = root.clone()
+	for part in view.parts {
+		if part.starts_with(f"{root}.") {
+			held = f"an entry of `{part}`"
+			of = part.clone()
+		}
+	}
+	let mut labels: Vec[CheckLabel] = [
+		vc_label(at.clone(), root, f"`{root}` is read here", true),
+	]
+	if name != "" && !view.looped {
+		labels.push(vc_label(view.made.clone(), name, view.from.clone(), false))
+	}
+	match view.used {
+		null => {}
+		used => if !view.looped {
+			labels.push(vc_label(used, name, f"`{name}` is used here, after the read", false))
+		},
+	}
+	let message: String = if view.looped {
+		f"`{root}` is read here, inside the loop over what {held} holds."
+	} else if name == "" {
+		f"`{root}` is read here, while the same statement uses what {held} holds."
+	} else if view.used == null {
+		f"`{root}` is read here, but `{name}` holds {held} and is used in the same statement."
+	} else {
+		f"`{root}` is read here, but `{name}` holds {held} and is used later."
+	}
+	walk.findings.push(Finding {
+		code: "NK2305",
+		span: at.clone(),
+		message: message,
+		notes: [f"What `or_insert` hands back points into the entry, and the entry holds `{of}` for a change."],
+		help: view.help?.clone() ?? "",
+		warning: false,
+		labels: labels,
+	})
+}
+
 /// The list a `for` lends to its body (Part I 3.3): a variable or a field
 /// path, an element, or what a walk reads (#4924), watched for the whole body.
 fn vc_loop_view(
@@ -3494,6 +3927,10 @@ fn vc_loop_view(
 	outer: ref Vec[VcView],
 	ask: ref VcAsk,
 ) -> VcView? {
+	match vc_entry_looped(iter, at, outer, ask) {
+		null => {}
+		held => return held,
+	}
 	let mut roots: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut parts: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut ending = String()
@@ -3567,6 +4004,7 @@ fn vc_loop_view(
 		help: help,
 		looped: true,
 		exclusive: viewed,
+		entry: false,
 		lent_only: false,
 		unsure: false,
 		pointer: false,
@@ -3587,6 +4025,8 @@ fn vc_place_view(
 	let root = root_of(ask.names, place) ?? return null
 	let held = vc_last_named(outer, root)
 	let (roots, parts) = vc_through(root, vc_lent_path_of(place, ask), outer)
+	// A part of what an entry holds, `e.name`, holds the map as `e` does.
+	let entry = held >= 0 && outer[held].entry
 	return VcView {
 		name: name.clone(),
 		roots: roots,
@@ -3598,9 +4038,10 @@ fn vc_place_view(
 		call: null,
 		callee: null,
 		shown: [],
-		help: null,
+		help: if entry { outer[held].help?.clone() } else { null },
 		looped: false,
-		exclusive: false,
+		exclusive: entry,
+		entry: entry,
 		lent_only: false,
 		unsure: held >= 0 && outer[held].unsure,
 		pointer: false,
@@ -3625,7 +4066,8 @@ fn vc_field_view(
 ) -> VcView? {
 	let root = root_of(ask.names, place) ?? return null
 	let held = vc_last_named(outer, root)
-	if held < 0 {
+	// The view an entry's value keeps is copied out of the map.
+	if held < 0 || outer[held].entry {
 		return null
 	}
 	let mut view = vc_place_view(at, name, place, outer, ask) ?? return null
@@ -3728,7 +4170,9 @@ fn vc_reads_in(
 	mut walk: VcWalk,
 ) {
 	for view in views {
-		if !view.exclusive {
+		// One into an entry is asked by what the statement does in turn where
+		// it is used last (`vc_entry_reads`).
+		if !view.exclusive || view.entry && view.used == null {
 			continue
 		}
 		// Live: used by a later statement, or by this one beside the read.
@@ -3736,6 +4180,9 @@ fn vc_reads_in(
 			continue
 		}
 		for root in view.roots {
+			if view.entry && vc_entry_named(root, views) {
+				continue
+			}
 			if vc_reads_stmt(stmt, view, root, ask, holes_of) {
 				vc_refuse_read(root, at, view, walk)
 				return
@@ -3831,6 +4278,7 @@ fn vc_kept_in_places(
 			help: f"Use `{holder}` before this change, or hand `{callee}` a copy: `{root}.clone()`.",
 			looped: false,
 			exclusive: false,
+			entry: false,
 			lent_only: false,
 			unsure: false,
 			pointer: false,
@@ -4094,6 +4542,7 @@ fn vc_stored_in(
 				help: f"Use `{holder}` before this change, or put a copy of the text into it with `.clone()`.",
 				looped: false,
 				exclusive: false,
+				entry: false,
 				lent_only: false,
 				unsure: false,
 				pointer: false,
@@ -4254,6 +4703,9 @@ fn vc_block_from(
 		if walk.findings.len() == refused_before {
 			vc_reads_in(stmt.node, at, views, ask, holes_of, walk)
 		}
+		if walk.findings.len() == refused_before {
+			vc_entry_reads(stmt.node, at, views, ask, holes_of, walk)
+		}
 		match stmt.node {
 			Stmt::Assign { target, op, .. } => {
 				let whole = op == null && match target {
@@ -4408,9 +4860,14 @@ fn vc_descend(
 			}
 			for arm in arms {
 				let mut arm_views = views.clone()
+				// What the arm binds, whose uses are asked in its own block.
+				let mut seeds: Vec[VcView] = []
 				match vc_arm_view(at, arm.pattern, value, views, ask) {
 					null => {}
-					bound => arm_views.push(bound),
+					bound => {
+						seeds.push(bound.clone())
+						arm_views.push(bound)
+					}
 				}
 				match arm.guard {
 					null => {}
@@ -4425,14 +4882,14 @@ fn vc_descend(
 				match arm.body {
 					Expr::Block(_, _) => {
 						for inner in check_visit_expr_blocks(arm.body) {
-							vc_block(inner, arm_views, ask, holes_of, walk)
+							vc_block_from(inner, views, seeds, ask, holes_of, walk)
 						}
 					}
 					else => {
 						let alone = Block {
 							stmts: [Spanned(Stmt::Expr(arm.body.clone()), at.clone())]
 						}
-						vc_block(alone, arm_views, ask, holes_of, walk)
+						vc_block_from(alone, views, seeds, ask, holes_of, walk)
 					},
 				}
 			}
@@ -4476,6 +4933,20 @@ fn vc_arm_view(
 	// is not used.
 	if name == "null" || name == "" || capitalised(name) == name {
 		return null
+	}
+	match value {
+		Expr::Variable(other, _) => {
+			let mut view = vc_named_view(ask.names.resolve(other), outer) ?? return null
+			if !view.entry {
+				return null
+			}
+			view.name = name.clone()
+			return view
+		}
+		else => {}
+	}
+	if ask.entries.contains(id_of(value) as i64) {
+		return vc_entry_view(at, name, value, outer, ask)
 	}
 	return vc_got_view(at, name, value, outer, ask)
 }
@@ -4775,6 +5246,7 @@ fn vc_let(
 			help: f"Use `{name}` before this change, or build it with a copy: `{root}.clone()`.",
 			looped: false,
 			exclusive: false,
+			entry: false,
 			lent_only: false,
 			unsure: false,
 			pointer: false,
@@ -5931,7 +6403,7 @@ fn vc_refuse_read(root: String, at: ref Span, view: ref VcView, mut walk: VcWalk
 	// A looped view's name is the list's place as written (`self.pending`),
 	// which the index loop walks (#971).
 	let name = view.name
-	if view.looped {
+	if view.looped && !view.entry {
 		let labels: Vec[CheckLabel] = [
 			vc_label(at.clone(), root, f"`{root}` is read here", true),
 			vc_label(view.made.clone(), name, view.from.clone(), false),
@@ -5945,6 +6417,10 @@ fn vc_refuse_read(root: String, at: ref Span, view: ref VcView, mut walk: VcWalk
 			warning: false,
 			labels: labels,
 		})
+		return
+	}
+	if view.entry {
+		vc_refuse_entry_read(root, at, view, walk)
 		return
 	}
 	let mut labels: Vec[CheckLabel] = [

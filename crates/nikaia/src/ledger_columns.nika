@@ -720,6 +720,8 @@ fn keep_given_up(
 		mut_viewed: none,
 		receiver_views: none,
 		view_holders: none,
+		entries: none,
+		read_copies: none,
 		walks: none,
 		cut_gives: none,
 		positions: no_positions,

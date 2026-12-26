@@ -726,6 +726,18 @@ pub(crate) fn check_core_method_gets_a_view(state: &CheckState, world: &CheckWor
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_entry_of_views(on: &Ty) -> Option<Ty> {
+    match on {
+        Ty::Named { name, args, .. } => {
+            let held = match args.first() { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if name == "Entry" && held.is_a_view() { Some(held.clone()) } else { None }
+        },
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, on: Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], written: &str, span: &Span) -> Ty {
     let name: String = format!("{}", world.words.resolve(method));
@@ -1045,12 +1057,20 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     if key == "Vec::get" || key == "BTreeMap::get" || key == "HashMap::get" || key == "collections::BTreeMap::get" || key == "collections::HashMap::get" { let gets = state.flow.std_gets.insert(id_of(expr) as i64); }
     if key == "Vec::first" || key == "Vec::last" || key == "BTreeSet::first" || key == "BTreeSet::last" || key == "collections::BTreeSet::first" || key == "collections::BTreeSet::last" { let ended = state.flow.lent_ends.insert(id_of(expr) as i64); }
     if key == "Entry::or_insert" || key == "Entry::or_insert_with" || key == "Entry::or_default" {
-        let held = unviewed_type(&value);
-        if state.flow.changed_let != id_of(expr) as i64 && (a_copy_by_value(&held) || state.a_word_by_its_kind(world, &held) || state.a_tuple_of_copies(world, &held)) {
+        let viewed: Option<Ty> = check_core_method_entry_of_views(&on);
+        let held = nikaia_std::index::or(match viewed.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || unviewed_type(&value).into());
+        if state.flow.changed_let != id_of(expr) as i64 && (viewed.is_some() || a_copy_by_value(&held) || state.a_word_by_its_kind(world, &held) || state.a_tuple_of_copies(world, &held)) {
             state.facts.entry_copies.insert(id_of(expr) as i64);
             walked = held;
-        } else { state.flow.std_entry_views.insert(id_of(expr) as i64); }
+        } else {
+            state.flow.std_entry_views.insert(id_of(expr) as i64);
+            state.facts.entry_views.insert(id_of(expr) as i64);
+        }
     }
+    if key == "Entry::and_modify" || key == "collections::HashMap::entry" || key == "collections::BTreeMap::entry" { state.facts.entry_views.insert(id_of(expr) as i64); }
     if key == "Entry::or_default" { check_core_method_or_default(state, world, expr, unviewed_type(&value), span); }
     if key == "Seq::cloned" {
         let lent_walk = state.flow.lent_walks.contains(&(id_of(receiver) as i64));

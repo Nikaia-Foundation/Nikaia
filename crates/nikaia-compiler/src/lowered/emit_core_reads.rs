@@ -411,7 +411,12 @@ impl EmitState {
         }
         let expr = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let inside = if self.facts.changed_elements.contains(&node_key(expr)) { flow.place() } else { flow };
+        let bound_ahead: Option<Vec<i64>> = match walk.hoisted_args.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
         if tight { self.emit_core_nested(world, walk, out, host, expr, 255, depth, inside, scope)?; } else { self.emit_core_postfix_base(world, walk, out, host, expr, depth, inside, scope)?; }
+        walk.hoisted_args = bound_ahead;
         if self.facts.copied_receivers.contains(&node_key(expr)) { out.push(".clone()"); }
         Ok(())
     }
