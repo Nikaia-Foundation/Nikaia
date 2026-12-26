@@ -196,8 +196,14 @@ impl CheckHost for Host<'_> {
 
     fn evaluate(&self, value: &Expr, held: &BTreeMap<String, BuildValue>) -> CheckBuilt {
         let known = |name: &str| -> Option<BuildValue> { held.get(name).cloned() };
-        let outcome =
-            crate::build_eval_host::evaluate(value, self.parsed, self.beside, self.reads, &known);
+        let outcome = crate::build_eval_host::evaluate(
+            value,
+            self.parsed,
+            self.beside,
+            self.reads,
+            &known,
+            Some((self.own, self.library)),
+        );
         match outcome {
             Ok(value) => CheckBuilt::Value(value),
             Err(BtRefusal::Unevaluable) => CheckBuilt::Unevaluable,
@@ -246,7 +252,7 @@ impl CheckHost for Host<'_> {
             self.library,
             build_time_dir,
             bounds,
-            Some(self.own),
+            self.own,
             self.keys,
         ) {
             crate::comptime_run::Computed::Value(computed) => CheckComputed::Value(computed),

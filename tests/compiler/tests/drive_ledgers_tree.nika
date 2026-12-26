@@ -12,6 +12,10 @@
 // `--ledgers` on the same tree runs no compiler, a committed change after it
 // refreshes again, and a refresh that failed settles nothing.
 //
+// What a failed refresh leaves ends with the directory that failed, after the
+// timing lines on standard error. The refresh reads the worktree's `crates/`,
+// not the sysroot its driver was started with.
+//
 // Only a merge refreshes without building the programs (`--unbuilt`): a
 // refresh before a suite is not told to, though the script knows the flag.
 use std::env
@@ -89,11 +93,11 @@ fn again(nikaia: String, repo: String, tmp: ref fs::Root) throws {
     sh(tmp.path().to_text(), f"git init -q -b develop {work}")
     sh(
         work,
-        f"{id}; mkdir -p crates/nikaia-compiler/src examples/a scripts bin; echo walk-1 > {src}; echo walk-0 > examples/a/nikaia.proofs; echo '// --unbuilt' > scripts/ledgers.nika; printf 'target/\\nbin/\\nruns\\ntold\\nred\\n' > .git/info/exclude; git add -A; git commit -q -m base",
+        f"{id}; mkdir -p crates/nikaia-compiler/src examples/a crates/nikaia-std scripts bin; echo std > crates/nikaia-std/Cargo.toml; echo walk-1 > {src}; echo walk-0 > examples/a/nikaia.proofs; echo '// --unbuilt' > scripts/ledgers.nika; printf 'target/\\nbin/\\nruns\\ntold\\nred\\nsysroot\\n' > .git/info/exclude; git add -A; git commit -q -m base",
     )
     let counted = stub_cargo().replace(
         "#!/bin/sh\\nf=",
-        f"#!/bin/sh\\necho run >> {work}/runs; echo \"$*\" >> {work}/told; [ ! -e {work}/red ] || exit 1\\nf=",
+        f"#!/bin/sh\\necho run >> {work}/runs; echo \"$*\" >> {work}/told; echo $NIKAIA_SYSROOT > {work}/sysroot; if [ -e {work}/red ]; then echo failed examples/a; seq 40 >&2; exit 1; fi\\nf=",
     )
     fs::write("again/bin/cargo", tmp, counted)
     sh(work, "chmod +x bin/cargo")
@@ -116,6 +120,12 @@ fn again(nikaia: String, repo: String, tmp: ref fs::Root) throws {
         }
         println(f"{step}: {sh(work, "grep -c run runs || true")} runs, ledger {sh(work, "git show HEAD:examples/a/nikaia.proofs")}")
     }
+    // Whoever reads only the end of the failure still has the directory.
+    sh(work, f"touch red; echo walk-3 > {src}; git commit -q -am 'the walk changes again'")
+    // The driver's own sysroot is another checkout's.
+    process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--ledgers", "true"]).dir(work).envs([("PATH", f"{work}/bin:{path}"), ("CARGO", real_cargo()), ("TMPDIR", own_temp(tmp)), ("NIKAIA_SYSROOT", f"{repo}/crates")]).run()
+    println(f"told to read the worktree's crates: {sh(work, "grep -c '/target/ledger-tree/crates$' sysroot || true")}")
+    println(f"a failed refresh ends with: {sh(work, "tail -n 1 target/drive-ledgers.failed")}")
     println(f"told to build no program: {sh(work, "grep -c -e --unbuilt told || true")} of {sh(work, "grep -c -e --refresh told")}")
 }
 

@@ -13,7 +13,5 @@ own @42 = 42
 own @123: 123 is too big at line 1, column 5
    1 | @123
            ^
-note: also possible here: a digit
-in item 4
 in own
 own @123 = 0

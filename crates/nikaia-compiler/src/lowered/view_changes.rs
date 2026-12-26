@@ -79,6 +79,8 @@ pub(crate) struct VcWalk {
     pub(crate) shared_ahead: collections::BTreeSet<i64>,
     pub(crate) lets: collections::BTreeMap<String, i64>,
     pub(crate) params: collections::BTreeSet<String>,
+    pub(crate) places: collections::BTreeSet<String>,
+    pub(crate) leaving: collections::BTreeSet<i64>,
     pub(crate) externs: collections::BTreeSet<String>,
     pub(crate) tails: collections::BTreeSet<i64>,
     pub(crate) ended: Vec<VcEnded>,
@@ -137,7 +139,7 @@ pub(crate) struct VcHanded {
 }
 
 pub fn vc_analyse(ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> VcAnswer {
-    let mut walk = VcWalk { findings: vec![], give_ups: VcGiveUps { rebound: collections::BTreeMap::new(), unmuted: collections::BTreeSet::new(), kept: collections::BTreeMap::new() }, view_reads: collections::BTreeSet::new(), shared_elements: collections::BTreeMap::new(), shared_ahead: collections::BTreeSet::new(), lets: collections::BTreeMap::new(), params: collections::BTreeSet::new(), externs: collections::BTreeSet::new(), tails: collections::BTreeSet::new(), ended: vec![] };
+    let mut walk = VcWalk { findings: vec![], give_ups: VcGiveUps { rebound: collections::BTreeMap::new(), unmuted: collections::BTreeSet::new(), kept: collections::BTreeMap::new() }, view_reads: collections::BTreeSet::new(), shared_elements: collections::BTreeMap::new(), shared_ahead: collections::BTreeSet::new(), lets: collections::BTreeMap::new(), params: collections::BTreeSet::new(), places: collections::BTreeSet::new(), leaving: collections::BTreeSet::new(), externs: collections::BTreeSet::new(), tails: collections::BTreeSet::new(), ended: vec![] };
     for item in ask.items.iter() {
         match &item.node {
             Item::Extern { declarations, .. } => { for declaration in declarations.iter() { walk.externs.insert(nikaia_std::block::Text::from(ask.names.resolve(declaration.node.name).to_string())); } },
@@ -196,14 +198,51 @@ pub(crate) fn vc_function(item: &Spanned<Item>, ask: &VcAsk<'_, '_, '_, '_, '_, 
     match &item.node {
         Item::Fn { body, receiver, args, ret_type, .. } => {
             walk.params.clear();
+            walk.places.clear();
+            walk.leaving.clear();
+            vc_leaving(body, &mut walk.leaving);
+            walk.lets.clear();
             walk.tails.clear();
             walk.ended.clear();
-            if receiver.is_some() { walk.params.insert(String::from("self")); }
-            for arg in args.iter() { walk.params.insert(nikaia_std::block::Text::from(ask.names.resolve(arg.name).to_string())); }
+            if receiver.is_some() {
+                walk.params.insert(String::from("self"));
+                if nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false) && !nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_keep), || false) { walk.places.insert(String::from("self")); }
+            }
+            for arg in args.iter() {
+                walk.params.insert(nikaia_std::block::Text::from(ask.names.resolve(arg.name).to_string()));
+                if arg.mutable && !arg.ty.is_view { walk.places.insert(nikaia_std::block::Text::from(ask.names.resolve(arg.name).to_string())); }
+            }
             if ret_type.is_some() { vc_tails(body, walk); }
             let none: Vec<VcView> = vec![];
             vc_block_from(body, &none, &vc_position_parameters(&item.span, ask), ask, &mut *holes_of, walk);
         },
+        _ => { },
+    }
+}
+
+pub(crate) fn vc_leaving(block: &Block, out: &mut collections::BTreeSet<i64>) {
+    for stmt in block.stmts.iter() {
+        match &stmt.node {
+            Stmt::Return(_) => { out.insert(stmt.span.start as i64); },
+            Stmt::For { body, .. } => { vc_leaving(body, out); },
+            Stmt::While { body, .. } => { vc_leaving(body, out); },
+            Stmt::Expr(expr) => { vc_leaving_expr(expr, out); },
+            _ => { },
+        }
+    }
+}
+
+pub(crate) fn vc_leaving_expr(expr: &Expr, out: &mut collections::BTreeSet<i64>) {
+    match expr {
+        Expr::If { then_branch, else_branch, .. } => {
+            vc_leaving(then_branch, out);
+            match else_branch {
+                None => { },
+                Some(otherwise) => { vc_leaving(otherwise, out); },
+            }
+        },
+        Expr::Match { arms, .. } => { for arm in arms.iter() { vc_leaving_expr(&arm.body, out); } },
+        Expr::Block(block, _) => { vc_leaving(block, out); },
         _ => { },
     }
 }
@@ -2215,9 +2254,11 @@ pub(crate) fn vc_block_from(block: &Block, outer: &[VcView], seeds: &[VcView], a
     let mut declared: collections::BTreeMap<String, (i64, bool)> = collections::BTreeMap::new();
     let mut nodes: Vec<&Expr> = vec![];
     let mut blocks: Vec<&Block> = vec![];
+    let leaves = !block.stmts.is_empty() && walk.leaving.contains(&(unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1)) as usize) }.span.start as i64));
+    let followed_from = if leaves { 0 } else { own_from };
     for j in 0..block.stmts.len() as i64 {
         let stmt = unsafe { nikaia_std::proven::read(&block.stmts, (j) as usize) };
-        for v in own_from..views.len() as i64 {
+        for v in followed_from..views.len() as i64 {
             let name = nikaia_std::block::Text::from((&views[nikaia_std::index::at(v)]).name.to_string());
             if !unsafe { nikaia_std::proven::read(&views, (v) as usize) }.lent_only { (*unsafe { nikaia_std::proven::slot(&mut views, (v) as usize) }).used = vc_used_after(block, unsafe { nikaia_std::proven::add::<i64>(j, 1) }, &name, ask, &mut &mut *holes_of); }
         }
@@ -2405,7 +2446,7 @@ pub(crate) fn vc_assign(block: &Block, j: i64, target: &Expr, whole: bool, at: &
     } else if whole && viewer >= 0 && walk.lets.contains_key(nikaia_std::index::as_text(&root)) {
         let bound = nikaia_std::index::or(*nikaia_std::index::get(&walk.lets, &root), || 0);
         walk.give_ups.kept.insert(bound, nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&views, (viewer) as usize) }.name.to_string()));
-    }
+    } else if whole && viewer >= 0 && walk.places.contains(nikaia_std::index::as_text(&root)) { vc_refuse(&root, at, &views, walk); }
     if whole {
         for view in views.iter_mut() { (*view).roots.remove(nikaia_std::index::as_text(&root)); }
         let mut kept: Vec<VcView> = vec![];

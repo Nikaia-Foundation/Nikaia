@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1833 (Draft)
+**Version:** 0.0.1835 (Draft)
 **Date:** 2026-12-26
 
 ---
@@ -835,9 +835,10 @@ it. A read through an index or a call (`v[i].f`, `f().x`) is not a path and
 proves nothing. A binding in a condition (`if let v = x`, `if x is Some(v)`)
 is refused: `match` binds the value an enum or a `T?` holds.
 
-`let m = null` with nothing beside it is not refused by the compiler:
-`let mut m = null` followed by `m = "hi"` is a correct program. Where nothing
-ever says the type, the backend asks for the annotation.
+A `let` of `null` takes its type from a later use: `let mut m = null` followed
+by `m = "hi"` is a correct program. Where no use says a type, the compiler
+refuses the `let` with `NK1342`, and the type is written on it:
+`let m: String? = null`.
 
 ### 2.4. Type Inference
 Nikaia is **statically typed**: the type of every variable is known at compile
@@ -3920,7 +3921,8 @@ impl Error for ConfigError {
 
 An error **carries what belongs to it**: "not found" carries the path. A
 `match` over an `enum` (4.4) is checked for completeness. What is thrown
-implements `Error`, and the `impl` line says so. A number, a `bool`, a
+implements `Error`, and the `impl` line says so. Its `message` never pauses:
+one that does is refused with `NK1129`. A number, a `bool`, a
 character and text are not errors, and a `throw` of one is refused with
 `NK1161`.
 

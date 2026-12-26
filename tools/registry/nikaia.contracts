@@ -51,10 +51,9 @@ signature = "(text: String) -> bool"
 [fn."index_add"]
 sync = "inferred"
 throws = ["Refused"]
-keeps = ["entry", "file"]
 panics = true
 touches = []
-signature = "(keep file: IndexFile, keep entry: IndexFile) -> IndexFile"
+signature = "(file: IndexFile, entry: IndexFile) -> IndexFile"
 
 [fn."index_at"]
 throws = ["io::IoError", "process::Exit"]

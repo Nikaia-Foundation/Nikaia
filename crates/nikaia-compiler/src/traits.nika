@@ -73,11 +73,18 @@ pub fn check_impls(
 					}
 					continue
 				}
+				// **`Error` is the language's too** (ADR-023 D3), and its
+				// `message` never pauses (ADR-288 D25).
+				if named == "Error" && !own.traits.contains_key(ref named) {
+					let target_text = names.resolve(target.name).clone()
+					for one in error_trait(names, own, target_text, methods) {
+						found.push(one)
+					}
+					continue
+				}
 				// A trait this unit does not declare is one nothing here can
-				// check against: `impl Error for ConfigError` names a trait the
-				// compiler reads rather than one a `.nika` file wrote (ADR-023
-				// D3), and a trait a package publishes cannot be reached at all
-				// yet (ADR-295). Silence is the only correct answer about a
+				// check against: a trait a package publishes cannot be reached at
+				// all yet (ADR-295). Silence is the only correct answer about a
 				// declaration that is not here.
 				if !own.traits.contains_key(ref named) {
 					if described_trait(library, named) {
@@ -258,7 +265,12 @@ fn described_receiver(contract: ref FnContract) -> Receiver? {
 		Ty::Named { view, .. } => view,
 		else => false,
 	}
-	return Receiver { is_ref: is_ref, is_mut: contract.mutates, is_keep: false, maybe_comptime: false }
+	return Receiver {
+		is_ref: is_ref,
+		is_mut: contract.mutates,
+		is_keep: false,
+		maybe_comptime: false,
+	}
 }
 
 /// **What an `impl Eq`, `impl Ord` or `impl Hash` owes the language**
@@ -315,6 +327,47 @@ fn language_trait(
 				notes,
 				"Take out the part that waits (a read, a lock, a call that pauses) and compare what is already in hand.",
 			))
+		}
+	}
+	return found
+}
+
+/// **What an `impl Error` owes the language** (ADR-288 D25): a `message` that
+/// never pauses. An error is shown where nothing can wait - an `f"{error}"`,
+/// the report of an error nobody caught - so the bridge to Rust's `Display`
+/// reads it without a pause.
+fn error_trait(
+	names: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	target: String,
+	methods: ref Vec[Spanned[Item]],
+) -> Vec[Finding] {
+	let mut found: Vec[Finding] = []
+	for method in methods {
+		match method.node {
+			Item::Fn { name, .. } => {
+				let symbol = name ?? continue
+				if names.resolve(symbol) != "message" {
+					continue
+				}
+				let key = f"{target}::message"
+				let contract = own.functions[key] ?? continue
+				if contract.sync_claim.is_sync() {
+					continue
+				}
+				let notes: Vec[String] = [
+					"`Error` is the language's: an error's text is read wherever the error is shown, such as in `f\"{error}\"`, which cannot wait for anything.",
+					"A call into another package counts as one that can pause unless its source says `sync`.",
+				]
+				found.push(refusal(
+					"NK1129",
+					method.span.clone(),
+					f"`{key}` can pause, but `Error`'s `message` is `sync`.",
+					notes,
+					"Do what waits (a read, a lock, a call that pauses) before the error is made, and keep its result in a field.",
+				))
+			}
+			else => {}
 		}
 	}
 	return found
