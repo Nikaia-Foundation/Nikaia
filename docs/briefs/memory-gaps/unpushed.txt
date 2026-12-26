@@ -1,0 +1,2 @@
+docs/briefs/memory-gaps/qa/qa-task.md
+/home/user/Nikaia/docs/briefs/memory-gaps/issue-5140.md

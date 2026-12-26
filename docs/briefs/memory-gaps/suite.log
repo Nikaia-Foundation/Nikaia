@@ -1,0 +1,69 @@
+Gate: red short-checks
+cargo test --test it
+..........iii.....................................................................ii... 854/2828
+....................................................................................... 941/2828
+....................................................................................... 1028/2828
+...........................................................................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+............ 1115/2828
+....................................................................................... 1202/2828
+....................................................................................... 1289/2828
+...........................................test language::the_language_package_passes_its_own_tests has been running for over 60 seconds
+............................................ 1376/2828
+...............................iiiii................................................... 1463/2828
+....................................................................................... 1550/2828
+....................................................................................... 1637/2828
+...................i................................................................... 1724/2828
+...............................................................test number_methods::low_bits_at_every_cpu_level has been running for over 60 seconds
+..test project::a_cpu_level_reaches_rustc has been running for over 60 seconds
+...................... 1811/2828
+....................................................................................... 1898/2828
+...................................................... 1952/2828
+range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning --- FAILED
+....................................................................................... 2040/2828
+........................................test project::a_second_project_links_the_std_the_first_one_built has been running for over 60 seconds
+............................................... 2127/2828
+....................................................................................... 2214/2828
+....................................test shipped_ledger::the_crate_ledger_example_runs has been running for over 60 seconds
+..test simd::a_character_splats_into_byte_lanes has been running for over 60 seconds
+test simd::every_operation_at_every_cpu_level has been running for over 60 seconds
+................................................. 2301/2828
+....................................................................................... 2388/2828
+....................................................................................... 2475/2828
+....................................................................................... 2562/2828
+....................................................................................... 2649/2828
+......................................test target_has::has_answers_for_the_level_built_for has been running for over 60 seconds
+................................................. 2736/2828
+........................................................test tools_below::the_users_cargo_home_is_read has been running for over 60 seconds
+............................... 2823/2828
+.....
+failures:
+
+---- examples::no_example_is_neither_run_nor_declared stdout ----
+
+thread 'examples::no_example_is_neither_run_nor_declared' (17124) panicked at crates/nikaia/tests/it/examples.rs:104:13:
+examples/http/ checks nothing: give it an output test (`tests/NAME.stdout` or `tests/NAME.out/`, ADR-269 D13, ADR-247), or add the directory to DIRECTORIES_CHECKED_ELSEWHERE with the test that checks it
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning stdout ----
+
+thread 'range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning' (19649) panicked at crates/nikaia/tests/it/range_spelling.rs:161:5:
+left on the old spelling:
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_local_assigned_again_travels_with_the_returned_view.nika:41: for i in 0..k {
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_local_assigned_again_travels_with_the_returned_view.nika:49: for _ in 0..k { t = grow(t) }
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_local_assigned_again_travels_with_the_returned_view.nika:54: for i in 0..k { t = Tree { n: look(t) + i } }
+
+
+failures:
+    examples::no_example_is_neither_run_nor_declared
+    range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning
+
+test result: FAILED. 2814 passed; 2 failed; 12 ignored; 0 measured; 7 filtered out; finished in 911.79s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+warnings red: 1 more than the census in 393 files counted
+  crates/nikaia-compiler/src/prove_kept.nika NK1350: 1, the census says 0
+    crates/nikaia-compiler/src/prove_kept.nika:301  NK1350  `text` is only lent to this call: `.clone()` copies it only to lend the copy.
+fix each new warning; never add it to the census
