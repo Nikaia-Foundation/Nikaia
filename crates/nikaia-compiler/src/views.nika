@@ -1272,7 +1272,12 @@ fn walk_block(
 			// part of it (ADR-291). **A buffer of its own carries no view of
 			// the parameter** (ADR-tether-v1).
 			Stmt::Let { names, shape, ty, value, .. } => {
-				if mentions(unit, asked, here, value) && !own_buffer(value) {
+				if mentions(unit, asked, here, value) && !own_buffer(value) && !an_owned_answer(
+					unit,
+					asked,
+					here,
+					value,
+				) {
 					for name in names {
 						here.carriers.insert(asked.names.resolve(name).clone())
 					}
@@ -1319,7 +1324,8 @@ fn walk_block(
 					stores(unit, asked, target, span, own_buffer, here)
 					descend(unit, asked, value, span, own_buffer, here)
 				} else {
-					if mentions(unit, asked, here, value) {
+					if mentions(unit, asked, here, value)
+						&& !an_owned_answer(unit, asked, here, value) {
 						match target {
 							Expr::Variable(name, _) => {
 								here.carriers.insert(asked.names.resolve(name).clone())
@@ -2757,7 +2763,7 @@ fn handed_to(
 	let mut handed_over = false
 	let mut held = false
 	for i in 0..<args.len() {
-		if mentions(unit, asked, here, args[i]) {
+		if mentions(unit, asked, here, args[i]) && !an_owned_answer(unit, asked, here, args[i]) {
 			handed_over = true
 			if !named || kept_by_callee(unit, asked, callee, i) {
 				held = true
@@ -3068,6 +3074,41 @@ fn call_args_mention(
 		}
 	}
 	return false
+}
+
+// **A call that answers a value of its own carries no view** (ADR-views-v5 D8):
+// `let said = self.told(book)` with `-> Vec[String]` holds nothing of `book`,
+// so a method that keeps `said` in the subject ties `book` to nothing. Asked of
+// the whole value alone: a lambda or a `spawn` around such a call holds what it
+// captures.
+fn an_owned_answer(unit: ref Unit, asked: ref Asked, here: ref Here, value: ref Expr) -> bool {
+	let mut key: String = ""
+	match value {
+		Expr::Try(inner, _) => return an_owned_answer(unit, asked, here, inner),
+		Expr::Call { func, .. } => match func {
+			Expr::Variable(name, _) => {
+				let written = asked.names.resolve(name)
+				if variable_type(asked, here, written) == null && !here.carriers.contains(written) {
+					key = written.clone()
+				}
+			}
+			Expr::Path(parts, _) => {
+				key = joined_path(asked, parts)
+			}
+			else => {}
+		},
+		Expr::MethodCall { receiver, method, .. } => {
+			let owner = if is_self(asked, receiver) { text_of(asked, here.subject) } else {
+				text_of(asked, type_of(unit, asked, here, receiver))
+			}
+			key = f"{owner ?? return false}::{asked.names.resolve(method)}"
+		}
+		else => {},
+	}
+	let contract = asked.own.functions.get(key) ?? return false
+	let signature = contract.signature ?? return false
+	let result = signature.result ?? return false
+	return contract.borrows.len() == 0 && !rsrc_ty_holds_view(asked, result)
 }
 
 fn any_mentions(unit: ref Unit, asked: ref Asked, here: ref Here, exprs: ref Vec[Expr]) -> bool {

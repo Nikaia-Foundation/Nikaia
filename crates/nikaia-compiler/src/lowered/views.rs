@@ -688,7 +688,7 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
         let span = unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.clone();
         match &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.node {
             Stmt::Let { names, shape, ty, value, .. } => {
-                if mentions(unit, asked, &here, value) && !own_buffer(value) {
+                if mentions(unit, asked, &here, value) && !own_buffer(value) && !an_owned_answer(unit, asked, &here, value) {
                     for name in names.iter() {
                         let name = *name;
                         here.carriers.insert(nikaia_std::block::Text::from(asked.names.resolve(name).to_string()));
@@ -718,7 +718,7 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
                     stores(unit, asked, target, &span, &mut &mut *own_buffer, here);
                     descend(unit, asked, value, &span, &mut &mut *own_buffer, here);
                 } else {
-                    if mentions(unit, asked, &here, value) {
+                    if mentions(unit, asked, &here, value) && !an_owned_answer(unit, asked, &here, value) {
                         match target {
                             Expr::Variable(name, _) => {
                                 let name = *name;
@@ -1627,7 +1627,7 @@ pub(crate) fn handed_to(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, receiver: &E
     let mut handed_over = false;
     let mut held = false;
     for i in 0..args.len() as i64 {
-        if mentions(unit, asked, &here, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) {
+        if mentions(unit, asked, &here, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) && !an_owned_answer(unit, asked, &here, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) {
             handed_over = true;
             if !named || kept_by_callee(unit, asked, &callee, i) { held = true; }
         }
@@ -1808,6 +1808,32 @@ pub(crate) fn call_args_mention(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here
     if contract.borrows.is_empty() || !contract.stores.is_empty() || !signature.mutable.is_empty() { return any_mentions(unit, asked, here, args); }
     for i in 0..args.len() as i64 { if mentions(unit, asked, here, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) { if ((i) as usize) >= signature.params.len() || nikaia_std::list::contains(&contract.borrows, &unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0) { return true; } } }
     false
+}
+
+pub(crate) fn an_owned_answer(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, value: &Expr) -> bool {
+    let mut key: String = String::from("");
+    match value {
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return an_owned_answer(unit, asked, here, inner); },
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
+            Expr::Variable(name, _) => {
+                let name = *name;
+                let written = asked.names.resolve(name);
+                if variable_type(asked, here, written).is_none() && !here.carriers.contains(nikaia_std::index::as_text(&written)) { key = nikaia_std::block::Text::from(written.to_string()); }
+            },
+            Expr::Path(parts, _) => { key = joined_path(asked, parts); },
+            _ => { },
+        }; },
+        Expr::MethodCall { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let owner = if is_self(asked, receiver) { text_of(asked, (here.subject).as_ref()) } else { text_of(asked, (type_of(unit, asked, here, receiver)).as_ref()) };
+            key = format!("{}::{}", match owner { Some(__nikaia_value) => __nikaia_value, None => return false }, asked.names.resolve(method));
+        },
+        _ => { },
+    }
+    let contract = match asked.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    contract.borrows.is_empty() && !rsrc_ty_holds_view(asked, result)
 }
 
 pub(crate) fn any_mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, exprs: &[Expr]) -> bool {
