@@ -86,7 +86,7 @@ fn one_that_ends_first(c: bool) -> i64 {
 		h.p = b
 	}
 	let first = count(h)
-	for i in 1..3 {
+	for i in 1..<4 {
 		let b = Part { n: [i, i, i] }
 		h.p = b
 	}
