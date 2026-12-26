@@ -92,7 +92,12 @@ fn no_example_is_neither_run_nor_declared() {
         // A directory is an example too: a package that checks itself, or
         // one DIRECTORIES_CHECKED_ELSEWHERE says where it is checked.
         if path.is_dir() {
-            if name == "target" {
+            // A moved or removed example leaves its ignored `target/` behind
+            // in a checkout that built it: nothing but that is no example.
+            let leftover = std::fs::read_dir(&path)
+                .expect("read example directory")
+                .all(|e| e.expect("dir entry").file_name() == "target");
+            if name == "target" || leftover {
                 continue;
             }
             seen += 1;
